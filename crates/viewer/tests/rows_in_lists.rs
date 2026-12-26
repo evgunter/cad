@@ -1128,6 +1128,31 @@ fn a_bolt_on(session: &mut DocSession, on: RecipeNodeId, at: &[u32]) -> RecipeNo
     copy
 }
 
+/// A family of three with `made` of it and a bolt: on its first member, or on
+/// the feature's second. Where `held`, the product a group that lists `entry`.
+fn bolted_of(
+    entry: Spell<Formula>,
+    made: Made,
+    on_family: bool,
+    held: bool,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let (session, family, feature) = a_group_of(None, (false, made, false));
+    let mut session = landed(session.committed_doc().clone());
+    let (on, at): (_, &[u32]) = match feature.filter(|_| !on_family) {
+        Some(feature) => (feature, &[0, 1]),
+        None => (family, &[0]),
+    };
+    a_bolt_on(&mut session, on, at);
+    let doc = session.committed_doc().clone();
+    if !held {
+        return (doc, family);
+    }
+    let (doc, list) = listing(&doc, vec![entry]);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), Tol::witness());
+    let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+    (in_the_slot(&doc, copy), family)
+}
+
 /// **What is mated to a family comes only with what it stands on**: a bolt on
 /// a box that is listed joins the group, and one on a pattern that no list has
 /// does not come alone; nor does one with a pattern whose members are all used
@@ -1137,23 +1162,8 @@ fn a_bolt_on(session: &mut DocSession, on: RecipeNodeId, at: &[u32]) -> RecipeNo
 fn a_bolt_comes_with_what_it_stands_on() {
     const BOLT: f64 = 0.04;
     let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
-    let bolted = |made, on_family: bool, held: bool| {
-        let (session, family, feature) = a_group_of(None, (false, made, false));
-        let mut session = landed(session.committed_doc().clone());
-        let (on, at): (_, &[u32]) = match feature.filter(|_| !on_family) {
-            Some(feature) => (feature, &[0, 1]),
-            None => (family, &[0]),
-        };
-        a_bolt_on(&mut session, on, at);
-        let doc = session.committed_doc().clone();
-        if !held {
-            return (doc, family);
-        }
-        let (doc, list) = listing(&doc, vec![cells(f, &[], &[])]);
-        let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), Tol::witness());
-        let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
-        (in_the_slot(&doc, copy), family)
-    };
+    let whole = || cells(f, &[], &[]);
+    let bolted = |made, on_family, held| bolted_of(whole(), made, on_family, held);
     let (doc, family) = bolted(Made::EachPattern, true, true);
     an_add(
         &doc,
@@ -1174,14 +1184,26 @@ fn a_bolt_comes_with_what_it_stands_on() {
     let (doc, family) = bolted(Made::EachShell, true, false);
     let mut session = landed(doc);
     let (node, body) = (family, None);
-    let refusal = session
-        .perform(SessionOp::AddToProduct { node, body })
-        .refusal;
+    let add = SessionOp::AddToProduct { node, body };
+    let refusal = session.perform(add.clone()).refusal;
     assert!(matches!(refusal, Some(Refusal::UsedUp(_))), "{refusal:?}");
+    // The shells of a group that has a bolt, and then the family again.
+    let less_one = cells(f, &[], &[&[1]]);
+    let (doc, _) = bolted_of(less_one, Made::EachShell, true, true);
+    let mut session = landed(doc);
+    does(&mut session, add.clone());
+    holds(&session, 2.0 * SHELL + BOLT, "two shells and the bolt");
+    let refusal = session.perform(add).refusal;
+    let Some(Refusal::UsedUp(used)) = refusal else {
+        panic!("{refusal:?}")
+    };
+    assert_eq!(used.members, [[1]]);
 }
 
 /// **A pattern in the world that comes in less a member says so**: the button
-/// adds the rest of it. Red if it names the pattern alone.
+/// adds the rest of it, and then says of the pattern which member it lacks.
+/// Red if it names the pattern alone, or if an add of a member that is there
+/// is answered with another.
 #[test]
 fn an_add_of_the_rest_is_called_that_in_the_world() {
     let tol = Tol::witness();
@@ -1193,8 +1215,47 @@ fn an_add_of_the_rest_is_called_that_in_the_world() {
     let doc = session.committed_doc().clone();
     let label = an_add(&doc, (family, None), Some(3.0), "with nothing made");
     assert!(!label.contains("the rest of"), "{label}");
+    let bare = doc.clone();
     let member = viewer::combine::member_read(family, &[0]);
     let (doc, _) = common::inserted(&doc, a_shell(member), tol);
     let label = an_add(&doc, (family, None), Some(2.0), "with a shell of one");
     assert!(label.contains("the rest of"), "{label}");
+    // Then the members there are, and the pattern lacks the one.
+    let mut session = landed(doc);
+    let add = SessionOp::AddToProduct {
+        node: family,
+        body: None,
+    };
+    does(&mut session, add.clone());
+    let doc = session.committed_doc();
+    an_add(doc, (family, Some(1)), None, "a member that is there");
+    let mut session = landed(doc.clone());
+    let refusal = session.perform(add).refusal;
+    let Some(Refusal::UsedUp(used)) = refusal else {
+        panic!("{refusal:?}")
+    };
+    assert_eq!(used.members, [[0]]);
+    // A union of a member that is there and one that is not is named, and not
+    // advised: an add of it would have the one there twice.
+    let union = BooleanSpec::Union(vec![
+        viewer::combine::member_read(family, &[0]),
+        viewer::combine::member_read(family, &[1]),
+    ]);
+    let mut session = landed(bare);
+    let relates = Vec::new();
+    let spec = union;
+    session_insert(&mut session, SessionOp::AddBoolean { spec, relates });
+    session.pump();
+    let shell = a_shell(viewer::combine::member_read(family, &[2]));
+    let (doc, _) = common::inserted(session.committed_doc(), shell, tol);
+    let mut session = landed(doc);
+    let (node, body) = (family, Some(0));
+    does(&mut session, SessionOp::AddToProduct { node, body });
+    let act = session.tried_out(|session| session.product_act(family, None));
+    let held = act.answer.expect("the button").held.expect("held");
+    let held = held.to_string();
+    assert!(
+        held.contains("Union") && held.ends_with("does not have"),
+        "{held}"
+    );
 }
