@@ -1421,16 +1421,15 @@ mod cover_rows {
     /// A spline over `0..1` from the origin a metre along `x`, or against
     /// it (`way`), a tenth of ε off the axis at most. Where it is `hooked`
     /// it leaves the origin the other way, by a hook a tenth of ε long.
-    fn bristle<T: geom_core::Real>(way: f64, hooked: bool) -> Curve3<T> {
+    fn bristle<T: geom::StoresFoot>(way: f64, hooked: bool) -> Curve3<T> {
         let h = 0.1 * Tol::witness().eps();
         let first = if hooked { -h } else { h };
         let points = [(0.0, 0.0), (first, 0.0), (first, h), (0.5, h), (1.0, 0.0)];
         let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
-        let f = T::from_f64;
-        let points = points.map(|(x, y)| Point3::new(f(way * x), f(y), f(0.0)));
+        let points = points.map(|(x, y)| Point3::new(way * x, y, 0.0)).to_vec();
         let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 2).unwrap();
-        let curve = geom::NurbsCurve3::new(knots, points.to_vec(), vec![T::one(); 5]).unwrap();
-        Curve3::Nurbs(std::sync::Arc::new(curve))
+        let curve = geom::NurbsCurve3::new(knots, points, vec![1.0; 5]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve)).fixture_at(geom_core::lift::Embed)
     }
 
     /// **The way a run goes is where it goes, and not its slope at its
@@ -1443,9 +1442,10 @@ mod cover_rows {
         fn rows<T: geom::StoresFoot>() {
             type Run<'a, T> = (&'a Curve3<T>, (f64, f64));
             let f = T::from_f64;
-            let on = |own: Run<'_, T>, run: Run<'_, T>| {
-                let span = |(c, (a, b)): Run<'_, T>| (Span::new(c, (f(a), f(b))), None);
-                super::runs_cover(span(own), &[span(run)], band())
+            let on = |(own, over): Run<'_, T>, (run, along): Run<'_, T>| {
+                let own = (Span::new(own, (f(over.0), f(over.1))), None);
+                let run = (Span::new(run, (f(along.0), f(along.1))), None);
+                super::runs_cover(own, &[run], band())
             };
             let axis = line();
             let mut wrong = Vec::new();
