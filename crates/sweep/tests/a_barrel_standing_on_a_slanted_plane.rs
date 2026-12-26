@@ -279,8 +279,12 @@ fn a_thousand_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_na
 }
 
 #[test]
-fn a_million_eps_either_side_of_the_touch_builds_what_is_there_or_refuses_by_name() {
+fn a_million_eps_clear_of_the_touch_builds_two_solids_or_refuses_by_name() {
     builds_what_is_there_or_refuses_by_name(1e6);
+}
+
+#[test]
+fn a_million_eps_into_the_wall_builds_the_lens_or_refuses_by_name() {
     builds_what_is_there_or_refuses_by_name(-1e6);
 }
 
