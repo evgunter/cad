@@ -291,7 +291,7 @@ fn say(r: &Resolver<'_>, id: u64, instance: &Instance, why: PassedOverWhy) {
 
 /// **Matches every use to its placements** (module docs).
 ///
-/// A use is as many as the quantity that it states ([`quantity`]), and one
+/// A use is as many as the quantity that it states ([`quantity()`]), and one
 /// where it states none. A `SPECIFIED_HIGHER_USAGE_OCCURRENCE` is none: it
 /// picks one use out of a sub-assembly, by the use of the sub-assembly and
 /// the one in it, and both are counted already. A placement of its own would
@@ -300,7 +300,7 @@ fn say(r: &Resolver<'_>, id: u64, instance: &Instance, why: PassedOverWhy) {
 ///
 /// # Errors
 ///
-/// [`StepImportError::UsesUnplaced`], and what [`quantity`] and a placed
+/// [`StepImportError::UsesUnplaced`], and what [`quantity()`] and a placed
 /// higher use refuse as.
 pub(super) fn matched(
     read: &Read<'_>,
