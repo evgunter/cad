@@ -10,11 +10,15 @@ cost: E
 
 ## What
 
-While a placement is edited, a green outline is drawn over the copy, beside
-the two colours of the picked pairs. No line of the panel, hover or legend
-says what it is. A reviewer of PR 11297 who used the editor as a stranger
-could not tell whether it marked the copy, a preview or a problem.
+While a placement is edited, green lines are drawn in the picture beside the
+two colours of the picked pairs: the outlines that the bodies were extruded
+from (the theme's `profile` colour), each where it was sketched. So once the
+copy is mated away, its outline stays behind on the floor. No line of the
+panel, hover or legend says what they are. A reviewer of PR 11297 who used the
+editor as a stranger could not tell whether they marked the copy, a preview or
+a problem.
 
 ## Done when
 
-- The panel or a hover says what the outline is, where it is drawn.
+- The outlines are not drawn while a placement is edited, or are drawn where
+  the copy stands, or something says what they are.
