@@ -219,3 +219,21 @@
   and only the readers that ask which edge it lies on get the tool's. A tool
   in two places meets the fault too. What a release build then names is being
   measured. Main stays as it is until that PR lands, today.
+
+## 2026-12-26, 09:45Z: PR 11151 is on main
+
+- **A blend of an assembly builds where it reaches another piece** and says
+  the overlap: 9143c6a0ed. Closed with it:
+  `an-ops-made-cells-are-read-once-against-the-other-pieces`,
+  `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance`.
+- CI: all but one of the rows pass, the 27 rounded closed chains (a probe)
+  among them. The red one is main's (`work/green`, the sliver at Interval).
+- **PR 11330 (the draft)** came back from its pair APPROVE-WITH-FIXES twice,
+  no MAJOR. The fixes run. Decided: one pair of solids is one finding, however
+  many of the two the request changes. A pivot that is read across two solids
+  of one surface record stays as it is, with a P2 row, since what it builds is
+  useful and refusing it would be worse.
+- **In flight**: PR 11327 (fixes, then a fresh confirming reader), PR 11330
+  (fixes), PR 11130 (waits for BORDERS' PR 11316).
+- **The gate holds every row over 0.25 s in a test file that the diff edits**
+  to the slow set, not only the rows that the diff wrote.
