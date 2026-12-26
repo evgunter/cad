@@ -620,18 +620,68 @@ fn step_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Every STEP file in the tree, each cell of each body judged. A file that
-/// refuses at the uncertainty it declares is read again at coarser ones.
+fn fixtures<const N: usize>(names: [&str; N]) -> [PathBuf; N] {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    names.map(|name| dir.join(name))
+}
+
+/// Small files that give each answer of a seam, a pole, a merge and a join.
+#[test]
+fn a_seamed_a_wrapped_and_a_merged_body_are_answered() {
+    sweep(
+        &fixtures([
+            "band/band_a.stp",
+            "freecad/sphere.step",
+            "seam-region/side_cut_equator_split.step",
+        ]),
+        &[
+            "face merged",
+            "edge joined",
+            "edge a seam",
+            "edge a meridian",
+            "edge a wrap",
+            "vertex singular",
+            "division at a seam",
+            "division at a wrap edge",
+        ],
+    );
+}
+
+/// A small file whose edges and faces are divided at their knots.
+#[test]
+fn a_body_divided_at_its_knots_is_answered() {
+    sweep(
+        &fixtures(["c0-knot/ridge_u.step"]),
+        &[
+            "face a piece",
+            "side of a knot line measured",
+            "edge a piece",
+            "edge on a knot line",
+            "division at a curve's knot",
+        ],
+    );
+}
+
+/// Every STEP file in the tree.
 #[test]
 fn every_cell_of_every_file_is_answered() {
     let mut files = Vec::new();
-    let crates = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR")).join("crates");
-    step_files(&crates.join("step-export/tests"), &mut files);
-    step_files(&crates.join("step-import/tests"), &mut files);
+    step_files(
+        &test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR")).join("crates"),
+        &mut files,
+    );
     files.sort();
+    assert!(files.len() > 100, "{files:#?}");
+    sweep(&files, &KINDS);
+}
+
+/// Judges each cell of each body of `files`, which give each kind of answer
+/// in `kinds`. A file that refuses at the uncertainty it declares is read again
+/// at coarser ones.
+fn sweep(files: &[PathBuf], kinds: &[&str]) {
     let mut tally = Tally::default();
     let (mut refused, mut wrong) = (Vec::new(), Vec::new());
-    for path in &files {
+    for path in files {
         let text = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
         let started = std::time::Instant::now();
         let read = [None, Some(2e-7), Some(1e-5)].into_iter().find(|&eps_in| {
@@ -643,7 +693,12 @@ fn every_cell_of_every_file_is_answered() {
                 true
             })
         });
-        println!("{:8.2?} {read:?} {} {:?}", started.elapsed(), path.display(), tally.0);
+        println!(
+            "{:8.2?} {read:?} {} {:?}",
+            started.elapsed(),
+            path.display(),
+            tally.0
+        );
         if read.is_none() {
             refused.push(path);
         }
@@ -655,7 +710,7 @@ fn every_cell_of_every_file_is_answered() {
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
     // The sweep is no empty one: it judged each kind of answer.
-    for kind in KINDS {
+    for &kind in kinds {
         assert!(tally.0.contains_key(kind), "no file has a {kind}");
     }
 }

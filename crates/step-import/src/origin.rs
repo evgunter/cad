@@ -759,3 +759,112 @@ impl Reader<'_> {
             .count()
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::entities::EdgeSpec;
+    use crate::normalize::surgery::{Place, Split, split_edge};
+    use geom_core::Point3;
+
+    const LINE: KnotLine = KnotLine {
+        face: 3,
+        direction: KnotDirection::U,
+        knot: 2,
+    };
+
+    /// The edge `10` from `1` to `2` along x, in a file whose ids lie below
+    /// 100.
+    fn one_edge() -> SolidSpec {
+        let at = |x| Point3::new(x, 0.0, 0.0);
+        let edge = EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier: geom::Curve3::Line(geom::Line {
+                origin: at(0.0),
+                dir: geom_core::UnitVec3::exact_x(),
+            }),
+            t0: 0.0,
+            t1: 1.0,
+            reversed: false,
+            curve: None,
+        };
+        SolidSpec {
+            id: 1,
+            faces: Vec::new(),
+            edges: BTreeMap::from([(10, edge)]),
+            vertices: BTreeMap::from([(1, at(0.0)), (2, at(1.0))]),
+            surfaces: BTreeMap::new(),
+            made: Made::past(100),
+        }
+    }
+
+    /// Where one line crosses an edge twice, the crossings are told by their
+    /// order along the edge, whichever import made first and whatever else
+    /// divides the edge between them; and every piece, of a piece too, is a
+    /// piece of the file's edge.
+    #[test]
+    fn a_line_that_crosses_an_edge_twice_is_counted_along_the_edge() {
+        let mut solid = one_edge();
+        let mut next = 100;
+        let mut mint = || {
+            next += 1;
+            next
+        };
+        let mut cut = |solid: &mut SolidSpec, edge, t: f64, why| {
+            let at = Place::At(Point3::new(t, 0.0, 0.0));
+            let Split { vertices, pieces } =
+                split_edge(solid, edge, &[(t, at, why)], &mut mint).unwrap();
+            (vertices[0], pieces)
+        };
+        let (late, pieces) = cut(&mut solid, 10, 0.75, MadeAt::KnotLine(LINE));
+        let (between, pieces) = cut(&mut solid, pieces[0], 0.5, MadeAt::Seam { face: 4 });
+        let (early, pieces) = cut(&mut solid, pieces[0], 0.25, MadeAt::KnotLine(LINE));
+
+        let of = shell_origins(&solid).unwrap();
+        let on = |at| VertexOrigin::Division {
+            edge: WholeEdge::Stated(10),
+            at,
+        };
+        let crossing = |crossing| {
+            on(Division::KnotLine {
+                line: LINE,
+                crossing,
+            })
+        };
+        assert_eq!(of.vertices[&early], crossing(0));
+        assert_eq!(of.vertices[&between], on(Division::Seam { face: 4 }));
+        assert_eq!(of.vertices[&late], crossing(1));
+        assert_eq!(
+            of.edges[&pieces[1]],
+            EdgeSource::Piece {
+                of: WholeEdge::Stated(10),
+                ends: Box::new([crossing(0), on(Division::Seam { face: 4 })]),
+            }
+        );
+        assert_eq!(of.edges.len(), 4);
+    }
+
+    /// An edge or a vertex past the file's ids that no mint wrote down has
+    /// no answer, and the shell refuses.
+    #[test]
+    fn a_mint_that_says_nothing_refuses() {
+        let whole = |solid: &SolidSpec| shell_origins(solid).map(|_| ());
+        assert!(whole(&one_edge()).is_ok());
+        let mut solid = one_edge();
+        let at = solid.vertices[&1];
+        solid.vertices.insert(101, at);
+        assert!(matches!(
+            whole(&solid),
+            Err(StepImportError::Topology { id: 1, .. })
+        ));
+        let mut solid = one_edge();
+        let edge = solid.edges[&10].clone();
+        solid.edges.insert(101, edge);
+        assert!(matches!(
+            whole(&solid),
+            Err(StepImportError::Topology { id: 1, .. })
+        ));
+    }
+}
