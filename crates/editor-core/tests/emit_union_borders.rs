@@ -100,6 +100,10 @@ enum Mem {
     Prism(Vec<Vec<(f64, f64)>>, f64, f64),
     /// A profile in the xz plane at y = y1, extruded toward −y by dy.
     Side(Vec<(f64, f64)>, f64, f64),
+    /// A rod about the z axis: its radius, its foot's z and its height.
+    Rod(f64, f64, f64),
+    /// A profile in the yz plane at x = x0, extruded toward +x by dx.
+    Along(Vec<(f64, f64)>, f64, f64),
 }
 
 /// `m`, drawn in its own coordinates, and placed against `root` where it
@@ -117,6 +121,26 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             (
                 extrude(doc, p, *dz),
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
+        Mem::Rod(r, z0, dz) => {
+            let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
+            let mut profile = crate::fixture::desc(vec![square]);
+            profile.loops = vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(*r),
+            }];
+            let (doc, p) = insert(doc, Node::Profile(profile));
+            (
+                extrude(doc, p, *dz),
+                axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            )
+        }
+        Mem::Along(pts, x0, dx) => {
+            let (doc, p) = on_frame(doc, identity.0, identity.1, identity.2, vec![pts.clone()]);
+            (
+                extrude(doc, p, *dx),
+                axes_at([*x0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
             )
         }
         Mem::Side(pts, y1, dy) => {
@@ -1817,6 +1841,34 @@ fn face_names_modulo(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<Strin
         .collect()
 }
 
+/// `name` as an operation at `node` that continued the body read through
+/// `read` would spell it: with the wrapper of that read off, wherever the
+/// name cites one.
+fn as_continued(name: &StableName, node: RecipeNodeId, read: editor_core::VarId) -> StableName {
+    let each = |names: &[StableName]| -> Vec<StableName> {
+        let mut names: Vec<_> = names.iter().map(|n| as_continued(n, node, read)).collect();
+        names.sort();
+        names
+    };
+    let mut now = match name.path.first() {
+        Some(RoleSeg::From { read: r, of }) if name.node == node && *r == read => {
+            let mut now = StableName::clone(of);
+            now.path.extend(name.path[1..].iter().cloned());
+            now
+        }
+        _ => name.clone(),
+    };
+    for seg in &mut now.path {
+        match seg {
+            RoleSeg::Merged(names) | RoleSeg::Fragment(Qualifier::Borders(names)) => {
+                *names = each(names);
+            }
+            _ => {}
+        }
+    }
+    now
+}
+
 /// Every row `node`'s table holds, said by tag with `node`'s own tag
 /// replaced by `NODE`, so the tables of two nodes, or of one node over
 /// two member orders, compare whole.
@@ -1863,7 +1915,8 @@ pub(crate) fn one_table<O: std::fmt::Debug>(
 /// names, alike in both member orders, and its faces are the
 /// subtract's of the same bar (the sunk-boss slot of
 /// [`a_slot_across_a_sunk_boss_divides_its_merged_wall_by_the_slot_walls`])
-/// modulo the two nodes' ids, but for the bar's cap each keeps: the
+/// modulo the two nodes' ids and the read that the union wraps the joined
+/// body's names in, which the subtract passes on, but for the bar's cap each keeps: the
 /// union its top, the slot its floor. Each chord where a bar wall meets
 /// the merged wall cites its parent.
 #[test]
@@ -1895,7 +1948,14 @@ fn a_bar_through_a_sunk_boss_names_its_merged_wall_as_the_slot_does() {
             failure(&ev, barred)
         );
         assert_wall_chords_cite_the_merged_parent(&format!("{order:?}"), &ev, boss, barred, 4);
-        let union = face_names_modulo(&ev, barred);
+        let read = docx.output(joined, 0).expect("the joined body");
+        let tag = barred.to_string();
+        let union: BTreeSet<String> = table(&ev, barred)
+            .iter()
+            .filter(|(name, _)| name.kind == EntityKind::Face)
+            .map(|(name, _)| as_continued(name, barred, read).to_string())
+            .map(|said| said.replace(&tag, "NODE"))
+            .collect();
         let only_union: Vec<&String> = union.difference(&slot).collect();
         let only_slot: Vec<&String> = slot.difference(&union).collect();
         assert!(
@@ -3059,8 +3119,9 @@ fn a_boss_flush_with_a_holes_rim_cites_its_sides_there() {
                     w(&["r:x=14.00", "r:x=18.00", "r:y=5.00", "r:y=7.00"]),
                 ],
             ),
+            // The boss is the body's, whose names pass on, and `p` the tool's.
             (
-                "p:z=2.00+boss:z=2.00",
+                "boss:z=2.00+p:z=2.00",
                 vec![w(&[
                     "boss:x=12.00",
                     "boss:x=8.00",
@@ -3501,6 +3562,319 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
                 w(&["b:x=5.00", "c:y=3.00"]),
             ],
         )],
+    );
+}
+
+/// A prism whose edge lies on the wall of a rod of radius 3, from inside, at
+/// `degrees` about its axis, and runs past both its ends.
+fn wedge_in_a_rod(degrees: f64) -> Mem {
+    let (y, x) = degrees.to_radians().sin_cos();
+    let at = |u: f64, v: f64| (3.0 * x + u * x - v * y, 3.0 * y + u * y + v * x);
+    let tri = vec![at(0.0, 0.0), at(-1.0, 0.5), at(-1.0, -0.5)];
+    Mem::Prism(vec![tri], -1.0, 6.0)
+}
+
+/// The cells of each row of `node` that says that an edge lies on a wall, with
+/// what it says of the two.
+fn edges_on_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<(topo::Relation, Vec<NamedCell>)> {
+    let ev = run(doc);
+    let rows = ev.stand(node).ok().unwrap().coincidences().to_vec();
+    let on_wall =
+        |row: &&editor_core::NamedCoincidence| row.site == topo::DecisionSite::LineOnCurvedFace;
+    let rows = rows.iter().filter(on_wall);
+    rows.map(|row| (row.relation, row.cells.clone())).collect()
+}
+
+/// **A rod's wall that tools part along a ruling each is named alike in every
+/// order, and each tool's edge is said to lie in the half that it lies in.** The
+/// tools reach the wall from inside, along a line and no more. The first cut
+/// leaves the wall's two halves one face, and the rows of a later one are about
+/// its edge and the half, as the tool's own judgement against the rod says.
+#[test]
+fn a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it() {
+    // The halves part at 0 and 180 degrees.
+    for degrees in [&[90.0, 270.0][..], &[60.0, 120.0], &[30.0, 100.0, 250.0]] {
+        let wedges = degrees.iter().map(|&d| wedge_in_a_rod(d));
+        let mut members = vec![("p", Mem::Rod(3.0, 0.0, 4.0))];
+        members.extend(["a", "b", "c"].into_iter().zip(wedges));
+        let at = labelled("a_rod_parted_along_rulings", members);
+        let read = cut_by_order(&at);
+        let first = read[0].1.as_ref().unwrap();
+        let walls = first.iter().filter(|(of, _)| of.starts_with("p:curved"));
+        let pieces: usize = walls.map(|(_, pieces)| pieces.len()).sum();
+        assert_eq!(pieces, degrees.len(), "{first:?}");
+        let alike = |got: &SplitsRead| got.as_ref().ok() == Some(first);
+        assert!(read.iter().all(|(_, got)| alike(got)), "{read:?}");
+        for tools in permutations(&(1..at.1.len()).collect::<Vec<_>>()) {
+            let (doc, ids, _) = &at;
+            let tool = tools.iter().map(|&i| ids[i].into()).collect();
+            let (doc, node) = insert(
+                doc.clone(),
+                Node::Subtract {
+                    from: ids[0].into(),
+                    tool: editor_core::Bodies::spelled(tool),
+                },
+            );
+            for (relation, cells) in edges_on_walls(&doc, node) {
+                let two = (relation, cells.len()) == (topo::Relation::OnCarrier, 2);
+                assert!(two, "{tools:?}: {relation:?} {cells:?}");
+            }
+        }
+    }
+}
+
+/// **An edge that two of a wall's cells hold is said to lie in both, and in no
+/// other.** Two rods stacked end on end have a wall of four quarters, two at
+/// each side, which the first cut leaves one face. The second tool's edge runs
+/// up two of them.
+#[test]
+fn a_tools_edge_up_two_rods_walls_is_in_the_two_quarters_that_hold_it() {
+    let members = vec![
+        ("p", Mem::Rod(3.0, 0.0, 2.0)),
+        ("q", Mem::Rod(3.0, 2.0, 2.0)),
+        ("a", wedge_in_a_rod(90.0)),
+        ("b", wedge_in_a_rod(250.0)),
+    ];
+    let (doc, ids, _) = labelled("two_rods_parted_along_rulings", members);
+    let (doc, rods) = crate::fixture::union_over(doc, &ids[..2]);
+    for tools in [[2, 3], [3, 2]] {
+        let (doc, node) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: rods.into(),
+                tool: editor_core::Bodies::spelled(tools.map(|i| ids[i].into()).to_vec()),
+            },
+        );
+        let rows = edges_on_walls(&doc, node);
+        let meets: Vec<_> = rows
+            .iter()
+            .filter(|(relation, _)| *relation == topo::Relation::Meet)
+            .collect();
+        let [(_, meet)] = meets.as_slice() else {
+            panic!("{tools:?}: one row of the second tool's edge: {rows:?}")
+        };
+        assert_eq!(
+            meet.len(),
+            3,
+            "{tools:?}: the edge and two quarters: {meet:?}"
+        );
+        // Each pair of the row's edge and a quarter is a judged row's.
+        let judged = rows.iter().filter(|(relation, cells)| {
+            *relation == topo::Relation::OnCarrier && cells.iter().all(|c| meet.contains(c))
+        });
+        assert_eq!(judged.count(), 2, "{tools:?}: {rows:?}");
+    }
+}
+
+/// **A line that several tools divide a face along is cited by all of them.**
+/// A groove cut from below takes no area of the top where its tip reaches it,
+/// and parts it along a line, here at `x = 3`. Which tool's line completes
+/// the division turns on their order, and what the finished top lost does
+/// not. Each piece cites the slants on its own side, and the walls of a slot
+/// that the line runs into. The grooves lean apart, so that no two slants
+/// are one wall.
+#[test]
+fn a_face_divided_along_a_line_cites_every_tool_on_it() {
+    let wide = |y1, dy| Mem::Side(vec![(3.0, 2.0), (1.0, -1.0), (5.0, -1.0)], y1, dy);
+    let narrow = |y1, dy| Mem::Side(vec![(3.0, 2.0), (1.5, -1.0), (4.5, -1.0)], y1, dy);
+    let p = || ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0)));
+    // An L whose inner corner is at `x = 3`, so that the line ends at one.
+    let ell = vec![
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (6.0, 3.0),
+        (6.0, 6.0),
+        (0.0, 6.0),
+    ];
+    let both = || vec![w(&["a:slant", "b:slant"]); 2];
+    for (label, members, top) in [
+        (
+            "end to end",
+            vec![p(), ("a", wide(3.0, 4.0)), ("b", narrow(7.0, 4.0))],
+            both(),
+        ),
+        (
+            "overlapping",
+            vec![p(), ("a", wide(4.0, 5.0)), ("b", narrow(7.0, 5.0))],
+            both(),
+        ),
+        (
+            "from an inner corner",
+            vec![
+                ("p", Mem::Prism(vec![ell], 0.0, 2.0)),
+                ("a", wide(5.0, 2.0)),
+                ("b", narrow(7.0, 2.0)),
+            ],
+            both(),
+        ),
+        (
+            "three",
+            vec![
+                p(),
+                ("a", wide(2.0, 3.0)),
+                ("b", narrow(4.0, 2.0)),
+                ("c", wide(7.0, 3.0)),
+            ],
+            vec![w(&["a:slant", "b:slant", "c:slant"]); 2],
+        ),
+        (
+            "into a slot",
+            vec![
+                p(),
+                ("a", wide(3.0, 4.0)),
+                ("b", b((2.5, 3.5), (3.0, 7.0), (1.0, 2.0))),
+            ],
+            vec![
+                w(&["a:slant", "b:x=2.50", "b:y=3.00"]),
+                w(&["a:slant", "b:x=3.50", "b:y=3.00"]),
+            ],
+        ),
+        (
+            "through a slot",
+            vec![
+                p(),
+                ("a", wide(2.5, 3.5)),
+                ("b", narrow(7.0, 3.5)),
+                ("c", b((2.0, 4.0), (2.5, 3.5), (1.0, 2.0))),
+            ],
+            vec![
+                w(&["a:slant", "b:slant", "c:x=2.00", "c:y=2.50", "c:y=3.50"]),
+                w(&["a:slant", "b:slant", "c:x=4.00", "c:y=2.50", "c:y=3.50"]),
+            ],
+        ),
+        (
+            "up to a slot across",
+            vec![
+                p(),
+                ("a", wide(2.0, 2.5)),
+                ("b", b((-1.0, 9.0), (2.0, 3.0), (1.0, 2.0))),
+            ],
+            vec![
+                w(&["a:slant", "b:y=2.00"]),
+                w(&["a:slant", "b:y=2.00"]),
+                w(&["b:y=3.00"]),
+            ],
+        ),
+    ] {
+        let at = labelled("divided_along_a_line", members);
+        assert_right(label, &cut_by_order(&at), &[("p:z=2.00", top)]);
+    }
+}
+
+/// The same line under a block that rests on the top on one side of it: the
+/// piece there is held by the block's bottom too, and both pieces cite both
+/// tools.
+#[test]
+fn a_face_divided_along_a_line_beside_a_resting_tool_cites_every_tool_on_it() {
+    let groove = |half, y1, dy| {
+        Mem::Side(
+            vec![(3.0, 2.0), (3.0 - half, -1.0), (3.0 + half, -1.0)],
+            y1,
+            dy,
+        )
+    };
+    let at = labelled(
+        "divided_beside_a_resting_tool",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0))),
+            ("a", groove(2.0, 3.0, 4.0)),
+            ("b", groove(1.0, 7.0, 4.0)),
+            ("r", b((3.0, 6.0), (1.0, 4.0), (2.0, 2.0))),
+        ],
+    );
+    let slants = || vec![w(&["a:slant", "b:slant"])];
+    assert_right(
+        "a resting tool",
+        &cut_by_order(&at),
+        &[("p:z=2.00", slants()), ("p:z=2.00+r:z=2.00", slants())],
+    );
+}
+
+/// The same line in a floor that a slot leaves, which is the slot's face, and
+/// so the joining operand's where a groove was cut before it. In the four
+/// orders that cut the slot before one of the grooves, each piece of the floor
+/// cites both, and `p`'s sides past which the slot's floor was lost. The other
+/// two refuse the corner where the grooves meet
+/// (`work/borders/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
+#[test]
+fn a_slots_floor_divided_along_a_line_cites_every_tool_on_it() {
+    let groove =
+        |left, right, y1| Mem::Side(vec![(3.0, 1.0), (left, -1.0), (right, -1.0)], y1, 4.0);
+    let at = labelled(
+        "a_floor_divided_along_a_line",
+        vec![
+            ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 3.0))),
+            ("f", b((1.0, 9.0), (-1.0, 7.0), (1.0, 3.0))),
+            ("a", groove(2.0, 4.0, 3.0)),
+            ("b", groove(2.3, 3.6, 7.0)),
+        ],
+    );
+    let read = cut_by_order(&at).into_iter();
+    let read: Vec<_> = read.filter(|(order, _)| order[2] != 1).collect();
+    assert_eq!(read.len(), 4);
+    assert_right(
+        "a slot's floor",
+        &read,
+        &[(
+            "f:z=1.00",
+            vec![
+                w(&["a:slant", "b:slant", "p:y=0.00", "p:y=6.00"]),
+                w(&["a:slant", "b:slant", "p:x=8.00", "p:y=0.00", "p:y=6.00"]),
+            ],
+        )],
+    );
+}
+
+/// `a`'s line ends inside the top where `b`'s crosses, and neither divides it.
+/// The corner that the two lines meet at is held as several, each beside a
+/// line that the top lost, so each is told by the slants there.
+#[test]
+fn a_corner_where_two_slits_meet_is_named() {
+    let at = labelled(
+        "two_slits_that_meet",
+        vec![
+            ("p", b((0.0, 7.0), (0.0, 9.0), (0.0, 2.0))),
+            (
+                "a",
+                Mem::Side(vec![(1.0, 2.0), (-0.25, -1.0), (2.25, -1.0)], 6.0, 5.0),
+            ),
+            (
+                "b",
+                Mem::Along(vec![(6.0, 2.0), (5.5, -1.0), (6.5, -1.0)], -1.0, 6.0),
+            ),
+        ],
+    );
+    let read = cut_by_order(&at).into_iter();
+    let read: Vec<_> = read.filter(|(order, _)| *order == [1, 2]).collect();
+    let end = ("p:x=0.00", vec![w(&["b:slant"]); 2]);
+    assert_right("two slits that meet", &read, &[end]);
+    let named = read[0].1.as_ref().unwrap();
+    assert!(!named.contains_key("p:z=2.00"), "one top: {named:?}");
+}
+
+/// **A slit that divides nothing is cited by nobody.** The groove `a` stops
+/// inside the top, so the top runs round the end of its line and is one piece
+/// on both sides of it. Alone it leaves the top whole; beside the slot `b`
+/// each piece cites the slot's walls.
+#[test]
+fn a_slit_that_divides_nothing_is_cited_by_nobody() {
+    let p = || ("p", b((0.0, 8.0), (0.0, 6.0), (0.0, 2.0)));
+    let a = || {
+        let groove = vec![(2.0, 2.0), (1.0, -1.0), (3.0, -1.0)];
+        ("a", Mem::Side(groove, 4.0, 2.0))
+    };
+    let slot = ("b", b((5.0, 6.0), (-1.0, 7.0), (1.0, 2.0)));
+    let alone = labelled("an_idle_slit", vec![p(), a()]);
+    for (order, read) in cut_by_order(&alone) {
+        let read = read.unwrap();
+        assert!(!read.contains_key("p:z=2.00"), "{order:?}: {read:?}");
+    }
+    let beside = labelled("an_idle_slit_beside_a_slot", vec![p(), a(), slot]);
+    assert_right(
+        "beside a slot",
+        &cut_by_order(&beside),
+        &[("p:z=2.00", vec![w(&["b:x=5.00"]), w(&["b:x=6.00"])])],
     );
 }
 

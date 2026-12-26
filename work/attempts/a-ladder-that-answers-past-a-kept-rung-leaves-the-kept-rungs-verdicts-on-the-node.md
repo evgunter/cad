@@ -257,17 +257,20 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   in band dropped at its site.
   - `held_cut`, `unheld_walk` and `some_piece_wholly` keep their climbs, each
     read only inside one of these questions.
-  - `pieced_arc`'s `contact` was covered already: it is read only inside a
-    region's `on_boundary`.
+  - *Not yet*: `pieced_arc`'s `contact`. A region's `on_boundary` covers one of
+    its readers, and `containment`'s `LoopEdge::contact` reads it outside any
+    question, from `CarrierLoop::place_off` and from `carrier_walk`'s
+    `Boundary::Verdict`. It can only part a record.
   - `junction_end_boundary_clear` keeps no rung, as its marker proves, so
     there is nothing for a question to drop.
   - The two that hand back which item answered were traced: `choose_starts`
     takes `blocked`'s owner into its refusal alone, and `reduce` takes the
     window's `why` into one. Each asks for the item beside the answer.
-  - `blocked` over a box answers past a run that a member refuses as an
-    invariant, where two pieces of one operand overlap on one segment
+  - `blocked` over a box answers yes past a run that a member refuses, by either
+    of two faults. No choice of starts rests on a yes, so no Boolean certifies
+    by it
     (`a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment`,
-    P1): the operand's own check does not refuse such a pair.
+    P3).
   - `face_crossings` asks only where there is a window, so that its record
     states whether there was one, which its reader goes on from.
 - 2026-12-25 — **Part 2, its third group, `census.rs`** (`attempts/ladder-sites-3`):
@@ -296,3 +299,13 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
   That pair's overlap is decided on its bare length since, and no longer shows it. The answer
   that an undecided overlap gives is still left out of the record. (BOXFINISH)
+- 2026-12-25 — **`stands::ladder` as `shell_witness::complex_side` reads it is
+  one question** (BOXFINISH, `ShellWitnessRead::Side`): the parting measured
+  above, of 2026-12-24. Its answer is a side, or that no witness found one,
+  which its callers go on from; with a witness refused and none that finds a
+  side it stands unanswered. **What the search for a face's point left undecided
+  goes only where that point reads a side** (`stands::Route::Dropped`): the
+  premise is about the points off the boundary, so a point that lies on it
+  answers for no other. Rows: `boolean/shell_witness/complex_side_rows.rs`. Left as they are:
+  `stands::witness_insides`, which asks no one question and keeps its route
+  (`Route::Kept`), and `ladder_agreeing`, which checks the premise. (BOXFINISH)

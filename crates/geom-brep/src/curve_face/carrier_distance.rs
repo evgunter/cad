@@ -74,7 +74,9 @@ geom_core::decisions! {
         /// a run's end inside [`EndRunRead::Off`]'s question, and a run
         /// piece's middle.
         At,
-        /// The run's points span a plane.
+        /// A conic goes some way along the line that its run is read
+        /// against, so its axis is not the line's and the two name a plane
+        /// through the line.
         Plane,
         /// The run keeps off the carrier's axis.
         OffAxis,
@@ -1014,15 +1016,24 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
 /// `other`** (a line or a circle):
 /// the end rule's run for two curves (`curve_pair::meet`).
 ///
-/// A point's distance from a curve has no bounded second derivative at
-/// the curve, so it is read as two distances that have one: from a plane
-/// `P` holding `other` and the run, and, within `P`, from `other`'s
-/// extrusion square to `P` (a plane through a line, the cylinder over a
-/// circle, whose reach is its radius). A point within `ζ/√2` of each lies
-/// within `ζ` of the curve, so each is certified ([`run_on_plane`],
+/// **Of two lines the run is read at its two ends** (`EndRunRead::Run`), the
+/// greater of the two distances. A line's distance from a line is convex, so
+/// both ends within the zero put the whole run there, whatever the angle.
+/// The root's offset is the end's and the run's length by the directions'
+/// turn. So a root placed over a small angle, off by a vertex's rounding over
+/// the angle's sine, is off the other line by that rounding alone. Neither
+/// end speaks for the other: the root can be a refined place, and the end
+/// can be one named by the other curve's end beside it.
+///
+/// Off any other pair, a point's distance from a curve has no bounded second
+/// derivative at the curve, so it is read as two distances that have one:
+/// from a plane `P` holding `other` and the run, and, within `P`, from
+/// `other`'s extrusion square to `P` (a plane through a line, the cylinder
+/// over a circle, whose reach is its radius). A point within `ζ/√2` of each
+/// lies within `ζ` of the curve, so each is certified ([`run_on_plane`],
 /// [`run_on`]'s reading in [`JOIN_BUDGET`] pieces) on the
 /// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
-/// plane through it and a line run's direction, or a conic run's plane.
+/// plane through it square to a conic run's (`EndRunRead::Plane`).
 /// `false` on any other curve, and where the band cannot be narrowed.
 pub fn run_on_curve<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -1047,19 +1058,29 @@ pub fn run_on_curve<T: Decide>(
         return false;
     };
     let d = line.dir.get();
-    // `P`'s normal, square to the line: across the two lines, or a conic
-    // run's own plane normal with its part along the line taken off.
-    let n = match (carrier.as_line(), carrier.conic()) {
-        (Some(own), _) => d.cross(own.dir.get()),
-        (None, Some(conic)) => {
-            let axis = conic.axis_unit().get();
-            axis - d * axis.dot(d)
-        }
-        (None, None) => return false,
+    if let Some(own) = carrier.as_line() {
+        let square = |w: Vec3<T>| d.cross(w.cross(d));
+        let turn = square(own.dir.get());
+        let end = square(carrier.eval(run.end) - line.origin);
+        let root = end + turn * (run.root - run.end);
+        let most = end.norm().max(root.norm());
+        return recorded_run(|| run_piece_within(most, band), |within| *within);
+    }
+    // `P`'s normal, square to the line: a conic run's own plane normal with
+    // its part along the line taken off.
+    let Some(conic) = carrier.conic() else {
+        return false;
     };
-    // A line run parallel to the line names no plane: not certified.
+    let axis = conic.axis_unit().get();
+    let n = axis - d * axis.dot(d);
+    // A conic square to the line names no plane: not certified. It is read by
+    // how far the whole conic goes along the line, so what is refused holds no
+    // run of the line longer than `Kε`.
+    let (u, v) = conic.semi_diameters();
+    let (u, v) = (u.dot(d), v.dot(d));
+    let along = (u.powi(2) + v.powi(2)).sqrt() * T::from_f64(2.0);
     if !matches!(
-        decide(EndRunRead::Plane, Margin::of(n.norm()), band),
+        decide(EndRunRead::Plane, Margin::of(along), band),
         Ok(Sign::Positive)
     ) {
         return false;
@@ -1728,6 +1749,80 @@ where
         return past(Leaves::On, None);
     }
     Err(DepartureRefusal::InBand(in_band))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod run_on_curve_rows {
+    use super::{Run, run_on_curve};
+    use geom::Curve3;
+    use geom_core::{Band, Interval, Point3, Size, Tol, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Whether the `x` axis from `end` to `root` metres along is read on a
+    /// line that it crosses at `at`, at the angle `phi`.
+    fn line_on_line<T: crate::ScalarLanes>(phi: f64, at: f64, root: f64, end: f64) -> bool {
+        let f = T::from_f64;
+        let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
+        let own = Curve3::line(point(0.0), UnitVec3::squared(Vec3::unit_x()));
+        let along = Vec3::new(f(phi.cos()), f(phi.sin()), f(0.0));
+        let other = Curve3::line(point(at), UnitVec3::squared(along));
+        let run = Run {
+            root: f(root),
+            end: f(end),
+        };
+        run_on_curve(&own, run, &other, band())
+    }
+
+    /// **A line's run is on a line where both its ends are, however small the
+    /// angle and however long the run.** A run past the crossing on both sides
+    /// is on it to `ε/2` at each end; with its root alone off by `20ε`, or its
+    /// end alone, it is not. Red where one end speaks for both, and where the
+    /// sine of the two lines' angle is asked for a length.
+    #[test]
+    fn a_lines_run_on_a_line_is_read_at_both_ends() {
+        let eps = band().zero();
+        for long in [1.0, 30.0, 300.0] {
+            // The angle that puts `long / 2` off by half a zero.
+            let phi = eps / long;
+            let far = 20.0 * long;
+            let read = |root: f64, end: f64| {
+                let read = line_on_line::<f64>(phi, 0.0, root, end);
+                assert_eq!(read, line_on_line::<Interval>(phi, 0.0, root, end));
+                read
+            };
+            let half = 0.5 * long;
+            assert!(read(half, -half), "both ends on, {long} m");
+            assert!(!read(far, half), "the root off, {long} m");
+            assert!(!read(half, far), "the end off, {long} m");
+        }
+    }
+
+    /// **A conic that goes nowhere along a line names no plane with it, and one
+    /// that leans on it does**: a circle whose run touches the line, its plane
+    /// square to the line, and turned to hold it. Red where a run is certified
+    /// on a plane that nothing names.
+    #[test]
+    fn a_conics_run_is_read_on_a_line_that_its_plane_leans_on() {
+        let line = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+        for r in [1e-2, 1.0, 100.0] {
+            let half = 0.4 * (band().zero() / r).sqrt();
+            let run = Run {
+                root: half,
+                end: -half,
+            };
+            let read = |axis: Vec3<f64>| {
+                let centre = Point3::new(0.0, r, 0.0);
+                let circle = Curve3::circle(centre, axis, Size::fixture(r), -Vec3::unit_y());
+                run_on_curve(&circle, run, &line, band())
+            };
+            assert!(read(Vec3::unit_z()), "along the line, radius {r}");
+            assert!(!read(Vec3::unit_x()), "square to it, radius {r}");
+        }
+    }
 }
 
 /// **The window at the end says whether it may be stepped over, and no other**

@@ -1437,7 +1437,8 @@ impl SeatHold {
 /// **The carriers a row's entities lie on**, as the landed evaluation
 /// last held them: an entity with none here has none it is known by, as
 /// while its body does not evaluate. Read again as each run lands
-/// ([`PlacementEditor::reconcile`]), never kept from an earlier one.
+/// ([`PlacementEditor::reconcile`]), and kept from an earlier one only while
+/// its body is still to be worked out ([`MateRow::read_carriers`]).
 #[derive(Debug, Clone, Default)]
 struct Carriers {
     on: Vec<(SeatHold, pose::Carrier)>,
@@ -2165,12 +2166,10 @@ pub enum Built {
     Through,
     /// `Flag`: the flag of a face along its edge.
     Flag,
-    /// `Cut`: a pose cut by a plane.
+    /// `Cut`: a pose cut by one that crosses it.
     Cut,
     /// `PivotAt`: the pivot of a face at its vertex.
     PivotAt,
-    /// `Meet`: the axis two planes meet in.
-    Meet,
     /// `Slide`: a pose slid along a direction.
     Slid,
     /// `Spin`: a pose spun about an axis.
@@ -2199,8 +2198,8 @@ impl SeatReads {
         role: Option<pose::PoseRole>,
         on: Option<DrawnBody>,
     ) -> Self {
-        // A part of a frame through an axis and a point gives what it is
-        // read as. A part of any other construction, or of a frame read
+        // A part of a frame through an axis and a point, or of a cut, gives
+        // what it is read as. A part of any other construction, or of a frame read
         // through a role, gives nothing of its own: the pose is none of
         // theirs.
         let part = |read: &RoleRead<Operand>| Self::of(doc, read, on);
@@ -2262,7 +2261,6 @@ impl SeatReads {
                 pose::PoseDef::Through { axis, point } => {
                     Self::Built(Built::Through, vec![part(axis), part(point)]).through(role)
                 }
-                pose::PoseDef::Meet { a, b } => built(Built::Meet, a, Some(b)).through(role),
                 pose::PoseDef::Slide { pose, along, .. } => {
                     built(Built::Slid, pose, Some(along)).through(role)
                 }
@@ -2302,7 +2300,7 @@ impl SeatReads {
 
     /// **What the picture lights for the read, in `role`**: each entity on
     /// its body and each datum, each giving what is taken of it; of a frame
-    /// through an axis and a point, each in its own role.
+    /// through an axis and a point, and of a cut, each in its own role.
     fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
         match self {
             Self::Entities(names, SeatOn::Body(on), gives) => {
@@ -2401,13 +2399,6 @@ impl SeatReads {
                         said.append(part(0));
                         said.append(Sentence::from(" at "));
                         said.append(part(1));
-                    }
-                    Built::Meet => {
-                        said.append(Sentence::from("the line "));
-                        said.append(part(0));
-                        said.append(Sentence::from(" and "));
-                        said.append(part(1));
-                        said.append(Sentence::from(" meet in"));
                     }
                     Built::Slid | Built::Spun => {
                         said.append(part(0));
@@ -2857,7 +2848,9 @@ impl MateRow {
 
     /// **The carriers of what the row was given, read off `ev`** — what
     /// it knew before is dropped, so nothing outlives the run that held
-    /// it. Answers whether any is another than before.
+    /// it, but for an entity of a body that `ev` has not got to: that is
+    /// known as it was until it has. Answers whether any is another than
+    /// before.
     fn read_carriers(&mut self, doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>) -> bool {
         let mut read = Carriers::default();
         let over = self.over.iter().flat_map(|over| {
@@ -2870,10 +2863,16 @@ impl MateRow {
                 let Some((_, entity)) = held.read_by(doc, Some(ev), side) else {
                     continue;
                 };
-                if let Some(carrier) = carrier_of(doc, ev, &entity) {
+                let drawn = held.drawn();
+                let owed = drawn.is_some_and(|(_, on)| crate::world::is_owed(ev, on.node()));
+                let before = owed.then_some(&self.carriers);
+                if let Some(carrier) = carrier_of(doc, ev, &entity).or_else(|| before?.of(held)) {
                     read.on.push((held.clone(), carrier));
                 }
-                if let Some(with) = held.drawn().and_then(|drawn| rim_faces(ev, drawn)) {
+                if let Some(with) = drawn
+                    .and_then(|drawn| rim_faces(ev, drawn))
+                    .or_else(|| before?.facing(held))
+                {
                     read.facing.push((held.clone(), with));
                 }
             }
@@ -5158,8 +5157,8 @@ impl PlacementEditor {
     /// nothing and reads a vertex ([`MateReading::of`]), and none that
     /// can be no far side ([`Self::no_far_side`]); beside a pivot's face,
     /// that face's own corners alone, as `ev`, the evaluation they are
-    /// drawn from, has them. None while no
-    /// row is focused, or while a pick chooses the target.
+    /// drawn from, has them, and none while it cannot say them. None while
+    /// no row is focused, or while a pick chooses the target.
     #[must_use]
     pub fn point_candidates(
         &self,
@@ -5206,8 +5205,9 @@ impl PlacementEditor {
     }
 
     /// The drawn body of the flat face the focused row's `side` reads a
-    /// pivot's axis off, and that face's corners in `ev`; `None` where it
-    /// reads none, or the face has none there.
+    /// pivot's axis off, and that face's corners in `ev`, none where it has
+    /// none there, as while its body is worked out; `None` where the side
+    /// reads no such face.
     fn pivot_corners(
         &self,
         side: MateSide,
@@ -5229,9 +5229,9 @@ impl PlacementEditor {
         else {
             return None;
         };
-        let boundary =
-            pncad::select::boundary_corners(ev, crate::marks::named_at(ev, *on)?, &[], face)
-                .ok()?;
+        let boundary = crate::marks::named_at(ev, *on)
+            .and_then(|at| pncad::select::boundary_corners(ev, at, &[], face).ok())
+            .unwrap_or_default();
         let corners = boundary.into_iter().flat_map(|edge| edge.ends);
         Some((*on, corners.map(|(name, _)| name).collect()))
     }
