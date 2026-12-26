@@ -1680,21 +1680,13 @@ fn world_carrier<T: Decide>(plane_a: &Surface<T>) -> &Surface<T> {
 /// [`crate::live::FaceView::surface`], a stale face key (the caller's
 /// argument) [`ChartRegionError::Corrupt`] and a pending surface
 /// [`ChartRegionError::PendingFace`].
-///
-/// Both doors read their pair's surfaces here, so a kind with no lower
-/// stretch bound refuses here ([`ChartRegionError::KindUnbuilt`]), before
-/// anything is said of the face's loops or rows: those of a kind this
-/// module does not read are not its to advise on.
 fn face_surface<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<&Surface<T>, ChartRegionError> {
     let surface = body
         .face(face)
         .ok_or(ChartRegionError::Corrupt)?
         .surface()
         .map_err(|_| ChartRegionError::PendingFace { face })?;
-    match geom_brep::unbuilt_kind(surface) {
-        Some(kind) => Err(ChartRegionError::KindUnbuilt { kind }),
-        None => Ok(surface),
-    }
+    Ok(surface)
 }
 
 /// A face's plane description as `(origin, unit normal)`; the CHART
@@ -3431,6 +3423,10 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   window reaching `π/2` reads a non-positive number and refuses,
 ///   which is the pole honestly having no azimuth extent. The polar
 ///   arm is exactly `r` at every latitude.
+/// - **Spheroid** `(a·inf|cos v|, min(a, c))`. The chart is orthogonal
+///   and its azimuth arm the sphere's of radius `a`. The meridian's
+///   speed `√(a²·sin²v + c²·cos²v)` runs between the two radii, so the
+///   lesser bounds it with no window.
 /// - **Torus** `(R − r, r)`. `|R + r·cos v| ≥ R − r` everywhere, so
 ///   this one needs no window at all, and both halves are the ring the
 ///   torus holds, decided positive past the band where it was minted
@@ -3469,7 +3465,14 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
         Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
-        Surface::Sphere { radius, .. } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            let (across, along, chart) = match surface {
+                Surface::Spheroid { radii, .. } => {
+                    (radii.equatorial_radius(), radii.least(), "spheroid")
+                }
+                Surface::Sphere { radius, .. } => (radius.get(), radius.get(), "sphere"),
+                _ => unreachable!("the arm's own two kinds"),
+            };
             let v_abs = v_lo.abs().max(v_hi.abs());
             // **`cos` is monotone only on `[0, π/2]`, and the window
             // is not required to live there.** `v` is shifted by whole
@@ -3486,15 +3489,9 @@ fn certified_arms<T: Decide + Bounds>(
                 .ends()
                 .is_some_and(|x| x.hi() <= core::f64::consts::FRAC_PI_2)
             {
-                return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
+                return Err(ChartRegionError::ArmUnbounded { chart });
             }
-            (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
-        }
-        // Its `v` stretch varies with the latitude: no arm is built.
-        Surface::Spheroid { .. } => {
-            return Err(ChartRegionError::KindUnbuilt {
-                kind: surface.kind(),
-            });
+            (gate(across * v_abs.cos(), chart)?, along)
         }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.

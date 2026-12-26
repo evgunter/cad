@@ -5075,7 +5075,7 @@ impl LocalMemo {
         c: Cell,
         off: impl FnOnce((f64, f64)) -> bool,
     ) -> Option<Rc<Vec<Rect>>> {
-        if c.capped || !matches!(w.surface, Surface::Sphere { .. }) {
+        if c.capped || !globe(&w.surface) {
             return None;
         }
         // The boundary is read on the carrier it is lifted on, the body's
@@ -5103,7 +5103,7 @@ impl LocalMemo {
         index: usize,
         w: &Window<'_, T>,
     ) -> Option<Rc<Vec<injective::Mark>>> {
-        if !matches!(w.surface, Surface::Sphere { .. }) {
+        if !globe(&w.surface) {
             return None;
         }
         self.frontiers
@@ -5121,7 +5121,7 @@ impl LocalMemo {
         index: usize,
         w: &Window<'_, T>,
     ) -> Option<Rc<injective::SphereChain>> {
-        if !matches!(w.surface, Surface::Sphere { .. }) {
+        if !globe(&w.surface) {
             return None;
         }
         self.chains
@@ -5129,6 +5129,13 @@ impl LocalMemo {
             .or_insert_with(|| injective::sphere_chain(&w.boundary).map(Rc::new))
             .clone()
     }
+}
+
+/// Whether `surface`'s chart is a sphere's: a sphere's own, or a spheroid's,
+/// the same azimuth and latitude under a stretch, one to one off its two
+/// poles.
+fn globe(surface: &Surface<Interval>) -> bool {
+    matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
 }
 
 /// **Whether two faces on one sphere record meet in the pair's cells
@@ -5180,8 +5187,11 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    let Surface::Sphere { radius, .. } = x.surface else {
-        return false;
+    // A turn of the chart moves a point by at most the greater radius.
+    let radius = match x.surface {
+        Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Spheroid { radii, .. } => radii.greatest(),
+        _ => return false,
     };
     let (Some(fa), Some(fb)) = (
         locals.frontier(false, task.i, x),
@@ -5202,7 +5212,7 @@ fn one_sphere<T: Real>(
     injective::one_sphere_meets_on_shared(
         (&fa, &fb),
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
-        (radius.get(), band),
+        (radius, band),
         &mut off,
     )
 }
@@ -6885,7 +6895,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             };
             superset(full_turn(), v)
         }
-        Surface::Sphere { .. } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let whole = (full_turn(), full_latitude());
             let (u, v) = chart().map_or(whole, |w| {
                 let [south, north] = w.poles;
@@ -6905,7 +6915,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
-                let outset = u.outset();
+                // A spheroid's caps are read on the sphere of its lesser
+                // radius, which it is a stretch of by at most the quotient
+                // of the two.
+                let outset = u.outset().map(|outset| match stored {
+                    Surface::Spheroid { radii, .. } => {
+                        outset * (radii.greatest() / radii.least())
+                    }
+                    _ => outset,
+                });
                 let u = within_turn(u.turn);
                 match outset.map(|o| o.certified_bracket().map(geom_core::Ends::hi)) {
                     None => (u, v),
@@ -6917,9 +6935,6 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
-        }
-        Surface::Spheroid { .. } => {
-            return unsupported(crate::injective::SPHEROID_UNREAD);
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));

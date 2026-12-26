@@ -621,12 +621,11 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
             and_proven(hull, surface)
         }
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
-            and_proven(base(Apex::MayHold), window())
-        }
-        // A spheroid's cover is its whole carrier's: no window narrows it
-        // yet.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
+        Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. } => and_proven(base(Apex::MayHold), window()),
+        Surface::Nurbs(_) | Surface::Approx(_) => base(Apex::MayHold),
     }
 }
 
@@ -638,12 +637,28 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
 /// a datum that is not a finite number, and for every other carrier. A `u`
 /// not read narrower than a turn is the whole channel, which has no seam.
 fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
-    let (frame, radii) = match surface {
-        Surface::Sphere { frame, radius } => (frame, (T::zero(), radius.get())),
-        Surface::Torus { frame, ring } => (frame, (ring.major_radius(), ring.minor_radius())),
-        Surface::Spindle { frame, sheet } => (frame, (sheet.major_radius(), sheet.minor_radius())),
-        _ => return None,
-    };
+    let (minor, patch): (T, Box<dyn Fn(CoverSpan<T>, ParamWindow<T>) -> Option<Cover<T>>>) =
+        match *surface {
+            Surface::Sphere { frame, radius } => (
+                radius.get(),
+                Box::new(move |u, v| Cover::patch(&frame, (T::zero(), radius.get()), u, v)),
+            ),
+            // A spheroid's window is read on the sphere of its lesser radius
+            // ([`ChartChannels::of`]), and so are its caps.
+            Surface::Spheroid { frame, radii } => (
+                radii.least(),
+                Box::new(move |u, v| Cover::spheroid_patch(&frame, radii, u, v)),
+            ),
+            Surface::Torus { frame, ring } => {
+                let radii = (ring.major_radius(), ring.minor_radius());
+                (radii.1, Box::new(move |u, v| Cover::patch(&frame, radii, u, v)))
+            }
+            Surface::Spindle { frame, sheet } => {
+                let radii = (sheet.major_radius(), sheet.minor_radius());
+                (radii.1, Box::new(move |u, v| Cover::patch(&frame, radii, u, v)))
+            }
+            _ => return None,
+        };
     let v = window.v?.window();
     let (u, cap) = match window.u {
         Some(Azimuth {
@@ -656,11 +671,11 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
         })
         | None => (CoverSpan::Whole, None),
     };
-    let rectangle = Cover::patch(frame, radii, u, v)?;
+    let rectangle = patch(u, v)?;
     let Some(cap) = cap else {
         return Some(rectangle);
     };
-    let height = (radii.1.powi(2) - cap.powi(2)).max(T::zero()).sqrt();
+    let height = (minor.powi(2) - cap.powi(2)).max(T::zero()).sqrt();
     // atan2: chart — the latitude of the caps' rim, `cap` off the axis
     let rim = height.atan2(cap);
     let end = quarter::<T>();
@@ -674,7 +689,7 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
         .zip(zones)
         .filter(|&(reached, _)| reached)
         .try_fold(rectangle, |held, (_, zone)| {
-            Some(held.hull(Cover::patch(frame, radii, CoverSpan::Whole, zone)?))
+            Some(held.hull(patch(CoverSpan::Whole, zone)?))
         })
 }
 
@@ -932,7 +947,9 @@ impl<T: Real> Crest<T> {
 /// `e`, and its conical points, once. `None` for a spline, whose critical
 /// points have no closed form. A plane and a cylinder have none and a cone
 /// its apex alone, since `x·e` is linear along a ruling. A sphere's smooth
-/// crest is its pole `c + r·e`.
+/// crest is its pole `c + r·e`, and a spheroid's the point its normal is `e`
+/// at, `c + Q·e/√(e·Q·e)`, `Q` the square of its stretch: `a²` across its axis
+/// and `c²` along it.
 ///
 /// **A circle revolved** (a torus, a spindle sheet). With `a` the axis,
 /// `t = e·a`, and `s`, `ê` the length and direction of `e`'s part off it,
@@ -981,10 +998,20 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
                 let (point, rho) = revolved(&frame, sheet.major_radius(), sheet.minor_radius(), e);
                 (point, Some(rho))
             }
+            Surface::Spheroid { frame, radii } => {
+                let axis = frame.axis();
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                let up = e.dot(axis);
+                let off = e - axis * up;
+                // Each part over its own radius' product with the whole, so
+                // no square of a radius is formed.
+                let reach = ((off * a).norm_squared() + (c * up).powi(2)).sqrt();
+                let point = off * (a * (a / reach)) + axis * (c * (c * up / reach));
+                (frame.origin() + point, None)
+            }
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
-            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
         };
@@ -1001,9 +1028,9 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. } => Vec::new(),
-        // A spheroid's crests are not built.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
     };
     let apexes = conical.into_iter().map(|(which, point)| Crest {
         point,
@@ -1919,6 +1946,15 @@ impl<T: Real> ChartChannels<T> {
             Surface::Sphere { radius, .. } => Some(Self {
                 u: Some(radius.get()),
                 v: Some(radius.get()),
+                ends: Some(quarter()),
+            }),
+            // Read on the sphere of its lesser radius `m`, which the spheroid
+            // is a stretch of by at least one either way: two points `d` apart
+            // on it are at most `d` apart there, so an allowance is no larger,
+            // and the chart is the same. A cap's radius is the sphere's too.
+            Surface::Spheroid { radii, .. } => Some(Self {
+                u: Some(radii.least()),
+                v: Some(radii.least()),
                 ends: Some(quarter()),
             }),
             _ => None,

@@ -530,6 +530,23 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
+        // Its gradient off the surface is no measure of the way to it, so the
+        // residual is asked, in metres.
+        geom::Surface::Spheroid { .. } => {
+            let off = Margin::of(geom_brep::implicit_residual(surface, p));
+            match decide(FaceNormalRead::OnChart, off, band) {
+                Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
+                    surface,
+                    f.sense(),
+                    p,
+                ))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
         geom::Surface::Cone { frame, slope, .. } => {
             let axis = frame.axis_line();
             let nappe = face_nappe_or_double(body, face, band);
@@ -554,10 +571,8 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         // form to differentiate, and a foot of `p` can land on another
         // sheet: a caller holding the chart point it placed `p` at takes
         // [`spline_outward_normal_at`], and one without names the kind in
-        // its own refusal. A spheroid's and a spindle sheet's arms are not
-        // written yet.
-        geom::Surface::Spheroid { .. }
-        | geom::Surface::Spindle { .. }
+        // its own refusal. A spindle sheet's arm is not written yet.
+        geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => Ok(Err(NoNormalAt::UnreadKind(surface.kind()))),
     }

@@ -2179,10 +2179,6 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
-/// The carrier phrase of a spheroid face, which neither this engine nor
-/// the clearance's reads.
-pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
-
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2206,20 +2202,16 @@ pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading take
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm. A spheroid, whose readings are not built.
+/// to the monotone arm.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
-        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
-            carrier: SPHEROID_UNREAD,
-            face,
-            side: Which::First,
-        }),
         // An approximated face is one policy with its fit: `window_of`
         // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
         // it makes carries `Approx`.
@@ -5397,7 +5389,7 @@ impl Params {
 impl Along {
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
-    /// line's image is a line or a circle, so an edge on it whose carrier
+    /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
     /// is a line or a circle has that line or circle as its own.
     ///
     /// **This reads the carrier's kind, not which line or circle it is.**
@@ -5417,6 +5409,7 @@ impl Along {
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         );
@@ -6932,8 +6925,6 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
-        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
-        // is presented.
         | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
@@ -7155,7 +7146,9 @@ pub(crate) fn sphere_pole_slivers(
     (u, v): ChartRect,
     outside: impl FnOnce((f64, f64)) -> bool,
 ) -> Option<Vec<ChartRect>> {
-    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+    if !matches!(surface, Surface::Sphere { .. } | Surface::Spheroid { .. })
+        || !(u.0 <= u.1 && v.0 <= v.1)
+    {
         return None;
     }
     let (s, n) = (pole_latitude(false), pole_latitude(true));
