@@ -196,3 +196,22 @@ fn a_third_member_names_in_every_order() {
     members.push(third);
     alike("three members", &doc, &members);
 }
+
+/// Two solids of one assembly under one notch: each has its own vertices
+/// fused and parted, in one run of the boolean, and each copy is still told
+/// what it is.
+#[test]
+fn a_tip_over_two_solids_of_an_assembly_names_in_both_orders() {
+    let (doc, members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (-1.0, 10.0));
+    let (doc, beside) = block_on(doc, members[0], (0.0, 8.0), (7.0, 9.0), 0.0, 2.0);
+    let (doc, both) = insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::spelled(vec![members[0].into(), beside.into()]),
+        },
+    );
+    let table = alike("two solids", &doc, &[both, members[1]]);
+    for y in [0.0, 6.0, 7.0, 9.0] {
+        assert_eq!(names_at(&table, [3.0, y, 2.0]), 2, "y = {y}");
+    }
+}
