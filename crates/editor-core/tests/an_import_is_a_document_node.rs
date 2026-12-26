@@ -582,3 +582,55 @@ fn a_split_carries_the_file_and_renames_its_cells() {
     assert_ne!(out.file_map[&was], was);
     assert_eq!(faces_of(&eval(&out.part), opened), 11);
 }
+
+/// **A name of a file that was replaced crosses neither a split nor an
+/// inline**: no carried import holds the file, so its map has no id for it,
+/// and each refuses by the name and the file.
+#[test]
+fn a_name_of_a_replaced_file_refuses_a_split_and_an_inline() {
+    use crate::fixture::resolver::{PartStore, with_resolver};
+    let (doc, node, shell, top) = opened_cube();
+    let was = file_id(&doc, node);
+    let (doc, placed) = fixture::place(doc, shell);
+    let doc = edited(
+        &doc,
+        &DocEdit::ReplaceImportFile {
+            node,
+            file: ImportFile::new(CUBE),
+        },
+    );
+    let split = editor_core::split(
+        &doc,
+        &[node, shell, placed].into_iter().collect(),
+        editor_core::DocumentId::derive("imported-part"),
+        Tol::witness(),
+        None,
+        &editor_core::Stop::default(),
+    );
+    match split {
+        Err(editor_core::SplitError::NameOnReplacedFile { name, file }) => {
+            assert_eq!((name.name(), file), (&top, was));
+        }
+        other => panic!("expected NameOnReplacedFile, got {other:?}"),
+    }
+
+    let mut store = PartStore::default();
+    let doc_ref = store.insert(fixture::assemble_world_copies(doc), Tol::witness());
+    let (host, instance) = fixture::insert_pinned(
+        empty("host"),
+        fixture::mated_instance(doc_ref),
+        &with_resolver(store.clone()),
+    );
+    let inlined = editor_core::inline(
+        &host,
+        instance,
+        &(std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>),
+        Tol::witness(),
+    );
+    match inlined {
+        Err(editor_core::InlineError::NameOnReplacedFile { name, file }) => {
+            assert_eq!((name.name(), file), (&top, was));
+        }
+        other => panic!("expected NameOnReplacedFile, got {other:?}"),
+    }
+}

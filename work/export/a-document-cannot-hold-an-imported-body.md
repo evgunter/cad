@@ -2,11 +2,13 @@
 id: a-document-cannot-hold-an-imported-body
 kind: issue
 title: A document cannot hold an imported body, so no verb reaches one from a document or from Python
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
+closed: 2026-12-26
+branch: export/import-node
 ---
 
 Found by the review of PR 10322 (a draft as a document node).
@@ -99,3 +101,12 @@ kind of name, which are hard to change once documents hold them.
   not as an assertion; its sizes are numbers copied out of the bracket, so
   another bracket changes the plate only by a new run; and Python can import
   the bracket and measure it whole, and neither read a face nor drill it.
+
+## Closed
+
+The first unit is built: `Node::Import`, its names (`RoleSeg::Imported`),
+`DocEdit::ReplaceImportFile` and `DocEdit::SetImportUncertainty`, and their
+Python doors. `crates/pncad-py/tests/test_import_node.py` drafts and fillets
+an imported part, deletes the file, and saves, loads and rebuilds it; and puts
+a second file in the first's place, whose entity numbers collide with it, and
+no old name resolves. What is left is the rows listed under **Then**.
