@@ -744,3 +744,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Merged: PR 11303** (d2db6237f09), the debug panic of PR 11053, before the nightly; **and PR 11280** (0e87fda91f7), the cure of PR 10525's two reds. The box half of the panic's caller is still to be drawn.
 - **PR 11310, a wall that may come back**, is out for its one short review, frozen at 177037d2d6, on the orchestrator's machine: a cloud session was refused a start again.
 - The bar's red on `step-import`'s dipping rim row is filed for GREEN.
+
+2026-12-26, 02:30Z
+
+- **PR 11234, the one-sided door, reviewed a second time: approve with fixes**, 1 MAJOR, 3 MINOR. The first review's three MAJORs are cured. The new one is a row: its draw was cut for time until it could no longer see the fault it names. Every trimmed draw is replanted at the final head; the orchestrator reads the delta and merges.
+- **`curved_edges::passes`' walk arm certifies leaves wrongly, on main too** (90 of 300 boxes beside a short straight spline 10.2 to 10.95 ε off). PR 11018 is its cure, and runs the reviewer's draw.
+- **PR 11018 takes in PR 11280 before its second full review.** Of 600,000 rays aimed at 15 bodies, 25,327 go from a refusal to the right side, none to a wrong one, and 32 from the right side to a refusal, each 1.5 to 5.5 ε from a corner, where the ratified text has a ray read nothing: ruled right.
