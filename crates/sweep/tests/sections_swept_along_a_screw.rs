@@ -924,3 +924,77 @@ fn a_reader_of_a_screws_turns_is_seen() {
     assert_eq!(read.unwrap(), topo::SolidContainment::Out);
     assert!(general.contains(&"a point against a solid"), "{general:?}");
 }
+
+/// **A section must itself be as wide as its walls need**: a wire's circle
+/// across, and the two corners of a bead cut by a short chord, which no
+/// other pair of segments reads, on a climb steep enough to lean the gap
+/// away.
+#[test]
+fn a_section_too_narrow_for_its_screw_is_refused() {
+    let gap = 60.0 * tol().eps();
+    let (x, r) = (2.0e-3, 0.5e-3);
+    let wire = |r: f64| profile::circle(p2(x, 0.0), r, tol()).unwrap().loop_;
+    let bead = |chord: f64| {
+        let foot = x + (r * r - 0.25 * chord * chord).sqrt();
+        Open.at(p2(foot, 0.5 * chord))
+            .arc_to(
+                Via {
+                    q: p2(x - r, 0.0),
+                    p: p2(foot, -0.5 * chord),
+                },
+                tol(),
+            )
+            .unwrap()
+            .line_to(Start, tol())
+            .unwrap()
+            .into()
+    };
+    for (what, narrow, wide) in [
+        ("wire", wire(0.5 * gap), wire(r)),
+        ("bead", bead(gap), bead(0.5e-3)),
+    ] {
+        let made = |lp, climb: f64| {
+            let profile = ConstructedProfile::new(SketchPlane::zx(), vec![lp])
+                .validate(tol())
+                .unwrap();
+            beside(&profile, climb, 1.0e-3 / climb).map(drop)
+        };
+        let e = made(narrow, 4.0).unwrap_err();
+        assert!(
+            matches!(
+                &e,
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] } if x == y
+            ),
+            "{what}: {e:?}"
+        );
+        made(wide, 4.0).unwrap_or_else(|e| panic!("{what}: {e}"));
+    }
+}
+
+/// **What the walls stray by is taken off the gap**: turns apart by what
+/// says "apart" of the screw's own walls, and by no more than one of the
+/// two may stray, are not told apart, and past what both may they are.
+#[test]
+fn what_the_walls_stray_by_is_taken_off_the_gap() {
+    let (eps, says) = (
+        tol().eps(),
+        geom_core::Band::linear(tol()).unwrap().escalate(),
+    );
+    let climb = 2.0 * P;
+    // The walls stand nearer than the section by this, or a little less.
+    let nearer = (1.0 + (climb / (TAU * 4.5e-3)).powi(2)).sqrt();
+    let made = |gap: f64| {
+        let wire = box_at(5.0e-3, (P, climb - gap), SketchPlane::zx());
+        beside(&wire, climb, 1.2).map(drop)
+    };
+    let e = made((says + eps) * nearer).unwrap_err();
+    assert!(
+        matches!(
+            e,
+            ScrewSweepError::TurnsMeet { turns: 1, .. }
+                | ScrewSweepError::TurnsUndecided { turns: 1, .. }
+        ),
+        "{e:?}"
+    );
+    made((says + 3.0 * eps) * nearer).unwrap();
+}

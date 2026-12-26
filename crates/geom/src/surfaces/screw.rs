@@ -143,8 +143,9 @@ impl<T: geom_core::SpanLocate> SweptByScrew<T> {
 /// that it takes for any net, whether or not it has another for a screw's.
 /// One that is handed the net without its surface cannot
 /// (`geom_brep::iso_boundary_row`, a trim's joints on a collapsed side, the
-/// certificate of a marched intersection), so no report is not a proof that
-/// none was made.
+/// certificate of a marched intersection), and one that looks at each stored
+/// pole or knot once does not (a box, a side that closes or is one point),
+/// as storing them did. So no report is not a proof that none was made.
 pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'static str) {
     #[cfg(any(test, feature = "test-support"))]
     if surface.screw().is_some() {

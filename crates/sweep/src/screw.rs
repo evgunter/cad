@@ -641,7 +641,11 @@ enum Placed<T: Real> {
 /// answers for each ([`topo::screw_turns`]), and a hole cannot reach
 /// another turn before the loop round it does. An outline is one curve
 /// through all its turns: the end of each copy is the start of the next.
-/// It is read against each copy that its heights reach.
+/// It is read against each copy that its heights reach. One that crosses a
+/// later copy crosses the first too, since a loop once round a cylinder or
+/// more that never crosses itself goes round once, so only how near it
+/// comes to a later copy, about the corner that it shares with the first,
+/// is left to those questions.
 fn walls_apart<T: geom::StoresFoot>(
     stood: &Stood<T>,
     climb: T,

@@ -26,8 +26,13 @@ by its first crossings, and a crossing is certain at the point it is aimed
 at, so nothing past that point can change the answer: a read that stops
 there would cost a long rod what a short one does, for any body.
 
-This reader does not report through `geom::surfaces::screw`'s guard: it
-takes the general line reader for every wall, so a test that asked would
-always fail. It reports once it has a way of its own.
+**A point asked against a long spring gives up.** `topo::point_in_solid`
+on a 40-turn spring (r 5 mm, climb 2 mm, a 1 mm square) refuses after 2.9 s
+at ε = 1e-9: the ray that it takes runs out of cells.
+
+This reader reports through `geom::surfaces::screw`'s guard as "a point
+against a solid", and the screw's tests allow that one name
+(`none_but_a_ray` in `crates/sweep/tests/sections_swept_along_a_screw.rs`):
+drop the exception with the search.
 
 **Review: single, full; letter M.**

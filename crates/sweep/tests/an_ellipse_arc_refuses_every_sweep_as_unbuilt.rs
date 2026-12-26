@@ -7,8 +7,10 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Decide, Ellipse2, Interval, Point2, Point3, Real, Tol, UnitVec2, Vec2};
-use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
+use geom_core::{ArcSweep, Decide, Ellipse2, Interval, Point2, Point3, Real, Tol, UnitVec2, Vec2};
+use profile::{
+    Open, Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Stretched, ValidatedProfile,
+};
 use sweep::{
     ExtrudeError, ExtrudeSide, Extrusion, LoftError, PathLeg, PathSweepError, ProfileRefusal,
     Revolution, RevolveAxis, RevolveError, ScrewSection, ScrewSweepError, SegmentError,
@@ -169,6 +171,48 @@ fn a_screw_refuses_however_its_section_stands() {
         );
         honest(&refused);
     }
+
+    // An outline is no profile, and its legs are read as they were drawn.
+    let tol = Tol::witness();
+    let outline = Open
+        .at(Point2::new(0.02, 0.0))
+        .line_to(Point2::new(0.02, 0.01), tol)
+        .unwrap()
+        .ellipse_to(
+            Stretched {
+                c: Point2::new(0.02, 0.02),
+                along: Vec2::new(1.0, 0.0),
+                factor: 0.5,
+                winding: ArcSweep::Ccw,
+                p: Point2::new(0.02, 0.03),
+            },
+            tol,
+        )
+        .unwrap()
+        .line_to(Point2::new(0.02, 0.05), tol)
+        .unwrap()
+        .end(tol)
+        .unwrap()
+        .chain;
+    let around = ScrewSection::Around {
+        outline: &outline,
+        plane: SketchPlane::xy(),
+        axis: RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        },
+    };
+    let refused = sweep::screw_sweep(around, 0.05, 1.0, tol)
+        .map(drop)
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            ScrewSweepError::EllipseUnbuilt { segment } if (segment.loop_index, segment.segment) == (0, 1)
+        ),
+        "{refused:?}"
+    );
+    honest(&refused);
 }
 
 /// Whether `refused` is a section's segment that has no curve yet.
