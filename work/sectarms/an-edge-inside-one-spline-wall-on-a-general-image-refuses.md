@@ -20,5 +20,5 @@ it. No door makes such a body today that I know of. The image alone is held by
 (`crates/topo/src/boolean/one_record_seam_rows.rs`), whose sides truly part.
 
 What cures it: the two images compared as wholes, by their control points on
-one set of knots, and the image shown off every line of the chart that allows a
-corner by the hull of its control points.
+one set of knots, and the normal's turn bounded over windows that cover the
+image.

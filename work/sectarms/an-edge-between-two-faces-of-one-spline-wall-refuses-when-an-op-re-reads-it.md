@@ -55,16 +55,21 @@ does not change the merge.
 `describe_edges` takes an edge inside one surface record as resting in that
 surface's chart, with no second order asked (`inside_one_record`,
 `boolean/ops.rs`). The key is the ground: two records of one shape still owe
-what they owed. For a surface with an implicit form it is enough. For a spline
-both sides must also state one line of the chart, off its seam and off every
-knot line of full multiplicity, with one sense
-(`geom_brep::one_smooth_line`). That is read off the knots, so it holds along
-the whole edge, and no station is read.
+what they owed. For a surface with an implicit form it is enough. An edge lies
+inside one spline surface where the surface has a tangent plane that turns
+continuously across the whole line, shown by a bound on the normal's turn there
+(`geom_brep::one_smooth_line`, over `NurbsLane::window_normal_turn`), and the
+two faces have one sense. The bound reads every cell the line touches, so it
+holds along the whole edge, and no station is read. Knots alone do not show it:
+where two columns of control coincide the wall turns a corner on a line that no
+knot marks.
 
 What is not shown so refuses as it did. The chart's own seam is
-`a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`, and an edge that is
-no line of the chart is
-`an-edge-inside-one-spline-wall-on-a-general-image-refuses`.
+`a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`, an edge that is no
+line of the chart is
+`an-edge-inside-one-spline-wall-on-a-general-image-refuses`, and one that ends
+on a crease line is
+`an-edge-inside-one-spline-wall-that-ends-on-a-crease-line-refuses`.
 
 ## A torus's two halves
 
