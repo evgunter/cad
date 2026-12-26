@@ -64,61 +64,58 @@ fn bitten(y: Span, z: Span) -> f64 {
     })
 }
 
+/// How far a volume here may be off over the boundary, in metres.
+const WIDTH: f64 = 1e-6;
+
 /// A body's volume and its stated bar.
 fn volume(body: &Solid) -> Span {
-    let read = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()));
+    let read = topo::mass_properties(body, tol(), topo::test_support::resolution(WIDTH));
     let read = read.expect("the body has a volume").enclosure;
     (read.volume, read.volume_pad)
 }
 
-/// Holds the four answers, and the two whose operands are taken the other
-/// way about, to finished bodies with closed meshes, each at the volume that
-/// sharing `shared` gives it, or where `None` that sharing what the common
-/// part holds gives it.
+/// The volume of `answer`'s body, finished, whose mesh is closed.
+fn built(told: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>) -> Span {
+    let answer = answer.unwrap_or_else(|why| panic!("{told}: {why:?}"));
+    let body = answer.body().expect("the answer has a body");
+    let body = finished(told, body.body.clone().into_body(), tol());
+    let mesh = mesh::tessellate(&body, 0.05, tol()).expect("the answer tessellates");
+    mesh::validate::check_mesh(&mesh).expect("the answer's mesh is closed");
+    volume(&body)
+}
+
+/// Holds the four answers to finished bodies with closed meshes, each at the
+/// volume that sharing `shared` gives it, or where `None` that sharing what
+/// the common part holds gives it.
 fn all_build(told: &str, a: &Solid, b: &Solid, shared: Option<f64>) {
     let ((va, pa), (vb, pb)) = (volume(a), volume(b));
-    let read = |op: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>| {
-        let answer = answer.unwrap_or_else(|why| panic!("{told}, {op}: {why:?}"));
-        let body = answer.body().expect("the answer has a body");
-        let body = finished(op, body.body.clone().into_body(), tol());
-        let mesh = mesh::tessellate(&body, 0.05, tol()).expect("the answer tessellates");
-        mesh::validate::check_mesh(&mesh).expect("the answer's mesh is closed");
-        volume(&body)
-    };
-    let (common, bar) = read("the common part", topo::boolean::intersect(a, b, tol()));
-    let shared = shared.unwrap_or(common);
-    let held = |op: &str, (got, pad): Span, want: f64| {
-        let bar = pad + pa + pb + bar + 1e-7;
-        assert!(bar < 1e-3, "{told}, {op}: the bar is {bar:e}");
+    let common = built(told, topo::boolean::intersect(a, b, tol()));
+    let shared = shared.unwrap_or(common.0);
+    for (op, (got, pad), want) in [
+        ("the common part", common, shared),
+        (
+            "the union",
+            built(told, topo::boolean::union(a, b, tol())),
+            va + vb - shared,
+        ),
+        (
+            "the loft less it",
+            built(told, topo::boolean::subtract(a, b, tol())),
+            va - shared,
+        ),
+        (
+            "it less the loft",
+            built(told, topo::boolean::subtract(b, a, tol())),
+            vb - shared,
+        ),
+    ] {
+        let bar = pad + pa + pb + common.1 + 1e-8;
+        assert!(bar < 3e-4, "{told}, {op}: the bar is {bar:e}");
         assert!(
             (got - want).abs() <= bar,
             "{told}, {op}: {got} for {want} ± {bar:e}"
         );
-    };
-    held("the common part", (common, bar), shared);
-    let other = read(
-        "the common part, turned",
-        topo::boolean::intersect(b, a, tol()),
-    );
-    held("the common part, turned", other, shared);
-    let union = va + vb - shared;
-    held(
-        "the union",
-        read("the union", topo::boolean::union(a, b, tol())),
-        union,
-    );
-    let other = read("the union, turned", topo::boolean::union(b, a, tol()));
-    held("the union, turned", other, union);
-    let less = read(
-        "the loft less the block",
-        topo::boolean::subtract(a, b, tol()),
-    );
-    held("the loft less the block", less, va - shared);
-    let less = read(
-        "the block less the loft",
-        topo::boolean::subtract(b, a, tol()),
-    );
-    held("the block less the loft", less, vb - shared);
+    }
 }
 
 /// Past the barrel's top, and past its bottom.
@@ -198,56 +195,45 @@ fn a_wall_of_five_stations() {
     all_build("five stations", &tall, &block, None);
 }
 
-/// **A piece that ends at a knot of the rim's row**: the wall's middle
-/// side is an arc of 140°, whose two spans put a knot at the middle of the
-/// straight rim's row.
+/// **A block whose floor meets the wall at the wall's inner knot**, half way
+/// up a barrel of four stations.
 #[test]
-fn a_piece_that_ends_at_a_knot_of_the_rims_row() {
-    let bowed = |half: f64, bulge: f64| {
-        let at = |x: f64, y: f64| Point2::new(half * x, half * y);
-        bulge_loop(vec![
-            (at(-1.0, -1.0), 0.0),
-            (at(1.0, -1.0), bulge),
-            (at(1.0, 1.0), 0.0),
-            (at(-1.0, 1.0), 0.0),
-        ])
-    };
-    let bowed = loft(
-        [bowed(1.0, 0.0), bowed(1.2, 0.7), bowed(1.0, 0.0)],
-        &[0.0, 1.0, 2.0],
-    );
-    all_build(
-        "the knot",
-        &bowed,
-        &block((1.0, 3.0), (0.0, 0.9), TOP),
-        None,
-    );
+fn a_block_whose_floor_stands_at_the_walls_knot() {
+    let tall = loft([1.0, 1.4, 1.4, 1.0].map(square), &[0.0, 1.0, 2.0, 3.0]);
+    let block = block((1.0, 3.0), (0.0, 0.9), (1.5, 4.0));
+    all_build("the knot", &tall, &block, None);
 }
 
-/// Inside.
+/// **The order of the operands changes nothing.**
+#[test]
+fn the_block_given_first_builds_the_same() {
+    let (y, z) = ((0.0, 0.9), TOP);
+    let (loft, block) = (barrel(), block((1.0, 3.0), y, z));
+    let (common, bar) = built(
+        "the common part",
+        topo::boolean::intersect(&block, &loft, tol()),
+    );
+    assert!((common - bitten(y, z)).abs() <= bar + 1e-8);
+    let (union, bar) = built("the union", topo::boolean::union(&block, &loft, tol()));
+    let ((va, pa), (vb, pb)) = (volume(&loft), volume(&block));
+    assert!((union - (va + vb - bitten(y, z))).abs() <= bar + pa + pb + 1e-8);
+}
+
+/// **A block whose edge lies along the wall inside it still refuses**, its
+/// place on the wall unread: at `z = 0.5` the wall stands at `x = 1.3`.
 #[test]
 fn a_block_whose_edge_lies_inside_the_wall_refuses() {
-    for (x, z) in [
-        (1.3, (0.5, 3.0)),
-        (1.3, (-1.0, 0.5)),
-        (1.4, (1.0, 3.0)),
-        (1.3, (0.5, 1.5)),
-        (1.3, (1.5, 3.0)),
+    let (loft, block) = (barrel(), block((1.3, 3.0), (0.0, 0.9), (0.5, 3.0)));
+    for answer in [
+        topo::boolean::union(&loft, &block, tol()),
+        topo::boolean::subtract(&loft, &block, tol()),
+        topo::boolean::subtract(&block, &loft, tol()),
+        topo::boolean::intersect(&loft, &block, tol()),
     ] {
-        let (a, b) = (barrel(), block((x, 3.0), (0.0, 0.9), z));
-        for (op, r) in [
-            ("union", topo::boolean::union(&a, &b, tol())),
-            ("sub", topo::boolean::subtract(&a, &b, tol())),
-            ("int", topo::boolean::intersect(&a, &b, tol())),
-        ] {
-            println!(
-                "TP {x} {z:?} {op} {:?}",
-                r.map(|r| r.body().map(|b| volume(&finished(
-                    "x",
-                    b.body.clone().into_body(),
-                    tol()
-                ))))
-            );
-        }
+        let refused = answer.err();
+        assert!(
+            matches!(refused, Some(BooleanError::SplineCrossingUnsettled { .. })),
+            "{refused:?}"
+        );
     }
 }

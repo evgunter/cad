@@ -2,8 +2,9 @@
 id: a-block-whose-face-holds-part-of-a-lofts-end-rim-refuses
 kind: issue
 title: A block whose side holds part of a loft's end rim, and ends partway along it, refuses the union, the difference and the common part
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -67,3 +68,18 @@ and the block's side. The wall it is asked of keeps the rim's other pieces.
 
 Not run: a block with a cylinder for its side, and an end exactly at a knot of
 the wall.
+
+## Closed
+
+Every refusal in the table builds, at the volume that the loft's half-width
+integrates to: `crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`.
+
+- **The parting** reads a chart that meets the edge's carrier along one end of
+  the chart alone (`chart_beside`, `slit.rs`). A plane holds the carrier and has
+  every control point off that end on one side of it. A loft's section plane is
+  one for its end rims. The end is the edge of the chart's domain, so the carrier
+  lies inside no face on the chart, whatever its trim.
+- **The stale rows** are dropped by the description, and the finish completes
+  them (the row linked above).
+
+A line along the wall inside its chart still refuses.

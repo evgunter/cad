@@ -5299,24 +5299,34 @@ mod tests {
         (body, edge, on_dome, held)
     }
 
-    /// `edge` described anew in the chart of its side plane, on `carrier`
-    /// over `span`.
-    fn on_its_side(
-        body: &mut Body<f64>,
-        (edge, on_dome): (EdgeKey, HalfEdgeKey),
-        carrier: geom::Curve3<f64>,
-        (param_start, param_end): (f64, f64),
-    ) {
+    /// The chart of the side plane that `edge` shares with the dome.
+    fn side_chart(
+        body: &Body<f64>,
+        edge: EdgeKey,
+        on_dome: HalfEdgeKey,
+    ) -> EdgeDescriptionSpec<f64> {
         let data = body.get_edge(edge).unwrap();
         let on_side = if data.he_plus == on_dome {
             data.he_minus
         } else {
             data.he_plus
         };
-        let side = surf(body, crate::pcurves::half_edge_face(body, on_side).key());
+        EdgeDescriptionSpec::chart(surf(
+            body,
+            crate::pcurves::half_edge_face(body, on_side).key(),
+        ))
+    }
+
+    /// `edge` described anew in its side plane, on `carrier` over `span`.
+    fn on_its_side(
+        body: &mut Body<f64>,
+        (edge, on_dome): (EdgeKey, HalfEdgeKey),
+        carrier: geom::Curve3<f64>,
+        (param_start, param_end): (f64, f64),
+    ) {
         let curve = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart(side),
-            carrier,
+            description: side_chart(body, edge, on_dome),
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -5331,7 +5341,8 @@ mod tests {
     fn a_description_drops_the_edges_row_on_a_spline_face() {
         let (mut body, edge, on_dome, held) = dome_edge();
         let face = crate::pcurves::half_edge_face(&body, on_dome).key();
-        body.describe_at_rest(edge, tol()).unwrap();
+        let in_side = side_chart(&body, edge, on_dome);
+        body.restate_stored_edge(edge, in_side, tol()).unwrap();
         let missing = |body: &Body<f64>| -> Vec<HalfEdgeKey> {
             let halves = crate::pcurves::loop_rows(body, body.get_face(face).unwrap().outer);
             halves
@@ -5380,6 +5391,17 @@ mod tests {
         );
         assert!(body.pcurve(on_dome).is_none());
         let refused = crate::finish::complete_in_place(&mut body, tol()).unwrap();
-        panic!("TP {refused:?}");
+        assert!(
+            matches!(
+                refused[..],
+                [ValidationError::Pcurve {
+                    finding: crate::pcurves::PcurveMintError::Certify {
+                        half_edge,
+                        error: geom_brep::PcurveCertifyError::Incidence(_),
+                    }
+                }] if half_edge == on_dome
+            ),
+            "{refused:?}"
+        );
     }
 }

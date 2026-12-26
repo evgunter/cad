@@ -2,8 +2,9 @@
 id: a-description-keeps-a-described-edges-stale-rows-on-a-spline-face
 kind: issue
 title: set_edge_curve and kev_describing keep a certified edge's rows on a spline-chart face across a description that moves its carrier or interval
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-26
 priority: P0
 cost: E
 ---
@@ -73,3 +74,15 @@ on one half-edge of the loft's wall, `RowInterval` and
 loft's top rim is described again as a chord over (0, 0.9), and the wall's row
 stays over (1.0, 1.9). Hence P0. The poses are in
 [the rim's row](../sectarms/a-block-whose-face-holds-part-of-a-lofts-end-rim-refuses.md).
+
+## Closed
+
+The drop, at one home: `Body::describe_edge_curve` (`crates/topo/src/attach.rs`)
+is the mutation half of `set_edge_curve` and `kev_describing`, and removes the
+described edge's rows on a spline face, for the finish to complete or refuse.
+It compares no numbers, as `Redescription::TakesCurve` does not. The doors that
+restate an edge on its stored carrier and interval (`restate_stored_edge`,
+`describe_at_rest`, and the description of a kept draft) keep the rows. A face
+off a spline chart that the site mint finds half-minted keeps its rows, as
+before. Rows: `a_description_drops_the_edges_row_on_a_spline_face` and
+`a_dropped_row_that_cannot_be_completed_refuses` (`attach.rs`).
