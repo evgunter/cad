@@ -449,6 +449,10 @@ impl Rat {
         if num.is_zero() {
             return Some(Self::zero());
         }
+        let bound = coeff_bound();
+        if bound > COEFF_BITS {
+            super::form::spend(1 + (num.bits() / 64) * (den.bits() / 64));
+        }
         let (num, den) = if den.is_negative() {
             (num.neg(), den.neg())
         } else {
@@ -476,7 +480,6 @@ impl Rat {
             super::form::refused(super::form::Refusal::Ring);
             return None;
         };
-        let bound = coeff_bound();
         if num.bits() > bound || den.bits() > bound {
             #[cfg(feature = "sym-profile-testing")]
             {
@@ -484,6 +487,7 @@ impl Rat {
                 profile::note(profile::FreezeCause::Coefficient);
             }
             super::form::refused(super::form::Refusal::Ring);
+            super::form::ring_stopped();
             return None;
         }
         #[cfg(feature = "sym-profile-testing")]
@@ -545,6 +549,7 @@ impl Rat {
                 #[cfg(feature = "sym-profile-testing")]
                 profile::note(profile::FreezeCause::Coefficient);
                 super::form::refused(super::form::Refusal::Ring);
+                super::form::ring_stopped();
                 return None;
             }
             Some(r.num.shl(k))

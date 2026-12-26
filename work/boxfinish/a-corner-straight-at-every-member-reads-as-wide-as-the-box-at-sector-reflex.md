@@ -2,10 +2,11 @@
 id: a-corner-straight-at-every-member-reads-as-wide-as-the-box-at-sector-reflex
 kind: issue
 title: A corner of a second split that is straight at every member reads as wide as the box at SectorRead::Reflex
-status: parked
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P2
-blocked_on: [the-default-ladder-has-no-wider-ring-to-try]
+pr: 11227
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
@@ -41,3 +42,8 @@ as well, 13 draws still end at this reading, as on the same main without it.
 `the-default-ladder-has-no-wider-ring-to-try`.
 
 **Done** when 2 #311 certifies.
+
+**Closed** (2026-12-25): the drive's ladder asks a 1024-bit ring, and all 13
+certify at its defaults, 2 #311 among them. Fourteen draws whose operation is
+refused over the box still open at this reading first:
+`a-straight-corners-reflex-reading-stands-open-at-a-1024-bit-ring`.

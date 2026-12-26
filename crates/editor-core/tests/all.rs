@@ -1018,6 +1018,8 @@ mod a_revolve_turns_about_a_line_of_its_profile;
 mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
+#[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]
+mod a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]

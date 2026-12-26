@@ -823,54 +823,15 @@
 //! Phase 1 tables are in the unit's PR). A retry is paid ONLY on a
 //! decision every rung of the first attempt refused, so the cost is a
 //! second walk per refusal and nothing at all where there are none.
-//! **At the nominal, two of the five documents measured there refuse
-//! nothing the tier is asked** — the two-hole plate and R1's annulus,
-//! whose whole `numeric` column is the numeric channel certifying a
-//! non-zero sign, where the tier is never consulted; R1's segment boss
-//! refuses one decision; R2's filleted bracket refuses 74 of 2,021 and
-//! R2's link 107 of 1,102.
+//! **What it costs is measured on the drive's ladder**, on the
+//! affordability line's documents, on the corpus's dearest and on random
+//! splits and booleans: `editor_core::drive::DEFAULT_SYM_RETRY` carries the
+//! tables. On the line's documents a leaf refuses 12 to 24 decisions, no
+//! attempt answers one, and none was stopped by the coefficient bound, so
+//! its ring attempt walks nothing there ([`rungs`]).
 //!
-//! **On the affordability line's instrument** — one whole-box leaf
-//! (`m10_10_leaf_cost_with_and_without_the_algebra`), release, the
-//! fastest of three takes — the shipped rules at one attempt per rung
-//! against the same rules with `SymRetry::kept_atom`: plate at `1e2·ε`
-//! 0.35 → 0.35 s, annulus 0.37 → 0.38, bracket 2.86 → 3.88, link
-//! 17.28 → 19.71, pad at `1e2·ε` 131.3 → 147.7. The line is 1.6 s. The
-//! bracket, the link and the pad are over it at the first attempt, and
-//! the ladder takes no document from under it to over it; it adds 36 %,
-//! 14 % and 12.5 % on those three, and it recovers six decisions on the
-//! bracket (the rule-A attempt), twelve on the link (the rule-G
-//! attempt) and nothing on the pad. **It
-//! SHIPS ON ACROSS THE LINE as a disclosed trade, as rule E did** (the
-//! rule-E section above): the shipped rules alone put those three over
-//! the line — the bracket at 10× and the link at 75× their M10-9 leaf —
-//! the ladder adds 1.0 s, 2.4 s and 16 s there and changes no
-//! certification, and the rule-G attempt returns exactly the ten
-//! decisions the default rule G costs the link's `geom_brep::CertifyRead::OnSurface2`.
-//! The rule-A attempt ships for its reach — the bracket's six decisions
-//! out of `numeric`, for about 0.4 s of the bracket's 1.0 s — on the
-//! same balance, named. `editor_core::drive::DEFAULT_SYM_RETRY` carries
-//! the table per mask, the reads-off reading that says the decision read
-//! is not what the ladder costs, and the argument.
-//!
-//! **What a ladder holds**, per attempt, as a session ends
-//! (`profile::SymProfile::retry_forms`), at the nominal: the segment
-//! boss 80 forms an attempt against a DAG of 12,638 nodes, the bracket
-//! 2,716 against 28,996, the link 5,259 against 19,564; the plate and the
-//! annulus none, because no attempt is made. [`RETRY_FORMS`] is set
-//! against those numbers.
-//!
-//! **The freeze causes under the refusals** are what the ladder's
-//! shapes were chosen against, and the instrument is the per-decision
-//! attribution ([`profile::DecisionRecord`], `rung_table`). On the
-//! bracket's 74 refused decisions their own walks froze 204 nodes on
-//! the coefficient bound, 161 on degree and 35 on terms; on the link's
-//! 107, 90 / 154 / 152. The ring is a leading cause on both, and a
-//! 512-bit ring retry recovers, predicate by predicate, no more than the
-//! kept-atom attempts do (the bracket's same six, eight of the link's
-//! twelve) at 4.50× the bracket's nominal replay where the kept-atom
-//! ladder is 1.47× — so the freeze cause is not the shape the retry
-//! that recovers it takes.
+//! **What a ladder holds** is per attempt and per node
+//! (`profile::SymProfile::retry_forms`); [`RETRY_FORMS`] is its guard.
 //!
 //! # The census: which identity-shaped predicates this tier reaches
 //!
@@ -2201,11 +2162,29 @@ impl SymRules {
 /// answered. The plain rung is left out for COST: it applies no rule a
 /// mask can shut (A0 only), so a masked attempt would re-walk it to the
 /// same answer. A wider-ring attempt could reach past a freeze the
-/// first plain walk hit; no shipped ladder makes one, and that reach is
-/// unmeasured. The top-residual rung is IN, because its residual is the plain form — unchanged on
-/// every attempt — and what an attempt changes there is only the rules
-/// the reduction applies and the ring it runs at, so a zero it reaches
-/// is a theorem exactly as the first attempt's would be.
+/// first plain walk hit; what the early walk leaves of that reach is
+/// unmeasured. The top-residual rung is IN for a mask, because its residual
+/// is the plain form — unchanged on every attempt — and what an attempt
+/// changes there is only the rules the reduction applies, so a zero it
+/// reaches is a theorem exactly as the first attempt's would be. The
+/// wider-ring attempt leaves it out: no ask is known that it proves there
+/// and its early walk does not.
+///
+/// **A wider ring is asked only what the bound stopped.** Its rules are the
+/// first attempt's, so work that the coefficient bound stopped nowhere
+/// ([`form::Lost`]) comes out the same at every wider bound, under the same
+/// terms. A rung whose work met no stop is not asked again. A stop is carried
+/// to every node built over it, also where nothing froze and the final form
+/// holds no trace of it: a rewrite or a gcd that the bound refused leaves a
+/// form that a wider ring brings to zero. This is about reach alone: a rung
+/// skipped wrongly would lose a proof and could never make one.
+///
+/// **The attempt runs under fewer terms** (`attempt_budget`), so its dearest
+/// product costs what the first attempt's does. It takes the first form of a
+/// node with no stop at it or under it, where that form is within those
+/// terms. A larger one it builds itself, and so freezes: one indeterminate
+/// stands for it wherever it stands, where the whole form would freeze what
+/// is built over it, each time apart.
 ///
 /// **Why a retry rather than a wider tier.** Widening the ring, or
 /// turning a rule on, is not monotone in what the tier discharges
@@ -2253,7 +2232,8 @@ impl SymRules {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SymRetry {
     /// **The WIDER RING one retry runs at**, in bits — `None` for no
-    /// ring retry. The FIRST attempt's bound is
+    /// ring retry. The attempt runs last, asks only what the narrower bound
+    /// stopped, and under fewer terms (type docs). The FIRST attempt's bound is
     /// [`rational::COEFF_BITS`] and this never moves it: the readings
     /// that set that constant stand, and this ladder adds attempts
     /// rather than widening the one everything else is measured at.
@@ -2265,17 +2245,12 @@ pub struct SymRetry {
     /// and a field `true` leaves it as the session has it. `None` in a
     /// slot is no attempt there.
     ///
-    /// **Several masks and not one, and the reason is measured.**
-    /// SYM-9's Phase 1 took each shape alone and then together, as
-    /// retries at the nominal: rule A shut recovers six decisions on
-    /// R2's bracket, rule G shut recovers twelve on R2's link, and the
-    /// two shut in ONE mask recovers the bracket's six and NONE of the
-    /// link's twelve. So one mask cannot express what the measurement
-    /// chose. Why the joint mask loses the twelve is NOT executed on
-    /// the link: the working hypothesis is that the twelve close
-    /// through rule A's `sqrt(X)² = X` once rule G has stopped
-    /// re-keying the atom, and what would confirm it is the render of
-    /// those residuals under both masks with their atom keys read off.
+    /// **Several masks and not one**: what one shape recovers can be lost by
+    /// the two together. Where SYM-9 measured it, rule G shut proved twelve
+    /// decisions of R2's link that rule A and rule G shut in ONE mask did not.
+    /// The normal form has changed since and proves those with no retry, so
+    /// the two attempts stand on that possibility and on what they prove
+    /// today, which `editor_core::drive::DEFAULT_SYM_RETRY` gives.
     pub without: [Option<SymRules>; MASKS],
     /// **The GROWTH GUARD** — the most forms ONE attempt's two memos may
     /// hold, for one node, before the ladder stops offering that
@@ -2323,12 +2298,9 @@ impl SymRetry {
 
     /// **The kept-atom ladder SYM-9 measured**: two attempts, one with
     /// rule G shut and then one with rule A's `sqrt(X)² = X` shut, and no
-    /// wider-ring attempt. It is the drive's default ladder;
-    /// `editor_core::drive::DEFAULT_SYM_RETRY`
-    /// carries the measurement that chose the shapes, the order (a tie
-    /// on reach and inside the takes' spread on cost, so either would
-    /// do; rule G's attempt goes first as SYM-9 shipped it) and the cost
-    /// against the 1.6 s line it ships across.
+    /// wider-ring attempt. The drive's default ladder is these two and one
+    /// at a wider ring; `editor_core::drive::DEFAULT_SYM_RETRY` carries what
+    /// it proves and costs. The order is a tie on both.
     ///
     /// The rule-G mask spells rule G's conjunct dials (`abs_square`,
     /// `root_magnitude`, `root_quotient`) shut with it, as every constructor that shuts
@@ -2599,12 +2571,12 @@ struct OverBrackets {
     /// against one the ring's guards refused
     /// ([`form::Refusal::Ring`]).
     budget_frozen: IdSet,
-    /// **The nodes whose first early form the budget cost something
-    /// without freezing them** ([`form::fell_short`]: a gcd or a
-    /// division out of work, a root square held), and every node built
-    /// over one — read beside `budget_frozen` by
-    /// [`froze_on_its_budget`].
-    budget_short: IdSet,
+    /// **What the first early walk gave up at a node or under it**
+    /// ([`form::Lost`]), for each node that is not nothing: what the budget
+    /// cost without freezing it, read beside `budget_frozen` by
+    /// [`froze_on_its_budget`], and where the ring's bound stopped it, which
+    /// the retry ladder's ring attempt reads ([`rungs`]).
+    lost_early: IdMap<form::Lost>,
     /// **The point reading of each node this leaf read** ([`point`]):
     /// its certified enclosure with every parameter at the leaf's point,
     /// `None` where it declines.
@@ -2621,6 +2593,9 @@ struct NodeOverBrackets {
     /// registry. A function of `registry` too, so it is the node's and a
     /// registration clears it; never built while the registry is empty.
     forms_door: IdMap<Arc<Form>>,
+    /// [`OverBrackets::lost_early`]'s twin for the first door walk,
+    /// cleared with `forms_door`.
+    lost_door: IdMap<form::Lost>,
     /// **The retry attempts' memos, one entry per attempt beyond the
     /// first** ([`SymRetry`]). An attempt's forms are built under its
     /// own rules or ring bound and are never read into the first
@@ -2971,6 +2946,7 @@ impl Session {
     fn state(&mut self, a: SymId, b: SymId) {
         self.node.registry.insert(a, b);
         self.node.node_forms.forms_door.clear();
+        self.node.node_forms.lost_door.clear();
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -3242,10 +3218,11 @@ struct Reduction {
     /// pass's arithmetic applies the root relations wherever the
     /// session's rule A is on ([`Session::cx`]).
     rules: SymRules,
+    /// The ring bound it ran at, which the attempt's budget goes with
+    /// (`attempt_budget`).
     bits: u64,
-    /// Whether the budget cost the reduction something
-    /// ([`form::fell_short`]), reported again on a hit.
-    short: bool,
+    /// What the reduction came to, noted again on a hit.
+    since: form::Since,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -3307,9 +3284,12 @@ impl RetryMemo {
 /// link 5,259 against 19,564 and R2's bracket 2,716 against 28,996 (the
 /// nominal), R1's segment boss 80; the plate and the annulus none. And
 /// an attempt holds at most one form per node id in each of its two
-/// memos — about 65,000 on the pad. The cap sits above both, so no measured
-/// document reaches it, and a document that does degrades into missed
-/// cancellations rather than into memory.
+/// memos — about 65,000 on the pad. The cap sits above both, so none of
+/// these documents reaches it, and one that does degrades into missed
+/// cancellations rather than into memory. The corpus's `die_composed`
+/// reached it with a ring attempt that walked every refused decision
+/// from the leaves up, and does not with the one that asks what the
+/// bound stopped.
 ///
 /// **The check is before the walk** (`ladder`), so an attempt admitted
 /// just under the cap can add one walk's worth past it: the bound on an
@@ -4455,13 +4435,14 @@ fn form_in(
     sess: &mut Session,
     memo: &mut IdMap<Arc<Form>>,
     root: SymId,
-    early: bool,
-    registry: bool,
-    first: bool,
+    kind: WalkKind,
+    pass: Pass,
 ) -> Arc<Form> {
+    let (early, registry) = (kind != WalkKind::Plain, kind == WalkKind::Door);
+    let first = pass == Pass::First;
     // The walk [`early_form`] runs: the one whose freezes
     // [`froze_on_its_budget`] reads the cause of.
-    let notes_causes = first && early && !registry;
+    let notes_causes = first && kind == WalkKind::Early;
     // The freeze this WALK made. The running count is the leaf's WORK,
     // and it is what the column says only outside a drive: a leaf of a
     // drive has its column rewritten as its NEED at the leaf's end
@@ -4501,6 +4482,19 @@ fn form_in(
         if memo.contains_key(&id) {
             continue;
         }
+        // **A form the bound did not stop is the first attempt's own**:
+        // the same rules built it, and a wider ring builds it again bit for
+        // bit. Past this attempt's own terms it is built here instead, as
+        // any other: whole, it would freeze what stands over it, where
+        // frozen itself it is one indeterminate wherever it stands.
+        if let Pass::Wider(_) = pass
+            && !sess.lost_at(kind, id).stopped
+            && let Some(f) = sess.first_form(kind, id)
+            && within(sess.budget, &f)
+        {
+            memo.insert(id, f);
+            continue;
+        }
         // **The registered-identity door** ([`Sym::register_equal`]),
         // and the whole of where it acts: a node a constructor
         // registered against another takes THAT node's form.
@@ -4511,6 +4505,9 @@ fn form_in(
             let to = sess.alias(id);
             if to != id {
                 if let Some(f) = memo.get(&to).cloned() {
+                    if first {
+                        sess.note_lost(kind, id, sess.lost_at(kind, to));
+                    }
                     memo.insert(id, f);
                 } else {
                     stack.push((id, false));
@@ -4564,8 +4561,8 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
-            if notes_causes && sess.over_brackets.budget_short.contains_key(&node.kids[0]) {
-                sess.over_brackets.budget_short.insert(id, ());
+            if first {
+                sess.note_lost(kind, id, sess.lost_at(kind, node.kids[0]));
             }
             if plain && sess.unknown.contains_key(&node.kids[0]) {
                 sess.unknown.insert(id, ());
@@ -4574,6 +4571,13 @@ fn form_in(
             }
             memo.insert(id, f);
             continue;
+        }
+        if let Pass::Wider(start) = pass
+            && start.since().spent > RING_WORK
+        {
+            let f = frozen(sess, root);
+            memo.insert(root, Arc::clone(&f));
+            return f;
         }
         let empty = Form::zero();
         let fa = if arity >= 1 {
@@ -4603,7 +4607,7 @@ fn form_in(
             #[cfg(feature = "sym-profile-testing")]
             let t0 = profile::clock();
             form::take_refusal();
-            form::take_fell_short();
+            let before = form::Mark::now();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
             // A form a rule assembled from polynomials is brought to
@@ -4673,13 +4677,12 @@ fn form_in(
             if over && notes_causes {
                 sess.over_brackets.budget_frozen.insert(id, ());
             }
-            let short = form::take_fell_short()
-                || node
+            if first {
+                let lost = node
                     .kids()
                     .iter()
-                    .any(|k| sess.over_brackets.budget_short.contains_key(k));
-            if short && notes_causes {
-                sess.over_brackets.budget_short.insert(id, ());
+                    .fold(before.lost(), |lost, k| lost.or(sess.lost_at(kind, *k)));
+                sess.note_lost(kind, id, lost);
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4740,13 +4743,15 @@ fn mint_atom(sess: &mut Session, id: u128, early: bool, info: impl FnOnce() -> A
 /// construction.** The reduction reads its input form, the rules, the
 /// budget, the step cap, the ring bound (`rational::coeff_bound`) and
 /// the session's atom table, which it only LOOKS UP, at the ids a form
-/// carries to a power past one ([`algebra::squared`]). The budget and
-/// the step cap are fixed for the session; the rules and the ring bound
-/// are in the key, because a retry attempt runs its walks under its
-/// own — the SESSION's rules, not only the pass's: the pass runs rule B
-/// alone ([`per_node_rules`]), but its arithmetic knows the roots
-/// wherever the session's rule A is on ([`Session::cx`]), so a
-/// rule-A-off attempt reduces a held root square differently. A record that is in the table never changes: `mint_atom` and
+/// carries to a power past one ([`algebra::squared`]). The step cap is
+/// fixed for the session; the rules and the ring bound are in the key,
+/// because a retry attempt runs its walks under its own, and the bound
+/// stands for the budget too: every attempt at one bound runs under one
+/// budget (`attempt_budget`). The rules are the SESSION's, not only the
+/// pass's: the pass runs rule B alone ([`per_node_rules`]), but its
+/// arithmetic knows the roots wherever the session's rule A is on
+/// ([`Session::cx`]), so a rule-A-off attempt reduces a held root square
+/// differently. A record that is in the table never changes: `mint_atom` and
 /// the drive memo's seeding only insert an id that is absent, under a
 /// key that is a hash of the op, the payload and the argument's digest.
 /// A lookup that FOUND NOTHING can change — an atom minted since — so
@@ -4803,16 +4808,14 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             {
                 sess.reduction_hits += 1;
             }
-            if bucket[at].short {
-                form::fell_short();
-            }
+            bucket[at].since.note();
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
         sess.reductions_held -= 1;
     }
     let (mut absent, mut twins) = (Vec::new(), Vec::new());
-    let before = form::take_fell_short();
+    let before = form::Mark::now();
     let out = algebra::reduce_noting(
         f,
         rules,
@@ -4823,10 +4826,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         &mut twins,
     )
     .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
-    let short = form::take_fell_short();
-    if before || short {
-        form::fell_short();
-    }
+    let since = before.since();
     // Rule B's `cos` twins are recorded here, where the form that
     // carries them is kept: every atom id in a memoized form is in the
     // atom table, so no later read of the table depends on whether
@@ -4842,7 +4842,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             input: Arc::clone(f),
             rules: session_rules,
             bits,
-            short,
+            since,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4922,6 +4922,33 @@ enum WalkKind {
     Door,
 }
 
+/// **Which attempt a walk is of**, as far as the walk itself differs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pass {
+    /// The first attempt: it notes what it gave up ([`form::Lost`]).
+    First,
+    /// A retry under other rules, or at a ring no wider: it builds every
+    /// form anew.
+    Anew,
+    /// A retry under the first attempt's rules at a wider ring: it takes
+    /// the first attempt's form of each node that the bound did not stop, and
+    /// gives its root up past [`RING_WORK`], counted from the mark it holds.
+    Wider(form::Mark),
+}
+
+impl Pass {
+    /// The pass of a retry's walk that starts now at the ring bound `bits`.
+    /// Only the ring's own attempt is at a wider one, under the first
+    /// attempt's rules ([`SymRetry::attempts`]).
+    fn retry_at(bits: u64) -> Self {
+        if bits > rational::COEFF_BITS {
+            Self::Wider(form::Mark::now())
+        } else {
+            Self::Anew
+        }
+    }
+}
+
 /// **Which memo a walk reads and fills**: the first attempt's three,
 /// or one retry attempt's early or door table (`NodeOverBrackets::retries`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4948,6 +4975,41 @@ impl MemoSlot {
 }
 
 impl Session {
+    /// What the first attempt's walk of `kind` gave up at `id` or under it.
+    /// The plain walk keeps no such record.
+    fn lost_at(&self, kind: WalkKind, id: SymId) -> form::Lost {
+        let lost = match kind {
+            WalkKind::Plain => None,
+            WalkKind::Early => self.over_brackets.lost_early.get(&id),
+            WalkKind::Door => self.node.node_forms.lost_door.get(&id),
+        };
+        lost.copied().unwrap_or_default()
+    }
+
+    /// Adds `lost` to what that walk gave up at `id`.
+    fn note_lost(&mut self, kind: WalkKind, id: SymId, lost: form::Lost) {
+        if lost == form::Lost::default() {
+            return;
+        }
+        let held = match kind {
+            WalkKind::Plain => return,
+            WalkKind::Early => &mut self.over_brackets.lost_early,
+            WalkKind::Door => &mut self.node.node_forms.lost_door,
+        };
+        let at = held.entry(id).or_default();
+        *at = at.or(lost);
+    }
+
+    /// The first attempt's form of `id` on the walk of `kind`.
+    fn first_form(&self, kind: WalkKind, id: SymId) -> Option<Arc<Form>> {
+        let forms = match kind {
+            WalkKind::Plain => &self.forms,
+            WalkKind::Early => &self.over_brackets.forms_early,
+            WalkKind::Door => &self.node.node_forms.forms_door,
+        };
+        forms.get(&id).cloned()
+    }
+
     /// The memo `slot` names, growing the retry tables to reach it.
     fn memo_slot(&mut self, slot: MemoSlot) -> &mut IdMap<Arc<Form>> {
         let retry = |r: &mut Vec<RetryMemo>, k: usize| {
@@ -4985,20 +5047,41 @@ struct WalkScope<'s> {
     sess: &'s mut Session,
     slot: MemoSlot,
     memo: IdMap<Arc<Form>>,
-    kept: SymRules,
+    kept: (SymRules, SymBudget),
     #[cfg(feature = "sym-profile-testing")]
     outer: u8,
 }
 
 impl Drop for WalkScope<'_> {
     fn drop(&mut self) {
-        self.sess.rules = self.kept;
+        (self.sess.rules, self.sess.budget) = self.kept;
         let memo = core::mem::take(&mut self.memo);
         *self.sess.memo_slot(self.slot) = memo;
         #[cfg(feature = "sym-profile-testing")]
         profile::set_attempt(self.outer);
     }
 }
+
+/// **The budget an attempt at the ring bound `bits` runs under**: the
+/// session's, its terms fewer by the square of what the ring is wider.
+/// A product of two coefficients costs the square of their width, so the
+/// dearest form an attempt may build costs what the first attempt's does.
+/// An ask that no width answers is what this bounds
+/// (`editor_core::drive::DEFAULT_SYM_RETRY` has one's price). It costs reach
+/// too, an identity over forms past these terms, which no measured document
+/// or draw asks for.
+fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
+    if bits <= rational::COEFF_BITS {
+        return budget;
+    }
+    let wider = usize::try_from(bits.div_ceil(rational::COEFF_BITS)).unwrap_or(usize::MAX);
+    SymBudget {
+        max_terms: (budget.max_terms / wider.saturating_mul(wider)).max(1),
+        ..budget
+    }
+}
+
+const RING_WORK: u64 = 1 << 20;
 
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
@@ -5028,11 +5111,11 @@ fn walk(
         !first || (rules == sess.rules && bits == rational::COEFF_BITS),
         "the first attempt is the session's rules at COEFF_BITS"
     );
-    let kept = if first {
-        sess.rules
-    } else {
-        core::mem::replace(&mut sess.rules, rules)
-    };
+    let kept = (sess.rules, sess.budget);
+    if !first {
+        sess.rules = rules;
+        sess.budget = attempt_budget(sess.budget, bits);
+    }
     #[cfg(feature = "sym-profile-testing")]
     let (t0, outer) = (profile::clock(), profile::set_attempt(attempt));
     let mut scope = WalkScope {
@@ -5043,19 +5126,29 @@ fn walk(
         #[cfg(feature = "sym-profile-testing")]
         outer,
     };
-    let (early, registry) = match kind {
-        WalkKind::Plain => (false, false),
-        WalkKind::Early => (true, false),
-        WalkKind::Door => (true, true),
-    };
     let WalkScope { sess, memo, .. } = &mut scope;
     let out = if first {
-        form_in(sess, memo, root, early, registry, true)
+        form_in(sess, memo, root, kind, Pass::First)
     } else {
-        rational::with_coeff_bound(bits, || form_in(sess, memo, root, early, registry, false))
+        rational::with_coeff_bound(bits, || {
+            form_in(sess, memo, root, kind, Pass::retry_at(bits))
+        })
     };
-    let out = if early && rules.angle_sum {
-        turn::settle(&out, sess).map_or(out, Arc::new)
+    let out = if kind != WalkKind::Plain && rules.angle_sum {
+        let before = form::Mark::now();
+        let out = turn::settle(&out, sess).map_or(out, Arc::new);
+        if first {
+            let stopped = before.lost().stopped;
+            sess.note_lost(
+                kind,
+                root,
+                form::Lost {
+                    stopped,
+                    short: false,
+                },
+            );
+        }
+        out
     } else {
         out
     };
@@ -5227,7 +5320,7 @@ fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
 /// node the walk froze because its form outgrew the session's term or
 /// degree bound (`form_in`'s freeze, [`OverBrackets::budget_frozen`]) — or
 /// the budget cost the form something without freezing it, at `id` or
-/// below ([`OverBrackets::budget_short`]: a cancellation a gcd or a division
+/// below ([`OverBrackets::lost_early`]: a cancellation a gcd or a division
 /// ran out of work for, a root square held). A node the ring's guards
 /// froze (a coefficient past its bound, an exponent overflow) is not: a
 /// larger budget would not read it. A poisoned form is no freeze: it
@@ -5240,7 +5333,7 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         if early.poisoned {
             return Some(false);
         }
-        if sess.over_brackets.budget_short.contains_key(&id) {
+        if sess.lost_at(WalkKind::Early, id).short {
             return Some(true);
         }
         Some(any_indet(sess, &early, |x| {
@@ -5399,14 +5492,26 @@ fn rungs(
     (rules, bits): (SymRules, u64),
     path: Path,
 ) -> Option<Rung> {
-    if rules.early && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero() {
+    // **An attempt at a wider ring asks a rung only where the bound
+    // stopped that rung's work on the first attempt.** Its rules are the
+    // first attempt's, so where nothing was stopped it would build the
+    // same forms again.
+    let wider = attempt > 0 && bits > rational::COEFF_BITS;
+    let asks = |lost: form::Lost| !wider || lost.stopped;
+    if rules.early
+        && asks(sess.lost_at(WalkKind::Early, id))
+        && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero()
+    {
         return Some(Rung::Early);
     }
     // Rules A and B over the residual, once. The residual is the PLAIN
     // form on every attempt — the plain rung is never retried — but the
-    // reduction runs under the attempt's rules and at its ring bound, so
-    // a retry can close here what the first attempt's ring refused.
-    if rules.sqrt_square || rules.pythagoras {
+    // reduction runs under the attempt's rules, so a kept-atom attempt can
+    // close here what the first did not. An attempt at a wider ring leaves
+    // it out: its early walk applies the same two rules from the leaves up,
+    // where the plain form holds what the narrower ring froze, and no ask
+    // is known that this rung proves there and the walk does not.
+    if (rules.sqrt_square || rules.pythagoras) && !wider {
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
@@ -5424,6 +5529,7 @@ fn rungs(
         && rules.registered
         && rules.early
         && !sess.node.registry.is_empty()
+        && asks(sess.lost_at(WalkKind::Door, id))
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
@@ -6444,6 +6550,164 @@ mod tests {
 
     fn columns(c: &SymCounts) -> [u64; 3] {
         [c.symbolic, c.numeric, c.retried]
+    }
+
+    /// **A ring attempt walks nothing where the bound stopped nothing**:
+    /// `x·y + 1/3` is no identity and every coefficient of it fits, so a
+    /// wider ring would build the form again. Beside it, a margin whose
+    /// product the bound refused is walked. Reds with [`rungs`] asking at
+    /// a wider ring whatever the first attempt met.
+    #[test]
+    fn a_ring_attempt_is_not_walked_where_the_bound_stopped_nothing() {
+        let walked = |m: fn() -> Sym<f64>| {
+            with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+                let _ = discharge_in(m().node(), Path::Decision);
+                retry_memo_sizes().iter().sum::<usize>()
+            })
+            .0
+        };
+        assert_eq!(
+            walked(|| p("x", 0.5) * p("y", 0.5) + Sym::from_f64(1.0 / 3.0)),
+            0
+        );
+        assert!(walked(|| p("x", 0.5) + two_spellings_past_the_ring()) > 0);
+    }
+
+    /// **The bound's stop is carried to every node built over it, and to
+    /// no other, and a ring attempt takes the first attempt's form of
+    /// each that has none.** The margin is `x·y`, which the bound does
+    /// not stop, beside a product past it. Reds with the stop kept to the
+    /// node it was made at (the difference above it is then taken as the
+    /// first attempt left it, and is not proved), and with nothing taken.
+    #[test]
+    fn a_ring_attempt_takes_the_forms_the_bound_did_not_stop() {
+        let ((), counts) = with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+            let (small, past) = (p("x", 0.5) * p("y", 0.25), two_spellings_past_the_ring());
+            // Three nodes above the products the bound refused.
+            let margin = (past + small) - small;
+            assert!(decides_zero(margin));
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let sess = s.as_ref().unwrap();
+                let (at, small) = (margin.node(), small.node());
+                assert!(sess.lost_at(WalkKind::Early, at).stopped);
+                assert!(!sess.lost_at(WalkKind::Early, small).stopped);
+                let wide = &sess.node.node_forms.retries[0].early;
+                assert!(wide[&at].is_zero(), "built again, at the wider ring");
+                assert!(!sess.first_form(WalkKind::Early, at).unwrap().is_zero());
+                let first = sess.first_form(WalkKind::Early, small).unwrap();
+                assert!(Arc::ptr_eq(&wide[&small], &first), "the same allocation");
+            });
+        });
+        assert_eq!(columns(&counts), [1, 0, 1]);
+    }
+
+    /// **A stop counts where no node froze, and where a memo answers for
+    /// it.** `sin(atan X) = X·cos(atan X)`, and at `X = c³·x` the bound
+    /// stops rule D's root of `1 + X²`: the sine and the cosine stay atoms,
+    /// no node freezes, and the difference is no zero form. The second
+    /// margin spells `X` the other way about: its nodes are new, `atan X`
+    /// is one form, and the closed forms' memo answers for the refusal.
+    /// Reds with a ring attempt asked only of a form that holds a frozen
+    /// node, and at the second margin with the memo keeping silent.
+    #[test]
+    fn a_stop_that_froze_nothing_is_asked_at_the_wider_ring() {
+        let ((), counts) = with_session_retry(budget(), SymRules::shipped(), ring(1024), || {
+            let c = Sym::<f64>::from_f64(1.0 / 3.0);
+            let (x, cubed) = (p("x", 0.5), c * c * c);
+            for big in [x * cubed, cubed * x] {
+                let (sin, cos) = big.atan().sin_cos();
+                let m = sin - big * cos;
+                assert!(decides_zero(m));
+                SESSION.with(|s| {
+                    let s = s.borrow();
+                    let sess = s.as_ref().unwrap();
+                    let first = sess.first_form(WalkKind::Early, m.node()).unwrap();
+                    assert!(!first.is_zero(), "the first form is no zero");
+                    let frozen = any_indet(sess, &first, |i| {
+                        sess.node_of(SymId(i)).is_some_and(|n| n.op != SymOp::Param)
+                    });
+                    assert!(!frozen, "nor does it hold a frozen node");
+                });
+            }
+        });
+        assert_eq!(columns(&counts), [2, 0, 2]);
+    }
+
+    /// The drive's ladder, over the drive's budget ([`budget`]).
+    fn at_the_drives_dials<R>(ask: impl FnOnce() -> R) -> R {
+        let ladder = SymRetry {
+            bits: Some(1024),
+            ..kept_atom()
+        };
+        with_session_retry(budget(), SymRules::shipped(), ladder, ask).0
+    }
+
+    /// `(1 + x + y + z)^n`: 220 terms at 9, 286 at 10.
+    fn dense(n: i32) -> Sym<f64> {
+        let [x, y, z] = ["x", "y", "z"].map(|name| p(name, 0.5));
+        (Sym::one() + x + y + z).powi(n)
+    }
+
+    /// **A form past the attempt's own terms is not handed to it whole.** At
+    /// 286 terms, past the 256 that the attempt runs under, `F` freezes and
+    /// stands as one indeterminate on both sides of `c⁶·F = F·c³·c³`. Whole,
+    /// it would make the two products freeze instead, apart. Red with a first
+    /// form taken whatever its size.
+    #[test]
+    fn a_large_form_beside_a_stopped_factor_is_still_proved() {
+        let c = || Sym::<f64>::from_f64(1.0 / 3.0);
+        let three = || c() * c() * c();
+        for n in [9, 10] {
+            let proof = at_the_drives_dials(|| {
+                let f = dense(n);
+                let six = c() * c() * c() * c() * c() * c();
+                discharge_in((six * f - f * three() * three()).node(), Path::Decision)
+            });
+            assert!(proof.is_some(), "the power {n}");
+        }
+    }
+
+    /// **The session has its own terms again after a ring attempt**: an
+    /// identity of 286 terms is proved after an ask that the wider ring left
+    /// open. Red with `WalkScope` keeping the attempt's budget.
+    #[test]
+    fn the_sessions_terms_stand_after_a_ring_attempt() {
+        at_the_drives_dials(|| {
+            let open = two_spellings_past_the_ring() + p("x", 0.5);
+            assert_eq!(discharge_in(open.node(), Path::Decision), None);
+            let identity = dense(10) - dense(5) * dense(5);
+            assert!(discharge_in(identity.node(), Path::Decision).is_some());
+        });
+    }
+
+    /// **An alignment past the bound is a stop**: `1 + 2⁻³⁰⁰` is one
+    /// coefficient of 301 bits. Red with `Rat::add` keeping silent about it.
+    #[test]
+    fn a_sum_the_bound_would_not_align_is_asked_at_the_wider_ring() {
+        at_the_drives_dials(|| {
+            let (one, tiny) = (Sym::<f64>::one(), Sym::<f64>::from_f64(2f64.powi(-300)));
+            let sum = (one + tiny) - one - tiny;
+            let proof = discharge_in(sum.node(), Path::Decision);
+            assert!(matches!(proof, Some((_, 1..))), "{proof:?}");
+        });
+    }
+
+    /// **An attempt's dearest product costs what the first attempt's
+    /// does**: four times the width is a sixteenth of the terms. The
+    /// first attempt and every kept-atom attempt run at the session's
+    /// own, and a budget never falls to the zero terms that shut the tier.
+    #[test]
+    fn a_wider_ring_runs_under_fewer_terms() {
+        let terms = |bits| attempt_budget(budget(), bits).max_terms;
+        assert_eq!(terms(rational::COEFF_BITS), 4096);
+        assert_eq!((terms(512), terms(1024)), (1024, 256));
+        let few = SymBudget {
+            max_terms: 8,
+            max_degree: 128,
+        };
+        assert_eq!(attempt_budget(few, 1024).max_terms, 1);
+        assert_eq!(attempt_budget(few, 1024).max_degree, 128);
     }
 
     /// **THE NEGATIVE ROW**: a decision the first attempt refuses AND
@@ -7621,7 +7885,7 @@ mod tests {
     /// **What the budget cost one bracket's form is not said of the
     /// next's.** Over `[1, 2]` the `select` is `u = y²⁰ + z` and the gcd
     /// that would cancel it runs out of work; over `[-1, 9]` it is one
-    /// atom, which cancels. Red where `budget_short` survives the move.
+    /// atom, which cancels. Red where `lost_early` survives the move.
     #[test]
     fn a_cost_to_the_budget_is_read_anew_over_a_moved_bracket() {
         let four_terms = SymBudget {
@@ -8472,6 +8736,23 @@ mod tests {
         assert!(!sess.reductions.contains_key(&linear.digest()));
     }
 
+    /// **An entry the ring's bound stopped notes it on every hit**
+    /// ([`form::ring_stopped`]), and one it did not notes nothing: a node
+    /// whose reduction the memo answers is marked as the one that ran it.
+    #[test]
+    fn a_reduction_the_bound_stopped_is_noted_on_a_hit() {
+        for stopped in [false, true] {
+            let (mut sess, _, f) = sqrt_session();
+            ask(&mut sess, &f);
+            for entry in sess.reductions.get_mut(&f.digest()).unwrap() {
+                entry.since.lost.stopped = stopped;
+            }
+            let before = form::Mark::now();
+            assert!(ask(&mut sess, &f).1, "the entry answers");
+            assert_eq!(before.lost().stopped, stopped);
+        }
+    }
+
     /// **The whole form is in the key**: an entry planted in `f`'s
     /// digest bucket for ANOTHER input, under the same rules and ring
     /// bound, with an answer the reduction would never give, is a miss.
@@ -8487,7 +8768,7 @@ mod tests {
                 input: Arc::new(Form::poly(Poly::indet(s))),
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
-                short: false,
+                since: form::Since::default(),
                 absent: Box::new([]),
                 out: None,
             });
@@ -8933,3 +9214,7 @@ mod reading_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ring_stop_rows;

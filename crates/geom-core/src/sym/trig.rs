@@ -359,38 +359,31 @@ pub(super) struct Held {
     rules: super::SymRules,
     bits: u64,
     forms: Option<Rc<Closed>>,
-    /// Whether the budget cost the build something without refusing it
-    /// ([`form::fell_short`](super::form::fell_short)), reported again
-    /// on a hit.
-    short: bool,
+    /// What the build came to, noted again on a hit.
+    since: super::form::Since,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
     // Keyed by the rules and the ring bound beside the argument, as
     // `Session::reductions` is: a retry attempt builds under its own,
-    // and a refusal is kept.
+    // and a refusal is kept. The bound stands for the budget too: every
+    // attempt at one bound runs under one (`attempt_budget`).
     let (key, rules, bits) = (arg.digest(), sess.rules, super::rational::coeff_bound());
     if let Some(held) = sess
         .trig_closed
         .get(&key)
         .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
     {
-        if held.short {
-            super::form::fell_short();
-        }
+        held.since.note();
         return held.forms.clone();
     }
-    let before = super::form::take_fell_short();
+    let before = super::form::Mark::now();
     let built = build_closed_forms(arg, sess).map(Rc::new);
-    let short = super::form::take_fell_short();
-    if before || short {
-        super::form::fell_short();
-    }
     sess.trig_closed.entry(key).or_default().push(Held {
         rules,
         bits,
         forms: built.clone(),
-        short,
+        since: before.since(),
     });
     built
 }
@@ -501,6 +494,14 @@ mod tests {
         let narrow =
             crate::sym::rational::with_coeff_bound(1, || closed_forms(&arg, &mut sess).is_some());
         assert!(!narrow, "at one bit the build refuses");
+        let before = super::super::form::Mark::now();
+        assert!(crate::sym::rational::with_coeff_bound(1, || {
+            closed_forms(&arg, &mut sess).is_none()
+        }));
+        assert!(
+            before.lost().stopped,
+            "and the memo's refusal notes the bound again"
+        );
         assert!(
             closed_forms(&arg, &mut sess).is_some(),
             "at the ring's own bound it builds, whatever was refused before"
