@@ -903,8 +903,9 @@ pub trait Construct<T: geom_core::Real> {
     ///   `set_edge_curve` runs for a null edge's first description, over
     ///   the face as the kill leaves it — the killed halves gone, and
     ///   every listed member's halves under the curve this door
-    ///   installs. A face on a spline chart is left as found, its rows
-    ///   tier 3's to report.
+    ///   installs. Where that re-mints nothing (a face on a spline chart,
+    ///   a half-minted one, a loop still held open) those halves' rows are
+    ///   dropped, as `set_edge_curve` drops them.
     /// - **An unlisted member** keeps its carrier and passes the
     ///   re-basing gate [`Body::mev`](crate::construction::Construct::mev)'s fan site passes, under this
     ///   band: its stored description re-certified against the merged
@@ -1775,8 +1776,9 @@ pub trait Construct<T: geom_core::Real> {
     /// `gone → kept`, and `conventional → kept` where it is set.
     ///
     /// Atomic: the joins run on a clone, which is adopted only once every
-    /// join is made and, where the body carried pcurve rows, they are
-    /// re-derived whole, so no row is left keyed by a killed half-edge.
+    /// join is made. No row is left keyed by a killed half-edge, and the
+    /// kept edges' rows are [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s: re-minted, or
+    /// dropped for the finish to derive.
     /// On any refusal the body is as found. The clone is under one
     /// surgery scope ([`crate::surgery`]) for every kill, so the door
     /// derives tier 1 once, before it adopts.
@@ -1804,10 +1806,7 @@ pub trait Construct<T: geom_core::Real> {
     /// a refusal past the first kill leaves `self` part-joined, for the
     /// caller to discard with its staging — and no reading outside
     /// `within` is taken, so a vertex the call does not hold can neither
-    /// be joined nor refuse it. The rows the kills moved are re-derived
-    /// over the joined edges' faces alone: the killed edges' rows are
-    /// dropped and [`crate::pcurves::mint_pcurves_of`] runs on the faces
-    /// each kept edge bounds, where the body carries rows at all.
+    /// be joined nor refuse it. The rows are [`Body::join_edges`](crate::construction::Construct::join_edges)'.
     ///
     /// The kills run under one surgery scope ([`crate::surgery`]), so a
     /// run of joins derives tier 1 once, at its close; a run that joins
@@ -1965,10 +1964,17 @@ pub trait Construct<T: geom_core::Real> {
     /// a face no null edge is left on every row it missed — or the face
     /// rowless where the closed-form lane cannot mint it. A loop another
     /// null edge still runs through is left as found, for that edge to
-    /// release. A face it finds half-minted is left as found, and so is a
-    /// certified edge's face on a spline chart; a row kept there is the
-    /// tier-3 pcurve pass's, which re-derives each stored row's agreement
-    /// from the edge's current carrier.
+    /// release. A face it finds half-minted is not re-minted, and neither
+    /// is a certified edge's face on a spline chart.
+    ///
+    /// **Where nothing is re-minted the edge's own rows are dropped**: on
+    /// those faces and on a loop still held open, the images of its two
+    /// halves and the elements of the joints into and out of them, which
+    /// say something of the curve that is gone. Every other row stands,
+    /// and the finish derives what is absent. The curve taken is a new
+    /// one whatever its numbers: to describe an edge anew on the curve it
+    /// has, and keep its rows, call
+    /// [`Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge).
     ///
     /// # Errors
     ///

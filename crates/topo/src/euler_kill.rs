@@ -308,7 +308,7 @@
 use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec};
 use geom_core::{Decide, Point3, Real, Tol};
 
-use crate::attach::KillMove;
+use crate::attach::{KillMove, StoredOver};
 use crate::body::Body;
 use crate::entity::{
     EdgeKey, EntityId, Face, FaceKey, HalfEdge, HalfEdgeKey, LoopBoundary, LoopKey, ShellKey,
@@ -860,7 +860,7 @@ impl<T: Decide> Body<T> {
         // the killed edge (`kev_plan` proves it), so each one survives
         // the kill to be written.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Replaced);
         }
         crate::pcurves::apply_site_rows(self, rows, None);
         #[cfg(debug_assertions)]
@@ -1783,7 +1783,7 @@ impl<T: Decide> Body<T> {
         // Each re-described edge is a moved one, never the killed edge,
         // and keeps its carrier, so its rows stand.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
         let Some(loop_data) = self.get_loop_mut(l2) else {
             unreachable!("kef: `l2` resolved in the plan phase")

@@ -236,7 +236,7 @@
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Decide, Point3};
 
-use crate::attach::KillMove;
+use crate::attach::{KillMove, StoredOver};
 use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
 use crate::entity::{
     EdgeKey, EntityId, FaceKey, HalfEdgeKey, Loop, LoopBoundary, LoopKey, ShellKey, VertexKey,
@@ -1079,7 +1079,7 @@ impl<T: Decide> Body<T> {
         crate::pcurves::apply_site_rows(self, rows, None);
         // A re-described edge keeps its carrier, so its rows stand.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
         let killed_shell = if cross_shell {
             // Shell fusion: f2's surviving faces re-home into f1's
