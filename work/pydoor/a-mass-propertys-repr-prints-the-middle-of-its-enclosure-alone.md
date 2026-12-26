@@ -2,10 +2,11 @@
 id: a-mass-propertys-repr-prints-the-middle-of-its-enclosure-alone
 kind: issue
 title: MassProperties prints the middle of its enclosures and not their widths
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: pydoor/missing-required
 ---
 
 
