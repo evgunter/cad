@@ -76,16 +76,15 @@
 //! measure whose decision escalates refuses typed rather than
 //! reporting a number whose meaning depends on an undecided fact.
 //!
-//! **That arm is an UPPER BOUND ON THE EXTENT of the two operands
-//! together, with no floor** (ERROR-DESIGN E3's amendment): the faces'
-//! own reaches plus the separation of their reference points, which
-//! contains their union. A parallelism verdict is consumed as "the
-//! separation is constant ACROSS THESE FACES", and that is the length
-//! the tilt has to be priced over — so the margin is scale-aware, a
-//! sub-millimetre part is not measured against a metre it does not
-//! span, and no absolute constant appears anywhere. See [`arm`] for the
-//! bound, for why over-refusal is the safe direction, and for why a
-//! carrier with no extent is refused structurally rather than floored.
+//! **That arm is the radius of the ball that holds both faces**, with no
+//! floor (ERROR-DESIGN E3's amendment). A parallelism verdict is consumed
+//! as "the separation is constant ACROSS THESE FACES", and that is the
+//! length the tilt has to be priced over, so the margin is scale-aware, a
+//! sub-millimetre part is not measured against a metre it does not span,
+//! and no absolute constant appears anywhere. The separation is read at the
+//! same ball's centre. See [`over_both`] for the side the ball errs on, and
+//! for why a carrier with no extent is refused structurally rather than
+//! floored.
 //!
 //! The C5 sign convention is binding and lives in exactly one place:
 //! [`gap`]. `g = 0` is a touch for every pair of cells. Over an OPPOSED
@@ -98,7 +97,7 @@
 use crate::Said;
 use crate::say;
 use geom::{Curve3, Surface};
-use geom_brep::OutwardNormal;
+use geom_brep::{ExtentBall, OutwardNormal};
 use geom_core::{Band, Decide, Point3, UnitVec3};
 use topo::{Body, Link, LinkRefusal, TouchUnread};
 
@@ -241,33 +240,27 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         /// material side agrees with the chart, `-normal` when it is
         /// reversed.
         outward: OutwardNormal<T>,
-        /// An UPPER bound on the distance from `origin` to any point of
-        /// the face — the face's own extent, and the lever [`arm`] is
-        /// built from ([`reach_of`]).
-        reach: T,
+        /// The ball the face lies in ([`face_ball`]).
+        over: ExtentBall<T>,
     },
-    /// A cylindrical face's carrier: its axis line, and the face's reach
-    /// from a point on it.
+    /// A cylindrical face's carrier: its axis line, and the ball the face
+    /// lies in.
     Cylinder {
         /// The axis: its origin a point on the axis, its direction unit.
         axis: geom::Line<T>,
-        /// An UPPER bound on the distance from `axis.origin` to any point of
-        /// the face — the face's own extent, and the lever [`arm`] is
-        /// built from ([`reach_of`]).
-        reach: T,
+        /// The ball the face lies in ([`face_ball`]).
+        over: ExtentBall<T>,
         /// The face's material, read by its carrier: a pin's or a
         /// bore's, as the face's sense says.
         round: topo::Round<T>,
     },
-    /// A spherical face's carrier: its centre, and the face's reach
-    /// from it.
+    /// A spherical face's carrier: its centre, and the ball the face lies
+    /// in.
     Sphere {
         /// The centre.
         center: Point3<T>,
-        /// An UPPER bound on the distance from `center` to any point of
-        /// the face ([`reach_of`]): the sphere's radius, the level its
-        /// cover lies at about its centre.
-        reach: T,
+        /// The ball the face lies in ([`face_ball`]).
+        over: ExtentBall<T>,
         /// The face's material, read by its carrier: a ball's or a
         /// socket's, as the face's sense says.
         round: topo::Round<T>,
@@ -285,16 +278,15 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         cell: CellOf<'b, T>,
     },
     /// **A pose a reference reads** (D10 `[assertions.quiet]`): a point,
-    /// an axis or a plane, read off a cell or a split's tool, and the
-    /// reach of the face it was read off, the lever a tilt between two
-    /// axes is priced over.
+    /// an axis or a plane, read off a cell or a split's tool, and the ball
+    /// of the face it was read off, the region a tilt between two axes is
+    /// priced over.
     Pose {
         /// The pose.
         pose: Pose<T>,
-        /// An UPPER bound on the distance from the pose's reference point
-        /// to any point of the face it was read off ([`reach_of`]);
+        /// The ball that the face it was read off lies in ([`face_ball`]);
         /// `None` for a pose read off no face.
-        reach: Option<T>,
+        over: Option<ExtentBall<T>>,
     },
     /// A carrier outside the v1 table, kept as its CLASS so a refusal
     /// can name it.
@@ -337,14 +329,6 @@ impl<T: geom_core::Real> Pose<T> {
                 normal: f.w(),
             }),
             V::Direction { .. } | V::Pivot { .. } | V::Flag(_) => None,
-        }
-    }
-
-    /// A point on the pose.
-    pub(crate) fn at(&self) -> Point3<T> {
-        match *self {
-            Self::Axis(line) => line.foot(),
-            Self::Point(at) | Self::Plane { through: at, .. } => at,
         }
     }
 }
@@ -448,8 +432,8 @@ fn plane_of<T: Decide>(
 /// Reads the carrier a resolved entity sits on, out of the body its
 /// reference lands in, in the frame its reader computes in: each datum
 /// it takes off the body mapped through the seat's motion
-/// ([`Seat`]), and each reach, a distance, read in the body's own
-/// coordinates about the datum's own point.
+/// ([`Seat`]), and each face's ball read in the body's own coordinates and
+/// moved with it.
 ///
 /// A dangling entity key is a KERNEL BUG, not a document fault: the
 /// entity came out of the very table this evaluation emitted for this
@@ -485,23 +469,16 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                 }
                 Err(topo::SurfaceMiss::Stale) => None,
             };
-            // The reach is a distance, read about the datum's own point.
-            let reach = |about: fn(&Surface<T>) -> Option<Point3<T>>| {
-                own.and_then(about)
-                    .and_then(|at| reach_of(body, k, at, band))
-            };
+            let over = || face_ball(seat, k, band);
             if let Some((origin, normal, outward)) = plane_of(seat, k) {
-                let Some(reach) = reach(|s| match s {
-                    Surface::Plane { frame } => Some(frame.origin()),
-                    _ => None,
-                }) else {
+                let Some(over) = over() else {
                     return Carrier::Other("a face with no cover");
                 };
                 return Carrier::Plane {
                     origin,
                     normal,
                     outward,
-                    reach,
+                    over,
                 };
             }
             let Some(surface) = own.map(|s| seat.surface(s)) else {
@@ -514,23 +491,23 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
             match (&surface, round) {
                 (Surface::Cylinder { frame, .. }, Some(round)) => {
                     let (origin, axis) = (frame.origin(), frame.axis_unit());
-                    let Some(reach) = reach(|s| s.frame().map(|f| f.origin())) else {
+                    let Some(over) = over() else {
                         return Carrier::Other("a face with no cover");
                     };
                     Carrier::Cylinder {
                         axis: geom::Line { origin, dir: axis },
-                        reach,
+                        over,
                         round,
                     }
                 }
                 (Surface::Sphere { frame, .. }, Some(round)) => {
                     let center = frame.origin();
-                    let Some(reach) = reach(|s| s.frame().map(|f| f.origin())) else {
+                    let Some(over) = over() else {
                         return Carrier::Other("a face with no cover");
                     };
                     Carrier::Sphere {
                         center,
-                        reach,
+                        over,
                         round,
                     }
                 }
@@ -663,7 +640,8 @@ fn unsupported<T: geom_core::Real, X>(
     }))
 }
 
-/// **Whether two directions are parallel over the two operands' [`arm`]**:
+/// **Whether two directions are parallel over the region `over`**
+/// ([`over_both`]):
 /// the pose's one reading of parallelism
 /// ([`geom_brep::directions_parallel`]), so a distance between two planes
 /// or two axes and the gap's pose decide the same fact alike.
@@ -671,124 +649,92 @@ fn parallel<T: Decide>(
     what: geom_brep::Directions,
     u: UnitVec3<T>,
     v: UnitVec3<T>,
-    arm: T,
+    over: ExtentBall<T>,
     band: Band,
 ) -> Result<bool, PrimitiveRefusal> {
-    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
-    // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
-    geom_brep::directions_parallel(
-        what.name(),
-        u.get(),
-        v.get(),
-        geom_core::Lever::unsourced(arm),
-        band,
-    )
-    .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
+    geom_brep::directions_parallel(what.name(), u.get(), v.get(), over.lever(), band)
+        .map_err(|why| PrimitiveRefusal::Escalated(why.erased()))
 }
 
-/// **The lever arm a parallelism verdict is consumed over: an UPPER
-/// bound on the EXTENT of the two operands together, with no floor**
-/// (ERROR-DESIGN E3's amendment, ratified at revision E12).
+/// **The region that a verdict over two faces is used over: the ball that
+/// holds both of their balls** (ERROR-DESIGN E3's amendment, ratified at
+/// revision E12).
 ///
-/// A `geom_brep::PoseRead::PlanesParallel` verdict is not consumed as "these normals
-/// agree"; it is consumed as "the separation is CONSTANT across the
-/// faces", by [`gap`]'s sign and by the mate consumers. What that costs
-/// is a deviation `sin θ · L` where `L` is the length the faces span,
-/// so the honest lever is the diameter of the region the verdict is
-/// read over — here bounded above by
-/// `reach(a) + reach(b) + ‖ref(b) − ref(a)‖`, which contains the union
-/// of the two carriers by the triangle inequality. The bound is an
-/// UPPER one because over-refusal is the safe direction: an arm larger
-/// than the truth prices a tilt higher and refuses sooner.
+/// A `geom_brep::PoseRead::PlanesParallel` verdict is not consumed as "these
+/// normals agree"; it is consumed as "the separation is CONSTANT across the
+/// faces", by [`gap`]'s sign and by the mate consumers. So the tilt is
+/// levered at the ball's radius, and the separation is read at the ball's
+/// centre. Faces decided parallel then stand the reported distance apart at
+/// every point of either, to the tilt that the decision let through, which
+/// is under ε over that radius. Where a face's carrier stores its origin,
+/// far off or near, moves neither.
 ///
-/// **What it replaces, and why.** The shipped arm was
-/// `max(separation, 1 m)`. For every part smaller than a metre the
-/// separation never participated and the lever was the CONSTANT 1 m —
-/// an ad-hoc absolute standing in for a model scale nobody asked for,
-/// exactly the class the rejected lever-arm unification names. Two
-/// walls 10 mm apart tilted by 1e-8 rad deviate 1e-10 m across their
-/// own extent, a tenth of a default ε, and the measure refused them as
-/// non-parallel because the tilt was priced across a metre they do not
-/// span. Two planes crossing within ε of the reference point at 45°
-/// certified as parallel under the separation-only reading, and still
-/// do not here: their extent is real and `sin 45° · L` is enormous.
-///
-/// **No floor, and no predicate minted to replace one.** A zero lever
-/// would price every tilt at zero and call it parallel — the direction
-/// that reports numbers instead of refusing them — so no carrier that
-/// reaches this function may have zero extent.
-///
-/// **Which carriers reach it, stated rather than assumed.** Only the
-/// four call sites below reach `arm`, and each one has already matched
-/// its operands to a shape with extent: `distance` and `gap` on a
-/// plane-face pair, and the two cylinder-axis sites on a cylinder pair.
-/// A [`Carrier::Plane`] or
-/// [`Carrier::Cylinder`] carries the `reach` [`carrier_of`] computed
-/// for it, and `carrier_of` answers [`Carrier::Other`] — the measure's
-/// typed refusal — for a face whose boundary it cannot walk, so a face
-/// that reaches a lever site has a walked boundary and a positive
-/// reach. A [`Carrier::Line`]'s reach is its own length.
-///
-/// **What [`reference()`] does for `Other` is a defined answer, not an
-/// invariant.** It has no reference point at all, and `reference`
-/// answers the world origin with reach zero. That is not a claim that
-/// such a carrier cannot arrive; it is what the function returns if one
-/// does. No lever site matches one, and this paragraph is the record of
-/// why, in place of an invariant nothing enforces. A fifth lever site
-/// would have to re-establish it; `reference`'s own comment says so at
-/// the arm.
-///
-/// It is a structural argument rather than a new metered predicate:
-/// nothing here decides anything, and no ε enters.
-fn arm<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> T {
-    let (pa, ra) = reference(a);
-    let (pb, rb) = reference(b);
-    ra + rb + (pb - pa).norm()
+/// **The ball bounds the faces from above**, by each face's cover, and
+/// there is no floor and no absolute constant. A Zero is acted on (a number
+/// is reported), and reads the extent from above as it must. A tilt read
+/// past the band refuses, so there the bound can only refuse too soon.
+/// `None` is not a state here: a face with no cover is refused by
+/// [`carrier_of`] before it is a carrier, and an axis read off no face by
+/// [`pose_distance`].
+fn over_both<T: Decide>(a: ExtentBall<T>, b: ExtentBall<T>) -> ExtentBall<T> {
+    ExtentBall::enclosing(&[a, b]).unwrap_or_else(|| unreachable!("two balls are some balls"))
 }
 
-/// A carrier's reference point and the reach around it — the two halves
-/// [`arm`] adds up. A carrier with no extent of its own (a vertex) has
-/// reach zero, which is the truth about a point.
-fn reference<T: Decide>(c: &Carrier<'_, T>) -> (Point3<T>, T) {
-    match c {
-        Carrier::Point { at, .. } => (*at, T::zero()),
-        Carrier::Plane { origin, reach, .. } => (*origin, *reach),
-        Carrier::Cylinder { axis, reach, .. } => (axis.origin, *reach),
-        Carrier::Pose { pose, reach } => (pose.at(), reach.unwrap_or_else(T::zero)),
-        Carrier::Sphere { center, reach, .. } => (*center, *reach),
-        // A segment's length bounds its reach from either end.
-        Carrier::Line {
-            ends: Some([start, end]),
-            ..
-        } => (*start, (*end - *start).norm()),
-        // An unsupported carrier, or an edge whose ends do not read, has
-        // no reference point to measure a reach from. The world origin with reach zero is the DEFINED
-        // answer for it, not a claim that one cannot arrive — see
-        // [`arm`]'s "which carriers reach it". No lever site matches
-        // one; a new lever site must check that again rather than
-        // inherit it.
-        Carrier::Line { ends: None, .. } | Carrier::Other(_) => (Point3::origin(), T::zero()),
+/// **The ball that face `k`'s region lies in**, about the mean of the
+/// face's corners ([`corners_mean`]) and out to its cover's far distance
+/// from there ([`ExtentBall::of_cover_from`]), in the frame of `seat`'s
+/// reader. `None` for a face with no cover: a refusal, never a guess,
+/// because an under-estimate here would price a tilt too low and certify a
+/// parallelism that does not hold.
+///
+/// **The centre is the body's own data, and the cover gives the radius
+/// alone.** A separation is read at the centre, so the centre is part of a
+/// number that is reported, with its derivative. A cover's own ball is a
+/// bound: its centre is chosen by comparing radii, and may carry no
+/// derivative.
+pub(crate) fn face_ball<T: geom_brep::ScalarLanes>(
+    seat: Seat<'_, T>,
+    k: topo::entity::FaceKey,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    // cover-reader: two-sided — a face's ball is the lever of a parallelism tilt: the measure grants parallel only on Zero and refuses on nonzero, but two axes read not parallel are given their common perpendicular, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
+    let cover = topo::face_cover(seat.body(), k, band).ok()?;
+    let ball = ExtentBall::of_cover_from(Some(&cover), corners_mean(seat.body(), k)?);
+    Some(seat.motion().map_or(ball, |motion| ball.moved(motion)))
+}
+
+/// The mean of face `k`'s corners, each loop's in turn. `None` where the
+/// face, or a vertex on the walk, does not read.
+fn corners_mean<T: Decide>(body: &Body<T>, k: topo::entity::FaceKey) -> Option<Point3<T>> {
+    let mut corners = Vec::new();
+    for (lp, _, _) in body.face(k)?.loops() {
+        for v in body.loop_vertices(lp)? {
+            corners.push(topo::readback::vertex_point(body, v).ok()?);
+        }
     }
+    let first = *corners.first()?;
+    let zero = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    let sum = corners.iter().fold(zero, |sum, &p| sum + (p - first));
+    Some(first + sum / T::integer(corners.len()))
 }
 
 /// **An upper bound on the distance from `origin` to any point of face
-/// `k`** — the face's reach ([`arm`]): the farthest the face's cover
+/// `k`** — the face's reach: the farthest the face's cover
 /// stands from `origin` (`topo`'s reading of the region the face can
 /// occupy, [`topo::face_cover`], read under `band`). `None` for a face
 /// with no cover — a refusal, never a guess, because an under-estimate
 /// here would price a tilt too low and certify a parallelism that does
 /// not hold.
 ///
-/// Crate-visible because the mate solve's lever reads the same bound
-/// for a part body's faces (`mate::reach`).
+/// Read by the mate solve's lever (`mate::reach`) and by the at-rest
+/// check's containment.
 pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     k: topo::entity::FaceKey,
     origin: Point3<T>,
     band: Band,
 ) -> Option<T> {
-    // cover-reader: two-sided — a face's farthest distance from a part origin is the lever of a parallelism tilt: the measure grants parallel only on Zero and refuses on nonzero, but the mate solve, the at-rest check and the wire pose read it too and grant a non-parallel verdict on nonzero, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
+    // cover-reader: two-sided — a face's farthest distance from a part origin is the lever of a parallelism tilt: the mate solve grants a parallel verdict on Zero and a non-parallel one on nonzero, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
     let cover = topo::face_cover(body, k, band).ok()?;
     Some(far_from(&cover, origin))
 }
@@ -835,19 +781,26 @@ fn distance<T: Decide>(
             Carrier::Plane {
                 origin: oa,
                 normal: na,
+                over: ea,
                 ..
             },
             Carrier::Plane {
                 origin: ob,
                 normal: nb,
+                over: eb,
                 ..
             },
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
-            if !parallel(planes, *na, *nb, arm(a, b), band)? {
+            let over = over_both(*ea, *eb);
+            if !parallel(planes, *na, *nb, over, band)? {
                 return not_parallel("distance", planes.name().erased(), a, b);
             }
-            Ok(magnitude((*ob - *oa).dot(na.get())))
+            Ok(magnitude(geom_brep::planes_apart(
+                (*oa, na.get()),
+                (*ob, nb.get()),
+                over.center(),
+            )))
         }
         // Cylinder x cylinder: the distance between the two AXIS LINES
         // — the worked example's web is this minus the two radii, and
@@ -855,12 +808,20 @@ fn distance<T: Decide>(
         // convention. Parallel axes only: skew axes have a distance
         // this formula computes but a common perpendicular no wall
         // pair shares, which is `gap`'s refusal for the same reason.
-        (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
+        (
+            Carrier::Cylinder {
+                axis: la, over: ea, ..
+            },
+            Carrier::Cylinder {
+                axis: lb, over: eb, ..
+            },
+        ) => {
             let axes = geom_brep::Directions::Axes;
-            if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
+            let over = over_both(*ea, *eb);
+            if !parallel(axes, la.dir, lb.dir, over, band)? {
                 return not_parallel("distance", axes.name().erased(), a, b);
             }
-            Ok(la.distance(lb.origin))
+            Ok(geom_brep::axes_apart(la, lb, over.center()))
         }
         // A plane pose (a split's tool) and a line edge: `gap`'s, unsigned
         // ([`line_off_plane`]).
@@ -953,7 +914,7 @@ fn pose_distance<T: Decide>(
         _ => None,
     };
     let pose = |c: &Carrier<'_, T>| match c {
-        Carrier::Pose { pose, reach } => Some((*pose, *reach)),
+        Carrier::Pose { pose, over } => Some((*pose, *over)),
         _ => None,
     };
     if let (Some(p), Some(q)) = (point(a), point(b)) {
@@ -969,15 +930,16 @@ fn pose_distance<T: Decide>(
             _ => {}
         }
     }
-    let (Some((Pose::Axis(la), ra)), Some((Pose::Axis(lb), rb))) = (pose(a), pose(b)) else {
+    let (Some((Pose::Axis(la), ea)), Some((Pose::Axis(lb), eb))) = (pose(a), pose(b)) else {
         return unsupported("distance", a, b);
     };
     let (oa, da, ob, db) = (la.foot(), la.dir(), lb.foot(), lb.dir());
-    if ra.is_none() || rb.is_none() {
+    let (Some(ea), Some(eb)) = (ea, eb) else {
         return unsupported_as("distance", NO_LEVER, b.class());
-    }
-    if parallel(geom_brep::Directions::Axes, da, db, arm(a, b), band)? {
-        return Ok(la.line().distance(ob));
+    };
+    let over = over_both(ea, eb);
+    if parallel(geom_brep::Directions::Axes, da, db, over, band)? {
+        return Ok(geom_brep::axes_apart(&la.line(), &lb.line(), over.center()));
     }
     let across = da.get().cross(db.get());
     Ok(magnitude((ob - oa).dot(across)) / across.norm())
@@ -995,11 +957,11 @@ pub(crate) fn axes_parallel<T: Decide>(
     let (
         Carrier::Pose {
             pose: Pose::Axis(la),
-            reach: Some(_),
+            over: Some(ea),
         },
         Carrier::Pose {
             pose: Pose::Axis(lb),
-            reach: Some(_),
+            over: Some(eb),
         },
     ) = (a, b)
     else {
@@ -1009,7 +971,7 @@ pub(crate) fn axes_parallel<T: Decide>(
         geom_brep::Directions::Axes,
         la.dir(),
         lb.dir(),
-        arm(a, b),
+        over_both(*ea, *eb),
         band,
     )
     .ok()
@@ -1186,29 +1148,43 @@ fn gap<T: geom_brep::ScalarLanes>(
 /// side decision reads on the other carrier.
 const ON_THE_CARRIER: &str = "a round face whose centre or axis lies on the other carrier";
 
-/// A face carrier as the pose reads it ([`geom_brep::carrier_pose()`]);
+/// A face carrier as the pose reads it ([`geom_brep::carrier_pose()`]),
+/// and the ball the face lies in;
 /// `None` for a cell that is no plane, sphere or cylinder face.
-fn posed<T: Decide>(c: &Carrier<'_, T>) -> Option<geom_brep::Posed<T>> {
+fn posed<T: Decide>(c: &Carrier<'_, T>) -> Option<(geom_brep::Posed<T>, ExtentBall<T>)> {
     Some(match *c {
         Carrier::Plane {
-            origin, outward, ..
-        } => geom_brep::Posed::Plane { origin, outward },
-        Carrier::Sphere { center, round, .. } => geom_brep::Posed::Sphere {
+            origin,
+            outward,
+            over,
+            ..
+        } => (geom_brep::Posed::Plane { origin, outward }, over),
+        Carrier::Sphere {
             center,
-            radius: round.radius(),
-            convex: round.convex(),
-        },
-        Carrier::Cylinder { axis, round, .. } => geom_brep::Posed::Cylinder {
-            axis,
-            radius: round.radius(),
-            convex: round.convex(),
-        },
+            round,
+            over,
+        } => (
+            geom_brep::Posed::Sphere {
+                center,
+                radius: round.radius(),
+                convex: round.convex(),
+            },
+            over,
+        ),
+        Carrier::Cylinder { axis, round, over } => (
+            geom_brep::Posed::Cylinder {
+                axis,
+                radius: round.radius(),
+                convex: round.convex(),
+            },
+            over,
+        ),
         _ => return None,
     })
 }
 
 /// **The pose two faces stand in** ([`geom_brep::carrier_pose()`]),
-/// levered over [`arm`]: the one reading [`gap`] reads its value in and
+/// read over [`over_both`]: the one reading [`gap`] reads its value in and
 /// the quieting rule reads the faces' facing off ([`pose`]). `None` where either cell is no
 /// plane, sphere or cylinder face. A refusal names the plane of a plane
 /// and a round face first, and otherwise the pair in its role order.
@@ -1218,11 +1194,7 @@ fn face_pose<T: Decide>(
     band: Band,
 ) -> Option<Result<geom_brep::CarrierPose<T>, PrimitiveRefusal>> {
     use geom_brep::CarrierPoseRefusal as R;
-    let (a, b) = (posed(outer)?, posed(inner)?);
-    // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
-    // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
-    let lever = geom_core::Lever::unsourced(arm(outer, inner));
+    let ((a, ea), (b, eb)) = (posed(outer)?, posed(inner)?);
     let (first, second) = match (outer, inner) {
         (Carrier::Sphere { .. } | Carrier::Cylinder { .. }, Carrier::Plane { .. }) => {
             (inner, outer)
@@ -1230,7 +1202,7 @@ fn face_pose<T: Decide>(
         _ => (outer, inner),
     };
     Some(
-        geom_brep::carrier_pose(&a, &b, lever, band).or_else(|refusal| match refusal {
+        geom_brep::carrier_pose(&a, &b, over_both(ea, eb), band).or_else(|refusal| match refusal {
             R::Unpaired => unsupported("gap", outer, inner),
             R::NotParallel(predicate) => not_parallel("gap", predicate, first, second),
             R::OnTheCarrier => unsupported_as("gap", first.class(), ON_THE_CARRIER),
@@ -1245,8 +1217,8 @@ fn face_pose<T: Decide>(
 /// gap is a statement about material sides, and against a chart normal
 /// its sign would say how each face was charted).
 ///
-/// - Two parallel planes: `(o_i − o_o)·ŵ_o`, linear in the authored
-///   offsets.
+/// - Two parallel planes: the inner's offset from the outer along `ŵ_o`,
+///   linear in the authored offsets.
 /// - Two round carriers `d` apart: apart, the inner's point nearest the
 ///   outer's centre or axis, at `d − r_in` from it; the inner nested
 ///   inside, its farthest point, `d + r_in`; the outer nested inside the
@@ -1263,10 +1235,7 @@ fn face_pose<T: Decide>(
 fn face_gap<T: Decide>(pose: &geom_brep::CarrierPose<T>) -> T {
     use geom_brep::{CarrierPose, Nest, PairSide};
     match *pose {
-        CarrierPose::Planes(planes) => {
-            let [oo, oi] = planes.origin;
-            (oi - oo).dot(planes.outward[0].vec())
-        }
+        CarrierPose::Planes(planes) => planes.apart,
         CarrierPose::Rounds(rounds) => {
             let ([r_out, r_in], d) = (rounds.radius, rounds.d);
             let at = match rounds.nest {
@@ -1718,7 +1687,7 @@ mod tests {
             origin,
             normal: geom::stated_direction(outward),
             outward: OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
-            reach: 10.0,
+            over: ExtentBall::fixture(origin, 10.0),
         }
     }
 
@@ -1744,7 +1713,7 @@ mod tests {
                 through: p(4.0, 1.0, 0.0),
                 normal: UnitVec3::exact_y(),
             },
-            reach: None,
+            over: None,
         };
         for (what, y0, y1, want) in [
             ("in the plane", 1.0, 1.0, Some(0.0)),
@@ -1894,7 +1863,7 @@ mod tests {
         }
         let sphere = |convex| Carrier::Sphere {
             center: p(0.0, 0.0, 0.0),
-            reach: 1.0,
+            over: ExtentBall::fixture(p(0.0, 0.0, 0.0), 1.0),
             round: topo::Round::sphere(p(0.0, 0.0, 0.0), 1.0, convex),
         };
         let axis = geom::Line {
@@ -1903,7 +1872,7 @@ mod tests {
         };
         let cylinder = |convex| Carrier::Cylinder {
             axis,
-            reach: 5.0,
+            over: ExtentBall::fixture(p(0.0, 0.0, 0.0), 5.0),
             round: topo::Round::cylinder(axis, 1.0, convex),
         };
         let out = vertex(p(1.01, 0.0, 0.0));
@@ -2009,7 +1978,7 @@ mod tests {
         };
         Carrier::Cylinder {
             axis,
-            reach: 10.0,
+            over: ExtentBall::fixture(origin, 10.0),
             round: topo::Round::cylinder(axis, radius, convex),
         }
     }
@@ -2017,7 +1986,7 @@ mod tests {
     fn ball(center: Point3<f64>, radius: f64, convex: bool) -> Carrier<'static, f64> {
         Carrier::Sphere {
             center,
-            reach: radius,
+            over: ExtentBall::fixture(center, radius),
             round: topo::Round::sphere(center, radius, convex),
         }
     }
@@ -2389,7 +2358,7 @@ mod tests {
     fn r1_probe_two_meeting_axes_read_zero_and_not_parallel() {
         let axis = |through, dir| Carrier::Pose {
             pose: Pose::Axis(crate::pose::AxisLine::through(through, dir)),
-            reach: Some(1.0),
+            over: Some(ExtentBall::fixture(through, 1.0)),
         };
         let (x, z) = (
             geom_core::UnitVec3::exact_x(),

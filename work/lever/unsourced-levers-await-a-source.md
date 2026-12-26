@@ -213,3 +213,17 @@ off, is met 40·r along, and was shown to be missed.
 - `boolean::trace` is off the list in family 3: its `ray_crossings` and
   line piece read the run's cover before this change, and `plane_misses`
   held its last pin.
+
+## Two faces are measured over the ball that holds both (2026-12-25, `lever/measure-arm`)
+
+`eval::measure`'s two sites (`parallel`, `face_pose`) are re-posed, and
+editor-core keeps `mate::coset`'s and `coincide::replay`'s.
+
+- **What it read**: the tilt at the sum of each face's reach from its
+  carrier's stored origin and the origins' separation, and the distance
+  at those origins. A cap drawn 1 m from its sketch's origin was priced
+  over 2 m, and its gap read 1 m off the face.
+- **What it reads now**: the tilt over the radius of the ball holding
+  both faces, and the separation at that ball's centre
+  (`geom_brep::carrier_pose`, which takes the ball).
+- **The count.** `Unsourced lever` markers under `crates` go down by two.

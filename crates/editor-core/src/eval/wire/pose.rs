@@ -1106,8 +1106,8 @@ pub(crate) fn read_directly_off<P>(
 /// **The pose `kind` read off the entity `ent` of the seat's body**, as
 /// a measure's reference: [`read_off_body`]'s table, read in the body's
 /// own coordinates and carried into its reader's frame
-/// ([`crate::eval::Seat`]), with the reach of the face it is read off as
-/// the lever a tilt between two axes is priced over (`None` off an edge
+/// ([`crate::eval::Seat`]), with the ball of the face it is read off, the
+/// region a tilt between two axes is priced over (`None` off an edge
 /// or a vertex).
 ///
 /// # Errors
@@ -1126,16 +1126,15 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes
         crate::eval::measure::Pose::of(value)
             .unwrap_or_else(|| unreachable!("a cell reads a point, an axis or a plane off it"))
     };
-    // The reach is a distance, read about the pose's own point.
-    let reach = names::EntityKey::face(ent.key)
-        .and_then(|face| crate::eval::measure::reach_of(body, face, at(&own).at(), band));
+    let over = names::EntityKey::face(ent.key)
+        .and_then(|face| crate::eval::measure::face_ball(seat, face, band));
     let value = match seat.motion() {
         None => own,
         Some(motion) => carried(own, motion, band)?,
     };
     Ok(crate::eval::measure::Carrier::Pose {
         pose: at(&value),
-        reach,
+        over,
     })
 }
 

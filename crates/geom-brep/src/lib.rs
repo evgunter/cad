@@ -181,7 +181,7 @@ pub use carrier_net::CarrierEnclosureRefusal;
 pub use carrier_pose::PoseRead;
 pub use carrier_pose::{
     CarrierPose, CarrierPoseRefusal, Directions, Nest, PlanePair, PlaneRound, Posed, RoundPair,
-    carrier_pose, directions_parallel,
+    axes_apart, carrier_pose, directions_parallel, planes_apart,
 };
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,

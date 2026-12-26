@@ -899,6 +899,115 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
     );
 }
 
+/// The gap between a 10 mm wall drawn along a 3-4-5 slope and the cap of a
+/// 10 mm block turned to face it across 5 mm, both drawn `drawn` along the
+/// slope from their sketches' origin, the block turned `lean` past the
+/// slope.
+fn cap_against_a_slope(drawn: f64, lean: f64) -> Result<f64, String> {
+    use editor_core::{Coord, TargetAxis};
+    const SIDE: f64 = 0.01;
+    let ((ux, uy), (nx, ny)) = ((0.8, 0.6), (-0.6, 0.8));
+    let along = |s: f64, n: f64| [len(s * ux + n * nx), len(s * uy + n * ny)];
+    let prism = |doc: ProfileDoc, corners: [[Formula; 2]; 4]| {
+        let [first, rest @ ..] = corners;
+        let mut steps = vec![ProgramStep::At(first)];
+        steps.extend(rest.map(|p| ProgramStep::LineTo(ProgramTarget::Point(p))));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        let (doc, profile) = mint(
+            &doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        mint(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(SIDE),
+                slide: editor_core::straight(),
+            },
+        )
+    };
+    let doc = ProfileDoc::empty(DocumentId::derive("m10-2-slope"), Tol::witness());
+    // The slope's wall is the run from the second corner to the third.
+    let (doc, slope) = prism(
+        doc,
+        [
+            along(drawn + SIDE, -SIDE),
+            along(drawn + SIDE, 0.0),
+            along(drawn, 0.0),
+            along(drawn, -SIDE),
+        ],
+    );
+    let wall = fixture::fname(slope, fixture::wall(&doc, slope, 1));
+    let (x0, x1) = (drawn, drawn + SIDE);
+    let (doc, block) = prism(
+        doc,
+        [
+            [len(x0), len(0.0)],
+            [len(x1), len(0.0)],
+            [len(x1), len(SIDE)],
+            [len(x0), len(SIDE)],
+        ],
+    );
+    let (doc, slope) = fixture::in_world(doc, slope, &editor_core::Frame::IDENTITY);
+    // Stood up, its end cap looks along -y, and turned by the slope's angle
+    // it looks at the wall. The lean is taken about the sketch's origin, so
+    // the slide takes back what it lifts the cap by.
+    let lifted = 0.015 - (drawn + 0.5 * SIDE) * lean;
+    let (doc, block) = fixture::in_world_by(
+        doc,
+        block,
+        vec![
+            (
+                Coord::Spin(Some(TargetAxis::X)),
+                ang(core::f64::consts::FRAC_PI_2),
+            ),
+            (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Z)), ang(uy.atan2(ux) + lean)),
+            (Coord::slide(TargetAxis::X), len(lifted * nx)),
+            (Coord::slide(TargetAxis::Y), len(lifted * ny)),
+            (Coord::slide(TargetAxis::Z), len(0.0)),
+        ],
+    );
+    let end = cap(&eval(&doc), block, editor_core::CapEnd::End);
+    let (doc, _) = fixture::measure_node(
+        &doc,
+        MeasurePrimitive::Gap { outer: 0, inner: 1 },
+        vec![SitedRef::new(slope, wall), end],
+    );
+    let (ev, gap) = (eval(&doc), last(&doc));
+    match ev.usable(gap) {
+        Ok(_) => Ok(measured(&ev, gap).0),
+        Err(_) => Err(failed_kind(&ev, gap).to_string()),
+    }
+}
+
+/// **Whether two faces are parallel, and how far apart they stand, is read
+/// at the faces, wherever their sketches' origins are.** A cap that leans
+/// by a tenth of ε over the two faces reads its 5 mm drawn at the origin and
+/// up to 1 m off, and one that leans by 100 ε over them is not parallel at
+/// any.
+#[test]
+fn a_cap_is_read_against_a_slope_where_the_faces_are() {
+    let eps = Tol::witness().eps();
+    for drawn in [0.0, 0.1, 0.3, 1.0] {
+        let gap = cap_against_a_slope(drawn, 10.0 * eps)
+            .unwrap_or_else(|e| panic!("drawn {drawn} m off: {e}"));
+        assert!(
+            (gap - 0.005).abs() < 0.2 * eps,
+            "drawn {drawn} m off: {gap}"
+        );
+        let leant = cap_against_a_slope(drawn, 1e4 * eps);
+        assert!(
+            leant.as_ref().is_err_and(|e| e.contains("parallel faces")),
+            "drawn {drawn} m off: {leant:?}"
+        );
+    }
+}
+
 // ---- Review claim 5: scalar genericity ----
 
 /// A measured value evaluates at `Interval` and its bracket CONTAINS

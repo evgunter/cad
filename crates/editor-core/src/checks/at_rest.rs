@@ -757,7 +757,7 @@ impl Saying {
             let cell = match crate::eval::measure::carrier_of(*seat, *ent, band) {
                 Carrier::Point { at, .. } => Carrier::Pose {
                     pose: Pose::Point(read.computing.point_in_space(at)),
-                    reach: None,
+                    over: None,
                 },
                 Carrier::Line {
                     dir,
@@ -777,7 +777,7 @@ impl Saying {
             let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
-                reach: None,
+                over: None,
             };
             (
                 [None, None],

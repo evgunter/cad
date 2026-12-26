@@ -4058,7 +4058,7 @@ fn wire_measure<'r, T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     carriers.extend(
         posed
             .into_iter()
-            .map(|(index, pose)| (index, super::measure::Carrier::Pose { pose, reach: None })),
+            .map(|(index, pose)| (index, super::measure::Carrier::Pose { pose, over: None })),
     );
     carriers.sort_by_key(|(index, _)| *index);
     let [(_, ca), (_, cb)] = carriers.as_slice() else {
