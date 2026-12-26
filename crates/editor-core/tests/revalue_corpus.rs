@@ -801,6 +801,10 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
     let found = compare(name, &cd.doc);
+    println!(
+        "ZZ {name} step mode {:?} moved {} compared {} parted {:?}",
+        found.mode, found.moved, found.compared, found.parted
+    );
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
@@ -936,6 +940,20 @@ fn holds_until_parting(
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
     let until = turned.map_or(Until::Parting, Until::Turn);
     let found = compare_moved(&cd.doc, Move::Apart, until).expect("a prefix comparison answers");
+    {
+        let unread: usize = found.left.values().map(|l| l.unread + l.opaque).sum();
+        println!(
+            "ZZ {name} apart [{}, {}, {}, {}] moved {} parted {:?} flips {:?} left {:?}",
+            found.compared,
+            found.checks,
+            found.steps + unread,
+            found.past,
+            found.moved,
+            found.parted,
+            found.flips,
+            found.left
+        );
+    }
     for item in owed.iter().map(|(_, i)| *i).chain([item]) {
         is_filed(name, item);
     }
@@ -2054,4 +2072,17 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     assert!(found.laundered.is_empty(), "{found:?}");
     assert!(found.flips.is_empty(), "{found:?}");
     assert!(found.moved > 0, "{found:?}");
+}
+
+#[test]
+fn zz_rv() {
+    for f in [
+        revalue_plate_param as fn(),
+        revalue_plate_param_apart_to_its_parting,
+        revalue_boss_union,
+        revalue_boss_union_apart_to_its_parting,
+    ] {
+        println!("ZZ passes: {}", std::panic::catch_unwind(f).is_ok());
+    }
+    panic!("done");
 }
