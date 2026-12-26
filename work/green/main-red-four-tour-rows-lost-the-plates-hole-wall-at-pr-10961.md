@@ -4,7 +4,7 @@ kind: issue
 title: Main red: four tour rows lose the cut plate's first hole wall by name since PERF PR 10961
 status: closed
 closed: 2026-12-26
-pr: 11277
+pr: 11304
 opened: 2026-12-26
 priority: P1
 cost: E
@@ -31,7 +31,7 @@ plate picks each hole's wall by name, and spelled the first hole's wall through 
 second cut's `From` around the first's). The second cut now keeps that face's name, so the
 spelling names nothing. PR 10961 ran neither the tour's tests nor `demos/wild`.
 
-## Closed (GREEN, lane C, PR 11277)
+## Closed (GREEN, lane C, PR 11304)
 
 A deliberate move, re-spelled with its reason: the first hole's wall is named through the cut that
 made it, `from(face().node(minted_a))`, as the second's already was. On the branch the four rows
