@@ -111,6 +111,8 @@ mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
 mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "probe_n5.rs"]
+mod probe_n5;
 #[path = "a_half_ball_on_a_rod_certifies_interval.rs"]
 mod a_half_ball_on_a_rod_certifies_interval;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
