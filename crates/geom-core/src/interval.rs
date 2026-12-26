@@ -1346,7 +1346,7 @@ impl Real for Interval {
 
     /// The decision door over enclosures ([`Real::select_le_zero`]).
     ///
-    /// **SettledSign** when the comparison holds at every point of the
+    /// **Decided** when the comparison holds at every point of the
     /// enclosure: `hi ≤ 0` selects `when_le`, `lo > 0` selects
     /// `when_gt`, each with its decoration capped by the DECIDING
     /// enclosure's — the choice is only as trustworthy as the enclosure
