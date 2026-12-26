@@ -46,7 +46,9 @@ crates/geom 200
 # from the net held and not from the knots (SCALAR).
 # geom-brep 219 -> 218: the exact rule's node reads through the one located
 # collapse, which borrows its knots, and not through a reader of its own.
-crates/geom-brep 218
+# geom-brep 218 -> 216: the seam's LINE limb reads its hull off the
+# held knots, and a test of an interior column its knots once.
+crates/geom-brep 216
 crates/geom-core 18
 # mesh 27 -> 26: a rational carrier's second-order bound has no degree
 # ceiling to read the knots for (QUAD, the quotient statement).
@@ -64,7 +66,8 @@ crates/step-export 9
 # (EXCH, adoption by description).
 # step-import 30 -> 25: surface_sig's knot and weight reads went with it
 # (records follow the file, EXPORT).
-crates/step-import 25
+# step-import 25 -> 23: the straight map reads its hull off the held knots.
+crates/step-import 23
 crates/sweep 136
 crates/topo 34
 demos/tour 2

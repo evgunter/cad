@@ -101,11 +101,12 @@
 //! * **INV-C5 (the straight MAP reading, [`straight_map`]).** Where the
 //!   kernel reads a spline it holds as the affine map `ℓ` taking the
 //!   knot domain onto the chord (an iso column paired with an affine
-//!   chart image), the map itself is owed. With one constant weight the
-//!   polynomial basis reproduces affine functions of the parameter on
-//!   the Greville abscissae `ξᵢ` (linear precision), so
-//!   `|C(t) − ℓ(t)| = |Σ Nᵢ(t)(cᵢ − ℓ(ξᵢ))| ≤ maxᵢ |cᵢ − ℓ(ξᵢ)|` — the
-//!   seam-class chart limb's own hull. It carries the locus and the
+//!   chart image), the map itself is owed: `|C(t) − ℓ(t)|` within the
+//!   linear-precision hull `maxᵢ |cᵢ − ℓ(ξᵢ)|` at the Greville
+//!   abscissae (`geom_core::spline::greville`), the seam-class chart
+//!   limb's own bound. `ℓ` is an affine map onto the line the reading
+//!   returns, whose direction is the chord's rounded to `f64`, so that
+//!   rounding is metered. It carries the locus and the
 //!   segment with it, so it is the reading's whole residual. A rational
 //!   carrier has no linear-precision fact and refuses the reading.
 //!   Measured why it is owed there: a nonuniform
@@ -129,8 +130,12 @@
 //!   `cos`/`sin`), and the coverage's `f64` azimuth reads (`turning`'s
 //!   `total`, `low`, `high`) the arc's overrun is formed from; a fuzz of
 //!   the certificate measured the promoted carrier a few ulps past its
-//!   residual on that account. The line's projections and chord length
-//!   are the same: `f64` closed forms, compared outward.
+//!   residual on that account. The promoted line's direction is the same:
+//!   INV-C3 meters the locus from the line along the `f64` chord, and the
+//!   line promoted holds that chord's unit rounded to `f64`, so the two
+//!   part by a few ulps of the chord's length at its far end. Its
+//!   projections and overshoot (INV-C4) are metered against the direction
+//!   it holds.
 //!
 //!   **Hypothesis, stated rather than assumed**: the lower bound needs
 //!   `r − δ_s ≥ 0`. Where that fails the radicand `(r−δ_s)² − δ_p²`
@@ -208,6 +213,8 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
+use geom_core::scalar_map::Included as _;
+use geom_core::spline::AffineMap;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Interval, Point3, Vec2, Vec3};
 
@@ -505,8 +512,6 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     Some((line, residual, length))
 }
 
-// `!(a < b)` forms below are deliberate, NaN-catching negations.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 /// **The straight MAP reading** (module docs, INV-C5): a spline the
 /// kernel holds, read as the line its chord spans AND as the affine map
 /// `ℓ` taking its knot domain onto that chord — the reading an affine
@@ -515,34 +520,25 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
 /// which holds only at one constant weight (linear precision; a rational
 /// spline refuses) and bounds `|C(t) − ℓ(t)|` everywhere, so it carries
 /// the locus and the segment with it: no composite is read, and its
-/// residual has no square-root floor. Each distance is read outward; the
-/// Greville abscissae `ξᵢ` and the affine positions `ℓ(ξᵢ)` they are
-/// compared with are `f64` closed forms treated as exact
-/// (`docs/DESIGN.md` `[simple.conditioned]`).
+/// residual has no square-root floor. `ℓ` runs along the line returned,
+/// `p₀ + d̂·s` with the `f64` direction it holds and `s` from 0 to the
+/// chord's `f64` length, and the hull is computed at `Interval` and read
+/// outward, so the residual bounds the spline's distance from that line
+/// and the rounding of its direction is inside it.
 pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(Curve3<f64>, f64)> {
-    let control = curve.control();
     let Chord {
-        first, chord, dir, ..
+        first, dir, length, ..
     } = chord_of(curve, file)?;
-    let degree = curve.knots_f64_interim().degree();
-    if degree == 0 || curve.constant_weight().is_none() {
+    let lifted = curve.included::<Interval>();
+    let (start, stop) = lifted.knot_values().domain();
+    let hull = certified_hi(lifted.linear_precision_hull(&AffineMap {
+        origin: first.map(Interval::point),
+        step: dir.map(Interval::point) * Interval::point(length),
+        start,
+        per: stop - start,
+    })?);
+    if !hull.is_finite() {
         return None;
-    }
-    let (d0, d1) = curve.domain();
-    let span = d1 - d0;
-    if !(span > 0.0) || !span.is_finite() {
-        return None;
-    }
-    let flat = curve.knots_f64_interim().knots();
-    let mut hull = 0.0f64;
-    for (i, p) in control.iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)]
-        let xi = flat[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
-        let dev = distance_sup(*p, first + chord * ((xi - d0) / span));
-        if !dev.is_finite() {
-            return None;
-        }
-        hull = hull.max(dev);
     }
     if file.read(Reading::StraightMap, hull) != Read::Zero {
         return None;
@@ -554,12 +550,6 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
         ),
         hull,
     ))
-}
-
-/// An upper bound on `|p − q|`, rounded outward.
-fn distance_sup(p: Point3<f64>, q: Point3<f64>) -> f64 {
-    let d = |a: f64, b: f64| (Interval::point(a) - Interval::point(b)).sqr();
-    (d(p.x, q.x) + d(p.y, q.y) + d(p.z, q.z)).sqrt().mag()
 }
 
 /// A certified circle, its residual, and an open arc's covered turn
@@ -1550,6 +1540,41 @@ mod tests {
         assert!(
             straight_map(&curve, band(0.025)).is_none(),
             "a budget below the hull refuses the map, though it promotes the locus"
+        );
+    }
+
+    /// **The map's residual bounds the line it returns**, whose direction
+    /// is a rounded unit vector: 1.6 km along this chord the line passes
+    /// 1.3e-13 m from the far control, a point of the spline.
+    #[test]
+    fn the_straight_maps_residual_reaches_the_far_end_of_the_line_it_returns() {
+        let far = [
+            910.993_220_963_642_9,
+            -942.789_416_427_219_7,
+            975.616_734_138_814_1,
+        ];
+        let curve = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(far[0], far[1], far[2]),
+            ],
+            vec![1.0; 2],
+        )
+        .unwrap();
+        let (line, residual) =
+            straight_map(&curve, crate::interpret::FileBand::test(1e-6)).unwrap();
+        let geom::Line { origin, dir } = line.as_line().unwrap();
+        assert_eq!(origin.to_array(), [0.0; 3]);
+        // The far control's distance from the line along this direction, to
+        // four digits in exact rationals: an enclosure of it at `Interval`
+        // is as wide as it is.
+        let length = Vec3::new(far[0], far[1], far[2]).norm();
+        assert_eq!(dir.get().to_array(), far.map(|x| x / length));
+        let off = 1.285e-13;
+        assert!(
+            (off..1e-12).contains(&residual),
+            "{residual:e} against a far control {off:e} off the line"
         );
     }
 

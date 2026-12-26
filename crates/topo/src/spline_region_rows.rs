@@ -1322,16 +1322,15 @@ fn even_strip(n: usize, long: f64, p: usize) -> NurbsSurface<f64> {
     kv.extend((1..n).map(|i| long * (i as f64 / n as f64)));
     kv.extend(vec![long; p + 1]);
     // The Greville places, so that `y` is `v`.
-    let y: Vec<_> = (0..n + p)
-        .map(|i| kv[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-        .collect();
+    let kv = KnotVector::clamped(kv, p).unwrap();
+    let y: Vec<_> = kv.greville_abscissae().collect();
     let control = [-1.0, 1.0]
         .into_iter()
         .flat_map(|x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
         .collect();
     NurbsSurface::new(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        KnotVector::clamped(kv, p).unwrap(),
+        kv,
         control,
         vec![1.0; 2 * (n + p)],
     )

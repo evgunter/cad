@@ -192,25 +192,22 @@ fn span_incidence_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
 
 /// **Where a spline carrier's own shape is set**, strictly inside
 /// `[t0, t1]`, each as its fraction of the span and its parameter: its
-/// breakpoints and its control points' Greville abscissae. A feature of the carrier narrower than the even schedule's
-/// step is made by control points close together, and peaks near their
-/// abscissae, so the read takes its samples there too. They place
-/// samples and decide nothing (each is read as any sample is), so they
-/// are taken on the brackets' middles. Empty for any other carrier.
+/// breakpoints and its control points' Greville abscissae. A feature of
+/// the carrier narrower than the even schedule's step is made by control
+/// points close together, and peaks near their abscissae, so the read
+/// takes its samples there too. They place samples and decide nothing
+/// (each is read as any sample is), so they are computed in `f64`, on the
+/// middles of the knots' brackets. Empty for any other carrier.
 fn own_parameters<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(f64, f64)> {
     let Curve3::Nurbs(net) = carrier else {
         return Vec::new();
     };
-    let knots = net.knot_values();
-    let values: Vec<f64> = knots.values().iter().map(|&k| middle(k)).collect();
-    let p = knots.degree();
-    let greville = (0..values.len().saturating_sub(p + 1))
-        .map(|i| values[i + 1..=i + p].iter().sum::<f64>() / p as f64);
+    let held = net.knot_values();
+    let knots: Vec<f64> = held.values().iter().copied().map(middle).collect();
     let (a, b) = (middle(t0), middle(t1));
-    values
-        .iter()
-        .copied()
-        .chain(greville)
+    held.breakpoints()
+        .map(middle)
+        .chain(held.structure().greville_abscissae(&knots))
         .map(|t| ((t - a) / (b - a), t))
         .filter(|(f, _)| *f > 0.0 && *f < 1.0)
         .collect()

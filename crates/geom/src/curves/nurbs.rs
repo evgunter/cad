@@ -2423,6 +2423,17 @@ impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **A bound on `|C(t) − M(t)|` over the whole domain**, read off the
+    /// control points at their Greville abscissae
+    /// ([`spline::linear_precision_hull`], whose module says what it
+    /// promises of rounding at each scalar): proved at an enclosure, while
+    /// at a point scalar it can fall a few ulps of the coordinates below
+    /// the supremum it bounds. `None` for a rational curve
+    /// ([`Self::constant_weight`]), which has no such bound.
+    pub fn linear_precision_hull(&self, map: &spline::AffineMap<T>) -> Option<T> {
+        spline::linear_precision_hull(&self.knots, &self.weights, &self.control, map)
+    }
+
     /// **A bound from below on `‖C′‖` over `run`**
     /// ([`crate::carrier_speed::speed_inf_between`]'s on a spline): the
     /// least over the pieces of the spans the run is not proved clear of,

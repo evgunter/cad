@@ -38,8 +38,10 @@ impl Wall {
     /// The quadratic graph `z = up(i, j)` over a net spread evenly by its knots, the
     /// weight at `(1, 1)` alone off one.
     fn graph(knots: [&[f64]; 2], up: impl Fn(usize, usize) -> f64) -> Self {
-        let along =
-            |k: &[f64]| -> Vec<f64> { (1..k.len() - 2).map(|i| 0.5 * (k[i] + k[i + 1])).collect() };
+        let along = |k: &[f64]| -> Vec<f64> {
+            let k = KnotVector::clamped(k.to_vec(), 2).unwrap();
+            k.greville_abscissae().collect()
+        };
         let [us, vs] = knots.map(along);
         let mut net = vec![];
         for (i, &x) in us.iter().enumerate() {
