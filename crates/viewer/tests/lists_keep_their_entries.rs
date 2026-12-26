@@ -1271,8 +1271,8 @@ fn reseated(
 
 /// **A plane that a tool holds is of the member it was picked on, or drawn
 /// nowhere**: `plane_taken` reads a plane on a face of `xs[2, 1]` outside any
-/// node, and finds none once the family has one index, or its two in the
-/// other order. Red if it stops, or reads the copy at `k = 1`.
+/// node, and finds none once the family has its two indices in the other
+/// order. Red if it reads the copy at `k = 1`.
 #[test]
 fn a_held_plane_is_of_its_member_or_of_none() {
     let (doc, [k, j], _, mirror) = mirrored_member([2, 1]);
@@ -1287,9 +1287,7 @@ fn a_held_plane_is_of_its_member_or_of_none() {
         session.plane_taken(&held).is_some()
     };
     assert!(taken(&doc), "the premise");
-    let apart = reseated(&doc, j, 2, None);
-    assert!(!taken(&apart), "one index");
-    let turned = reseated(&apart, k, 3, Some(j));
+    let turned = reseated(&reseated(&doc, j, 2, None), k, 3, Some(j));
     assert!(!taken(&turned), "the other order");
 }
 

@@ -71,14 +71,15 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     fixture::run(doc, &EvalOptions::default())
 }
 
-/// The low corners of the unit blocks in `id`'s body, in its own frame.
+/// The low corners of the unit blocks in `id`'s body, in its space.
 fn corners(ev: &Evaluation<f64>, id: RecipeNodeId) -> BTreeSet<[i64; 2]> {
     let body = ev.value(id).and_then(|value| value.payload.one_body());
     let Some(Some(body)) = body else {
-        panic!("{id:?} is no body: {:?}", ev.stand(id));
+        let refused = fixture::own_failure(ev, id).map(|error| &error.kind);
+        panic!("{id:?} is no body: {refused:?}");
     };
     let at = |v: f64| (v / 2.0 + 0.1).floor() as i64 * 2;
-    (body.body().vertex_points())
+    (fixture::in_space(body).vertex_points())
         .map(|(_, p)| [at(p.x), at(p.y)])
         .collect()
 }
@@ -118,6 +119,15 @@ fn assert_kept(doc: &ProfileDoc) {
 fn listing(entries: Vec<Spell<Formula>>) -> editor_core::AuthoredNode {
     Node::Assemble {
         members: Bodies::Spelled(entries),
+    }
+}
+
+/// The family that the source `u` stands for, less `key`: in a union, since
+/// a gather splices no family in through a source
+/// (work/doctail/a-family-spliced-through-a-source-is-written-and-refused-at-evaluation.md).
+fn less_through(u: VarId, key: Vec<Formula>) -> editor_core::AuthoredNode {
+    Node::Union {
+        members: Bodies::Spelled(vec![Spell::less(u, vec![key])]),
     }
 }
 
@@ -175,7 +185,7 @@ fn a_member_left_out_is_no_row_of_the_family_that_comes_after() {
     let (doc, block) = doc();
     let (doc, m, row) = fixture::row(doc, block, ("m", 3), TargetAxis::X, 2.0);
     let (doc, u) = declared(doc, "u", BodyRead::plain(row));
-    let (doc, list) = insert(doc, listing(vec![Spell::less(u, vec![vec![count(1)]])]));
+    let (doc, list) = insert(doc, less_through(u, vec![count(1)]));
     assert_eq!(
         corners(&run(&doc), list),
         BTreeSet::from([[0, 0], [4, 0]]),
@@ -396,17 +406,18 @@ fn a_stale_key_is_pointed_only_at_its_own_family() {
 /// and the family's indices.
 #[test]
 fn the_refusal_says_the_key_and_its_counts() {
-    let (doc, _, at, xs) = nested();
-    let less = Spell::less(xs, vec![vec![count(2), count(1)]]);
-    let (doc, list) = insert(doc, listing(vec![less]));
-    let [_, doc] = turned(doc, at);
+    let (doc, block, _, xs) = nested();
+    let (doc, _, cells) = grid(doc, block, ["p", "q"]);
+    let (doc, u) = declared(doc, "u", BodyRead::plain(xs));
+    let (doc, list) = insert(doc, less_through(u, vec![count(2), count(1)]));
+    let (doc, _) = step(doc, redefined(u, cells));
     let refused = refusal(&doc, list);
     let said = editor_core::Said(&refused, editor_core::Speaker::of(&doc));
     let said = said.sentence().to_string();
     for part in [
         "left-out member 1 at its",
         "by index k at 2, then index j at 1",
-        "told apart by index j, then index k",
+        "told apart by index p, then index q",
     ] {
         assert!(said.contains(part), "{part}: {said}");
     }
@@ -439,7 +450,7 @@ fn a_takeover_makes_no_key_another_members() {
     let (doc, _, column) = fixture::row(doc, block, ("n", 3), TargetAxis::Y, 2.0);
     let (doc, _, cells) = grid(doc, block, ["i", "j"]);
     let (doc, u) = declared(doc, "u", BodyRead::plain(row));
-    let (doc, list) = insert(doc, listing(vec![Spell::less(u, vec![vec![count(1)]])]));
+    let (doc, list) = insert(doc, less_through(u, vec![count(1)]));
     for result in [column, cells] {
         let taken = editor_core::take_over(
             &doc,
@@ -757,7 +768,7 @@ fn keyed() -> (ProfileDoc, Vec<VarId>) {
     let (doc, l) = fixture::index_of(doc, "l", count(3), Some(h));
     let (doc, xs) = fixture::family_of(doc, block, vec![slide(TargetAxis::X, h, 2.0)]);
     let (doc, u) = declared(doc, "u", BodyRead::plain(row));
-    let (doc, v) = declared(doc, "v", BodyRead::plain(xs));
+    let (doc, v) = declared(doc, "v", BodyRead::plain(grid));
     let key = |at: &[i64]| at.iter().map(|&n| count(n)).collect::<Vec<_>>();
     let member = |read: Operand, at: &[i64]| BodyRead::indexed(read, key(at));
     let mut doc = doc;
@@ -765,13 +776,14 @@ fn keyed() -> (ProfileDoc, Vec<VarId>) {
         Spell::One(member(xs.into(), &[2, 1])),
         Spell::One(member(v.into(), &[1, 2])),
         Spell::all(member(grid.into(), &[1])),
-        Spell::less(u, vec![key(&[1])]),
         Spell::less(xs, vec![key(&[0, 2])]),
         Spell::less(xs, vec![key(&[2])]),
-        Spell::less(v, vec![key(&[1])]),
         Spell::One(member(u.into(), &[2])),
     ] {
         doc = insert(doc, listing(vec![entry])).0;
+    }
+    for source in [u, v] {
+        doc = insert(doc, less_through(source, key(&[1]))).0;
     }
     let space = fixture::space(&doc, block);
     for read in [member(xs.into(), &[1, 0]), member(u.into(), &[0])] {
@@ -827,7 +839,12 @@ fn draw(rng: &mut fuzz::Rng, doc: &ProfileDoc, indices: &[VarId], at: usize) -> 
         .collect();
     let source = ["u", "v"][rng.below(2)];
     let lists: Vec<RecipeNodeId> = (doc.ids().iter().copied())
-        .filter(|&id| matches!(doc.node(id), Some(Node::Assemble { .. })))
+        .filter(|&id| {
+            matches!(
+                doc.node(id),
+                Some(Node::Assemble { .. } | Node::Union { .. })
+            )
+        })
         .collect();
     let list = *lists.get(rng.below(lists.len().max(1)))?;
     Some(match rng.below(12) {
