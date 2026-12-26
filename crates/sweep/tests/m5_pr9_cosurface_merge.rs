@@ -222,3 +222,49 @@ fn a_split_across_a_two_piece_wall_records_its_skip_per_side() {
         }
     }
 }
+
+/// **A notch cut in one wall and put back leaves no trace**, on a cylinder
+/// and on a plane, the notched body first or the notch: the disc cylinder
+/// and the unit cube, each less a brick whose rim is closed inside one face,
+/// unite with what the brick took to the body they were, its volume and its
+/// cells. The rim's last edge has both ends free when the merge comes to it,
+/// and goes with its ring.
+///
+/// Red on the cylinder where such an edge stays in a curved face: the wall's
+/// run is skipped, and the notch's outline stays in it.
+#[test]
+fn a_notch_with_a_closed_rim_put_back_leaves_no_trace() {
+    let tol = Tol::witness();
+    let brick = |x, y, z| {
+        sweep::test_support::finished(
+            "a brick",
+            sweep::test_support::brick::<f64>(x, y, z, tol),
+            tol,
+        )
+    };
+    let disc = sweep::test_support::finished("the disc", disc_cylinder(), tol);
+    let built = |at: &str, r: Result<topo::BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(topo::BooleanResult::Body(b)) => b.body,
+        other => panic!("{at}: {other:?}"),
+    };
+    let cells = |b: &Body<f64>| [b.faces().count(), b.edges().count(), b.vertices().count()];
+    let volume = |at: &str, b| topo::test_support::pinned_volume(at, b, tol).volume;
+    for (what, whole, want) in [
+        ("a cylinder", disc, core::f64::consts::FRAC_PI_4),
+        ("a plane", brick((-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0)), 1.0),
+    ] {
+        let tool = brick((-0.2, 0.15), (0.2, 2.0), (0.3, 0.7));
+        let off = built(what, topo::subtract(&whole, &tool, tol));
+        let cut = built(what, topo::intersect(&whole, &tool, tol));
+        assert_eq!(cells(&off)[0], cells(&whole)[0] + 5, "{what}: the notch");
+        let parts = volume(what, &off) + volume(what, &cut);
+        assert!((parts - want).abs() < 1e-9, "{what}: {parts}");
+        for (order, a, b) in [("body first", &off, &cut), ("notch first", &cut, &off)] {
+            let at = format!("{what}, {order}");
+            let back = built(&at, topo::union(a, b, tol));
+            assert_eq!(cells(&back), cells(&whole), "{at}");
+            let read = volume(&at, &back);
+            assert!((read - want).abs() < 1e-9, "{at}: {read}");
+        }
+    }
+}

@@ -23,7 +23,9 @@ use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
 use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
-use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, exchanged, rim};
+use crate::test_support_closed_wall::{
+    barrel, barrel_solid, barrel_solid_windowed, barrel_volume, exchanged, rim,
+};
 use crate::test_support_fixtures::{cube_topped_at, dome};
 use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
 use crate::{Body, ValidationError};
@@ -134,13 +136,58 @@ fn a_notch_merged_back_is_the_domed_cube_at_rest() {
     );
 }
 
-/// **An island in an open spline wall stays.** Its rim goes edge by edge
-/// until the last, whose two ends are both free: the bridge that would
-/// delete that ring is a line chord, which does not lie in the wall.
+/// **An island in an open spline wall merges back**, on one record or two,
+/// whichever is kept and whichever its rim is described on. The rim goes
+/// edge by edge until the last, whose two ends are both free: a ring holding
+/// nothing but itself, which goes with both. Each of the fifteen bodies is the
+/// domed cube, at rest with its volume.
+///
+/// Red where a strut with both ends free stays in a curved face, and where
+/// the ring its delete leaves goes by a bridge edge.
 #[test]
-fn an_island_in_an_open_spline_wall_is_left_as_it_stands() {
+fn an_island_in_an_open_spline_wall_merges_back() {
     let tol = Tol::witness();
-    assert_kept(islanded(tol), tol);
+    let found = islanded(tol);
+    assert_eq!(counts(&found), [7, 17, 13], "the island's rim stands");
+    let faces = side_by_side(std::slice::from_ref(&found)).1[0];
+    let mut alone = found.clone();
+    let outcome = alone.merge_coplanar_faces(tol).expect("the run merges");
+    let mut merged = vec![("one record".to_owned(), alone, outcome)];
+    for (how, named, listed) in poses() {
+        let pose = format!("{how:?}, named {named}, listed {listed}");
+        let mut body = found.clone();
+        on_two_records(&mut body, faces, (how, named), tol);
+        let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
+        let mut outcome = body
+            .merge_coplanar_faces_glued_unjoined(&[class], tol)
+            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        let joined = body.merge_coplanar_faces(tol).expect("nothing to merge");
+        assert!(joined.groups.is_empty(), "{pose}: {joined:?}");
+        outcome.joins = joined.joins;
+        merged.push((pose, body, outcome));
+    }
+    assert_eq!(merged.len(), 15);
+    for (pose, body, outcome) in merged {
+        let ([group], []) = (&outcome.groups[..], &outcome.skipped[..]) else {
+            panic!("{pose}: {outcome:?}")
+        };
+        assert_eq!(
+            (group.killed_edges.len(), group.killed_vertices.len()),
+            (4, 4),
+            "{pose}: the rim and its corners"
+        );
+        assert_eq!(counts(&body), [6, 12, 8], "{pose}: the domed cube");
+        let body = crate::finish(crate::Built::of(body), tol)
+            .unwrap_or_else(|e| panic!("{pose}: at rest: {e:?}"));
+        let read = crate::test_support::volume_at(&pose, &body, tol, 1e-4);
+        crate::test_support::assert_volume_near(
+            &pose,
+            read.volume,
+            read.volume_pad,
+            1.0 + 1.6 / 36.0,
+            1e-9,
+        );
+    }
 }
 
 /// **A closed spline wall keeps its cuts.** The wall's two faces share two
@@ -694,22 +741,31 @@ impl Copied {
         }
     }
 
-    /// `image` in `net`'s chart, an iso line over `span` unless the copy runs
-    /// alike, in the copy's chart.
+    /// `image` in `net`'s chart over `span`, in the copy's chart.
     fn image(self, image: &Pcurve<f64>, net: &NurbsSurface<f64>, span: (f64, f64)) -> Pcurve<f64> {
         if self == Self::Alike {
             return image.clone();
         }
         let (lo, hi) = net.knot_values_u().domain();
-        let [p, q] = [span.0, span.1].map(|t| {
-            let p = image.eval(t);
-            match self {
-                Self::Alike => (p.x, p.y),
-                Self::Exchanged => (p.y, p.x),
-                Self::Reversed => (lo + hi - p.x, p.y),
-                Self::Stretched => (2.0 * p.x, p.y),
-            }
-        });
+        let there = |p: Point2<f64>| match self {
+            Self::Alike => (p.x, p.y),
+            Self::Exchanged => (p.y, p.x),
+            Self::Reversed => (lo + hi - p.x, p.y),
+            Self::Stretched => (2.0 * p.x, p.y),
+        };
+        if let Pcurve::General(curve) = image {
+            // The two charts differ by an affine map, which takes a curve's
+            // control points to its image's.
+            let control = curve.control().iter().map(|&p| there(p));
+            let control = control.map(|(x, y)| Point2::new(x, y)).collect();
+            let curve = NurbsCurve2::new(
+                curve.knot_values().clone(),
+                control,
+                curve.weights().to_vec(),
+            );
+            return Pcurve::General(Arc::new(curve.unwrap()));
+        }
+        let [p, q] = [span.0, span.1].map(|t| there(image.eval(t)));
         if p.0 == q.0 {
             Pcurve::iso_column(p.0, (p.1, q.1), span)
         } else {
@@ -850,8 +906,7 @@ fn a_notch_on_its_own_record_merges_back_whichever_record_is_kept() {
 }
 
 /// **An edge the surgery leaves between the two faces rests on the kept
-/// record, or refuses by name.** An island's rim and a closed wall's cuts
-/// stay. Where the cut's image holds on the kept record the run is one
+/// record, or refuses by name.** A closed wall's cuts stay. Where the cut's image holds on the kept record the run is one
 /// recorded skip, its two faces on one record, and each edge's image runs
 /// along the edge on it. Where the cut is described on the other record,
 /// whose net runs exchanged, backwards or over another domain, its image
@@ -866,78 +921,60 @@ fn a_notch_on_its_own_record_merges_back_whichever_record_is_kept() {
 #[test]
 fn an_edge_that_outlives_the_merge_rests_or_refuses_by_name() {
     let tol = Tol::witness();
-    let wall = || barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
-    let bodies: [(&str, Body<f64>, Option<f64>); 2] = [
-        ("an island", islanded(tol), None),
-        ("a wall", wall(), Some(barrel_volume())),
-    ];
-    for (what, found, volume) in bodies {
-        let spline = |f: &FaceKey| {
-            let key = found.get_face(*f).unwrap().surface;
-            matches!(found.get_surface(key), Ok(Surface::Nurbs(_)))
-        };
-        let faces: Vec<_> = found.faces().map(|(f, _)| f).filter(spline).collect();
-        let faces: [FaceKey; 2] = faces.try_into().expect("two faces of the wall");
-        // The wall's rims are no straight lines in its chart, which the
-        // fixture's copies do not carry over: it takes the net alike.
-        let poses = poses().filter(|(how, ..)| volume.is_none() || *how == Copied::Alike);
-        for (how, named, listed) in poses {
-            let at = format!("{what}, {how:?}, named {named}, listed {listed}");
-            let mut body = found.clone();
-            on_two_records(&mut body, faces, (how, named), tol);
-            let was = state(&body);
-            let cut = between(&body, faces);
-            let merged = body.merge_coplanar_faces_glued_unjoined(
-                &[faces_as_one_class(
-                    &body,
-                    [faces[listed], faces[1 - listed]],
-                )],
-                tol,
+    let found = barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
+    let faces = side_by_side(std::slice::from_ref(&found)).1[0];
+    for (how, named, listed) in poses() {
+        let at = format!("{how:?}, named {named}, listed {listed}");
+        let mut body = found.clone();
+        on_two_records(&mut body, faces, (how, named), tol);
+        let was = state(&body);
+        let cut = between(&body, faces);
+        let merged = body.merge_coplanar_faces_glued_unjoined(
+            &[faces_as_one_class(
+                &body,
+                [faces[listed], faces[1 - listed]],
+            )],
+            tol,
+        );
+        if how == Copied::Alike || named == listed {
+            let outcome = merged.unwrap_or_else(|e| panic!("{at}: {e:?}"));
+            assert_eq!(outcome.skipped.len(), 1, "{at}: {outcome:?}");
+            assert!(outcome.groups.is_empty(), "{at}: {outcome:?}");
+            let [a, b] = faces.map(|f| body.get_face(f).unwrap().surface);
+            assert_eq!(a, b, "{at}: one record");
+            rests_where_it_runs(&body, &cut, tol);
+            crate::mint_pcurves(&mut body, tol).unwrap();
+            let body = crate::finish(crate::Built::of(body), tol).expect("at rest");
+            let read = crate::test_support::volume_at(&at, &body, tol, 1e-4);
+            crate::test_support::assert_volume_near(
+                &at,
+                read.volume,
+                read.volume_pad,
+                barrel_volume(),
+                1e-9,
             );
-            if how == Copied::Alike || named == listed {
-                let outcome = merged.unwrap_or_else(|e| panic!("{at}: {e:?}"));
-                assert_eq!(outcome.skipped.len(), 1, "{at}: {outcome:?}");
-                assert!(outcome.groups.is_empty(), "{at}: {outcome:?}");
-                let [a, b] = faces.map(|f| body.get_face(f).unwrap().surface);
-                assert_eq!(a, b, "{at}: one record");
-                rests_where_it_runs(&body, &cut, tol);
-                // An island's corners read no join at rest, on one record or
-                // two; the wall comes to rest and has its volume.
-                if let Some(volume) = volume {
-                    crate::mint_pcurves(&mut body, tol).unwrap();
-                    let body = crate::finish(crate::Built::of(body), tol).expect("at rest");
-                    let read = crate::test_support::volume_at(what, &body, tol, 1e-4);
-                    crate::test_support::assert_volume_near(
-                        &at,
-                        read.volume,
-                        read.volume_pad,
-                        volume,
-                        1e-9,
-                    );
-                }
-                continue;
-            }
-            let refused = merged.expect_err(&at);
-            let MergeCoplanarError::OneRecordUncertified {
-                error:
-                    EulerOpError::OutlivesMerge {
-                        edge,
-                        faces: sides,
-                        ref error,
-                    },
-            } = refused
-            else {
-                panic!("{at}: {refused:?}")
-            };
-            // The image lies elsewhere, measured against the edge's curve.
-            assert!(
-                matches!(**error, geom_brep::CertifyError::StatedImageMissed { .. }),
-                "{at}: {error:?}"
-            );
-            assert!(cut.contains(&edge), "{at}: {edge:?} is one of {cut:?}");
-            assert_eq!(BTreeSet::from(sides), BTreeSet::from(faces), "{at}");
-            assert_eq!(state(&body), was, "{at}: the operand is untouched");
+            continue;
         }
+        let refused = merged.expect_err(&at);
+        let MergeCoplanarError::OneRecordUncertified {
+            error:
+                EulerOpError::OutlivesMerge {
+                    edge,
+                    faces: sides,
+                    ref error,
+                },
+        } = refused
+        else {
+            panic!("{at}: {refused:?}")
+        };
+        // The image lies elsewhere, measured against the edge's curve.
+        assert!(
+            matches!(**error, geom_brep::CertifyError::StatedImageMissed { .. }),
+            "{at}: {error:?}"
+        );
+        assert!(cut.contains(&edge), "{at}: {edge:?} is one of {cut:?}");
+        assert_eq!(BTreeSet::from(sides), BTreeSet::from(faces), "{at}");
+        assert_eq!(state(&body), was, "{at}: the operand is untouched");
     }
 }
 
@@ -1030,7 +1067,7 @@ fn a_withheld_edge_has_nothing_to_read_and_the_act_alone_withholds_none() {
 
 /// `parts` in one body, in the order given, and the two faces of each
 /// part's wall.
-fn side_by_side(parts: &[Body<f64>]) -> (Body<f64>, Vec<[FaceKey; 2]>) {
+fn side_by_side<const N: usize>(parts: &[Body<f64>]) -> (Body<f64>, Vec<[FaceKey; N]>) {
     let [first, rest @ ..] = parts else {
         panic!("a part")
     };
@@ -1044,7 +1081,7 @@ fn side_by_side(parts: &[Body<f64>]) -> (Body<f64>, Vec<[FaceKey; 2]>) {
             .map(|(k, _)| k)
             .filter(|&k| seen.insert(k))
             .collect();
-        faces.push(fresh.try_into().expect("two faces of a wall"));
+        faces.push(fresh.try_into().expect("each part's spline faces"));
     };
     read(&body);
     for part in rest {
@@ -1105,12 +1142,12 @@ fn one_body(ends: &[(String, Body<f64>)]) {
     }
 }
 
-/// **A class whose edges outlive its run stops no other run.** An island's
-/// rim, and a closed wall's cuts, rest on the class's record when its run
-/// is skipped, and a notched dome beside them merges back: whichever of the
-/// two bodies is first in the arena and whichever of the class's faces is
-/// listed first, one run merges, one is skipped for its own closure, and
-/// the four bodies are one.
+/// **A class whose edges outlive its run stops no other run.** A closed
+/// wall's cuts rest on the class's record when its run is skipped, and a
+/// notched dome beside them merges back: whichever of the two bodies is
+/// first in the arena and whichever of the class's faces is listed first,
+/// one run merges, one is skipped for its own closure, and the four bodies
+/// are one.
 ///
 /// Red where the withheld edges are settled once at the end: the gate of a
 /// run staged later refuses the class's edges, so the dome merges in one
@@ -1118,84 +1155,119 @@ fn one_body(ends: &[(String, Body<f64>)]) {
 #[test]
 fn a_class_whose_edges_outlive_its_run_stops_no_other_run() {
     let tol = Tol::witness();
-    let wall = || barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
-    for (what, mut stays) in [("an island", islanded(tol)), ("a wall", wall())] {
-        let faces = side_by_side(std::slice::from_ref(&stays)).1[0];
-        on_two_records(&mut stays, faces, (Copied::Alike, 0), tol);
-        let dome = notched_dome(tol).0;
-        let mut ends = Vec::new();
-        for at in [0, 1] {
-            let mut parts = vec![dome.clone()];
-            parts.insert(at, stays.clone());
-            let (found, walls) = side_by_side(&parts);
-            for listed in [0, 1] {
-                let pose = format!("{what}, {at} in the arena, listed {listed}");
-                let mut body = found.clone();
-                let class = [walls[at][listed], walls[at][1 - listed]];
-                let cut = between(&body, class);
-                let outcome = body
-                    .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
-                    .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-                let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
-                    panic!("{pose}: {outcome:?}")
-                };
-                assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
-                assert!(
-                    matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
-                        && skip.faces.iter().all(|f| class.contains(f)),
-                    "{pose}: {skip:?}"
-                );
-                rests_where_it_runs(&body, &cut, tol);
-                ends.push((pose, body));
-            }
-        }
-        one_body(&ends);
-    }
-}
-
-/// **A run whose own surgery refuses is skipped alone.** An island and a
-/// notch, each on two records, are one class of four faces and two runs:
-/// the notch merges back, the island is skipped with its rim resting on the
-/// one record, and whichever of the four faces is listed first and
-/// whichever body is first in the arena, the body is one.
-#[test]
-fn a_run_that_refuses_is_skipped_without_its_classs_others() {
-    let tol = Tol::witness();
-    let on_two = |mut body: Body<f64>| {
-        let faces = side_by_side(std::slice::from_ref(&body)).1[0];
-        on_two_records(&mut body, faces, (Copied::Alike, 0), tol);
-        body
-    };
-    let (island, notch) = (on_two(islanded(tol)), on_two(notched_dome(tol).0));
+    let mut stays = barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
+    let faces = side_by_side(std::slice::from_ref(&stays)).1[0];
+    on_two_records(&mut stays, faces, (Copied::Alike, 0), tol);
+    let dome = notched_dome(tol).0;
     let mut ends = Vec::new();
     for at in [0, 1] {
-        let mut parts = vec![notch.clone()];
-        parts.insert(at, island.clone());
-        let (found, walls) = side_by_side(&parts);
-        for first in 0..4 {
-            let pose = format!("island {at} in the arena, {first} listed first");
+        let mut parts = vec![dome.clone()];
+        parts.insert(at, stays.clone());
+        let (found, walls) = side_by_side::<2>(&parts);
+        for listed in [0, 1] {
+            let pose = format!("{at} in the arena, listed {listed}");
             let mut body = found.clone();
-            let mut class = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
-            class.swap(0, first);
-            let cut = between(&body, walls[at]);
+            let class = [walls[at][listed], walls[at][1 - listed]];
+            let cut = between(&body, class);
             let outcome = body
                 .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
             };
-            assert!(walls[1 - at].contains(&group.kept), "{pose}: {group:?}");
             assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
             assert!(
                 matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
-                    && skip.faces.iter().all(|f| walls[at].contains(f)),
+                    && skip.faces.iter().all(|f| class.contains(f)),
                 "{pose}: {skip:?}"
             );
-            let records: BTreeSet<_> = [group.kept, walls[at][0], walls[at][1]]
+            rests_where_it_runs(&body, &cut, tol);
+            ends.push((pose, body));
+        }
+    }
+    one_body(&ends);
+}
+
+/// **A run whose own surgery refuses is skipped alone.** A closed wall cut
+/// in two, and a window in a wall like it, each on two records, are one
+/// class of four faces and two runs: the window merges back, the cut wall is
+/// skipped with its cuts resting on the one record, and whichever of the
+/// four faces is listed first and whichever body is first in the arena, the
+/// body is one.
+#[test]
+fn a_run_that_refuses_is_skipped_without_its_classs_others() {
+    let tol = Tol::witness();
+    let wall = barrel(1.0, 0.0);
+    let mut cut = barrel_solid(&wall, (0.25, 0.75), tol);
+    let faces = side_by_side(std::slice::from_ref(&cut)).1[0];
+    on_two_records(&mut cut, faces, (Copied::Alike, 0), tol);
+    // The windowed wall is cut in two as well. Its other side goes on a
+    // record that the class does not list, so its cuts are no edge of the
+    // run.
+    let window = ((0.4, 0.6), (0.3, 0.7));
+    let axis = geom_brep::ChartAxis::U;
+    let mut pane = barrel_solid_windowed(&wall, axis, (0.7, 0.95), window, tol);
+    // The host, the window in it and the wall's other side.
+    let parted = |body: &Body<f64>, mut faces: [FaceKey; 3]| {
+        let host = |f: &FaceKey| !body.get_face(*f).unwrap().rings.is_empty();
+        let at = faces.iter().position(host).expect("the window's ring");
+        faces.swap(0, at);
+        if between(body, [faces[0], faces[1]]).len() != 4 {
+            faces.swap(1, 2);
+        }
+        faces
+    };
+    let [host, glass, other] = parted(&pane, side_by_side(std::slice::from_ref(&pane)).1[0]);
+    on_two_records(&mut pane, [host, other], (Copied::Alike, 0), tol);
+    on_two_records(&mut pane, [host, glass], (Copied::Alike, 0), tol);
+    let mut ends = Vec::new();
+    for at in [0, 1] {
+        let parts = if at == 0 {
+            [&cut, &pane]
+        } else {
+            [&pane, &cut]
+        }
+        .map(Body::clone);
+        let mut found = parts[0].clone();
+        let seen: BTreeSet<_> = found.faces().map(|(f, _)| f).collect();
+        crate::instance::graft_disjoint(&mut found, &parts[1]).unwrap();
+        let of = |second: bool| -> Vec<FaceKey> {
+            let spline = |f: &FaceKey| {
+                let key = found.get_face(*f).unwrap().surface;
+                matches!(found.get_surface(key), Ok(Surface::Nurbs(_)))
+            };
+            let faces = found.faces().map(|(f, _)| f);
+            faces
+                .filter(spline)
+                .filter(|f| seen.contains(f) != second)
+                .collect()
+        };
+        let stays: [FaceKey; 2] = of(at == 1).try_into().expect("the cut wall's two");
+        let [host, glass, _] = parted(&found, of(at == 0).try_into().expect("the pane's three"));
+        let rim = between(&found, stays);
+        for first in 0..4 {
+            let pose = format!("the cut wall {at} in the arena, {first} listed first");
+            let mut body = found.clone();
+            let mut class = [stays[0], stays[1], host, glass];
+            class.swap(0, first);
+            let outcome = body
+                .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
+                panic!("{pose}: {outcome:?}")
+            };
+            assert!([host, glass].contains(&group.kept), "{pose}: {group:?}");
+            assert_eq!(group.killed_edges.len(), 4, "{pose}: {group:?}");
+            assert!(
+                matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
+                    && skip.faces.iter().all(|f| stays.contains(f)),
+                "{pose}: {skip:?}"
+            );
+            let records: BTreeSet<_> = [group.kept, stays[0], stays[1]]
                 .map(|f| body.get_face(f).unwrap().surface)
                 .into();
             assert_eq!(records.len(), 1, "{pose}: one record");
-            rests_where_it_runs(&body, &cut, tol);
+            rests_where_it_runs(&body, &rim, tol);
             ends.push((pose, body));
         }
     }
@@ -1219,7 +1291,7 @@ fn a_refusing_gate_sets_aside_its_class_and_no_other() {
     for at in [0, 1, 2] {
         let mut parts = vec![notch.clone(), notch.clone()];
         parts.insert(at, plain.clone());
-        let (found, mut walls) = side_by_side(&parts);
+        let (found, mut walls) = side_by_side::<2>(&parts);
         let third = walls.remove(at);
         for listed in [0, 1] {
             let pose = format!("the third {at} in the arena, listed {listed}");
@@ -1296,7 +1368,7 @@ fn a_classs_runs_merge_together_whichever_is_first() {
         ("exchanged", [crossed.clone(), alike.clone()]),
         ("alike", [alike, crossed]),
     ] {
-        let (found, walls) = side_by_side(&parts);
+        let (found, walls) = side_by_side::<2>(&parts);
         let faces = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
         for listed in 0..4 {
             let pose = format!("{first} first in the arena, listed {listed}");
@@ -1344,9 +1416,9 @@ fn a_classs_runs_merge_together_whichever_is_first() {
     one_body(&on_the_other);
 }
 
-/// **Two classes that each withhold edges end each as it would alone.** An
-/// island whose rim outlives its run and a notch that merges, each on two
-/// records and each a class of its own: the notch merges and the island is
+/// **Two classes that each withhold edges end each as it would alone.** A
+/// wall whose cuts outlive its run and a notch that merges, each on two
+/// records and each a class of its own: the notch merges and the wall is
 /// skipped for its closure, whichever is first in the arena, whichever
 /// class is listed first and whichever face of each.
 ///
@@ -1362,18 +1434,19 @@ fn two_classes_that_withhold_edges_are_each_staged_alone() {
         let along = geom_core::RigidMotion::translation(geom_core::Vec3::new(x, 0.0, 0.0));
         crate::transform_rigid(&body, &along.unwrap()).unwrap()
     };
-    let (island, notch) = (two(islanded(tol), 0.0), two(notched_dome(tol).0, 3.0));
+    let wall = barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
+    let (wall, notch) = (two(wall, 0.0), two(notched_dome(tol).0, 3.0));
     let mut ends = Vec::new();
     for at in [0, 1] {
         let mut parts = vec![notch.clone()];
-        parts.insert(at, island.clone());
-        let (found, walls) = side_by_side(&parts);
+        parts.insert(at, wall.clone());
+        let (found, walls) = side_by_side::<2>(&parts);
         let rim = between(&found, walls[at]);
         for (listed, turned) in [[0, 0], [0, 1], [1, 0], [1, 1]]
             .into_iter()
             .flat_map(|listed| [(listed, false), (listed, true)])
         {
-            let pose = format!("the island {at} in the arena, listed {listed:?}, {turned}");
+            let pose = format!("the wall {at} in the arena, listed {listed:?}, {turned}");
             let mut body = found.clone();
             let mut classes: Vec<_> = walls
                 .iter()
@@ -1463,58 +1536,32 @@ fn round_islanded(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
     (body, [top, disc.face])
 }
 
-/// **A round island's rim is an edge while it is withheld, and no point.**
-/// It is closed on one vertex, so its two ends are one, as a zero-length
-/// placeholder's are. The act withholds it where it is described on the
-/// record that goes, and that does not decide how the merge ends. With the
-/// two faces on one record from the start the run is skipped, since a
-/// spline chart mints no row for the bridge that would delete the ring, and
-/// so it is wherever the act moves the island. Where it moves the top, that
-/// face stores no rows until the body is finished, the bridge asks for
-/// none, and the island dissolves. Both bodies are whole.
+/// **A round island merges whichever of the two faces is listed first**, and
+/// its rim is an edge while it is withheld, no point. It is closed on one
+/// vertex, so its two ends are one, as a zero-length placeholder's are, and
+/// the delete leaves that vertex alone in its ring at once. The act
+/// withholds the rim where it is described on the record that goes. On one
+/// record from the start, and in every order on two, the body is one: the
+/// unit cube, its volume 1.
 ///
-/// Red where every edge with no carrier whose ends are one point is a
-/// placeholder.
+/// Red where the lone vertex's ring goes by a bridge edge, which a spline
+/// chart mints no row for: the run is skipped wherever the act leaves the
+/// top on its own record. And red where every edge with no carrier whose
+/// ends are one point is a placeholder.
 #[test]
-fn a_round_islands_rim_is_no_placeholder_while_it_is_withheld() {
+fn a_round_island_merges_whichever_face_is_listed_first() {
     let tol = Tol::witness();
     let site = crate::policy_lane::KernelSite::OneRecord;
     let band = Band::linear(tol).unwrap();
-    let skipped = |outcome: &super::MergeCoplanarOutcome| {
-        outcome.groups.is_empty()
-            && matches!(
-                &outcome.skipped[..],
-                [skip] if matches!(
-                    skip.reason,
-                    MergeCoplanarError::Op {
-                        error: EulerOpError::PcurveMint {
-                            refusal: crate::SiteRowRefusal::SplineChart,
-                            ..
-                        }
-                    }
-                )
-            )
-    };
-    let unit = |at: &str, mut body: Body<f64>| {
-        // The join takes the vertex that split the front edge.
-        body.merge_coplanar_faces(tol).expect("nothing to merge");
-        let body = crate::finish(crate::Built::of(body), tol)
-            .unwrap_or_else(|e| panic!("{at}: at rest: {e:?}"));
-        let read = crate::test_support::volume_at(at, &body, tol, 1e-4);
-        crate::test_support::assert_volume_near(at, read.volume, read.volume_pad, 1.0, 1e-9);
-    };
     let (found, faces) = round_islanded(tol);
     let [faces_found, edges_found, vertices_found] = counts(&found);
     let mut alone = found.clone();
     let outcome = alone.merge_coplanar_faces_unjoined(tol).unwrap();
-    assert!(skipped(&outcome), "{outcome:?}");
-    let mut left = vec![("one record".to_owned(), alone)];
-    let mut merged = Vec::new();
+    let mut merged = vec![("one record".to_owned(), alone, outcome)];
     for (how, named, listed) in poses().filter(|(how, ..)| *how == Copied::Alike) {
         let pose = format!("named {named}, listed {listed}");
         let mut body = found.clone();
         on_two_records(&mut body, faces, (how, named), tol);
-        let cut = between(&body, faces);
         let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
         let token = crate::one_record::mint(&body, &class, band)
             .expect("the nets are one")
@@ -1531,28 +1578,30 @@ fn a_round_islands_rim_is_no_placeholder_while_it_is_withheld() {
         let outcome = body
             .merge_coplanar_faces_glued_unjoined(&[class], tol)
             .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        if listed == 0 {
-            assert!(skipped(&outcome), "{pose}: {outcome:?}");
-            rests_where_it_runs(&body, &cut, tol);
-            left.push((pose, body));
-        } else {
-            assert!(
-                outcome.skipped.is_empty() && outcome.groups.len() == 1,
-                "{pose}: {outcome:?}"
-            );
-            assert_eq!(
-                counts(&body),
-                [faces_found - 1, edges_found - 1, vertices_found - 1],
-                "{pose}"
-            );
-            merged.push((pose, body));
-        }
+        merged.push((pose, body, outcome));
     }
-    assert_eq!([left.len(), merged.len()], [3, 2]);
-    one_body(&left);
-    one_body(&merged);
-    for (pose, body) in merged {
-        unit(&pose, body);
+    assert_eq!(merged.len(), 5);
+    let mut ends = Vec::new();
+    for (pose, body, outcome) in merged {
+        assert!(
+            outcome.skipped.is_empty() && outcome.groups.len() == 1,
+            "{pose}: {outcome:?}"
+        );
+        assert_eq!(
+            counts(&body),
+            [faces_found - 1, edges_found - 1, vertices_found - 1],
+            "{pose}"
+        );
+        ends.push((pose, body));
+    }
+    one_body(&ends);
+    for (pose, mut body) in ends {
+        // The join takes the vertex that split the front edge.
+        body.merge_coplanar_faces(tol).expect("nothing to merge");
+        let body = crate::finish(crate::Built::of(body), tol)
+            .unwrap_or_else(|e| panic!("{pose}: at rest: {e:?}"));
+        let read = crate::test_support::volume_at(&pose, &body, tol, 1e-4);
+        crate::test_support::assert_volume_near(&pose, read.volume, read.volume_pad, 1.0, 1e-9);
     }
 }
 

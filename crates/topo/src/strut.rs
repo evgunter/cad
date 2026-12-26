@@ -297,4 +297,43 @@ mod tests {
             assert_eq!(plan.map(|plan| plan.free), Err(want));
         }
     }
+
+    /// **A lone strut in a curved face goes unless either of its ends holds
+    /// the chart's pole.** The segment from `(1, 0, 0)` to `(2, 0, 0)` is a
+    /// ring of a sphere's face, whose pole stands on its far end, on its near
+    /// one, or 1 m past the far one. With no pole there, the face loses the
+    /// ring with its edge and both ends, and has its lone outline again.
+    ///
+    /// Red where only the end `kev` takes is asked for.
+    #[test]
+    fn a_lone_strut_stays_where_either_end_is_a_pole() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for (off, goes) in [(0.0, false), (-1.0, false), (1.0, true)] {
+            let (mut body, seed, stem, strut) = ops_strutted(tol);
+            describe_pending_as(&mut body, &poled(off));
+            let ring = body.kemr(stem.he_plus, stem.he_minus).unwrap().ring;
+            for toward in [strut.he_plus, strut.he_minus] {
+                let mut body = body.clone();
+                match body.plan_strut_prune(seed.face, toward, band) {
+                    Ok(plan) => {
+                        assert!(goes, "a pole {off} m past the far end");
+                        let mut gone = body.prune_strut(&plan).unwrap();
+                        gone.sort_unstable();
+                        let mut ends = vec![stem.vertex, strut.vertex];
+                        ends.sort_unstable();
+                        assert_eq!(gone, ends);
+                        assert!(body.get_loop(ring).is_none());
+                        let face = body.get_face(seed.face).unwrap();
+                        assert_eq!((face.outer, face.rings.len()), (seed.r#loop, 0));
+                        assert_eq!((body.edges().count(), body.vertices().count()), (0, 1));
+                    }
+                    Err(refusal) => {
+                        assert!(!goes, "a pole {off} m past the far end");
+                        assert_eq!(refusal, StrutRefusal::Curved);
+                    }
+                }
+            }
+        }
+    }
 }
