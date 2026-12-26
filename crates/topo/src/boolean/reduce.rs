@@ -8739,7 +8739,8 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
             let (t0, t1) = curve.params();
             Some(geom::mid_param(t0, t1))
         }
-        // from_f64: a place, the seed of a search whose answer is checked.
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        // place: the seed of a search whose answer is checked.
         _ => near.map(T::from_f64),
     };
     let t = if let Some(seed) = seed {
