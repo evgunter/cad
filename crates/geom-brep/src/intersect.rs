@@ -1146,6 +1146,7 @@ impl SectionError {
                  tolerance: {what}. {}",
                 crate::ssi::CONE_APERTURE.recourse(
                     crate::recourse::RefusedArm::Zero(*at),
+                    // reads-at: build — the operation that asked for the section reads its refusal
                     crate::recourse::Reading::Build,
                 )
             ),
