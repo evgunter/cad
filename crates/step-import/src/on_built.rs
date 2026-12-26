@@ -573,7 +573,7 @@ mod tests {
         let built = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
         let tilted = Curve3::line(
             Point3::new(0.0, 1e-6, 0.0),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, 1e-6, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 1e-6, 0.0)),
         );
         let printed = spec(tilted, (0.0, 3.0));
         let bound = closed_form(&printed, &built).unwrap();

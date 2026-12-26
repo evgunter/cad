@@ -10046,7 +10046,7 @@ mod cone_v_range_rows {
     #[test]
     fn a_cone_v_window_over_an_arc_held_ellipse_is_the_stored_numbers() {
         let apex = Point3::new(0.25, -0.5, 1.0);
-        let axis = UnitVec3::squared(Vec3::new(0.2, -0.1, 1.0));
+        let axis = UnitVec3::along(Vec3::new(0.2, -0.1, 1.0));
         let cos_a = 0.8;
         for (i, (a, b, at)) in [
             (3.7e3, 1.1e3, Point3::new(1.0e4, -3.0e3, 2.0e3)),

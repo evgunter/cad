@@ -145,12 +145,7 @@ fn off_planes<T: Decide>(
             // The rulings' heights off the plane are the circle's
             // centre's, give or take its spread off the plane.
             let circle = |at| {
-                Distance::circle_off(
-                    UnitVec3::squared(axis),
-                    n.cone.slope,
-                    UnitVec3::squared(m),
-                    at,
-                )
+                Distance::circle_off(UnitVec3::along(axis), n.cone.slope, UnitVec3::along(m), at)
             };
             if matches!(
                 metric::settle_charged_at_arm(
@@ -272,8 +267,8 @@ fn nappe_centre<T: Decide>(
     ruling: super::super::Vec3<T>,
     l: geom_brep::LeverBounds<T>,
 ) -> Option<Dir<T>> {
-    let r = UnitVec3::squared(ruling);
-    let opposite = UnitVec3::squared(axis * (T::from_f64(2.0) * axis.dot(r.get())) - r.get());
+    let r = UnitVec3::along(ruling);
+    let opposite = UnitVec3::along(axis * (T::from_f64(2.0) * axis.dot(r.get())) - r.get());
     Dir::drawn(Dir::at(r, l), T::one(), Dir::at(opposite, l), T::one())
 }
 

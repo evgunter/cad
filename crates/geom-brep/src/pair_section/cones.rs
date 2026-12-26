@@ -426,7 +426,7 @@ pub(super) fn parallel_plane<T: Decide>(
     let site = crate::intersect::PlaneSite::new(
         mid,
         // `n / |n|`, a normalization: checked.
-        geom_core::UnitVec3::checked(normal),
+        geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
     // in size, and its rounding over its length tilts the plane; the
@@ -957,7 +957,7 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }
                 .distance(p)
                     - r
@@ -965,7 +965,7 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 };
                 crate::cone_elevation(axis, slope, None, p)
             }

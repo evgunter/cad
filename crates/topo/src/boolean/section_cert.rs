@@ -1049,7 +1049,7 @@ fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band)
     };
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (c, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let a = UnitVec3::squared(axis);
+    let a = UnitVec3::along(axis);
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1138,7 +1138,7 @@ fn torus_plane<T: Decide>(
 ) -> Section<T> {
     let meridian = geom_brep::PlaneTorusMeridian::new(
         (axis.origin, axis.dir.get(), [big_r, r]),
-        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::squared(n)),
+        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::along(n)),
     );
     match meridian.cut(band) {
         Ok(geom_brep::PtCut::AroundAxis | geom_brep::PtCut::AroundTube) => {
@@ -1271,7 +1271,7 @@ fn cone_pair<T: Decide>(
                 },
                 geom::Line {
                     origin: apex2,
-                    dir: UnitVec3::squared(d),
+                    dir: UnitVec3::along(d),
                 },
                 // The apexes' gap is read off `apex2` itself, which the turn
                 // onto the first axis moves along it by its station from the

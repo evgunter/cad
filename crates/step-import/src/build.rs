@@ -914,7 +914,7 @@ fn read_section(
         // all the seed reads.
         let dir = match &spec.carrier {
             Curve3::Line(line) => line.dir,
-            other => geom_core::UnitVec3::squared(other.deriv(geom::mid_param(spec.t0, spec.t1))),
+            other => geom_core::UnitVec3::along(other.deriv(geom::mid_param(spec.t0, spec.t1))),
         };
         canonical = Curve3::Line(geom::Line {
             origin: Point3::origin(),
@@ -1667,9 +1667,8 @@ fn one_surface(
 }
 
 /// **A line direction the import built from a file's geometry, as the
-/// kernel's witness**: its bits where it is unit to rounding
-/// ([`geom_core::UnitVec3::stated`]), and otherwise a typed refusal
-/// naming `id`, as other bad file data refuses: the file boundary never
+/// kernel's direction** ([`geom_core::UnitVec3::stated`]), or where the
+/// numbers name none a typed refusal naming `id`, as other bad file data refuses: the file boundary never
 /// hands the kernel a direction to poison.
 fn unit_direction(
     id: u64,
@@ -1677,7 +1676,7 @@ fn unit_direction(
 ) -> Result<geom_core::UnitVec3<f64>, StepImportError> {
     geom_core::UnitVec3::stated(dir).ok_or(StepImportError::MalformedRecord {
         id,
-        expected: "a line direction unit to rounding",
+        expected: "a line direction of finite, nonzero length",
     })
 }
 
@@ -1793,11 +1792,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     match *surface {
         Surface::Cylinder { frame, radius, .. } => {
             let origin = frame.origin() + radial * radius.get();
-            // A direction not unit to rounding has no generator to offer.
-            geom_core::UnitVec3::stated(axis)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
-                .into_iter()
-                .collect()
+            let dir = frame.axis_unit();
+            vec![Curve3::Line(anchored_by_its_surfaces(geom::Line {
+                origin,
+                dir,
+            }))]
         }
         Surface::Cone { frame, slope, .. } => {
             let origin = frame.origin();
@@ -1806,10 +1805,11 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = slope.sin_cos();
             let c = if along < 0.0 { -c } else { c };
-            geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
-                .into_iter()
-                .collect()
+            let dir = geom_core::UnitVec3::along(axis * c + radial * s);
+            vec![Curve3::Line(anchored_by_its_surfaces(geom::Line {
+                origin,
+                dir,
+            }))]
         }
         Surface::Sphere {
             frame: carrier_frame,
@@ -1828,13 +1828,13 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                     size,
                 ))
             });
-            // Directions not unit to rounding have no meridian to offer.
-            let meridian = geom_core::UnitVec3::stated(axis)
-                .zip(geom_core::UnitVec3::stated(radial))
-                .map(|(axis, radial)| {
-                    geom::pole_form::sphere_meridian(center, radius.size(), axis, radial)
-                });
-            [meridian, parallel].into_iter().flatten().collect()
+            let meridian = geom::pole_form::sphere_meridian(
+                center,
+                radius.size(),
+                carrier_frame.axis_unit(),
+                geom_core::UnitVec3::along(radial),
+            );
+            [Some(meridian), parallel].into_iter().flatten().collect()
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1866,7 +1866,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let tube_circle = Curve3::Circle(geom::Circle::new(
                 geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     center + radial * major_radius,
-                    geom_core::UnitVec3::held(radial.cross(axis)),
+                    geom_core::UnitVec3::along(radial.cross(axis)),
                     radial,
                 )),
                 ring.minor(),
@@ -3431,11 +3431,7 @@ fn rebuilt_in_surface(
     let Ok((dir, len)) = (p_end - p_start).checked_direction() else {
         return section;
     };
-    // A direction not unit to rounding makes no segment.
-    let Some(dir) = geom_core::UnitVec3::stated(dir) else {
-        return section;
-    };
-    let line = Curve3::line(p_start, dir);
+    let line = Curve3::line(p_start, geom_core::UnitVec3::along(dir));
     let segment = EdgeSpec {
         carrier: line.clone(),
         t0: 0.0,
@@ -3527,24 +3523,20 @@ mod unit_direction_rows {
     use super::{StepImportError, unit_direction};
     use geom_core::Vec3;
 
-    /// **A built line direction is adopted as its bits, or refused typed,
-    /// naming the entity**: the file boundary never hands the kernel a
-    /// direction to poison. A unit direction keeps every bit; a chord, a
-    /// zero vector and a NaN refuse as `MalformedRecord` on the entity.
-    /// Red with the door squaring what it is handed.
+    /// **A built line direction is any vector with a length, and one with
+    /// none is refused typed, naming the entity**: the file boundary never
+    /// hands the kernel a direction to poison. A chord reads as the unit
+    /// vector along it; a zero vector and a NaN refuse as
+    /// `MalformedRecord` on the entity.
     #[test]
     fn a_built_direction_is_adopted_or_refused_typed() {
         let d = Vec3::new(0.6, 0.8, 0.0);
-        let got = unit_direction(7, d).unwrap().get();
+        let got = unit_direction(7, d * 5.0).unwrap().get();
         assert_eq!(
             [got.x.to_bits(), got.y.to_bits()],
             [d.x.to_bits(), d.y.to_bits()]
         );
-        for v in [
-            Vec3::new(3.0, 0.0, 4.0),
-            Vec3::new(0.0, 0.0, 0.0),
-            Vec3::new(f64::NAN, 0.0, 1.0),
-        ] {
+        for v in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(f64::NAN, 0.0, 1.0)] {
             assert!(
                 matches!(
                     unit_direction(42, v),
@@ -3916,7 +3908,7 @@ mod tests {
             end: 2,
             carrier: Curve3::Line(geom::Line {
                 origin: Point3::new(2.727864781707204, 0.0, 0.0),
-                dir: geom_core::UnitVec3::squared(Vec3::unit_z()),
+                dir: geom_core::UnitVec3::along(Vec3::unit_z()),
             }),
             t0: 0.0,
             t1: 1.0,
@@ -4999,7 +4991,7 @@ mod tests {
     fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
         let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
             origin: Point3::new(o[0], o[1], o[2]),
-            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
+            dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])),
         };
         let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
         let held = |l: geom::Line<f64>| {
@@ -5291,7 +5283,7 @@ mod tests {
         let dir = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         });
         let printed = Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
@@ -5367,7 +5359,7 @@ mod tests {
         let s = 0.8e-9_f64;
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
+            dir: geom_core::UnitVec3::along(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
         });
         let printed = Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(

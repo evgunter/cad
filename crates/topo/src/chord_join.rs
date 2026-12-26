@@ -7113,7 +7113,7 @@ mod tests {
                 description: EdgeDescriptionSpec::Intersection { pair, selector },
                 carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
                     o,
-                    geom_core::UnitVec3::squared(Vec3::unit_z()),
+                    geom_core::UnitVec3::along(Vec3::unit_z()),
                 )),
                 param_start: 0.0,
                 param_end: 1.0,

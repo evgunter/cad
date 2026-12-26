@@ -12907,7 +12907,7 @@ mod tests {
             let held = |axis: Vec3<f64>| {
                 geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     Point3::new(0.0, 0.0, z),
-                    geom_core::UnitVec3::held(axis),
+                    geom_core::UnitVec3::along(axis),
                     Vec3::unit_x(),
                 ))
             };

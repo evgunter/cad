@@ -3759,7 +3759,7 @@ fn param_on<T: Decide>(
         Curve3::Circle(the_circle @ geom::Circle { .. }) => {
             let frame = the_circle.frame();
             let (center, axis) = (frame.origin(), frame.axis());
-            let n = UnitVec3::squared(axis);
+            let n = UnitVec3::along(axis);
             let axis_line = geom::Line {
                 origin: center,
                 dir: n,
@@ -4230,12 +4230,11 @@ fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
     match decide(name, Margin::of(off), band) {
         Ok(Sign::Zero) => Ok(None),
         Ok(_) => {
-            let a = UnitVec3::squared(dir.get());
-            let axis_line = geom::Line { origin, dir: a };
+            let axis_line = geom::Line { origin, dir };
             let radial = |p: Point3<T>| axis_line.offset(p);
             let (from, to) = (radial(old), radial(moved));
             // atan2: turn — the angle between two directions, atan2(cross, dot)
-            Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
+            Ok(Some(dir.get().dot(from.cross(to)).atan2(from.dot(to))))
         }
         Err(source) => Err(ReplaceFaceError::Escalated {
             source: N::erase(source),
@@ -4996,15 +4995,10 @@ mod tests {
             place,
             axis: geom::Line {
                 origin: place.transform_point(Point3::new(lift(0.5), lift(1.0), lift(0.0))),
-                // `(1, 0.4, 0)` over its length, lifted, then turned by the
-                // rigid `place`.
-                dir: {
-                    let len = 1.16_f64.sqrt();
-                    geom_core::UnitVec3::checked(Vec3::new(1.0 / len, 0.4 / len, 0.0))
-                        .fixture_at(&lift)
-                        .through_isometry(place.linear)
-                        .0
-                },
+                // `(1, 0.4, 0)`, lifted, then turned by the rigid `place`.
+                dir: geom_core::UnitVec3::along(
+                    place.linear * Vec3::new(lift(1.0), lift(0.4), lift(0.0)),
+                ),
             },
             angle: lift(1.9),
         })
@@ -5876,7 +5870,7 @@ mod frame_extent_rows {
     fn tilted_axis(center: Point3<f64>, theta: f64) -> geom::Line<f64> {
         geom::Line {
             origin: center,
-            dir: geom_core::UnitVec3::checked(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
+            dir: geom_core::UnitVec3::along(Vec3::new(theta, 0.0, (1.0 - theta * theta).sqrt())),
         }
     }
 

@@ -746,7 +746,7 @@ impl<T: Real> BallSection<T> {
                 let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
-                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
+                    normal: geom_core::UnitVec3::along(axis.cross(radial)),
                     radius: tube.get(),
                 })
             }
@@ -773,7 +773,7 @@ impl<T: Real> RimStation<T> {
         };
         let radial = perp_unit(p - frame.origin(), frame.axis_unit());
         Some(Self {
-            tangent: geom_core::UnitVec3::squared(frame.axis().cross(radial)),
+            tangent: geom_core::UnitVec3::along(frame.axis().cross(radial)),
             ball: BallSection::of(band, p),
         })
     }

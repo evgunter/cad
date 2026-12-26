@@ -63,7 +63,7 @@ fn circle<T: geom::StoresFoot>(r: f64) -> Curve3<T> {
 /// is `sine / 2`, and over the farther's is definite.
 fn shallow_crossing<T: geom::StoresFoot>(sine: T) -> Asked {
     let (zero, one) = (T::zero(), T::one());
-    let along = UnitVec3::squared(Vec3::new(one, zero, sine));
+    let along = UnitVec3::along(Vec3::new(one, zero, sine));
     let rim = Point3::new(zero, T::from_f64(100.0), zero);
     let a = Curve3::line(rim, along);
     asked((&a, (-0.5, 0.5)), (&circle(100.0), (0.0, TAU)))
@@ -76,7 +76,7 @@ fn level_over_a_circle<T: geom::StoresFoot>(height: T) -> Asked {
     let lean = T::from_f64(0.9 * ZERO);
     let a = Curve3::line(
         Point3::new(zero, zero, height),
-        UnitVec3::squared(Vec3::new(one, zero, lean)),
+        UnitVec3::along(Vec3::new(one, zero, lean)),
     );
     asked((&a, (-1.0, 1.0)), (&circle(1.0), (0.0, TAU)))
 }
@@ -159,7 +159,7 @@ fn lifted_crossing<T: geom::StoresFoot>(
     [sine, lift, shift]: [T; 3],
 ) -> Asked {
     let (zero, one) = (T::zero(), T::one());
-    let along = UnitVec3::squared(Vec3::new(one, zero, sine));
+    let along = UnitVec3::along(Vec3::new(one, zero, sine));
     let a = Curve3::line(Point3::new(shift, zero, lift), along);
     let half = 0.5 * long;
     asked((&a, (-half, half)), (&circle(r), (0.0, TAU)))

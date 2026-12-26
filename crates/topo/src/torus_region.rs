@@ -812,7 +812,7 @@ mod tests {
         }
 
         fn meridian(&self, u: f64, vs: (f64, f64), forward: bool, key: u64) -> Edge<f64> {
-            let (f, radial) = (self.frame, self.frame.radial(u));
+            let (f, radial) = (self.frame, self.frame.radial(u).get());
             let carrier = geom::Curve3::circle(
                 f.origin() + radial * self.big,
                 radial.cross(f.axis()),

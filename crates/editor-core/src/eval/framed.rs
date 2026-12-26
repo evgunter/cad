@@ -232,9 +232,7 @@ impl<T: topo::AtRestPolicy> Held<T> {
     ///
     /// [`topo::MoveError::Map`] where the data map refuses;
     /// [`topo::MoveError::NotFinished`] where the image reaches past the
-    /// session box, a row the move derives again refuses (under a
-    /// reflection, any row; under a motion, a stretched line's net row),
-    /// or a leaf's image does not finish.
+    /// session box, a row a reflection derives again refuses, or a leaf's image does not finish.
     pub fn moved_by(&self, iso: &topo::Isometry<T>, tol: Tol) -> Result<Self, topo::MoveError> {
         use topo::{FinishedBody, LeafBody};
         Ok(match self {
@@ -250,9 +248,8 @@ impl<T: topo::AtRestPolicy> Held<T> {
     /// # Errors
     ///
     /// The move's [`topo::NotFinished`] ([`topo::MoveError::under_a_motion`]):
-    /// the image reaches past the session box, a row the move derives
-    /// again refuses (a stretched line's net row), the map cannot move
-    /// or restate the body, or, where it holds a leaf, the leaf's image
+    /// the image reaches past the session box, the map cannot move the
+    /// body, or, where it holds a leaf, the leaf's image
     /// does not finish (at `f64` and `Probe`, where a leaf is finished on
     /// its image while the box-scalar switch lives).
     pub fn moved(&self, motion: &RigidMotion<T>, tol: Tol) -> Result<Self, topo::NotFinished> {

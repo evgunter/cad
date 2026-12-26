@@ -3564,7 +3564,7 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         // The midpoints of a frame's enclosures each within rounding of
         // the frame's own axis ([`frame_direction`]): unit and square to
         // rounding, so held as they are, the seam squared about the axis.
-        let axis = geom_core::UnitVec3::checked(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
+        let axis = geom_core::UnitVec3::along(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
         let u = Vec3::new(u_mid[0], u_mid[1], u_mid[2]);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(axis, u),

@@ -869,7 +869,7 @@ mod tests {
         );
         let line = geom::Curve3::Line(geom::Line {
             origin: o,
-            dir: geom_core::UnitVec3::checked(x),
+            dir: geom_core::UnitVec3::along(x),
         });
         let circle = geom::Curve3::circle(o, z, geom_core::Size::fixture(1.0), x);
         let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(

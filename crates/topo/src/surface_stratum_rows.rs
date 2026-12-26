@@ -423,7 +423,7 @@ impl Leaving {
         let lift = geom_core::lift::Certified;
         match self.c {
             None => {
-                let line = Curve3::line(self.p, geom_core::UnitVec3::held(self.t));
+                let line = Curve3::line(self.p, geom_core::UnitVec3::along(self.t));
                 (line.fixture_at(lift), 1.0)
             }
             Some((c, back, r)) => {

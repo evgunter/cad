@@ -590,18 +590,15 @@ fn lift_vec<T: Decide>(v: Vec2<T>) -> Vec3<T> {
     Vec3::new(v.x, v.y, T::zero())
 }
 
-/// A pen's heading in the body's coordinates: the sketch heading,
-/// checked ([`geom_core::UnitVec3::checked`]), then carried by the face's
-/// rigid sketch frame ([`geom_core::UnitVec3::through_isometry`]). The
-/// heading is a [`geom_core::UnitVec2`] the replay minted, so in
-/// interval arithmetic it encloses a unit vector.
+/// A pen's heading in the body's coordinates: the sketch heading as a
+/// direction, turned by the face's rigid sketch frame
+/// ([`geom_core::RigidMotion::turn`]).
 fn heading_in_body<T: Decide>(
     face: &TracedFace<T>,
     heading: geom_core::UnitVec2<T>,
 ) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(lift_vec(heading.get()))
-        .through_isometry(face.sketch_to_body.linear())
-        .0
+    face.sketch_to_body
+        .turn(geom_core::UnitVec3::along(lift_vec(heading.get())))
 }
 
 /// The frame plane's point and normal, in the body's coordinates.

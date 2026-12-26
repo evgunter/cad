@@ -4455,7 +4455,7 @@ mod tests {
     }
 
     fn line<T: Decide>(o: [f64; 3], dir: [f64; 3]) -> Curve3<T> {
-        Curve3::line(p(o), geom_core::UnitVec3::squared(v(dir)))
+        Curve3::line(p(o), geom_core::UnitVec3::along(v(dir)))
     }
 
     /// The circle of radius `r` about the z axis at height `z`.
@@ -6284,7 +6284,7 @@ mod tests {
                 let tangent = Surface::Plane {
                     frame: geom::Frame::new(at, v([0.6, 0.8, 0.0]), v([0.0, 0.0, 1.0])),
                 };
-                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let ruling = Curve3::line(at, geom_core::UnitVec3::along(v([0.0, 0.0, 1.0])));
                 let (got, decisions) = geom_core::sym::revalue::record(|| {
                     read([&tangent, &cylinder], &ruling, (0.0, 1.0))
                 });
@@ -6788,7 +6788,7 @@ mod tests {
                 touching: crate::ReachBounds::lazy(arm, &Twice),
             };
             let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
-            let x_axis = geom_core::UnitVec3::squared(v([1.0, 0.0, 0.0]));
+            let x_axis = geom_core::UnitVec3::along(v([1.0, 0.0, 0.0]));
             let edge = Curve3::line(p([0.0; 3]), x_axis);
             let walls = [[0.0, 0.0], [0.5, 0.5], [0.0, 1.0]].map(|[from, to]| {
                 let wall = wall_of::<S>(&[&AXIS, &[[0.0, 1.0, from], [1.0, 1.0, to]]]);
@@ -6947,7 +6947,7 @@ mod tests {
                 let tangent = Surface::Plane {
                     frame: geom::Frame::new(at, normal, v([0.0, 0.0, 1.0])),
                 };
-                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let ruling = Curve3::line(at, geom_core::UnitVec3::along(v([0.0, 0.0, 1.0])));
                 let cylinder = cylinder([0.0; 3], [0.0, 0.0, 1.0], 3.0);
                 touching(&read([&tangent, &cylinder], &ruling, (0.0, 1.0)))
             }),

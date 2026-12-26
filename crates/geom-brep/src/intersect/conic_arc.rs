@@ -300,7 +300,7 @@ impl<T: Real> OpenConicSection<T> {
             frame: {
                 // The plane's normal as it is held, a frame's axis in a
                 // bare vector ([`super::SectionPlane`]), not squared again.
-                let normal = geom_core::UnitVec3::checked(n);
+                let normal = geom_core::UnitVec3::along(n);
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(normal, u),
                     "the section's major direction lies in its plane"

@@ -3290,7 +3290,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     // faces: the touch is in its closure where the line leaves it
     // into both, one way or the other.
     let (mut escalated, mut unread) = (false, false);
-    let line = UnitVec3::squared(dir);
+    let line = UnitVec3::along(dir);
     for ahead in [true, false] {
         let mut inside = |c: &Cone<T>| {
             // The line is levered at the corner's first bound's reach.
@@ -4334,8 +4334,8 @@ fn wedge<T: Decide>(
     // half's direction, which points into the face.
     let [plus, minus] = e.charts;
     let (n_plus, n_minus) = (normal(e.f_plus, plus)?, normal(e.f_minus, minus)?);
-    let own = UnitVec3::squared(n_plus.vec().cross(e.dir));
-    let next = UnitVec3::squared(n_minus.vec().cross(-e.dir));
+    let own = UnitVec3::along(n_plus.vec().cross(e.dir));
+    let next = UnitVec3::along(n_minus.vec().cross(-e.dir));
     // The wedge is levered at the edge's reach from its start
     // (`work/oneround/a-turns-lever-is-read-from-below-for-every-caller.md`): both its
     // sheets run the edge's whole length.
@@ -4381,7 +4381,7 @@ fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bo
     // two sheets leave the edge's start; `v` is a direction alone, which can
     // come from another edge's wedge, and is read as leaving there too.
     let length = geom_brep::SideLength::from(w.length).unplaced();
-    let sheet = |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), length);
+    let sheet = |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::along(d), length);
     crate::validate::wedge_holds_named(
         &LINE_WEDGE,
         w.axis,
@@ -7843,7 +7843,7 @@ fn meetings<T: geom::StoresFoot>(
     let (a, b) = side.ends;
     // A straight edge with no certified curve of its own is the segment
     // between its loop ends.
-    let chord = geom::Curve3::line(a, UnitVec3::squared(b - a));
+    let chord = geom::Curve3::line(a, UnitVec3::along(b - a));
     let own = stored.map(|curve| crate::straight_edge::carrier_read(body, side.key, curve));
     let (boundary, at) = match (edge, &own) {
         (LoopEdge::Straight(_), Some(read)) => (read.span(), CutAt::Crossing(side.key)),
@@ -10738,7 +10738,7 @@ fn square_to_sides<'g, T: Decide>(
     fb: &'g FaceGeo<T>,
 ) -> impl Iterator<Item = UnitVec3<T>> + 'g {
     let sides = geo.sides_of(fa.key).chain(geo.sides_of(fb.key));
-    sides.map(|e| UnitVec3::squared(fa.normal.cross(e.dir.get())))
+    sides.map(|e| UnitVec3::along(fa.normal.cross(e.dir.get())))
 }
 
 /// **What an aligned pair's in-band finding leaves open**, where no door
@@ -14414,7 +14414,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             }
         }
         let fan = TangentFan::Edge {
-            along: geom_core::UnitVec3::squared(own.along),
+            along: geom_core::UnitVec3::along(own.along),
             reach: reach()?,
             edge: own.bound,
             ends: own
@@ -14653,7 +14653,7 @@ impl<T: Decide> HalfEdgeTangent<T> {
             .and_then(crate::live::EdgeView::certified)
             .ok_or(TouchUnread::Corrupt)?;
         let (t0, t1) = curve.params();
-        let on = geom_core::UnitVec3::squared(self.along);
+        let on = geom_core::UnitVec3::along(self.along);
         let over = |u, (a, b)| {
             let reach = geom_brep::LeverBounds::Between {
                 below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
@@ -17424,7 +17424,7 @@ fn segment<T: Real>((p0, p1): (Point3<T>, Point3<T>)) -> EdgeGeo<T> {
     let chord = p1 - p0;
     EdgeGeo {
         p1,
-        ..span_along(p0, UnitVec3::squared(chord), chord.norm())
+        ..span_along(p0, UnitVec3::along(chord), chord.norm())
     }
 }
 
@@ -26732,7 +26732,7 @@ mod tests {
                 p0: a,
                 p1: b,
                 points: [None; 2],
-                dir: geom_core::UnitVec3::squared(b - a),
+                dir: geom_core::UnitVec3::along(b - a),
                 len: (b - a).norm(),
                 ..*any
             }
@@ -31539,7 +31539,7 @@ pub(crate) mod arc_interiors {
             p0: at,
             p1: far,
             points: [Some(key), Some(far_key)],
-            dir: geom_core::UnitVec3::squared(u),
+            dir: geom_core::UnitVec3::along(u),
             len: 1.0,
             f_plus: FaceKey::default(),
             f_minus: FaceKey::default(),
@@ -33416,7 +33416,7 @@ mod parallel_reading_rows {
     use geom_core::{Band, Point3, UnitVec3, Vec3};
 
     fn span(p0: Point3<f64>, dir: Vec3<f64>, len: f64) -> Span<f64> {
-        let dir = UnitVec3::squared(dir);
+        let dir = UnitVec3::along(dir);
         let p1 = p0 + dir.get() * len;
         Span {
             p0,
@@ -33681,7 +33681,7 @@ mod edges_meet_rows {
         let (o, d) = (v(o), v(d));
         geom::Curve3::Line(geom::Line {
             origin: Point3::new(o.0, o.1, o.2),
-            dir: geom_core::UnitVec3::squared(Vec3::new(d.0, d.1, d.2)),
+            dir: geom_core::UnitVec3::along(Vec3::new(d.0, d.1, d.2)),
         })
     }
 

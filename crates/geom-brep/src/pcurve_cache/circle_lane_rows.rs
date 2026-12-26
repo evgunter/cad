@@ -1181,7 +1181,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                 // only to their rounding: squared, not stated.
                 let carrier = Curve3::line(
                     world(&surface, g * (h / ca)),
-                    geom_core::UnitVec3::squared(world_dir(&surface, g)),
+                    geom_core::UnitVec3::along(world_dir(&surface, g)),
                 );
                 (surface, carrier)
             }

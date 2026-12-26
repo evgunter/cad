@@ -53,4 +53,13 @@ impl<T: Real> Reflection<T> {
     pub fn to_affine(&self) -> Affine3<T> {
         self.map
     }
+
+    /// **`direction` reflected**: its stored vector through the linear
+    /// part, as [`RigidMotion::turn`](super::RigidMotion::turn) carries one
+    /// through a rotation. The image points where the plane's mirror does,
+    /// for whatever length the vector has, so nothing is measured.
+    #[must_use]
+    pub fn turn(&self, direction: UnitVec3<T>) -> UnitVec3<T> {
+        UnitVec3::along(self.map.linear * direction.stored())
+    }
 }

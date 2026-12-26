@@ -110,20 +110,20 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.with_origin(origin))
     }
 
-    /// **The unit radial direction at azimuth `u`**, `u_ref·cos u +
+    /// **The radial direction at azimuth `u`**, `u_ref·cos u +
     /// v_ref·sin u`: the azimuthal frame's own reading
     /// ([`crate::azimuth`]'s `Radial`), for a caller outside the crate.
     #[must_use]
-    pub fn radial(&self, u: T) -> Vec3<T> {
-        crate::azimuth::frame(self, u).radial.0
+    pub fn radial(&self, u: T) -> UnitVec3<T> {
+        UnitVec3::along(crate::azimuth::frame(self, u).radial.0)
     }
 
     /// **The radial direction's derivative in the azimuth**, `u_ref·(−sin
     /// u) + v_ref·cos u`: the azimuthal frame's `Tangential`, beside
     /// [`Self::radial`].
     #[must_use]
-    pub fn tangential(&self, u: T) -> Vec3<T> {
-        crate::azimuth::frame(self, u).tangential.0
+    pub fn tangential(&self, u: T) -> UnitVec3<T> {
+        UnitVec3::along(crate::azimuth::frame(self, u).tangential.0)
     }
 
     /// `axis × u_ref`, the second axis.

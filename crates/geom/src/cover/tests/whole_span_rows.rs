@@ -265,7 +265,7 @@ fn a_whole_conics_readings_hold_its_points() {
         let e = unit(&mut rng);
         let line = crate::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(e),
+            dir: geom_core::UnitVec3::along(e),
         };
         let (n, f) = c.distance_range(&Site::Point(q));
         let (ln, lf) = c.distance_range(&Site::Line(line));

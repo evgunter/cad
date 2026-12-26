@@ -18,7 +18,7 @@ fn band() -> Band {
 fn line(from: Point3<f64>, to: Point3<f64>, ids: (u32, u32)) -> LoopEdge<f64> {
     let dir = to - from;
     LoopEdge::hand_built(
-        Curve3::line(from, geom_core::UnitVec3::squared(dir)),
+        Curve3::line(from, geom_core::UnitVec3::along(dir)),
         0.0,
         dir.norm(),
         true,

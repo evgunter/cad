@@ -206,7 +206,7 @@ pub fn shared_section_circle<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
-    let along = UnitVec3::squared(normal);
+    let along = UnitVec3::along(normal);
     let lean = bend.lean(along.get()) + next.lean(along.get());
     let ends = next.ends(along.get());
     let sites = bend
@@ -280,7 +280,7 @@ fn balls<T: Real>(bend: &Bend<T>, center: Point3<T>, radius: T) -> [CrossingCirc
         CrossingCircle {
             circle: bend.circle(
                 bend.center + radial * bend.ring,
-                UnitVec3::squared(bend.axis.cross(radial)),
+                UnitVec3::along(bend.axis.cross(radial)),
             ),
             miss: off,
             outside: Some(reach - bend.ring),
@@ -354,7 +354,7 @@ mod tests {
     }
 
     fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-        let axis = UnitVec3::squared(axis);
+        let axis = UnitVec3::along(axis);
         let toward = if axis.get().x.abs() < 0.9 {
             Vec3::unit_x()
         } else {

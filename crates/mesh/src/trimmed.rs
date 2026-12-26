@@ -4430,7 +4430,7 @@ pub(super) mod tests {
         ));
         let carrier = geom::Curve3::line(
             Point3::new(0.1, 0.1, 0.0),
-            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+            geom_core::UnitVec3::along(geom_core::Vec3::new(
                 core::f64::consts::FRAC_1_SQRT_2,
                 core::f64::consts::FRAC_1_SQRT_2,
                 0.0,

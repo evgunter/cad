@@ -2052,7 +2052,7 @@ mod tests {
         ));
         let under = Curve3::Line(geom::Line {
             origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
-            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
         });
         let (a, b) = (
             Span::new(&bow, (c(0.0), c(1.0))),

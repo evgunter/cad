@@ -809,7 +809,7 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
     }
     // A line through the crossing at `x = 1/2`.
     let line = touch_arc::Course {
-        curve: Curve3::line(top + v * 0.25, geom_core::UnitVec3::squared(u)),
+        curve: Curve3::line(top + v * 0.25, geom_core::UnitVec3::along(u)),
         span: (-1.0, 0.5),
         at: 0.5,
         stops: true,
@@ -837,7 +837,7 @@ fn a_line_contact_does_not_stop_by_an_arc() {
     let (c, n, u, v) = frame();
     let short = (10.0 * Tol::witness().eps()).sqrt();
     let line = touch_arc::Course {
-        curve: Curve3::line(c, UnitVec3::squared(u)),
+        curve: Curve3::line(c, UnitVec3::along(u)),
         span: (-short, short),
         at: 0.0,
         stops: false,
@@ -925,7 +925,7 @@ impl Leaf {
         };
         if self.bend == 0.0 {
             let along = way(if out { self.th } else { self.th + PI });
-            return (Curve3::line(q, UnitVec3::squared(along)), span);
+            return (Curve3::line(q, UnitVec3::along(along)), span);
         }
         let r = 1.0 / self.bend.abs();
         let center = q + way(self.th + 0.5 * PI) * (1.0 / self.bend);
@@ -947,7 +947,7 @@ impl Shape {
             }
             Self::By(leaf) => {
                 let by = leaf.runs(q, true, (long, long));
-                let away = UnitVec3::squared(way(leaf.th + 0.5 * PI + 0.3));
+                let away = UnitVec3::along(way(leaf.th + 0.5 * PI + 0.3));
                 let away = Curve3::line(by.0.eval(by.1.1), away);
                 let f = add_two_arcs(body, [by, (away, (0.0, long))]);
                 let e = (body.proven_face(f).edge_set().into_iter())
@@ -1176,12 +1176,12 @@ fn a_lens_whose_edges_stop_at_the_next_meeting_is_shared() {
         let mut body = Body::<f64>::new();
         // Under the outer to the top, and over the inner from it.
         let outer = Curve3::ellipse(top - v * b, n, size(1.0), size(b), u).unwrap();
-        let down = Curve3::line(top, UnitVec3::squared(-v));
+        let down = Curve3::line(top, UnitVec3::along(-v));
         let to_top = (outer, (near.acos(), 0.5 * PI));
         let under = add_two_arcs(&mut body, [to_top, (down, (0.0, tall))]);
         let inner = Curve3::circle(top - v * r, -n, size(r), v);
         let turn = (near / r).asin();
-        let up = Curve3::line(inner.eval(turn), UnitVec3::squared(v));
+        let up = Curve3::line(inner.eval(turn), UnitVec3::along(v));
         let over = add_two_arcs(&mut body, [(inner, (0.0, turn)), (up, (0.0, tall))]);
         let pair = [under, over].map(|f| (f, FaceContainment::OnVertex(vertex_at(&body, f, top))));
         for said in cones(&body, pair, top) {
@@ -1375,7 +1375,7 @@ fn an_edge_runs_with_itself() {
     let u = Vec3::new(1.0, 0.0, 0.0);
     let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
     let turned = |dir: Vec3<f64>, ahead: bool| Ray {
-        side: crate::validate::WedgeSide::along(UnitVec3::squared(dir), reach),
+        side: crate::validate::WedgeSide::along(UnitVec3::along(dir), reach),
         runs: Runs::Edge(EdgeKey::default(), 0.5),
         ahead,
     };
@@ -1467,8 +1467,8 @@ fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, Con
     let (body, origin) = (Body::<T>::new(), Point3::new(zero, zero, zero));
     let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));
     let [a, b, c, d] = rays.map(|dir| Ray {
-        side: crate::validate::WedgeSide::along(UnitVec3::squared(dir), reach),
-        runs: Runs::Line(origin, UnitVec3::squared(dir)),
+        side: crate::validate::WedgeSide::along(UnitVec3::along(dir), reach),
+        runs: Runs::Line(origin, UnitVec3::along(dir)),
         ahead: true,
     });
     let leaving = RayReader {
@@ -1632,7 +1632,7 @@ fn an_end_that_may_be_past_the_arc_is_unread() {
     let out = |gap: f64| (2.0 * gap * Tol::witness().eps()).sqrt();
     let read = |(near, far): (f64, f64)| {
         let line = touch_arc::Course {
-            curve: Curve3::line(c, UnitVec3::squared(u)).included::<Interval>(),
+            curve: Curve3::line(c, UnitVec3::along(u)).included::<Interval>(),
             span: (at(0.0), at(1.0)),
             at: at(0.0),
             stops: true,
@@ -1669,7 +1669,7 @@ fn directions_boxed_about_sixty_degrees_are_neither_near_nor_far() {
     let ray = |degrees: f64| {
         let (sin, cos) = degrees.to_radians().sin_cos();
         let about = |x: f64| Interval::from_bounds(x - 0.02, x + 0.02);
-        let dir = UnitVec3::squared(Vec3::new(about(cos), about(sin), zero));
+        let dir = UnitVec3::along(Vec3::new(about(cos), about(sin), zero));
         Ray {
             side: crate::validate::WedgeSide::along(dir, reach),
             runs: Runs::Line(origin, dir),

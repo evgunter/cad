@@ -446,12 +446,9 @@ fn try_cylinder(
     let pa = sample(3.0 / 8.0);
     let pb = sample(6.0 / 8.0);
     // Project ⊥ axis into the plane through p0.
-    let Some(axis_unit) = geom_core::UnitVec3::stated(axis) else {
-        return Ok(None);
-    };
     let plane = geom::Line {
         origin: p0,
-        dir: axis_unit,
+        dir: geom_core::UnitVec3::along(axis),
     };
     let proj = |p: Point3<f64>| plane.square_foot(p);
     let (q0, qa, qb) = (proj(p0), proj(pa), proj(pb));
@@ -462,12 +459,9 @@ fn try_cylinder(
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
         return Ok(None);
     };
-    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
-        return Ok(None);
-    };
     let off = geom::Line {
         origin: q0,
-        dir: chord_dir,
+        dir: geom_core::UnitVec3::along(chord_dir),
     }
     .offset(qa);
     let sagitta = off.norm();
@@ -2480,7 +2474,7 @@ mod decided_frame_rows {
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
             let twice = RigidMotion::from_aim_and_reference(
                 origin,
-                geom_core::UnitVec3::squared(axis),
+                geom_core::UnitVec3::along(axis),
                 seam,
                 Frame::RecognizedRevolution,
                 Band::least(),

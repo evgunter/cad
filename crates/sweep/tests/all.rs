@@ -178,8 +178,6 @@ mod a_flipped_shallow_dimple;
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
-#[path = "a_jogged_shared_row_line_is_restated.rs"]
-mod a_jogged_shared_row_line_is_restated;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
@@ -230,6 +228,8 @@ mod a_matched_wall_follows_its_sections;
 mod a_minted_vertex_on_a_curved_face;
 #[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
 mod a_mirrored_loft_placement_is_no_sketch_plane;
+#[path = "a_motion_changes_no_parameter.rs"]
+mod a_motion_changes_no_parameter;
 #[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]

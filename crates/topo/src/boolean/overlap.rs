@@ -825,7 +825,7 @@ fn half_plane<T: Decide>(
         d.normalize(),
         geom::carrier_speed::speed_at_any(&carrier, t),
     );
-    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
+    let unit = geom_core::UnitVec3::along(if forward { d } else { -d });
     let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {

@@ -243,7 +243,7 @@ fn whole_range_mismatches<T: geom_core::spline::SpanLocate>(
                         place,
                         axis: geom::Line {
                             origin: q,
-                            dir: geom_core::UnitVec3::checked(n),
+                            dir: geom_core::UnitVec3::along(n),
                         },
                         angle,
                     },

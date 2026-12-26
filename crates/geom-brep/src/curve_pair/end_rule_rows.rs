@@ -39,11 +39,11 @@ fn read(
     sin: f64,
     from: f64,
 ) -> [Result<Vec<Hit<f64>>, Option<geom_core::Predicate>>; 2] {
-    let a = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+    let a = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::unit_x()));
     let cos = f64::sqrt(1.0 - sin * sin);
     let b = Curve3::line(
         Point3::new(along * eps(), 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(cos, sin, 0.0)),
+        UnitVec3::along(Vec3::new(cos, sin, 0.0)),
     );
     let (sa, sb) = (
         Span::new(&a, (from * eps(), 1.0)),
@@ -133,7 +133,7 @@ fn a_run_over_the_other_spans_gap_joins_nothing() {
     );
     let l = Curve3::line(
         Point3::new(r, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0)),
+        UnitVec3::along(Vec3::new(0.0, 1.0, 0.0)),
     );
     let read = |arc: (f64, f64), past: f64| {
         let back = Span::new(&l, (-0.5, past * eps()));
@@ -194,7 +194,7 @@ fn a_segment_with_an_end_either_side_of_a_gap_meets_twice() {
     let r = 0.875;
     let size = geom_core::Size::fixture(r);
     let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
-    let up = UnitVec3::squared(Vec3::unit_y());
+    let up = UnitVec3::along(Vec3::unit_y());
     let l = Curve3::line(Point3::new(r, 0.0, 0.0), up);
     for (gap, long) in [
         (3.0, 5.0),
@@ -222,7 +222,7 @@ fn a_run_from_the_runners_start_over_a_gap_joins_nothing() {
     let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
     let l = Curve3::line(
         Point3::new(r, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(0.0, -1.0, 0.0)),
+        UnitVec3::along(Vec3::new(0.0, -1.0, 0.0)),
     );
     let gap = 30.0 * k() * eps() / r;
     let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap));
@@ -272,7 +272,7 @@ fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
     );
     let l = Curve3::line(
         Point3::new(r, f(0.0), f(0.0)),
-        UnitVec3::squared(Vec3::unit_y()),
+        UnitVec3::along(Vec3::unit_y()),
     );
     let back = Span::new(&l, (f(-0.5), f(0.0)));
     let read = |(lo, hi): (f64, f64), round: bool| {
@@ -315,7 +315,7 @@ const R: f64 = 0.875;
 impl Runner {
     fn carrier(&self) -> Curve3<f64> {
         if self.bend == 0.0 {
-            let down = UnitVec3::squared(-Vec3::unit_y());
+            let down = UnitVec3::along(-Vec3::unit_y());
             return Curve3::line(Point3::new(R, 0.0, 0.0), down);
         }
         let r = 1.0 / self.bend.abs();
@@ -477,7 +477,7 @@ fn each_stretch_about_a_gap_has_its_meeting() {
 fn a_run_over_a_gap_short_of_the_escalation_is_one_meeting() {
     let size = geom_core::Size::fixture(R);
     let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
-    let up = UnitVec3::squared(Vec3::unit_y());
+    let up = UnitVec3::along(Vec3::unit_y());
     let l = Curve3::line(Point3::new(R, 0.0, 0.0), up);
     for gap in [0.3, 0.7].map(|gap| gap * k() * eps()) {
         let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap / R));
@@ -504,7 +504,7 @@ fn a_joined_stretch_over_a_seam_is_one_meeting() {
     // Half the chord of the line, and how far on its end is still in the zero.
     let half = (0.8 * eps() * R).sqrt();
     for turn in [-0.5, 0.0, 0.5].map(|x| x * half / R) {
-        let along = UnitVec3::squared(Vec3::new(-turn.sin(), turn.cos(), 0.0));
+        let along = UnitVec3::along(Vec3::new(-turn.sin(), turn.cos(), 0.0));
         let inward = Point3::origin() - c.eval(turn);
         let l = Curve3::line(c.eval(turn) + inward * (0.4 * eps() / R), along);
         let line = Span::new(&l, (-0.5, 1.3 * half));
@@ -522,7 +522,7 @@ fn a_joined_stretch_over_a_seam_is_one_meeting() {
 /// does. Red where the end whose run made the join stands for it.
 #[test]
 fn the_first_spans_end_stands_for_its_stretch() {
-    let l = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+    let l = Curve3::line(Point3::origin(), UnitVec3::along(Vec3::unit_x()));
     let [a, b] = [1.0, 0.8].map(geom_core::Size::fixture);
     let centre = Point3::new(0.0, 0.8, 0.0);
     let e = Curve3::ellipse(centre, Vec3::unit_z(), a, b, Vec3::unit_x()).unwrap();

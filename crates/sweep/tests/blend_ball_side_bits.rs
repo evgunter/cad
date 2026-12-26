@@ -440,7 +440,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
         let unit_i = (n_i * iv(sign)).normalize();
         let blend = plane_plane_blend(
             p.map(iv),
-            geom_core::UnitVec3::checked(tau).fixture_at(iv),
+            geom_core::UnitVec3::along(tau).fixture_at(iv),
             n_i,
             ivv(up),
             geom_core::Size::fixture(iv(0.1)),

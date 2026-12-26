@@ -388,8 +388,8 @@ where
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
     let mut spec = MapScalar::projected(curve);
-    let Ok((carrier, ())) = images.image(curve.stored_carrier(), |curve| {
-        Ok::<_, core::convert::Infallible>((MapScalar::projected(curve), ()))
+    let Ok(carrier) = images.image(curve.stored_carrier(), |curve| {
+        Ok::<_, core::convert::Infallible>(MapScalar::projected(curve))
     });
     spec.carrier = carrier;
     let stated = curve

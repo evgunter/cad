@@ -881,13 +881,11 @@ impl<T: Real> Unit3<T> {
         Self(u)
     }
 
-    /// **A vector divided by its length once** ([`UnitVec3::squared`]):
-    /// the vector arm's direction, the signed sketch normal plus the
-    /// vector's lean, unit to its rounding. Where the lean is zero `v`
-    /// is a frame's axis, whose length reads one, so the division
-    /// leaves it as it was.
+    /// **The direction along a vector** ([`UnitVec3::along`]): the
+    /// vector arm's direction, the signed sketch normal plus the
+    /// vector's lean. Where the lean is zero `v` is a frame's axis.
     pub(crate) fn normalized(v: Vec3<T>) -> Self {
-        Self(UnitVec3::squared(v))
+        Self(UnitVec3::along(v))
     }
 
     /// The opposite direction.

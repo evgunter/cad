@@ -4899,7 +4899,7 @@ pub(super) fn projected_envelope<T: Decide>(
                     // `e[2]`, the chart's frame axis, as the witness it is.
                     dir: surface
                         .frame()
-                        .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
+                        .map_or_else(|| UnitVec3::along(e[2]), |f| f.axis_unit()),
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());

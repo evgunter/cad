@@ -370,10 +370,7 @@ fn a_windowed_end_names_no_vertex() {
         (vs.next().unwrap(), vs.next().unwrap())
     };
     let face = face_facing(&keys, 1.0);
-    let line = geom::Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::unit_x()),
-    );
+    let line = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
     let (round, side) = wall(1.0, 1.0, 1.2, (-1.0, 1.0));
     let surface = round.proven_face(side).expect_described().clone();
     let whole = EdgeEnds::of(Operand::A, (face, VertexFaceRead::Curved), [u, v]);

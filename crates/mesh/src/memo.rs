@@ -1489,7 +1489,7 @@ mod tests {
             forward: true,
             carrier: Curve3::line(
                 p(seed),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, seed)),
             ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
@@ -1604,7 +1604,7 @@ mod tests {
         let kinds: [(&str, Curve3<f64>); 5] = [
             (
                 "line",
-                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
+                Curve3::line(frame.0, geom_core::UnitVec3::along(frame.1)),
             ),
             (
                 "circle",
@@ -1682,10 +1682,8 @@ mod tests {
         (
             "an edge's carrier",
             |f| {
-                f.loops[0][1].carrier = Curve3::line(
-                    p(9.0),
-                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
-                )
+                f.loops[0][1].carrier =
+                    Curve3::line(p(9.0), geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 2.0)))
             },
             [true, true],
         ),

@@ -644,7 +644,7 @@ fn cone_surface() -> Ruled<f64> {
         u_ref: x_axis(),
         frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::origin(),
-            geom_core::UnitVec3::checked(z_axis()),
+            geom_core::UnitVec3::along(z_axis()),
             x_axis(),
         )),
     }

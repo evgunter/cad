@@ -224,7 +224,7 @@ fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
 
 /// The plane through `q` with the stored unit normal `n`, its bits kept.
 fn site(q: [f64; 3], n: [f64; 3]) -> PlaneSite<f64> {
-    let normal = UnitVec3::checked(Vec3::new(n[0], n[1], n[2]));
+    let normal = UnitVec3::along(Vec3::new(n[0], n[1], n[2]));
     let kept = normal.get();
     assert_eq!([kept.x, kept.y, kept.z], n, "the fixture's normal is kept");
     PlaneSite::new(Point3::new(q[0], q[1], q[2]), normal)

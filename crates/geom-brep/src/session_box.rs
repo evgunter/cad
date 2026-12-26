@@ -1113,7 +1113,6 @@ mod tests {
                 Point3::new(2e3, 0.0, 0.0),
                 geom_core::UnitVec3::exact_x(),
             )),
-            1.0,
             home.description().clone(),
             home.authority(),
         );
@@ -1468,7 +1467,7 @@ mod tests {
         let radius = 2.0 * bound();
         let centre = Point3::new(0.0, -radius, 0.0);
         // The circle's parameter 0 at the origin, so the arc (0, 1/radius)
-        // is the held edge's span `(0, 1)` stretched by `1/radius`.
+        // is the held edge's own span.
         let circle = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
             size(radius),
@@ -1478,9 +1477,9 @@ mod tests {
         let (t0, t1) = (0.0, turn);
         let (a, b) = (circle.eval(t0), circle.eval(t1));
         let home = EdgeCurve::certify(
-            EdgeCurveSpec::line_between(o, Point3::new(1.0, 0.0, 0.0)),
+            EdgeCurveSpec::line_between(o, Point3::new(turn, 0.0, 0.0)),
             o,
-            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(turn, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
@@ -1489,7 +1488,6 @@ mod tests {
         .unwrap();
         let held = home.carried(
             crate::StatedCurve::new(circle.clone()),
-            turn,
             home.description().clone(),
             home.authority(),
         );

@@ -3146,7 +3146,7 @@ fn a_line_through_a_point_of_an_arc_held_ellipse_meets_it() {
         let line = |lift: f64| {
             Curve3::line(
                 f.p - f.d * (2.0 * f.r) + f.n * lift,
-                geom_core::UnitVec3::checked(f.d),
+                geom_core::UnitVec3::along(f.d),
             )
         };
         let (bad, hit) = Case {
@@ -3216,9 +3216,8 @@ fn a_line_piercing_the_plane_through_a_point_of_the_arc_meets_it() {
     let (mut failed, mut met) = (Vec::new(), Vec::new());
     for f in poses() {
         let dir = (f.d * g.cos() + f.n * g.sin()).normalize();
-        let line = |at: Point3<f64>| {
-            Curve3::line(at - dir * (2.0 * f.r), geom_core::UnitVec3::checked(dir))
-        };
+        let line =
+            |at: Point3<f64>| Curve3::line(at - dir * (2.0 * f.r), geom_core::UnitVec3::along(dir));
         let (bad, hit) = Case {
             f: &f,
             family: "piercing line",
@@ -3248,7 +3247,7 @@ fn a_line_out_through_the_anchor_vertex_meets_it() {
     for f in poses() {
         let (vertex, u) = (f.e.point_at(0.0), f.e.plane_basis().0);
         let half = 10.0 * f.r / f.b;
-        let line = |start: Point3<f64>| Curve3::line(start, geom_core::UnitVec3::checked(u));
+        let line = |start: Point3<f64>| Curve3::line(start, geom_core::UnitVec3::along(u));
         let (bad, hit) = Case {
             f: &f,
             family: "vertex line",

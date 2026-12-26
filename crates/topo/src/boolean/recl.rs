@@ -2604,7 +2604,7 @@ mod tests {
             Vec3::new(-1.0, 0.0, 1.0) * (40.0 / 2_f64.sqrt()),
         )];
         let line = crate::link::Dir::at(
-            geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
         );
         let sheets = [LineSheet::Across(0)];

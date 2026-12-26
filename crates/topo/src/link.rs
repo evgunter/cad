@@ -3525,7 +3525,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
-                    turned(outward, UnitVec3::squared(along), reach, false),
+                    turned(outward, UnitVec3::along(along), reach, false),
                     true,
                     None,
                 )
@@ -3716,7 +3716,7 @@ fn corner_fan<T: Decide>(
 ) -> Result<CornerTurn<T>, TouchUnread> {
     let rd = Reading::plain(band);
     let u = d0.unit();
-    let quarter = Dir::corner_turned(UnitVec3::squared(m.cross(u.get())), d0, d1);
+    let quarter = Dir::corner_turned(UnitVec3::along(m.cross(u.get())), d0, d1);
     let back = Dir::corner_turned(u.reversed(), d0, d1);
     let three = Dir::corner_turned(quarter.unit().reversed(), d0, d1);
     let mut rays = vec![d0];
@@ -3767,7 +3767,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::at(UnitVec3::squared(t), reach)
+        Dir::at(UnitVec3::along(t), reach)
     })
 }
 
@@ -4007,7 +4007,7 @@ impl<T: Decide> FaceSector<T> {
         // or past one of its ends.
         if let Some(apex) = apex {
             let [a, b] = face.ends;
-            let d = UnitVec3::squared(b - a);
+            let d = UnitVec3::along(b - a);
             // `Ray::ahead`'s decision, read through the touch door ([`ahead`]).
             let past = |from: Point3<T>, dir: UnitVec3<T>| {
                 metric::ray_ahead(LinkRead::Ahead, apex, from, dir, band)
@@ -4481,7 +4481,7 @@ impl<T: Decide> Link<T> {
                         })
                         .map(|(j, _)| j)
                         .collect();
-                    let u = UnitVec3::squared(r - s.apex);
+                    let u = UnitVec3::along(r - s.apex);
                     let (wp, ep) = (w - u.get() * u.get().dot(w), e - u.get() * u.get().dot(e));
                     let f = [ep.norm_squared(), two * wp.dot(ep), wp.norm_squared()];
                     rays.push((f, lies_in));
@@ -4500,7 +4500,7 @@ impl<T: Decide> Link<T> {
                 let (c, _, r) = kept[k];
                 geom::Line {
                     origin: c,
-                    dir: UnitVec3::squared(r - c),
+                    dir: UnitVec3::along(r - c),
                 }
                 .foot(x)
             }
@@ -4827,7 +4827,7 @@ impl<T: Decide> Link<T> {
         let ray = |r: Point3<T>| {
             let ray = geom::Line {
                 origin: c,
-                dir: UnitVec3::squared(r - c),
+                dir: UnitVec3::along(r - c),
             };
             (q - ray.foot_from(q, T::zero())).norm()
         };
@@ -4903,7 +4903,7 @@ fn on_foot<T: Decide>(x: Point3<T>, f: Point3<T>, point: bool, band: Band) -> bo
 fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -> Option<Sign> {
     let ray = geom::Line {
         origin: apex,
-        dir: UnitVec3::squared(r - apex),
+        dir: UnitVec3::along(r - apex),
     };
     metric::sign_as(
         LinkRead::OffsetTie,

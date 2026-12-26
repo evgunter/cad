@@ -2949,7 +2949,7 @@ pub(crate) mod margin_rows {
         let carrier = match curve.carrier() {
             geom::Curve3::Line(l) => geom::Curve3::line(
                 l.origin + off[0],
-                geom_core::UnitVec3::squared(l.dir.get() + (off[1] - off[0])),
+                geom_core::UnitVec3::along(l.dir.get() + (off[1] - off[0])),
             ),
             other => panic!("a line: {other:?}"),
         };

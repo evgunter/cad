@@ -54,7 +54,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         arc: Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
-                geom_core::UnitVec3::checked(Vec3::new(c, s, iv0(0.0))),
+                geom_core::UnitVec3::along(Vec3::new(c, s, iv0(0.0))),
             ),
             (iv0(0.0), iv0(1.0)),
         )),
@@ -416,7 +416,7 @@ fn every_members_corner_lies_within_what_the_read_concedes() {
                 arc: Some(RunEdge::new(
                     Curve3::line(
                         Point3::new(iv0(0.0), iv0(0.0), iv0(lift)),
-                        geom_core::UnitVec3::checked(
+                        geom_core::UnitVec3::along(
                             Vec3::new(theta.cos(), theta.sin(), 0.0).map(iv0),
                         ),
                     ),
@@ -805,7 +805,7 @@ fn check_five_keeps_its_residual_with_how_it_was_decided() {
         };
         let line = Curve3::line(
             Point3::new(f(0.0), f(0.0), f(lift)),
-            geom_core::UnitVec3::checked(Vec3::new(f(0.6), f(0.8), f(0.0))),
+            geom_core::UnitVec3::along(Vec3::new(f(0.6), f(0.8), f(0.0))),
         );
         let mut facts = crate::Tier3Facts::<T>::default();
         let finding = crate::validate::edge_on_plane(

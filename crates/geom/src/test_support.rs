@@ -181,7 +181,7 @@ pub fn analytic_curves() -> Vec<AnalyticKind<Curve3<f64>>> {
         .filter_map(|kind| -> Option<AnalyticKind<Curve3<f64>>> {
             Some(match kind {
                 CurveKind::Line => AnalyticKind {
-                    build: |x, _tol| Curve3::line(pt(&x[0..3]), UnitVec3::squared(dir(&x[3..6]))),
+                    build: |x, _tol| Curve3::line(pt(&x[0..3]), UnitVec3::along(dir(&x[3..6]))),
                     scalars: 6,
                 },
                 CurveKind::Circle => AnalyticKind {

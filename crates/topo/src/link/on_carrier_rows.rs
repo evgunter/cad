@@ -33,7 +33,7 @@ fn a_line_bound_along_a_ruling_lies_on_the_carrier_and_a_curved_one_is_not_read_
         tangent: None,
     };
     let (p, m) = (Point3::origin(), Vec3::unit_x());
-    let up = UnitVec3::squared(Vec3::unit_z());
+    let up = UnitVec3::along(Vec3::unit_z());
     let line = Dir::row_line(p, Vec3::new(0.0, 0.0, 2.0));
     assert!(
         rest::on_carrier(&face, (p, m), line, rd),
@@ -74,7 +74,7 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
     };
     let half = |surface, m: Vec3<f64>, along, edge, ends| {
         let fan = TangentFan::Edge {
-            along: UnitVec3::squared(along),
+            along: UnitVec3::along(along),
             reach: LeverBounds::Exact(fixture_lever(2.0)),
             edge,
             ends,

@@ -47,7 +47,7 @@ impl<T: geom::StoresFoot> Lane<T> {
     fn line(&self, o: Point3<T>, d: Vec3<T>) -> Curve3<T> {
         Curve3::Line(geom::Line {
             origin: o,
-            dir: UnitVec3::squared(d),
+            dir: UnitVec3::along(d),
         })
     }
     /// A circle in a plane of normal `z`, its angle from `+x`.
@@ -705,7 +705,7 @@ fn a_shallow_searched_crossing_at_the_storing_door() {
         );
         let line = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: geom_core::UnitVec3::squared(Vec3::new(c(1.0), c(0.0), c(sine))),
+            dir: geom_core::UnitVec3::along(Vec3::new(c(1.0), c(0.0), c(sine))),
         });
         let (line, circle) = (
             Span::new(&line, (c(-0.5), c(0.6))),

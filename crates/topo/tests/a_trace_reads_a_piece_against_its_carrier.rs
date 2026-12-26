@@ -249,7 +249,7 @@ fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
         // `(1, 0, −0.15)`, in metres on its unit direction.
         &geom::Ray::new(
             Point3::new(-2.0, 0.0, 0.3),
-            geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, -0.15)),
+            geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, -0.15)),
         ),
         4.0 * Vec3::new(1.0, 0.0, -0.15).norm(),
         band(),
@@ -387,7 +387,7 @@ fn mid_run_ray() -> geom::Ray<f64> {
     let dir = Vec3::new((1.0 - c * c).sqrt(), 0.0, c);
     geom::Ray::new(
         Point3::origin() + dir * -1.0,
-        geom_core::UnitVec3::squared(dir),
+        geom_core::UnitVec3::along(dir),
     )
 }
 
@@ -629,7 +629,7 @@ fn first_along(surface: &Surface<f64>, from: Point3<f64>, dir: Vec3<f64>, reach:
         surface,
         geom_brep::FaceSense::ALONG,
         None,
-        &geom::Ray::new(from, geom_core::UnitVec3::squared(dir)),
+        &geom::Ray::new(from, geom_core::UnitVec3::along(dir)),
         reach,
         band(),
     )

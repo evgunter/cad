@@ -2123,7 +2123,7 @@ mod corner_rows {
         let at = |x: T, y: T| Point3::new(p + x, y, o);
         let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
         let edge = |from: Point3<T>, along: Vec3<T>, length: T| {
-            let line = Curve3::line(from, UnitVec3::checked(along));
+            let line = Curve3::line(from, UnitVec3::along(along));
             LoopEdge::hand_built(line, o, length, true, 0, 1)
         };
         let edges = [

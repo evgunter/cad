@@ -691,7 +691,7 @@ fn across_edges<T: Decide>(
         let reach = crate::cover::point_reach(ends[0], ends[1]);
         carriers.push((curve.carrier(), reach));
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
-        let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
+        let w = UnitVec3::along(inward(normal, if plus { t } else { -t }));
         if [w.get().x, w.get().y, w.get().z]
             .iter()
             .all(|c| !c.is_poison())
@@ -1184,7 +1184,7 @@ mod rung_three_rows {
                     geom::Curve3::circle(centre, up, geom_core::Size::fixture(p(1, 0.25)), aside);
                 let line = geom::Line {
                     origin: rim.eval(c(0.0)),
-                    dir: UnitVec3::squared(inward(up, rim.deriv(c(0.0)))),
+                    dir: UnitVec3::along(inward(up, rim.deriv(c(0.0)))),
                 };
                 let band = Band::linear(Tol::witness()).unwrap();
                 let meetings = line_meetings(&rim, up, line);
@@ -1411,7 +1411,7 @@ mod rung_three_rows {
             Interval::zero(),
             Interval::zero(),
         );
-        let w = UnitVec3::squared(reaches_zero).get();
+        let w = UnitVec3::along(reaches_zero).get();
         assert!([w.x, w.y, w.z].iter().all(|c| !c.is_poison()), "{w:?}");
     }
 }

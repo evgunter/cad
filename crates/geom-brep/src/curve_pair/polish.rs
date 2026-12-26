@@ -295,7 +295,7 @@ impl<T: Decide> Along<T> {
     /// `db`: `g = sin φ` between the tangents, `n̂ = da×db/|da×db|`, the
     /// slack `σ_w = |w − n̂(n̂·w)|` and the height `|w·n̂|`.
     pub(super) fn two_sided((p, da): (Point3<T>, Vec3<T>), (q, db): (Point3<T>, Vec3<T>)) -> Self {
-        let n = UnitVec3::squared(da.cross(db));
+        let n = UnitVec3::along(da.cross(db));
         let (along, slack) = geom::Line { origin: p, dir: n }.height_and_distance(q);
         Self {
             g: da.normalize().cross(db.normalize()).norm(),

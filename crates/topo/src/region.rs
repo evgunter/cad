@@ -2665,7 +2665,7 @@ mod tests {
                 geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
             let line = geom::Line {
                 origin: o + axis * r,
-                dir: geom_core::UnitVec3::squared(out),
+                dir: geom_core::UnitVec3::along(out),
             };
             for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
                 for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {

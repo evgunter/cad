@@ -1420,7 +1420,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         WindowEnd::Contact { point, .. } => Ok(point),
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
-    let tau = UnitVec3::squared(end - start);
+    let tau = UnitVec3::along(end - start);
     let q = st.inside();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
@@ -2157,7 +2157,7 @@ fn past_turn_reach<T: Decide + Bounds>(
     }
     // Short of both trims: past its trim, a band's surface comes round on the
     // material's other side.
-    let down = UnitVec3::squared(seam.down);
+    let down = UnitVec3::along(seam.down);
     for rim in seam.rims {
         let short = match rim {
             SeamRim::Line { origin, out, .. } => half_space(origin, out, pv),
@@ -2219,8 +2219,7 @@ fn past_turn_reach<T: Decide + Bounds>(
 // axis point nearest the origin, so coaxial bands share one sheet frame. Either sign is a valid
 // frame, the construction is the same on both, and nothing decided reads which was taken
 fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
-    let geom::Line { origin: p, dir } = axis;
-    let a = UnitVec3::squared(dir.get());
+    let geom::Line { origin: p, dir: a } = axis;
     let k = [a.get().x, a.get().y, a.get().z]
         .into_iter()
         .max_by(|x, y| certified_lo(*x).abs().total_cmp(&certified_lo(*y).abs()))
@@ -4925,7 +4924,7 @@ mod tests {
     fn leaning<T: geom_core::Real>(t: f64) -> geom::Line<T> {
         geom::Line {
             origin: Point3::new(T::zero(), T::zero(), T::zero()),
-            dir: geom_core::UnitVec3::checked(Vec3::new(
+            dir: geom_core::UnitVec3::along(Vec3::new(
                 T::from_f64(t.sin()),
                 T::zero(),
                 T::from_f64(t.cos()),
@@ -5384,7 +5383,7 @@ mod tests {
                                         fi,
                                         geom::Line {
                                             origin: oi,
-                                            dir: geom_core::UnitVec3::checked(ai)
+                                            dir: geom_core::UnitVec3::along(ai)
                                         },
                                         band
                                     )),
@@ -5476,7 +5475,7 @@ mod tests {
                                 fi,
                                 geom::Line {
                                     origin: oi,
-                                    dir: geom_core::UnitVec3::checked(ai)
+                                    dir: geom_core::UnitVec3::along(ai)
                                 },
                                 band
                             )),
@@ -5631,7 +5630,7 @@ mod tests {
                         for (lo, hi) in boxes {
                             let axis = geom::Line {
                                 origin: o,
-                                dir: geom_core::UnitVec3::checked(a),
+                                dir: geom_core::UnitVec3::along(a),
                             };
                             let Some((g, slack)) = sheet_fn(&s, axis, (lo, hi)) else {
                                 continue;

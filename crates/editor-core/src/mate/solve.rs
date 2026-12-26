@@ -484,7 +484,7 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     let Some(axis) = on_an_axis(d.get()) else {
         return d;
     };
-    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+    geom_core::UnitVec3::along(read_exactly(axis.get(), || d.get()))
 }
 
 /// [`SolveScalar::read_exactly`] of a vector's three coordinates.

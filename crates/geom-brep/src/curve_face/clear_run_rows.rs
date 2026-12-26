@@ -79,7 +79,7 @@ fn read<T: crate::ScalarLanes>(
 fn beside_the_wall<T: crate::ScalarLanes>((x0, x1): (T, T)) -> Said<T> {
     let start = Point3::new(x0, T::zero(), T::zero());
     let along = Point3::new(x1, T::zero(), T::one()) - start;
-    let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+    let carrier = Curve3::line(start, geom_core::UnitVec3::along(along));
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(T::one(), Tol::witness()),
@@ -95,7 +95,7 @@ fn near_a_touch<T: crate::ScalarLanes>(x: T, (before, lean, run): (f64, f64, f64
     let along = Vec3::new(T::zero(), k(lean), T::one());
     let line = Curve3::line(
         Point3::new(x, k(before), T::zero()),
-        geom_core::UnitVec3::squared(along),
+        geom_core::UnitVec3::along(along),
     );
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -283,7 +283,7 @@ fn a_far_line_read_clear_is_farther_off_than_the_zero() {
         let len = rng.log_uniform(1e-2, 90.0);
         let lean = [0.0, 3.0 * eps, 20.0 * eps][rng.below(3)] / len;
         let [a, b] = [0, 1].map(|_| lean * rng.range(-1.0, 1.0));
-        let dir = geom_core::UnitVec3::squared(Vec3::new(a, b, 1.0));
+        let dir = geom_core::UnitVec3::along(Vec3::new(a, b, 1.0));
         let origin = Point3::new(x, y, 0.0);
         let carrier = Curve3::Line(geom::Line { origin, dir });
         let wall = Surface::Cylinder {
@@ -332,7 +332,7 @@ fn a_ray_clear_of_a_wall_says_what_its_members_say() {
     fn cast<T: geom_core::Decide>(x: f64, lean: T) -> Cast<T> {
         let line = |origin, dir| geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         };
         let bracket = geom_core::k_stats::Bracket::open();
         let got = line_wall_roots(
@@ -375,7 +375,7 @@ fn a_ray_keeps_a_crossing_behind_its_datum() {
     use crate::curve_face::line_quadric::{WallRoots, line_wall_roots};
     let line = |origin, dir| geom::Line {
         origin,
-        dir: geom_core::UnitVec3::squared(dir),
+        dir: geom_core::UnitVec3::along(dir),
     };
     let ray = line(Point3::new(1.5, 0.0, 0.0), Vec3::unit_x());
     let wall = line(Point3::origin(), Vec3::unit_z());
@@ -401,7 +401,7 @@ fn a_ray_that_misses_a_wall_has_no_point_of_its_window_on_it() {
         let axis = Vec3::new(k(axis.x), k(axis.y), k(axis.z));
         let line = |origin, dir| geom::Line {
             origin,
-            dir: geom_core::UnitVec3::squared(dir),
+            dir: geom_core::UnitVec3::along(dir),
         };
         let ray = line(Point3::new(x, y, z), Vec3::new(a, b, c));
         let wall = line(Point3::origin(), axis);

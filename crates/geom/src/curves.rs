@@ -287,7 +287,7 @@ impl<T: Real> Curve3<T> {
         };
         match (self, other) {
             (Self::Line(Line { origin, dir }), Self::Line(Line { origin: o, dir: d })) => {
-                point(*origin, *o) && vec(dir.get(), d.get())
+                point(*origin, *o) && dir.states_as(*d, &same)
             }
             (Self::Circle(c), Self::Circle(k)) => Conic::same_content_by(c, k, &same),
             (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_content_by(e, k, &same),
@@ -855,7 +855,7 @@ impl<T: Real> Line<T> {
     }
 
     /// **The chord from `a` to `b`**, as the line through `a` along
-    /// `b − a` squared ([`UnitVec3::squared`]) and the chord's length:
+    /// `b − a` ([`UnitVec3::chord`]) and the chord's length:
     /// the segment is the span `(0, length)`, in metres. A zero chord has
     /// no direction, and its line is poison.
     #[must_use]
@@ -1018,25 +1018,17 @@ impl<T: Real> Line<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-/// **A stated `f64` direction as the witness, failing loud**: `dir` kept
-/// bit for bit where it is unit within its own rounding
-/// ([`UnitVec3::stated`]), so every reading pinned to the stated bits
-/// reads them. A `dir` that is not unit to rounding is a caller's chord
-/// or a typo, never a direction a line can square in silence: a debug
-/// assertion, and in a release build the direction poisoned, which the
-/// predicate layer refuses. A construction holding a [`UnitVec3`] builds
-/// its line itself, and one holding a chord takes [`Line::chord`]. Test
+/// **The direction along a stated `f64` vector, failing loud** where it
+/// has none ([`UnitVec3::stated`]): a debug assertion, and in a release
+/// build the direction poisoned, which the predicate layer refuses. Test
 /// builds only: at the file boundary the import takes
 /// [`UnitVec3::stated`]'s `None` and refuses typed, and a kernel
 /// construction mints its direction.
 #[must_use]
 pub fn stated_direction(dir: Vec3<f64>) -> UnitVec3<f64> {
     UnitVec3::stated(dir).unwrap_or_else(|| {
-        debug_assert!(
-            false,
-            "a line's stated direction {dir:?} is not unit to rounding"
-        );
-        UnitVec3::squared(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
+        debug_assert!(false, "a line's stated direction {dir:?} names none");
+        UnitVec3::along(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
     })
 }
 
@@ -2345,7 +2337,7 @@ mod tests {
         );
         let tilted = Line {
             origin: Point3::new(0.3, -1.0, 2.0),
-            dir: UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5)),
+            dir: UnitVec3::along(Vec3::new(1.0, 2.0, -0.5)),
         };
         let pair = x.closest_params(&tilted);
         let (p, q) = (x.at(pair.s), tilted.at(pair.t));
@@ -2366,7 +2358,7 @@ mod tests {
         assert_eq!(x.closest_params(&parallel).sin2, 0.0, "parallel lines");
         let point = Line {
             origin: Point3::new(0.0, 1.0, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 0.0)),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 0.0)),
         };
         assert!(
             x.closest_params(&point).sin2.is_nan(),
@@ -2392,32 +2384,27 @@ mod tests {
         );
     }
 
-    /// **A stated `f64` line keeps its direction's bits, and a chord
-    /// stated as a direction fails loud** ([`stated_direction`]): the door
-    /// for a direction unit to rounding, never one that squares a chord.
+    /// **A line stated along any vector runs along its unit vector, and one
+    /// stated along none fails loud** ([`stated_direction`]).
     #[test]
-    fn a_stated_line_keeps_its_bits() {
-        let d = Vec3::new(0.6, 0.8, 0.0);
+    fn a_line_stated_along_a_chord_has_metres_for_its_parameter() {
         let l = Line {
             origin: Point3::new(1.0, 2.0, 3.0),
-            dir: stated_direction(d),
+            dir: stated_direction(Vec3::new(3.0, 0.0, 4.0)),
         };
-        assert_eq!(
-            [l.dir.get().x.to_bits(), l.dir.get().y.to_bits()],
-            [d.x.to_bits(), d.y.to_bits()]
-        );
+        assert_eq!(pt(l.at(5.0)), pt(Point3::new(4.0, 2.0, 7.0)));
     }
 
     #[test]
     #[cfg(debug_assertions)]
-    #[should_panic(expected = "is not unit to rounding")]
-    fn a_line_stated_along_a_chord_fails_loud() {
-        let _ = stated_direction(Vec3::new(3.0, 0.0, 4.0));
+    #[should_panic(expected = "names none")]
+    fn a_line_stated_along_no_direction_fails_loud() {
+        let _ = stated_direction(Vec3::new(0.0, 0.0, 0.0));
     }
 
     /// **A line carrier reaches `Interval` through its direction's lift**
-    /// (`Curve3`'s walk): its direction is the polar enclosure of
-    /// the stated unit vector, which holds the stated bits, and its point
+    /// (`Curve3`'s walk): its direction reads as an enclosure of
+    /// the `f64` line's, and its point
     /// at `t` encloses the `f64` line's.
     #[test]
     fn a_line_lifts_its_direction_as_a_unit_vector() {
@@ -2856,7 +2843,7 @@ mod tests {
             poses.push((world + off, seam + world * (10.0 * unit())));
         }
         let turn = geom_core::RigidMotion::rotation(
-            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2)),
+            geom_core::UnitVec3::along(Vec3::new(0.3, -0.7, 0.2)),
             1.234,
         )
         .unwrap();

@@ -1283,7 +1283,7 @@ mod tests {
                 "line",
                 Curve3::line(
                     center,
-                    geom_core::UnitVec3::squared(Vec3::new(0.2, 0.7, -0.1)),
+                    geom_core::UnitVec3::along(Vec3::new(0.2, 0.7, -0.1)),
                 ),
             ),
             (

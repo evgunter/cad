@@ -16,7 +16,7 @@ fn c<T: Real>(x: f64) -> T {
 fn line<T: geom::StoresFoot>(o: Point3<T>, d: Vec3<T>) -> Curve3<T> {
     Curve3::Line(geom::Line {
         origin: o,
-        dir: UnitVec3::squared(d),
+        dir: UnitVec3::along(d),
     })
 }
 fn parabola<T: geom::StoresFoot>(m: T, h: T) -> Curve3<T> {

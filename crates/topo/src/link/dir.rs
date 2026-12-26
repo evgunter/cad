@@ -226,14 +226,14 @@ impl<T: Decide> Dir<T> {
             BoundSupport::Chord { far, .. } => Self {
                 far: Some(far),
                 ..Self::at(
-                    UnitVec3::held(dir),
+                    UnitVec3::along(dir),
                     geom_brep::LeverBounds::Exact(support.lever()),
                 )
             },
-            BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::squared(dir), reach),
-            BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::squared(dir), reach.over()?),
+            BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::along(dir), reach),
+            BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::along(dir), reach.over()?),
             BoundSupport::Extent(l) => {
-                Self::at(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
+                Self::at(UnitVec3::along(dir), geom_brep::LeverBounds::Exact(l))
             }
         })
     }
@@ -316,7 +316,7 @@ impl<T: Decide> Dir<T> {
 
     /// The unit direction.
     pub(crate) fn unit(self) -> UnitVec3<T> {
-        UnitVec3::squared(self.v)
+        UnitVec3::along(self.v)
     }
 
     /// **The extent it is read over**, from below and from above: a
@@ -361,7 +361,7 @@ impl<T: Decide> Dir<T> {
     #[cfg(test)]
     pub(crate) fn row(v: Vec3<T>) -> Self {
         Self::at(
-            UnitVec3::squared(v),
+            UnitVec3::along(v),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(v.norm())),
         )
     }

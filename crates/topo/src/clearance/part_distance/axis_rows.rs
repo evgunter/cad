@@ -37,7 +37,7 @@ fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
 fn floor(surface: &Surface<f64>, pose: &RigidMotion<f64>, from: [f64; 3], to: [f64; 3]) -> f64 {
     let p = |q: [f64; 3]| pose.transform_point(Point3::new(q[0], q[1], q[2]));
     let chord = p(to) - p(from);
-    let line = Curve3::line(p(from), UnitVec3::squared(chord.normalize()));
+    let line = Curve3::line(p(from), UnitVec3::along(chord.normalize()));
     let surface = on_frame(surface, pose).fixture_at(geom_core::lift::Certified);
     let line = line.fixture_at(geom_core::lift::Certified);
     piece_of(&line, (0.0, chord.norm()), &surface).floor
@@ -293,7 +293,7 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
     for (pose, motion) in &poses() {
         let at = |p: [f64; 3]| motion.transform_point(Point3::new(p[0], p[1], p[2]));
         let on_axis = |from: f64, to: f64| {
-            let up = UnitVec3::squared(motion.transform_vec(V::unit_z()));
+            let up = UnitVec3::along(motion.transform_vec(V::unit_z()));
             (Curve3::line(at([0.0, 0.0, from]), up), (0.0, to - from))
         };
         let arc = |c: [f64; 3], n: V<f64>, u: V<f64>, r: f64, t: (f64, f64)| {
@@ -449,7 +449,7 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
             // The segment, and the half circle on it.
             let curves = [
                 (
-                    Curve3::line(a, UnitVec3::squared(chord.normalize())),
+                    Curve3::line(a, UnitVec3::along(chord.normalize())),
                     chord.norm(),
                 ),
                 (

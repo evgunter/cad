@@ -12,11 +12,12 @@
 //!
 //! # What the witness means, at every scalar
 //!
-//! - `u`, `v` and `w` are [`UnitVec3`] witnesses, pairwise orthogonal
-//!   and right-handed by construction — produced by a decision, by a
-//!   product that is exact in the reals, or by a rigid motion acting
-//!   on a witness — never by a caller asserting that three vectors it
-//!   held happened to be orthonormal. For a motion MINTED by
+//! - The three stored columns are orthonormal and right-handed by
+//!   construction — produced by a decision, by a product that is exact
+//!   in the reals, or by a rigid motion acting on a frame — never by a
+//!   caller asserting that three vectors it held happened to be
+//!   orthonormal. They are corrected together and are not three
+//!   directions: `u`, `v` and `w` hand each out as a [`UnitVec3`]. For a motion MINTED by
 //!   construction, and products and inverses of minted motions, read
 //!   per scalar (a motion carried across scalars means what its
 //!   crossing says, "Crossing scalars" below):
@@ -36,7 +37,7 @@
 //!   both endpoints at an enclosure); a non-finite linear entry poisons
 //!   the door's margins.
 //!
-//! As for the direction witness, this is not a bit-for-bit claim that
+//! This is not a bit-for-bit claim that
 //! the three columns are exactly orthonormal — it is the claim that no
 //! step between the construction and this value could have unmade the
 //! fact. In particular nothing re-derives rigidity from the entries:
@@ -414,7 +415,8 @@ mod held {
     use crate::spline::SpanLocate;
     use crate::{Mat3, Real, UnitVec3, Vec3, Witness};
 
-    /// A frame's three axes, made only by this module's doors.
+    /// A frame's three axes as the columns they are stored as, made only by
+    /// this module's doors.
     #[derive(Debug, Clone, Copy)]
     pub(super) struct Axes<T: Real> {
         u: Vec3<T>,
@@ -596,11 +598,7 @@ mod held {
                 T::WITNESS == U::WITNESS,
                 "a frame's entries mean another thing at another witness kind"
             );
-            Axes::given(
-                self.u.map(&f),
-                self.v.map(&f),
-                self.w.map(&f),
-            )
+            Axes::given(self.u.map(&f), self.v.map(&f), self.w.map(&f))
         }
 
         /// The `f64` each entry's value channel holds, `None` where one
@@ -633,11 +631,7 @@ mod held {
         pub(super) fn of_exact_pair(u: (usize, bool), v: (usize, bool)) -> Self {
             assert!(u.0 < 3 && v.0 < 3 && u.0 != v.0, "two distinct world axes");
             let axis = |(k, negative): (usize, bool)| {
-                let e = [
-                    Vec3::unit_x(),
-                    Vec3::unit_y(),
-                    Vec3::unit_z(),
-                ][k];
+                let e = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][k];
                 if negative { -e } else { e }
             };
             let (u, v) = (axis(u), axis(v));
@@ -715,8 +709,7 @@ mod held {
         /// zero or not finite, or a reference along its axis, whose part
         /// square to it is zero.
         pub(super) fn stated(w: Vec3<f64>, u: Vec3<f64>) -> Option<(Self, usize)> {
-            let about =
-                |w: Vec3<f64>, u: Vec3<f64>| Self::given(u, w.cross(u).normalize(), w);
+            let about = |w: Vec3<f64>, u: Vec3<f64>| Self::given(u, w.cross(u).normalize(), w);
             let mut held = about(w, u);
             let mut corrections = 0;
             loop {
@@ -763,9 +756,7 @@ mod held {
                 v: self.v.map(crate::fold_signed_zero),
                 w: self.w.map(crate::fold_signed_zero),
             };
-            let entries = |a: Self| {
-                [a.u, a.v, a.w].map(|c| [c.x, c.y, c.z])
-            };
+            let entries = |a: Self| [a.u, a.v, a.w].map(|c| [c.x, c.y, c.z]);
             assert!(
                 entries(folded)
                     .iter()
@@ -1152,7 +1143,8 @@ impl<T: Real> RigidMotion<T> {
         self.origin
     }
 
-    /// The frame's first axis: the image of `x̂`.
+    /// The frame's first axis: the image of `x̂`, handed out as a
+    /// direction.
     #[must_use]
     pub fn u(self) -> UnitVec3<T> {
         self.axes.u()
@@ -1213,11 +1205,9 @@ impl<T: Real> RigidMotion<T> {
         self.linear() * x
     }
 
-    /// **The motion acting on a direction**: a rigid linear part
-    /// carries a unit vector to a unit vector, so the image `linear · d`
-    /// ([`Mat3`]'s fixed matrix-vector order) goes through the rigid
-    /// image's door ([`UnitVec3::through_isometry`]): its bits kept within
-    /// its rounding, squared past it, poison past any rounding.
+    /// **The motion acting on a direction**: the direction's stored vector
+    /// through the linear part ([`Mat3`]'s fixed matrix-vector order), the
+    /// image stored as computed.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
         UnitVec3::along(self.linear() * d.stored())
@@ -1225,16 +1215,12 @@ impl<T: Real> RigidMotion<T> {
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
     /// for `(c, s)` the cosine and sine of one angle off `w` toward `u`
-    /// (a cone's generator, `α` off its axis toward an azimuth). The two
-    /// axes are one frame's, so the swing is unit over the reals; its
-    /// rounding is measured and squared at a point scalar, and a pair
-    /// `(c, s)` off the unit circle is refuted, poisoned
-    /// ([`UnitVec3::through_isometry`]'s measurement).
+    /// (a cone's generator, `α` off its axis toward an azimuth), stored as
+    /// computed.
     ///
-    /// **It measures the swing's length, not its angle.** A frame whose
-    /// `u` is off square to `w` by `δ` swings a unit-to-rounding
-    /// direction `δ·s` off its angle, and nothing here sees that: the
-    /// frame's own mint answers for it. Every mint's `δ` at a point scalar
+    /// A frame whose `u` is off square to `w` by `δ` swings a direction
+    /// `δ·s` off its angle, and nothing here sees that: the frame's own
+    /// mint answers for it. Every mint's `δ` at a point scalar
     /// is a few units of roundoff ([module docs](self), "The mint
     /// invariant"), a frame squared about `w` from a `u` nearly along it
     /// included.
@@ -3050,7 +3036,7 @@ mod tests {
         );
         let wide = |v: Vec3<f64>| v.map(|x| Interval::from_bounds(x - 1e-9, x + 1e-9));
         let bracketed = RigidMotion::squared(origin, wide(w), wide(u));
-        let schmidt = RigidMotion::squared_about(origin, UnitVec3::squared(wide(w)), wide(u));
+        let schmidt = RigidMotion::squared_about(origin, UnitVec3::along(wide(w)), wide(u));
         let (got, plain) = (entries(&bracketed), entries(&schmidt));
         assert!(
             got.iter()
@@ -3182,7 +3168,7 @@ mod tests {
                     pick(&mut rng, bw, k, corner),
                     pick(&mut rng, bu, k >> 3, corner),
                 );
-                let point = RigidMotion::squared_about(origin, UnitVec3::squared(pw), pu);
+                let point = RigidMotion::squared_about(origin, UnitVec3::along(pw), pu);
                 for (j, (g, e)) in got.iter().zip(entries(&point)).enumerate() {
                     let slack = e.hi() - e.lo();
                     assert!(
@@ -3230,11 +3216,7 @@ mod tests {
                 bracket_box(&mut rng, u, lo, hi),
             );
             let got = entries(&RigidMotion::squared(origin, bw, bu));
-            let plain = entries(&RigidMotion::squared_about(
-                origin,
-                UnitVec3::squared(bw),
-                bu,
-            ));
+            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::along(bw), bu));
             for (j, (g, p)) in got.iter().zip(plain).enumerate() {
                 assert!(
                     p.lo() <= g.lo() && g.hi() <= p.hi(),
@@ -3291,7 +3273,7 @@ mod tests {
             ),
         ] {
             let got = entries(&RigidMotion::squared(origin, w, u));
-            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::squared(w), u));
+            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::along(w), u));
             assert!(
                 plain.iter().any(|p| !p.is_certified()),
                 "{what}: the box reaches a zero length, so some plain entry is unbounded"
@@ -3344,7 +3326,7 @@ mod tests {
             let bx = |c: Vec3<f64>| c.map(|x| Interval::from_bounds(x - r, x + r));
             let (w, u) = (bx(w), bx(u));
             let got = entries(&RigidMotion::squared(origin, w, u));
-            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::squared(w), u));
+            let plain = entries(&RigidMotion::squared_about(origin, UnitVec3::along(w), u));
             for (j, (g, p)) in got.iter().zip(plain).enumerate() {
                 if !p.is_certified() {
                     unbounded += 1;
@@ -3421,7 +3403,7 @@ mod tests {
                 ends(&door),
                 "stated points, the axis door, at {o:?}"
             );
-            let at_scalar = RigidMotion::squared_about(oi, UnitVec3::squared(wi), ui);
+            let at_scalar = RigidMotion::squared_about(oi, UnitVec3::along(wi), ui);
             if width(&decided)
                 .iter()
                 .zip(width(&at_scalar))
@@ -3486,7 +3468,7 @@ mod tests {
                 continue;
             }
             let o = Point3::new(draw(), draw(), draw()).map(Interval::from_f64);
-            let aim = UnitVec3::held(lift(w.normalize()));
+            let aim = UnitVec3::along(lift(w.normalize()));
             assert_eq!(
                 ends(aim),
                 lift(w.normalize())
@@ -3663,7 +3645,7 @@ mod tests {
             // placement is the stored seam, the aim and their cross,
             // normalized (the squaring stores `v` so).
             let (aim, x) = (axis_raw.normalize(), f.u().get());
-            let v = UnitVec3::squared(aim.cross(x)).get();
+            let v = UnitVec3::along(aim.cross(x)).get();
             let hand = Affine3::from_parts(Mat3::from_cols(x, v, aim), o - Point3::origin());
             assert_eq!(bits12(&f.to_affine()), bits12(&hand), "from_axis at {o:?}");
         }
@@ -4777,7 +4759,7 @@ mod crossing_and_turn_rows {
         let at = |levered: f64| at_chord(levered / ARM);
         let x = UnitVec3::exact_x();
         let origin = Point3::origin();
-        let opposed = UnitVec3::by_construction(Vec3::new(-1.0, 0.0, 0.0));
+        let opposed = UnitVec3::along(Vec3::new(-1.0, 0.0, 0.0));
         assert_eq!(turn(x, opposed, origin).err(), Some(TurnError::Opposed));
         assert_eq!(
             turn(x, at(0.25 * b.zero()), origin).err(),
@@ -4841,8 +4823,8 @@ mod crossing_and_turn_rows {
         let across = Interval::from_bounds((delta - w).sin(), (delta + w).sin());
         let along = Interval::from_bounds(-(delta - w).cos(), -(delta + w).cos());
         let zero = Interval::from_f64(0.0);
-        let to = UnitVec3::by_construction(Vec3::new(along, across, zero));
-        let from = UnitVec3::by_construction(Vec3::new(Interval::from_f64(1.0), zero, zero));
+        let to = UnitVec3::along(Vec3::new(along, across, zero));
+        let from = UnitVec3::along(Vec3::new(Interval::from_f64(1.0), zero, zero));
         let got = RigidMotion::least_turn(
             from,
             to,
@@ -4897,8 +4879,8 @@ mod crossing_and_turn_rows {
             let to = Vec3::new(to.x, (x + to.y) - x, zero);
             let turned = |arm: ArmEnds| {
                 RigidMotion::least_turn(
-                    UnitVec3::by_construction(Vec3::new(S::from_f64(1.0), zero, zero)),
-                    UnitVec3::by_construction(to),
+                    UnitVec3::along(Vec3::new(S::from_f64(1.0), zero, zero)),
+                    UnitVec3::along(to),
                     Point3::new(zero, zero, zero),
                     arm,
                     SITE,
@@ -4971,8 +4953,8 @@ mod crossing_and_turn_rows {
             deriv: dv,
         };
         let zero = d(0.0, 0.0);
-        let a = UnitVec3::by_construction(Vec3::new(d(1.0, 0.0), zero, zero));
-        let b = UnitVec3::by_construction(Vec3::new(d(1.0, 0.0), d(0.0, 1.0), zero));
+        let a = UnitVec3::along(Vec3::new(d(1.0, 0.0), zero, zero));
+        let b = UnitVec3::along(Vec3::new(d(1.0, 0.0), d(0.0, 1.0), zero));
         let m = RigidMotion::least_turn(
             a,
             b,
@@ -6259,8 +6241,8 @@ mod mint_rows {
                     "{off:.2}u off a unit: {m:?}; {}",
                     fuzz::replay()
                 );
-                let product = UnitVec3::cross_of_orthonormal(m.w(), m.u());
-                undivided = undivided.max(off_unit(product.get()));
+                let product = m.w().get().cross(m.u().get());
+                undivided = undivided.max(off_unit(product));
             }
         }
         assert!(
@@ -6562,7 +6544,7 @@ mod mint_rows {
             }
         };
         let (w, r) = (unit(d), unit(d));
-        let base = RigidMotion::squared_about(Point3::origin(), UnitVec3::squared(w), r).linear();
+        let base = RigidMotion::squared_about(Point3::origin(), UnitVec3::along(w), r).linear();
         let mut jog = |c: Vec3<f64>| {
             c + Vec3::new(d.range(-1.0, 1.0), d.range(-1.0, 1.0), d.range(-1.0, 1.0))
                 * (amp * crate::UNIT_ROUNDOFF)
@@ -6745,7 +6727,7 @@ mod mint_rows {
                 rng.range(-7.0, 7.0),
             );
             let still = f.walk_by(D::constant);
-            let [da, db] = [a, b].map(|x| UnitVec3::by_construction(lift(x.get())));
+            let [da, db] = [a, b].map(|x| UnitVec3::along(lift(x.get())));
             let r = RigidMotion::rotation(da, D::variable(t)).unwrap();
             let s = RigidMotion::rotation(db, D::new(2.0 * t, 2.0)).unwrap();
             let (r0, s0) = (
@@ -6798,7 +6780,7 @@ mod mint_rows {
     }
 
     /// **How far off unit a held axis arrives does not reach the frame**:
-    /// axes made as callers make them, [`UnitVec3::held`] of `m.turn(d)`,
+    /// axes made as callers make them, [`UnitVec3::along`] of `m.turn(d)`,
     /// and unit axes scaled by up to 40 u either side, where `held` keeps
     /// them as given, through each door that takes a held `w`
     /// (`squared_about`, `squared_about_stated`, `aimed`,
@@ -6831,7 +6813,7 @@ mod mint_rows {
                     units(&m)
                 );
                 assert!(
-                    same_bits(m.w().get(), UnitVec3::squared(w.get()).get()),
+                    same_bits(m.w().get(), UnitVec3::along(w.get()).get()),
                     "{door} of {what}: w is not the axis over its length"
                 );
             }
@@ -6847,13 +6829,13 @@ mod mint_rows {
             // As callers make it: a held axis turned by a frame.
             let m = RigidMotion::squared(o, a, b);
             check(
-                UnitVec3::held(m.turn(UnitVec3::squared(r)).get()),
+                UnitVec3::along(m.turn(UnitVec3::along(r)).get()),
                 r + a,
                 "a turned axis",
             );
             let s = 1.0 + d.range(-40.0, 40.0) * crate::UNIT_ROUNDOFF;
-            let raw = UnitVec3::squared(a).get() * s;
-            let w = UnitVec3::held(raw);
+            let raw = UnitVec3::along(a).get() * s;
+            let w = UnitVec3::along(raw);
             if same_bits(w.get(), raw) {
                 off_unit += usize::from((raw.dot(raw) - 1.0).abs() > 9.0 * crate::UNIT_ROUNDOFF);
                 check(w, b, &format!("an axis held at length {s}"));

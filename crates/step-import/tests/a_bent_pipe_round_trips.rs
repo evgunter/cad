@@ -357,7 +357,7 @@ fn wall(
 fn askew() -> RigidMotion<f64> {
     RigidMotion::rotation_about_axis(
         Point3::new(100.0, -200.0, 50.0),
-        UnitVec3::squared(Vec3::new(1.0, 2.0, 3.0)),
+        UnitVec3::along(Vec3::new(1.0, 2.0, 3.0)),
         1.1,
     )
     .unwrap()

@@ -64,7 +64,7 @@ fn a_held_window_records_what_every_member_records() {
         let touch = Point3::new(c * out, s * out, z);
         let along = Vec3::new(-s, c, T::zero()).normalize();
         let reach = T::from_f64(0.3);
-        geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::squared(along))
+        geom::Curve3::line(touch - along * reach, geom_core::UnitVec3::along(along))
     }
     macro_rules! read {
         ($p:expr, $wall:expr, $pose:expr, $windows:expr, $t:ty) => {{

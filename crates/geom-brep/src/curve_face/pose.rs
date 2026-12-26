@@ -1813,7 +1813,7 @@ fn spiric_plane<T: ScalarLanes>(
             origin: foot - across * to_line,
             // `(a·α − m·β)/s` over the orthonormal `a`, `m` with
             // `s = √(α² + β²)`: unit by its construction, checked.
-            dir: geom_core::UnitVec3::checked(along),
+            dir: geom_core::UnitVec3::along(along),
         },
         across,
         sine: s,

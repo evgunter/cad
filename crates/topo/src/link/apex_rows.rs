@@ -33,7 +33,7 @@ fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 /// A unit direction `(x, y, z)`, checked at `f64` and lifted into `T` as
 /// a direction (`UnitVec3`'s walk).
 fn unit<T: Real>(x: f64, y: f64, z: f64) -> geom_core::UnitVec3<T> {
-    geom_core::UnitVec3::checked(Vec3::new(x, y, z)).fixture_at(T::from_f64)
+    geom_core::UnitVec3::along(Vec3::new(x, y, z)).fixture_at(T::from_f64)
 }
 
 /// `(x, y, z)` turned a third of a turn about `(1, 1, 1)` to `(z, x, y)`,
@@ -354,7 +354,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                 frame: geom::Frame::new(p, m, along),
             };
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(along),
+                along: UnitVec3::along(along),
                 reach: ex(2.0),
                 edge: Bound {
                     edge: k,
@@ -426,7 +426,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     };
     let along = |surface: geom::Surface<T>, sense, m: Vec3<T>, a: Vec3<T>| {
         let fan = TangentFan::Edge {
-            along: UnitVec3::squared(a),
+            along: UnitVec3::along(a),
             reach: ex(0.2),
             edge: lip,
             ends: None,

@@ -344,25 +344,17 @@ fn the_fitted_replay_list_is_the_policys_holders() {
     );
 }
 
-/// **A stated `General` image on a line is restated under a motion that
-/// squares the line's direction.** The lamina's edges are lines, each
-/// described by a stated `General` image in its chart, every row
-/// minted; it is turned step by step, 7 degrees about `(1, 2, 3)`, and
-/// at the first step whose image of an edge's direction the door
-/// squares (`geom_core::UnitVec3::through_isometry`) the edge's
-/// parameter is stretched by `k`. The description's image is restated
-/// on the new parameter (its knots times `k`), so it reads at `k·t`
-/// what it read at `t`, to rounding, and the edge's net rows are
-/// dropped for the door to derive again.
+/// **A motion keeps a line's stated `General` image, its span and its
+/// rows to the bit.** The lamina's edges are lines, each described by a
+/// stated `General` image in its chart, every row minted; it is turned
+/// two hundred times, 7 degrees about `(1, 2, 3)`. A motion changes no
+/// parameter on a line and moves the chart with it, so each stated image
+/// and each row is the image's as it was the source's.
 ///
-/// Mutants it reds: the map keeping the net row, or skipping the knot
-/// scale on the description (each refused the move as `Corrupt`, "a
-/// line's chart image is not affine in its parameter", before; a
-/// description left on the old knots reads `p(k·t)`, off by
-/// `(k − 1)·t·|p'|`, past the rounding asserted here only where that
-/// is, so the row also asserts the knots moved).
+/// Mutant it reds: a line's image divided by its length, its span and
+/// the stated net's knots scaled to match and its rows dropped.
 #[test]
-fn a_jogged_stated_general_image_is_restated() {
+fn a_jogged_stated_general_image_is_kept() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let (mut body, faces) = lamina::<f64>(Carrier::Line);
@@ -378,87 +370,30 @@ fn a_jogged_stated_general_image_is_restated() {
     )
     .unwrap();
     let motion = geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
-    let linear = motion.to_affine().linear;
-    let chart_image =
-        |b: &Body<f64>, e: topo::EdgeKey| -> Option<(Arc<NurbsCurve2<f64>>, f64, f64)> {
-            let c = b
-                .get_curve_geom(b.get_edge(e)?.curve)
-                .and_then(topo::CurveGeom::certified)?;
-            let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
-                return None;
-            };
-            let Pcurve::General(image) = &*chart.pcurve else {
-                return None;
-            };
-            let (t0, t1) = c.params();
-            Some((Arc::clone(image), t0, t1))
-        };
-    for n in 1..=400 {
-        let squared: Vec<(topo::EdgeKey, f64)> = body
-            .edges()
-            .filter_map(|(ek, e)| {
-                let c = body
+    let stated = |b: &Body<f64>| -> Vec<String> {
+        b.edges()
+            .map(|(ek, e)| {
+                let c = b
                     .get_curve_geom(e.curve)
-                    .and_then(topo::CurveGeom::certified)?;
-                let Curve3::Line(l) = **c.stored_carrier() else {
-                    return None;
+                    .and_then(topo::CurveGeom::certified)
+                    .unwrap();
+                assert!(matches!(**c.stored_carrier(), Curve3::Line(_)), "{ek:?}");
+                let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
+                    panic!("{ek:?}: a stated chart image");
                 };
-                let k = l.dir.through_isometry(linear).1;
-                (k != 1.0).then_some((ek, k))
+                assert!(matches!(&*chart.pcurve, Pcurve::General(_)), "{ek:?}");
+                let rows = [e.he_plus, e.he_minus].map(|he| {
+                    let row = b.pcurve(he).expect("every half-edge has its row");
+                    format!("{:?} {:?}", row.pcurve(), row.params())
+                });
+                format!("{ek:?} {:?} {:?} {rows:?}", chart.pcurve, c.params())
             })
-            .collect();
-        let next = topo::transform_rigid(&body, &motion)
+            .collect()
+    };
+    let start = stated(&body);
+    for n in 1..=200 {
+        body = topo::transform_rigid(&body, &motion)
             .unwrap_or_else(|e| panic!("step {n}: the lamina moves: {e:?}"));
-        if squared.is_empty() {
-            body = next;
-            continue;
-        }
-        for (ek, k) in squared {
-            let (before, t0, t1) = chart_image(&body, ek).expect("a stated General image");
-            let (after, s0, s1) = chart_image(&next, ek).expect("the moved edge's General image");
-            assert_eq!(
-                (s0, s1),
-                (t0 * k, t1 * k),
-                "step {n}: {ek:?}'s span is scaled by k"
-            );
-            let bits = |c: &NurbsCurve2<f64>| -> Vec<[u64; 2]> {
-                c.control()
-                    .iter()
-                    .map(|p| [p.x.to_bits(), p.y.to_bits()])
-                    .collect()
-            };
-            assert_eq!(
-                bits(&after),
-                bits(&before),
-                "step {n}: {ek:?}'s net is kept, bit for bit"
-            );
-            assert_ne!(
-                after.knot_values().values(),
-                before.knot_values().values(),
-                "step {n}: {ek:?}'s knots are scaled"
-            );
-            for i in 0..=8 {
-                let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
-                let (p, q) = (before.eval(t), after.eval(t * k));
-                assert!(
-                    (p - q).norm() <= 4.0 * f64::EPSILON,
-                    "step {n}: {ek:?} reads at k·t what it read at t: {p:?} vs {q:?}"
-                );
-            }
-            let edge = next.get_edge(ek).unwrap();
-            // A stated net's row is restated with it, a fit's dropped and
-            // fitted again (`PcurveCache::stretched`).
-            for he in [edge.he_plus, edge.he_minus] {
-                match next.pcurve(he).map(|row| row.pcurve()) {
-                    None | Some(Pcurve::General(_)) => {}
-                    Some(Pcurve::Fitted(_)) => {
-                        panic!("step {n}: {he:?}'s fit is carried across the stretch")
-                    }
-                    Some(other) => panic!("step {n}: {he:?} holds {other:?}"),
-                }
-            }
-        }
-        return;
+        assert_eq!(stated(&body), start, "step {n}");
     }
-    panic!("no step of 400 squares an edge");
 }

@@ -194,7 +194,6 @@ fn a_curve_built_from_a_viewed_one_is_viewed_as_itself() {
     let (left, right) = net.split_at(0.75).unwrap();
     for (built, what) in [
         (net.map_points(raised), "moved"),
-        (net.knots_scaled(Dual64::variable(2.0)).unwrap(), "scaled"),
         (net.on_domain(3.0, 5.0).unwrap(), "on another domain"),
         (net.insert_knot(0.75, 1).unwrap(), "a knot inserted"),
         (net.elevate_degree(1).unwrap(), "its degree raised"),

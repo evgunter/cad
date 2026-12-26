@@ -185,7 +185,7 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
 fn circle_torus_meridian<T: geom_core::Decide>(circle: &geom::Circle<T>, d: &Draw) -> Vec<T> {
     use crate::curve_face::circle_torus::{axes, meridian_deviation};
     // The torus's stored axis, lifted as its frame lifts it.
-    let t_axis = UnitVec3::checked(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
+    let t_axis = UnitVec3::along(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
     let (major, minor) = (T::from_f64(d.lengths[0]), T::from_f64(d.lengths[1]));
     let x = axes(circle, (point::<T>(d.p), t_axis));
     let dev = meridian_deviation(

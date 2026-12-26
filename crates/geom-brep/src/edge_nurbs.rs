@@ -5161,7 +5161,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5245,7 +5245,7 @@ mod tests {
             };
             let line = geom::Curve3::line(
                 point(0.0, 0.0, a),
-                geom_core::UnitVec3::checked(direction(1.0, 0.0, 0.0)),
+                geom_core::UnitVec3::along(direction(1.0, 0.0, 0.0)),
             );
             analytic_edge_limbs(&line, (lit(0.0), lit(1.0)), &floor, &wall(), band)
         });
@@ -5298,17 +5298,17 @@ mod tests {
                 ]
                 .map(at);
                 let sides = [corners[1] - corners[0], corners[2] - corners[0]];
-                let face = geom_core::UnitVec3::squared(sides[0].cross(sides[1]));
+                let face = geom_core::UnitVec3::along(sides[0].cross(sides[1]));
                 let lean = at([
                     0.324_717_957_244_746,
                     0.259_921_049_894_873_2,
                     0.902_585_092_994_045_7,
                 ]);
-                let cut = geom_core::UnitVec3::squared(lean - geom_core::Point3::origin());
+                let cut = geom_core::UnitVec3::along(lean - geom_core::Point3::origin());
                 let through = corners[0] + geom_core::Vec3::unit_z() * $a;
                 let [near, far] = [0, 1].map(|i| (corners[i] - through).dot(cut.get()));
                 let start = corners[0] + sides[0] * (near / (near - far));
-                let along = geom_core::UnitVec3::squared(face.get().cross(cut.get()));
+                let along = geom_core::UnitVec3::along(face.get().cross(cut.get()));
                 let planes =
                     [(corners[0], face), (through, cut)].map(|(o, n)| geom::Surface::Plane {
                         frame: geom::Frame::new(o, n.get(), along.get()),
@@ -5365,7 +5365,7 @@ mod tests {
                 };
                 let start = geom_core::Point3::new(lit(0.8) * a, lit(0.6) * a, lit(0.0));
                 let dir = direction(0.8 + 0.6 * slope, 0.6 - 0.8 * slope, 0.0);
-                let line = geom::Curve3::line(start, geom_core::UnitVec3::checked(dir));
+                let line = geom::Curve3::line(start, geom_core::UnitVec3::along(dir));
                 analytic_edge_limbs(&line, (lit(from), lit(to)), &plane, &plane, band)
             });
             result

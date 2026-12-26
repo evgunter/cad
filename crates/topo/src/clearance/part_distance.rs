@@ -4520,7 +4520,7 @@ pub(super) mod rows {
             let d = q - p;
             let len = d.norm();
             (
-                Curve3::line(p, UnitVec3::squared(d * (1.0 / len))),
+                Curve3::line(p, UnitVec3::along(d * (1.0 / len))),
                 (0.0, len),
             )
         };
@@ -4580,7 +4580,7 @@ pub(super) mod rows {
         };
         let lifted = torus.fixture_at(geom_core::lift::Certified);
         let start = Point3::new(-1.5, 0.0, 0.3 + over);
-        let part = Curve3::line(start, UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)))
+        let part = Curve3::line(start, UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)))
             .fixture_at(geom_core::lift::Certified);
         let boundary = crate::injective::Boundary::default();
         let w = FaceRead {
@@ -5246,7 +5246,7 @@ pub(super) mod rows {
         .fixture_at(geom_core::lift::Certified);
         let line = Curve3::line(
             Point3::new(0.1, 0.2, 0.3),
-            UnitVec3::squared(Vec3::new(1.0, 2.0, -2.0)),
+            UnitVec3::along(Vec3::new(1.0, 2.0, -2.0)),
         );
         let arc = Curve3::circle(
             Point3::new(0.1, 0.2, 0.3),

@@ -507,7 +507,7 @@ pub fn sector_shape<T: Decide>(
         // Definite reflex, θ ∈ (π, 2π): symmetric in the two bounds at
         // the scalars the module docs name. The collapse â + b̂ → 0
         // happens only at θ → π, which lands in the Zero band below.
-        Ok(Sign::Negative) => Some(UnitVec3::squared(-(a + b))),
+        Ok(Sign::Negative) => Some(UnitVec3::along(-(a + b))),
         Ok(Sign::Zero) | Err(_) => {
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
@@ -530,7 +530,7 @@ pub fn sector_shape<T: Decide>(
                 )));
             }
             // 90° into the interior, valid throughout the band.
-            Some(UnitVec3::squared(n.cross(b)))
+            Some(UnitVec3::along(n.cross(b)))
         }
     };
     Ok(SectorShape {
@@ -1025,12 +1025,12 @@ mod tests {
             above: geom_core::test_support::fixture_lever(10.0),
         });
         let dirs = (
-            UnitVec3::squared(Vec3::new(
+            UnitVec3::along(Vec3::new(
                 (core::f64::consts::PI - t).cos(),
                 (core::f64::consts::PI - t).sin(),
                 0.0,
             )),
-            UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+            UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
         );
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape(dirs, arm, n, false, band).unwrap();
@@ -1339,7 +1339,7 @@ mod tests {
             let end = carrier.eval(2.0 * half);
             assert!((end - w).norm() < 1e-12, "the arc ends at W: {end:?}");
             let reach = EdgeReach::of_chord(v, w);
-            (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
+            (UnitVec3::along(axis.cross(v - c)), reach, carrier, half)
         };
         let ((a, ra, ca, ha), (b, rb, _, _)) = (arc(1.0), arc(-1.0));
         let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);

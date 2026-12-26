@@ -374,8 +374,8 @@ impl Ends {
                 // wider one leaves the wedge that is past both. The face
                 // reaches farthest past an image on the ring's outside.
                 if turn_ends {
-                    dirs[1] = frame.tangential(edges.turn.0);
-                    dirs[2] = frame.tangential(edges.turn.1);
+                    dirs[1] = frame.tangential(edges.turn.0).get();
+                    dirs[2] = frame.tangential(edges.turn.1).get();
                     let slack = apart([(edges.turn.0, 0.0), (holds.turn.0, 0.0)])
                         .max(apart([(edges.turn.1, 0.0), (holds.turn.1, 0.0)]));
                     let [mut low, mut high] = [(1, false), (2, true)].map(|(dir, above)| {

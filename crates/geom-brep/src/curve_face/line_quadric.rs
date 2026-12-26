@@ -2089,7 +2089,7 @@ pub mod fixtures {
     pub fn oblique_through_the_tube(rr: f64, rm: f64) -> geom::Line<f64> {
         geom::Line {
             origin: Point3::new(rr + 3.0 * rm, 2.0 * rm, -0.7 * rm),
-            dir: geom_core::UnitVec3::squared(Vec3::new(-0.8, -0.33, 0.31)),
+            dir: geom_core::UnitVec3::along(Vec3::new(-0.8, -0.33, 0.31)),
         }
     }
 }
@@ -2168,7 +2168,7 @@ mod nearest_rows {
         );
         let ray = geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(d.map(lift)),
+            dir: geom_core::UnitVec3::along(d.map(lift)),
         };
         let wall = geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0).map(lift),
@@ -2225,7 +2225,7 @@ mod nearest_rows {
         let d = Vec3::new(tilt.sin(), 0.0, tilt.cos());
         let ray = geom::Line {
             origin: Point3::new(lift(1e-2) * u, lift(1.2e-4), lift(0.0)),
-            dir: geom_core::UnitVec3::squared(d.map(lift)),
+            dir: geom_core::UnitVec3::along(d.map(lift)),
         };
         let wall = geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0).map(lift),
@@ -2348,7 +2348,7 @@ mod nearest_rows {
                     Interval::from_f64(0.0),
                     Interval::from_f64(0.0),
                 ),
-                dir: geom_core::UnitVec3::squared(d),
+                dir: geom_core::UnitVec3::along(d),
             }
         };
         let wall = geom::Line {
@@ -2541,7 +2541,7 @@ mod nearest_fuzz {
             );
             let line = geom::Line {
                 origin: q,
-                dir: UnitVec3::squared(d.map(lift)),
+                dir: UnitVec3::along(d.map(lift)),
             };
             let got = wall_quadratic(line, (wall, lift(r)), run(lift(span))).coeffs[2];
             let base = moved_c(line, r, span);
@@ -2643,7 +2643,7 @@ mod cone_charge_fuzz {
             let half = geom::ConeSlope::fixture_half_angle(rng.range(0.05, 1.45));
             let line = geom::Line {
                 origin: q,
-                dir: UnitVec3::squared(d),
+                dir: UnitVec3::along(d),
             };
             let (got, charge) = line_cone_quadratic(line, cone, half, (-span, span));
             let dir = line.dir.get();

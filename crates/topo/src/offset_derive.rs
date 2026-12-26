@@ -2975,7 +2975,7 @@ mod regions {
         let wall = net(&|i, j| 0.5 * (i + j) as f64);
         let old = Curve3::line(
             Point3::origin(),
-            geom_core::UnitVec3::checked(Vec3::new(1.0, -1.0, 0.0) / 2.0_f64.sqrt()),
+            geom_core::UnitVec3::along(Vec3::new(1.0, -1.0, 0.0) / 2.0_f64.sqrt()),
         );
         let got = plane_wall_section(
             &ground(),
@@ -3094,7 +3094,7 @@ mod rational_carriers {
     fn a_level_row_run_against_the_old_edge_is_the_iso_backwards() {
         let old = Curve3::line(
             Point3::new(1.0, 0.05, 0.0),
-            geom_core::UnitVec3::checked(Vec3::new(-1.0, 0.0, 0.0)),
+            geom_core::UnitVec3::along(Vec3::new(-1.0, 0.0, 0.0)),
         );
         let (carrier, at0, rate) = middle_row_iso(&old);
         assert!(
@@ -3232,7 +3232,7 @@ mod graze_reach {
     fn line(s: f64) -> Curve3<f64> {
         Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: UnitVec3::squared(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
+            dir: UnitVec3::along(Vec3::new((1.0 - s * s).sqrt(), 0.0, s)),
         })
     }
 
@@ -3385,7 +3385,7 @@ mod graze_reach {
             };
             let line = Curve3::Line(geom::Line {
                 origin: Point3::new(0.0, r, 0.0),
-                dir: UnitVec3::squared(Vec3::unit_x()),
+                dir: UnitVec3::along(Vec3::unit_x()),
             });
             let span = (0.1 * r, 3.0 * r);
             let got = analytic_root(&wall, &line, span.0, (&line, span), band);
@@ -3483,7 +3483,7 @@ mod graze_reach {
         };
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),
-            dir: UnitVec3::squared(Vec3::new(0.3, 0.2, 1.0)),
+            dir: UnitVec3::along(Vec3::new(0.3, 0.2, 1.0)),
         });
         let got = crate::root_along(&cone, &carrier, 0.0, (&carrier, (-1.0, 1.0)), band);
         assert!(
@@ -3549,7 +3549,7 @@ mod crossings {
         );
         let line = geom::Line {
             origin: Point3::new(1.0, 0.0, z),
-            dir: UnitVec3::squared(dir),
+            dir: UnitVec3::along(dir),
         };
         line_crossing(line, &circle, 0.4, (0.0, 1.0), band).expect("decided")
     }

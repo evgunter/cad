@@ -826,7 +826,7 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
                 center,
                 radius.size(),
                 axis,
-                geom_core::UnitVec3::checked(d),
+                geom_core::UnitVec3::along(d),
             )),
             from: if k == 0 { 0.0 } else { core::f64::consts::PI },
             sign: if k == 0 { 1.0 } else { -1.0 },
@@ -978,7 +978,7 @@ fn spoke_azimuth(
     let winds = crate::chart::image(&surface, &outer, read.band())
         .is_ok_and(|image| image.winding != (0, 0));
     match clear {
-        Ok(u) if winds => Ok(frame.radial(u)),
+        Ok(u) if winds => Ok(frame.radial(u).get()),
         Err(crate::chart::NoClearAzimuth::Close(refusal)) => {
             Err(read.file.refused(face.id, refusal))
         }
@@ -1697,7 +1697,7 @@ mod meetings_are_the_kernels {
         let ray = meridian_ray(chart, 0, x, 1.0);
         let crossing = ray.carrier.eval(2.0);
         // The 2 mm chord across the crossing, its span in metres.
-        let line = Curve3::line(crossing - y * 1e-3, geom_core::UnitVec3::squared(y));
+        let line = Curve3::line(crossing - y * 1e-3, geom_core::UnitVec3::along(y));
         let solid = face(
             cone,
             vec![(

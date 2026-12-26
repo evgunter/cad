@@ -106,7 +106,7 @@ fn ray<T: Decide + crate::props::AtRestPolicy>(
     let [x, y, z] = q.map(T::from_f64);
     let q = Point3::new(x, y, z);
     let [x, y, z] = d.map(T::from_f64);
-    let d = UnitVec3::squared(Vec3::new(x, y, z));
+    let d = UnitVec3::along(Vec3::new(x, y, z));
     let sel = SolidFaces::of_body(body).expect("the faces select");
     let geos: Vec<_> = sel
         .faces()
@@ -320,7 +320,7 @@ fn an_edge_passed_beyond_its_end_leaves_no_gap_undecided() {
             leaf,
             (
                 Point3::new(from[0], from[1], from[2]),
-                UnitVec3::squared(Vec3::new(along[0], along[1], along[2])),
+                UnitVec3::along(Vec3::new(along[0], along[1], along[2])),
                 Boxed::from_f64(8.0),
             ),
             leaf.edges().map(|(edge, _)| edge),

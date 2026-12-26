@@ -623,7 +623,7 @@ fn line_pairs<T: Decide>(
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
         origin: red.plane.origin,
-        dir: UnitVec3::squared(d),
+        dir: UnitVec3::along(d),
     };
     Ok(pair_along_line(face, &along, line, band)?.0)
 }
@@ -659,10 +659,10 @@ fn pair_along_line<T: Decide>(
     Ok((pairs, loose.len()))
 }
 
-/// A section ruling as a line of unit direction. It runs along the
-/// cylinder's stored axis (nonzero at rest by tier 3's check 1) or a
-/// ruling of the cone's squared frame (never the zero vector), so its
-/// direction normalizes with no decision.
+/// A section ruling as a line. It runs along the cylinder's stored axis
+/// (nonzero at rest by tier 3's check 1) or a ruling of the cone's
+/// squared frame (never the zero vector), so it has a direction with no
+/// decision.
 ///
 /// # Errors
 ///
@@ -671,15 +671,9 @@ fn ruling_line<T: Decide>(
     face: FaceKey,
     ruling: &geom::Curve3<T>,
 ) -> Result<geom::Line<T>, JoinError> {
-    let Some(geom::Line { origin, dir }) = ruling.as_line() else {
-        return Err(JoinError::SectionInvariant {
-            face,
-            what: "a ruling section carried a non-line",
-        });
-    };
-    Ok(geom::Line {
-        origin,
-        dir: UnitVec3::squared(dir.get()),
+    ruling.as_line().ok_or(JoinError::SectionInvariant {
+        face,
+        what: "a ruling section carried a non-line",
     })
 }
 

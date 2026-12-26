@@ -247,7 +247,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                         // lifted off it by the shift.
                         let d = (tan * g.cos() + across * g.sin()).normalize();
                         let line =
-                            Curve3::line(t - d * 2.0 + n * lift, geom_core::UnitVec3::checked(d));
+                            Curve3::line(t - d * 2.0 + n * lift, geom_core::UnitVec3::along(d));
                         // The circle door, across the arc through `t`, moved
                         // along the pair's common normal.
                         let w = (across * 0.7_f64.cos() + n * 0.7_f64.sin()).normalize();

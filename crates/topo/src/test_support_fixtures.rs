@@ -280,7 +280,7 @@ fn cone_rim(
     let held = |axis: Vec3<f64>| {
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::new(0.0, 0.0, z),
-            geom_core::UnitVec3::held(axis),
+            geom_core::UnitVec3::along(axis),
             Vec3::unit_x(),
         ))
     };
@@ -431,7 +431,7 @@ fn seamless_band_on_cone(
                 surface: Surface::Cone {
                     frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         Point3::new(0.0, 0.0, apex),
-                        geom_core::UnitVec3::held(Vec3::unit_z()),
+                        geom_core::UnitVec3::along(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
                     slope: geom::ConeSlope::fixture(k),
@@ -1931,7 +1931,9 @@ impl CylFrame {
     /// point's axial component and carries that subtraction's rounding
     /// into a direction the chart already names exactly.
     pub fn radial(&self, u: f64) -> Vec3<f64> {
-        geom::Frame::new(self.origin, self.axis, self.u_ref).radial(u)
+        geom::Frame::new(self.origin, self.axis, self.u_ref)
+            .radial(u)
+            .get()
     }
 
     /// The chart map `S(u, v) = origin + radial(u)·radius + axis·v`.

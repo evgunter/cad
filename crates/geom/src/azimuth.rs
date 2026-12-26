@@ -601,6 +601,7 @@ mod tests {
     use geom_core::Real;
 
     use super::*;
+    use geom_core::UnitVec3;
 
     /// **A poisoned direction names no angle**: a NaN or infinite
     /// component reads NaN through the principal read and through `near`
@@ -691,13 +692,13 @@ mod tests {
                 "tangential at {u}"
             );
             assert_eq!(
-                bits(placed.radial(u)),
-                bits(f.radial.0),
+                bits(placed.radial(u).get()),
+                bits(UnitVec3::along(f.radial.0).get()),
                 "Frame::radial at {u}"
             );
             assert_eq!(
-                bits(placed.tangential(u)),
-                bits(f.tangential.0),
+                bits(placed.tangential(u).get()),
+                bits(UnitVec3::along(f.tangential.0).get()),
                 "Frame::tangential at {u}"
             );
             assert_eq!(

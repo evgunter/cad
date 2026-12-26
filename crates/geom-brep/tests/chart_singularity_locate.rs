@@ -467,7 +467,7 @@ fn a_sliver_beside_the_apex_reads_it_by_its_orientation() {
     let generator =
         // The generator at `u`, its parameter `√2` metres per unit of
         // height.
-        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)));
+        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0)));
     let (u0, u1) = (0.2, 0.2 + FRAC_PI_2);
     for z in [1e-3_f64, 1e-6] {
         for w in [1e-3_f64, 1e-6, 1e-9] {

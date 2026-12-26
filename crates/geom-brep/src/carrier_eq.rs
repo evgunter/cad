@@ -1224,7 +1224,7 @@ pub mod fixtures {
     pub fn cyl(o: [f64; 3], a: [f64; 3], r: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cylinder {
             origin: Point3::from_array(o),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             radius: r,
             outward,
         }
@@ -1242,7 +1242,7 @@ pub mod fixtures {
     ) -> CarrierDesc<f64> {
         CarrierDesc::Torus {
             center: Point3::from_array(c),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             ring: geom::RingTorus::fixture(major, minor, tol),
             outward,
         }
@@ -1253,7 +1253,7 @@ pub mod fixtures {
     pub fn cone(apex: [f64; 3], a: [f64; 3], half_angle: f64, outward: bool) -> CarrierDesc<f64> {
         CarrierDesc::Cone {
             apex: Point3::from_array(apex),
-            axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
+            axis: geom_core::UnitVec3::along(Vec3::from_array(a)),
             slope: geom::ConeSlope::fixture_half_angle(half_angle),
             outward,
         }

@@ -1917,7 +1917,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         let ask = || {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let ray = geom::Ray::new(q, UnitVec3::squared(SCHEDULE[0].map(T::from_f64)));
+            let ray = geom::Ray::new(q, UnitVec3::along(SCHEDULE[0].map(T::from_f64)));
             let reached: std::collections::BTreeSet<SolidKey> = near
                 .along(&ray)
                 .into_iter()
@@ -2686,7 +2686,7 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
-            let d = UnitVec3::squared(r.map(T::from_f64));
+            let d = UnitVec3::along(r.map(T::from_f64));
             let faces = query.along(&geom::Ray::new(q, d))?;
             match cast_ray(sel.body, &faces, ball, d, band)? {
                 Some(side) => Ok(side),
@@ -3998,7 +3998,6 @@ fn wall_crosses_by_turn<N: geom_core::Names, T: Decide>(
     ray: TurnRay<N>,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     let band = ray.band;
-    let axis = UnitVec3::squared(axis.get());
     let radius = radius.abs();
     let split = |x: Point3<T>| {
         let (h, radial) = geom::Line { origin, dir: axis }.param_and_offset(x);
@@ -7191,7 +7190,7 @@ mod per_solid_entry_tests {
                 &body,
                 &RayFaces::every(&geos),
                 ball,
-                geom_core::UnitVec3::squared(d),
+                geom_core::UnitVec3::along(d),
                 band,
             )
         };

@@ -53,7 +53,7 @@ fn circle<T: Real>(x: T, y: T, r: T) -> Curve3<T> {
 }
 
 fn line<T: Real>(origin: Point3<T>, dir: [f64; 3]) -> Curve3<T> {
-    Curve3::line(origin, UnitVec3::squared(v(dir)))
+    Curve3::line(origin, UnitVec3::along(v(dir)))
 }
 
 /// `f` at `c ± h`, in a session at the drive's shipped dials.
@@ -233,7 +233,7 @@ fn a_box_from_a_tangent_to_a_crossing_is_refused() {
         let k = Boxed::from_f64;
         let (sin, cos) = t.sin_cos();
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
-        let dir = UnitVec3::squared(Vec3::new(k(0.0) - sin, cos, k(0.0)));
+        let dir = UnitVec3::along(Vec3::new(k(0.0) - sin, cos, k(0.0)));
         let (c, l) = (circle(k(0.0), k(0.0), k(0.5)), Curve3::line(from, dir));
         for (met, open) in both(
             &Span::new(&c, (k(0.0), k(3.0))),
@@ -651,7 +651,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
         let k = T::from_f64;
         let from = Point3::new(k(0.5), k(0.0), k(0.0));
         let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);
-        let l = Curve3::line(from, UnitVec3::squared(dir));
+        let l = Curve3::line(from, UnitVec3::along(dir));
         let c = circle(k(0.0), k(0.0), k(0.5));
         let (arc, run) = ((k(0.0), k(1.5)), (k(0.0), k(0.5)));
         let bracket = Bracket::open();
@@ -908,7 +908,7 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
         let c = circle(f(0.0), f(0.0), f(r));
         let dir = Vec3::new(T::zero() - turn.sin(), turn.cos(), T::zero());
         let o = Point3::new(f(r), T::zero(), T::zero());
-        let l = Curve3::line(o, UnitVec3::squared(dir));
+        let l = Curve3::line(o, UnitVec3::along(dir));
         let half = 15e-9 / r;
         let arc = Span::new(&c, (f(half), f(core::f64::consts::TAU - half)));
         both(&arc, &Span::new(&l, (f(-0.2), f(0.2))))

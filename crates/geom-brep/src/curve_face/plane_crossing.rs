@@ -509,7 +509,7 @@ pub(crate) mod tests {
         let line = |z: f64| {
             Curve3::line(
                 Point3::new(0.0, 0.0, z),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, drift)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, drift)),
             )
         };
         let plane = plane_at((Point3::origin(), Vec3::unit_z()));

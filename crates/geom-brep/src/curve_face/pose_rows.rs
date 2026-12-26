@@ -73,7 +73,7 @@ fn rim(r: f64, z: f64) -> Curve3<f64> {
 fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     Curve3::line(
         Point3::from_array(origin),
-        geom_core::UnitVec3::squared(Vec3::from_array(dir)),
+        geom_core::UnitVec3::along(Vec3::from_array(dir)),
     )
 }
 
@@ -1016,7 +1016,7 @@ fn over_the_floor<T: crate::ScalarLanes, R>(
 ) -> (R, Vec<(geom_core::Predicate, Sign)>, bool) {
     let start = Point3::new(T::zero(), T::zero(), h0);
     let along = Point3::new(T::one(), T::zero(), h1) - start;
-    let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+    let carrier = Curve3::line(start, geom_core::UnitVec3::along(along));
     let floor = geom::Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -1103,7 +1103,7 @@ fn a_line_ending_on_a_plane_far_out_meets_it_at_that_end() {
         let fall = (1.03 + 0.37 * f64::from(step)) * band().escalate();
         let start = Point3::new(0.0, 0.0, up + fall);
         let along = Point3::new(1.0, 0.0, up) - start;
-        let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+        let carrier = Curve3::line(start, geom_core::UnitVec3::along(along));
         let span = Span::new(&carrier, (0.0, along.norm()));
         let got = cross(&span, &plane(up), band());
         let ends = |found: &Crossings<f64>| {

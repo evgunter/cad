@@ -521,7 +521,7 @@ fn a_lead_is_charged_the_distance_between_the_two_points() {
 #[test]
 fn a_line_used_at_another_vertex_widens_by_the_distance() {
     let line = Dir::at(
-        UnitVec3::squared(v(0.0, 0.0, 1.0)),
+        UnitVec3::along(v(0.0, 0.0, 1.0)),
         LeverBounds::Exact(fixture_lever(5.0)),
     );
     let (a, b) = (Point3::new(1.0, 2.0, 3.0), Point3::new(1.0, 2.0, 5.0));
@@ -544,7 +544,7 @@ fn two_corners_that_read_alike_are_two_points() {
         Vec3::new(c, c, c)
     };
     let ray = Dir::at(
-        UnitVec3::squared(Vec3::new(i(0.0), i(0.0), i(1.0))),
+        UnitVec3::along(Vec3::new(i(0.0), i(0.0), i(1.0))),
         LeverBounds::Exact(fixture_lever(i(5.0))),
     );
     let (one, other) = (ray.leaving(0, box3()), ray.leaving(1, box3()));

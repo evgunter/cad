@@ -25,8 +25,8 @@ use crate::{ConeSlope, Curve3};
 /// directions the caller holds, `d` square to `axis` (the sphere frame's
 /// seam, or a radial the caller decided off the axis), so nothing is
 /// decided here: the frame is the one they state about the normal
-/// `axis × d`, unit by the pair's squareness and held as such
-/// ([`UnitVec3::held`], [`RigidMotion::squared_about_stated`]), its
+/// `axis × d`, along their product
+/// ([`UnitVec3::along`], [`RigidMotion::squared_about_stated`]), its
 /// stated-point read kept.
 pub fn sphere_meridian<T: Real>(
     center: Point3<T>,
@@ -38,7 +38,7 @@ pub fn sphere_meridian<T: Real>(
     Curve3::Circle(crate::Circle::new(
         crate::Frame::of_motion(&RigidMotion::squared_about_stated(
             center,
-            UnitVec3::held(axis.cross(d)),
+            UnitVec3::along(axis.cross(d)),
             axis,
         )),
         radius,
@@ -148,10 +148,6 @@ mod tests {
             else {
                 unreachable!("a generator is a line")
             };
-            assert!(
-                geom_core::UnitVec3::stated(g.dir.get()).is_some(),
-                "{k}: unit"
-            );
             let off = (g.dir.get().dot(axis.get()) - slope.cos()).abs();
             assert!(off <= 4.0 * f64::EPSILON, "{k}: {off:e} off cos α");
         }

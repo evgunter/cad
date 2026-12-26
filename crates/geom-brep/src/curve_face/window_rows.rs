@@ -214,7 +214,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
     let slope = 1e-4_f64;
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
+        dir: geom_core::UnitVec3::along(Vec3::new(0.0, slope, (1.0 - slope * slope).sqrt())),
     });
     let wall = Surface::Cylinder {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1165,7 +1165,7 @@ fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
         for &tilt in tilts {
             let l = Curve3::Line(geom::Line {
                 origin: Point3::new(0.0, 3.0 * eps, 0.0),
-                dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 1.0 + tilt)),
+                dir: geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 1.0 + tilt)),
             });
             let label = format!("ε {eps:e}, tilt {tilt:e}");
             let form = |t: f64| {
@@ -1574,7 +1574,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let dir = Vec3::new(1.3_f64.cos(), 0.0, 1.3_f64.sin());
     let steep = Curve3::Line(geom::Line {
         origin: Point3::new(0.0, 3e-9, 0.0) - dir * 3.0,
-        dir: geom_core::UnitVec3::squared(dir),
+        dir: geom_core::UnitVec3::along(dir),
     });
     let (sin, cos) = 0.5_f64.sin_cos();
     let form = |t: f64| {

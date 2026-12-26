@@ -386,7 +386,7 @@ impl Tube {
     /// The meridian at `u` over the tube angles `span`, stored so.
     fn meridian(&self, u: f64, span: (f64, f64), turns: f64) -> EdgeCurveSpec<f64> {
         let (major, minor) = (self.ring.major_radius(), self.ring.minor_radius());
-        let r = self.frame.radial(u);
+        let r = self.frame.radial(u).get();
         let centre = self.frame.origin() + r * major;
         arc((centre, r.cross(self.frame.axis()), minor, r), span, turns)
     }
@@ -496,10 +496,10 @@ fn notched(us: &[(f64, f64)], v0: f64, turns: [f64; 4], tol: Tol) -> (Body<f64>,
         let [low, high] = [v0, v1].map(|v| [tube.at(u.0, v), tube.at(u.1, v)]);
         let near = part(e4.he_plus, e1.he_plus, high[0], low[0]);
         let far = part(e2.he_plus, e3.he_plus, low[1], high[1]);
-        let along = |u: f64| Vec3::unit_z().cross(tube.frame.radial(u));
+        let along = |u: f64| Vec3::unit_z().cross(tube.frame.radial(u).get());
         planes.extend([
-            (near, low[0], along(u.0), tube.frame.radial(u.0)),
-            (far, low[1], -along(u.1), tube.frame.radial(u.1)),
+            (near, low[0], along(u.0), tube.frame.radial(u.0).get()),
+            (far, low[1], -along(u.1), tube.frame.radial(u.1).get()),
             (patch, low[0], Vec3::unit_z(), Vec3::unit_x()),
         ]);
         if let Some(next) = us.get(k + 1) {

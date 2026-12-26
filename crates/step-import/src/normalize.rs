@@ -541,7 +541,7 @@ fn seam_frame(frame: geom::Frame<f64>, u: f64) -> geom::Frame<f64> {
     if u == 0.0 {
         frame
     } else {
-        frame.turned_onto(frame.radial(u))
+        frame.turned_onto(frame.radial(u).get())
     }
 }
 

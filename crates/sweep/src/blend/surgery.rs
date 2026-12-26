@@ -3207,7 +3207,7 @@ fn strip_clearance<T: Decide + Bounds>(
             .ok_or_else(|| unresolved(EntityId::Vertex(chord.to), "a station's point"))
             .map_err(|e| screen.stopped(e))?;
         let [x, y] = chord.feet;
-        let d = UnitVec3::squared(t - o);
+        let d = UnitVec3::along(t - o);
         let m = geom::Line { origin: o, dir: d }.offset(x).normalize();
         let corners = [o, t, x, y];
         let along = |u: Vec3<T>| {
@@ -7444,7 +7444,7 @@ mod tests {
             // `x + y = −8e-9`: `8e-9` below `x ≥ 0`'s part, in band, and
             // its window between the edges empty by `1.13e-8`, past it.
             let s = 0.5_f64.sqrt();
-            let diagonal = Curve3::line(p(0.0, -8e-9), geom_core::UnitVec3::checked(v(s, -s)));
+            let diagonal = Curve3::line(p(0.0, -8e-9), geom_core::UnitVec3::along(v(s, -s)));
             close(
                 margin(
                     &one,
@@ -7458,7 +7458,7 @@ mod tests {
             );
             // Along the edge `x = 0`, 0.05 off the strip's end there: the
             // half of the strip's width, the layer it clears by.
-            let along = Curve3::line(p(-3e-9, -4e-9), geom_core::UnitVec3::squared(v(-0.2, 1.0)));
+            let along = Curve3::line(p(-3e-9, -4e-9), geom_core::UnitVec3::along(v(-0.2, 1.0)));
             close(
                 margin(
                     &one,
@@ -7506,7 +7506,7 @@ mod tests {
                 (1e-10, band),
                 (1e-7, Band::new(1e-6, 1e-5).expect("the band at ε 1e-6")),
             ] {
-                let below = Curve3::line(p(-0.2, -0.27), geom_core::UnitVec3::checked(v(1.0, 0.0)));
+                let below = Curve3::line(p(-0.2, -0.27), geom_core::UnitVec3::along(v(1.0, 0.0)));
                 let w = (T::zero(), T::from_f64(0.2 - short));
                 close(
                     margin(&one, &below, w, band, "below"),
@@ -7521,7 +7521,7 @@ mod tests {
                 d - 0.4,
                 "a touch of one wedge beside a refusal in the next, at the refusal's depth",
             );
-            let to_edge = Curve3::line(p(-0.2, 0.1), geom_core::UnitVec3::checked(v(1.0, 0.0)));
+            let to_edge = Curve3::line(p(-0.2, 0.1), geom_core::UnitVec3::along(v(1.0, 0.0)));
             let w = (T::zero(), T::from_f64(0.2));
             close(
                 margin(&one, &to_edge, w, band, "to the edge"),

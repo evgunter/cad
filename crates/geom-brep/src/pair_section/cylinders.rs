@@ -451,7 +451,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         // The picked axis is one of the two the cylinders' frames hold (a
         // hull of both where the pick is open, which holds each): taken as
         // held, not squared again.
-        let held = geom_core::UnitVec3::checked(axis);
+        let held = geom_core::UnitVec3::along(axis);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(held, normal),
             "the common perpendicular is square to the picked axis"

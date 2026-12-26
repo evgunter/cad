@@ -8875,6 +8875,13 @@ mod reading_rows {
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (
+                    "unit_along",
+                    Sym::unit_along(q)
+                        .into_iter()
+                        .zip(crate::real::plain_unit_along(q))
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
                     "nearest_unit",
                     Sym::nearest_unit(turn[0])
                         .into_iter()

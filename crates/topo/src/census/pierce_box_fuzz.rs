@@ -253,7 +253,7 @@ fn read_lap<T: Over>(l: &Lap, h: [f64; 4], band: Band) -> Read {
 fn lap<T: Decide>(l: &Lap, from: T, length: T, g: (T, T), band: Band) -> Option<Option<(T, T)>> {
     let f = T::from_f64;
     let at = |s: T| Point3::new(f(l.place) + s, f(0.0), f(0.0));
-    let unit = UnitVec3::squared(Vec3::new(f(1.0), f(0.0), f(0.0)));
+    let unit = UnitVec3::along(Vec3::new(f(1.0), f(0.0), f(0.0)));
     let s = span_along(at(from), unit, length);
     let (b0, b1) = (at(from + g.0), at(from + length + g.1));
     let side = segment(if l.turned { (b1, b0) } else { (b0, b1) });

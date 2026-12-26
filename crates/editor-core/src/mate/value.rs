@@ -2603,7 +2603,7 @@ mod tests {
         let arm = geom_core::tolerance::session_box_reach_from(offset) + offset;
         let select = |k: f64| {
             let delta = k * band.zero() / arm;
-            let normal = UnitVec3::checked(Vec3::new(delta.sin(), 0.0, -delta.cos()));
+            let normal = UnitVec3::along(Vec3::new(delta.sin(), 0.0, -delta.cos()));
             super::FaceChart::new(
                 crate::pose::PoseValue::Plane { normal, offset },
                 Orientation::IDENTITY,
@@ -3693,7 +3693,7 @@ mod tests {
         let still = at(0.0, 0.0);
         let slide = super::FlagSlide {
             seat: RigidMotion::identity(),
-            line: UnitVec3::checked(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
+            line: UnitVec3::along(Vec3::new(at(1.0, 0.0), at(0.0, 0.5), still)),
         };
         let by = ReadValue {
             value: MateRef::new(RecipeNodeId::WORLD, ConstraintId(crate::MintId::new(1, 1))),
@@ -3725,7 +3725,7 @@ mod tests {
             Sym::opaque(DualInterval::new(v, by))
         };
         let rate = |x: Sym<DualInterval>| (x.value().deriv.lo(), x.value().deriv.hi());
-        let tilted = UnitVec3::checked(Vec3::new(at(0.0, 0.5), at(0.0, 0.0), at(1.0, 0.0)));
+        let tilted = UnitVec3::along(Vec3::new(at(0.0, 0.5), at(0.0, 0.0), at(1.0, 0.0)));
         let read = crate::mate::solve::on_its_axis(tilted).get();
         assert_eq!([rate(read.x), rate(read.z)], [(0.5, 0.5), (0.0, 0.0)]);
         let (lo, hi) = rate(Sym::solve_atan2(at(0.0, 0.5), at(2.0, 3.0)));

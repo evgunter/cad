@@ -508,7 +508,7 @@ fn a_circle_and_a_line_site_read_their_closed_forms() {
     let oval = Cover::arc(&frame, (3.0, 1.0), CoverSpan::Whole).expect("a cover");
     let axis = crate::Line {
         origin: o,
-        dir: geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+        dir: geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
     };
     let line_near = oval.nearest_from(&Site::Line(axis));
     assert!(

@@ -361,7 +361,7 @@ fn a_ruling_into_its_apex_certifies_a_last_place_short() {
             0.980_580_675_690_920_1,
         ),
     ] {
-        let dir = geom_core::UnitVec3::held(Vec3::new(x, y, z));
+        let dir = geom_core::UnitVec3::along(Vec3::new(x, y, z));
         assert_eq!(dir.get().to_array(), [x, y, z], "the row's own bits");
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::new(3.061_616_997_868_383e-16, -1.1, -5.0),

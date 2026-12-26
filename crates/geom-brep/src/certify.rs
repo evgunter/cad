@@ -4855,17 +4855,7 @@ impl<T: Real> EdgeCurve<T> {
 
     /// **This edge under an isometry, its certificate carried**: the
     /// mapped `carrier`, `description` and `authority` on this edge's
-    /// interval scaled by `stretch`, with its turn and certificate
-    /// verbatim.
-    ///
-    /// `stretch` is the factor the map scaled the carrier's parameter by:
-    /// `one` for every carrier but a line whose image direction was
-    /// squared ([`geom_core::UnitVec3::through_isometry`]), whose
-    /// parameter, arc length along the squared direction, is the old one
-    /// times the length the image was divided by. The span is scaled to
-    /// match, so the edge's ends stay where its vertices are, and the
-    /// description's chart image is read on the same new parameter (the
-    /// caller's, [`crate::Pcurve::stretched`]).
+    /// interval, with its turn and certificate verbatim.
     ///
     /// The certificate's number is `max_residual`, a distance between
     /// the description and its carrier at the schedule's parameters, and
@@ -4874,9 +4864,7 @@ impl<T: Real> EdgeCurve<T> {
     /// own support, the curve and surfaces it was proved on and the span
     /// first proved: check 6 reads it only where that covers the image by
     /// value ([`LocusCertificate::covers`]), and derives the image's again
-    /// wherever the map moved it. Under a stretch the schedule's
-    /// parameters are the same points, read on the stretched parameter, so
-    /// both are the image's.
+    /// wherever the map moved it.
     /// That holds only where the arguments are this edge's data under one
     /// isometry, or under the family of isometries a boxed motion
     /// encloses: then the data encloses the edge's image under each
@@ -4900,14 +4888,13 @@ impl<T: Real> EdgeCurve<T> {
     pub fn carried(
         &self,
         carrier: StatedCurve<T>,
-        stretch: T,
         description: EdgeDescription<T>,
         authority: EdgeAuthority<T>,
     ) -> Self
     where
         T: SpanLocate,
     {
-        let (param_start, param_end) = (self.param_start * stretch, self.param_end * stretch);
+        let (param_start, param_end) = self.params();
         Self {
             description,
             authority,
@@ -5412,7 +5399,7 @@ fn held_near<T: Real>(
             if held.is_bounded() { held } else { of(c) }
         })
     };
-    geom_core::UnitVec3::held(geom_core::Vec3::new(
+    geom_core::UnitVec3::along(geom_core::Vec3::new(
         read(|v| v.x),
         read(|v| v.y),
         read(|v| v.z),
@@ -8066,7 +8053,7 @@ mod tests {
         };
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
         });
         let stop = || PcurveCertifyError::WallImage(crate::WallImageStop::Spent(spent));
         for e in [
@@ -8673,7 +8660,7 @@ mod tests {
     /// rounding. Red with the stated direction handed on.
     #[test]
     fn a_point_scalars_line_is_the_chord() {
-        let held = geom_core::UnitVec3::squared(Vec3::new(3.0, 4.0, 1.2));
+        let held = geom_core::UnitVec3::along(Vec3::new(3.0, 4.0, 1.2));
         let a = Point3::new(301.7, 411.3, 306.1);
         let b = a + held.get() * 1e-3;
         let (chord, length) = geom::Line::chord(a, b);
@@ -8733,7 +8720,7 @@ mod tests {
                 hull(far.z, reach.z),
             );
             let ends = (Point3::origin() + up(a - Point3::origin()), b);
-            let read = line_through(Some(UnitVec3::squared(stated)), ends)
+            let read = line_through(Some(UnitVec3::along(stated)), ends)
                 .line
                 .dir
                 .get();
@@ -8805,7 +8792,7 @@ mod tests {
         let i = Interval::from_f64;
         let near = Interval::from_bounds(-1e-3, 1e-3);
         let normal = Vec3::new(near, near, i(1.0));
-        let stated = geom_core::UnitVec3::squared(normal.cross(normal));
+        let stated = geom_core::UnitVec3::along(normal.cross(normal));
         assert!(!stated.get().x.is_bounded(), "the premise: {stated:?}");
         let ends = (
             Point3::new(i(0.0), i(0.0), i(0.0)),
@@ -8866,7 +8853,7 @@ mod tests {
                     let rise = (k(1.0) - s.powi(2) - across.powi(2)).sqrt();
                     let cross = Vec3::unit_z().cross(Vec3::new(across, s, rise));
                     let far = Point3::new(k(-length), k(length) * across / s, k(0.0));
-                    (UnitVec3::squared(cross), far)
+                    (UnitVec3::along(cross), far)
                 });
                 assert!(planes > 2.0 * chord, "the premise: {planes:e}, {chord:e}");
                 assert!(

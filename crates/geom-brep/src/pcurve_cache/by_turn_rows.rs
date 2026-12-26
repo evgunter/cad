@@ -1112,7 +1112,7 @@ fn a_floor_below_zero_is_open_for_every_carrier_kind() {
         let line = |up: f64| {
             Curve3::line(
                 Point3::new(1.0, 0.0, up),
-                geom_core::UnitVec3::squared(Vec3::unit_z()),
+                geom_core::UnitVec3::along(Vec3::unit_z()),
             )
         };
         let net = |up: f64| {

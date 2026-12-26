@@ -499,7 +499,7 @@ impl<T: Decide> Quadric<T> {
         let (rise, ruling_at_to) = match *self {
             Self::Cone { .. } => {
                 let e = to - base;
-                (e.norm() - (below - base).norm(), UnitVec3::squared(e))
+                (e.norm() - (below - base).norm(), UnitVec3::along(e))
             }
             _ => (ht - hf, axis),
         };
@@ -618,14 +618,14 @@ impl<T: Real> Path<T> {
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`RingPathRead::Span`), and `a`, one end's direction from the
 /// centre: the frame they state about the axis held as the unit it was
-/// squared to ([`geom_core::UnitVec3::held`],
+/// squared to ([`geom_core::UnitVec3::along`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the path's own, so
 /// nothing is decided again here.
 fn great_circle<T: Real>(centre: Point3<T>, axis: Vec3<T>, a: Vec3<T>) -> geom::Frame<T> {
     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
         centre,
-        geom_core::UnitVec3::held(axis),
+        geom_core::UnitVec3::along(axis),
         a,
     ))
 }
@@ -675,7 +675,7 @@ fn parallel<T: Decide>(
             // The caller's unit axis, turned by an exact sign, held.
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
-                geom_core::UnitVec3::held(normal),
+                geom_core::UnitVec3::along(normal),
                 u,
             )),
             radius,
@@ -1235,7 +1235,7 @@ impl<T: Real> LoopArc<T> {
         Self::Line {
             line: geom::Line {
                 origin: from,
-                dir: UnitVec3::squared(d),
+                dir: UnitVec3::along(d),
             },
             span: (T::zero(), length),
         }
@@ -1401,7 +1401,7 @@ impl<T: Real> LoopSplit<T> {
             geom_brep::PlaneTorusSection::ConcentricCircles { .. } => Some(Self::Radius {
                 axis: geom::Line {
                     origin: centre,
-                    dir: UnitVec3::squared(axis),
+                    dir: UnitVec3::along(axis),
                 },
                 radius: major,
             }),

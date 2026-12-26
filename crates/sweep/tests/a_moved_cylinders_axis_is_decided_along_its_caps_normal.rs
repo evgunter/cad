@@ -51,7 +51,7 @@ fn a_moved_cylinders_axis_is_decided_along_its_caps_normal() {
     let mut body = turned_cylinder(0.3, H);
     let turn = RigidMotion::rotation_about_axis(
         Point3::new(0.3, -1.2, 0.7),
-        UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2)),
+        UnitVec3::along(Vec3::new(0.3, -0.7, 0.2)),
         1.234,
     )
     .unwrap();

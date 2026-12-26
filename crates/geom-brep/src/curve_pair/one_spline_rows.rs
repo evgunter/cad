@@ -1008,10 +1008,7 @@ fn spans_of_uneven_speed_beside_each_other_read_clear() {
     // The limb from the vertex to the fast end, and its own chord lifted.
     let stop = 2.0_f64.powi(8);
     let (p, q) = (curve.eval(16.0), curve.eval(stop));
-    let line = Curve3::line(
-        p + Vec3::unit_z() * 1e-3,
-        geom_core::UnitVec3::squared(q - p),
-    );
+    let line = Curve3::line(p + Vec3::unit_z() * 1e-3, geom_core::UnitVec3::along(q - p));
     let limb = Span::new(&line, (0.0, (q - p).norm()));
     let over = |c| Span::new(c, (1.0 / stop, stop));
     for (label, a, b) in [

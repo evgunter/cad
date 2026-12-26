@@ -291,7 +291,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
     let (k1, k2, map) = keys2();
     let carrier = Curve3::line(
         Point3::new(1.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(0.0, 0.05, 1.0)),
+        geom_core::UnitVec3::along(Vec3::new(0.0, 0.05, 1.0)),
     );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {

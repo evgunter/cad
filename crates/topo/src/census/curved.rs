@@ -274,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::along(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half

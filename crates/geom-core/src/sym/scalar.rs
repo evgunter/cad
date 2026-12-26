@@ -13,7 +13,7 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`) is a
+//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`, `unit_along`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -1246,6 +1246,21 @@ pub(super) mod readings {
 
     pub(in crate::sym) fn plain_unit<T: Real>(x: T, y: T) -> T {
         x + y * c(4.0) + x * y * c(9.0)
+    }
+
+    /// A vector of any length for the read of a direction.
+    fn long<T: Real>(x: T, y: T) -> [T; 3] {
+        [x + c(2.0), y, x * y]
+    }
+
+    pub(in crate::sym) fn read_unit_along<T: Real>(x: T, y: T) -> T {
+        let [a, b, d] = T::unit_along(long(x, y));
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    pub(in crate::sym) fn plain_unit_along<T: Real>(x: T, y: T) -> T {
+        let [a, b, d] = crate::real::plain_unit_along(long(x, y));
+        a + b * c(4.0) + d * c(9.0)
     }
 
     /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.

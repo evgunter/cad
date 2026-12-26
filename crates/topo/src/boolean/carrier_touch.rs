@@ -345,7 +345,15 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
                     Ok(Sign::Positive)
                 )
             });
-            let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+            let range = piece_range(
+                dist,
+                slope_along(
+                    geom_core::UnitVec3::along(normal),
+                    geom_core::UnitVec3::along(carrier.deriv(mid)),
+                ),
+                ell,
+                curl,
+            );
             let clear = matches!(
                 decide(
                     CarrierTouchRead::PieceClear,

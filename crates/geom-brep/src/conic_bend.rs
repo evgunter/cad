@@ -99,7 +99,7 @@ impl<T: Decide> ConicDeparture<T> {
             t1 - t0,
         );
         Self {
-            tangent: geom_core::UnitVec3::squared(tangent),
+            tangent: geom_core::UnitVec3::along(tangent),
             extent,
             bend,
         }

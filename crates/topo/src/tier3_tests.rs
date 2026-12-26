@@ -1001,7 +1001,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "line, zero dir squared",
             Curve3::Line(geom::Line {
                 origin: o,
-                dir: geom_core::UnitVec3::squared(zero),
+                dir: geom_core::UnitVec3::along(zero),
             }),
             vec![D::Dir],
         ),
@@ -1009,7 +1009,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             "line, NaN origin and infinite dir squared",
             Curve3::line(
                 Point3::new(nan, 0.0, 0.0),
-                geom_core::UnitVec3::squared(Vec3::new(inf, 0.0, 0.0)),
+                geom_core::UnitVec3::along(Vec3::new(inf, 0.0, 0.0)),
             ),
             vec![D::Origin, D::Dir],
         ),

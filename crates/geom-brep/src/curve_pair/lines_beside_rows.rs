@@ -53,7 +53,7 @@ enum Said {
 /// The segment with its line, its parameter metres from the start.
 fn carrier<T: geom_core::Decide>((p, q): Ends<T>) -> (Curve3<T>, T) {
     let along: Vec3<T> = q - p;
-    (Curve3::line(p, UnitVec3::squared(along)), along.norm())
+    (Curve3::line(p, UnitVec3::along(along)), along.norm())
 }
 
 /// `read` of two segments' spans.
@@ -756,7 +756,7 @@ fn every_reading_of_two_lines_holds_of_the_segments() {
 /// overlap and `off` across, as `f64` or a box.
 fn beside_by<T: geom::StoresFoot>(length: T, off: T) -> Option<super::Indeterminate> {
     let f = T::from_f64;
-    let line = |from: Point3<T>| Curve3::line(from, UnitVec3::squared(Vec3::unit_x()));
+    let line = |from: Point3<T>| Curve3::line(from, UnitVec3::along(Vec3::unit_x()));
     let (a, b) = (
         line(Point3::new(f(0.0), f(0.0), f(0.0))),
         line(Point3::new(f(1.0) - length, off, f(0.0))),

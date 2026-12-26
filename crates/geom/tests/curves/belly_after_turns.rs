@@ -24,7 +24,7 @@ fn quarter_turns() -> Vec<RigidMotion<f64>> {
     AXES.iter()
         .flat_map(|&a| {
             [quarter, -quarter]
-                .map(|t| RigidMotion::rotation(UnitVec3::squared(vector(a)), t).expect("a turn"))
+                .map(|t| RigidMotion::rotation(UnitVec3::along(vector(a)), t).expect("a turn"))
         })
         .collect()
 }

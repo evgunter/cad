@@ -384,7 +384,7 @@ fn unmoved_reads<T: geom_brep::ScalarLanes>(
 /// **[`Reads`] of `body` where it stands under `motion`**, the body
 /// unmoved: the one fold over the data `transform::map_isometry`
 /// writes into the image. Each vertex's point goes through the motion's
-/// affine; each certified edge's stored carrier through `map_carrier_stretched`,
+/// affine; each certified edge's stored carrier through `map_carrier`,
 /// its reading over its span re-taken on the image
 /// (`EdgeCurve::carried`); its two ends through the affine; each face's
 /// carrier through `transform::surface_at`. So it reads the image's own
@@ -411,9 +411,8 @@ fn reads_at<T: geom_brep::ScalarLanes>(
 }
 
 /// **An edge where it stands under `iso`, as the image holds it**: its
-/// stored carrier mapped (`map_carrier_stretched`) and its reading over
-/// its span, stretched as the map stretched the carrier's parameter,
-/// re-taken on the image (`EdgeCurve::carried`), as
+/// stored carrier mapped (`map_carrier`) and its reading over
+/// its span re-taken on the image (`EdgeCurve::carried`), as
 /// `transform::map_isometry` writes it. On a periodic cubic the reading
 /// is a clamped view of the loop, and mapping that view instead rounds
 /// differently. Only the carrier and its reading are read off it: the
@@ -426,10 +425,9 @@ fn placed_edge<T: Decide>(
     iso: &crate::Isometry<T>,
     curve: &geom_brep::EdgeCurve<T>,
 ) -> Result<geom_brep::EdgeCurve<T>, crate::TransformError> {
-    let (carrier, stretch) = crate::transform::map_carrier_stretched(iso, curve.stored_carrier())?;
+    let carrier = crate::transform::map_carrier(iso, curve.stored_carrier())?;
     Ok(curve.carried(
         geom_brep::StatedCurve::new(carrier),
-        stretch,
         curve.description().clone(),
         curve.authority(),
     ))
@@ -616,8 +614,7 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
     let reads = reads_at(body, motion).map_err(crate::MoveError::Map)?;
     if !within(&reads.cover, band) {
         let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-            .map_err(crate::MoveError::Map)?
-            .body;
+            .map_err(crate::MoveError::Map)?;
         past_its_carriers(&image, reads.points, band)
             .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))?;
     }
@@ -880,9 +877,7 @@ mod tests {
     fn beyond(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> Body<f64> {
         let home = brick::<f64>((0.0, x.1 - x.0), (0.0, y.1 - y.0), (0.0, z.1 - z.0), tol);
         let to = geom_core::RigidMotion::translation(geom_core::Vec3::new(x.0, y.0, z.0)).unwrap();
-        crate::transform::map_isometry(&home, &crate::Isometry::Proper(to))
-            .unwrap()
-            .body
+        crate::transform::map_isometry(&home, &crate::Isometry::Proper(to)).unwrap()
     }
 
     /// **The fold reads an edge's own points**: a drum of radius 100 m
@@ -912,9 +907,7 @@ mod tests {
         let out =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(905.0, 0.0, 0.0)).unwrap();
         let image = [turn, out].into_iter().fold(drum, |body, motion| {
-            crate::transform::map_isometry(&body, &crate::Isometry::Proper(motion))
-                .unwrap()
-                .body
+            crate::transform::map_isometry(&body, &crate::Isometry::Proper(motion)).unwrap()
         });
         let errors = crate::validate::validate_geometric(&image, tol).unwrap_err();
         let [ValidationError::OutsideSessionBox { walls }] = &errors[..] else {
@@ -1082,9 +1075,8 @@ mod tests {
             ),
         ];
         for (body, motion) in &cases {
-            let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-                .unwrap()
-                .body;
+            let image =
+                crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion)).unwrap();
             let (placed, imaged) = (
                 reads_at(body, motion).unwrap(),
                 unmoved_reads(&image, edge_cover_where),
@@ -1104,7 +1096,6 @@ mod tests {
             body_reach(
                 &crate::transform::map_isometry(&cases[2].0, &crate::Isometry::Proper(home))
                     .unwrap()
-                    .body
             ) < 10.0,
             "the far brick moved home reaches a few metres"
         );
@@ -1177,7 +1168,6 @@ mod tests {
             .unwrap_or_else(|e| panic!("span {k} certifies: {e:?}"));
             let curve = span.carried(
                 geom_brep::StatedCurve::new(carrier.clone()),
-                1.0,
                 span.description().clone(),
                 span.authority(),
             );
@@ -1195,7 +1185,7 @@ mod tests {
             let edge = host.edges().map(|(e, _)| e).next().unwrap();
             let key = host.get_edge(edge).unwrap().curve;
             *host.curves.get_mut(key).unwrap() = crate::null::CurveGeom::Certified(curve.clone());
-            let moved = crate::transform::map_isometry(&host, &iso).unwrap().body;
+            let moved = crate::transform::map_isometry(&host, &iso).unwrap();
             let Some(crate::null::CurveGeom::Certified(image)) = moved.curves.get(key) else {
                 panic!("span {k}: the image holds the edge's curve");
             };
@@ -1210,7 +1200,6 @@ mod tests {
             let viewed = crate::transform::map_carrier(&iso, curve.carrier()).unwrap();
             let viewed = curve.carried(
                 geom_brep::StatedCurve::new(viewed),
-                1.0,
                 curve.description().clone(),
                 curve.authority(),
             );
@@ -1249,8 +1238,7 @@ mod tests {
             &bar,
             &crate::Isometry::Proper(turn(-core::f64::consts::FRAC_PI_4)),
         )
-        .unwrap()
-        .body;
+        .unwrap();
         assert!(body_reach(&long) > 1.2e3 - 1e-9, "{}", body_reach(&long));
         assert!(
             refusal(&long).is_some(),
@@ -1299,9 +1287,8 @@ mod tests {
         for dz in [-1000.2, -1000.4] {
             let at =
                 geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, dz)).unwrap();
-            let image = crate::transform::map_isometry(&unit, &crate::Isometry::Proper(at))
-                .unwrap()
-                .body;
+            let image =
+                crate::transform::map_isometry(&unit, &crate::Isometry::Proper(at)).unwrap();
             assert_eq!(
                 in_session_box(&image, band),
                 Ok(()),
@@ -1333,9 +1320,7 @@ mod tests {
         for (dz, past) in [(-1000.5, Some(0.5)), (-1001.0, Some(1.0)), (-999.5, None)] {
             let at =
                 geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, dz)).unwrap();
-            let image = crate::transform::map_isometry(&cap, &crate::Isometry::Proper(at))
-                .unwrap()
-                .body;
+            let image = crate::transform::map_isometry(&cap, &crate::Isometry::Proper(at)).unwrap();
             let gate = in_session_box(&image, band);
             let door = in_session_box_at(&cap, &at, band).err().map(|e| match e {
                 crate::MoveError::NotFinished(found) => found.into_findings(),
@@ -1549,7 +1534,7 @@ mod tests {
                 (a.y == b.y && a.z == b.z && a.x != b.x).then_some((e, a, b))
             })
             .expect("the box has an edge along x");
-        let dir = geom_core::UnitVec3::checked((b - a) / (b - a).norm());
+        let dir = geom_core::UnitVec3::along((b - a) / (b - a).norm());
         let behind = geom_core::tolerance::stored_extent_bound(band.zero(), band.k()) - 400.0;
         let length = (b - a).norm();
         let spec = EdgeCurveSpec {
@@ -1670,9 +1655,7 @@ mod tests {
             other => panic!("the move refuses at the box: {other:?}"),
         }
         // The same image, unchecked, at the validate gate.
-        let image = crate::transform::map_isometry(&body, &crate::Isometry::Proper(out))
-            .unwrap()
-            .body;
+        let image = crate::transform::map_isometry(&body, &crate::Isometry::Proper(out)).unwrap();
         let findings = in_session_box(&image, band).expect_err("past the box");
         assert!(
             findings

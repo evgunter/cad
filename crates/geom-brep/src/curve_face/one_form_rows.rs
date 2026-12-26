@@ -409,7 +409,7 @@ fn circle() -> Curve3<f64> {
 fn the_canonical_forms_spellings_read_one_number() {
     let line = geom::Line {
         origin: Point3::new(0.9, 0.2, -0.4),
-        dir: UnitVec3::squared(Vec3::new(-0.6, 0.5, 0.7)),
+        dir: UnitVec3::along(Vec3::new(-0.6, 0.5, 0.7)),
     };
     let circle = circle();
     for s in &surfaces() {
@@ -464,7 +464,7 @@ fn an_ends_gradient_is_its_composites_slopes() {
         let reads = ways.map(|way| {
             let line = Curve3::Line(geom::Line {
                 origin: at,
-                dir: UnitVec3::squared(way),
+                dir: UnitVec3::along(way),
             });
             let local = end_root::local(&line, RUN, SpanEnd::Start).unwrap();
             let (n, gradient) = end_root::composite(s, &local).unwrap();

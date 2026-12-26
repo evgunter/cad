@@ -87,7 +87,7 @@ fn wall() -> Surface<f64> {
 fn line_read(at: Point3<f64>, d: Vec3<f64>, half: f64, s: &Surface<f64>) -> Read {
     let line = Line {
         origin: at - d.normalize() * half,
-        dir: UnitVec3::squared(d),
+        dir: UnitVec3::along(d),
     };
     read_cross(&Curve3::Line(line), (0.0, 2.0 * half), s)
 }

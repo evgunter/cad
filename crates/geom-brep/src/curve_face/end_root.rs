@@ -1110,7 +1110,7 @@ mod rows {
         .fixture_at(geom_core::lift::Embed);
         let line: Curve3<geom_core::Interval> = Curve3::Line(geom::Line {
             origin: Point3::new(big + 0.6 * r, 0.0, 0.8 * r),
-            dir: geom_core::UnitVec3::squared(Vec3::new(0.3, 0.5, -0.4)),
+            dir: geom_core::UnitVec3::along(Vec3::new(0.3, 0.5, -0.4)),
         })
         .fixture_at(geom_core::lift::Embed);
         let span = [0.0, 0.05].map(geom_core::Interval::from_f64).into();

@@ -40,7 +40,7 @@ fn overrun<T: geom_core::Decide>(w: T, over: f64) -> Result<PcurveCache<T>, Pcur
         },
         z,
         o + T::from_f64(over),
-        &Curve3::line(Point3::new(z, z, z), UnitVec3::squared(Vec3::new(z, z, o))),
+        &Curve3::line(Point3::new(z, z, z), UnitVec3::along(Vec3::new(z, z, o))),
         &patch(w),
         band(),
     )

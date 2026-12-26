@@ -1123,7 +1123,7 @@ impl<'a> Resolver<'a> {
                 // What the magnitude must not do is silently survive
                 // into a non-unit `dir`, which would make the kernel's
                 // t neither arc length nor the file's parameter — so
-                // the direction is normalized here, and the wild's
+                // the direction is read as a unit vector, and the wild's
                 // non-unit `DIRECTION` ratios (an inch file's
                 // `(0.0393700787402, 0., 0.)`) come out right by the
                 // same division.
@@ -1137,7 +1137,7 @@ impl<'a> Resolver<'a> {
                     });
                 }
                 let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
-                let dir = unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
+                let dir = line_direction(ratios).ok_or(StepImportError::MalformedRecord {
                     id: vec_id,
                     expected: vexpected,
                 })?;
@@ -2864,25 +2864,11 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
     }
 }
 
-/// **A line's unit direction from the file's ratio triple**: the triple
-/// itself where it is unit within its own rounding, so a unit direction
-/// the writer printed is kept bit for bit; otherwise the triple
-/// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s column test,
-/// the frame door's. `None` for a triple that names no direction.
-fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
-    let reference = first_proj_axis(ratios);
-    let built = geom_core::RigidMotion::from_axis_and_reference(
-        Point3::origin(),
-        ratios,
-        reference,
-        Frame::LineDirectionUnit,
-        geom_core::Band::least(),
-    )
-    .ok()?;
-    // The stated ratios where they are a unit direction to rounding, the
-    // built frame's axis otherwise.
-    Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
+/// **A line's direction from the file's ratio triple**, held as the file
+/// states it, whatever its length: decided to have one, on the least band.
+/// `None` for a triple that names no direction.
+fn line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
+    geom_core::UnitVec3::new(ratios, Frame::LineDirectionUnit, geom_core::Band::least()).ok()
 }
 
 /// A placement as interpretation built it: the frame, the same frame as a

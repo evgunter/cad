@@ -835,7 +835,7 @@ mod tests {
         h: f64,
     ) -> bool {
         let normal = normal.normalize();
-        let dir = geom_core::UnitVec3::squared(Vec3::unit_x().cross(normal));
+        let dir = geom_core::UnitVec3::along(Vec3::unit_x().cross(normal));
         let a = normal - Vec3::unit_x() * normal.x;
         let foot = Point3::new(offset, 0.0, 0.0);
         let to = (h - (foot - origin).dot(normal)) / a.norm_squared();

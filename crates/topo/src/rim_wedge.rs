@@ -1944,7 +1944,7 @@ mod redfirst {
         Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::from_array(center),
-                geom_core::UnitVec3::squared(Vec3::from_array(axis)),
+                geom_core::UnitVec3::along(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(radius),

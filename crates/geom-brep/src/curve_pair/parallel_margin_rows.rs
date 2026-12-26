@@ -46,7 +46,7 @@ impl Carrier {
         let p = |x: [f64; 3]| Point3::from_array(x).map(T::from_f64);
         let v = |x: [f64; 3]| Vec3::from_array(x).map(T::from_f64);
         match self {
-            Carrier::Line(o, d) => Curve3::line(p(o), UnitVec3::squared(v(d))),
+            Carrier::Line(o, d) => Curve3::line(p(o), UnitVec3::along(v(d))),
             Carrier::Circle(c, axis, r) => {
                 let u = u_for(Vec3::from_array(axis).normalize());
                 Curve3::circle(
@@ -419,7 +419,7 @@ fn corner_record<T: geom::StoresFoot>(
 ) -> geom_core::k_stats::Recorded {
     let (zero, one) = (T::zero(), T::one());
     let a = Curve3::line(Point3::origin(), UnitVec3::exact_x());
-    let along = UnitVec3::squared(Vec3::new(one, slope, zero));
+    let along = UnitVec3::along(Vec3::new(one, slope, zero));
     let b = Curve3::line(Point3::new(zero, zero, lift), along);
     let span = (zero, T::from_f64(length));
     let bracket = Bracket::open();

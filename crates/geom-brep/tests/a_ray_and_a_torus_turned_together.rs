@@ -31,7 +31,7 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
         .iter()
         .flat_map(|&a| {
             [quarter, -quarter]
-                .map(|t| RigidMotion::rotation(UnitVec3::squared(a), t).expect("a turn"))
+                .map(|t| RigidMotion::rotation(UnitVec3::along(a), t).expect("a turn"))
         })
         .collect();
     let band = Band::linear(Tol::witness()).expect("a band");
