@@ -806,7 +806,7 @@ fn a_probes_vertices_record_what_every_member_records() {
             _ if unread => None,
             Probe::In(_) => Some([true, false, false]),
             Probe::AllOut => Some([false, true, true]),
-            Probe::Clear => Some([false, true, false]),
+            Probe::NoneIn => Some([false, true, false]),
             Probe::AllOn => Some([false; 3]),
             Probe::Refused(_) | Probe::NoVertex => None,
         }
@@ -851,7 +851,7 @@ fn a_vertex_passed_over_is_left_on_the_record() {
             1 => Err(refused()),
             _ => Ok(crate::solid_contain::SolidContainment::Out),
         };
-        assert_eq!(probe_vertices(&at, place, |v| v == passed), Probe::Clear);
+        assert_eq!(probe_vertices(&at, place, |v| v == passed), Probe::NoneIn);
         let log = bracket.finish();
         let named = (log.marks.iter()).filter(|mark| {
             matches!(

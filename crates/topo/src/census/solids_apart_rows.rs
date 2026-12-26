@@ -39,6 +39,16 @@ const SHAPES: [Shape; 4] = [
     Shape::PostBesideCut,
 ];
 
+/// The outline of an angle: a unit square less a notch of 0.6.
+const NOTCHED: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (1.0, 0.0),
+    (1.0, 0.4),
+    (0.4, 0.4),
+    (0.4, 1.0),
+    (0.0, 1.0),
+];
+
 fn prism<T: crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     outline: &[(f64, f64)],
@@ -59,18 +69,10 @@ fn prism<T: crate::props::AtRestPolicy>(
 fn stood<T: crate::props::AtRestPolicy>(shape: Shape, proud: T) -> Body<T> {
     let (tol, at) = (Tol::witness(), T::from_f64);
     let mut body = Body::<T>::new();
-    let notched = [
-        (0.0, 0.0),
-        (1.0, 0.0),
-        (1.0, 0.4),
-        (0.4, 0.4),
-        (0.4, 1.0),
-        (0.0, 1.0),
-    ];
     let square = |lo: f64, hi: f64| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
     match shape {
         Shape::PinInHole | Shape::PostInHole => body = holed_block(2.0, &[1.0], tol),
-        Shape::BlockInNotch => prism(&mut body, &notched, (0.0, at(1.0))),
+        Shape::BlockInNotch => prism(&mut body, &NOTCHED, (0.0, at(1.0))),
         Shape::PostBesideCut => {
             prism(
                 &mut body,
@@ -164,28 +166,79 @@ fn a_part_that_slides_through_flush_leaves_the_pair_nothing() {
     }
 }
 
-/// **A wall pair that no reading parts keeps the pair's name**: a round post
-/// whose wall stands in the gap off the hole's, sunk in it, at a point and
-/// over a box. Red where every corner outside is enough for the pair to be
-/// clear.
+/// A round post in an angle's notch, sunk in it, its wall `off` the notch's
+/// along a ruling. Its corners are on the side away from that ruling, and the
+/// notch's corners are far from the post.
+fn post_in_notch<T: crate::props::AtRestPolicy>(off: T) -> Body<T> {
+    let (tol, at) = (Tol::witness(), T::from_f64);
+    let mut body = Body::<T>::new();
+    prism(&mut body, &NOTCHED, (0.0, at(1.0)));
+    describe_as_intersections(&mut body, tol);
+    let to = Vec3::new(at(0.4 + 0.1) + off, at(0.7), at(0.25));
+    let post = seamless_drum::<T>(0.1, 0.5, tol);
+    let to = RigidMotion::translation(to).unwrap();
+    let post = crate::transform::transform_rigid(&post, &to).unwrap();
+    crate::graft_disjoint_all_keyed(&mut body, &post).unwrap();
+    body
+}
+
+/// **A wall pair that no reading parts keeps the pair's name**, though every
+/// corner of the post and of the angle is decided outside the other. Red
+/// where every corner outside is enough for the pair to be clear.
 #[test]
-fn a_sunk_post_whose_wall_is_left_unread_keeps_its_name() {
-    fn near<T: crate::props::AtRestPolicy>(sunk: T) -> Body<T> {
-        let (tol, at) = (Tol::witness(), T::from_f64);
-        let mut body = holed_block::<T>(2.0, &[1.0], tol);
-        describe_as_intersections(&mut body, tol);
-        let post = seamless_drum::<T>(0.5 - 5.0 * band().zero(), 1.0, tol);
-        let to = RigidMotion::translation(Vec3::new(at(1.0), at(1.0), at(0.5) - sunk)).unwrap();
-        let post = crate::transform::transform_rigid(&post, &to).unwrap();
-        crate::graft_disjoint_all_keyed(&mut body, &post).unwrap();
-        body
-    }
-    let (found, left) = census(&near(1e-3));
+fn a_post_whose_wall_is_left_unread_keeps_its_name() {
+    let eps = band().zero();
+    let (found, left) = census(&post_in_notch(5.0 * eps));
     assert!(!found.is_empty(), "the premise: the wall pair is unread");
-    assert_eq!(left_of_the_pair(&left).0, [CandidateRead::Stands]);
-    let (found, left) = over_box((1e-3, 2e-3), |sunk| census(&near(sunk)));
-    assert!(!found.is_empty(), "the premise, over a box");
-    assert_eq!(left_of_the_pair(&left).0.len(), 1, "{found:?}");
+    assert_eq!(left_of_the_pair(&left).0, [CandidateRead::Unread]);
+    let (found, left) = census(&post_in_notch(1e-3));
+    assert_eq!((found, left_of_the_pair(&left)), (vec![], (vec![], 0)));
+}
+
+/// **A box that leaves the pair open is unread, and not one that stands**, so
+/// that the drive divides it: the post slides off the wall from within the
+/// gap, and the part of the slide past the gap is shown apart. Red where the
+/// gate's own answer names a pair that the probe left open.
+#[test]
+fn a_box_that_leaves_the_pair_open_is_unread() {
+    let eps = band().zero();
+    for (lo, hi, open) in [(5.0 * eps, 2e-3, true), (1e-3, 2e-3, false)] {
+        let (_, left) = over_box((lo, hi), |off| census(&post_in_notch(off)));
+        let names = left_of_the_pair(&left).0;
+        let read =
+            |name: &CandidateRead| matches!(name, CandidateRead::Unread | CandidateRead::Undecided);
+        assert_eq!(names.len(), usize::from(open), "{lo}..{hi}: {names:?}");
+        assert!(names.iter().all(read), "{lo}..{hi}: {names:?}");
+    }
+}
+
+/// **A solid that crosses itself is not shown apart from another**: an angle
+/// of two lumps that cross far from the block in its notch, every corner of
+/// the block outside the angle and of the angle outside the block. Red where
+/// what is left open about one of the two alone is not heard.
+#[test]
+fn a_solid_that_crosses_itself_is_not_shown_apart() {
+    let tol = Tol::witness();
+    for (at, crosses) in [(0.9, true), (1.5, false)] {
+        let mut body = stood(Shape::BlockInNotch, -0.1);
+        let &[angle, _] = &solids_of(&body)[..] else {
+            panic!("two solids");
+        };
+        cube_solid(&mut body, (at, 0.1, 0.4), 0.2, false, tol);
+        let &[_, _, lump] = &solids_of(&body)[..] else {
+            panic!("three solids");
+        };
+        refile_shells(&mut body, lump, angle);
+        let (found, left) = census(&body);
+        assert_eq!(!found.is_empty(), crosses, "{at}: {found:?}");
+        let names = left_of_the_pair(&left).0;
+        let unread: &[_] = if crosses {
+            &[CandidateRead::Unread]
+        } else {
+            &[]
+        };
+        assert_eq!(names, unread, "{at}: {found:?}");
+    }
 }
 
 /// **Every shell of the two is asked**: a cube in another's void is apart from

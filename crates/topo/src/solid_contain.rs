@@ -6247,7 +6247,7 @@ mod census_probe_ranking {
         )];
         assert_eq!(
             probe(vec![Err(gone()), Ok(SolidContainment::Out)], &answered),
-            Probe::Clear,
+            Probe::NoneIn,
             "a vertex answered in band is passed, even where its refusal would abort"
         );
     }
@@ -6260,7 +6260,7 @@ mod census_probe_ranking {
         let (on, out) = (Ok(SolidContainment::OnBoundary), Ok(SolidContainment::Out));
         assert_eq!(probe(vec![out.clone(), out.clone()], &[]), Probe::AllOut);
         assert_eq!(probe(vec![], &[]), Probe::NoVertex);
-        assert_eq!(probe(vec![on.clone(), out], &[]), Probe::Clear);
+        assert_eq!(probe(vec![on.clone(), out], &[]), Probe::NoneIn);
         assert_eq!(probe(vec![on.clone(), on], &[]), Probe::AllOn);
     }
 }

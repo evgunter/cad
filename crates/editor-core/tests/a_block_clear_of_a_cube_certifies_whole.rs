@@ -23,9 +23,11 @@
 use crate::fixture::{self, Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
-    RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName,
+    Bodies, CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
+    FreeVar, LoopProgram, Node, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarDecl,
+    VarName,
 };
 use geom_core::{Band, Tol};
 use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
@@ -208,14 +210,14 @@ fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
 }
 
 /// The solids `a` and `b` assembled and fused, in the order given or the other.
-fn fused(r: &mut Recorder, [a, b]: [RecipeNodeId; 2], swapped: bool) {
+fn fused(r: &mut Recorder, [a, b]: [RecipeNodeId; 2], swapped: bool) -> RecipeNodeId {
     let members = if swapped { [b, a] } else { [a, b] };
     let both = r.insert(Node::Assemble {
         members: Bodies::spelled(members.map(Into::into).to_vec()),
     });
     r.insert(Node::Union {
         members: Bodies::spelled(vec![both.into()]),
-    });
+    })
 }
 
 /// **Two faces that stand clear of each other certify, though their planes
@@ -464,4 +466,53 @@ fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {
         "{certified}: {:?}",
         v.receipt()
     );
+}
+
+/// **Two parts that touch on record are not shown apart, though the touch is
+/// at a crossing of two edges**, with every corner of each outside the other
+/// and the pin within the hole's reach: a pin hangs in a hole, and its ridge
+/// crosses the edge of a tooth of it. The union's record names the pair, and
+/// not where the ridge is off the tooth. Red where a touch on record counts
+/// only at a corner or over a face.
+#[test]
+fn a_ridge_that_crosses_a_tooth_is_not_shown_apart() {
+    for (off, touch) in [(0.0, true), (1e-3, false)] {
+        let mut r = Recorder::new();
+        let tooth = [(-0.5, 0.2), (-0.3, 0.0), (-0.5, -0.2)];
+        let corners = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+        let hole = LoopProgram::polygon([&corners[..], &tooth[..]].concat()).unwrap();
+        let square = vec![(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let frame = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(square).unwrap().into(), hole.into()],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let frame = r.insert(Node::Extrude {
+            profile: frame.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        });
+        let frame = r.in_world_by(frame, fixture::turned_to([0.0; 3], &[]));
+        let ridge = vec![(-0.3 + off, 0.0), (-0.1, -0.1), (-0.1, 0.1)];
+        let ridge = LoopProgram::polygon(ridge).unwrap();
+        let pin = solid(&mut r, ridge, len(0.2), [0.0, 0.1, 0.5], Some(4));
+        let union = fused(&mut r, [frame, pin], false);
+        let ev: Evaluation<f64> = evaluate(
+            &r.doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        );
+        let held = ev.stand(union).expect("the union builds");
+        let named: Vec<_> = (held.marks().iter())
+            .filter(|m| m.candidate().is_some())
+            .map(|m| m.site.name)
+            .collect();
+        // Named by the census that finds the touch, and by the one that holds
+        // it on record.
+        let both = ["census_edge_edge", "census_backstop_solids"].repeat(2);
+        let expected = if touch { both } else { vec![] };
+        assert_eq!(named, expected, "{off} off the tooth");
+    }
 }
