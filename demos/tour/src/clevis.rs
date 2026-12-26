@@ -270,7 +270,7 @@ fn document(tol: Tol) -> Recipe {
         &doc,
         ear.into(),
         outer,
-        vec![about_the_pin(HUB_R)],
+        vec![about_the_pin(HUB_R).into()],
         OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),
