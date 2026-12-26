@@ -9,6 +9,7 @@ cost: H
 refs: [step-import-discards-the-entity-ids-that-are-its-identity-channel]
 closed: 2026-12-26
 branch: export/import-node
+pr: 11679
 ---
 
 Found by the review of PR 10322 (a draft as a document node).
