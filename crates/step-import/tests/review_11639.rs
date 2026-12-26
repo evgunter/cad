@@ -8,6 +8,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane, ValidatedProfile};
 use step_import::{import_step, StepImport};
 use sweep::{extrude, path_sweep, revolve, ExtrudeSide, Extrusion, PathLeg, Revolution, RevolveAxis};
+use topo::construction::Construct;
 use topo::{AtRestBody, Body, BooleanResult, Isometry};
 
 type B = AtRestBody<f64>;
