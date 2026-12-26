@@ -220,9 +220,9 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
     def ring(v):
         """The walls' points at `v`, in order round the loft."""
         steps, points = 50, []
-        for a, b, start, stop in corners:
-            half = math.radians((stop - start) / 2)
-            angles = [math.radians(t) for t in (start, (start + stop) / 2, stop)]
+        for a, b, first, last in corners:
+            half = math.radians((last - first) / 2)
+            angles = [math.radians(t) for t in (first, (first + last) / 2, last)]
             for i in range(steps):
                 u = i / steps
                 basis = ((1 - u) ** 2, 2 * u * (1 - u), u * u)
