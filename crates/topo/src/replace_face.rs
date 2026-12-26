@@ -225,8 +225,8 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
-use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
+use geom_core::k_stats::{Answered, ask, decide, decide_reported, decide_whether_negative};
+use geom_core::ladder::{Answering, Climb, Kept, Refusal, Rung, climb, climb_any_found, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
@@ -259,6 +259,11 @@ geom_core::decisions! {
         ApexWindow,
         /// Two solutions of one corner agree.
         VertexAgreement,
+        /// Some gap of several is past ε, asked of them together.
+        GapPast,
+        /// An edge has an image under both its sides' moves, and they are
+        /// alike.
+        CarriedAlike,
         /// Two moved faces meet at an angle.
         MovedEdgeDihedral,
         /// A moved edge stays inside its reading.
@@ -3908,7 +3913,31 @@ fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
 /// circle. Two translations that agree at one point are one map; a
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
+///
+/// One question, [`ReplaceFaceRead::CarriedAlike`]. The image comes back off
+/// the record, and says no more than that there is one: its reader goes on with
+/// it, or takes the section.
 fn carried_alike<T: Decide>(
+    edge: EdgeKey,
+    old: &Curve3<T>,
+    span: (T, T),
+    sides: (&MovedChart<'_, T>, &MovedChart<'_, T>),
+    band: Band,
+    tol: Tol,
+) -> Result<Transported<T>, ReplaceFaceError<T>> {
+    let mut image = None;
+    let read = || {
+        image = image_alike(edge, old, span, sides, band, tol)?;
+        Ok(Answered::<bool, ()>::bare(image.is_some()))
+    };
+    ask(ReplaceFaceRead::CarriedAlike, read, |e| {
+        crate::ray_walk::ending_of(ReplaceFaceError::refusal(e))
+    })?;
+    Ok(image)
+}
+
+/// [`carried_alike`]'s reading.
+fn image_alike<T: Decide>(
     edge: EdgeKey,
     old: &Curve3<T>,
     (t0, t1): (T, T),
@@ -4877,8 +4906,8 @@ fn past_eps(d: &Decided) -> bool {
 
 /// **Whether every gap of `gaps` is within ε**, the file's one reading
 /// of "every gap within ε": any gap decided past ε is the disagreement,
-/// whatever an earlier gap read ([`climb`], [`Answering::Any`]; a gap
-/// in band is kept). `Some` of that gap and its index where one is past
+/// whatever an earlier gap read (a gap in band is kept). One question,
+/// [`ReplaceFaceRead::GapPast`], whose record holds whether one is. `Some` of that gap and its index where one is past
 /// ε, `None` where every gap is within it.
 ///
 /// **Which gap is reported is a choice among true reports.** The index
@@ -4899,19 +4928,17 @@ fn gaps_apart<T: Decide>(
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
     // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
-    climb(
-        Answering::Any,
+    climb_any_found(
+        ReplaceFaceRead::GapPast,
         gaps.iter().copied().enumerate(),
         |(at, gap)| {
-            Rung::decide(
-                ReplaceFaceRead::VertexAgreement,
-                gap_within_eps_margin(gap, tol),
-                band,
-                |d| past_eps(&d).then_some((at, gap)),
-            )
+            let margin = gap_within_eps_margin(gap, tol);
+            let read = decide_reported(ReplaceFaceRead::VertexAgreement, margin, band);
+            let read = read.map_err(geom_core::decision::Escalation::erased)?;
+            Ok(past_eps(&read).then_some((at, gap)))
         },
+        |&kept| Ok(Refusal::Margin(kept)),
     )
-    .into_reading()
 }
 
 /// **Whether a corner's points are past the range apart**

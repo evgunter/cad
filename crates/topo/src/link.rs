@@ -90,6 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{Answer, Answered, Says, ask};
 use geom_core::ladder::{
     Aborts, Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
 };
@@ -950,6 +951,10 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Where a point on a sector's plane lies against the sector, asked of
+        /// its wedges together: Positive inside, Negative outside, Zero on one
+        /// of its bounds.
+        InSector,
     }
 }
 
@@ -1353,6 +1358,18 @@ pub(crate) enum Place {
     Outside,
     /// On one of the sector's bounds.
     Bound,
+}
+
+impl Answer for Place {
+    /// [`LinkRead::InSector`]'s sign.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Bound => Sign::Zero,
+        }
+        .says()
+    }
 }
 
 /// **A cone of directions at a point `p`**: its sectors, each a plane
@@ -2374,7 +2391,21 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// rays (a wedge is under half a turn, so strictly left of `a` and
     /// right of `b` is strictly inside). Unsettled where a reading the
     /// answer needs is in band: the kept reading the ladder ranks first.
+    ///
+    /// One question, [`LinkRead::InSector`]. A wedge that holds `x` over a box
+    /// holds it at every member, whatever another wedge left undecided; a
+    /// bound, or outside, has every wedge decided.
     fn place(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
+        let read = || {
+            self.place_by_wedges(p, x, rd)
+                .map(Answered::<Place, ()>::bare)
+        };
+        let ending = |why: &Unsettled<T>| crate::ray_walk::ending_of(why.refusal());
+        Ok(ask(LinkRead::InSector, read, ending)?.answer)
+    }
+
+    /// [`Self::place`]'s reading.
+    fn place_by_wedges(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
         if self.whole() {
             return Ok(Place::Inside);
         }

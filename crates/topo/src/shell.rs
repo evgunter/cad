@@ -371,7 +371,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, gate_measured};
+use geom_core::k_stats::{Answered, AttemptEnd, ask, decide, gate_measured};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
@@ -407,6 +407,9 @@ geom_core::decisions! {
         SidesTurn,
         /// Some vertex of a cycle is on the chart's axis.
         MeetsAxis,
+        /// A group of faces wraps its chart's period, asked of its boundary's
+        /// cycles and the vertices inside it together.
+        GroupWraps,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -441,6 +444,9 @@ geom_core::decisions! {
         MovedWallsBesideJoint,
         /// Two moved walls overlap along their line.
         MovedWallsOverlap,
+        /// Two moved walls cross or touch away from where they are joined,
+        /// asked of their whole reading.
+        MovedWallsCross,
         /// Which side of the line a point is on.
         MovedWallSide,
         /// Which of two crossings comes first along the line.
@@ -3311,6 +3317,9 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
 /// the faces are a window with its corners on the axis (a ball's wedge, a
 /// cone's sector).
 ///
+/// One question, [`ShellRead::GroupWraps`]: how many cycles meet the axis, and
+/// whether a pole is inside, are readings on the way to it.
+///
 /// # Errors
 ///
 /// A reading in band where nothing decided wraps, or an edge's want of an
@@ -3322,6 +3331,20 @@ fn cycles_wrap<T: Decide>(
     cycles: &[Vec<HeKey>],
     band: Band,
 ) -> Result<bool, ShellError<T>> {
+    let wraps = || group_wraps(body, (surface, chart), interior, cycles, band);
+    let ending = |unread: &TurnUnread| crate::ray_walk::ending_of(Ok(unread.refusal()));
+    let read = || wraps().map(Answered::<bool, ()>::bare);
+    Ok(ask(ShellRead::GroupWraps, read, ending)?.answer)
+}
+
+/// [`cycles_wrap`]'s reading.
+fn group_wraps<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, TurnUnread> {
     let mut meets = 0_usize;
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
@@ -3342,7 +3365,6 @@ fn cycles_wrap<T: Decide>(
         },
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// Whether some vertex of the edges `interior` to a group of faces, off
@@ -5567,7 +5589,28 @@ fn moved_walls_cross<T: Decide>(
 /// overlap along the line their planes share, away from every moved
 /// edge they share, or `None` when they clear, are parallel to the
 /// band, or meet only where they are joined.
+///
+/// One question, [`ShellRead::MovedWallsCross`]. How far they overlap is on no
+/// record, and another piece may answer at a member of a box: it only sizes the
+/// refusal.
 pub(crate) fn walls_cross<T: Decide>(
+    a: &MovedWall<T>,
+    b: &MovedWall<T>,
+    band: Band,
+) -> Result<Option<T>, Indeterminate> {
+    let mut overlap = None;
+    let read = || {
+        overlap = walls_overlap(a, b, band)?;
+        Ok(Answered::<bool, ()>::bare(overlap.is_some()))
+    };
+    ask(ShellRead::MovedWallsCross, read, |&source| {
+        AttemptEnd::Undecided(source)
+    })?;
+    Ok(overlap)
+}
+
+/// [`walls_cross`]'s reading.
+fn walls_overlap<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
