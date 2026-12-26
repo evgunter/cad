@@ -67,7 +67,7 @@ for moved in (False,True):
     eq=0;N=5000
     for _ in range(N):
         n=unit(); q=unit(); e=cross(n,q); m=math.sqrt(dot(e,e)); e=[x/m for x in e]
-        o=[random.uniform(-500,500) for _ in range(3)]; b=[x+y*random.uniform(1,100) for x,y in zip(o,e)]
+        o=[random.uniform(-500,500) for _ in range(3)]; far=random.uniform(1,100); b=[x+y*far for x,y in zip(o,e)]
         if moved:
             R=rot(unit(),1.0); o,b,n=ap(R,o),ap(R,b),ap(R,n)
         near=lambda p:[F(x) for x in (lambda nn,h:[h*y for y in nn])(M(n),dot(M(p),M(n))/dot(M(n),M(n)))]

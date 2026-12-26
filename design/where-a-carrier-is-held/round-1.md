@@ -18,7 +18,7 @@ The reason in one line: a datum near the piece is what conditioning needs, a dat
 
 - **The conflict is real, and it is wider than lines.** Under the filed rule a turn or a translation of up to 1 m moves a line's parameter by 0.44 m (median) and 1.7 m (worst). A plane's (u, v) and a cylinder's v shift alike, so every pcurve, stored fit, span and certificate on them would be restated at each move. `transform.rs` promises the opposite: "every certificate is carried, never re-derived". It also breaks `[determinism.equivariance]`, whose text prefers intrinsic choices.
 - **The two approvals do not weigh the same.** In PR 9965 the arc-length sentence was half of decision 1's title, argued in the body, and Ev approved it ("looks good!", 2026-12-23). In PR 9580 the anchor rule was one clause about a "filed unit" in a list of costs, never a numbered question, and Ev was not told that it changes parameters. The first should stand.
-- **The filed rule's main argument, "equal carriers store equal bits", is false.** One plane stated by two of its origins, each slid exactly and rounded once, gave equal bits in 0 of 5,000 draws, and 0 of 5,000 after a turn. The normals are rounded, so the two records are not one plane to the last bit.
+- **The filed rule's main argument, "equal carriers store equal bits", is false.** One plane stated by two of its origins, each slid exactly and rounded once, gave equal bits in 2,014 of 5,000 draws, and 955 of 5,000 after a turn (corrected in round 2). The normals are rounded, so the two records are not one plane to the last bit.
 - **Nobody needs it either.** Of the readers the row and the brief name:
 
 | Reader | What it reads now | Needs equal bits? Holds after a move? |
