@@ -23,3 +23,13 @@ so older heads and main need that argument taken out):
   <name> <dir>` compares the prism on the stored planes with the meant one.
 - `PARTS=<dir>` writes, for each rotation, the closed part and the ends of the
   quadrature part. `IV=1` now takes posed scenes too.
+
+The numbers at `2ef9fa201` come from both builds' outputs in one directory, named
+`<set>.pad.<h|b>p.<eps>[.tag].out` for the head and main, the scenes beside them as
+`<set>.pad.txt`, with `D=<that directory>`:
+
+- `rounds.py <eps[.tag]> <sets>`: wider and narrower pads, and which of them have
+  an equal area pad, that is, stopped at the same round.
+- `cls.py <set> <eps[.tag]>`: which volumes lie outside their pad, by build.
+- `spread.py <eps> <sets>`: how far a pad turns on the order of the faces.
+- `parts.py`: the closed and the quadrature part, from `PARTS` directories `PH`, `PB`.
