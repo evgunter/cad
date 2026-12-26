@@ -9285,9 +9285,6 @@ fn curved_edge_at<T: Decide>(
     let (f_plus, f_minus) = sides.faces();
     let read = crate::straight_edge::carrier_read(body, edge, curve);
     let (carrier, (t0, t1)) = (&read.curve, read.params);
-    if matches!(carrier, geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) {
-        return Err(unread);
-    }
     let said = ground::edge_direction_inside(body, edge, q, t, band)
         .map_err(|why| WedgeRefusal::Unread(edge, why))?;
     let along = match said {
