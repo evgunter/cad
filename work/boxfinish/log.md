@@ -7454,3 +7454,6 @@ answers at `f64` at the least tolerance, against main.
 - Main at eb22d577bfa. SCALAR's PR 11219 landed on the census and the cover; told to the lanes of the backstop's solid pair and of the press fit, which read the same two.
 - **PR 11235 lands without the charge on the longer length**: the length is a projection of the distance between the overlap's two ends, "no run" stands only where that distance read short at every member, and an end left undecided refuses before it. No mutant could hold the charge, and it cost 10 refusals of 8,000 against 2.
 - Nothing new from Ev or for us on the open PRs. CI mindful, nothing queues.
+
+- 2026-12-26 01:07Z — **PR 11260 merged** (an arc is asked first whether it stands clear of a plane): a rod and a quarter ball certify within a tenth of a millimetre, where main left a reading open at a thousandth of one. At one millimetre a separating gap is left, PR 11247's.
+- **The tangent arc's cure waits for the touch's** (rows `a-radius-typed-with-a-tolerance-…`, `a-touch-decided-by-its-identity-…`): a cure that lets a box build whole can lose what main reached by splitting, since a parted leaf is refused and not split. *So the table of widths, main against head, is made before the PR and not after.*
