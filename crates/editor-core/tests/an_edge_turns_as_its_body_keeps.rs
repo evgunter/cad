@@ -103,7 +103,8 @@ fn counts(ev: &Evaluation<f64>, at: RecipeNodeId) -> [usize; 3] {
 
 /// The one body `at` holds, finished.
 fn finished(ev: &Evaluation<f64>, at: RecipeNodeId) -> std::sync::Arc<topo::AtRestBody<f64>> {
-    let framed = ev.value(at).unwrap().payload.output_body(0).unwrap();
+    let value = ev.value(at).unwrap_or_else(|| panic!("{:?}", ev.stand(at)));
+    let framed = value.payload.output_body(0).unwrap();
     framed.holding().finished(Tol::witness()).unwrap()
 }
 
@@ -241,7 +242,7 @@ fn a_cusp_is_convex_and_a_slit_concave() {
     };
     // The lip's three corners, and the lines its straight side runs on.
     assert_eq!(ends(vec![lip()], geom_brep::WedgeEnd::Cusp), [5, 0, 0]);
-    let slab = LoopProgram::rectangle(-4.0, -1.0, 8.0, 6.0).unwrap();
+    let slab = LoopProgram::rectangle(0.0, 2.0, 8.0, 6.0).unwrap();
     assert_eq!(
         ends(vec![slab, lip()], geom_brep::WedgeEnd::Slit),
         [12 + 2, 0, 3]
@@ -275,22 +276,33 @@ fn a_moved_body_and_its_mirror_image_turn_the_same() {
 }
 
 /// **A value held at a box scalar answers as the same value does at
-/// `f64`, and its body is finished once for the question**, not once an
+/// `f64`**, a sweep's and a boolean's.
+#[test]
+fn a_box_scalar_answers_as_f64_does() {
+    let square = LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap();
+    for (doc, at) in [pocketed(), extruded(vec![square])] {
+        assert_eq!(
+            sorted(&eval::<Interval>(&doc), at),
+            sorted(&eval::<f64>(&doc), at)
+        );
+    }
+}
+
+/// **A box scalar's leaf is finished once for the question**, not once an
 /// edge.
 #[test]
-fn a_box_scalars_leaf_is_taken_once() {
-    let (doc, pocket) = pocketed();
-    let want = sorted(&eval::<f64>(&doc), pocket);
+#[cfg(debug_assertions)]
+fn a_box_scalars_leaf_is_finished_once() {
+    let (doc, cube) = extruded(vec![LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap()]);
     let boxed = eval::<Interval>(&doc);
-    assert_eq!(sorted(&boxed, pocket), want);
     let before = topo::finishes_on_this_thread();
-    let concave = filtered(
+    let convex = filtered(
         &boxed,
-        pocket,
+        cube,
         EntityKind::Edge,
-        &[turning([EdgeTurn::Concave])],
+        &[turning([EdgeTurn::Convex])],
     );
-    assert_eq!(concave.unwrap().len(), 8);
+    assert_eq!(convex.unwrap().len(), 12);
     assert_eq!(topo::finishes_on_this_thread() - before, 1);
 }
 
@@ -310,36 +322,32 @@ fn asking_for_no_turn_refuses() {
 
 /// **An edge the body was accepted with no class for refuses, naming it**,
 /// even under a set of every turn, and kinds asked for ahead of the turn
-/// leave it out.
+/// leave it out: a square turned about a line that meets it in one corner
+/// alone, whose rims run into that corner.
 #[test]
 fn an_edge_with_no_class_refuses() {
-    let half_disc = || {
-        LoopProgram::Chain(vec![
-            ProgramStep::At([len(-1.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
-            ProgramStep::ArcTo(ProgramArcData::Center {
-                c: [len(0.0), len(0.0)],
-                winding: profile::ArcSweep::Ccw,
-                target: ProgramTarget::Start,
-            }),
-        ])
+    let corner = [(0.0, 0.0), (1.0, 1.0), (0.0, 2.0), (-1.0, 1.0)];
+    let (mut doc, mut sections) = (doc(), Vec::new());
+    for _ in 0..3 {
+        let (next, section) = profile(doc, vec![LoopProgram::polygon(corner).unwrap()]);
+        doc = next;
+        sections.push(section);
+    }
+    let turned = |section: RecipeNodeId, by| LoftSection {
+        id: None,
+        profile: section.into(),
+        station: vec![StationMove::Spin {
+            about: Axis3::X,
+            by: ang(by),
+        }],
     };
-    let (doc, first) = profile(doc(), vec![half_disc()]);
-    let (doc, next) = profile(doc, vec![half_disc()]);
     let (doc, loft) = insert(
         doc,
         Node::Loft {
-            first: first.into(),
-            then: vec![LoftSection {
-                id: None,
-                profile: next.into(),
-                station: vec![StationMove::Spin {
-                    about: Axis3::X,
-                    by: ang(0.8),
-                }],
-            }],
+            first: sections[0].into(),
+            then: vec![turned(sections[1], 0.4), turned(sections[2], 0.8)],
             matching: LoftMatch::InOrder,
-            v_degree: Formula::count(1),
+            v_degree: Formula::count(2),
             first_id: None,
         },
     );
@@ -373,13 +381,8 @@ fn an_edge_with_no_class_refuses() {
             other => panic!("expected TurnUnread, got {other:?}"),
         }
     }
-    let plane = SurfaceKindSet::just(SurfaceKind::Plane);
-    let flat = [
-        GeomPred::AdjacentKinds(plane, plane),
-        turning([EdgeTurn::Convex]),
-    ];
-    assert_eq!(
-        filtered(&ev, loft, EntityKind::Edge, &flat).unwrap().len(),
-        1
-    );
+    let spline = SurfaceKindSet::just(SurfaceKind::Nurbs);
+    let walls = [GeomPred::AdjacentKinds(spline, spline), turning(SHARP)];
+    let struts = filtered(&ev, loft, EntityKind::Edge, &walls).unwrap();
+    assert_eq!(struts.len(), 3, "the corner sweeps no strut");
 }

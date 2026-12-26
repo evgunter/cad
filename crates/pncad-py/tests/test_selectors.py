@@ -235,25 +235,27 @@ class TestEdgeTurn(unittest.TestCase):
         self.assertIsNone(caught.exception.name)
 
     def test_an_edge_with_no_answer_refuses_and_its_kinds_leave_it_out(self):
-        """Half a disc lofted to its image turned about its own flat: the
-        round wall closes to nothing at the flat's two ends."""
+        """A square turned about a line that meets it in one corner alone:
+        its rims run into that corner."""
         doc = Doc()
-        first, then = (
+        corners = [(0, 0), (1, 1), (0, 2), (-1, 1)]
+        first, *then = (
             doc.insert(
-                Node.profile(
-                    Open.at((-1 * m, 0 * m))
-                    .line_to((1 * m, 0 * m))
-                    .arc_to(Center((0 * m, 0 * m), ArcSweep.Ccw, Start))
-                )
+                Node.polygon([
+                    (Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners
+                ])
             )
-            for _ in range(2)
+            for _ in range(3)
         )
         wedge = doc.insert(
             Node.loft(
                 first,
-                [(then, [StationMove.spin("x", Formula.angle_in(0.8, rad))])],
+                [
+                    (section, [StationMove.spin("x", Formula.angle_in(by, rad))])
+                    for section, by in zip(then, (0.4, 0.8), strict=True)
+                ],
                 LoftMatch.in_order(),
-                Formula.count(1),
+                Formula.count(2),
             )
         )
         ev = evaluate(doc)
@@ -261,9 +263,9 @@ class TestEdgeTurn(unittest.TestCase):
             self.turning(ev, wedge, EdgeTurn.Convex)
         self.assertEqual(caught.exception.reason, "turn_unread")
         self.assertIn(caught.exception.name, ev.all_edges(wedge))
-        flat = GeomPred.adjacent_kinds(SurfaceKind.Plane, SurfaceKind.Plane)
-        rule = [flat, GeomPred.edge_turn(EdgeTurn.Convex)]
-        self.assertEqual(len(ev.select_where(wedge, self.EDGES, rule)), 1)
+        walls = GeomPred.adjacent_kinds(SurfaceKind.Nurbs, SurfaceKind.Nurbs)
+        rule = [walls, GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])]
+        self.assertEqual(len(ev.select_where(wedge, self.EDGES, rule)), 3)
 
 
 class TestFaceLean(unittest.TestCase):
