@@ -2,10 +2,11 @@
 id: the-torus-floor-row-and-across-have-no-reader
 kind: issue
 title: The dimension audit cites the retired declared_reading, and TorusDisplacement::across has no reader
-status: open
+status: dispatched
 opened: 2026-11-09
 priority: P4
 cost: E
+branch: embedsmooth/quick-pcurvedocs
 ---
 
 

@@ -269,10 +269,11 @@ pub enum EdgeInFaceGap {
     /// the chart holds a piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier, a spline or a spiric, is not certified off the
-    /// face's surface
-    /// over its whole length, and nothing reads it on: whether it lies in
-    /// the face along some piece is not read ([`carrier_on_surface`]).
+    /// The edge's carrier is not certified off the face's surface over its
+    /// whole length, and nothing reads it on: the carrier is a spline or a
+    /// spiric, or the surface a spindle sheet or a spheroid, against which
+    /// no carrier is read. Whether it lies in the face along some piece is
+    /// not read ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at
@@ -2330,7 +2331,9 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
-            _ => Placed::Unread(EdgeInFaceGap::SplineFace),
+            Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
+            // A spindle sheet or a spheroid, which no arm above reads.
+            None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
 }
@@ -6217,6 +6220,34 @@ mod curved_carrier_rows {
             matches!(read, Ok(Placed::Unread(_))),
             "a conic against a sheet with R < r: {read:?}"
         );
+    }
+
+    /// **A carrier against a spheroid is unread**, a circle clear of it
+    /// and a line through it both. Red where a kind outside the pose's
+    /// table reads off.
+    #[test]
+    fn a_carrier_against_a_spheroid_is_unread() {
+        let spheroid = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, geom_core::Tol::witness()),
+        };
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 5.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, -2.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
+            let read = conic_or_line_on(&carrier, (0.0, span), &spheroid, band());
+            assert!(
+                matches!(read, Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))),
+                "{carrier:?} against a spheroid: {read:?}"
+            );
+        }
     }
 
     /// **A conic far from a ring torus reads off** through the pose
