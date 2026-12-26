@@ -131,3 +131,5 @@ Review tiers: the edge reads its row, and the region bounds the search, are sing
   | the wild demo | wrote its 8 cells, exit 0, its last line naming the refused value | the error, exit 1, nothing written |
 
   geom's binary passes all 465 at 1.37e-12, 1e-9 and 1e-6. (SSI lane)
+
+- 2026-12-26 — **`review_blend_k_rk_probes` and `fillet_h6_cap_rim`'s K row hold at an ε their K admits**: at the least-ε row the children run at 1.23e-11 m (K = 2.001), 1.12e-11 (2.1) and 6.15e-12 (3), and every rim is transverse and every body valid at rest there, as at 1e-9 and 1e-6. (SSI lane)
