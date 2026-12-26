@@ -1383,6 +1383,11 @@ fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
 ///
 /// Red where the ends are read against each other, as each pair is with its
 /// vertices unsaid: `CarrierRead::Gap` escalates.
+///
+/// *Not yet*: over these boxes the chord's two roots with its arc are wider than the
+/// band, and the loop refuses on the gap at them
+/// (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+/// Drawn in plain numbers it is its vertices alone.
 #[test]
 fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
     use SpanEnd::{Start, Stop};
@@ -1423,10 +1428,12 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
                 matches!(unsaid, Err(MeetFault::Escalated(_))),
                 "{label}, unsaid: {unsaid:?}"
             );
-            let met = pair
-                .sharing(vertices, band())
-                .meet(band())
-                .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            let met = pair.sharing(vertices, band()).meet(band());
+            if label == "chord and arc" {
+                assert!(refuses_a_wide_root(&met), "{label}: {met:?}");
+                continue;
+            }
+            let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
             let said = |m| vertices.iter().any(|&(a, b)| ends_at(m, [a, b]));
             assert!(
                 met.points.len() == vertices.len() && met.points.iter().all(said),
@@ -1434,6 +1441,13 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
             );
         }
     }
+}
+
+/// Whether `got` is the refusal of a root that a box leaves wider than the band.
+fn refuses_a_wide_root(got: &Result<Meetings<Interval>, MeetRefusal<Interval>>) -> bool {
+    let row = |why: &geom_core::Indeterminate| why.predicate.map(|p| p.name());
+    matches!(got, Err(r) if matches!(&r.fault, MeetFault::Escalated(why)
+        if row(why) == Some(MeetRead::PairGap.erased().name())))
 }
 
 /// **Only the ends that are one vertex go unread.** Two lines that share a
@@ -1799,6 +1813,56 @@ fn a_corner_off_its_arc_does_not_account_for_a_crossing_past_its_band() {
     }
 }
 
+/// **A corner known to a box that stands off its arc at every member is not the
+/// corner alone.** The host ends at the corner, `off` along its outward normal, and a
+/// line goes back over it, turned in by `turn` and as long: each member crosses the
+/// host about `off/turn` on, 1,400 zeros and more. The corner is known to the last
+/// digit, and on a wide box to two fifths of the zero.
+///
+/// Red where a root whose distance from the corner is not decided is taken for the
+/// corner's own.
+#[test]
+fn a_boxed_corner_off_its_arc_is_not_the_corner_alone() {
+    let hosts = [
+        Flat::Arc([0.0, 0.0], 1.5, -0.1, 0.8),
+        Flat::Ellipse([0.0, 0.0], (2.0, 1.0), 0.0, (-0.1, 0.7)),
+    ];
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let fine = [0.5, 0.9]
+        .into_iter()
+        .flat_map(|off| [20.0, 30.0, 100.0, 300.0].map(|turn| (1.37e-12, [off, off], turn)));
+    let wide = [(1e-6, [0.5, 0.9], 30.0), (1e-9, [0.5, 0.9], 300.0)];
+    let i = <Interval as Real>::from_f64;
+    for (k, host) in hosts.into_iter().enumerate() {
+        for (zero, [near, far], turn) in fine.clone().chain(wide.into_iter().filter(|_| k == 0)) {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            let turn = turn * f64::sqrt(zero);
+            let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+            let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+            let out = [run.y, -run.x];
+            let off = Interval::from_bounds(near * zero, far * zero);
+            let v = [i(at.x) + off * i(out[0]), i(at.y) + off * i(out[1])];
+            let (sin, cos) = f64::sin_cos(turn);
+            let back = [-run.x * cos - out[0] * sin, -run.y * cos - out[1] * sin];
+            let mut pair = boxed(Place::Flat, [host, Flat::Line([0.0, 0.0], back)]);
+            let v = Point3::new(v[0], v[1], i(0.0));
+            let Curve3::Line(line) = &mut pair.spans[1].0 else {
+                panic!("a line")
+            };
+            line.origin = v;
+            let end = line.origin + line.dir.get() * i(turn);
+            pair.spans[1].1 = (i(0.0), i(turn));
+            pair.vertices[0][1] = v;
+            pair.vertices[1] = [v, end];
+            let met = pair.in_one_plane().sharing(&joint, band).meet(band);
+            assert!(
+                !only_vertices(&met, &joint),
+                "{host:?}, {near} to {far} zeros of {zero:e} off, turned {turn:e}: {met:?}"
+            );
+        }
+    }
+}
+
 /// **A line that comes in to a corner off the arc that leaves there** crosses the
 /// arc before it, 8,000 zeros from the corner, though the corner is within the
 /// zero of the circle.
@@ -1880,15 +1944,19 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
         (SpanEnd::Start, SpanEnd::Start),
     ];
     // Where the centres are nearest, the circles cross at so shallow an angle
-    // that their last digit puts a crossing past the band of a vertex at it, and
-    // the sound loops are named too
+    // that their last digit puts a crossing past the band of a vertex at it, so the
+    // sound loops are no row there
     // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
-    for (d, all) in [(1e8 * Z, false), (1e11 * Z, true)] {
+    let crossing = (0.9, false);
+    for (d, cases) in [
+        (1e8 * Z, &[crossing][..]),
+        (1e11 * Z, &[(0.0, true), crossing, (-0.9, true)]),
+    ] {
         // The two cross at this angle on the first, and the second's radius
         // follows.
         let cross = 1e-3_f64;
         let radius = (cross.cos() - d).hypot(cross.sin());
-        for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
+        for &(off, sound) in cases {
             let t = cross + off * Z * radius / (d * cross.sin());
             // The first leg's ends, seen from the second's centre.
             let u = t.sin().atan2(t.cos() - d);
@@ -1897,9 +1965,16 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
                 Flat::Arc([d, 0.0], radius, -u, 2.0 * u),
             ];
             let label = format!("centres {d:e} apart, ends {off}ε past the crossings");
-            let said = lanes_excuse(legs, &vertices);
-            let right = said.iter().all(|s| s.1 == sound);
-            assert!(right || (sound && !all), "{label}: {said:?}");
+            for (lane, alone) in lanes_excuse(legs, &vertices) {
+                // *Not yet*: over a box each root is wider than the band
+                // (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+                let wide = lane == "Interval" && sound && !alone && {
+                    let over = boxed(Place::Flat, legs);
+                    let over = over.in_one_plane().sharing(&vertices, band());
+                    refuses_a_wide_root(&over.meet(band()))
+                };
+                assert!(alone == sound || wide, "{lane}: {label}");
+            }
         }
     }
 }
@@ -1955,7 +2030,9 @@ fn two_ellipses_within_the_zero_touch_by_the_flatter_ones_tangent() {
     let leg = |x: f64, p: f64, bend: f64| {
         Flat::Ellipse([x - p, 0.0], (p, (p / bend).sqrt()), 0.0, (-0.3, 0.3))
     };
-    for (bend, deep, one) in [(0.5, 0.2, true), (0.8, 0.2, true), (0.9, 0.2, false)] {
+    // The rounder is `deep/(1 − bend)` zeros off its own tangent at the crossings, and
+    // the flatter `bend` of that: 0.4 and 0.2, then 1.2 and 0.9, then 2 and 1.8.
+    for (bend, deep, one) in [(0.5, 0.2, true), (0.75, 0.3, true), (0.9, 0.2, false)] {
         let pair = [leg(deep * Z, 0.8, 1.0), leg(0.0, 0.9, bend)];
         let half = (2.0 * deep * Z / (1.0 - bend)).sqrt();
         for pair in [pair, [pair[1], pair[0]]] {

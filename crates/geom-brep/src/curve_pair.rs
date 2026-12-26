@@ -1193,18 +1193,20 @@ fn ring<T: Decide>(
 
 /// **Whether a point is ringed by a found meeting** ([`ringed_by`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Ringed {
-    /// Whether it is, an open ring taken for a closed one.
-    pub(crate) ringed: bool,
-    /// Whether the ring was open: some member's point may stand past every
-    /// meeting found. A caller that says so to nobody leaves the distances on
-    /// the record as the one trace of it.
-    pub(crate) open: bool,
+pub(crate) enum Ringed {
+    /// Past the band of every one, at every member.
+    Out,
+    /// In the ring of one, at every member.
+    In,
+    /// Neither: some member's point may stand past every meeting found. A caller
+    /// that says so to nobody leaves the distances on the record as the one trace
+    /// of it.
+    Open,
 }
 
-/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
-/// open ring is taken for a closed one, its distances standing on the record
-/// and [`Ringed::open`] saying so
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]). An open
+/// ring's distances stand on the record, which answers it as a closed one, and
+/// [`Ringed::Open`] says so
 /// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
 pub(crate) fn ringed_by<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
@@ -1233,10 +1235,9 @@ pub(crate) fn ringed_by<T: Decide>(
         |never| match *never {},
     );
     match read {
-        Ok(ringed) => Ringed {
-            ringed: ringed.answer,
-            open: left_open,
-        },
+        Ok(_) if left_open => Ringed::Open,
+        Ok(ringed) if ringed.answer => Ringed::In,
+        Ok(_) => Ringed::Out,
         Err(never) => match never {},
     }
 }

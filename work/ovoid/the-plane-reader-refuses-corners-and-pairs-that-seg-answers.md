@@ -33,8 +33,45 @@ Whether each corner is sound was not judged: some are slivers
 P1: `profile-validation-reads-its-pairs-through-the-plane-instance` deletes `seg`'s
 reader, and these profiles would stop validating with it.
 
-**Owed:** a carrier reading left in the band is read again from the two segments, as
-`seg` does, before the pair refuses.
+## Over a box, a sound corner near a tangent refuses
+
+A root whose distance from a found corner is not decided over a box is held as undecided,
+and the pair refuses (`crates/geom-brep/src/curve_pair/pose.rs`, "A root at a found
+meeting"). The computed root is as wide as its rounding over the crossing angle, far wider
+than the true one. Corners that `seg` clears at `Interval`, that the reader excused at
+4f54eab5d0 (by dropping such a root unsaid) and refuses now, 16,000 drawn a tolerance, a
+quarter of them ordinary corners at any angle:
+
+| box | 1e-6 | 1e-9 | 1.37e-12 |
+|---|---|---|---|
+| no width | 0 of 9,903 | 17 of 10,296 | 592 of 9,766 |
+| 2 ulp each side | 0 of 9,883 | 34 of 9,817 | 923 of 8,878 |
+| 1e-3 ε each side | 510 of 8,996 | 963 of 8,870 | 1,281 of 8,647 |
+
+- None is an ordinary corner. All but two are legs near a tangent, or on a corner drawn
+  up to 0.95 ε off its arc.
+- Of the 923, `f64` excuses 763.
+- No smooth joint of a line and an arc, of two arcs, or of an arc and an ellipse, and no
+  corner of a half ellipse closed by its axis (1.5:1 and 10:1, either axis) is among
+  them, over 2,000 of each kind, at no width and at 2 ulp.
+- Two rows expect the refusal: `an_end_of_each_that_is_one_vertex_is_a_meeting_unread`,
+  a chord and an arc known to 1e4 zeros, and
+  `a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone`
+  (`in_one_plane_rows.rs`).
+
+**A corner's own root can be proved without its distance.** The corner is within a known
+`h` of both curves. Where they cross at an angle of `φ` or more all along the stretch
+about it, at every member, a root stands within about `h/φ` of it. Where that is under
+the escalation, that root is the corner's, and only the other is offered. It needs the
+bound derived with the curves' bends, and it is not measured how many it wins back.
+
+**Lines and arcs do not move onto this reader before that is built, or measured to be not
+worth it.**
+
+## Owed
+
+A carrier reading left in the band is read again from the two segments, as `seg` does,
+before the pair refuses; and the proof above, or the measurement against it.
 
 **Closes when** the reader answers the clear pairs, and each corner that it still refuses
 is one that ought to be, by a judge that is neither reader.

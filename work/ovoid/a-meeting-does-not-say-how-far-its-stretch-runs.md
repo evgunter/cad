@@ -58,9 +58,15 @@ before a corner answered only for a root within the band of it:
 
 - So the instance is laxer than `seg` on 3,289. Of the 2,200 with a run, `seg` reads
   1,483 as a tangent contact beside the joint, 59 as not simple, and escalates on 658.
-- 35 of all that were excused there cross beside the joint. What still does is in
-  PR 10651's body, by class: the joint's own root, and crossings that the rounding of
-  the stored numbers makes.
+- **What still crosses beside the joint and is excused is a touch, most of all.** The
+  two pass each other by less than the zero, and their crossings are within the zero of
+  the flatter one's tangent. In a second reading of PR 10651 some 6,000 of 9,635 excused
+  corners that cross more than 10 ε off were that, the farthest 27 mm from its corner,
+  on an arc of 636 m at ε 1e-6. C5 says that a touch is the meeting, and `seg` calls none
+  of them a crossing. **They change sides inside the stretch, so "Owed" below would
+  refuse them**: whoever builds it settles that first.
+- The rest are the joint's own root, and crossings within the bound on the rounding of the
+  stored numbers (`stored_apart` in `crates/profile/tests/common/plane_differential.rs`).
 - The other way, 20 that `seg` excuses, and that the instance did before `took_in`,
   name more now: 19 legs that lie within ε of the neighbour's carrier all along,
   and one leg with a crossing 2e-6 m from the joint.
