@@ -1,0 +1,18 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index db842176c89..3daf07ee9fc 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -4660,6 +4660,13 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
+             )?
+         }
+     };
++    if let Err(diag) = &wound { if std::env::var_os("ZZ").is_some() {
++        eprintln!("ZZ RING operand {operand:?} face {face:?} surface {:?} diag {diag:?}", body.proven_face(face).surface().ok());
++        for (w, body) in [("A", &red.a), ("B", &red.b)] {
++        for (k, _) in body.edges() { let e = body.proven_edge(k); eprintln!("ZZ {w} EDGE {k:?} {:?} {:?}", e.certified().map(|c| c.params()), e.certified().map(|c| format!("{:?}", c.carrier()).chars().take(400).collect::<String>())); }
++        for (v, p) in body.vertex_points() { eprintln!("ZZ {w} VERT {v:?} {:?}", p); } }
++        eprintln!("ZZ RUN {h1:?} {h2:?}");
++    } }
+     match wound.map_err(winding_undecided)? {
+         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
+         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),

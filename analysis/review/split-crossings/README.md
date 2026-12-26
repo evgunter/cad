@@ -19,3 +19,8 @@ Two round rods that cross and refuse to unite (main, 2026-12-26), beside the PR:
 refusing pose and its keywords change it; `rt.py <set>...` the sweeps; `nm.py` the
 same rods placed otherwise; `zz_rods.rs` a `sweep` test (`RODS="0.6,0.4"`) that
 builds them through the kernel alone.
+
+A document unites in the first member's own frame, so the kernel meets these rods
+at z = 2 of a rod from z = 0. `zz_rods.rs` with `Z0=0` refuses through the kernel
+alone, and with `Z0=-1`, the pose as drawn, it builds. `rods-print.patch`, against
+`2a2dd42b1`: `ZZ=1` prints the reading that refuses and both operands' edges.
