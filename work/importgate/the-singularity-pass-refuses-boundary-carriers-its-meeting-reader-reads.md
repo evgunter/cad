@@ -4,7 +4,7 @@ kind: issue
 title: the singularity pass refuses a face bounded by an ellipse or a spline, a limit of the meeting reader it no longer has
 status: open
 opened: 2026-11-18
-priority: P3
+priority: P0
 cost: M
 ---
 
