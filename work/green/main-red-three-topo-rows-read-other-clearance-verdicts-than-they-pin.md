@@ -2,9 +2,10 @@
 id: main-red-three-topo-rows-read-other-clearance-verdicts-than-they-pin
 kind: issue
 title: Main red: three topo rows pin decisions on the record that main no longer leaves there
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-26
 ---
 
 Three rows of `topo`'s `all` target fail alone at the default ε on main
@@ -35,3 +36,23 @@ by it and stand.
 
 **Owed.** For each of the first two, whether the record or the row is wrong. No answer of a
 Boolean was seen to change.
+
+## Closed (2026-12-26): the rows were wrong, re-blessed after PR 10503
+
+The third row (`members_that_answer_differently_hold_different_records`)
+passes on main `e5036646f6d`: it was settled as BYPIECE says above.
+
+The first two passed on the 12-25 nightly `977a256b551`, after PR 10267 and
+PR 10725 had merged, so neither of those turned them. ATTEMPTS' PR 10503
+(`a2fb4141477`, "a wide leaf is not lost to the face pairs that only its
+boxes hand to a Boolean") put the glue search's pairs through
+`k_stats::read_candidate`: a pair on one carrier whose faces are shown apart
+is clear, so its `OneCarrierRead::Apart` verdicts leave the record, and the
+parted fact is kept beside it (`GluedPair::parted`, ledger row F71). Its body
+says so for `bool_glue_pairs` ("a pair shown apart is clear"). Checked locally:
+both rows pass at its first parent and read `([], 0)` and `[]` at
+`a2fb4141477`. So the record is right and the two rows pinned the old
+record. GREEN's round 10 PR
+re-blesses them: the post 20 ε off its hole's wall reads `([], 0)`, beside
+the band's `([], 2)`, and the post in a U and in a hole read `[]`. No
+Boolean's answer moved.

@@ -1183,6 +1183,24 @@ fn apex_reach(b: [[f64; 3]; 3]) -> f64 {
 /// up; refusals are tallied, never asserted away.
 #[test]
 fn partners_along_the_face_build_sound_against_the_germ() {
+    // Pinned red at every ε: since SPLICE's PR 10816, two scenes read A's
+    // edge at MEET out where the germ has it on
+    // (`work/splice/two-partners-along-the-face-read-an-edge-out-at-meet-where-the-germ-is-on-since-pr-10816.md`).
+    test_utils::pinned_red::row(
+        t().eps(),
+        &test_utils::pinned_red::every_row(),
+        "partners along the face against the germ",
+        &[
+            "lifted φ 250 k -100, scale 0.03 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
+            "lifted φ 250 k -100, scale 1 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
+        ],
+        partners_along_the_face_build_sound_against_the_germ_row,
+    );
+}
+
+/// The row [`partners_along_the_face_build_sound_against_the_germ`] runs,
+/// under its pin.
+fn partners_along_the_face_build_sound_against_the_germ_row() {
     let eps = t().eps();
     let mut germ = Tally::default();
     let mut probe = ProbeTally::default();

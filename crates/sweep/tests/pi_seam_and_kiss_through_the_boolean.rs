@@ -409,12 +409,12 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// order there, under every op and in both operand orders. Where the
 /// sphere face's reach stands in band of the tube's seam ruling
 /// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
-/// reads the ruling's side at the rim by its departure, which no band
-/// verdict settles, and refuses typed in both orders (cap first, at the
-/// stretch's middle, its far end standing in the band's gap), while ∖ and ∩
-/// part the two. Further apart it builds: the hemisphere is one sphere
-/// face, so the tube's seam ruling ends on that face's own rim rather
-/// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
+/// builds in both orders, as ∖ and ∩ part the two: since PR 10971 an edge
+/// that leaves the rim goes to the side the glue holds for its face, and
+/// the ruling's departure off the sphere face, which no band verdict
+/// settles, is no longer asked. Further apart it builds: the hemisphere is
+/// one sphere face, so the tube's seam ruling ends on that face's own rim
+/// rather than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
 /// part the two at the rim ([`tube_and_cap_part`]).
 #[test]
 fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
@@ -422,9 +422,6 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         Builds((usize, usize, usize, usize)),
         /// The glue door's rim routing escalates.
         RimDoor,
-        /// ∪ refuses the seam ruling's side at the rim, read by its
-        /// departure `apart²/2R` off the sphere face's reach.
-        Departure,
     }
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -439,8 +436,8 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         (0.01 * zero, Expect::Builds((4, 7, 5, 1))),
         (2.0 * (zero * escalate).sqrt(), Expect::RimDoor),
         (5.0 * escalate, Expect::Builds((4, 8, 6, 1))),
-        ((R * escalate).sqrt(), Expect::Departure),
-        (-(R * escalate).sqrt(), Expect::Departure),
+        ((R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
+        (-(R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
         ((2000.0 * R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
     ] {
         let deg = (apart / R).to_degrees();
@@ -467,45 +464,11 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                         "{label}: the seam cover's places: {r:?}"
                     );
                 }
-                Expect::Departure => {
-                    // Tube first, the departure reads the stretch's free far
-                    // end, the reach. Cap first, that end stands in the
-                    // band's gap and owes a meeting (C5's end rule), so
-                    // its window stops the stretch the escalation short of
-                    // it, and the stretch's middle is read: on the parabola
-                    // the ruling leaves by, `(1 − escalate/apart)²` of a
-                    // quarter of the reach.
-                    let reach = apart * apart / (2.0 * R);
-                    let reach = if order == "tube ∪ cap" {
-                        reach
-                    } else {
-                        reach / 4.0 * (1.0 - escalate / apart.abs()).powi(2)
-                    };
-                    assert!(
-                        matches!(
-                            r.as_ref().err().and_then(BooleanError::escalated),
-                            Some((
-                                topo::BooleanDecision::Coincidence(
-                                    topo::Coincide::SectorSide,
-                                    _
-                                ),
-                                diag,
-                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
-                                && matches!(
-                                    diag.margin.diagnostic_f64_for_error_text(),
-                                    geom_core::ErrorTextReading::Value(m)
-                                        if (m.abs() - reach).abs() <= 1e-3 * zero
-                                )
-                        ),
-                        "{label}: the ruling's side at the rim, by its departure \
-                         {reach:e}: {r:?}"
-                    );
-                }
             }
         }
         let label = format!("turned {deg}°");
         match expect {
-            Expect::Builds(_) | Expect::Departure => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
             Expect::RimDoor => {
                 for (op, r) in [
                     ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
