@@ -6285,7 +6285,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // into the next step as the accumulation's own (checked at each
     // step), so a step's `Carried { input: 0, record }` indexes them.
     let mut acc_records = Arc::new(topo::FinishedBody::records(&*first.body).carried_from(0));
-    let mut acc_body: &T::Finished = &first.body;
+    let mut acc_body: &topo::Body<T> = &first.body;
     let mut acc_table = Arc::clone(&views[0]);
     // Every step's rows, in fold order: a record's `Decided(k)` cites
     // the `k`-th until the records are recited onto the published rows.
@@ -6526,7 +6526,12 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         BooleanOp::Union | BooleanOp::Intersect => Ok((table, groups)),
     })
     .map_err(NodeErrorKind::Naming)?;
-    let body = acc_body.clone();
+    let Some(body) = steps.last().and_then(|s| s.body.body.finished()).cloned() else {
+        unreachable!(
+            "{op:?} {id:?}'s fold built, and its last step is no finished body, though a fold \
+             settles every cut at its last step"
+        )
+    };
     // The LAST step's records are the result's: every earlier step's
     // were carried into the step after it.
     let Some((kind, contacts)) = last else {

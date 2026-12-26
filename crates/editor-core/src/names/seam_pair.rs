@@ -187,13 +187,23 @@ pub(crate) fn face_descends_from(n: &StableName, x: &StableName) -> bool {
 /// descends from a side, or when both assignments fit (a merged face
 /// whose constituents come from both sides, matched against a face that
 /// does too). A merged face on ONE face is resolved by the other face:
-/// the assignment consistent for BOTH faces wins.
+/// the assignment consistent for BOTH faces wins. Faces that carry the two
+/// sides' own names are those sides, whatever else fits: two merged faces
+/// that hold area of one more face each descend from the other's name.
 pub(super) fn a_side_is_first(
     n0: &StableName,
     n1: &StableName,
     a: &StableName,
     b: &StableName,
 ) -> Option<bool> {
+    if a != b {
+        if (n0, n1) == (a, b) {
+            return Some(true);
+        }
+        if (n0, n1) == (b, a) {
+            return Some(false);
+        }
+    }
     let first = face_descends_from(n0, a) && face_descends_from(n1, b);
     let second = face_descends_from(n0, b) && face_descends_from(n1, a);
     match (first, second) {
@@ -280,6 +290,16 @@ mod tests {
         let fb = wrap(from_b, b.clone());
         assert_eq!(a_side_is_first(&both, &fb, &a, &b), Some(true));
         assert_eq!(a_side_is_first(&fb, &both, &a, &b), Some(false));
+    }
+
+    /// Two walls that each hold area of a third face are told apart by their
+    /// own names, though each descends from a constituent of the other's.
+    #[test]
+    fn two_merged_faces_that_share_a_constituent_are_the_sides_they_name() {
+        let [a, b, c] = [1, 2, 3].map(|n| wrap(from_a, cap(n, CapEnd::End)));
+        let (w, k) = (merged(vec![a, b.clone()]), merged(vec![b, c]));
+        assert_eq!(a_side_is_first(&w, &k, &w, &k), Some(true));
+        assert_eq!(a_side_is_first(&k, &w, &w, &k), Some(false));
     }
 
     #[test]

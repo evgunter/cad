@@ -440,6 +440,8 @@ mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 mod a_wall_seam_takes_the_column_it_lies_on;
 #[path = "a_wall_stands_on_a_plane_by_its_least_points.rs"]
 mod a_wall_stands_on_a_plane_by_its_least_points;
+#[path = "a_walls_seams_are_the_finished_bodys.rs"]
+mod a_walls_seams_are_the_finished_bodys;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]

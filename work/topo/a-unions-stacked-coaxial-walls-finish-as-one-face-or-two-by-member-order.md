@@ -2,8 +2,9 @@
 id: a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order
 kind: issue
 title: A union of two stacked coaxial cylinders and a slab finishes the lower wall as one face in three member orders and as two faces split at z = 0.5 in the other three
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -34,28 +35,19 @@ built the body, from records the body already carries, so this is the
 fold's own behaviour on `origin/main`. Its holdings are exact in every
 order, and only the face count differs.
 
-## Three stacked cylinders and a post (2026-12-24, PR 10527)
+## Closed (2026-12-26, BORDERS, PR 11252)
 
-Three cylinders of radius 1 and height 2, standing on one another, and a
-post through the upper two from the height 1.5 up, as one union in all 24
-member orders (`n6.py col3` and `ext3` on the branch
-`borders/ring-through-a-wall-review`; member 0 is the lowest cylinder, 3 the
-post):
+Two causes, and both are cured (`crates/topo/README.md`, `[topo.seams]`):
 
-| Cylinders | Main `a49f608ca5` | PR 10527 |
-|---|---|---|
-| full revolves, one seam each | refuses all 24 | 11 faces in 18 orders, 10 in 6 |
-| extruded circles, two arcs each | 16, 14 and 14 faces, in 12, 8 and 4 orders | 16, 14, 11 and 14 faces, in 10, 6, 6 and 2 orders |
+- **Walls that overlap are one face**, so the rim at z = 1 or z = 0.5, where one
+  copy ends inside the other wall, is no cut. The step that keeps one copy
+  glues across it. The witness has 12 faces and one set of names in all six
+  orders.
+- **The cuts on a wall are settled at the fold's last step.** A wall that was
+  open after one step was glued whole, and a later member closed it. Three
+  stacked cylinders and a post gave four bodies over their 24 orders and give
+  one.
 
-The six orders that stand apart on the branch are those that list the
-lowest cylinder last. The step before it has the upper two and the post
-alone, and there the post has opened the wall, so the whole wall is one
-face, the cuts the author wrote included. The lowest cylinder then joins
-a wall that is already one face. In every other order its closed wall is in
-the run before the wall is open, and the run is skipped for its period. On
-main the step before it skips too, since it takes the edges that meet round
-a vertex for a closed period.
-
-So the merge at each fold step decides what the finished body should: it
-would have to run on the finished body alone, or read which cuts an author
-wrote, for the orders to agree.
+A wall whose members overlap all the way round its axis still turns on the
+order in its names:
+`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`.

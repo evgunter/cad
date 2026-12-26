@@ -189,6 +189,19 @@ type FinishedOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Finishe
 /// A dual's leaf: the base's leaf over the copy.
 type LeafOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Leaf>;
 
+/// A dual's copy as its door built it: with `records`, and with its walls'
+/// cuts waiting where the dual's do.
+fn built_as_copied<T: Real>(
+    copy: Body<T>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    records: ContactRecords,
+) -> crate::Built<T> {
+    let wall_cuts = copy.wall_cuts;
+    crate::Built::of(copy)
+        .with_wall_cuts(wall_cuts)
+        .recording(records)
+}
+
 /// **A dual's finish** ([`AtRestPolicy::finish_completed`]): the base's
 /// finish of the completed body's copy, handed the records.
 ///
@@ -206,7 +219,7 @@ where
     S::Value: AtRestPolicy,
 {
     OverBase::over_copy(body.into_body(), tol, |copy| {
-        <S::Value as AtRestPolicy>::finish(crate::Built::of(copy).recording(records), tol)
+        <S::Value as AtRestPolicy>::finish(built_as_copied(copy, records), tol)
     })
 }
 
@@ -230,7 +243,7 @@ where
 {
     let mut read = crate::MadeRead::default();
     let body = OverBase::over_copy(body.into_body(), tol, |copy| {
-        let built = crate::Built::of(copy).recording(records);
+        let built = built_as_copied(copy, records);
         let base = <S::Value as AtRestPolicy>::finish_made(built, made, tol)?;
         read = base.read;
         Ok(base.body)

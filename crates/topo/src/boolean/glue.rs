@@ -217,7 +217,9 @@ impl GlueCensus {
 /// A fold step's given verdicts come back as given, save a given circle
 /// the guard holds at the step, which is dropped: the accumulation can
 /// hold an earlier member's edge that the judgement giving the circle
-/// never read.
+/// never read. Beside them the step holds each two curved faces of its own
+/// that lie on one carrier and are shown apart (`Glued::Parted`), which is
+/// no verdict of its: it glues nothing and leaves no row.
 ///
 /// # Errors
 ///
@@ -367,11 +369,40 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
             _ => false,
         };
-        if !decls.pairs.iter().any(&guarded) {
+        // The step is given the pairs that meet. That two curved faces lie on
+        // one carrier and are apart is a fact of the accumulation's own faces,
+        // which no judgement of two members states, so it is read here: the
+        // section walk has no reading of two faces on one carrier, and would
+        // refuse a pair that has no meeting.
+        let mut parted = Vec::new();
+        let curved = |s: &geom::Surface<T>| s.kind() != geom::SurfaceKind::Plane;
+        for (place, (fa, fb)) in overlapping_pairs(STEP_PAIRS, a_held, b_held, curved) {
+            if declared(fa, fb) {
+                continue;
+            }
+            let Ok(()) = read_candidate(STEP_PAIRS, place, || {
+                let read = match carrier_pair_decided(a, fa, b, fb, band) {
+                    Ok(Ok(PairVerdict::One(verdict))) => match stand((a, fa), (b, fb), band) {
+                        Stand::Parted => {
+                            parted.push(GluedPair::parted(fa, fb, verdict));
+                            CandidateRead::Clear
+                        }
+                        Stand::Meet => CandidateRead::Stands,
+                        _ => CandidateRead::Unread,
+                    },
+                    Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                    | Err(PairUnread::OutsideInventory) => CandidateRead::Clear,
+                    _ => CandidateRead::Unread,
+                };
+                (read, Ok::<(), core::convert::Infallible>(()))
+            });
+        }
+        if parted.is_empty() && !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
         let mut kept = decls.clone();
         kept.pairs.retain(|d| !guarded(d));
+        kept.pairs.extend(parted);
         return Ok(Cow::Owned(kept));
     }
     for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
@@ -581,6 +612,12 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
 const GLUE_PAIRS: SearchSite = SearchSite::new(
     "bool_glue_pairs",
     "the face pairs whose boxes meet, read for glue",
+);
+/// The curved face pairs of a fold step, read for two faces that lie on one
+/// carrier and are apart.
+const STEP_PAIRS: SearchSite = SearchSite::new(
+    "bool_step_pairs",
+    "the curved face pairs of a fold step whose boxes meet, read for one carrier",
 );
 /// [`section_door`]'s face pairs the section reads.
 const SECTION_PAIRS: SearchSite = SearchSite::new(

@@ -334,16 +334,16 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
-    nary_boolean, nary_boolean_apart, nary_placed,
+    Accumulated, Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd,
+    NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep,
+    NaryTaken, nary_boolean, nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, KilledSplits,
-    OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError, Settler,
-    boolean_op_with, boolean_placed, intersect, subtract, union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, HoldsContacts,
+    KilledSplits, OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError,
+    Settler, boolean_op_with, boolean_placed, intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -2475,6 +2475,9 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(crate) verdicts: Verdicts,
+    /// Whether the result's walls' cuts are settled here or wait for a
+    /// fold's last step.
+    pub(crate) wall_cuts: crate::merge_faces::WallCuts,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2514,6 +2517,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             solids: Default::default(),
             verdicts: Verdicts::Decided,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 
@@ -2545,6 +2549,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
                     .collect()
             }),
             verdicts,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 }
@@ -2569,8 +2574,9 @@ enum Glued<T: geom_brep::ScalarLanes> {
     /// record moves for the pair and it leaves no row. It is held for its
     /// fact, that an edge of either face lies on the other's carrier, which
     /// the crossing layer reads of an edge that also bounds a face that does
-    /// meet the other's. Only the operation that decides its pairs holds
-    /// one: a fold step is given the pairs that left a row.
+    /// meet the other's, and which the section walk needs, having no reading
+    /// of two faces on one carrier. A fold step is given the pairs that
+    /// left a row, and reads this fact of its curved pairs itself.
     Parted(SameCarrier<T>),
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).

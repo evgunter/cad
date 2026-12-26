@@ -26,6 +26,7 @@ Moved from `work/contacthold/` to `work/topo/` on 2026-11-25, when CONTACTHOLD c
 On a cylinder or a torus a curved group prunes a dangling edge now, as a
 planar one does (`crates/topo/src/strut.rs`, `regular`; branch
 `borders/ring-through-a-wall`), so the refusal there names a real closure.
-What is left is a cone, where the free end may be the apex, and a spline,
-whose chart is not asked whether it has a singular point: both still say
-`PeriodClosure` of an edge that only dangles.
+A cone does too since 2026-12-25, but for an edge whose free end is its apex,
+which stays. What is left is a spline that is not decided open: its run is not
+asked whether it winds (`Doubled::PeriodCut`), and it says `PeriodClosure` of an
+edge that only dangles.

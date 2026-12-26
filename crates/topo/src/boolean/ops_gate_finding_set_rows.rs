@@ -142,6 +142,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
         // The op returns the one row the record cites.
         rows: 1,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        wall_cuts: super::WallCuts::Settled,
     };
     let jointed: Vec<HalfEdgeKey> = base
         .half_edges
@@ -251,6 +252,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
         contacts,
         rows,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        wall_cuts: super::WallCuts::Settled,
     };
     let body = crate::AtRestBody::into_body(body);
     match super::gate(body.clone(), &held(rows - 1), band, tol) {

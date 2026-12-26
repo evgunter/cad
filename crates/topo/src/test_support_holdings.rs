@@ -66,7 +66,8 @@ pub fn union_in(
         .faces()
         .map(|(f, held)| (f, read(held, format!("face {f:?}"))))
         .collect();
-    (step.body.body, table, lost)
+    let built = step.body.into_finished().expect("the last step's");
+    (built.body, table, lost)
 }
 
 /// **The rejoin oracle**: each member rejoined to the finished body,

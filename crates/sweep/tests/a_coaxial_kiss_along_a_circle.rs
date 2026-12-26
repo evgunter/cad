@@ -675,7 +675,8 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
                 .result()
                 .unwrap_or_else(|| panic!("{label}: builds, got {:?}", run.end));
             let want = va + vb + 1.0;
-            let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+            let body = r.body.finished().expect("the last step's");
+            let v = topo::test_support::pinned_volume("the result", body, tol()).volume;
             assert!(
                 (v - want).abs() < 1e-9 * want,
                 "{label}: volume {v}, want {want}"
@@ -1147,8 +1148,8 @@ fn notch_through_the_fold(builds: [&[usize]; 3]) {
                 let run = nary(topo::NaryOp::Subtract, &bodies);
                 let got = match (&run.end, run.result()) {
                     (_, Some(r)) => {
-                        let v =
-                            topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+                        let body = r.body.finished().expect("the last step's");
+                        let v = topo::test_support::pinned_volume("the result", body, tol()).volume;
                         assert!(
                             (v - want_v).abs() < 1e-9 * want_v,
                             "{label}: volume {v}, want {want_v}"

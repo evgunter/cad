@@ -54,11 +54,12 @@ faces.
 
 A wrap edge that a cut leaves between two pieces of the band it closed
 is glued across now on a cylinder or a torus, though the run it lies in is
-still skipped (`Body::wrap_parts` in `crates/topo/src/merge_faces.rs`,
-branch `borders/ring-through-a-wall`). So is a run there whose faces only
-meet round a vertex. A cone keeps both skips, because a free end on one may
-be its apex. What this row asks is untouched: two whole
-bands across a shared rim. A hole across the seam is no obstacle: the two
+still skipped (`Body::one_face_parts` in `crates/topo/src/merge_faces.rs`). So is
+a run there whose faces only meet round a vertex, and since 2026-12-25 a cone
+is asked as the others are, but for an edge that ends at its apex. On a
+cylinder and a cone a run that does not wind is glued whole, holes and all, by
+the survivor's own lift (`Doubled::InTheChart`). What this row asks is untouched: two whole bands
+across a shared rim, in a wall that winds. A hole across the seam is no obstacle: the two
 stretches of seam go and its rim is a hole of the one face
 (`crates/editor-core/tests/a_ring_through_a_wall_unites_and_names.rs`).
 

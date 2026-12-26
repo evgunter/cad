@@ -3,7 +3,7 @@ id: two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-
 kind: issue
 title: Two pieces that one curved face divides share a name, though each lies beside a different wall of its own member
 status: open
-priority: P2
+priority: P1
 cost: M
 opened: 2026-12-24
 ---
@@ -48,3 +48,19 @@ pieces and took area from their parent is the one cited.
 N2 would have to read a neighbour that is no divider: the parent's own
 edges that a piece keeps, as a split does with `Keeps`. That is a change to
 the ratified rule, so it is Ev's to decide.
+
+## A flat face that an author drew ties too (2026-12-26, PR 11252)
+
+On main `de775e13e`: a U-shaped plate (the polygon (0,0) (6,0) (6,4) (4,4)
+(4,2) (2,2) (2,4) (0,4), height 1) less one block that takes away y < 2.5. Its
+two prongs are left. The top is two pieces that one wall of the block divides,
+and they share one name; so do the two of the bottom. Each piece borders side
+walls of the plate that the other does not, which would tell them apart. The
+same plate with its notch cut by a block names all four, since the notch's walls
+are then the cut's.
+
+PR 11176 (N2: what a name mentions without more, its entity has alone, and
+otherwise it says its stretch) would tell these apart, as read from its rule and
+not run: both prongs lie along the block's one wall, so each says the stretch
+it has, by the corners where that ends, and those lie on different side walls
+of the plate. Nothing more than that answer is then needed for this pose.

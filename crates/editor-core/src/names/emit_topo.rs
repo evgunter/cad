@@ -2220,8 +2220,17 @@ fn name_boolean_edges<T: Decide>(
     // the tool's edge it lies along.
     let killed = topo::KilledSplits::of(naming);
     let root_of = |e: EdgeKey| -> Result<EdgeRoot, NamingError> {
+        // A dead key at which the walk stops is the root itself: what it was
+        // split from is that operand's own history.
+        let ends = |at: EdgeKey| {
+            let side = operand_key(naming, inv_edges, at).0;
+            let (op, k) = side.of(a, b);
+            naming.made_by_fusing(side.operand(), k)
+                || op.table.name_of(&ent(0, EntityKey::Edge(k))).is_some()
+        };
         let mut at = e;
         while body.get_edge(at).is_none()
+            && !ends(at)
             && let Some(&from) = naming.killed_lineage.get(&at)
         {
             at = from;

@@ -9,9 +9,8 @@
 //!
 //! A hole across the seam leaves two stretches of it between the same two
 //! pieces, and they glue too: the piece is one face with a hole in it.
-//! Where the merge still leaves a seam between two pieces, on a cone, it is
-//! named as a piece of the member's own edge (`names/README.md`, "Flush
-//! edges").
+//! What stands in a wall is settled by the finished body, so the order of the
+//! members does not show in it (`crates/topo/README.md`, `[topo.seams]`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -723,38 +722,79 @@ fn two_collars_and_a_block_unite_in_every_order() {
     }
 }
 
-/// **On a cone the seam a cut opens stays, and is the collar's own edge**:
-/// two stacked collars of one cone, the upper cut open by a block standing
-/// in a quarter of it. The merge glues no part of a run on a cone.
+/// **Two collars of one cone and a post through the upper one, in every
+/// member order**: the post opens the upper collar's wall, whose seam goes,
+/// as on a cylinder. *Breaks if* a cone's opened seam stays, or a step before
+/// the last settles the wall.
 #[test]
-fn a_cones_opened_seam_is_named_as_the_collars_own() {
-    let doc = ProfileDoc::empty_derived("cones", Tol::witness());
-    let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
-    let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
-    let (doc, union) = insert(
-        doc,
-        Node::Union {
-            members: Bodies::spelled(vec![lower.into(), upper.into(), post.into()]),
-        },
-    );
-    let ev = run(&doc, union);
-    names(&ev, union);
-    let body = crate::corpus::body_of(&ev, union);
-    let opened = table(&ev, union)
-        .iter()
-        .filter(|(name, _)| on_the_rings_seam(name))
-        .filter(|(_, entry)| {
-            let Entry::Unique(e) = entry else {
-                return false;
-            };
-            let editor_core::names::EntityKey::Edge(k) = e.key else {
-                return false;
-            };
-            let edge = body.get_edge(k).unwrap();
-            body.face_of_half_edge(edge.he_plus) != body.face_of_half_edge(edge.he_minus)
-        })
-        .count();
-    assert_eq!(opened, 1, "the upper collar's seam lies between two faces");
+fn two_cone_collars_and_a_post_name_alike_in_every_order() {
+    let mut held: Option<(BTreeMap<String, EntityKind>, f64)> = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let doc = ProfileDoc::empty_derived("cones", Tol::witness());
+        let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
+        let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
+        let parts = [lower, upper, post];
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i| parts[i].clone().into()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let read = (names(&ev, union), volume(&ev, union));
+        assert_eq!(count(&read.0, EntityKind::Face), 10, "{order:?}");
+        match &held {
+            Some((names, volume)) => {
+                assert_eq!(&read.0, names, "{order:?}");
+                close(read.1, *volume, "the orders");
+            }
+            None => held = Some(read),
+        }
+    }
+}
+
+/// **Three stacked cylinders and a post through the upper two, in every
+/// member order**: the lowest wall closes the run, so the whole of it keeps
+/// the cuts its authors wrote, though the upper two alone are open. *Breaks
+/// if* a step before the last glues what a later member closes.
+#[test]
+fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
+    let mut held: Option<BTreeMap<String, EntityKind>> = None;
+    for order in [[0, 1, 2, 3], [1, 2, 3, 0], [3, 2, 1, 0], [2, 0, 3, 1]] {
+        let doc = ProfileDoc::empty_derived("a_stack_and_a_post", Tol::witness());
+        let (doc, disc) = prism(doc, disc(1.0), 2.0);
+        let mut parts = Vec::new();
+        let mut doc = doc;
+        for height in [0.0, 2.0, 4.0] {
+            let up = axes_at([0.0, 0.0, height], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+            let (d, part) = in_world(doc, disc, &up, Tol::witness());
+            doc = d;
+            parts.push(Operand::Node(part));
+        }
+        let (doc, post) = block(doc, [-2.0, -0.2, 1.5], [-0.4, 0.3, 7.0]);
+        parts.push(post);
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i: usize| parts[i].clone().into()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let names = names(&ev, union);
+        // Two caps, three bands in two halves each, and the post's six.
+        assert_eq!(count(&names, EntityKind::Face), 14, "{order:?}");
+        match &held {
+            Some(held) => assert_eq!(&names, held, "{order:?}"),
+            None => held = Some(names),
+        }
+    }
 }
 
 /// **Three members' edges on one line, two of them end to end along the

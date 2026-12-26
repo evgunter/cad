@@ -248,7 +248,8 @@ fn folded(what: &str, ball: &AtRestBody<f64>) {
     let built = run.result().expect("a built run holds its result");
     assert_eq!(built.body.solids().count(), 3, "{what}: its solids");
     assert_eq!(built.contacts().len(), 1, "{what}: {:?}", built.contacts());
-    let (v, want) = (volume(&built.body), BALL + BRICK + 1.0);
+    let finished = built.body.finished().expect("the last step's");
+    let (v, want) = (volume(finished), BALL + BRICK + 1.0);
     assert!(
         (v - want).abs() <= 1e-5 * want,
         "{what}: volume {v}, the members' sum {want}"

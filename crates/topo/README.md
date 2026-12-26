@@ -751,16 +751,8 @@ promises. Here is how each is checked.
 - **No joinable vertex, and no mergeable faces.** Either is an operation
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
-  period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped, but for a wrap edge that a cut leaves between
-  two pieces of the face it closed, which the merge glues across on a
-  cylinder or a torus. *Not yet* ([topology.conventions]): a run on a
-  torus whose pieces meet round a vertex inside it, and which would glue
-  into a cap with no vertex on its outline, is left in its pieces, so a
-  ring cut flat across its seam has more faces than the same ring turned.
-  The Boolean cannot yet section such a cap round its middle, and a
-  second cut starts from the edges that stay
-  (`work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+  cuts of a curved wall that winds stay (`[topo.seams]`), and so does a
+  curved run that the merge records as skipped.
   Two faces on splines are asked what any two
   are: whether one record that one of them wears holds both
   ([coincidence.door]). *Today's means*: one does where the two control
@@ -1183,6 +1175,75 @@ faces undecided. Where they are not apart, one point strictly
 inside both proves the overlap (`interior_witness`). Where to look is a
 hint, and each point is certified, so the choice of hints changes only
 what declines. Declining never means that there is no overlap.
+
+## Where a curved wall keeps a seam `[topo.seams]`
+
+A *wall* here is a largest connected piece of a body's boundary that lies
+on one carrier and faces one way. A *seam* is an edge with the wall on
+both its sides.
+
+- **A seam stands only in a wall that winds round its carrier**, one that
+  holds a closed curve which does not shrink on the carrier. There it is a
+  cut that an author wrote on a member's wall, the rim where two members'
+  walls meet, or the wall's one wrap edge. A wall that does not wind is one
+  face, whatever holes it has and whatever cuts its members had
+  (DESIGN [topology.conventions]).
+- **A wrap edge that a cut leaves between two pieces goes**, whether the
+  wall still winds or not. It was the seam of a face that closed on itself,
+  and once that face is open no reader needs it.
+- **Where two members' walls overlap they are one face**, so the place
+  where one's copy ends inside the other is no seam. A Boolean's step knows
+  it by what its result's faces hold: two that hold area of one input face
+  are pieces of one face (`merge_faces::HeldInputs`), and they glue at that
+  step. A seam is left only between member faces that no overlap links,
+  which is a fact of the members and not of their order.
+- **So the finished body says where a seam is, and no order of members
+  does.** Whether a wall winds is known of the finished body alone: a wall
+  that is open after one step of a fold can be closed by a later member,
+  and a cut glued away in between would not come back. So the authors' cuts
+  wait until the fold's last step (`merge_faces::WallCuts`). A step before
+  it hands on an `Accumulated` body, which no door takes as finished.
+- **A nested operation is finished by itself.** `(a ∪ b) ∪ c` settles the
+  walls of `a ∪ b` before it reads `c`, so it can differ from `a ∪ b ∪ c`.
+  That is the structure that its author wrote
+  (DESIGN [operations.operators]).
+
+Whether a run winds has one reader, the merge, and check 12 asks it by
+running the merge on a copy. The run is glued on a trial, each edge that
+only dangles goes, and each other edge left with the face on both its sides
+parts the loop it lies in. The run does not wind where every such edge
+parts one loop into two, and one of the loops then holds every other in the
+chart. A face over a cone's apex holds it at a vertex, so an edge that ends
+there stays, and its run with it.
+
+*Not yet:*
+
+- **A wall on a torus is not under this rule.** The merge there glues what
+  one step sees, so where such a wall keeps a seam can turn on the order of
+  the members and on where a ring's own seam stood. A run that would glue into
+  a cap with no vertex on its outline is left in its pieces, since a later cut
+  that lies inside the wall can start only from an edge there: nearly any face
+  on a torus can hold a small oval that crosses none
+  (`work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`,
+  which waits for
+  `work/secttorus/a-cut-round-a-torus-cap-crosses-no-edge-and-refuses.md`).
+- **A wall that was cut up and united again** keeps every rim where two of its
+  pieces meet, so a rod in three thirds comes back with three faces on its
+  wall. One face with one seam would be the maximal one, at a place that the
+  carrier fixes, since nothing in three equal rims says which of them stays.
+  An edge with one face on both its sides rests only as a wrap edge today, so
+  a rim cannot be that seam
+  (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+  Two members' walls that meet along a full rim
+  stay two faces likewise
+  (`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`).
+- **A wall whose members overlap all the way round** has no cut left that
+  keeps it open, and stays two faces. Which rim parts them turns on the order
+  of the members
+  (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+- **A spline wall that is not decided open** keeps every cut that its glue
+  would leave with the face on both its sides, whether it winds or not
+  (`work/topo/a-curved-merge-group-with-a-dangling-seam-refuses-as-period-closure.md`).
 
 ## One record per coincidence verdict `[topo.one-record]`
 

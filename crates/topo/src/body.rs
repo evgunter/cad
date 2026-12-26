@@ -271,6 +271,10 @@ pub struct Body<T: Real> {
     pub(crate) half_edge_provenance: SecondaryMap<HalfEdgeKey, Provenance>,
     pub(crate) edge_provenance: SecondaryMap<EdgeKey, Provenance>,
     pub(crate) vertex_provenance: SecondaryMap<VertexKey, Provenance>,
+    // Whether the merge has settled the cuts on this body's curved walls
+    // ([`crate::merge_faces::WallCuts`]). The finish writes it, from what
+    // the door that built the body says, and check 12 alone reads it.
+    pub(crate) wall_cuts: crate::merge_faces::WallCuts,
     // D1's tier-1 debug postcondition is paid ONCE PER PUBLIC DOOR
     // (the ruling on `work/perf/d1-per-op-tier1-sweep-price`), and
     // this is how an operator knows whether it is inside one: the
@@ -316,6 +320,7 @@ impl<T: Real> Body<T> {
             half_edge_provenance: SecondaryMap::new(),
             edge_provenance: SecondaryMap::new(),
             vertex_provenance: SecondaryMap::new(),
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
             #[cfg(debug_assertions)]
             surgery: crate::surgery::SurgeryDepth::default(),
         }

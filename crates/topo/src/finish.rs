@@ -48,6 +48,9 @@ use crate::validate::{AtRestBody, ValidationError};
 pub struct Built<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) records: ContactRecords,
+    /// Whether its walls' cuts are settled: every door but a fold step
+    /// before the last settles them.
+    wall_cuts: crate::merge_faces::WallCuts,
 }
 
 impl<T: Real> Built<T> {
@@ -57,7 +60,15 @@ impl<T: Real> Built<T> {
         Self {
             body,
             records: ContactRecords::default(),
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
+    }
+
+    /// This body with its walls' cuts as `wall_cuts` says.
+    #[must_use]
+    pub(crate) fn with_wall_cuts(mut self, wall_cuts: crate::merge_faces::WallCuts) -> Self {
+        self.wall_cuts = wall_cuts;
+        self
     }
 
     /// This body with `records` beside those it holds already, the
@@ -73,7 +84,9 @@ impl<T: Real> Built<T> {
     /// apart into, the body to complete and the records to hand on
     /// beside the [`Completed`] body.
     pub(crate) fn into_parts(self) -> (Body<T>, ContactRecords) {
-        (self.body, self.records)
+        let mut body = self.body;
+        body.wall_cuts = self.wall_cuts;
+        (body, self.records)
     }
 
     /// A completed body with the records handed beside it, as the gate
@@ -87,9 +100,12 @@ impl<T: Real> Built<T> {
     /// `write_row`, `write_joint` are its three writes), and adds,
     /// removes, merges or re-keys no cell.
     pub(crate) fn completed(body: Completed<T>, records: ContactRecords) -> Self {
+        let body = body.into_body();
+        let wall_cuts = body.wall_cuts;
         Self {
-            body: body.into_body(),
+            body,
             records,
+            wall_cuts,
         }
     }
 }
@@ -1492,7 +1508,7 @@ impl<T: AtRestPolicy> Replay<T> {
     ///
     /// Tier 2's findings.
     pub(crate) fn of(built: Built<T>) -> Result<Self, NotFinished> {
-        let Built { body, records } = built;
+        let (body, records) = built.into_parts();
         geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
@@ -1520,6 +1536,7 @@ impl<T: AtRestPolicy> Replay<T> {
         Built {
             body: self.body.clone(),
             records: self.records.clone(),
+            wall_cuts: self.body.wall_cuts,
         }
     }
 }

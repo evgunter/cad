@@ -300,6 +300,7 @@ where
         half_edge_provenance: body.half_edge_provenance.clone(),
         edge_provenance: body.edge_provenance.clone(),
         vertex_provenance: body.vertex_provenance.clone(),
+        wall_cuts: body.wall_cuts,
         #[cfg(debug_assertions)]
         surgery: crate::surgery::SurgeryDepth::default(),
     };

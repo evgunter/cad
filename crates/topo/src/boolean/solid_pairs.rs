@@ -32,6 +32,7 @@ use super::{
     BooleanError, BooleanInputs, BooleanOp, BooleanResult, Operand, OperandRecords, SweepStrategy,
 };
 use crate::SolidKey;
+use crate::merge_faces::WallCuts;
 use crate::props::AtRestPolicy;
 
 /// How two solids of one body stand to each other.
@@ -188,6 +189,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
             &q,
             &inputs,
             None,
+            WallCuts::Settled,
             self.strategy,
             self.tol,
         );
@@ -254,8 +256,12 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
         let records = self.records_of(at);
         let body = crate::carve::solids_alone(self.body, &keep).map_err(|_| uncarved())?;
         let held = records.records(&body, 0).map_err(|_| uncarved())?;
-        let body = T::finish(crate::Built::of(body).recording(held), self.tol)
-            .map_err(BooleanError::result_refused)?;
+        // The accumulation's walls may still hold cuts that a later step
+        // settles, and so do its solids'.
+        let part = crate::Built::of(body)
+            .with_wall_cuts(self.body.wall_cuts)
+            .recording(held);
+        let body = T::finish(part, self.tol).map_err(BooleanError::result_refused)?;
         Ok((body, records))
     }
 }
