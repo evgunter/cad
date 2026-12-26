@@ -132,9 +132,9 @@ to the axis through the straight and the square wall.
 Where the operation leaves no whole parting line (`a ∩ b`, `b − a`), the
 second line's poses build.
 
-Not traced, one pose each: a ball or a rod centred on a parting line off the
-seam (`CurvedSectorSideUnsupported`); a half space at 1.2 rad turned 80° or
-100° round the axis (`Unaccounted`: a branch of no length, or a march that
-lost its branch); tilted 0.3 rad about y at 1e-9 on walls parted on the
-seam (`DescriptionUncertified`, `HullSupChart`, in band); a ball at the seam
-of the square wall at 1e-6 (`PierceCurvature`).
+Single poses, each its own row: `a-ball-or-rod-centred-on-a-spline-walls-parting-line-refuses-its-sector-side`,
+`a-steep-planes-section-of-a-closed-spline-wall-lists-a-branch-of-no-length`,
+`a-steep-planes-section-of-a-closed-spline-wall-loses-a-branch`,
+`a-tilted-planes-section-arc-is-in-band-on-a-straight-spline-wall-at-1e-9`,
+`a-ball-at-a-square-spline-walls-seam-reads-no-bound-on-its-sector-side`, and
+TESSLANE's `a-bulged-spline-wall-cut-beside-its-seam-exceeds-its-mesh-certificate`.
