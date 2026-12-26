@@ -900,6 +900,17 @@ pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
     }
 }
 
+/// **Whether a block of an area is worth a step beside the best thing a walk
+/// could refine**, by what each buys for its work: at least half of it. A
+/// batch fills itself with rounds of the flux down to the least of them
+/// ([`batch_end`]), but not with an area no answer waits on enough; and where
+/// an area's width lies in one corner, the walk asks again as soon as it has
+/// cut that corner, and follows the width down.
+#[must_use]
+pub fn worth_beside(block: f64, best: f64) -> bool {
+    2.0 * block >= best
+}
+
 /// **How far a batch runs down units ranked widest first**: over
 /// `units`, `(rank, cost)` pairs sorted by [`yield_rank`] most first, the
 /// count a step refines and the work it takes, for a question that has

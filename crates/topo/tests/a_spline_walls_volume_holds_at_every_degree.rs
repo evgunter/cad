@@ -223,10 +223,76 @@ fn at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume() {
     }
 }
 
+/// The solid's area: the wall's quarter turn, the flat side's chord and the
+/// two caps between them.
+fn area() -> f64 {
+    use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, SQRT_2};
+    FRAC_PI_2 * H + SQRT_2 * H + 2.0 * (FRAC_PI_4 - 0.5)
+}
+
+/// **A claim is decided however wide the first reading leaves the area.** The
+/// degree-5 wall whose weights differ by a factor of over a thousand: read
+/// once, its caps' areas are anything up to 10¹⁰ m², and what a move of ε
+/// changes the volume by is up to ten times the volume at the default ε. The
+/// caps' fluxes are at their floor from the start, so nothing but their areas
+/// is left to refine. A claim a tenth of the volume either side of it is
+/// decided the way the volume lies, within a sixteenth of a question's
+/// constant, and the area read holds the closed form.
+///
+/// Red where a walk ranks its work by the fluxes' width alone: the volume is
+/// known to `1e-10` at the end of the whole constant, and the claim is
+/// undecided still.
+fn a_wide_area_is_no_claims_end<T>(scalar: &str)
+where
+    T: Decide + CertifiedPolicy<Finished = AtRestBody<T>> + CertifiedBounds,
+{
+    use topo::{Budget, Settle, SettleVerdict, Stop};
+    let body = segment::<T>(&wall((5, 1), [1.0, 200.0, 0.01])).finished(scalar, tol());
+    let volume = (core::f64::consts::FRAC_PI_4 - 0.5) * H;
+    let budget = Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK / 16);
+    let first = topo::mass_properties(
+        &body,
+        tol(),
+        topo::test_support::resolution(1.0).settle.within(Budget::readings(1.0)),
+    );
+    let wide = first.unwrap().enclosure.area_pad;
+    assert!(wide > 1e6, "fixture, {scalar}: the area reads ± {wide}");
+    for (share, holds) in [(0.9, false), (1.1, true)] {
+        let settle = Settle::AtMost {
+            bound: T::from_f64(share * volume),
+            tolerance: T::from_f64(1e-3 * volume),
+            name: geom_core::test_support::StandIn::Reading.erased(),
+        };
+        let read = topo::mass_properties(&body, tol(), settle.within(budget))
+            .unwrap_or_else(|e| panic!("{scalar}, {share} of the volume: {e}"));
+        assert_eq!(
+            read.stop,
+            Stop::Settled(SettleVerdict::Holds(holds)),
+            "{scalar}: {share} of the volume"
+        );
+        let held = read.enclosure.area_bracket();
+        let (lo, hi) = held.ends().expect("a certified area").pair();
+        assert!(
+            lo <= area() + 1e-12 && area() - 1e-12 <= hi,
+            "{scalar}: {} outside [{lo}, {hi}]",
+            area()
+        );
+        // At an ε whose move changes less, the first reading decides.
+        let waits = tol().eps() * wide > 0.2 * volume;
+        assert!(!waits || hi <= 0.1 * wide, "{scalar}: never refined: {hi}");
+    }
+}
+
+#[test]
+fn a_claim_beside_a_wide_area_is_decided() {
+    a_wide_area_is_no_claims_end::<f64>("f64");
+    a_wide_area_is_no_claims_end::<Interval>("Interval");
+}
+
 /// **A volume is measured to its resolution however wide the area reads.**
-/// A degree-5 wall whose weights differ by a factor of over a thousand: the
-/// wall's area reads as anything up to 10¹⁰ m², and a resolution metered at
-/// the middle of that is met by a volume of `9.4 ± 19.9` for 0.57.
+/// A degree-5 wall whose weights differ by a factor of over a thousand: its
+/// caps' areas first read as anything up to 10¹⁰ m², and a resolution metered
+/// at the middle of that is met by a volume of `9.4 ± 19.9` for 0.57.
 #[test]
 fn a_volume_beside_a_wide_area_is_measured_to_its_resolution() {
     holds::<f64>("f64, steep weights", (5, 1), [1.0, 200.0, 0.01]);

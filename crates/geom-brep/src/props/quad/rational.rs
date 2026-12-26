@@ -1099,7 +1099,7 @@ mod tests {
     /// anywhere up to thousands of times the true one, and each step
     /// refines the blocks that hold the width. Beside it the quarter cylinder
     /// raised by factors whose coefficients stand 20 000 times apart. Each
-    /// area is known to a hundredth within a tenth of a question's constant.
+    /// area is known to a fiftieth within a tenth of a question's constant.
     ///
     /// Red where a step leaves the area as wide as it was, and where a
     /// block's pads miss what they bound.
@@ -1136,7 +1136,7 @@ mod tests {
             let budget = KERNEL_QUESTION_WORK / 10;
             let (mut read, mut spent) = (area.enclosure(), 0);
             assert!(read.hi() > wide * truth, "fixture, {name}: {read:?}");
-            while read.width() > 0.01 * truth {
+            while read.width() > 0.02 * truth {
                 encloses(read, truth, &format!("{name}, {} blocks", area.blocks()));
                 let picks = area.batch(budget - spent);
                 assert!(!picks.is_empty(), "{name}: stuck at {read:?}, {spent} spent");

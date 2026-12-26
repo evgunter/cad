@@ -102,7 +102,7 @@ pub use run::rounds_run_by;
 pub use run::{
     Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldFace,
     KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, at_floor, batch_end, cell_face_extent,
-    mean_boundary_displacement, narrower, refinable, work_spent_by, yield_rank,
+    mean_boundary_displacement, narrower, refinable, work_spent_by, worth_beside, yield_rank,
 };
 pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_area, trimmed_patch_face_rounds};

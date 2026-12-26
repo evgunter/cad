@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, cross};
-use geom_core::spline::{ParamRange, algebra};
+use geom_core::spline::{KnotVector, ParamRange, algebra};
 
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, SpanCell, cell_locator, cell_mean_reach, cell_reach, range_cell,
@@ -29,19 +29,47 @@ pub(super) const AREA_CELLS_PER_SPAN: usize = 32;
 
 /// Weight of one area cell in a chart of bidegree `(p, q)`, in the
 /// question's unit ([`super::run::KERNEL_QUESTION_WORK`]): one point read of
-/// `|S_u×S_v|`.
+/// `|S_u×S_v|`. This and [`w_area_hull`] are fitted to one probe (PR body), in
+/// which a unit, a tenth of a (2, 2) rational composite cell of the flux, took
+/// 1.45 µs. A block is 64 cells and one reading of its bounds.
+///
+/// | `(p, q)` | µs a cell | weight | µs a block | weight |
+/// |---|---|---|---|---|
+/// | (1, 1) polynomial | 2.7 | 2 | 349 | 152 |
+/// | (3, 1) | 3.5 | 3 | 598 | 408 |
+/// | (2, 2) | 6.2 | 4 | 711 | 448 |
+/// | (3, 3) | 14.3 | 8 | 2 213 | 1 160 |
+/// | (4, 4) | 23.8 | 12 | 3 035 | 2 304 |
+/// | (1, 1) rational | 10.2 | 8 | 775 | 560 |
+/// | (3, 1) | 16.3 | 11 | 1 668 | 1 136 |
+/// | (8, 1) | 46.1 | 18 | 6 071 | 4 224 |
+/// | (11, 1) | 74.2 | 23 | 10 389 | 7 280 |
+/// | (2, 2) | 30.5 | 18 | 2 291 | 1 536 |
+/// | (4, 4) | 124.3 | 50 | 9 706 | 6 272 |
 // work-bound: unspendable — no loop: what a cell is charged
 const fn w_area_cell(rational: bool, p: usize, q: usize) -> usize {
-    let line = if rational { 2 } else { 1 };
-    1 + line * (p + q + 2) / 4
+    let row = (q + 1) * (q + 1);
+    if rational {
+        2 * row + 3 * p.saturating_sub(q) / 2
+    } else {
+        row / 2 + p.saturating_sub(q) / 2
+    }
 }
 
 /// Weight of one block's bounds: `|S_u×S_v|`'s range and its slopes', off
 /// the quotient statement restricted to the block ([`MeasureCells`]).
 // work-bound: unspendable — no loop: what a block is charged
-const fn w_area_hull(p: usize, q: usize) -> usize {
-    4 * (4 * p + 1) * (4 * q + 1)
+const fn w_area_hull(rational: bool, p: usize, q: usize) -> usize {
+    let longest = if p > q { p } else { q };
+    (if rational { 48 } else { 24 }) * p * q * longest
 }
+
+/// Weight of forming the quotient statement of one knot-span cell, as a
+/// multiple of one reading of a block's bounds off it: 5 to 20 of them in the
+/// same probe. It is charged to the first reading alone, as every entry's
+/// set-up is left out of what a round costs.
+// work-bound: unspendable — no loop: what a cell is charged
+const W_STATEMENT: usize = 16;
 
 /// Weight, a block of a trimmed face, of each piece an image of the polygon
 /// it is read against: the pieces' insertions, shared over the blocks along
@@ -252,11 +280,15 @@ impl<'a> Density<'a> {
         Ok(bounds)
     }
 
+    const fn is_polynomial(&self) -> bool {
+        matches!(self.grids, Grids::Polynomial(_))
+    }
+
     /// The work of one cell, and of one block's bounds.
     fn weights(&self) -> (usize, usize) {
         let (p, q) = (self.net.knots_u().degree(), self.net.knots_v().degree());
         let rational = matches!(self.grids, Grids::Rational(_));
-        (w_area_cell(rational, p, q), w_area_hull(p, q))
+        (w_area_cell(rational, p, q), w_area_hull(rational, p, q))
     }
 }
 
@@ -476,6 +508,14 @@ enum Finer {
     Polygon,
 }
 
+/// A block's next step: the width it takes off, and its work.
+#[derive(Clone, Copy, Debug)]
+struct Step {
+    finer: Finer,
+    gain: f64,
+    work: usize,
+}
+
 /// One block of a [`FaceArea`].
 #[derive(Clone, Copy, Debug)]
 struct Block {
@@ -510,7 +550,7 @@ impl Block {
     /// The step that buys the most, the width it takes off and its work;
     /// `None` where what is left is rounding, by the walk's own floor
     /// ([`FLOOR_SHARE`]).
-    fn finer(&self) -> Option<(Finer, f64, usize)> {
+    fn finer(&self) -> Option<Step> {
         let [by_u, by_v, by_polygon] = self.by;
         let cut = self.work.saturating_mul(2);
         let steps = [
@@ -523,7 +563,7 @@ impl Block {
             .into_iter()
             .filter(|&(_, gain, _, can)| can && gain > FLOOR_SHARE * self.area.width())
             .max_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(step, gain, work, _)| (step, gain, work))
+            .map(|(finer, gain, work, _)| Step { finer, gain, work })
     }
 }
 
@@ -621,6 +661,18 @@ impl AreaSource<'_> {
         let mut built = Regions::new();
         self.region_at(self.pieces, &mut built)?;
         let blocks = self.read_blocks(&asked, true, &built, &mut spent)?;
+        if !self.density.is_polynomial() {
+            let spans = |side: &[(f64, f64)], knots: &KnotVector| {
+                let cells = side.iter().map(|&s| range_cell(knots, s).map(|c| c.span));
+                Ok::<_, PropsError>(cells.collect::<Result<std::collections::BTreeSet<_>, _>>()?.len())
+            };
+            let statements = match self.density.formed.borrow().len() {
+                0 => spans(&us, self.density.net.knots_u())? * spans(&vs, self.density.net.knots_v())?,
+                formed => formed,
+            };
+            let set_up = W_STATEMENT.saturating_mul(self.density.weights().1);
+            spent = spent.saturating_add(statements.saturating_mul(set_up));
+        }
         Ok(FaceArea {
             blocks,
             rest: self.rest,
@@ -629,48 +681,50 @@ impl AreaSource<'_> {
         })
     }
 
-    /// **`held` with the blocks `picks` read finer**, or the first reading
-    /// where the face has moved under it.
+    /// **`held` with the blocks `picks` each taken its next step**
+    /// ([`Block::finer`]), or the first reading where the face has moved
+    /// under it.
     pub(super) fn refine(&self, held: &FaceArea, picks: &[usize]) -> Result<FaceArea, PropsError> {
         if held.moved {
             return self.read();
         }
-        let mut spent = 0;
-        let mut built = Regions::new();
-        // Every block in its place, a refined one as what replaces it.
-        let mut out: Vec<Block> = Vec::with_capacity(held.blocks.len() + picks.len());
-        let mut asked: Vec<Block> = Vec::new();
         let mut picked = vec![false; held.blocks.len()];
         for &k in picks {
             if let Some(p) = picked.get_mut(k) {
                 *p = true;
             }
         }
-        for (block, picked) in held.blocks.iter().zip(picked) {
-            let step = if picked { block.finer() } else { None };
-            match step {
-                None => out.push(*block),
-                Some((Finer::Polygon, ..)) => {
+        let mut built = Regions::new();
+        let mut blocks: Vec<Block> = Vec::with_capacity(held.blocks.len() + picks.len());
+        let mut asked: Vec<Block> = Vec::with_capacity(2 * picks.len());
+        for (&block, picked) in held.blocks.iter().zip(picked) {
+            match block.finer().filter(|_| picked).map(|step| step.finer) {
+                None => blocks.push(block),
+                Some(Finer::Polygon) => {
                     let pieces = block.pieces.saturating_mul(2);
-                    match self.region_at(pieces, &mut built) {
-                        Ok(_) => asked.push(Block { pieces, ..*block }),
+                    if self.region_at(pieces, &mut built).is_ok() {
+                        asked.push(Block { pieces, ..block });
+                    } else {
                         // A finer polygon is only a narrower reading: where
-                        // the image refuses the cut, the block stands.
-                        Err(_) => out.push(Block {
-                            by: [block.by[0], block.by[1], 0.0],
-                            ..*block
-                        }),
+                        // the image refuses the cut the block stands, open to
+                        // its other steps from then on.
+                        let [by_u, by_v, _] = block.by;
+                        blocks.push(Block {
+                            by: [by_u, by_v, 0.0],
+                            ..block
+                        });
                     }
                 }
-                Some((step, ..)) => {
+                Some(cut) => {
                     self.region_at(block.pieces, &mut built)?;
-                    asked.extend(block.halves(step == Finer::U).into_iter().flatten());
+                    asked.extend(block.halves(cut == Finer::U).into_iter().flatten());
                 }
             }
         }
-        out.extend(self.read_blocks(&asked, false, &built, &mut spent)?);
+        let mut spent = 0;
+        blocks.extend(self.read_blocks(&asked, false, &built, &mut spent)?);
         Ok(FaceArea {
-            blocks: out,
+            blocks,
             rest: held.rest,
             moved: false,
             spent,
@@ -757,7 +811,13 @@ impl AreaSource<'_> {
                 };
                 let work = (w_hull.saturating_add(polygon))
                     .saturating_add(cells.saturating_mul(w_cell));
-                *spent = spent.saturating_add(work);
+                // A polynomial chart's first bounds are its control net's.
+                let bounds_read = if first && self.density.is_polynomial() {
+                    work - w_hull
+                } else {
+                    work
+                };
+                *spent = spent.saturating_add(bounds_read);
                 let off = part.as_ref().map(RegionPart::off);
                 let (area, by) = sum.read(off, bounds);
                 out.push(Block {
@@ -926,11 +986,11 @@ impl FaceArea {
         )
     }
 
-    /// **Every block a finer read narrows**: its index, the width that read
-    /// takes off the area, about, and its work.
+    /// **Every block a finer read narrows**: its index, the width that the
+    /// block's next step takes off the area, about, and its work.
     pub fn open(&self) -> impl Iterator<Item = (usize, f64, usize)> + '_ {
         (self.blocks.iter().enumerate())
-            .filter_map(|(k, block)| block.finer().map(|(_, gain, work)| (k, gain, work)))
+            .filter_map(|(k, block)| block.finer().map(|step| (k, step.gain, step.work)))
     }
 
     /// The work of the reading that made this one.
@@ -961,14 +1021,18 @@ impl FaceArea {
         }
     }
 
-    /// The blocks a whole-face call reads finer in one step, the width they
-    /// take off for their work most first, about doubling what the area has
-    /// cost and within `left` ([`super::run::batch_end`]).
+    /// The blocks a whole-face call reads finer in one step, as a walk's batch
+    /// takes them: the width they take off for their work most first, none
+    /// that buys less than half of the best ([`super::run::worth_beside`]),
+    /// about doubling what the area has cost and within `left`
+    /// ([`super::run::batch_end`]).
     pub(super) fn batch(&self, left: usize) -> Vec<usize> {
         let mut open: Vec<(f64, usize, usize)> = (self.open())
             .map(|(k, gain, work)| (super::run::yield_rank(gain, work), work, k))
             .collect();
         open.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.2.cmp(&b.2)));
+        let best = open.first().map_or(0.0, |unit| unit.0);
+        open.retain(|unit| super::run::worth_beside(unit.0, best));
         let ranked: Vec<(f64, usize)> = open.iter().map(|&(y, work, _)| (y, work)).collect();
         let cost = (self.blocks.iter()).fold(0usize, |sum, b| sum.saturating_add(b.work));
         let (end, _) = super::run::batch_end(&ranked, cost, left);

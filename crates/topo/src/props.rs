@@ -1865,7 +1865,10 @@ impl Unit {
 /// Every unit the walk can refine — a face its lane reads whole, a
 /// knot-span cell of a face on the rectangle lane, or a block of a spline
 /// face's area — is ranked by what it buys the question's answer for its
-/// work ([`Unit::yield_per_work`]), most first, and the batch runs down the ranks as
+/// work ([`Unit::yield_per_work`]), most first; the blocks that buy much less
+/// than the best are left out ([`geom_brep::props::quad::worth_beside`]), so
+/// no question fills a batch with an area it does not need; and the batch
+/// runs down the ranks as
 /// [`geom_brep::props::quad::batch_end`] says: whole ranks, about
 /// doubling the question's work, never past its budget. Empty where
 /// nothing can refine or the best rank does not fit.
@@ -1880,6 +1883,11 @@ fn widest_first<T: Real>(
         .flat_map(|(slot, run)| run.units(slot, waits))
         .collect();
     open.sort_by(|a, b| b.yield_per_work().total_cmp(&a.yield_per_work()));
+    let best = open.first().map_or(0.0, Unit::yield_per_work);
+    open.retain(|unit| {
+        !matches!(unit.part, Part::Block(_))
+            || geom_brep::props::quad::worth_beside(unit.yield_per_work(), best)
+    });
     let ranked: Vec<(f64, usize)> = open
         .iter()
         .map(|unit| (unit.yield_per_work(), unit.cost))
