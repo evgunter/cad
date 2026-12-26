@@ -7,7 +7,7 @@ opened: 2026-12-11
 priority: P1
 cost: M
 design: true
-branch: topo/near-parallel-edge
+pr: 11426
 ---
 
 Found by ONEROUND on 2026-12-05 (PR 8330's walled body) and measured on `origin/main` at `c87e3da600` on 2026-12-11. It is the same, byte for byte, on `877b48a052`, before main's `[topo.one-record]` landed. `[simple.conditioned]`: a description names what the edge is, and this one names a pair whose line is a unit away.
