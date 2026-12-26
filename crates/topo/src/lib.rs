@@ -1951,10 +1951,10 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod crease_run;
 mod wedge_reach;
-pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
+pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -2199,7 +2199,10 @@ pub use one_record::OneRecordRead;
 pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead, RingPlaceRead};
 pub use pieces::PieceSortError;
 pub use query::PoseQueryRead;
-pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, SurfaceKindSet};
+pub use query::{
+    CurveKind, CurveKindSet, EdgeTurnSet, Listed, RimBreak, RimError, SetOf, SurfaceKind,
+    SurfaceKindSet, TurnUnread,
+};
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
@@ -2217,7 +2220,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
-pub use rows::{FateRead, SlitRead, SplitRuleRead};
+pub use rows::{FateRead, SlitRead, SplitFinishRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
@@ -2243,9 +2246,7 @@ pub use splitting::{
     SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
-pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
-};
+pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;

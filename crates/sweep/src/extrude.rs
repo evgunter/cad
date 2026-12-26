@@ -608,7 +608,7 @@ impl ExtrudeError {
                 escalation,
             } => {
                 let join = format!("the wall join at loop {loop_index} vertex {vertex_index}");
-                swept::sliver_text(f, &join, *escalation)
+                swept::sliver_text(f, &join, *escalation, at)
             }
             Self::SliverRim {
                 loop_index,
@@ -618,7 +618,7 @@ impl ExtrudeError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, *escalation, at)
             }
             Self::WallInvariant {
                 loop_index,
@@ -937,6 +937,14 @@ fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
         .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
 
+/// Loop `loop_index`'s ellipse arc, as an extrude refuses it.
+pub(crate) fn ellipse_unbuilt(loop_index: usize) -> impl Fn(swept::EllipseUnbuilt) -> ExtrudeError {
+    move |swept::EllipseUnbuilt { segment_index }| ExtrudeError::EllipseUnbuilt {
+        loop_index,
+        segment_index,
+    }
+}
+
 /// **Each loop's swept traversal with its wall runs collapsed** to one
 /// segment per run (`swept::collapse_runs`: a station inside a run has
 /// no entity), decided up front from the segments alone, before
@@ -954,13 +962,7 @@ pub(crate) fn loop_runs<T: Decide>(
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
-        let segs =
-            wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
-                ExtrudeError::EllipseUnbuilt {
-                    loop_index: li,
-                    segment_index,
-                }
-            })?;
+        let segs = wall_segments(lp, reverse).map_err(ellipse_unbuilt(li))?;
         if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed::whole(segs[0]));
             continue;

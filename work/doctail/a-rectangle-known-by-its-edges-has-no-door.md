@@ -32,3 +32,5 @@ Two costs:
 A literal door over two opposite corners would serve the first cost, by
 lowering to the stored `Rectangle` form. It would not serve the second,
 since the stored form is a centre, a width and a height.
+
+**2026-12-26 (DEMOS)**: with formulas the centre costs more. The `soapdish` stop draws its plate from the corner, `[0, length] × [0, width]`, since the slots and the pegs are counted from there, and writes the variant out with `length / 2` and `width / 2` as its centre. A door over two corners that takes formulas would serve it.
