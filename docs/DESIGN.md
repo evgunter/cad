@@ -780,8 +780,6 @@ yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
-a pipe whose two bends have nearly equal rings
-(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
 a bend that opens on a flare
 (`work/importgate/a-flare-that-runs-into-a-bend-refuses-to-import.md`),
 and a ball a fraction of ε off the circle it shares with a bend
