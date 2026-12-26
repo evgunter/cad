@@ -76,7 +76,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 49 | `impeller6` | **YES** | — | the test turns the ring about the axis of the hub's wall. The scene names its space's own `z`, which Python's ring does not take (`work/pydoor/pythons-ring-takes-no-target-axis.md`) |
 | 50 | `impeller8` | **YES** | — | as row 49 |
 | 51 | `impeller12` | **YES** | — | as row 49 |
-| 52 | `clevis` | YES\* | — | no Python test yet. `tests/test_mirror.py` does the same on a simpler plate |
+| 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2) |
 | 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
 | 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
 | 55 | `bearingplate` | NO | G20 | the plate is authored, its sizes typed in. The bracket is imported and measured whole: none of its faces can be read, and nothing can drill it |

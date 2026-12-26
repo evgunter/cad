@@ -79,7 +79,7 @@ says how it is built and what its numbers are held to.
 | `klein` | a Klein bottle, as a thin wall round the surface |
 | `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
-| `clevis` | half a part, mirrored and joined to itself |
+| `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
 | `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
 | `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
