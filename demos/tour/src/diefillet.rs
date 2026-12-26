@@ -34,7 +34,7 @@
 
 // **This document is written in MILLIMETRES and DEGREES**, and it is
 // the MIXED half of the units exhibit: `ring` authors one unit
-// throughout, `heatsink` and `checks` author canonically, and this one
+// throughout, `checks` authors canonically, and this one
 // carries two units and a dimensionless axis in the same recipe.
 //
 // It also shows the OTHER authoring door. `ring` types its numbers in
@@ -422,8 +422,8 @@ fn build(tol: Tol) -> Die {
     let params = a.doc.var_env::<f64>();
 
     // The twelve box edges: the only LINES in the pipped cube. Every
-    // pip cavity contributes circles (two rim arcs, two meridian
-    // seams), so the carrier tag alone separates them.
+    // pip cavity contributes circles (its rim and its meridian
+    // seam), so the carrier tag alone separates them.
     let box_edges = select_where(
         &eval(&a.doc, tol),
         pipped,
@@ -437,10 +437,10 @@ fn build(tol: Tol) -> Die {
 
     // The 21 pip rims: plane against sphere, UNORDERED across the edge
     // (the atom takes two SETS, not a left and a right). What this
-    // EXCLUDES is the point — the two cavity meridians of each pip read
-    // `(Sphere, Sphere)` and match neither set; `fillet_edges` would
-    // leave them as they are at any radius, two half-cap faces sharing
-    // ONE sphere surface having no dihedral wedge to roll a ball into.
+    // EXCLUDES is the point — each cavity's seam meridian reads
+    // `(Sphere, Sphere)` and matches neither set; `fillet_edges` would
+    // leave it as it is at any radius, a seam having one sphere face on
+    // both sides and so no dihedral wedge to roll a ball into.
     // The exclusion is by DESCRIPTION, not by a hand-maintained omission.
     let rims = select_where(
         &eval(&a.doc, tol),
@@ -715,7 +715,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  (Steiner blank − 21·(cap + rim-torus term)) at zero enclosure pad. \
                  Neither blend names an edge by hand: {} lines and {} plane–sphere rims \
                  come back from `select_where`, and the 21 seam meridians it does \
-                 NOT return are the ones `fillet_edges` would refuse at margin zero",
+                 NOT return are smooth, so `fillet_edges` would leave them as they are",
                 comp.enclosure.volume, die.box_edges, die.rims
             )),
             view: View {

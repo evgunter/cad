@@ -8283,7 +8283,7 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
 
     let section = markdown_section(AUDIT_PAGE, "\n## The gap list\n");
     let mut stops_col: Option<usize> = None;
-    let mut checked = 0usize;
+    let mut checked: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for line in section.lines() {
         let Some(cells) = table_cells(line) else {
             // A blank line or prose ends the table that was in flight.
@@ -8313,21 +8313,17 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
             "gap {id} claims it blocks {claimed} stop(s); {actual} row(s) name \
              it as their primary blocker"
         );
-        checked += 1;
+        checked.insert(id);
     }
-    assert!(
-        checked >= 3,
-        "only {checked} gap row(s) were read out of the gap list — the table's \
-         shape changed and this guard was about to pass vacuously"
-    );
-    let unlisted: Vec<&String> = blocked
+    // Every gap that a row names had its count read above, so a list that
+    // no longer parses fails here too.
+    let unread: Vec<&String> = blocked
         .keys()
-        .filter(|id| !section.contains(&format!("| {id} |")))
+        .filter(|id| !checked.contains(id.as_str()))
         .collect();
     assert!(
-        unlisted.is_empty(),
-        "rows name gap id(s) the gap list does not carry: {:?}",
-        unlisted
+        unread.is_empty(),
+        "rows name gap id(s) with no `stops` count read from the gap list: {unread:?}"
     );
 }
 
