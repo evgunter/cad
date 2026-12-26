@@ -607,3 +607,11 @@ Nothing dispatched.
   If that turns out too strict, friction is modelled and no allowance is
   added. Row for the document's half:
   `a-document-claims-release-and-least-draft`, after the kernel's.
+- 2026-12-26 — **The line unit's review is in** (PR 10761 at 9c37cf35e9,
+  single, full): no crossing dropped and both proofs hold, but it does not
+  merge as it is. Its tests passed a turning constant that drops crossings,
+  one row fails on about one seed in 22, and its base rewrote the walk
+  under it. All taken; the same reviewer reads the merged walk again. The
+  class worth keeping: **a proof's constant needs a test that a wrong
+  constant fails**, and a randomised row has to be run over many seeds
+  before it is believed.
