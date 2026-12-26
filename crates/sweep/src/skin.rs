@@ -3092,10 +3092,15 @@ mod moving_weight_tests {
         (0..3)
             .map(|k| {
                 let z = [0.0, 0.7, 2.0][k];
-                let net = [[0.0, 0.1 * z, z], [1.0, 2.0 + z, z], [2.0 + 0.3 * z, 0.0, z]];
+                let net = [
+                    [0.0, 0.1 * z, z],
+                    [1.0, 2.0 + z, z],
+                    [2.0 + 0.3 * z, 0.0, z],
+                ];
                 NurbsCurve3::new(
                     Knots::from(knots.clone()).fixture_at(&at),
-                    net.map(|[x, y, z]| Point3::new(at(x), at(y), at(z))).to_vec(),
+                    net.map(|[x, y, z]| Point3::new(at(x), at(y), at(z)))
+                        .to_vec(),
                     vec![at(1.0), w[k], at(1.0)],
                 )
                 .unwrap()
@@ -3145,7 +3150,10 @@ mod moving_weight_tests {
                 let got = dual.eval(c(u), c(v)).to_array();
                 let fd: Vec3<f64> = (ahead.eval(u, v) - behind.eval(u, v)) * (0.5 / H);
                 for (g, fd) in got.iter().zip(fd.to_array()) {
-                    assert!((g.deriv - fd).abs() < 1e-8, "section {k} at ({u}, {v}): {g:?}, {fd}");
+                    assert!(
+                        (g.deriv - fd).abs() < 1e-8,
+                        "section {k} at ({u}, {v}): {g:?}, {fd}"
+                    );
                     most = most.max(fd.abs());
                 }
             }
@@ -3158,13 +3166,25 @@ mod moving_weight_tests {
                 for ((p, q), want) in flat(*p).iter().zip(q.to_array()).zip(want) {
                     assert_eq!(p.value.to_bits(), want.to_bits(), "slot {slot}, point {i}");
                     assert_eq!(q.value.to_bits(), want.to_bits(), "four slots, point {i}");
-                    assert_eq!(p.deriv.to_bits(), q.deriv.0[slot].to_bits(), "slot {slot}, {i}");
+                    assert_eq!(
+                        p.deriv.to_bits(),
+                        q.deriv.0[slot].to_bits(),
+                        "slot {slot}, {i}"
+                    );
                 }
             }
             for (i, (w, q)) in dual.weights().iter().zip(four.weights()).enumerate() {
                 let want = base.weights()[i].to_bits();
-                assert_eq!((w.value.to_bits(), q.value.to_bits()), (want, want), "weight {i}");
-                assert_eq!(w.deriv.to_bits(), q.deriv.0[slot].to_bits(), "slot {slot}, weight {i}");
+                assert_eq!(
+                    (w.value.to_bits(), q.value.to_bits()),
+                    (want, want),
+                    "weight {i}"
+                );
+                assert_eq!(
+                    w.deriv.to_bits(),
+                    q.deriv.0[slot].to_bits(),
+                    "slot {slot}, weight {i}"
+                );
             }
         }
     }

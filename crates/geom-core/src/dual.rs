@@ -1517,7 +1517,11 @@ where
             Self {
                 value: exact[i].value,
                 deriv: exact[i].deriv.zip(read[i].deriv, |own, theirs| {
-                    if slot.next() == Some(&true) { theirs } else { own }
+                    if slot.next() == Some(&true) {
+                        theirs
+                    } else {
+                        own
+                    }
                 }),
             }
         })
@@ -3678,7 +3682,10 @@ mod tests {
             let of = |v: f64, d: [f64; 4]| Dual::<f64, _>::new(v, Slots(d));
             let exact = of(1.0, [1.0, 2.0, 3.0, 4.0]);
             let read = of(9.0, [10.0, 20.0, 30.0, 40.0]);
-            let by = [of(5.0, [0.0, 1.0, -0.0, 0.0]), of(5.0, [0.0, 0.0, 0.0, f64::NAN])];
+            let by = [
+                of(5.0, [0.0, 1.0, -0.0, 0.0]),
+                of(5.0, [0.0, 0.0, 0.0, f64::NAN]),
+            ];
             let [got] = Dual64x4::moving_as([exact], &by, || [read]);
             assert_eq!((got.value, got.deriv.0), (1.0, [1.0, 20.0, 3.0, 40.0]));
             let [got] = Dual64x4::read_exactly([exact], || [read]);
@@ -3686,12 +3693,18 @@ mod tests {
             let unread = || -> [Dual64x4; 1] { panic!("nothing moves") };
             let [got] = Dual64x4::moving_as([exact], &[Dual64x4::still(5.0)], unread);
             assert_eq!(got.deriv.0, exact.deriv.0);
-            assert_eq!(f64::moving_as([1.0], &[5.0], || panic!("no tangent")), [1.0]);
+            assert_eq!(
+                f64::moving_as([1.0], &[5.0], || panic!("no tangent")),
+                [1.0]
+            );
 
             let sym = |x: Dual64| Sym::opaque(x);
             let (a, b) = (sym(Dual64::constant(1.0)), sym(Dual64::new(1.0, 3.0)));
             let rate = |by: Dual64| Sym::moving_as([a], &[sym(by)], || [b])[0].value().deriv;
-            assert_eq!([rate(Dual64::constant(5.0)), rate(Dual64::variable(5.0))], [0.0, 3.0]);
+            assert_eq!(
+                [rate(Dual64::constant(5.0)), rate(Dual64::variable(5.0))],
+                [0.0, 3.0]
+            );
             assert_eq!(Sym::read_exactly([a], || [b])[0].value().deriv, 3.0);
         }
 

@@ -121,7 +121,12 @@ fn whole_collapse<T: SpanLocate>(s: &NurbsSurface<T>, u: T, along_u: bool) -> Ve
             .map(|j| {
                 let of = |c: fn(Point3<T>) -> T| sum(&|i| w[i + j] * c(control[i + j]));
                 let on = sum(&|i| w[i + j]);
-                [of(|p| p.x) / on, of(|p| p.y) / on, of(|p| p.z) / on, on / scale]
+                [
+                    of(|p| p.x) / on,
+                    of(|p| p.y) / on,
+                    of(|p| p.z) / on,
+                    on / scale,
+                ]
             })
             .collect::<Vec<[T; 4]>>()
     });
@@ -629,8 +634,14 @@ mod tests {
                 for v in [0.0, 0.2, 0.7, 1.0] {
                     let on = [row.eval(c(v)), dual.eval(c(u), c(v))].map(Point3::to_array);
                     for (a, b) in on[0].iter().zip(on[1]) {
-                        assert!((a.value - b.value).abs() < 1e-14, "{net:?}, {k}: {a:?} vs {b:?}");
-                        assert!((a.deriv - b.deriv).abs() < 1e-12, "{net:?}, {k}: {a:?} vs {b:?}");
+                        assert!(
+                            (a.value - b.value).abs() < 1e-14,
+                            "{net:?}, {k}: {a:?} vs {b:?}"
+                        );
+                        assert!(
+                            (a.deriv - b.deriv).abs() < 1e-12,
+                            "{net:?}, {k}: {a:?} vs {b:?}"
+                        );
                         moved |= b.deriv.abs() > 1e-2;
                     }
                 }
