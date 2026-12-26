@@ -519,21 +519,6 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decisio
     geom_core::k_stats::decide(name, margin, band)
 }
 
-/// Whether `margin` (metres) is definitely positive on `name` — a
-/// [`decide`] whose every other outcome, an escalation included, is
-/// read as "not definitely positive" by a caller with a fallback. So a zero
-/// says no more than an undecided reading does, and at `Sym` no proof of one
-/// is asked ([`Margin::zero_as_read`]); what is undecided is recorded as
-/// [`decide`] records it.
-pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
-    name: N,
-    margin: T,
-    band: Band,
-) -> bool {
-    let margin = Margin::of(margin).zero_as_read();
-    matches!(decide(name, margin, band), Ok(Sign::Positive))
-}
-
 /// **Whether `floor` shows two things apart**
 /// ([`geom_core::k_stats::decide_apart`]). One that is undecided over a box, or
 /// is no number, shows nothing, with its escalation on the record.

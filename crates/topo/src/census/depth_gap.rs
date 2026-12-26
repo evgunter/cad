@@ -594,7 +594,7 @@ mod tests {
     }
 
     /// **No proof is asked of a gap that reads zero**, at a symbolic scalar.
-    /// Red where [`crate::validate::definitely_positive`] decides it as a
+    /// Red where [`crate::validate::shown_apart`] decides it as a
     /// value.
     #[test]
     fn a_gap_that_reads_zero_asks_for_no_normal_form() {
