@@ -702,7 +702,7 @@ fn a_pair_that_does_not_join_says_which_of_three_it_is() {
     }
 
     let eps = pncad::geom_core::Tol::witness().eps();
-    let small = (1e3 * eps).to_degrees();
+    let small = (1e2 * eps).to_degrees();
     for degrees in [3.0_f64, -0.5, 0.0125, small] {
         let by = degrees.to_radians();
         let mut scene = leaning(by);
@@ -1371,21 +1371,26 @@ fn a_pair_removed_after_the_angles_part_throws_nothing() {
 /// turn it was given, and names each pair.
 #[test]
 fn a_parted_mate_turned_says_its_parts_own_angle() {
-    let mut scene = Scene::blocks();
-    scene.mated(&[REST, FRONT_LEVEL, RIGHT_LEVEL]);
-    scene.lean(3.0_f64.to_radians());
-    let mut tool = scene.editor();
-    let turned = !tool.rows()[0].flip();
-    tool.set_sense(0, turned);
-    assert!(!scene.offered(&mut tool), "it is held");
-    let why = scene.session.way_out(&tool).why.expect("said");
-    let said = why.to_string();
-    assert!(
-        said.contains("mate 1 pair 1 in place")
-            && said.contains("mate 1 pair 3 brings")
-            && said.contains("3° apart"),
-        "{said}"
-    );
+    for (pairs, parted) in [
+        ([REST, FRONT_LEVEL, RIGHT_LEVEL], 3),
+        ([FRONT_LEVEL, RIGHT_LEVEL, REST], 2),
+    ] {
+        let mut scene = Scene::blocks();
+        scene.mated(&pairs);
+        scene.lean(3.0_f64.to_radians());
+        let mut tool = scene.editor();
+        let turned = !tool.rows()[0].flip();
+        tool.set_sense(0, turned);
+        assert!(!scene.offered(&mut tool), "it is held");
+        let why = scene.session.way_out(&tool).why.expect("said");
+        let said = why.to_string();
+        assert!(
+            said.contains("mate 1 pair 1 in place")
+                && said.contains(&format!("mate 1 pair {parted} brings"))
+                && said.contains("3° apart"),
+            "{said}"
+        );
+    }
 }
 
 /// **An edge of a face that a variable names joins its rest**, as an edge of
