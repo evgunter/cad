@@ -4392,12 +4392,9 @@ pub fn placed(
                 let turns = legs(step)[0].and_then(|leg| site.turns(leg));
                 !determined || (kept[0].turns.zip(turns)).is_none_or(|(kept, now)| kept == now)
             })
-            .collect::<Vec<_>>()
     };
-    let every = placings(GivesWay::default());
-    let first = every
-        .first()
-        .copied()
+    let first = placings(GivesWay::default())
+        .next()
         .unwrap_or_else(|| site.place(shape, [KeptLeg::default(); 2], Placing::FIRST, grids[0]));
     if Standing::of(before, tol, chord) == Standing::Refused {
         return first;
