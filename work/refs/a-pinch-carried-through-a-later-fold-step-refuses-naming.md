@@ -157,3 +157,5 @@ of different members together.
 - **The pair-subtract witness** above, a pocket and then a moat, builds on main at
   `979e1c84c`. The same two as the tools of one `Subtract` refuse, for another cause:
   `work/borders/two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract.md`.
+- **`Intersect [prism, cube, big]`**, not re-run in the sections above, builds in all six
+  orders with one table.
