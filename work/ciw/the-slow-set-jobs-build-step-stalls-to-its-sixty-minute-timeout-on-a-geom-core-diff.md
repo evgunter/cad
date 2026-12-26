@@ -25,3 +25,5 @@ Wanted:
 one other big binary it was killed for memory on a 15 GB machine without swap,
 seen while measuring. `scripts/leave-tests-out.py` takes the tests this job
 does not run out of that build. Whether the stall ends with it is not shown.
+
+2026-12-26 (`splitdoor/germ-in-band`): on a 16 GB machine beside a second lane, the same build under the checkout's own profile (line tables, incremental) was killed four times at 13.1 to 13.7 GB. With `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_{DEV,TEST}_DEBUG=0` it finishes at about 10 GB, on main `2630c27c998` as on the branch.
