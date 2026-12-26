@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, CoordinateAxis, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -162,6 +162,14 @@ pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
     match winding {
         ArcSweep::Ccw => "counterclockwise",
         ArcSweep::Cw => "clockwise",
+    }
+}
+
+/// The words a leg's coordinate picker shows.
+pub(crate) fn axis_label(axis: CoordinateAxis) -> &'static str {
+    match axis {
+        CoordinateAxis::X => "until x",
+        CoordinateAxis::Y => "until y",
     }
 }
 
