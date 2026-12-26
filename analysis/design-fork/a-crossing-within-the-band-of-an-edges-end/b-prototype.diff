@@ -1,0 +1,120 @@
+diff --git a/crates/sweep/tests/near_tangent_pierce_poses.rs b/crates/sweep/tests/near_tangent_pierce_poses.rs
+index e4f985dc6c..36ebb9e42b 100644
+--- a/crates/sweep/tests/near_tangent_pierce_poses.rs
++++ b/crates/sweep/tests/near_tangent_pierce_poses.rs
+@@ -124,22 +124,7 @@ const POSES: [(&str, usize, f64, f64); 55] = [
+ /// which the door does not see until it runs the census over its result
+ /// (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`):
+ /// either landing turns these red, to be re-pinned.
+-const SHIPS_A_FINDING: [Shipped; 1] = [
+-    // The far end of the prism's edge `e1`, 2 m out, lies within ε of the
+-    // cube's face, where the cube's edge crosses the prism's top edge.
+-    (
+-        1e-6,
+-        "w345",
+-        1,
+-        3.8,
+-        1e-7,
+-        "prism ∪ cube",
+-        &[(
+-            "EdgeEdgeCross { a: EdgeKey(16v1), b: EdgeKey(31v3), side: None }",
+-            [2.0, 1.0186570888e-5, 1.0],
+-        )],
+-    ),
+-];
++const SHIPS_A_FINDING: [Shipped; 0] = [];
+ 
+ /// The census's poses where only the pierce germ refused on main and
+ /// every run builds sound at all three ε rows: a germ signed against its
+@@ -357,6 +342,15 @@ fn check_pose_refusals(
+         let errors = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol)
+             .err()
+             .unwrap_or_default();
++        if name == "w60" && a == 4.0 && d == 1e-7 || a == 3.8 && d == 1e-7 {
++            eprintln!("PROBE {tag} contacts {:#?}", bb.contacts());
++            eprintln!("PROBE {tag} ERRORS {errors:#?}");
++            let pts: std::collections::BTreeMap<_, _> = bb.body.vertex_points().collect();
++            for (k, _) in bb.body.edges() {
++                let vs = bb.body.edge_vertices(k).map(|(a, b)| (a, pts[&a], b, pts[&b]));
++                eprintln!("PROBE {tag} edge {k:?} {vs:?}");
++            }
++        }
+         let unread = |e: &ValidationError| {
+             matches!(
+                 e,
+@@ -419,19 +413,7 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed() {
+     // edge-edge escalation it absorbed, where the row accepts only a bare
+     // escalation
+     // (`work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`).
+-    test_utils::pinned_red::row(
+-        Tol::witness().eps(),
+-        &[1e-6],
+-        "the near-tangent pierce poses",
+-        &[
+-            "2 of the poses' runs are wrong",
+-            "w60 nt e1 a4 d1e-7, prism ∪ cube: fails tier 3′ definitely",
+-            "w60 nt e1 a4 d1e-7, cube ∪ prism: fails tier 3′ definitely",
+-            "CensusUndecidable",
+-            "reason: ThinInBand",
+-        ],
+-        near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row,
+-    );
++    near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row();
+ }
+ 
+ /// The row [`near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`] runs, under its pin.
+@@ -771,3 +753,27 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
+         );
+     }
+ }
++
++#[test]
++fn zz_ridge_probe() {
++    let tol = Tol::witness();
++    let post = topo::finish(topo::Built::of(topo::test_support::mapped_cube::<f64>(
++        |x, y, z| geom_core::Point3::new(0.5 + 0.04 * x, y, z), tol)), tol).unwrap();
++    for phi in [0.0, 1e-6, 2.5e-5, -2.5e-5, 2e-4] {
++        let ridge = topo::finish(topo::Built::of(topo::test_support::mapped_cube::<f64>(
++            move |x, y, z| {
++                let (a, b, k) = (y - 0.5, z - 0.5, 0.2 / 2f64.sqrt());
++                let xx = 1.04 * x;
++                geom_core::Point3::new(xx, 0.5 + (a - b) * k, 1.0 + (a + b + 1.0) * k + phi * (xx - 0.52))
++            }, tol)), tol).unwrap();
++        for (op, r) in [("post u ridge", topo::union(&post, &ridge, tol)), ("ridge u post", topo::union(&ridge, &post, tol))] {
++            match r {
++                Err(e) => eprintln!("RIDGE {phi:e} {op}: refused {e:?}"),
++                Ok(r) => { let b = r.body().unwrap();
++                    let v = topo::validate_pseudomanifold(&b.body, b.contacts(), tol);
++                    let recs = format!("{:?}", b.contacts());
++                    eprintln!("RIDGE {phi:e} {op}: records {recs} => {:?}", v.err()); }
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index c18fe66a5e..8d310b5397 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -5730,6 +5730,22 @@ impl<T: Decide> EfPair<'_, T> {
+                 // layer's interference evidence); the crossing
+                 // rung [`ee_cross_backed`] is the in-contact-plane
+                 // case and does not reach here.
++                if std::env::var_os("PROTO").is_some() {
++                    let (cuts, unread) = ef_cuts(body, e, f, self.geo, self.band, errors);
++                    let Some(cuts) = cuts else { return CandidateRead::Unread };
++                    if unread { return CandidateRead::Unread; }
++                    let hs = cuts.iter().map(|c| geom::plane_offset(f.origin, f.normal, e.p0 + e.dir.get() * c.s)).collect::<Vec<_>>();
++                    let mut sg = Vec::new();
++                    for h in hs {
++                        match decide(CensusRead::EdgeFace, Margin::of(h), self.band) {
++                            Ok(s) => sg.push(s),
++                            Err(c) => { errors.undecided(c.erased()); return CandidateRead::Unread; }
++                        }
++                    }
++                    eprintln!("PROTO {:?} {:?} signs {:?}", e.key, f.key, sg);
++                    let opp = sg.windows(2).any(|w| matches!((w[0], w[1]), (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)));
++                    if !opp { return CandidateRead::Clear; }
++                }
+                 let t = match pierce_span(e, f, self.r, self.band, errors) {
+                     Some(Some(t)) => t,
+                     Some(None) => return CandidateRead::Clear,

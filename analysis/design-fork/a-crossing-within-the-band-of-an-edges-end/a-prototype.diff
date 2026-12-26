@@ -1,0 +1,74 @@
+diff --git a/crates/sweep/tests/near_tangent_pierce_poses.rs b/crates/sweep/tests/near_tangent_pierce_poses.rs
+index e4f985dc6c..a1766a38b0 100644
+--- a/crates/sweep/tests/near_tangent_pierce_poses.rs
++++ b/crates/sweep/tests/near_tangent_pierce_poses.rs
+@@ -375,6 +375,7 @@ fn check_pose_refusals(
+         if errors.iter().any(unread) && !errors.iter().any(escalated) {
+             wrong.push(format!("{UNREAD}{tag}"));
+         }
++        if std::env::var("PROBE").is_ok() && op.contains('∪') { eprintln!("PROBE {tag}: solids {} {errors:?}", bb.body.solids().count()); }
+         // In band: an escalation, or a self-touch whose side is
+         // undecided.
+         let findings: Vec<ValidationError> = errors
+@@ -771,3 +772,9 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
+         );
+     }
+ }
++
++#[test]
++fn probe_two() {
++    let tol = Tol::witness();
++    for pose in [("w60",1,4.0,1e-7),("w60",1,4.0,-1e-7),("w345",1,3.8,1e-7),("w345",1,3.8,-1e-7),("w60",1,4.0,3e-7),("w60",1,4.0,-3e-7),("w60",1,12.0,1e-7),("w60",1,12.0,-1e-7)] { eprintln!("{:?}", check_pose(pose, tol)); }
++}
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index c18fe66a5e..400b880d18 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -5735,7 +5735,7 @@ impl<T: Decide> EfPair<'_, T> {
+                     Some(None) => return CandidateRead::Clear,
+                     None => return CandidateRead::Unread,
+                 };
+-                match pierce_inside(body, e, f, t, self.band, errors) {
++                match pierce_inside(body, self.geo, e, f, t, self.band, errors) {
+                     Some(Some(q)) => errors.push(ValidationError::UnrecordedContact {
+                         contact: CensusContact::EdgeFacePierce {
+                             edge: e.key,
+@@ -5828,6 +5828,7 @@ fn pierce_span<T: Decide>(
+ /// the whole box or refuses.
+ fn pierce_inside<T: geom_brep::ScalarLanes>(
+     body: &Body<T>,
++    geo: &Geo<T>,
+     e: &EdgeGeo<T>,
+     f: &FaceGeo<T>,
+     t: T,
+@@ -5835,6 +5836,30 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
+     errors: &mut PairFindings,
+ ) -> Option<Option<Point3<T>>> {
+     let q = e.p0 + e.dir.get() * (t * e.len);
++    if std::env::var("PROTO").is_ok() {
++        let mut met = None;
++        for &w in &f.boundary {
++            let Some(p) = body.vertices.get(w).and_then(|d| body.points.get(d.point)).copied() else { continue };
++            if let Ok(Some((s, _))) = on_edge_interior_reading(p, e, band) { met = Some(e.p0 + e.dir.get() * s); }
++        }
++        if met.is_none() {
++            for g in geo.edges.iter().filter(|g| g.f_plus == f.key || g.f_minus == f.key) {
++                let mut dropped = PairFindings::of(EntityId::Edge(e.key), EntityId::Edge(g.key));
++                if let Some(Some(Meeting::Cross(p, _))) = lines_meeting(body, e, g, band, &mut dropped) {
++                    met = Some(p);
++                }
++            }
++        }
++        if let Some(p) = met {
++            let off = geom::plane_offset(f.origin, f.normal, p);
++            if matches!(decide(CensusRead::EdgeFace, Margin::of(off), band), Ok(Sign::Zero)) {
++                let old = contain(body, f.plane(), q, band, &mut PairFindings::of(EntityId::Edge(e.key), EntityId::Face(f.key)));
++                if std::env::var("PROBE").is_ok() { eprintln!("PROTO boundary {p:?} takes pierce {q:?}, was {old:?}"); }
++                else if old == Some(FaceContainment::In) { eprintln!("PROTO-IN {p:?} {q:?}"); }
++                return Some(None);
++            }
++        }
++    }
+     let at = contain(body, f.plane(), q, band, errors)?;
+     Some((at == FaceContainment::In).then_some(q))
+ }
