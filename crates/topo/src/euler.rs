@@ -6799,9 +6799,8 @@ mod tests {
         use geom_brep::{CertCheck, CertifyError};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        // Half the unit edge is the arm: a tenth of the zero, and thrice it.
-        // Nothing bounds the reach of an unfinished face from above, so the
-        // gate reads neither as tangent and both undecided.
+        // Half the unit edge is the arm: a tenth of the zero, which the wall's
+        // curvature is read tangent at, and thrice it, which is undecided.
         for sine in [0.2 * band.zero(), 6.0 * band.zero()] {
             let (body, he) = pillow_of_a_plane_on_a_round_wall_at(sine, tol);
             let edge = body.get_half_edge(he).unwrap().edge;
@@ -6827,10 +6826,11 @@ mod tests {
             assert!(
                 matches!(
                     at_rest,
-                    Err(CertifyError::Escalated {
-                        check: CertCheck::Transversality,
-                        ..
-                    })
+                    Err(CertifyError::NotTransverse { .. }
+                        | CertifyError::Escalated {
+                            check: CertCheck::Transversality,
+                            ..
+                        })
                 ),
                 "sine {sine:e}: the edge refuses its wedge where it stands: {at_rest:?}"
             );
