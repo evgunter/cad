@@ -4924,7 +4924,8 @@ fn via_arc<T: Real>(
 /// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
-/// tan(θ/4)), read over `σ·across`, which that decision makes positive
+/// tan(θ/4)), read over `σ·across`, which that decision
+/// ([`Gate::PathCollinearTarget`]'s sign) makes positive
 /// ([`crate::sugar::split_half_tan_held`]).
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):

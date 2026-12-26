@@ -56,11 +56,14 @@ to be closed there.
 **What each waits on** (2026-12-26).
 - **1** is the profile row's, which holds its three documents.
 - **3 is cured**: `sugar::split_half_tan_held` reads the split over `σ·across`, the
-  length whose sign `Gate::PathCollinearTarget` decided, and `quarter_tan_about`
-  over the radius. The tangent document builds over ± 1e-3 with nothing open. Its
+  length whose sign `Gate::PathCollinearTarget` decided. The tangent document builds over ± 1e-3 with nothing open. Its
   leaf is then refused as `Parted`, by
   `a-touch-decided-by-its-identity-leaves-another-record-than-one-decided-by-its-bound`.
-- **2 is what is left here, parked.** The cure is built, on branch
+- **2 is what is left here, parked**, with the `Center` arc's own half of 3: its
+  quarter-tangent over the radius. That half takes one evaluation from 27 s to
+  0.5 s beside the signed radius. Beside the norm it takes it to 5 s and costs
+  width (one leaf at ± 5e-6 becomes two), so it is not in without it. The cure is
+  built, on branch
   `boxfinish/a-radius-with-a-tolerance-certifies` at ec269f0db8: `center_arc` takes
   the length that `seg::axis_of` decides with the axis, on either side of either
   axis, and the norm where there is none. `EndpointStart` goes, and the document
@@ -74,7 +77,7 @@ to be closed there.
 
   The pass takes norms of its own (`|1 + s|` and a side's `|2 - s|`), so nothing is
   gained before the plane instance reads it.
-- **Off both axes** (centre `(3.5, 3.5)`) no axis is decided. With 2 and 3 both in,
+- **Off both axes** (centre `(3.5, 3.5)`) no axis is decided. With all of it in,
   `MappedSource` stays open at `[0, 1.8e-5]`: the square root of a quotient of 676
   terms over 2128, not reduced by hand. No work on it now.
 

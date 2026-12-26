@@ -1961,10 +1961,8 @@ pub(crate) fn centre_split<T: Real>(
 /// **The quarter-tangent of an arc about a known centre**: X =
 /// tan(Δθ/4) of the arc from `a` to `b` about `centre` on the carrier
 /// of `radius`, turning in the sense `sgn` (±1) — [`split_half_tan`] of
-/// [`centre_split`] read over `radius`, which its caller holds positive,
-/// accurate from a short arc to a near full turn. The chord's length is
-/// rooted over the radius's square, so a chord whose length is a multiple of
-/// the radius leaves no magnitude ([`split_half_tan_held`] says why). Ends off the carrier give the quarter-tangent the same
+/// [`centre_split`], read accurately from a short arc to a near full
+/// turn. Ends off the carrier give the quarter-tangent the same
 /// expression reads off them; what that proves is the caller's to say.
 pub(crate) fn quarter_tan_about<T: Real>(
     a: Point2<T>,
@@ -1973,10 +1971,8 @@ pub(crate) fn quarter_tan_about<T: Real>(
     radius: T,
     sgn: T,
 ) -> T {
-    let (chord, r_sq) = (b - a, radius.powi(2));
-    let len = (chord.norm_squared() / r_sq).sqrt();
-    let offset = (centre - a.mid(b)).dot(Vec2::new(-chord.y, chord.x)) / r_sq / len;
-    split_half_tan(sgn * (len * T::from_f64(0.5)), sgn * offset, T::one())
+    let (across, along) = centre_split(a, b, centre, sgn);
+    split_half_tan(across, along, radius)
 }
 
 #[cfg(test)]
@@ -2014,7 +2010,7 @@ mod tests {
     /// from the chord's own size down to `10⁻¹⁴` of it, on either side, the
     /// target ahead (a short arc) and behind (an arc near a full turn, where
     /// `len + along` cancels), chords from a millimetre to a kilometre. Each
-    /// is within 4 units of the enclosure of the split's exact value. Red with
+    /// is within 4 ulps of the enclosure of the split's exact value. Red with
     /// [`split_half_tan_near`] in the place of the choice of arms.
     #[test]
     fn a_split_over_its_held_length_is_read_as_well_as_the_split() {
