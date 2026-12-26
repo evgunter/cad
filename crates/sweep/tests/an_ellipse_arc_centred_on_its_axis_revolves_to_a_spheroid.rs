@@ -73,6 +73,16 @@ fn half<T: geom_core::Decide>(x: f64, radii: (f64, f64)) -> ProfileLoop<T> {
     ])
 }
 
+/// The upper half of a whole spheroid, on a disc.
+fn dome<T: geom_core::Decide>(x: f64, (a, c): (f64, f64)) -> ProfileLoop<T> {
+    let p = |r: f64, y: f64| Point2::new(T::from_f64(x + r), T::from_f64(y));
+    RawLoop::new([
+        (p(0.0, 0.0), Segment::Line),
+        (p(a, 0.0), arc(x, (a, c), PI / 2.0)),
+        (p(0.0, c), Segment::Line),
+    ])
+}
+
 /// A solid of a spheroid's band between two planes, or between two cones
 /// `cone` high: the lily's bud.
 fn zone<T: geom_core::Decide>(x: f64, (a, c): (f64, f64), cone: f64) -> ProfileLoop<T> {
@@ -94,6 +104,8 @@ fn profiles<T: geom_core::Decide>(x: f64) -> Vec<(&'static str, ProfileLoop<T>)>
         ("oblate", half(x, (1.5, 1.0))),
         ("ten times as long", half(x, (1.0, 10.0))),
         ("ten times as wide", half(x, (10.0, 1.0))),
+        ("prolate dome", dome(x, (1.0, 1.5))),
+        ("oblate dome", dome(x, (1.5, 1.0))),
         ("prolate zone", zone(x, (1.0, 1.5), 0.0)),
         ("oblate zone", zone(x, (1.5, 1.0), 0.0)),
         ("prolate bud", zone(x, (1.0, 1.5), 0.8)),
@@ -181,18 +193,20 @@ fn a_spheroids_revolve_is_at_rest_at_a_symbol_of_a_box() {
     at_rest_at::<Sym<Interval>>("Sym<Interval>");
 }
 
-/// The two bodies of [`a_spheroids_revolve_is_at_rest`] that hold the most
-/// of it: a whole spheroid, its poles on one meridian's ends, and a wedge
-/// of a bud, a wall of four edges between two cones.
+/// A whole spheroid of [`a_spheroids_revolve_is_at_rest`], its poles on the
+/// ends of one meridian.
 #[test]
-fn a_whole_spheroid_and_a_wedge_of_a_bud_are_at_rest() {
-    let (whole, bud) = (half::<f64>(0.0, (1.0, 1.5)), zone(0.0, (1.5, 1.0), 0.8));
-    for (what, lp, turn) in [
-        ("whole", whole, Revolution::Full),
-        ("bud", bud, Revolution::Partial(1.0)),
-    ] {
-        at_rest(what, &revolved(what, lp, 0.0, turn));
-    }
+fn a_whole_spheroid_is_at_rest() {
+    let lp = half::<f64>(0.0, (1.0, 1.5));
+    at_rest("whole", &revolved("whole", lp, 0.0, Revolution::Full));
+}
+
+/// A wedge of a bud of [`a_spheroids_revolve_is_at_rest`]: a wall of four
+/// edges between two cones.
+#[test]
+fn a_wedge_of_a_bud_is_at_rest() {
+    let lp = zone::<f64>(0.0, (1.5, 1.0), 0.8);
+    at_rest("bud", &revolved("bud", lp, 0.0, Revolution::Partial(1.0)));
 }
 
 /// **A spheroid's body turned and moved is at rest**, so no reading leans on
@@ -230,17 +244,24 @@ fn embedding(body: &Body<f64>) -> topo::clearance::Embedding {
 /// a sphere's arc in the same profile is.
 #[test]
 fn a_spheroids_revolve_is_embedded() {
-    let shapes = [("whole", None), ("zone", Some(0.0)), ("bud", Some(0.8))];
-    for (name, cone) in shapes {
+    let shapes = [
+        ("whole", half as fn(f64, (f64, f64)) -> ProfileLoop<f64>),
+        ("dome", dome),
+        ("zone", |x, radii| zone(x, radii, 0.0)),
+        ("bud", |x, radii| zone(x, radii, 0.8)),
+    ];
+    for (name, profile) in shapes {
         for turn in TURNS {
             let read = |radii: (f64, f64)| {
-                let lp = cone.map_or_else(|| half(0.0, radii), |cone| zone(0.0, radii, cone));
                 let what = format!("{name}, {radii:?}, {turn:?}");
-                (embedding(&revolved(&what, lp, 0.0, turn)), what)
+                (
+                    embedding(&revolved(&what, profile(0.0, radii), 0.0, turn)),
+                    what,
+                )
             };
             let (sphere, what) = read((1.0, 1.0));
             assert_eq!(sphere, topo::clearance::Embedding::Embedded, "{what}");
-            for radii in [(1.0, 1.5), (1.5, 1.0), (1.0, 4.0), (4.0, 1.0)] {
+            for radii in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
                 let (got, what) = read(radii);
                 assert_eq!(got, sphere, "{what}");
             }

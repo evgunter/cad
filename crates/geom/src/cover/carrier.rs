@@ -10,7 +10,7 @@
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
 //! distance to a surface of revolution in its meridian half-plane
-//! ([`Meridian`]), the cone's two lines with their gradients, and an arc's
+//! ([`Meridian`], a spheroid's by [`off_spheroid`]), the cone's two lines with their gradients, and an arc's
 //! signed distances read jointly in `(ρ, h)`. Each encloses a distance to
 //! the WHOLE carrier, whose low end is a distance to any face on it from
 //! below.
@@ -109,7 +109,8 @@ impl<T: Real> Meridian<T> {
     /// revolution, and for a sphere, whose distance is a function of the
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
-    /// to an ellipse is a quartic's root, and no lane reads it.
+    /// to an ellipse is a quartic's root, and it is read from below alone
+    /// ([`off_spheroid`]).
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -163,6 +164,33 @@ impl Meridian<Interval> {
         let one = least_magnitude(one);
         other.map_or(one, |other| one.min(least_magnitude(other)))
     }
+}
+
+/// **The distance from every point of `(rho, h)` to a spheroid of `radii`,
+/// from below**: `ρ` the distance from its axis, `h` the height along it
+/// from its centre.
+///
+/// `σ = √(ρ²/a² + h²/c²)` is the length of the point in the norm whose unit
+/// ball the spheroid bounds, so `|σ − 1|` is its distance from the surface
+/// in that norm, and no vector is shorter than `min(a, c)` times its length
+/// there. Outside, the spheroid also lies behind its tangent plane at the
+/// point scaled by `1/σ`, which the point stands `(σ² − 1)/((σ + 1)·|∇|)`
+/// or more before, `∇ = (ρ/a², h/c²)`: the distance to first order.
+#[must_use]
+pub fn off_spheroid(radii: crate::SpheroidRadii<Interval>, rho: Interval, h: Interval) -> f64 {
+    let one = Interval::from_f64(1.0);
+    let (across, along) = (rho / radii.equatorial_radius(), h / radii.polar_radius());
+    let squared = across.powi(2) + along.powi(2);
+    let scale = squared.sqrt();
+    let either = least_magnitude(scale - one) * low_end(radii.least()).max(0.0);
+    if low_end(scale) <= 1.0 {
+        return either.next_down().max(0.0);
+    }
+    let slope = ((across / radii.equatorial_radius()).powi(2)
+        + (along / radii.polar_radius()).powi(2))
+    .sqrt();
+    let before = (squared - one) / ((scale + one) * slope);
+    either.next_down().max(low_end(before))
 }
 
 /// **A cone's two signed forms at `p`, with their gradients**

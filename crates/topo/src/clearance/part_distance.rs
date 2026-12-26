@@ -188,13 +188,21 @@ fn least_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
 
 /// **The box `b`'s distance to the whole carrier, from below**: the
 /// least magnitude of its signed forms ([`signed_forms`]), and its range
-/// off a carrier at a level ([`off_level`]), the greater. Zero for any
-/// other carrier.
+/// off a carrier at a level ([`off_level`]), the greater; a spheroid's from
+/// how far it reaches from the axis and along it ([`geom::cover::off_spheroid`]).
+/// Zero for any other carrier.
 fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
     let forms =
         signed_forms(surface, b).map_or(0.0, |forms| least_form(forms.into_iter().map(|(g, _)| g)));
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
-    forms.max(level)
+    let round = match surface {
+        &geom::Surface::Spheroid { frame, radii } => {
+            let (w, n) = (*b - frame.origin(), frame.axis_unit().get());
+            geom::cover::off_spheroid(radii, w.cross(n).norm(), w.dot(n))
+        }
+        _ => 0.0,
+    };
+    forms.max(level).max(round)
 }
 
 /// What one reading of a distance to a face came to.
@@ -1139,7 +1147,8 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
 }
 
 /// **A stretch's distance to a whole surface of revolution from below,
-/// read in its meridian half-plane** ([`geom::cover::Meridian`]): its
+/// read in its meridian half-plane** ([`geom::cover::Meridian`], a
+/// spheroid's by [`geom::cover::off_spheroid`]): its
 /// height `h = w·n` along the axis and its offset `ρ = |w × n|` from it,
 /// `w` from the frame's origin and `n` the axis, each by the mean value
 /// ([`Stretch::mean`]) of a quantity affine in the point. On the axis the
@@ -1147,17 +1156,16 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
 /// and `w × n` have theirs. Zero for a carrier with no such meridian, and
 /// where a spline's derivative does not evaluate.
 fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
-    let (Some(frame), Some(meridian), Some(rate)) = (
-        surface.frame(),
-        geom::cover::Meridian::of(surface),
-        s.rate(),
-    ) else {
+    let (Some(frame), Some(rate)) = (surface.frame(), s.rate()) else {
         return 0.0;
     };
     let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
     let h = s.mean(w.dot(n), rate.dot(n));
     let rho = s.mean(w.cross(n), rate.cross(n)).norm();
-    meridian.off(rho, h)
+    match surface {
+        geom::Surface::Spheroid { radii, .. } => geom::cover::off_spheroid(*radii, rho, h),
+        _ => geom::cover::Meridian::of(surface).map_or(0.0, |meridian| meridian.off(rho, h)),
+    }
 }
 
 /// **The gap between a stretch and a cell of `surface` along the cell's
@@ -1247,7 +1255,8 @@ fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Co
 ///   rather than as its box; off a sphere, and for a segment beside the
 ///   axis of a cylinder or a ring torus, the level's is the whole distance;
 /// - [`off_round_along`], the piece's `ρ` and `h` each along it, which
-///   reads a piece on the axis of a cone or a spindle, or beside it;
+///   reads a piece on the axis of a cone, a spindle or a spheroid, or beside
+///   it;
 /// - [`off_carrier_along`], the signed forms along the piece, which read a
 ///   piece running along the carrier however long it is.
 fn piece_of<'a>(
@@ -4277,8 +4286,8 @@ pub(super) mod rows {
     use crate::test_support_fixtures::exact_segment;
 
     /// The carriers a floor reads, posed about a generic axis and off the
-    /// origin: a plane, a sphere, a cylinder, a cone, a ring torus and the
-    /// two sheets of a spindle.
+    /// origin: a plane, a sphere, a spheroid flat and one long, a cylinder,
+    /// a cone, a ring torus and the two sheets of a spindle.
     pub(super) fn carriers() -> Vec<(&'static str, Surface<f64>)> {
         let o = Point3::new(0.3, -0.2, 0.1);
         let axis = Vec3::new(1.0, 2.0, 3.0);
@@ -4292,6 +4301,20 @@ pub(super) mod rows {
                 Surface::Sphere {
                     frame: frame(),
                     radius: geom::Radius::fixture(0.7, tol),
+                },
+            ),
+            (
+                "flat spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(0.9, 0.3, tol),
+                },
+            ),
+            (
+                "long spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(0.3, 0.9, tol),
                 },
             ),
             (
@@ -4460,7 +4483,7 @@ pub(super) mod rows {
         let u = y.atan2(x);
         let of = |u: f64, span| least_over(span, passes, |v| (surface.eval(u, v) - p).norm()).1;
         match surface {
-            Surface::Sphere { .. } => of(u, (-FRAC_PI_2, FRAC_PI_2)),
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => of(u, (-FRAC_PI_2, FRAC_PI_2)),
             Surface::Torus { .. } => of(u, (-PI, PI)),
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
