@@ -5068,8 +5068,26 @@ failure-output = "immediate-final"
 #    0.97 s  sweep::all bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite
 # A flat ring's least from its axis over a box (hosted runner, alone):
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
+# A cone cut in a conic, read back; a dome less its top; the proved speed over
+# drawn nets (this box, dev, each alone):
+#    1.4 s  geom::all curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets
+#    41 s  step-import::all a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held
+#    6 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back
+#    6.1 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back
+#    0.31 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_cut_away
+#    0.51 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept
+#    0.49 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back
+#    0.5 s  step-import::all conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back
+#    0.66 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back
+#    4 s  step-import::all conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back
+#    4.6 s  step-import::all conic_cut_cones_read_back::a_hex_bolt_reads_back
+#    9.8 s  step-import::all conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back
+#    1.8 s  step-import::all conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back
+#    8.8 s  step-import::all conic_cut_cones_read_back::a_pencils_point_reads_back
 default-filter = """
 not (
+  (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_dome_less_its_top_is_held) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_near_a_parabola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_hyperbola_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_cut_away) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_parabola_reads_back_with_its_apex_kept) | test(=conic_cut_cones_read_back::a_cone_cut_in_a_part_of_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_cone_cut_in_an_ellipse_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_a_generator_reads_back) | test(=conic_cut_cones_read_back::a_frustum_cut_parallel_to_its_axis_reads_back) | test(=conic_cut_cones_read_back::a_hex_bolt_reads_back) | test(=conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back) | test(=conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back) | test(=conic_cut_cones_read_back::a_pencils_point_reads_back))) |
+  (binary_id(geom::all) & test(=curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
   (binary_id(editor-core::all) & (test(=a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls) | test(=a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does) | test(=a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it) | test(=a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_the_axis_and_the_turns) | test(=a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand) | test(=a_document_sweeps_along_a_screw::the_stance_is_in_the_key) | test(=a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written) | test(=a_document_sweeps_along_a_screw::a_square_wire_spring_keeps_a_face_to_its_axis) | test(=a_document_sweeps_along_a_screw::a_derivative_of_a_screw_is_refused_as_not_yet) | test(=a_document_sweeps_along_a_screw::an_outline_closes_about_its_axis_into_a_threaded_rod) | test(=a_document_sweeps_along_a_screw::a_round_wires_halves_are_walls_of_their_own) | test(=a_document_sweeps_along_a_screw::an_edit_of_the_outline_builds_the_rod_again) | test(=a_document_sweeps_along_a_screw::a_bar_twists_about_an_axis_across_its_section) | test(=a_document_sweeps_along_a_screw::a_rods_walls_are_its_outlines_legs) | test(=a_document_sweeps_along_a_screw::a_line_that_is_no_axis_of_a_screw_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven) | test(=a_document_sweeps_along_a_screw::a_rods_corners_are_its_outlines_wound_onto_its_caps) | test(=a_document_sweeps_along_a_screw::an_outline_that_meets_itself_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_segment_too_short_for_its_wall_is_told_to_be_longer) | test(=intent_s6_d_tangency::a_boss_traced_on_a_parts_wall_is_tangent_by_construction))) |
   (binary_id(editor-core) & test(=names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts)) |
