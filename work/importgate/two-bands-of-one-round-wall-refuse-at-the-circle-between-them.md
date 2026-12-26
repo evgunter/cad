@@ -31,6 +31,11 @@ among the generators it tries already.
 It names `an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses`, whose
 subject is a section of two surfaces. Here there is one surface and no section.
 
+Nothing is missing past the build. The kernel certifies such an edge: a curve
+of one surface's chart, splits on one surface among them, is
+`Chart(ChartCurve)` (`docs/DESIGN.md`, the table of descriptions), which is how
+the native body holds this one.
+
 Two corpus documents of 35 stop here. No body of the survey's random families
 did, since none stacks two rings of one radius.
 

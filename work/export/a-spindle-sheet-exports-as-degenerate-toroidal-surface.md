@@ -4,7 +4,7 @@ kind: issue
 title: step-export: a Surface::Spindle face refuses UnsupportedSurface; AP214's twin is DEGENERATE_TOROIDAL_SURFACE (|R| < r) or TOROIDAL_SURFACE (horn)
 status: open
 opened: 2026-11-03
-priority: P0
+priority: P3
 cost: M
 ---
 
@@ -25,5 +25,5 @@ its bodies do not leave the kernel for it (38 full revolves, 34 part revolves,
 3 pairs and 2 filleted caps). The smallest is a **pointed dome**: the half
 profile (0, 0), (10 mm, 0), an arc to (0, 30 mm), turned once. Any arc that a
 revolve turns about an axis nearer to its centre than its radius makes one: a
-bullet, a lens, a domed cap. That is a normal verb on normal geometry, so the
-band is P0.
+bullet, a lens, a domed cap. **I propose P0**: it is a
+normal verb on normal geometry. The header keeps the band that EXPORT gave it.
