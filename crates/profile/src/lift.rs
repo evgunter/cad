@@ -55,10 +55,10 @@
 //! nothing, but the CLOSING TARGET does
 //! ([`Start::arrives_tangent`](crate::path::Start::arrives_tangent)),
 //! so the chain seams at 0 and joint 0's tangency rides the arrival.
-//! Every closing verb takes that target, including the continuation —
-//! which is why a tangent joint whose leaving segment closes the loop
-//! straight is `continue_to` and not `.tangent().line(len)`: the
-//! continuation verb constructs the joint it mints, and it closes.
+//! Every closing verb takes that target, which is why a tangent joint
+//! whose leaving segment closes the loop straight is
+//! `.tangent().line_to(..)` and not `.tangent().line(len)`: `line` names
+//! no target, so it cannot close.
 //!
 //! # Directors
 //!
@@ -128,12 +128,9 @@ pub enum LiftRefusal {
     /// to spell. The error reads the lifted loop as loop 0, the only
     /// loop of a profile of its own, whatever loop it was elsewhere.
     Unclassified(crate::ProfileError),
-    /// A same-carrier arc run reaches the SEAM. `arc_continue` has no
-    /// closing form (it mints a structural subdivision vertex mid-chain
-    /// only), and closing with `arc_to(Start)` on the incoming carrier
-    /// leaves the seam's own zero-turn junction unconstructed, which
-    /// refuses `SeamTurnWithinTolerance`; the seam's construction is
-    /// `Start.arrives_tangent()`.
+    /// A same-carrier arc run reaches the SEAM: the driver refuses the
+    /// closing arc's departure as an unconstructed zero-turn junction,
+    /// and the lift re-spells such a leg only where it ends at a point.
     SameCarrierClose {
         /// The joint's vertex index in the SOURCE loop.
         joint: usize,
@@ -168,8 +165,8 @@ impl std::fmt::Display for LiftRefusal {
             }
             Self::SameCarrierClose { joint } => write!(
                 f,
-                "the same-carrier arc run at joint {joint} reaches the seam; arc_continue has \
-                 no closing form"
+                "the same-carrier arc run at joint {joint} reaches the seam, and the lift has \
+                 no spelling for that close"
             ),
         }
     }
@@ -548,30 +545,15 @@ fn chain_form(
             target,
         };
         if k > 0 && is_tangent[src] {
-            if let Segment::Ellipse(ellipse) = loop_.segments[src] {
-                origin.push(src);
-                program.push(Step::Tangent);
-                origin.push(src);
-                program.push(ellipse_to(ellipse));
-            } else if matches!(loop_.segments[src], Segment::Line) {
-                // A straight leg off a tangent joint IS the
-                // continuation verb, and the continuation verb
-                // constructs the joint it mints — so no `.tangent()` precedes it,
-                // and unlike `.line(len)` it closes.
-                origin.push(src);
-                if k + 1 == n {
-                    program.push(Step::ContinueTo(target));
-                } else {
-                    program.push(Step::Tangent);
-                    origin.push(src);
-                    program.push(Step::Line(here.distance(at(k + 1))));
-                }
-            } else {
-                origin.push(src);
-                program.push(Step::Tangent);
-                origin.push(src);
-                program.push(Step::ArcTo(ArcData::End { target }));
-            }
+            origin.push(src);
+            program.push(Step::Tangent);
+            origin.push(src);
+            program.push(match loop_.segments[src] {
+                Segment::Ellipse(ellipse) => ellipse_to(ellipse),
+                Segment::Line if k + 1 == n => Step::LineTo(target),
+                Segment::Line => Step::Line(here.distance(at(k + 1))),
+                Segment::Arc(_) => Step::ArcTo(ArcData::End { target }),
+            });
         } else {
             origin.push(src);
             program.push(match loop_.segments[src] {

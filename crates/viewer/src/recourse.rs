@@ -16,7 +16,7 @@
 //! describes what its op acts on. A document-editing offer is read off
 //! a landed run only through a [`Ran`], which only [`Current`] hands
 //! out, and only while that run is the committed document's
-//! ([`crate::session::DocSession::current`]); words answer the failure
+//! ([`crate::session::DocSession::whole_run`]); words answer the failure
 //! and are read off any run ([`node_words`]); a refusal's acts answer
 //! the batch that was refused; re-evaluating is always current. No
 //! offer carries a generation to its door: each door keeps its own
@@ -39,7 +39,7 @@ use pncad::document::{
 };
 use pncad::workspace::WorkspaceError;
 
-use crate::generation::{Settled, Waits};
+use crate::nodes::{Settled, Waits};
 use crate::parts::Standing;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
@@ -538,12 +538,14 @@ pub enum Question {
     IntoWorld,
     /// Whether an act lands, and answers its failure.
     Act(ActAsked),
+    /// Whether the loft an op makes, or matches again, builds.
+    Loft(Box<SessionOp>),
     /// What a press bends at a swept path's corner.
     Bend(BendAsked),
 }
 
 /// **A [`Question`]'s answer**, with the key it was asked under.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Answered {
     /// `None` for a node with no body.
     Door(BodyAsked, Option<ProductAct>),
@@ -553,6 +555,8 @@ pub enum Answered {
     IntoWorld(Result<String, String>),
     /// Whether it does.
     Act(ActAsked, bool),
+    /// Where its sections stand, and why it does not build.
+    Loft(Box<SessionOp>, crate::loftmatch::Tried),
     /// `None` where no press clears that corner.
     Bend(BendAsked, Option<Bend>),
 }
@@ -923,6 +927,7 @@ pub fn failure_offers(
             {
                 offers.extend(strays_in_the_list(current));
             }
+            offers.extend(count_set(current, failure.node, kind));
             if let NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) = kind {
                 offers.extend(bend_offer(current, (failure.node, *after)));
             }
@@ -1012,6 +1017,49 @@ fn lever_offer(
             ))),
         FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
     }
+}
+
+/// **The count that a pattern of a pattern reads, set to the number of
+/// copies there are**, where the placement `node` reads a member that the
+/// pattern `kind` names does not have: the pattern's own count was typed
+/// over and is smaller than the one the grid reads
+/// ([`crate::combine::KeyBinder`]).
+fn count_set(current: Current<'_>, node: RecipeNodeId, kind: &NodeErrorKind) -> Option<Offer> {
+    let doc = current.doc();
+    let NodeErrorKind::MemberOutOfRange { input, at } = kind.raised() else {
+        return None;
+    };
+    let Some(pncad::document::Node::Place { source, .. }) = doc.node(node) else {
+        return None;
+    };
+    let members = crate::world::members_of(doc, *input)?;
+    (source.at.iter().zip(at))
+        .enumerate()
+        .find_map(|(place, (&index, &read))| {
+            // The copies there are along this index.
+            let last = members.iter().filter_map(|member| member.get(place)).max();
+            let there = last.map_or(0, |last| last + 1);
+            if read < there {
+                return None;
+            }
+            let count = &doc.var(index)?.def().index()?.count;
+            // One variable that the count is, or the index's own number.
+            let var = match count.as_var() {
+                Some(var) => var,
+                None => count.as_integer().map(|_| index)?,
+            };
+            let called = crate::nodes::spelled_var(&doc.spoken_var(var));
+            let of = if var == index { "the count of " } else { "" };
+            cleared(
+                current,
+                Answers::Node(node),
+                format!("Set {of}{called} to {there}"),
+                SessionOp::SetVariable {
+                    var,
+                    value: crate::props::SlotValue::Count(there),
+                },
+            )
+        })
 }
 
 /// **The offers a node's failure `kind` makes** apart from its levers.
@@ -1128,6 +1176,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
+        | Refusal::SeveralBodies { .. }
         | Refusal::StepClear(_)
         | Refusal::Frame(_)
         | Refusal::Edit(_)

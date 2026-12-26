@@ -143,12 +143,14 @@ pub(crate) mod band_end;
 pub(crate) mod battery;
 pub mod build;
 pub(crate) mod chain;
+mod closing;
 mod consume;
 mod contact;
 mod junction;
 pub mod naming;
 mod open;
 pub(crate) mod reach;
+mod seam;
 pub mod surgery;
 mod trihedron;
 
@@ -382,6 +384,22 @@ geom_core::decisions! {
         /// sides of the band — the two feet neither one point nor clearly
         /// apart. Reported through the straddle door, never decided itself.
         TurnFeet,
+        /// `BlendDecision::TurnTrims`: at a turn onto a band about a
+        /// circular rim, the two bands' trims on the face they share still
+        /// cross: how far the two rims' offsets there overlap. It passes
+        /// definitely positive; zero or less is
+        /// [`UnbuiltEnd::BandsApart`].
+        TurnTrims,
+        /// `BlendDecision::TurnWallsLean`: at a turn onto a band about a
+        /// circular rim, how far apart the two bands end on the seam. Zero
+        /// lands them on the third edge at one point; a definite distance is
+        /// [`UnbuiltEnd::WallsLeanApart`].
+        TurnWallsLean,
+        /// `BlendDecision::FaceTrims`: whether the trims on a face still go
+        /// round it ([`UnbuiltEnd::FaceCloses`]). Its margin is how long a
+        /// trim is, the way its edge runs, or how far short of crossing two
+        /// of them stop.
+        FaceTrims,
         /// `cylinder_cylinder_section`: a filleted turn's two cylinders
         /// meet in the two ellipses whose one in the trihedron's plane of
         /// symmetry is the mitre. Decided in `geom-brep` (the radii equal,
@@ -396,6 +414,10 @@ geom_core::decisions! {
         /// definite zero is the surgery contradicting itself
         /// ([`BlendError::SurgeryInvariant`]) and only the band refuses here.
         CarrierFrame,
+        /// `BlendDecision::EdgeRun`: which way a new edge's stored carrier
+        /// runs from its start to its end. Asked only where neither way is
+        /// known to run forward, which over a box is one that holds both.
+        EdgeRun,
     }
 }
 
@@ -459,7 +481,11 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::CarrierFrame => self.erased(),
+            | Self::TurnTrims
+            | Self::TurnWallsLean
+            | Self::FaceTrims
+            | Self::CarrierFrame
+            | Self::EdgeRun => self.erased(),
         }
     }
 
@@ -543,6 +569,20 @@ impl BlendDecision {
                  (the distance between their feet and the overrun's chord read on different \
                  sides of the band)"
             }
+            Self::TurnTrims => {
+                "whether the two bands turning at a vertex still cross on the face they share \
+                 (the margin is how far their edges there overlap)"
+            }
+            Self::TurnWallsLean => {
+                "whether a round edge's band and the one it meets at a corner end at one point, \
+                 their two walls leaning alike off the face they share (the margin is the \
+                 distance between the two ends)"
+            }
+            Self::FaceTrims => {
+                "whether the lines that a blend trims a face to still go round what is left of \
+                 it (the margin is how long such a line is, or how far short of crossing \
+                 another it stops)"
+            }
             Self::MitreSection => {
                 "whether a filleted turn's two bands meet in an ellipse (the margin is the \
                  section's: the radii's difference, the axes' parallelism or their coplanarity)"
@@ -551,6 +591,7 @@ impl BlendDecision {
                 "whether a band's or a corner patch's surface has an axis and a seam direction \
                  clearly off it (the margin is the shorter of the two before it is normalized)"
             }
+            Self::EdgeRun => "which way round its curve a new edge runs from its start to its end",
         }
     }
 
@@ -591,7 +632,11 @@ impl BlendDecision {
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
             }
+            Self::TurnTrims => BANDS_APART_RECOURSE,
+            Self::TurnWallsLean => WALLS_LEAN_APART_RECOURSE,
+            Self::FaceTrims => FACE_CLOSES_RECOURSE,
             Self::CarrierFrame => FILLET3_CARRIER_FRAME_RECOURSE,
+            Self::EdgeRun => FILLET3_EDGE_RUN_RECOURSE,
         }
     }
 
@@ -612,6 +657,8 @@ impl BlendDecision {
             Self::KnifeEnd => Some(("opening", SizedPass::NonZero)),
             Self::ChainArm => Some(("link length", SizedPass::Positive)),
             Self::CutOffFeet => Some(("separation of the feet", SizedPass::Positive)),
+            Self::TurnTrims => Some(("overlap", SizedPass::Positive)),
+            Self::FaceTrims => Some(("length", SizedPass::Positive)),
             Self::ConvexitySign => Some(("wedge opening", SizedPass::NonZero)),
             // The pairing's own margin, over the folded arm; the wedge
             // it can quote instead is read in `sized_on`.
@@ -629,7 +676,10 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::MitreSection => None,
+            | Self::TurnWallsLean
+            | Self::MitreSection
+            // A run that a box holds both ways round is no size.
+            | Self::EdgeRun => None,
             // `geom_brep::DIHEDRAL_ARM`'s offer is withheld: a tolerance
             // that decides the arm decides the wedge it meters too
             // (`geom_brep`'s `at_wedge`), transverse unless the wedge
@@ -1165,6 +1215,63 @@ pub enum UnbuiltEnd {
         /// line or a circle, whose speed is constant).
         margin: ClassifiedMargin,
     },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// their trims on the face they share no longer cross at this size: the
+    /// bands have come apart, and the face between them is gone.
+    BandsApart {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+        /// The size below which the trims cross here and go round the whole
+        /// face, in metres: where another corner of it closes first, that.
+        below: f64,
+        /// How far the two rims' offsets overlap on the shared face, as
+        /// `BlendDecision::TurnTrims` decided it.
+        margin: ClassifiedMargin,
+    },
+    /// The trims on a face no longer go round what is left of it: one runs
+    /// backwards, its two ends having passed one another, or two cross that
+    /// are not turning there. The bands leave nothing of the face, or leave it in
+    /// pieces (`closing`).
+    FaceCloses {
+        /// An edge whose trim runs backwards, or crosses another's.
+        edge: EdgeKey,
+        /// The size below which the trims go round the face.
+        below: f64,
+        /// How long the trim is, or how far short of crossing the other it
+        /// stops, in metres, as `BlendDecision::FaceTrims` decided it.
+        margin: ClassifiedMargin,
+    },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// the two edges cross there by no more than the tolerance: they are as
+    /// good as tangent, though their directions say that they turn, and no
+    /// size changes it.
+    NearlyTangent {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+    },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// they cross there too close to tangent for the curve that they meet
+    /// along to be certified at this tolerance: the two edges are nearly
+    /// tangent at the vertex, or the bands are about to come apart at this
+    /// size, or the tolerance is coarse. Where the trims cross two fillets
+    /// touch, at any angle of the edges, and that angle is how fast they
+    /// part from there; two chamfers cross at an angle all along.
+    SeamUnread {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+        /// Which verb's bands they are.
+        kind: BlendKind,
+    },
+    /// Two bands turn at a vertex, one of them about a circular rim, and
+    /// the walls below them lean differently off the face they share: one
+    /// band would run on past the other's end.
+    WallsLeanApart {
+        /// The vertex the two bands turn at.
+        vertex: VertexKey,
+        /// The distance between the two bands' ends on the seam, as
+        /// `BlendDecision::TurnWallsLean` decided it.
+        margin: ClassifiedMargin,
+    },
     /// A band would have to stop where its edge runs on smoothly: into an
     /// unrequested edge tangent to its support, or, at a vertex whose
     /// edges round both ways, into the odd edge's cut-off arc.
@@ -1199,6 +1306,14 @@ impl UnbuiltEnd {
             Self::FeetCross { .. } => FEET_CROSS_RECOURSE,
             Self::FootInsideAFace { .. } => FOOT_INSIDE_A_FACE_RECOURSE,
             Self::ObliqueEndFace { .. } => OBLIQUE_END_FACE_RECOURSE,
+            Self::BandsApart { .. } => BANDS_APART_RECOURSE,
+            Self::FaceCloses { .. } => FACE_CLOSES_RECOURSE,
+            Self::NearlyTangent { .. } => NEARLY_TANGENT_RECOURSE,
+            Self::SeamUnread { kind, .. } => match kind {
+                BlendKind::Fillet => FILLET_SEAM_UNREAD_RECOURSE,
+                BlendKind::Chamfer => SEAM_UNREAD_RECOURSE,
+            },
+            Self::WallsLeanApart { .. } => WALLS_LEAN_APART_RECOURSE,
             Self::RunOut { odd: Some(_), .. } => FILLET3_MIXED_CORNER_RECOURSE,
             Self::Valence { .. }
             | Self::Indeterminate { .. }
@@ -1219,12 +1334,17 @@ impl UnbuiltEnd {
             } => (BlendDecision::CornerIndependence, margin),
             Self::FeetCross { margin, .. } => (BlendDecision::CutOffFeet, margin),
             Self::ObliqueEndFace { margin, .. } => (BlendDecision::CapTransverse, margin),
+            Self::BandsApart { margin, .. } => (BlendDecision::TurnTrims, margin),
+            Self::FaceCloses { margin, .. } => (BlendDecision::FaceTrims, margin),
+            Self::WallsLeanApart { margin, .. } => (BlendDecision::TurnWallsLean, margin),
             Self::Valence { .. }
             | Self::DependentNormals { margin: None, .. }
             | Self::Seam { .. }
             | Self::Indeterminate { .. }
             | Self::CurvedEndFace { .. }
             | Self::FootInsideAFace { .. }
+            | Self::NearlyTangent { .. }
+            | Self::SeamUnread { .. }
             | Self::RunOut { .. } => return None,
         };
         debug_assert_eq!(
@@ -1277,6 +1397,33 @@ impl fmt::Display for UnbuiltEnd {
                 f,
                 "two band ends set their feet along one edge, which is too short for them: \
                  the feet cross or coincide ({margin})"
+            ),
+            Self::BandsApart { below, margin, .. } => write!(
+                f,
+                "the bands of two edges that meet at a corner come apart on the face they \
+                 share: a whole face is left there only below {} ({margin})",
+                Told::at_most_figures(below, geom_core::Dimension::Length, 3)
+                    .told_in(Notation::CANONICAL)
+            ),
+            Self::FaceCloses { below, margin, .. } => write!(
+                f,
+                "the bands meet across a face that they stand on, so no whole face is left \
+                 between them: one is left only below {} ({margin})",
+                Told::at_most_figures(below, geom_core::Dimension::Length, 3)
+                    .told_in(Notation::CANONICAL)
+            ),
+            Self::NearlyTangent { .. } => f.write_str(
+                "the two edges that meet at a corner are too near tangent there to turn from one \
+                 onto the other, and too far from it to run on as one",
+            ),
+            Self::SeamUnread { .. } => f.write_str(
+                "the bands of two edges that meet at a corner cross there too close to tangent \
+                 for the curve that they meet along to be certified at this tolerance",
+            ),
+            Self::WallsLeanApart { margin, .. } => write!(
+                f,
+                "the walls below a round edge and the one it meets at a corner lean differently \
+                 off the face they share, so one band would run on past the other ({margin})"
             ),
             Self::RunOut { odd: None, .. } => f.write_str(PARTIAL_TANGENT_RUN),
             Self::RunOut { odd: Some(_), .. } => {
@@ -1454,9 +1601,10 @@ pub const FILLET3_KNIFE_END_RECOURSE: &str = "leave that cusp or slit out of the
 pub const FILLET3_SPINE_RECOURSE: &str =
     "reduce the fillet radius below the spine's own curvature radius";
 /// The recourse for a chain that is not G1 where a curved link meets
-/// another — the one junction predicate 4 still refuses, a definite
-/// turn between two plane–plane links being two chain ends instead —
-/// and for an in-band reading at any junction. Held to it by
+/// another at a definite turn that no plan builds — the two round
+/// opposite ways, or the face they share is curved, any other definite
+/// turn being two chain ends instead — and for an in-band reading at any
+/// junction. Held to it by
 /// `blend_recourse_followability::the_chain_recourse_is_followed_by_a_tangent_continuous_chain`,
 /// which follows it to a whole smooth rim that carves.
 pub const FILLET3_CHAIN_RECOURSE: &str = "supply a connected chain that is tangent-continuous \
@@ -1519,6 +1667,42 @@ pub const FOOT_INSIDE_A_FACE_RECOURSE: &str = "request every edge at the vertex 
 pub const OBLIQUE_END_FACE_RECOURSE: &str = "end the round edge at a flat face that holds its \
      axis";
 
+/// The recourse of [`UnbuiltEnd::BandsApart`] and the lever of
+/// `BlendDecision::TurnTrims`: each band moves its trim in with its size,
+/// so a smaller one brings the crossing back. Held to it by
+/// `band_round_turn::the_bands_come_apart_at_the_size_the_refusal_names`.
+pub const BANDS_APART_RECOURSE: &str = "use a smaller size, so the two bands still meet on the \
+     face they share";
+/// The recourse of [`UnbuiltEnd::FaceCloses`] and the lever of
+/// `BlendDecision::FaceTrims`. Held to it by `band_face_closes`.
+pub const FACE_CLOSES_RECOURSE: &str = "use a smaller size, so that some of the face is left \
+     between the bands";
+/// The recourse of [`UnbuiltEnd::SeamUnread`]: the bands cross at the
+/// angle of their trims, which is the edges' own at size zero and closes
+/// toward the largest size. No smaller size is offered: the sizes that
+/// refuse at a coarse tolerance are scattered, and half the size built 5 of
+/// 19 of them, where a chamfer and a tolerance of 1e-9 each built all 19. Held to it by
+/// `band_round_turn::just_below_the_limit_the_seam_builds_or_says_it_is_unread`
+/// and `band_round_turn::a_corner_nearly_tangent_builds_or_says_so`.
+pub const SEAM_UNREAD_RECOURSE: &str = "make the two edges tangent at the corner, or turn them \
+     more sharply there; where they turn sharply already, use a tighter tolerance";
+/// [`SEAM_UNREAD_RECOURSE`] at two fillets: two chamfers there cross at an
+/// angle all along, and build. Held to it by the same rows.
+pub const FILLET_SEAM_UNREAD_RECOURSE: &str = "chamfer the two edges instead; or make them \
+     tangent at the corner, or turn them more sharply there; where they turn sharply already, use \
+     a tighter tolerance";
+/// The recourse of [`UnbuiltEnd::NearlyTangent`]. Held to it by
+/// `band_round_turn::a_corner_nearly_tangent_builds_or_says_so` and
+/// `band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`.
+pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the corner, or turn \
+     them more sharply there";
+/// The recourse of [`UnbuiltEnd::WallsLeanApart`] and the lever of
+/// `BlendDecision::TurnWallsLean`: walls square to the shared face end both
+/// bands at one point of the edge between them, and that is the one lean the
+/// corner builds over
+/// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
+/// by `band_round_turn::walls_that_lean_differently_refuse`.
+pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
 /// built only square ([`BlendError::ObliqueMixedCorner`]). It names the requests
@@ -1566,6 +1750,11 @@ pub const FILLET3_CAP_TILT_RECOURSE: &str = "square the end face to the edge, wh
 pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend rounds clearly off \
      meeting edge-on, back to back or along one line, so the band's surface has an axis and a \
      seam it can read";
+/// The lever of `BlendDecision::EdgeRun`: the edge's two ends stand apart, but
+/// over a range of parameters wide enough to hold them either side of half a
+/// turn, or of each other.
+pub const FILLET3_EDGE_RUN_RECOURSE: &str = "narrow the range the parameters are given over, so \
+     that each new edge runs one way at every point of it";
 /// The lever of `BlendDecision::CornerIndependence`, in band and on its
 /// decided arm ([`UnbuiltEnd::DependentNormals`]) alike.
 ///
@@ -2426,7 +2615,9 @@ impl BlendError {
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
             | Self::UnsupportedChain { edge, .. }
-            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }) => vec![EntityId::Edge(*edge)],
+            | Self::UnbuiltEnd(
+                UnbuiltEnd::FeetCross { edge, .. } | UnbuiltEnd::FaceCloses { edge, .. },
+            ) => vec![EntityId::Edge(*edge)],
             // Where a band end is what refuses every smaller size, the
             // lever is what is picked at that corner, so it is cited
             // first and the face the size does not fit after it.
@@ -2450,6 +2641,10 @@ impl BlendError {
                 | UnbuiltEnd::Indeterminate { vertex }
                 | UnbuiltEnd::CurvedEndFace { vertex }
                 | UnbuiltEnd::ObliqueEndFace { vertex, .. }
+                | UnbuiltEnd::BandsApart { vertex, .. }
+                | UnbuiltEnd::NearlyTangent { vertex }
+                | UnbuiltEnd::SeamUnread { vertex, .. }
+                | UnbuiltEnd::WallsLeanApart { vertex, .. }
                 | UnbuiltEnd::FootInsideAFace { vertex },
             )
             | Self::Escalated {
@@ -2564,13 +2759,18 @@ impl ClearanceFit {
 
     /// **The band end that refuses the least size tried, where none
     /// built and that end's own recourse is what helps**: every tag but
-    /// [`UnbuiltEnd::FeetCross`], whose recourse is the size's.
+    /// [`UnbuiltEnd::FeetCross`], [`UnbuiltEnd::BandsApart`] and
+    /// [`UnbuiltEnd::FaceCloses`], whose recourse is the size's.
     #[must_use]
     pub fn end_unbuilt(&self) -> Option<UnbuiltEnd> {
-        self.search
-            .as_ref()?
-            .end()
-            .filter(|end| !matches!(end, UnbuiltEnd::FeetCross { .. }))
+        self.search.as_ref()?.end().filter(|end| {
+            !matches!(
+                end,
+                UnbuiltEnd::FeetCross { .. }
+                    | UnbuiltEnd::BandsApart { .. }
+                    | UnbuiltEnd::FaceCloses { .. }
+            )
+        })
     }
 
     /// **How many sizes the search built**, the refusal's own run not
@@ -3274,7 +3474,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 40] = [
+pub const ALL_RECOURSES: [(&str, &str); 47] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3307,6 +3507,12 @@ pub const ALL_RECOURSES: [(&str, &str); 40] = [
     ("turn", FILLET3_TURN_RECOURSE),
     ("cap-tilt", FILLET3_CAP_TILT_RECOURSE),
     ("oblique-end-face", OBLIQUE_END_FACE_RECOURSE),
+    ("bands-apart", BANDS_APART_RECOURSE),
+    ("seam-unread", SEAM_UNREAD_RECOURSE),
+    ("fillet-seam-unread", FILLET_SEAM_UNREAD_RECOURSE),
+    ("face-closes", FACE_CLOSES_RECOURSE),
+    ("nearly-tangent", NEARLY_TANGENT_RECOURSE),
+    ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
@@ -3318,6 +3524,7 @@ pub const ALL_RECOURSES: [(&str, &str); 40] = [
     ("feet-cross", FEET_CROSS_RECOURSE),
     ("foot-inside", FOOT_INSIDE_A_FACE_RECOURSE),
     ("carrier-frame", FILLET3_CARRIER_FRAME_RECOURSE),
+    ("edge-run", FILLET3_EDGE_RUN_RECOURSE),
 ];
 
 #[cfg(test)]
@@ -4001,6 +4208,32 @@ mod recourse_tests {
                     ),
                 },
                 UnbuiltEnd::FootInsideAFace { vertex },
+                UnbuiltEnd::NearlyTangent { vertex },
+                UnbuiltEnd::SeamUnread {
+                    vertex,
+                    kind: crate::blend::BlendKind::Fillet,
+                },
+                UnbuiltEnd::SeamUnread {
+                    vertex,
+                    kind: crate::blend::BlendKind::Chamfer,
+                },
+                UnbuiltEnd::BandsApart {
+                    vertex,
+                    below: 0.5,
+                    margin: decided(
+                        crate::blend::BlendDecision::TurnTrims,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
+                },
+                UnbuiltEnd::WallsLeanApart {
+                    vertex,
+                    margin: decided(
+                        crate::blend::BlendDecision::TurnWallsLean,
+                        1e-3,
+                        Sign::Positive,
+                    ),
+                },
                 UnbuiltEnd::FeetCross {
                     edge,
                     margin: decided(
@@ -4012,6 +4245,15 @@ mod recourse_tests {
                 UnbuiltEnd::FeetCross {
                     edge,
                     margin: decided(crate::blend::BlendDecision::CutOffFeet, 1e-12, Sign::Zero),
+                },
+                UnbuiltEnd::FaceCloses {
+                    edge,
+                    below: 0.5,
+                    margin: decided(
+                        crate::blend::BlendDecision::FaceTrims,
+                        -1e-3,
+                        Sign::Negative,
+                    ),
                 },
                 UnbuiltEnd::RunOut {
                     vertex,

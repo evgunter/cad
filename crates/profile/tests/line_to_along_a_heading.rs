@@ -10,11 +10,7 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::path::program::{Pen, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
-use profile::{
-    ArcData, ArcSide, Open, PartialPath, PathError, PathErrorKind, ReplayErrorKind, Start, Step,
-    Sweep, Target, replay,
-};
-use test_utils::fuzz::Rng;
+use profile::{ArcSide, Open, PartialPath, PathError, PathErrorKind, Start, Sweep};
 
 test_utils::gated_to![
     "crates/profile/src/path.rs",
@@ -87,7 +83,7 @@ fn a_target_is_checked_against_a_written_heading() {
             assert_eq!(outcome(leg(q)), Ok(bits(q)), "{what}, {miss:e} off");
         }
         match leg(p(1.0 - 20.0 * k * eps, 2.0)) {
-            Err(PathError::ContinuationTargetOffRay { across, along }) => {
+            Err(PathError::ContinuationTargetOffRay { across, along, .. }) => {
                 let (across, along) = (crate::common::told(&across), crate::common::told(&along));
                 assert!((across - 20.0 * k * eps).abs() < eps, "{what}: {across:e}");
                 assert!((along - 2.0).abs() < 1e-9, "{what}: {along}");
@@ -320,6 +316,70 @@ fn a_directed_leg_closes_at_the_start() {
     assert!(!said.contains("kernel"), "{said}");
 }
 
+/// **A close off its line, or behind its departure, never says to move
+/// the start**, which other legs leave from, and what it says draws: the
+/// direction turned, the departure moved, and, off the line, the
+/// direction left out. A written point's refusals say the point moves.
+#[test]
+fn a_close_that_misses_the_start_moves_the_leg() {
+    let (south, east) = ((0.0, -1.0), (1.0, 0.0));
+    let round = |to: Point2<f64>| {
+        Open.at(p(0.0, 0.0))
+            .toward(east.0, east.1, tol())
+            .unwrap()
+            .line(1.0, tol())
+            .unwrap()
+            .line_to(p(1.0, 1.0), tol())
+            .unwrap()
+            .line_to(to, tol())
+            .unwrap()
+    };
+    let from = |at: Point2<f64>, dir: (f64, f64)| {
+        round(at)
+            .toward(dir.0, dir.1, tol())
+            .unwrap()
+            .line_to(Start, tol())
+    };
+    let onto = |q| {
+        round(p(0.0, 1.0))
+            .toward(0.0, -1.0, tol())
+            .unwrap()
+            .line_to(q, tol())
+    };
+    let above = p(0.0, 1.0);
+    let in_band = 0.5 * (1.0 + tol().k()) * tol().eps();
+    let turned = "turn the direction bound before this leg toward the start, or leave it out, or \
+                  move the point that the leg leaves from";
+    let ahead = "move the point that the leg leaves from, so that the start is ahead of it, or, \
+                 where a direction is bound before the leg, bind the opposite one";
+    let refused = |at, dir| from(at, dir).map(|_| ()).expect_err("off the start");
+    for (what, err, want) in [
+        ("off the line", refused(above, (0.1, -1.0)), turned),
+        ("in band", refused(above, (in_band, -1.0)), turned),
+        ("behind", refused(above, (0.0, 1.0)), ahead),
+    ] {
+        let said = err.to_string();
+        assert!(said.contains(want), "{what}: {said}");
+        assert!(!said.contains("move the target"), "{what}: {said}");
+    }
+    for (what, closed) in [
+        ("the direction turned", from(above, south)),
+        ("the departure moved", from(p(-0.1, 1.0), (0.1, -1.0))),
+        ("the direction left out", round(above).line_to(Start, tol())),
+        ("the departure moved behind", from(p(0.0, -1.0), (0.0, 1.0))),
+    ] {
+        closed.unwrap_or_else(|e| panic!("{what}: {e}"));
+    }
+    for (q, want) in [
+        (p(0.1, 0.5), "move the target onto the run's line"),
+        (p(0.0, 1.5), "move the target ahead of that point"),
+    ] {
+        let said = onto(q).map(|_| ()).expect_err("no leg").to_string();
+        assert!(said.contains(want), "{said}");
+    }
+    onto(p(0.0, 0.5)).expect("on the line, and ahead");
+}
+
 /// **The seam is read over the shorter of the close and the first leg**,
 /// the close here: a turn at the start that shows over the first metre
 /// is zero over a close too short to show it, in band over a longer one,
@@ -359,177 +419,5 @@ fn a_seam_is_read_over_the_directed_close() {
             want,
             "a close {len:e} long"
         );
-    }
-}
-
-/// What a program lowers to, or how it refuses: the closed loop, or the
-/// refusal with its step, every number spelled to the bit.
-fn lowered(steps: &[Step<f64>]) -> (Option<usize>, String) {
-    match replay(steps, tol()) {
-        Ok(lp) => (None, format!("{lp:?}")),
-        Err(e) => {
-            let step = e.step();
-            match e.kind {
-                ReplayErrorKind::Path(e) => (Some(step), format!("{:?}", e.refusal())),
-                ReplayErrorKind::Transition { state, verb } => {
-                    (Some(step), format!("{state:?} {verb:?}"))
-                }
-            }
-        }
-    }
-}
-
-/// `head`, a continuation to `target` and `tail`, written with
-/// `continue_to` and with `.tangent().line_to`: they lower to one loop,
-/// or refuse alike.
-fn both_spellings_agree(head: &[Step<f64>], target: Target<f64>, tail: &[Step<f64>]) -> bool {
-    let old = [head, &[Step::ContinueTo(target)], tail].concat();
-    let new = [head, &[Step::Tangent, Step::LineTo(target)], tail].concat();
-    let (old_at, was) = lowered(&old);
-    let (new_at, now) = lowered(&new);
-    // The new spelling has one step more, before the leg.
-    let shifted = old_at.map(|at| at + usize::from(at >= head.len()));
-    assert_eq!(
-        (shifted, &was),
-        (new_at, &now),
-        "\n{head:?}\n{target:?}\n{tail:?}\n{}",
-        test_utils::fuzz::replay()
-    );
-    old_at.is_none()
-}
-
-/// **`continue_to(t)` is `.tangent().line_to(t)`**, bit for bit, on each
-/// way a continuation ends: a point on the ray and near it, after a line,
-/// an arc and a run of continuations, the close, undeclared and declared.
-#[test]
-fn a_continuation_is_a_declared_leg_to_the_point() {
-    let eps = tol().eps();
-    let to = |x, y| Step::LineTo(Target::Point(p(x, y)));
-    let line = vec![Step::At(p(0.0, 0.0)), to(1.0, 0.0)];
-    let arc = vec![
-        Step::At(p(0.0, 0.0)),
-        Step::Toward { dx: 1.0, dy: 0.0 },
-        Step::ArcTo(ArcData::Sweep {
-            r: 1.0,
-            side: ArcSide::Left,
-            angle: 0.7,
-        }),
-    ];
-    let run = vec![
-        Step::At(p(0.0, 0.0)),
-        to(1.0, 0.0),
-        Step::ContinueTo(Target::Point(p(2.0, 0.5 * eps))),
-    ];
-    let past = [to(3.0, 4.0), to(0.0, 4.0), Step::LineTo(Target::Start)];
-    let off_the_arc = {
-        let Ok(Some(tip)) = pen(&arc, None, tol()) else {
-            panic!("the arc ends")
-        };
-        tip.at + tip.heading.unwrap().get() * 1.5
-    };
-    let onto_the_start = vec![
-        Step::At(p(0.0, 0.0)),
-        to(1.0, 0.0),
-        to(1.0, 1.0),
-        to(0.0, 1.0),
-        to(0.0, 0.5),
-    ];
-    let along_the_start = vec![
-        Step::At(p(0.0, 0.0)),
-        to(1.0, 0.0),
-        to(1.0, 1.0),
-        to(-2.0, 1.0),
-        to(-2.0, 0.0),
-        to(-1.0, 0.0),
-    ];
-    type Row<'a> = (&'a [Step<f64>], Target<f64>, &'a [Step<f64>]);
-    let builds: [Row; 6] = [
-        (&line, Target::Point(p(2.0, 0.0)), &past),
-        (&line, Target::Point(p(2.0, -0.5 * eps)), &past),
-        (&arc, Target::Point(off_the_arc), &past),
-        (&run, Target::Point(p(2.5, 0.0)), &past),
-        (&onto_the_start, Target::Start, &[]),
-        (&along_the_start, Target::StartArriving, &[]),
-    ];
-    for (head, target, tail) in builds {
-        assert!(
-            both_spellings_agree(head, target, tail),
-            "{head:?} to {target:?} builds"
-        );
-    }
-}
-
-/// The same, over random chains and targets on, near, off and behind the
-/// ray, and closes the last leg heads for.
-#[test]
-fn no_continuation_differs_from_its_declared_leg() {
-    let mut r = test_utils::fuzz::start("line-to-along-a-heading");
-    let (eps, k) = (tol().eps(), tol().k());
-    let point = |r: &mut Rng| p(r.range(-3.0, 3.0), r.range(-3.0, 3.0));
-    let leg = |r: &mut Rng| match r.below(5) {
-        0 | 1 => vec![Step::LineTo(Target::Point(point(r)))],
-        2 => vec![Step::ArcTo(ArcData::Bulge {
-            target: Target::Point(point(r)),
-            b: r.range(-0.9, 0.9),
-        })],
-        3 => vec![
-            Step::Tangent,
-            Step::ArcTo(ArcData::End {
-                target: Target::Point(point(r)),
-            }),
-        ],
-        _ => vec![
-            Step::Angle(r.range(-3.0, 3.0)),
-            Step::Line(r.range(0.1, 2.0)),
-        ],
-    };
-    for _ in 0..test_utils::fuzz::scaled(2_000) {
-        let start = point(&mut r);
-        let mut head = vec![Step::At(start)];
-        // A direction for the first side, which a close may arrive along.
-        let theta = r.range(-3.0, 3.0);
-        let first = [Step::Angle(theta), Step::Line(r.range(0.1, 2.0))];
-        head.extend(first);
-        for _ in 0..r.below(3) {
-            head.extend(leg(&mut r));
-        }
-        let close = r.below(3) == 0;
-        if close {
-            // Two legs of one line that ends at the start.
-            let back = if r.below(2) == 0 {
-                theta
-            } else {
-                r.range(-3.0, 3.0)
-            };
-            let u = geom_core::Vec2::new(back.cos(), back.sin());
-            let (near, far) = (r.range(0.1, 1.0), r.range(1.1, 2.0));
-            head.push(Step::LineTo(Target::Point(start - u * far)));
-            head.push(Step::LineTo(Target::Point(start - u * near)));
-        }
-        let Ok(Some(Pen {
-            at,
-            heading: Some(heading),
-            ..
-        })) = pen(&head, None, tol())
-        else {
-            continue;
-        };
-        let u = heading.get();
-        let target = if close {
-            [Target::Start, Target::StartArriving][r.below(2)]
-        } else {
-            let miss = [0.0, 0.0, 0.9, -0.9, 0.5 * (1.0 + k), 2.0 * k][r.below(6)] * eps;
-            let along = [r.range(0.1, 2.0), r.range(0.1, 2.0), 5.0 * k * eps, -0.5][r.below(4)];
-            Target::Point(at + u * along + geom_core::Vec2::new(-u.y, u.x) * miss)
-        };
-        let mut tail = Vec::new();
-        if !close {
-            if r.below(3) == 0 {
-                tail.push(Step::Line(r.range(0.1, 1.0)));
-            }
-            tail.extend(leg(&mut r));
-            tail.push(Step::LineTo(Target::Start));
-        }
-        both_spellings_agree(&head, target, &tail);
     }
 }

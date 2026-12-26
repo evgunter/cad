@@ -593,7 +593,7 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
                     pair: SurfacePair::new(s1, s2),
                     selector: geom_brep::CurveSelector::Witness(m),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },
