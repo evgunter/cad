@@ -4259,10 +4259,12 @@ fn beside_into_corner(
 ///   leaves into it across the edge but the edge bends out of it, so the
 ///   vertex's own point refuses against the parting. Red without the
 ///   point's curvature check (the cell's reading only splits).
-/// - The cylinder about `(0, R)` over a cell as wide as its radius: the
-///   cross rate `C` is not proven one sign there, so the Taylor bound's
-///   premise fails and the cell splits. Red without the cell check
-///   (the curvature alone reads Within).
+/// - The cylinder about `(0, R)` over a cell half its radius along the
+///   edge each way and as deep across it: the cross rate `C` is not
+///   proven one sign there (its enclosure as built is about
+///   `[−0.26, 1.89]`), so the Taylor bound's premise fails and the cell
+///   splits. Red without the cell check: the curvature alone reads
+///   Within there.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod into_corner_rows {
@@ -4426,8 +4428,11 @@ mod into_corner_rows {
         for pose in poses() {
             let at = pose.name;
             assert!(
-                matches!(read(&pose, R, (R, 0.1), Sign::Positive), Some(Depth::Split)),
-                "{at}: the cross rate is not one sign over a cell as wide as the radius"
+                matches!(
+                    read(&pose, R, (0.5 * R, 0.5 * R), Sign::Positive),
+                    Some(Depth::Split)
+                ),
+                "{at}: the cross rate is not one sign over a cell half the radius across"
             );
         }
     }
