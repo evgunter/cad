@@ -177,8 +177,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         face_of: Operand::B,
         why,
     };
+    let out = geom_brep::SpanCap::Halvings.ran_out();
+    let spent = unsettled(geom_brep::roots::Unsettled::Spent(out)).to_string();
+    assert!(spent.contains(&out.to_string()), "the cap is said: {spent}");
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
-    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 14] = [
+    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 15] = [
         (
             "a result no model represents, non-manifold",
             BooleanError::NonManifoldResult {
@@ -232,6 +235,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::Limit),
         ),
         (
+            "a walk out of a cap",
+            unsettled(geom_brep::roots::Unsettled::Spent(out)),
+            Ok(Refusal::Unsettled),
+        ),
+        (
             "a walk past its budget",
             unsettled(geom_brep::roots::Unsettled::Exhausted),
             Ok(Refusal::Unsettled),
@@ -274,12 +282,22 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     assert_eq!(
         BooleanError::TouchesItself {
             operand: op,
-            record: 0,
+            record: Some(0),
             faces,
         }
         .refusal(),
         Ok(Refusal::Limit),
         "an area self-touch inside one shell, not read yet"
+    );
+    assert_eq!(
+        BooleanError::SolidsOverlap {
+            operand: op,
+            solids: [crate::SolidKey::default(); 2],
+            unread: None,
+        }
+        .refusal(),
+        Ok(Refusal::Limit),
+        "a meet that holds one shell with two pieces, not built yet"
     );
     assert_eq!(
         BooleanError::ToolSeatUnread {
@@ -448,14 +466,14 @@ fn an_undescribed_edges_ending_blames_what_was_measured() {
 /// exact.
 #[test]
 fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
-    use geom_brep::{AnalyticRung3Refusal, CertifyError, HullStop};
+    use geom_brep::{AnalyticRung3Refusal, BoundStop, CertifyError};
     let said = |error: &BooleanError| error.render(geom_brep::recourse::Reading::Build);
     let limit = refused_exactly(CertifyError::AnalyticRung3(
         AnalyticRung3Refusal::KernelLimit {
             operand: geom::SurfaceKind::Torus,
             bound: 3e-6,
             margin: diag().margin,
-            stop: HullStop::Stall,
+            stop: BoundStop::Stall,
             width: 1e-9,
             extent: 1.0,
         },

@@ -302,10 +302,7 @@ fn block_with_d_bore(big_r: f64, flat: f64, len: f64) -> Body<f64> {
         .expect("the D-bore profile validates");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(len, ExtrudeSide::Along),
         tol(),
     )
     .expect("the D-bore extrudes")
@@ -422,10 +419,7 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
         .expect("the die's profile validates");
     let die: Body<Probe> = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
         tol(),
     )
     .expect("the die extrudes")

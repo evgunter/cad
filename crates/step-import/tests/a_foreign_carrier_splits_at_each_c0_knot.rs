@@ -397,14 +397,14 @@ fn the_circular_half_frustum_promotes_whole_instead_of_splitting() {
     let cones: Vec<f64> = b
         .faces()
         .filter_map(|(fk, _)| match b.face_surface(fk) {
-            Ok(geom::Surface::Cone { half_angle, .. }) => Some(half_angle.get()),
+            Ok(geom::Surface::Cone { slope, .. }) => Some(slope.get()),
             _ => None,
         })
         .collect();
     assert_eq!(cones.len(), 1, "one cone wall");
     assert!(
-        (cones[0] - 0.5_f64.atan()).abs() < 1e-12,
-        "the frustum's half-angle: {}",
+        (cones[0] - 0.5).abs() < 1e-12,
+        "the frustum's slope: {}",
         cones[0]
     );
     assert!(

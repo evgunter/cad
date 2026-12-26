@@ -6,6 +6,8 @@
 //! * [`edge_curve`]: an edge's certified curve, every miss typed;
 //! * [`edge_key`] and [`sides`]: the order-free key of a triangle side,
 //!   and a triangle's three, which every census of sides reads;
+//! * [`by_side`]: entries keyed by side, grouped for a census of every
+//!   shared side;
 //! * [`overused_identified_edge_in`]: the fan census about an
 //!   identified vertex, which finds an edge one patch uses three or more
 //!   times (the chart lane runs it on each emitted patch whose polygon
@@ -93,6 +95,40 @@ pub(crate) const fn sides(t: [u32; 3]) -> [(u32, u32); 3] {
     [edge_key(x.0, x.1), edge_key(y.0, y.1), edge_key(z.0, z.1)]
 }
 
+/// **`entries` in side order**, each side's own together and ascending
+/// among themselves: what a census of every shared side walks as runs.
+///
+/// Placed by the side's lesser end through a table over the ids, then
+/// sorted within each end's few, so the cost is the entries' and the
+/// greatest lesser end's. For sides between two shared ids of the whole
+/// body, which are dense from 0; one face's are not, and would pay for
+/// every other face's ids.
+pub(crate) fn by_side<T: Copy + Ord>(entries: Vec<((u32, u32), T)>) -> Vec<((u32, u32), T)> {
+    let ids = entries.iter().map(|&((a, _), _)| a as usize + 1).max();
+    // Each id's entries: first how many, then where the next one goes.
+    let mut at = vec![0usize; ids.unwrap_or(0)];
+    for &((a, _), _) in &entries {
+        at[a as usize] += 1;
+    }
+    let mut below = 0;
+    for next in &mut at {
+        below += core::mem::replace(next, below);
+    }
+    let mut out = entries.clone();
+    for entry in entries {
+        let next = &mut at[entry.0.0 as usize];
+        out[*next] = entry;
+        *next += 1;
+    }
+    // Each id's place is now its run's end.
+    let mut from = 0;
+    for to in at {
+        out[from..to].sort_unstable();
+        from = to;
+    }
+    out
+}
+
 /// The edge incident to an IDENTIFIED vertex that this patch uses more
 /// than twice, if any — the emitted form of #678's class, re-derived
 /// over the emission rather than argued from the grid, for whichever
@@ -176,5 +212,21 @@ mod tests {
         let elsewhere = [[5, 6, 2], [6, 5, 3], [5, 6, 4]];
         assert_eq!(overused_identified_edge_in(&identified, &elsewhere), None);
         assert_eq!(overused_identified_edge_in(&HashSet::new(), &three), None);
+    }
+}
+
+#[cfg(test)]
+mod side_order {
+    /// **Placed by the lesser end, entries stand as a whole sort leaves
+    /// them**: a hub's many, ids with none between, one entry repeated,
+    /// and no entry at all.
+    #[test]
+    fn entries_by_side_stand_as_a_whole_sort_leaves_them() {
+        let mut entries: Vec<((u32, u32), i64)> = (0..40).map(|i| ((3, 50 - i), 1)).collect();
+        entries.extend([((9, 10), 1), ((0, 7), -1), ((9, 10), -1), ((0, 7), -1)]);
+        let mut sorted = entries.clone();
+        sorted.sort_unstable();
+        assert_eq!(super::by_side(entries), sorted);
+        assert_eq!(super::by_side::<i64>(Vec::new()), Vec::new());
     }
 }

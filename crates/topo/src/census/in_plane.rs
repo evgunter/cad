@@ -17,16 +17,10 @@
 //! - **`B` on `P`**: the carrier reading decides the two planes one
 //!   carrier, a margin decided Zero, either sense (the planar face-pair
 //!   arm's Door 1, [`crate::boolean::carrier_pair_decided`]),
-//!   which the census reads as one plane wherever it decides it. On that
-//!   plane the two faces are compact regions. Where no edge of one meets
-//!   an edge of the other, each boundary loop lies wholly inside or
-//!   wholly outside the other face: it is connected, and misses that
-//!   face's boundary. Where the regions meet, their intersection is a
-//!   nonempty compact set of the plane, so it has a boundary point; that
-//!   point lies on one face's boundary and in the other face, off the
-//!   other's boundary, so in its interior, and the loop through it lies
-//!   inside. So every edge pair apart, and one point of every loop of each
-//!   face placed `Out` of the other, put the faces apart. This is not the
+//!   which the census reads as one plane wherever it decides it. The two
+//!   are apart where every edge pair is, and one point of every loop of
+//!   either face is placed `Out` of the other: the boundary argument of
+//!   [`mod@super::one_carrier`], which holds the proof. This is not the
 //!   planar face-pair arm's interiors reading
 //!   (`census::planar_interiors_meet`): that one asks whether two
 //!   polygons' interiors meet, on aligned faces, and a shared boundary
@@ -51,7 +45,7 @@
 //!   not place, and refuses.
 //!
 //! Either role is tried for each face. An edge pair is apart along a
-//! direction ([`crate::separating::apart`]): the axis between
+//! direction ([`crate::separating::parted`]): the axis between
 //! their anchors, the world axes, and the directions the pair's faces
 //! propose (`depth_gap::toward`, `depth_gap::across`); the gap is less
 //! both edges' [`sweep_pad`], as a face pair's is. A placement counts only
@@ -73,7 +67,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, face_placement};
 use crate::cover::{edge_cover, edge_end_point};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::live::{BoundaryMember, proven};
-use crate::separating::{Item, apart, planar_axis, world_axes};
+use crate::separating::{Item, every, parted, planar_axis, world_axes};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -118,35 +112,35 @@ fn loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Loop<T>>> {
         .collect()
 }
 
-/// Whether `p` lies definitely outside `face`, on its plane.
+/// Whether `p` lies definitely outside `face`, on its plane; `None` where the
+/// placement refuses, or no door reads the face's trim.
 fn outside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
     band: Band,
-) -> bool {
-    matches!(
-        face_placement(body, face, p, band, InPlaneRead::OnPlane),
-        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out)))
-    )
+) -> Option<bool> {
+    match face_placement(body, face, p, band, InPlaneRead::OnPlane) {
+        Ok(CurvedPlacement::Trim(at)) => at.map(|at| at == FaceContainment::Out),
+        Ok(CurvedPlacement::OffCarrier) => Some(false),
+        Err(_) => None,
+    }
 }
 
 /// **Whether the planar faces `a`, `b` are apart where each meets the
 /// other's plane** (module docs), each edge pair read along the world
-/// axes and `proposed`.
+/// axes and `proposed`. `None` where no reading proves it and one refused.
 pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     (x, a): (&Body<T>, FaceKey),
     (y, b): (&Body<T>, FaceKey),
     proposed: &[UnitVec3<T>],
     band: Band,
-) -> bool {
-    let (Some(la), Some(lb)) = (loops(x, a), loops(y, b)) else {
-        return false;
-    };
+) -> Option<bool> {
+    let (la, lb) = (loops(x, a)?, loops(y, b)?);
     let mut axes = world_axes().to_vec();
     axes.extend_from_slice(proposed);
     let edges_apart = |(p, e): Edge<'_, T>, (q, f): Edge<'_, T>| {
-        apart(
+        parted(
             (p, Item::Edge(e)),
             (q, Item::Edge(f)),
             &axes,
@@ -157,20 +151,30 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     let one_plane = crate::boolean::carrier_pair_decided(x, a, y, b, band)
         .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()));
     if one_plane {
-        return la.iter().all(|l| outside(y, b, l.point, band))
-            && lb.iter().all(|l| outside(x, a, l.point, band))
-            && la.iter().flat_map(|l| &l.edges).all(|&ea| {
-                lb.iter()
-                    .flat_map(|l| &l.edges)
-                    .all(|&eb| edges_apart((x, ea), (y, eb)))
-            });
+        let points = (la.iter().map(|l| outside(y, b, l.point, band)))
+            .chain(lb.iter().map(|l| outside(x, a, l.point, band)));
+        let edges = la.iter().flat_map(|l| &l.edges).flat_map(|&ea| {
+            let of_b = lb.iter().flat_map(|l| &l.edges);
+            of_b.map(move |&eb| (ea, eb))
+        });
+        return every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))));
     }
-    standing((x, a, &la), (y, b, &lb), &edges_apart, band)
-        || standing((y, b, &lb), (x, a, &la), &edges_apart, band)
+    let one = standing((x, a, &la), (y, b, &lb), &edges_apart, band);
+    if one == Some(true) {
+        return one;
+    }
+    match standing((y, b, &lb), (x, a, &la), &edges_apart, band) {
+        Some(false) => one,
+        other => other,
+    }
 }
 
 /// An edge of its body.
 type Edge<'b, T> = (&'b Body<T>, EdgeKey);
+
+/// Whether two edges are apart, `None` where one has no cover
+/// ([`crate::separating::parted`]).
+type EdgesApart<'r, T> = dyn Fn(Edge<'_, T>, Edge<'_, T>) -> Option<bool> + 'r;
 
 /// A face's levered outward normal ([`planar_axis`]) and its reach
 /// diagonal's length, the scale its in-plane slope is read against.
@@ -185,19 +189,20 @@ fn normal<T: geom_brep::ScalarLanes>(
 
 /// The second reading (module docs): `b`, bounded by `lb`, standing on
 /// the plane of `x`'s face `a`, apart from `a` where it meets that plane.
+/// `None` where a reading refused.
 fn standing<T: geom_brep::ScalarLanes>(
     (x, a, la): (&Body<T>, FaceKey, &[Loop<T>]),
     (body, b, lb): (&Body<T>, FaceKey, &[Loop<T>]),
-    edges_apart: &dyn Fn(Edge<'_, T>, Edge<'_, T>) -> bool,
+    edges_apart: &EdgesApart<'_, T>,
     band: Band,
-) -> bool {
+) -> Option<bool> {
     let face = x.proven_face(a);
     let Ok(&geom::Surface::Plane { frame, .. }) = face.surface() else {
-        return false;
+        return Some(false);
     };
     let origin = frame.origin();
     let (Some((n, _)), Some((nb, lever))) = (normal(x, a, band), normal(body, b, band)) else {
-        return false;
+        return None;
     };
     let half = T::from_f64(0.5);
     let steep = (n.get().cross(nb.get()).norm() - half) * lever;
@@ -205,7 +210,7 @@ fn standing<T: geom_brep::ScalarLanes>(
         decide(InPlaneRead::Slope, Margin::of(steep), band),
         Ok(Sign::Positive)
     ) {
-        return false;
+        return Some(false);
     }
     let side = |p: Point3<T>| {
         decide(
@@ -222,11 +227,11 @@ fn standing<T: geom_brep::ScalarLanes>(
         let edge = proven(&body.edges, e, EntityId::Edge);
         let ends = [edge.he_plus, edge.he_minus].map(|he| edge_end_point(body, e, he, "end"));
         let [Some(s0), Some(s1)] = ends.map(side) else {
-            return false;
+            return Some(false);
         };
         for s in [s0, s1] {
             if s != Sign::Zero && *sense.get_or_insert(s) != s {
-                return false;
+                return Some(false);
             }
         }
         let straight = super::edge_line(body, e).is_some();
@@ -237,31 +242,29 @@ fn standing<T: geom_brep::ScalarLanes>(
         }
     }
     let Some(sense) = sense else {
-        return false;
+        return Some(false);
     };
     let off = |e: EdgeKey| {
         // cover-reader: refuses — a curved edge's cover's support must lie definitely off the plane: a looser cover asks more of the edge and refuses a pair that is apart
-        let Ok(cover) = edge_cover(body, e) else {
-            return false;
-        };
+        let cover = edge_cover(body, e).ok()?;
         let (lo, hi) = cover.range_along(origin, n.get());
         let gap = match sense {
             Sign::Positive => lo,
             _ => T::zero() - hi,
         };
-        matches!(
+        Some(matches!(
             decide(InPlaneRead::ArcSide, Margin::of(gap), band),
             Ok(Sign::Positive)
-        )
+        ))
     };
-    arcs.into_iter().all(off)
-        && touching.iter().all(|&(e, ends, signs)| {
-            ends.iter()
-                .zip(signs)
-                .all(|(&p, s)| s != Sign::Zero || outside(x, a, p, band))
-                && la
-                    .iter()
-                    .flat_map(|l| &l.edges)
-                    .all(|&ea| edges_apart((body, e), (x, ea)))
-        })
+    let touching = touching.iter().flat_map(|&(e, ends, signs)| {
+        let on_plane = ends
+            .into_iter()
+            .zip(signs)
+            .filter(|(_, s)| *s == Sign::Zero);
+        let points = on_plane.map(|(p, _)| outside(x, a, p, band));
+        let of_a = la.iter().flat_map(|l| &l.edges);
+        points.chain(of_a.map(move |&ea| edges_apart((body, e), (x, ea))))
+    });
+    every(arcs.into_iter().map(off).chain(touching))
 }

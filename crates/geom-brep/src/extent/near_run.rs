@@ -452,6 +452,7 @@ pub enum RunPart<'c, T: Real> {
 /// first state ([`NearRun::of`]): four pieces. A line is one exact
 /// piece, a point is never cut. A structure constant: verdicts are
 /// pinned unchanged at two, four and eight pieces.
+// work-bound: unspendable — every halving is made, and the pieces that a run starts from turn on how many
 pub(crate) const NEAR_RUN_START_HALVINGS: u32 = 2;
 
 #[cfg(any(test, feature = "test-support"))]

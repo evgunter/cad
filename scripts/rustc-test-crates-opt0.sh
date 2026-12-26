@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# rustc-test-crates-opt0.sh — the PR test job's RUSTC_WORKSPACE_WRAPPER,
-# and local-scripts/test-fast.sh's.
+# rustc-test-crates-opt0.sh — the RUSTC_WORKSPACE_WRAPPER of the PR test
+# job, of the jobs that build as it does (probe, closure, the drift check, the
+# nightly's all-features suite), and of local-scripts/test-fast.sh.
 #
 # A workspace member's integration-test binary (`tests/all.rs`, which
 # `scripts/gates/test-aggregation.sh` holds to one per member) and the
@@ -36,6 +37,12 @@
 # a stack of a stated size (`test_utils::own_thread::on_the_smallest_stack`),
 # which RUST_MIN_STACK does not change.
 #
+# CAD_OPT0_MEMBERS=1 builds every workspace member at 0, libraries and
+# profile overrides included, for a job whose tests take seconds and whose
+# build takes minutes (ci.yml's mesh budget row). The externals keep cargo's
+# level, so they still come from the shared cache. Cargo does not see this
+# variable: give such a build a target directory of its own.
+#
 # CAD_OPT0_LOG, when set, gets one line per binary named above:
 # `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job
 # checks it against the binaries the build wrote, so a wrapper that stops
@@ -60,6 +67,9 @@ for arg in "$@"; do
   esac
   prev=$arg
 done
+if [ "${CAD_OPT0_MEMBERS:-}" = 1 ] && [ "$level" != none ]; then
+  exec "$rustc" "$@" -C opt-level=0
+fi
 if $test_crate && [ -n "$src" ]; then
   if [ "$level" = 1 ]; then
     [ -z "${CAD_OPT0_LOG:-}" ] || echo "rewrote $src" >> "$CAD_OPT0_LOG"

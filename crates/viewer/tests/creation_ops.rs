@@ -1185,7 +1185,7 @@ fn the_product_is_what_the_author_adds_to_it() {
             .count()
     };
     assert_eq!(assembles(doc), 1, "one `⊔`, the product's");
-    let bodies = viewer::world::product_without(doc, big);
+    let bodies = vec![pncad::document::Operand::Var(small)];
     let outcome = session.perform(SessionOp::SetProduct { bodies });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -1469,7 +1469,14 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(
+        first,
+        &then,
+        Some(0.02),
+        pncad::document::LoftMatch::InOrder,
+        Notation::CANONICAL,
+    )
+    .expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1562,6 +1569,7 @@ fn a_lofts_step_is_read_off_its_sections() {
         node(1),
         &[node(2), node(3), node(4)],
         Some(0.0028),
+        pncad::document::LoftMatch::InOrder,
         Notation::DEFAULT,
     );
     let Ok(SessionOp::AddLoft { then, .. }) = op else {
@@ -2420,6 +2428,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

@@ -57,11 +57,11 @@
 //! (a drum wall's section loop, which goes all the way round) or not,
 //! separates it. Which side of it is the region a curve bounds is the
 //! curve's to say only where it does not wind: there it bounds a disc.
-//! So a parity read as membership of a cylinder face's region (the ring
-//! re-homing's) rests on the face being a disc of the chart, no loop of
-//! it winding round the axis, as on a cone and a torus; a run that
-//! winds (a seamless band's) bounds no disc, and its side would be read
-//! off its orientation, which the parity does not see. On a cone, the paths run on the punctured nappe, an annulus, and
+//! Where it winds (a seamless band's run), its orientation says, which a
+//! path that arrives on the curve reads and a parity between two points
+//! does not see. The ring re-homing reads by arrival
+//! (`chord_join`'s `path_ring_side`), so on a cylinder it needs a curve
+//! that separates and no disc. On a cone, the paths run on the punctured nappe, an annulus, and
 //! the curve bounds a disc of it: it lies on one face, and no loop of the
 //! face winds round the axis, so no curve on it winds round the apex. On
 //! a torus, the paths run anywhere on it and the curve bounds a disc: it
@@ -70,8 +70,13 @@
 //! lifts closed. A loop that does not wind is one whose chart walk closes
 //! on its start, its deck elements composed to the identity
 //! (`pcurves::loop_windings`' `zero`); nothing about how far the loop
-//! spans the chart enters, and the at-rest pass does not yet refuse a
-//! loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
+//! spans the chart enters. The face merge makes no loop that winds: on a
+//! carrier with a period it leaves the run unmerged where a shared edge
+//! that does not dangle may be the cut that keeps the period open
+//! (`merge_faces`' `Doubled::PeriodCut`), and where no loop of the merged
+//! face closes in the chart as its outline (`curved_outline_ring`), each
+//! `MergeCoplanarError::PeriodClosure`. The at-rest pass does not yet
+//! refuse a loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
 //! across a curve that bounds is its ends' sides of the disc, whichever
 //! way round the tube or the axis it goes.
 //!
@@ -153,6 +158,12 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Two edges of a loop run along one curve.
+        OneCurve,
+        /// A loop runs back along itself, within the band.
+        RunsBack,
+        /// A ring stands farther from a piece's edges than the piece is wide.
+        ClearOfThePiece,
     }
 }
 
@@ -175,7 +186,7 @@ pub(crate) enum Quadric<T: Real> {
     /// `axis` from the apex.
     Cone {
         axis: geom::Line<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
     },
     /// `axis` from the centre.
     Torus {
@@ -201,9 +212,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
+            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle: half_angle.get(),
+                slope,
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -240,10 +251,10 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
             Self::Cone {
                 axis: line @ geom::Line { dir: axis, .. },
-                half_angle,
+                slope,
             } => {
                 let (h, w) = line.param_and_offset(p);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 w.normalize() * c - axis.get() * h.select_le_zero(-s, s)
             }
             Self::Torus { axis, major, .. } => {
@@ -1049,7 +1060,7 @@ impl<T: Real> ConicArc<T> {
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's data, as the carrier holds it.
     spiric: crate::spiric_oval::SpiricOval<T>,
-    /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
+    /// Its plane's frame: the axis the spiric's `u_ref`, to rounding.
     plane: geom::Frame<T>,
     span: (T, T),
     /// The side of its plane's two loops the oval's own lies on; `None`
@@ -2244,29 +2255,17 @@ fn meet_refused(fault: geom_brep::curve_pair::MeetFault) -> Result<Option<usize>
 }
 
 impl<T: Decide> ConicArc<T> {
-    /// A lower bound on the distance from `x` to the arc: the distance
-    /// to the arc of the circle of radius `b` over the same span
-    /// ([`geom::Curve3::distance_within`], whose reading of a box is a
-    /// floor under each of its points: `ring_path::arc_floor_rows`), less
-    /// `|a − b|`, which bounds how far a conic point lies from the
-    /// circle's at the same principal anomaly.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// **A lower bound on the distance from `x` to the arc**
+    /// (`ring_path::arc_floor_rows`), [`crate::cover::arc_nearest`]'s: a
+    /// circle's own distance, and an ellipse's cover's nearest. The
+    /// ellipse's reads zero past an end of a very short arc of a nearly
+    /// round one, where the arc is that distance away: too low, so a
+    /// segment there is not read apart. An arc with no cover has no
+    /// distance: the reading is not a number, and a decision on it refuses.
     pub(crate) fn distance_floor(&self, x: Point3<T>) -> T {
-        let k = self.conic();
-        let (f, (a, b)) = (k.frame(), k.semi_axes());
-        let circle = geom::Curve3::Circle(geom::Circle::new(f, k.semi_sizes().1));
-        // The circle's parameter is the conic's principal anomaly, the
-        // parameter itself save on an ellipse held on its arc off its
-        // vertex, where it is the anchor's anomaly on.
-        let (s0, c0) = k.principal_anomaly(T::zero());
-        let turn = geom::Azimuth::of(s0, c0).near(T::zero());
-        let Some(arc) = circle.distance_within(x, (self.span.0 + turn, self.span.1 + turn)) else {
-            unreachable!("a circle's arc distance is closed-form")
-        };
-        arc - (a - b).abs()
+        // cover-reader: refuses — the arc's nearest distance, an ellipse's off its cover, is the floor a segment's miss clears on: a looser cover lowers the floor and reads fewer segments apart, never one that meets the arc
+        crate::cover::arc_nearest(&self.carrier, self.span, x)
+            .unwrap_or_else(|| T::from_f64(f64::NAN))
     }
 }
 
@@ -2651,7 +2650,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         _ => Refused::Escalated(diag),
     };
     match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
@@ -2659,6 +2658,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
             unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
         }
+        CrossWhy::End { diag, .. } => Refused::Escalated(diag),
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.
@@ -2666,6 +2666,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
             MeetFault::Unsettled(
                 Unsettled::Meter { .. }
                 | Unsettled::Exhausted
+                | Unsettled::Spent(_)
                 | Unsettled::Floor
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }
@@ -2896,9 +2897,10 @@ mod tests {
 
     /// **A segment from a point on an arc's plane, off the arc, meets
     /// the arc nowhere.** The unit cylinder about `z` cut by a plane
-    /// tilted `atan 2.5` about `y`, in an ellipse whose semi-axes differ
-    /// by more than the arc between azimuths 0.5 and 1 is long, so no
-    /// segment near it is decided apart from it by its distance. From
+    /// tilted `atan 2.5` about `y`, in an ellipse, its arc between
+    /// azimuths 0.5 and 1. A segment longer than twice its midpoint's
+    /// distance from the arc is not decided apart from it by its distance
+    /// ([`segment_misses`]), and is read by its crossing of the plane. From
     /// the ellipse's points at azimuths 1.2 and 0.3, every path to a
     /// point off the plane on the same side of the arc's span decides,
     /// and crosses the arc an even number of times.
@@ -3767,18 +3769,20 @@ mod tests {
 
     /// **A segment with an end on a conic's plane is read apart from
     /// the arc only where it misses it** ([`segment_misses`]): a circle,
-    /// an ellipse with `a > b` about its major vertex and one with
-    /// `a < b`, in three frames at scales 1 and 1e3, against the
+    /// an ellipse with `a > b` about its major vertex, held at its centre
+    /// and on its arc, and one with `a < b`, in three frames at scales 1 and 1e3, against the
     /// distance oracle.
     /// - Named poses, each read as the oracle says. A segment crossing
     ///   the arc whose midpoint lies 0.4 from it, half its length 0.5,
     ///   is red against the mutant "half the length read at a quarter";
     ///   a segment crossing the ellipse at its major vertex, whose
-    ///   midpoint lies `a − b` from the circle of radius `b`, against
-    ///   the mutant "`|a − b|` dropped from the floor".
+    ///   midpoint lies `a − b` from the circle of radius `b`, against a
+    ///   distance from that circle in the arc's place. A segment beside
+    ///   the wide ellipse's centre is read apart: red against a floor
+    ///   under the arc's distance looser by `a − b`.
     /// - Every segment between the points of a polar grid on the plane,
     ///   and from them to the grid lifted off the plane: any read apart
-    ///   lies off the arc by the oracle. Both mutants are red here too.
+    ///   lies off the arc by the oracle. The first two are red here too.
     #[test]
     fn a_segment_from_a_conics_plane_is_read_apart_only_where_it_misses() {
         let mut apart = 0usize;
@@ -3794,6 +3798,23 @@ mod tests {
             let circle = conic(1.0, 1.0, (0.3, 1.4));
             let wide = conic(1.5, 0.5, (-0.5, 0.5));
             let tall = conic(0.5, 1.5, (1.0, 2.2));
+            // The wide arc, on its ellipse held at the point of anomaly 2, so
+            // far round that the same parameters from the vertex are
+            // another arc: red where the arc is read without its phase.
+            let phase = 2.0_f64;
+            let (sin, cos) = phase.sin_cos();
+            let held = ConicArc {
+                carrier: geom::Curve3::Ellipse(geom::Ellipse::anchored_at(
+                    geom::Frame::new(f.at(1.5 * cos, 0.5 * sin, 0.0), f.z, f.x),
+                    (
+                        geom_core::Size::fixture(1.5 * f.s),
+                        geom_core::Size::fixture(0.5 * f.s),
+                    ),
+                    (cos, sin),
+                )),
+                span: (-0.5 - phase, 0.5 - phase),
+                own: None,
+            };
             let radial = |c: &ConicArc<f64>, s: f64, k: f64| {
                 let p = c.conic().point_at(s);
                 p + (p - c.conic().frame().origin())
@@ -3831,6 +3852,24 @@ mod tests {
                     true,
                 ),
                 (
+                    "short, beside the centre",
+                    &wide,
+                    (f.at(0.0, 0.0, 0.0), f.at(0.1, 0.0, 0.0)),
+                    true,
+                ),
+                (
+                    "crossing the held ellipse's major vertex",
+                    &held,
+                    (f.at(1.45, 0.0, 0.0), f.at(1.55, 0.0, 0.0)),
+                    false,
+                ),
+                (
+                    "short, beside the held ellipse's centre",
+                    &held,
+                    (f.at(0.0, 0.0, 0.0), f.at(0.1, 0.0, 0.0)),
+                    true,
+                ),
+                (
                     "short, outside the major vertex",
                     &wide,
                     (f.at(1.6, 0.0, 0.0), f.at(1.7, 0.0, 0.0)),
@@ -3865,7 +3904,7 @@ mod tests {
                     })
                 })
                 .collect();
-            for c in [&circle, &wide, &tall] {
+            for c in [&circle, &wide, &tall, &held] {
                 for &(x0, y0) in &grid {
                     let from = f.at(x0, y0, 0.0);
                     for &(x1, y1) in &grid {
@@ -3897,6 +3936,27 @@ mod tests {
             }
         }
         assert!(apart > 20_000, "{apart} segments read apart");
+    }
+
+    /// **A segment against an arc with no cover refuses**: an ellipse whose
+    /// stored point is not a number has no distance, so its miss is
+    /// neither granted nor denied ([`ConicArc::distance_floor`]). Red where
+    /// such an arc reads a distance of zero.
+    #[test]
+    fn a_segment_against_an_arc_with_no_cover_refuses() {
+        let conic = ConicArc::of_frame(
+            geom::Frame::new(
+                Point3::new(f64::NAN, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            (1.5, 0.5),
+            (-0.5, 0.5),
+            None,
+        );
+        assert!(crate::cover::arc_cover(&conic.carrier, conic.span).is_err());
+        let segment = (Point3::new(3.0, 0.0, 0.0), Point3::new(3.1, 0.0, 0.0));
+        assert!(segment_misses(segment, &conic, 0.0, band()).is_err());
     }
 
     /// **A kernel fault in the plane crossing fails loud** ([`refused`]):

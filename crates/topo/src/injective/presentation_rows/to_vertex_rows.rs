@@ -131,7 +131,6 @@ impl Face {
             })
             .collect();
         let vertices = self.corners.iter().map(|&c| (vertex(c.0), point(place(c))));
-        let keys: Vec<VertexKey> = self.corners.iter().map(|&(k, _)| vertex(k)).collect();
         let tied = |b: Boundary| match self.tied {
             Some(k) => b.with_read_tie(vertex(k)),
             None => b,
@@ -148,8 +147,7 @@ impl Face {
                     walk: Some(Walk::ringless((0..n).map(|i| (i, true)).collect())),
                     ..Boundary::default()
                 }
-                .with_runs()
-                .with_vertex_runs(&keys),
+                .with_tier_3_read(),
             ),
         )
     }

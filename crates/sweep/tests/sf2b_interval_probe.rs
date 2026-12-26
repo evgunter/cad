@@ -21,8 +21,8 @@
 //!
 //! Still unreached at this scalar, and said so rather than implied:
 //! `chart_motion`'s Zero arm (no interval row calls the door with a
-//! mixed set — that is `shell_open`'s lift, which these rows do not
-//! take), `latitude_tilt`'s and `seam_concentric`'s REFUSING arms, and
+//! mixed set — `shell_open`'s faces that hold still, which these rows do
+//! not have), `latitude_tilt`'s and `seam_concentric`'s REFUSING arms, and
 //! `pole_station`. Those are f64 rows in `sf2b_axial.rs` and the two
 //! review-probe files.
 //!
@@ -102,7 +102,7 @@ fn interval_offset_charts_together_sphere_zone() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("sphere-zone wall", got, want);
 }
 
@@ -169,7 +169,7 @@ fn interval_offset_charts_together_partial_wedge() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("wedge wall", got, want);
 }
 
@@ -217,7 +217,7 @@ fn interval_offset_charts_together_cone_frustum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }
@@ -256,7 +256,7 @@ fn interval_offset_charts_together_drum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }

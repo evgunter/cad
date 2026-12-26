@@ -944,20 +944,37 @@ fn split_face_once(
     };
 
     // The parameter along `column` (an iso curve of the chart) of a point
-    // within the band of it.
+    // within the band of it; a refusal where the search for it ran out.
     let on = |column: &NurbsCurve3<f64>, p: Point3<f64>| {
-        let f = column.project(p).best?;
-        (f.distance <= band.escalate()).then_some(f.t)
+        let column = Curve3::Nurbs(std::sync::Arc::new(column.clone()));
+        let p = geom_core::scalar_map::Included::included::<geom_core::Interval>(&p);
+        let within = band.zero() / 64.0;
+        let mut tubes = crate::stand_off::tubes();
+        let f = geom::NearestOn::whole(&column).nearest(p, None, within, &mut tubes);
+        if f.ran_out {
+            return Err(refuse(
+                "the search for a vertex's foot on a line of the chart ran out of the work it is \
+                 allowed",
+            ));
+        }
+        Ok((f.upper <= band.escalate()).then_some(f.t))
     };
     // The chart's iso pcurve at `at` an edge runs along, certified, as
     // its ends' parameters on that iso's curve `column`. The vertices'
     // reading on the column only proposes the pcurve's ends; the
     // certificate decides.
-    let along = |spec: &EdgeSpec, at: f64, column: &NurbsCurve3<f64>| -> Option<(f64, f64)> {
-        let wa = on(column, solid.vertices[&spec.start])?;
-        let wb = on(column, solid.vertices[&spec.end])?;
+    let along = |spec: &EdgeSpec,
+                 at: f64,
+                 column: &NurbsCurve3<f64>|
+     -> Result<Option<(f64, f64)>, StepImportError> {
+        let (Some(wa), Some(wb)) = (
+            on(column, solid.vertices[&spec.start])?,
+            on(column, solid.vertices[&spec.end])?,
+        ) else {
+            return Ok(None);
+        };
         if wa == wb {
-            return None;
+            return Ok(None);
         }
         let image = if along_v {
             Pcurve::iso_row(at, (wa, wb), (spec.t0, spec.t1))
@@ -965,9 +982,8 @@ fn split_face_once(
             Pcurve::iso_column(at, (wa, wb), (spec.t0, spec.t1))
         };
         let surface = solid.surface(fi);
-        PcurveCache::certify(image, spec.t0, spec.t1, &spec.carrier, surface, band)
-            .ok()
-            .map(|_| (wa, wb))
+        let run = PcurveCache::certify(image, spec.t0, spec.t1, &spec.carrier, surface, band);
+        Ok(run.ok().map(|_| (wa, wb)))
     };
     // The chart's low boundary column across the split, which a chart
     // closed across it wears on both sides as its seam.
@@ -996,8 +1012,8 @@ fn split_face_once(
     for (&e, &n) in &uses_of {
         let spec = &solid.edges[&e];
         let (pa, pb) = (solid.vertices[&spec.start], solid.vertices[&spec.end]);
-        if closed && (n == 2 || along(spec, seam_at, &seam).is_some()) {
-            let (Some(wa), Some(wb)) = (on(&seam, pa), on(&seam, pb)) else {
+        if closed && (n == 2 || along(spec, seam_at, &seam)?.is_some()) {
+            let (Some(wa), Some(wb)) = (on(&seam, pa)?, on(&seam, pb)?) else {
                 return Err(refuse(
                     "a seam edge of the chart closed across the split did not project onto it",
                 ));
@@ -1005,7 +1021,7 @@ fn split_face_once(
             stand.insert(e, Stand::Seam { w: (wa, wb) });
             continue;
         }
-        if let Some((wa, wb)) = along(spec, knot, &iso) {
+        if let Some((wa, wb)) = along(spec, knot, &iso)? {
             on_line.insert(spec.start, wa);
             on_line.insert(spec.end, wb);
             alongs.push((wa.min(wb), wa.max(wb)));

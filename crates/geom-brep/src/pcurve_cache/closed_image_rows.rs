@@ -165,7 +165,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, lift::<$t>(image)),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -205,7 +205,11 @@ fn ended(got: &Result<(), CertifyError>) -> Ended {
     match got {
         Ok(()) => Ended::Certified,
         Err(CertifyError::StatedImageMissed { .. }) => Ended::Missed,
-        Err(CertifyError::StatedImageUnsettled) => Ended::Unsettled,
+        Err(CertifyError::Escalated {
+            check: CertCheck::StatedImage,
+            cause,
+            ..
+        }) if cause.edge_reach().above => Ended::Unsettled,
         Err(CertifyError::Escalated {
             check: CertCheck::StatedImage,
             ..
@@ -321,7 +325,7 @@ fn a_harmonic_bump_narrowed_toward_the_band_ends_by_its_height_interval() {
 /// line by at most `k·(1 − cos 0.05) ≈ k/800`, but its coefficients'
 /// bound reads `2k`. With `2k` past the band and `k/800` inside the zero,
 /// the reading shows neither a miss nor none
-/// ([`CertifyError::StatedImageUnsettled`]), and ends in the lever.
+/// (undecided from zero to the bound), and ends in the lever.
 #[test]
 fn a_bound_past_the_band_with_no_miss_located_is_the_lever() {
     let k = 100.0 * band().zero();
@@ -552,7 +556,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let alpha = g.range(0.1, 1.2);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(alpha),
+                slope: geom::ConeSlope::fixture_half_angle(alpha),
             };
             let slant = sign(g) * g.range(0.5, 5.0);
             if g.below(2) == 0 {
@@ -683,7 +687,7 @@ impl Mirror {
             }
             Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis, u_ref) = (
                     carrier_frame.origin(),
@@ -692,7 +696,7 @@ impl Mirror {
                 );
                 Surface::Cone {
                     frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                    half_angle,
+                    slope,
                 }
             }
             Surface::Sphere {
@@ -1674,7 +1678,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let half_angle = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let tilt = (1.0 - 1e3 * band().zero()) * (core::f64::consts::FRAC_PI_2 - half_angle);
     let normal = (axis * tilt.cos() + axis.cross(u_ref) * tilt.sin()).normalize();
@@ -2021,12 +2025,17 @@ fn patch_holds(
     (u, v): ((f64, f64), (f64, f64)),
     b: geom_core::Band,
 ) -> usize {
+    use geom_core::spline::basis::basis_funs_in;
     use geom_core::test_support::RawEnds as _;
     let lifted = chart.fixture_at(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
     let nv = kv.control_count();
+    let held = |k: &geom_core::spline::KnotVector| {
+        geom_core::spline::Knots::from(k.clone()).fixture_at(geom_core::test_support::fixture)
+    };
+    let (hu, hv) = (held(&ku), held(&kv));
     let mut g = fuzz::start("enclosing_patch_holds");
     let mut outside = 0;
     let n = 400;
@@ -2038,8 +2047,8 @@ fn patch_holds(
             (u.0 + (u.1 - u.0) * f, v.1 - (v.1 - v.0) * f)
         };
         let (su, sv) = (ku.span_at(uu).unwrap(), kv.span_at(vv).unwrap());
-        let bu = geom_core::spline::basis::basis_funs(su, Interval::from_bounds(uu, uu));
-        let bv = geom_core::spline::basis::basis_funs(sv, Interval::from_bounds(vv, vv));
+        let bu = basis_funs_in(hu.span(su.index()).unwrap(), Interval::from_bounds(uu, uu));
+        let bv = basis_funs_in(hv.span(sv.index()).unwrap(), Interval::from_bounds(vv, vv));
         let (fu, fv) = (su.first_control(), sv.first_control());
         let mut at = [Interval::from_bounds(0.0, 0.0); 3];
         for (a, &nu) in bu.iter().enumerate() {
@@ -2070,7 +2079,7 @@ fn an_enclosing_patch_holds_its_chart() {
     let at = |eps: f64| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.6),
+        slope: geom::ConeSlope::fixture_half_angle(0.6),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
@@ -2538,4 +2547,67 @@ fn a_derived_circle_image_is_on_its_circle_where_its_azimuth_shows_most() {
         missed.is_empty(),
         "derived images off their circles: {missed:#?}"
     );
+}
+
+/// **A miss that the grid measured is the answer**, and no escalation of
+/// the bound stands on the record ahead of it: a drive reads a node's
+/// first escalation before its refusal, so one would split a leaf that the
+/// miss settles.
+#[test]
+fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
+    let mut left = Vec::new();
+    for door in [F64, INTERVAL] {
+        let (got, run) = geom_core::k_stats::detached(|| door.harmonic(1e-3));
+        assert_eq!(ended(&got), Ended::Missed, "{}: {got:?}", door.name);
+        let r = run.recorded();
+        if !r.escalations.is_empty() {
+            let told: Vec<_> = r
+                .escalations
+                .iter()
+                .map(|e| (e.source.predicate, e.source.margin))
+                .collect();
+            left.push((door.name, told));
+        }
+    }
+    assert!(left.is_empty(), "a measured miss, behind {left:#?}");
+}
+
+/// **A focal-section image maps pointwise under a reflection of either
+/// axis**: its azimuth `u0 + sense·ν(t)` reflects on its start and its
+/// sense together.
+#[test]
+fn a_focal_section_image_maps_pointwise_under_a_reflection_of_either_axis() {
+    for sense in [1.0, -1.0] {
+        let image: Pcurve<f64> = Pcurve::FocalSection(FocalImage {
+            u0: 0.4,
+            t0: 0.3,
+            second: Channel::Free {
+                c: 0.7,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+            beta: 0.35,
+            sense,
+        });
+        for map in [
+            ChartMap {
+                u: AxisMap::reflect(),
+                v: AxisMap::identity(),
+            },
+            ChartMap {
+                u: AxisMap::shift(TAU),
+                v: AxisMap::reflect(),
+            },
+        ] {
+            let mapped = image.map_affine(map).unwrap();
+            for t in [-2.0, -0.5, 0.3, 1.1, 2.9] {
+                let (want, got) = (map.point(image.eval(t)), mapped.eval(t));
+                assert!(
+                    (want.x - got.x).abs() <= 1e-12 && (want.y - got.y).abs() <= 1e-12,
+                    "sense {sense}, t = {t}: {got:?}, not {want:?}"
+                );
+            }
+        }
+    }
 }

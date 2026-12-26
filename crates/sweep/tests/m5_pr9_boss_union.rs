@@ -124,9 +124,9 @@ fn the_curved_inventory_is_admitted_and_the_bogus_record_is_stale() {
 /// **The M9-2 acceptance: the touching curved result at 3′.** The boss
 /// rests ON the plate (a two-instance touching assembly — the graft
 /// currency, same as an ASM placement): with its interface DECLARED
-/// at the census's granularity it validates at 3′; undeclared it is
-/// the F1 hard error. The boss's curved walls and arc rims ride
-/// through the admitted curved inventory in both directions.
+/// by its pair of faces, with the rim's joints or without, it validates at
+/// 3′; undeclared it is the F1 hard error. The boss's curved walls and arc
+/// rims ride through the admitted curved inventory in both directions.
 #[test]
 fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
     let a = plate();
@@ -151,38 +151,73 @@ fn a_touching_curved_assembly_validates_declared_and_refuses_undeclared() {
         "the refusal is the contact, not the inventory: {errs:?}"
     );
 
-    // DECLARED: the interface's census evidence is the three arc-arc
-    // joint vertices of the boss's bottom cap resting on the plate's
-    // top face — declare exactly those (v-on-f, the C2 planar-table
-    // currency a mate's Rest resolves to).
-    let top_face = body
+    // DECLARED: the pair of faces that meet over an area, the plate's top
+    // and the boss's foot. The walls stand on the seat and nowhere else, so
+    // the rim's three joints on the top say no more.
+    let seat: Vec<topo::FaceKey> = body
         .faces()
-        .find_map(|(k, _)| match body.face_surface(k) {
-            Ok(geom::Surface::Plane { frame, .. })
-                if (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z > 0.5 =>
-            {
-                Some(k)
+        .filter(|&(k, _)| match body.face_surface(k) {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                (frame.origin().z - 1.0).abs() < 1e-9 && frame.axis().z.abs() > 0.5
             }
-            _ => None,
+            _ => false,
         })
-        .expect("the plate's top face");
-    let mut records = topo::ContactRecords::default();
-    for (vk, p) in body.vertex_points() {
-        let on_rim = (p.z - 1.0).abs() < 1e-9
-            && ((p.x - 2.0).powi(2) + (p.y - 2.0).powi(2) - 0.25).abs() < 1e-9;
-        if on_rim {
-            records.extend([topo::Cited::new(
-                topo::Contact::new(&body, topo::Cell::Vertex(vk), topo::Cell::Face(top_face))
-                    .unwrap(),
-                topo::Cites::decided(0),
-            )]);
-        }
+        .map(|(k, _)| k)
+        .collect();
+    let [x, y] = seat[..] else {
+        panic!("two faces at the seat: {seat:?}")
+    };
+    let one = |a, b| {
+        topo::Cited::new(
+            topo::Contact::new(&body, a, b).unwrap(),
+            topo::Cites::decided(0),
+        )
+    };
+    let on_rim: Vec<_> = body
+        .vertex_points()
+        .filter(|(_, p)| {
+            (p.z - 1.0).abs() < 1e-9
+                && ((p.x - 2.0).powi(2) + (p.y - 2.0).powi(2) - 0.25).abs() < 1e-9
+        })
+        .map(|(v, _)| v)
+        .collect();
+    assert_eq!(on_rim.len(), 3, "the three arc joints");
+    let top = [x, y]
+        .into_iter()
+        .find(|&f| a.get_face(f).is_some())
+        .expect("the plate's own top keeps its key");
+    let pair = [one(topo::Cell::Face(x), topo::Cell::Face(y))];
+    let joints: Vec<_> = on_rim
+        .into_iter()
+        .map(|v| one(topo::Cell::Vertex(v), topo::Cell::Face(top)))
+        .collect();
+    let validate = |records: &[topo::Cited<topo::Contact>]| {
+        let records: topo::ContactRecords = records.iter().cloned().collect();
+        topo::validate_pseudomanifold(&body, &records, Tol::witness())
+    };
+    for (held, records) in [
+        ("the pair", pair.to_vec()),
+        ("the pair and the joints", [&pair[..], &joints[..]].concat()),
+    ] {
+        assert_eq!(
+            validate(&records),
+            Ok(()),
+            "the touching curved assembly validates at 3′ with {held}"
+        );
     }
-    assert_eq!(records.vertex_face().count(), 3, "the three arc joints");
-    assert_eq!(
-        topo::validate_pseudomanifold(&body, &records, Tol::witness()),
-        Ok(()),
-        "the declared touching curved assembly validates at 3′"
+
+    // The joints alone name no area: the pair is unrecorded.
+    let refused = validate(&joints).expect_err("three points do not say an area");
+    assert!(
+        refused.iter().any(|e| matches!(
+            e,
+            topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::ConformalPatch { finding },
+                ..
+            } if [finding.pair.a, finding.pair.b] == [x, y]
+                || [finding.pair.a, finding.pair.b] == [y, x]
+        )),
+        "{refused:?}"
     );
 }
 
@@ -218,10 +253,7 @@ fn r1_cradle(bulge: f64) -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -369,10 +401,7 @@ fn r1_delta_probe_ball_cap_embedded_in_plate() {
         &Profile::new(plane, vec![lp])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -428,10 +457,7 @@ fn r1_final_delta_probe_reflex_arc_cap_stays_loud() {
         &Profile::new(SketchPlane::xy(), vec![lp])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

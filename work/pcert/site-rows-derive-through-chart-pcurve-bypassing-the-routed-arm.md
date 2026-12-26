@@ -32,7 +32,7 @@ cleared, relying on the producer's closing mint. Measured:
 `Body::set_edge_curve` re-describing a cylinder rim as a spline leaves
 the cylinder face rowless, and tier 3 reports it `Unminted`
 (`crates/sweep/tests/reach_split_gate_per_face.rs`,
-`a_spline_edge_whose_belly_crosses_the_plane_refuses`). `mint_pcurves`
+`a_spline_edge_whose_belly_crosses_the_plane_is_cut_there`). `mint_pcurves`
 restores the row.
 
 What a fix owes is one of two things. Either hand the scalar's fitted
