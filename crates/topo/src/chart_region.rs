@@ -8142,7 +8142,7 @@ mod lane_rows {
     type Asked = (
         Result<ChartOverlap, ChartRegionError>,
         Vec<String>,
-        Vec<Option<geom_core::Predicate>>,
+        Vec<geom_core::Predicate>,
     );
 
     // bounds: chart-region — the door under test, at its own bound
@@ -8319,7 +8319,7 @@ mod lane_rows {
             );
             assert_eq!(
                 escalated,
-                [Some(ChartRegionRead::Shared.erased())],
+                [ChartRegionRead::Shared.erased()],
                 "{what}: {log:?}"
             );
         }
@@ -8549,7 +8549,7 @@ mod lane_rows {
                 );
                 assert_eq!(
                     escalated,
-                    [Some(ChartRegionRead::Shared.erased())],
+                    [ChartRegionRead::Shared.erased()],
                     "start {start}, {first} first: {log:?}"
                 );
             }

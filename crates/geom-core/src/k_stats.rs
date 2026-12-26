@@ -5997,8 +5997,8 @@ mod tests {
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+            let want: &[Predicate] = if refused {
+                &[StatsAsked::RouteEscalation.erased()]
             } else {
                 &[]
             };

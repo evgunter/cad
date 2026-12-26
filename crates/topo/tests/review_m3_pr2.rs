@@ -472,7 +472,6 @@ fn r6_band_honesty_both_sides_and_no_conscription() {
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());
     match split_reduce(&operand, &plane_y(1.0, 1.0), Tol::witness()) {
         Err(SplitReduceError::SliverVertex { vertex, diag }) => {
-            assert!(diag.predicate.is_some());
             let p = point_of(&fx.body, vertex);
             assert_eq!(p.y, 1.0 - 3.0 * eps);
         }

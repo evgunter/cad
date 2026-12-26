@@ -5229,7 +5229,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| r.erased()),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");

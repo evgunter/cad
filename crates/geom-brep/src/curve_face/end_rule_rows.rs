@@ -94,7 +94,7 @@ fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom
             let quoted: Vec<_> = refusal
                 .windows
                 .iter()
-                .map(|w| w.why.diag().and_then(|d| d.predicate))
+                .map(|w| w.why.diag().map(|d| d.predicate))
                 .collect();
             match quoted.as_slice() {
                 [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {

@@ -858,7 +858,7 @@ mod rows {
                     Coincide::Sectors,
                     DeclarationRead::Moot
                 ),
-                Some(FanRead::SheetsParallel.erased())
+                FanRead::SheetsParallel.erased()
             ),
         );
         for bend in [plane, fitted] {

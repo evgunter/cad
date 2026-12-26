@@ -478,12 +478,11 @@ impl SectionError {
         let Self::Escalated(diag) = self else {
             return None;
         };
-        diag.predicate.filter(|_| {
-            matches!(
-                diag.decided::<A>(),
-                Some(A::SquareFoldHalf | A::SquareEdgeOver)
-            ) || matches!(diag.decided::<R>(), Some(R::CrossingTurn | R::CrossingSide))
-        })
+        let crossing = matches!(
+            diag.decided::<A>(),
+            Some(A::SquareFoldHalf | A::SquareEdgeOver)
+        ) || matches!(diag.decided::<R>(), Some(R::CrossingTurn | R::CrossingSide));
+        crossing.then_some(diag.predicate)
     }
 }
 

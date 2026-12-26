@@ -37,7 +37,7 @@ fn at(lo: f64, hi: f64) -> Interval {
 struct Said<T: Real> {
     got: Result<Crossings<T>, CrossRefusal<T>>,
     record: Vec<(geom_core::Predicate, Sign)>,
-    open: Vec<Option<geom_core::Predicate>>,
+    open: Vec<geom_core::Predicate>,
 }
 
 impl<T: Real> Said<T> {
@@ -201,7 +201,7 @@ fn an_arc_that_comes_to_a_plane_keeps_its_questions() {
         assert!(refused, "{what}");
         assert!(open.contains(&Some(clearance)), "{what}: {open:?}");
         assert!(
-            open.contains(&Some(EdgeFacePose::BellyGraze.erased())),
+            open.contains(&EdgeFacePose::BellyGraze.erased()),
             "{what}: {open:?}"
         );
     }

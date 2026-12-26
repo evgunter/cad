@@ -1576,7 +1576,7 @@ impl<T: Decide> Unread<T> {
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
-            Unsettled::InBand(why) => why.predicate,
+            Unsettled::InBand(why) => Some(why.predicate),
             Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }

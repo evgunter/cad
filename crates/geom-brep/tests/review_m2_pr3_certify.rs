@@ -636,7 +636,7 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
     .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
-        (geom_brep::WedgeRung::Arm, Some(sub_eps_arm_quotes()))
+        (geom_brep::WedgeRung::Arm, sub_eps_arm_quotes())
     );
 }
 
@@ -683,7 +683,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
     .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
-        (geom_brep::WedgeRung::Arm, Some(sub_eps_arm_quotes())),
+        (geom_brep::WedgeRung::Arm, sub_eps_arm_quotes()),
         "sub-eps extent"
     );
     let err = classify_dihedral(
@@ -699,7 +699,7 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
         (err.rung(), err.diag().predicate),
         (
             geom_brep::WedgeRung::Arm,
-            Some(geom_brep::WedgeRead::Arm.erased())
+            geom_brep::WedgeRead::Arm.erased()
         ),
         "zero extent"
     );

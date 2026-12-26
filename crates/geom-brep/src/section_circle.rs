@@ -888,7 +888,7 @@ mod tests {
                 .filter_map(|circle| circle.shared(band()).err())
                 .map(|undecided| undecided.predicate)
                 .collect();
-            assert_eq!(undecided, [Some(asked.erased())], "{flare:?}");
+            assert_eq!(undecided, [asked.erased()], "{flare:?}");
         }
         // Each ring's spine passes through the other's centre.
         let o = v(0.0, 0.0, 0.0);

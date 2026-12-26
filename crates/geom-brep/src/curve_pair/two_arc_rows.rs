@@ -200,7 +200,7 @@ fn over<A>(at: f64, w: f64, mut f: impl FnMut(Boxed) -> A) -> A {
 /// The verdicts of a reading in its order, and the questions it left open.
 type Log = (
     Vec<(geom_core::Predicate, geom_core::Sign)>,
-    Vec<Option<geom_core::Predicate>>,
+    Vec<geom_core::Predicate>,
 );
 
 /// What `meet` answers of one pair.
@@ -295,7 +295,7 @@ fn two_arcs_in_a_symmetric_pose_leave_nothing_open_over_a_box() {
                 });
                 for (point, over) in at_f64.iter().zip(&boxed) {
                     assert_eq!(over.0, Some(true), "{pose:?}, thin {thin}: {over:?}");
-                    let ends_gap = Some(SpanRead::On.erased());
+                    let ends_gap = SpanRead::On.erased();
                     let left = over.1.1.iter().all(|open| thin && *open == ends_gap);
                     assert!(left, "{pose:?}, thin {thin}: {over:?}");
                     if over.1.1.is_empty() {
@@ -379,7 +379,7 @@ fn a_run_in_no_one_place_refuses_by_its_length() {
                         let own = EdgePairPose::Overlap.erased();
                         assert!(!run && open.predicate == own, "± {w}: {open:?}");
                         assert!(refusal.shared.is_some(), "one curve all the same");
-                        assert!(log.1.contains(&Some(MeetRead::Meets.erased())), "{log:?}");
+                        assert!(log.1.contains(&MeetRead::Meets.erased()), "{log:?}");
                     }
                 }
             }
@@ -420,7 +420,7 @@ fn arcs_that_meet_at_a_joint_share_no_run_at_any_width() {
                 }
                 for (met, log) in both_ways(&first, &second, band()) {
                     let own = [EdgePairPose::ArcsRun, EdgePairPose::Overlap]
-                        .map(|open| Some(open.erased()));
+                        .map(|open| open.erased());
                     let open = log.1.iter().any(|open| own.contains(open));
                     assert!(!open, "{a:?}, {b:?} ± {w}: {log:?}");
                     if log.1.is_empty() {

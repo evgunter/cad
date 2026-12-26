@@ -1722,8 +1722,7 @@ pub(super) fn of_pair_section<T: Decide>(
         }
         &Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(margin)) => {
-            let predicate = margin.reading().predicate;
-            return Section::Tangent(predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(margin.reading().predicate);
         }
         Err(SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate);

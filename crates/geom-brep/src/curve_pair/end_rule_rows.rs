@@ -38,7 +38,7 @@ fn read(
     along: f64,
     sin: f64,
     from: f64,
-) -> [Result<Vec<Hit<f64>>, Option<geom_core::Predicate>>; 2] {
+) -> [Result<Vec<Hit<f64>>, geom_core::Predicate>; 2] {
     let a = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let cos = f64::sqrt(1.0 - sin * sin);
     let b = Curve3::line(
@@ -90,7 +90,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
         for got in read(along, sin, 0.0) {
             assert_eq!(
                 got,
-                Err(Some(geom::CarrierRead::Gap.erased())),
+                Err(geom::CarrierRead::Gap.erased()),
                 "a crossing {along}ε along at {sin}"
             );
         }

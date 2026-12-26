@@ -2872,7 +2872,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         assert!(placed.is_none(), "{what}");
         assert_eq!(
             raised,
-            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
+            [crate::pcurves::RingPlaceRead::Unread.erased()],
             "{what}"
         );
     }
@@ -2992,7 +2992,7 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
         let bracket = geom_core::k_stats::Bracket::open();
         let clear = super::none_within(&cells, &trim, (q, r), band());
         let log = bracket.finish();
-        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let ball = super::SplineRegionRead::Ball.erased();
         let left = log.escalations.iter().any(|e| e.source.predicate == ball);
         let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
         assert!(!decided && !(clear && left), "the ball's tests are route");

@@ -2124,7 +2124,7 @@ fn before_the_pick(e: &SectionError) -> bool {
     use geom_brep::{ConeDecision, RulingRead};
     let read = match e {
         SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
-        SectionError::Escalated(why) => why.predicate,
+        SectionError::Escalated(why) => Some(why.predicate),
         SectionError::Pinched { predicate } => Some(*predicate),
         _ => None,
     };

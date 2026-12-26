@@ -3258,7 +3258,7 @@ mod tests {
         };
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Arm, Some(quoting))
+            (WedgeRung::Arm, quoting)
         );
     }
 
@@ -3531,7 +3531,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Arm, Some(WedgeRead::Arm.erased()))
+            (WedgeRung::Arm, WedgeRead::Arm.erased())
         );
         assert_eq!(
             err.diag().margin.diagnostic_f64_for_error_text(),
@@ -4456,7 +4456,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Wedge, Some(WedgeRead::Wedge.erased()))
+            (WedgeRung::Wedge, WedgeRead::Wedge.erased())
         );
     }
 
@@ -4529,7 +4529,7 @@ mod tests {
             ),
             (
                 WedgeRung::Arm,
-                Some(WedgeRead::Arm.erased()),
+                WedgeRead::Arm.erased(),
                 geom_core::ErrorTextReading::Value(0.0),
                 Some(Sign::Zero)
             )

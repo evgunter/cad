@@ -5191,7 +5191,7 @@ mod tests {
             (
                 vec![],
                 vec![no],
-                vec![Some(RingPlaceRead::Outline.erased())]
+                vec![RingPlaceRead::Outline.erased()]
             )
         );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
@@ -5201,7 +5201,7 @@ mod tests {
             (
                 vec![],
                 vec![no],
-                vec![Some(RingPlaceRead::Outline.erased())]
+                vec![RingPlaceRead::Outline.erased()]
             )
         );
     }

@@ -1130,7 +1130,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, tight)
         .expect("closed forms carry");
     let escalates_on = |p: Point3<f64>| match tight_carried.site(p, tight) {
-        Err(SiteRefusal::Escalated(d)) => d.predicate,
+        Err(SiteRefusal::Escalated(d)) => Some(d.predicate),
         _ => None,
     };
     // Between two rays: decided off the node, within the band of each arc

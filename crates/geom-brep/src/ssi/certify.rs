@@ -7622,7 +7622,7 @@ mod tests {
             (cause.margin, cause.predicate, cause.terminal_sliver),
             (
                 MarginDiag::enclosure(-0.5, 0.5),
-                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
+                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
                 false
             ),
             "the escalation carries the straddling enclosure: {cause:?}"

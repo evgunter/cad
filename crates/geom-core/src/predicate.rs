@@ -3808,7 +3808,7 @@ impl MarginDiag {
     pub fn sized_standing(
         self,
         band: Band,
-        predicate: Option<crate::Predicate>,
+        predicate: crate::Predicate,
         words: SizedWords<'_>,
     ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         let read = Indeterminate {
@@ -4147,9 +4147,8 @@ pub struct Indeterminate {
     pub terminal_sliver: bool,
     /// The band the margin was classified against.
     pub band: Band,
-    /// The named predicate being decided. `None` where no decision was made
-    /// under a name.
-    pub predicate: Option<crate::Predicate>,
+    /// The decision that was being made.
+    pub predicate: crate::Predicate,
 }
 
 /// **A sign the classifier left open** ([`Decide::sign_within`]'s error):
@@ -4839,11 +4838,11 @@ impl Indeterminate {
     }
 
     /// The decision this escalation was decided under, as the family `D`
-    /// declares it: `None` where another family decided it, or where it
-    /// names none ([`crate::decision::Decision::of`]).
+    /// declares it: `None` where another family decided it
+    /// ([`crate::decision::Decision::of`]).
     #[must_use]
     pub fn decided<D: crate::decision::Decision>(&self) -> Option<D> {
-        self.predicate.and_then(D::of)
+        D::of(self.predicate)
     }
 
     /// The margin-payload view (name + margin data + band, no recourse

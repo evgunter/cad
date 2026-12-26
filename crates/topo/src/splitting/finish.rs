@@ -3674,7 +3674,7 @@ mod smooth_arm_rows {
                     (escalation.rung(), escalation.diag().predicate),
                     (
                         geom_brep::WedgeRung::Sign,
-                        Some(geom_brep::WedgeRead::Sign.erased())
+                        geom_brep::WedgeRead::Sign.erased()
                     ),
                     "the corner's sign, read along an edge square to its crease"
                 );

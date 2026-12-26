@@ -2844,7 +2844,7 @@ mod tests {
         got: &Result<(EdgeEdge, FlankRead), BooleanError>,
     ) -> Option<geom_core::Predicate> {
         match got {
-            Err(BooleanError::Escalated(diag)) => diag.predicate,
+            Err(BooleanError::Escalated(diag)) => Some(diag.predicate),
             _ => None,
         }
     }

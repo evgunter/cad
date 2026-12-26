@@ -6615,7 +6615,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(geom_core::solved::Reach::metres(0.0))),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
+                Err(super::SectionSiteRead::SiteFootAlong.erased()),
                 "±{w:e}, a reach of zero"
             );
         }

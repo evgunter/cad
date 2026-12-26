@@ -780,7 +780,7 @@ mod tests {
         fault: Option<SectorFault>,
     ) -> Option<(
         SectorRung,
-        Option<geom_core::Predicate>,
+        geom_core::Predicate,
         ErrorTextReading,
         Option<Sign>,
     )> {
@@ -950,7 +950,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SectorRead::Arm.erased()),
+                    SectorRead::Arm.erased(),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),

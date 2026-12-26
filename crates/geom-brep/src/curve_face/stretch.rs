@@ -322,7 +322,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
+    ) -> (Vec<Verdict>, Vec<geom_core::Predicate>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)

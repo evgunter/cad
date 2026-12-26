@@ -909,7 +909,7 @@ mod tests {
         );
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
-            gaps(far_offer).err().and_then(|e| e.predicate),
+            gaps(far_offer).err().map(|e| e.predicate),
             Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );

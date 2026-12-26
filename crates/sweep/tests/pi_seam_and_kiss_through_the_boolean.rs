@@ -705,7 +705,7 @@ fn lens_turned(turn: LensTurn) -> LensArm {
                         decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
                         escalation: topo::Escalation::Margin,
                     },
-                    Some(topo::ContainRead::Vertex.erased())
+                    topo::ContainRead::Vertex.erased()
                 ),
                 "{label}: the vertex reading on the loop's boundary"
             );

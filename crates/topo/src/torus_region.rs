@@ -1315,7 +1315,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.erased())
+            TorusRegionRead::FrameRadius.erased()
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),

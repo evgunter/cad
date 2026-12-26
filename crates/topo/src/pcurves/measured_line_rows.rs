@@ -293,7 +293,7 @@ fn a_line_its_certificate_does_not_decide_passes_on<T: AtRestPolicy>() {
         (*check, cause.predicate),
         (
             geom_brep::PcurveCheck::Envelope,
-            Some(geom_brep::EnvelopeRead::Envelope.erased())
+            geom_brep::EnvelopeRead::Envelope.erased()
         ),
         "{refused:?}"
     );

@@ -2336,7 +2336,7 @@ impl PairRefusal {
     /// The predicate that escalated; `None` where nothing was read.
     fn predicate(&self) -> Option<geom_core::Predicate> {
         match self {
-            Self::Escalated(source) => source.source().predicate,
+            Self::Escalated(source) => Some(source.source().predicate),
             Self::EllipseUnbuilt => None,
         }
     }
@@ -4435,7 +4435,7 @@ mod pair_contact_tests {
         match line_arc(line, arc, g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -4446,7 +4446,7 @@ mod pair_contact_tests {
         match arc_arc(s1, g1, s2, g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 

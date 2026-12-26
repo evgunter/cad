@@ -9529,7 +9529,7 @@ mod pole_climb_rows {
         };
         let read = |p| pole_against_arc(o, 1.0, &rim, p, band);
         let escalated = |got: Result<AgainstArc, PropsError>| match got {
-            Err(PropsError::Escalated { cause, .. }) => cause.predicate,
+            Err(PropsError::Escalated { cause, .. }) => Some(cause.predicate),
             _ => None,
         };
         use NonzeroSign::{Negative, Positive};

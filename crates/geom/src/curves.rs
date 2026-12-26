@@ -3190,7 +3190,7 @@ mod tests {
                 assert_eq!(diag.predicate, EllipseFrame::Basis.erased());
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.erased()))
+                    Some(EllipseFrame::Basis.erased())
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),

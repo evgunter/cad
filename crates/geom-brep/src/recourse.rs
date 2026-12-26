@@ -913,7 +913,7 @@ impl SizedDecision {
                 margin,
                 band,
                 predicate,
-            }) => (margin, band, Some(predicate)),
+            }) => (margin, band, predicate),
             RefusedArm::Undecided(cause) => (cause.margin, cause.band, cause.predicate),
             RefusedArm::Straddle => return Ok(Refusal::InBand),
             RefusedArm::SignCertain(_) => return self.words(at).sign_certain_standing(),

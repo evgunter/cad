@@ -119,7 +119,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "in",
             1,
-            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+            vec![geom_core::test_support::StandIn::Reading.erased()]
         )
     );
     assert_eq!(
@@ -127,13 +127,13 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "out",
             1,
-            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
+            vec![geom_core::test_support::StandIn::Reading.erased()]
         )
     );
     let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within));
     assert_eq!(
         read(stopped),
-        ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
+        ("in band", 0, vec![RingPlaceRead::Side.erased()])
     );
 }
 

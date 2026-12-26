@@ -384,7 +384,7 @@ fn two_solids_apart_leave_the_census_nothing() {
 
 /// What the census of a drum and `outline` under it leaves undecided, the
 /// top of `outline` below the plane of the drum's foot by five bands' zeros.
-fn left_under_a_drum(outline: &[(f64, f64)]) -> Vec<Option<geom_core::Predicate>> {
+fn left_under_a_drum(outline: &[(f64, f64)]) -> Vec<geom_core::Predicate> {
     let tol = Tol::witness();
     let drum = crate::test_support_fixtures::seamless_drum::<f64>(0.12, 0.5, tol);
     let top = -5.0 * band().zero();
@@ -410,7 +410,7 @@ fn a_curved_pair_that_a_direction_parts_leaves_nothing_undecided() {
 #[test]
 fn a_curved_pair_that_nothing_parts_keeps_its_gap_undecided() {
     let under = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
-    let apart = Some(SeparatingRead::Apart.erased());
+    let apart = SeparatingRead::Apart.erased();
     let left = left_under_a_drum(&under);
     assert!(left.contains(&apart), "{left:?}");
 }

@@ -29,7 +29,7 @@ enum Outcome {
     /// Not short of a full turn (the path's).
     FullTurn,
     /// Escalated, under a name.
-    Escalated(Option<geom_core::Predicate>),
+    Escalated(geom_core::Predicate),
 }
 
 fn band() -> Band {
@@ -193,12 +193,12 @@ fn the_arc_sweep_range_agrees_with_the_old_product() {
             old_range(arc(sweep), Range::Chord, band),
         );
         if near_zero.contains(&sweep)
-            && old == Outcome::Escalated(Some(Gate::ArcSweepRange.erased()))
+            && old == Outcome::Escalated(Gate::ArcSweepRange.erased())
         {
             renamed += 1;
             assert_eq!(
                 new,
-                Outcome::Escalated(Some(Gate::ArcSweepLength.erased())),
+                Outcome::Escalated(Gate::ArcSweepLength.erased()),
                 "Δθ = {sweep}: the listed delta"
             );
         } else {
