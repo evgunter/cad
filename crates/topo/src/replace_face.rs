@@ -212,9 +212,11 @@
 //! the clone is validated once at
 //! tier 2 — closed, every edge certified on its charts — and only a
 //! clone that passes is adopted. The body is untouched on every `Err`.
-//! Tier 2 does not read orientation: a move that carries a face through
-//! its neighbours, inverting the body, is adopted, and the at-rest
-//! validator refuses it on the rings the move left outside the face
+//! Tier 2 does not read orientation, nor where a face's loops stand to each
+//! other: a move that carries a face through its neighbours, inverting the
+//! body, is adopted, and so is one that carries a wall whole past a hole of
+//! the faces beside it. The at-rest validator refuses either on the rings
+//! the move left outside the face
 //! ([`crate::ValidationError::RingOutsideOuter`];
 //! `crates/sweep/tests/a_move_through_a_neighbour_inverts_the_body.rs`).
 
@@ -505,6 +507,8 @@ pub enum ReplaceFaceError<T: Real> {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedEdgesMeet {
+        /// The face both edges bound.
+        face: FaceKey,
         /// The moved edge.
         edge: EdgeKey,
         /// The edge it runs into.
@@ -516,6 +520,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// Standing ([`Self::refusal`]): its cause's
     /// ([`geom_brep::curve_pair::MeetUnread::refusal`]).
     MovedEdgesUnread {
+        /// The face both edges bound.
+        face: FaceKey,
         /// The moved edge.
         edge: EdgeKey,
         /// The edge it was read against.
@@ -1336,7 +1342,8 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::MovedEdgesMeet { .. } => f.write_str(
                 "the move carries an edge of a face into another edge of that face, where the \
                  two share no corner, and the offset adds none. Recourse: use a smaller offset, \
-                 or turn a round wall so that its seam stands clear of the other edge",
+                 or, where one of them is a round wall's seam, turn that wall so that the seam \
+                 stands clear of the other",
             ),
             Self::MovedEdgesUnread { why, .. } => write!(
                 f,
@@ -2869,7 +2876,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     }
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    moved_edges_apart(&staged, &written, band)?;
+    moved_edges_apart(&staged, written.iter().copied(), band)?;
     let ends: std::collections::BTreeSet<crate::VertexKey> = written
         .iter()
         .filter_map(|&e| staged.get_edge(e))
@@ -5955,11 +5962,16 @@ fn moved_region<T: Decide>(
 /// own seam.
 ///
 /// Every offset door asks this of every edge that it gives a new curve, so
-/// they refuse in one sentence. *Not yet*: a cone and cap's conic arc, which
-/// the axial door mints between the moved corners themselves and so always
-/// runs forward. An edge that keeps its curve and only takes a new end
-/// refuses by its own name ([`ReplaceFaceError::ReanchorCollapse`]). The run is read in metres at the least
-/// speed of a closed form, and at a spline's speed at its start.
+/// they refuse in one sentence. It cannot tell of a cone and cap's conic
+/// arc, which the axial door mints between the moved corners themselves and
+/// so always runs forward. A turned section whose cut corner passes its
+/// neighbour is refused by the reading after it: the cap's two edges beside
+/// that arc cross ([`moved_edges_apart`], [`ReplaceFaceError::MovedEdgesMeet`];
+/// `verbs_shell::a_turned_cut_corner_the_wall_moves_past_its_neighbour_refuses`).
+/// An edge that keeps its curve and only takes a new end refuses by its own
+/// name ([`ReplaceFaceError::ReanchorCollapse`]). The run is read in metres
+/// at the least speed of a closed form, and at a spline's speed at its
+/// start.
 ///
 /// # Errors
 ///
@@ -6238,50 +6250,35 @@ fn inside_its_reading<T: Decide>(
     }
 }
 
-/// **No moved edge runs into another edge of a face it bounds**: each edge
-/// of `written`, on the body `staged` the move made, read against every
-/// other edge of its two faces ([`crate::census::meet_off_joints`]) and
-/// decided to meet it nowhere but at a corner they share.
-///
-/// Every reading before this one is of an edge or a corner alone, so
-/// nothing else sees two edges the move carried across each other. Tier 3
-/// places a loop by its vertices, which can all stand on the right side
-/// of an edge that the loop's own runs across
-/// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
-///
-/// A pair decided to meet refuses ahead of one left undecided.
-fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+/// **No moved edge runs into another edge of a face it bounds**: the edges
+/// `written` on the body `staged` that an offset door made, read as
+/// [`crate::edges_apart`] reads a moved face's boundary. Every offset door
+/// asks it before it adopts the body.
+pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     staged: &Body<T>,
-    written: &[EdgeKey],
+    written: impl IntoIterator<Item = EdgeKey>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    use crate::census::{OffJoints, meet_off_joints};
-    use crate::separating::Item;
-    let mut read = std::collections::BTreeSet::new();
-    let mut undecided = None;
-    for &edge in written {
-        let Ok(sides) = crate::readback::edge_sides(staged, edge) else {
-            unreachable!("{edge:?} was written, and the move removes no edge")
-        };
-        let (plus, minus) = sides.faces();
-        for other in group_boundary(staged, &[plus, minus]) {
-            if other == edge || !read.insert((edge.min(other), edge.max(other))) {
-                continue;
-            }
-            let (a, b) = ((staged, Item::Edge(edge)), (staged, Item::Edge(other)));
-            if crate::separating::apart(a, b, &[], 0.0, band) {
-                continue;
-            }
-            let kept = match meet_off_joints(staged, edge, other, band) {
-                OffJoints::OnlyJoined => continue,
-                OffJoints::Meet => return Err(ReplaceFaceError::MovedEdgesMeet { edge, other }),
-                OffJoints::Undecided(source) => ReplaceFaceError::Escalated { source },
-                OffJoints::Unread(why) => ReplaceFaceError::MovedEdgesUnread { edge, other, why },
-            };
-            undecided.get_or_insert(kept);
+    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, edges_stand_apart};
+    let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
+    let faces: std::collections::BTreeSet<FaceKey> = written
+        .iter()
+        .flat_map(|&edge| crate::edge_faces(staged, edge))
+        .collect();
+    edges_stand_apart(staged, faces, &written, band).map_err(|found| {
+        let EdgesMeet { face, edges, how } = found;
+        let [edge, other] = edges;
+        match how {
+            HowEdgesMeet::Meet => ReplaceFaceError::MovedEdgesMeet { face, edge, other },
+            HowEdgesMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
+            HowEdgesMeet::Unread(why) => ReplaceFaceError::MovedEdgesUnread {
+                face,
+                edge,
+                other,
+                why,
+            },
         }
-    }
-    undecided.map_or(Ok(()), Err)
+    })
 }
 
 /// **A line pair through a cone's apex, read over the edge it became.**
