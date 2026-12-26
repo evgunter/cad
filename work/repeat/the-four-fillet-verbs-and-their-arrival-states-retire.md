@@ -44,12 +44,11 @@ Difficulty L.
   stored step one `Point2` variable. The points of the stored `fillet`
   (`ends_at`, `center`, `via`, a pose's point) become the same kind.
   Whichever lands second merges the other.
-- **`Start`.** What a document stores for a reference to the chain's entry
-  is SELFREF's question
-  (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`,
-  which goes to Ev). So the stored `fillet` says `Start` in the form that
-  the stored targets have when this lands, and brings no form of its own.
-- **The seam fillet's spelling.** PR 11422 asks Ev whether it becomes
-  `Line::ends_at` the entry, where PATHS now has `Line::along(Start)`. So
-  this unit respells the seam fillets last, in a commit of their own, and
-  after the answer if it has come. The fits and the pieces are the same.
+- **The seam fillet** is `Line::ends_at` the entry with the arrival mark
+  (`StartArrivesTangent`), and `Line::along` never closes (Ev, PR 11422).
+  Every seam fillet is respelled so.
+- **`Start` in the document.** SELFREF replaces the stored `Start` target
+  by a read of the entry
+  (`work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md`).
+  Until that lands, the stored `fillet` says `Start` in the form that the
+  other stored targets have, and brings no form of its own.
