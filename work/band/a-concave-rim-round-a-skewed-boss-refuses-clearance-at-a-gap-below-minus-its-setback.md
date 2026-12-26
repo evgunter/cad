@@ -2,10 +2,12 @@
 id: a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback
 kind: issue
 title: The face-clearance screen refuses mitres over a reflex sector at negative gaps the part does not have
-status: open
+status: closed
 opened: 2026-11-04
 priority: P0
 cost: M
+closed: 2026-12-26
+branch: band/round-rim-corner-carve
 ---
 
 
@@ -81,3 +83,16 @@ about 2.8 away. The gap that the message names, -1.273 = -1.8/√2, is how far
 those shadows overlap, and no distance.
 
 **The cure**: read the other edge's own direction as well.
+
+## Closed
+
+`surgery::strip_clearance` reads the other edge along a direction of its own
+as well: square to a line, and for an arc square to its chord, toward its
+centre, and whether its circle holds the whole strip. The largest separation
+is the margin. Where an edge does cut the strip the refusal stands, and it
+states a distance only where there is one. `reach::screened`, the other
+suspect, had no part in it.
+
+Every outline named above builds, foot and mouth, both verbs, to 0.9 of the
+size at which its corners close, and moves a closed form's volume; so do the
+two edges in a crook of 60° (`crates/sweep/tests/band_feet_and_mouths.rs`).

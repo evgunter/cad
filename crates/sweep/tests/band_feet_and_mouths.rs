@@ -26,6 +26,14 @@ use topo::{AtRestBody, ContactRecords, validate_geometric, validate_pseudomanifo
 
 use super::band_round_turn::{Outline, VERBS, Verb, at_height, edges_where, prism, tol, volume};
 
+/// `∫w` and `∫w²` over a band's height, at size 1.
+fn profile(verb: Verb) -> (f64, f64) {
+    match verb {
+        Verb::Chamfer => (0.5, 1.0 / 3.0),
+        Verb::Fillet => (1.0 - PI / 4.0, 5.0 / 3.0 - PI / 2.0),
+    }
+}
+
 /// What the whole foot or mouth of `o` moves at the size `s`.
 fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
     let n = o.len();
@@ -38,10 +46,7 @@ fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
             (0.5 * turn).tan()
         })
         .sum();
-    let (once, twice) = match verb {
-        Verb::Chamfer => (0.5, 1.0 / 3.0),
-        Verb::Fillet => (1.0 - PI / 4.0, 5.0 / 3.0 - PI / 2.0),
-    };
+    let (once, twice) = profile(verb);
     round * once * s.powi(2) + turns * twice * s.powi(3)
 }
 
@@ -235,5 +240,48 @@ fn an_edge_that_cuts_the_strip_aslant_refuses_and_states_no_false_distance() {
         let told = e.to_string();
         assert!(!told.contains("the -"), "{told}");
         assert!(told.contains("reaches a boundary of the face"), "{told}");
+    }
+}
+
+/// **Two edges alone at a sharp corner that points in**: a bar whose second
+/// leg leaves the first at 60°, its two top edges in the crook, each ending
+/// square at its leg's end.
+#[test]
+fn two_edges_in_a_sharp_crook_build() {
+    let crook = (1.2_f64, 1.0_f64);
+    let s60 = 0.75_f64.sqrt();
+    let tip = (crook.0 + 1.0, crook.1 + 2.0 * s60);
+    let bar: Outline = vec![
+        (0.0, 0.0, 0.0),
+        (3.0, 0.0, 0.0),
+        (3.0, 1.0, 0.0),
+        (crook.0, crook.1, 0.0),
+        (tip.0, tip.1, 0.0),
+        (tip.0 - 1.2 * s60, tip.1 + 0.6, 0.0),
+    ];
+    let body = at_rest(&prism::<f64>(&bar, at_height(0.0), 1.0), tol());
+    let near = |p: Point3<f64>, q: (f64, f64)| (p.x - q.0).hypot(p.y - q.1) < 1e-9;
+    let edges = edges_where(&body, |p| {
+        (p.z - 1.0).abs() < 1e-9 && (near(p, (3.0, 1.0)) || near(p, crook) || near(p, tip))
+    });
+    assert_eq!(edges.len(), 2, "FIXTURE: the crook's two edges");
+    // Each band's section over its edge, and what both take past both ends:
+    // the mitred corner of an offset that turns by 120° the other way.
+    let turn = (0.5 * 120.0_f64.to_radians()).tan();
+    for verb in VERBS {
+        for size in [0.02, 0.1, 0.2] {
+            let out = verb
+                .apply::<f64>(&body, &edges, size)
+                .unwrap_or_else(|e| panic!("{verb:?} {size}: {e}"));
+            validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{size}: {e:?}"));
+            let (once, twice) = profile(verb);
+            let truth = (1.8 + 2.0) * once * size.powi(2) + turn * twice * size.powi(3);
+            let ((v0, w0), (v1, w1)) = (volume::<f64>(&body), volume::<f64>(&out.body));
+            assert!(
+                (v0 - v1 - truth).abs() <= w0 + w1 + 1e-9,
+                "{verb:?} {size}: moved {}, not {truth}",
+                v0 - v1
+            );
+        }
     }
 }
