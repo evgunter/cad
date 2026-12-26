@@ -24,3 +24,11 @@
 ## The blind coding's result, 2026-12-24T14:19Z
 
 Bilateral 8, unilateral A (R2) 4, unilateral B (R1) 3, tally 0. In `coding.md`. It confirms the correspondence above on every MAJOR. The coder was a fresh subagent that read the two stripped reports and the instrument.
+
+## The reads of the fix pass (2026-12-26)
+
+Both reviewers read the fix pass at `83a679031f` from one brief (`briefs/review-corner-readings-fix.md` on `oneround/briefs`), concurrently, in their own sessions. Not coded blind: this is a second round, and the row's counts come from the first.
+
+- R1: NOT-MERGEABLE-AS-IS; 1 MAJOR (DEMONSTRATED at the departure: `rect_corners` names a shared vertex in an enclosure of any width), 1 MINOR, 3 NOTE, 6 style. Report `add7072035`.
+- R2: APPROVE-WITH-FIXES; 0 MAJOR, 3 MINOR, 3 NOTE. Report `b27e92ee75`.
+- The MAJOR is unilateral, R1's. R2's R3 and R5 name other readers of the same class (`vacuous`, `joints`, `run_on`) at lower severity, and not `rect_corners`. TAKEN.
