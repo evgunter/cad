@@ -1,0 +1,365 @@
+//! **Two sheets a corner ties are one, however long the probe**
+//! ([`Cone::end_on_sheets`]): corners that lie within the band of each other,
+//! read by directions far longer than either.
+
+#![allow(clippy::expect_used)]
+
+use super::{Cone, Dir, Fan, Material, Sector};
+use geom_brep::LeverBounds;
+use geom_core::k_stats::Bracket;
+use geom_core::test_support::{RawEnds as _, fixture};
+use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
+
+type Rays<T = f64> = [Vec3<T>; 3];
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).expect("the witness band")
+}
+
+/// The cone of the corners, each its rays in turn, its sectors taken from
+/// the `first` on: each is a parity reference's in turn.
+fn cone<T: Decide>(corners: &[&[Vec3<T>]], first: usize) -> Cone<T, Dir<T>> {
+    let o = Point3::origin();
+    let ray = |r: Vec3<T>| super::point_ray(o, o + r);
+    let mut fans: Vec<_> = corners
+        .iter()
+        .flat_map(|rays| rays.iter().zip(rays.iter().cycle().skip(1)))
+        .map(|(&a, &b)| Fan {
+            outward: b.cross(a).normalize(),
+            apex: o,
+            rays: vec![ray(b), ray(a)],
+        })
+        .collect();
+    fans.rotate_left(first);
+    Cone::gathered(o, fans, Vec::new()).expect("a cone of faces")
+}
+
+/// `[x, y, z]` at the scalar a row reads at.
+fn at<T: Decide>(v: Vec3<f64>) -> Vec3<T> {
+    let c = fixture::<T>;
+    Vec3::new(c(v.x), c(v.y), c(v.z))
+}
+
+/// `read` at the parameter over `mid ± half`.
+fn over<R>(symbol: &str, (mid, half): (f64, f64), read: impl FnOnce(Sym<Interval>) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let symbol = ParamSymbol::new(test_utils::symbol_id(symbol));
+    let (read, _) = geom_core::sym::with_session(budget, || {
+        let boxed = Interval::from_bounds(-half, half);
+        read(fixture::<Sym<Interval>>(mid) + Sym::param_over(symbol, boxed, -half, half))
+    });
+    read
+}
+
+/// Whether the unit `q` is inside the corner, and how far off its planes.
+fn inside([a, b, c]: Rays, q: Vec3<f64>) -> (bool, f64) {
+    let off = [(a, b), (b, c), (c, a)].map(|(a, b)| a.cross(b).normalize().dot(q));
+    let within = off.iter().all(|&s| s > 0.0);
+    (within, off.iter().fold(1.0, |m, s| s.abs().min(m)))
+}
+
+/// The answer of `corners`' cone, its sectors taken from the `first` on, to
+/// the direction `q`, and how many escalations it left.
+fn read<T: Decide>(
+    corners: &[&[Vec3<T>]],
+    first: usize,
+    q: Vec3<f64>,
+) -> (Option<Material>, usize) {
+    let o = Point3::origin();
+    let bracket = Bracket::open();
+    let got = cone(corners, first).reads_tied(super::point_ray(o, o + at(q)), &[], band());
+    (got.ok(), bracket.finish().escalations.len())
+}
+
+/// Two corners either side of a triangle they touch over, whose angle at the
+/// point is `open` degrees and whose two sides there are 1 and `sizes` of
+/// that long, the second past the first by `depth` ε along the triangle's
+/// far side: within ε over all of it.
+fn either_side(open: f64, sizes: [f64; 2], depth: f64) -> [Rays; 2] {
+    let past = depth * band().zero();
+    let (s, c) = (open.to_radians() / 2.0).sin_cos();
+    let v = Vec3::new;
+    let [one, two] = sizes;
+    [
+        [v(one, 0.0, 0.0), v(0.0, c, -s) * one, v(0.0, c, s) * one],
+        [
+            v(past, c * two, -s * two),
+            v(-two, 0.0, 0.0),
+            v(past, c * two, s * two),
+        ],
+    ]
+}
+
+/// **A direction clear of every sheet reads the material it is in, whichever
+/// sheet the parity is taken from and however long it is.** Two corners
+/// stand either side of one plane, the second apart from the first or past
+/// it by a share of ε as far as the two touch, as two solids within the band
+/// may. At the reach of a longer probe that share is past the band. Red where
+/// a reference's side of the other sheet is read at the probe's distance; in
+/// the open corner, whose touching face passes a fifteenth of its sides'
+/// length off the point, where it is read at the reach of the sides; and with
+/// one corner a twentieth of the other, where either sheet's run is left out.
+#[test]
+fn a_long_probe_reads_two_tied_sheets_as_one() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
+    };
+    for (open, sizes) in [
+        (60.0, [1.0, 1.0]),
+        (172.0, [1.0, 1.0]),
+        (90.0, [1.0, 0.05]),
+        (90.0, [0.05, 1.0]),
+    ] {
+        for depth in [-0.95, 0.1, 0.95] {
+            let corners = either_side(open, sizes, depth);
+            for reach in [0.1, 1.0, 30.0, 1000.0] {
+                let mut n = 0;
+                while n < 12 {
+                    let q = Vec3::new(draw(), draw(), draw()).normalize();
+                    let lies = corners.map(|corner| inside(corner, q));
+                    if lies.iter().any(|&(_, off)| off < 0.01) {
+                        continue;
+                    }
+                    let want = if lies.iter().any(|&(within, _)| within) {
+                        Material::In
+                    } else {
+                        Material::Out
+                    };
+                    assert_eq!(
+                        read(&[&corners[0], &corners[1]], n % 6, q * reach).0,
+                        Some(want),
+                        "{open}°, {sizes:?}, {depth} ε, a probe of {reach}: {q:?}"
+                    );
+                    n += 1;
+                }
+            }
+        }
+    }
+}
+
+/// **A thin corner with one short edge is read by a direction well clear of
+/// it**, from either of its long faces and from its back. The two long faces
+/// lie a thousand ε apart at their far ends, and within the band as far out
+/// as the short edge runs. Red where a sheet runs no farther than its
+/// shortest bound.
+#[test]
+fn a_thin_corner_with_a_short_edge_is_read() {
+    let half = 500.0 * band().zero();
+    let v = Vec3::new;
+    let corner = [v(0.0, 0.0, 0.01), v(1.0, -half, 0.0), v(1.0, half, 0.0)];
+    for first in 0..3 {
+        let (got, _) = read(&[&corner], first, v(-1.0, 0.5, 0.5));
+        assert_eq!(got, Some(Material::Out), "from {first}");
+    }
+}
+
+/// **A reference on a face cut across at a straight corner is drawn toward
+/// where the face runs.** The middle of a thin edge a fiftieth long: each
+/// long face leaves it both ways a hundredth, and runs 1 across it, where the
+/// two lie a thousand ε apart. Each face's divider is read over the hundredth
+/// its edges reach. Red where a reference is drawn over that length: it then
+/// leans to the thin edge, and the two faces are one there within the band.
+#[test]
+fn a_reference_beside_a_straight_corner_is_drawn_across_its_face() {
+    let half = 500.0 * band().zero();
+    let length = |l| LeverBounds::Exact(geom_core::test_support::fixture_lever(l));
+    let v = Vec3::new;
+    let edge = |z: f64| super::point_ray(Point3::origin(), Point3::origin() + v(0.0, 0.0, z));
+    let face = |side: f64, turned: f64| {
+        let across = v(1.0, side * half, 0.0);
+        let divider = crate::bound_side::BoundSupport::Bisector {
+            arm: geom_core::test_support::fixture_lever(0.01),
+            bend: Some(v(0.0, 0.0, 0.0)),
+            reach: crate::bound_side::DividerReach::Over(length(0.01)),
+            run: Some(length(1.0)),
+        };
+        Fan {
+            outward: v(-side * half, 1.0, 0.0).normalize() * side,
+            apex: Point3::origin(),
+            rays: vec![
+                edge(turned),
+                Dir::of_bound(across, divider).expect("a divider with a reach"),
+                edge(-turned),
+            ],
+        }
+    };
+    for swapped in [false, true] {
+        let mut faces = vec![face(1.0, 0.01), face(-1.0, -0.01)];
+        if swapped {
+            faces.reverse();
+        }
+        let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+        for (q, want) in [
+            (v(-1.0, 0.5, 0.5), Material::Out),
+            (v(1.0, 0.0, 0.0), Material::In),
+        ] {
+            let at = super::point_ray(Point3::origin(), Point3::origin() + q);
+            assert_eq!(cone.reads_tied(at, &[], band()).ok(), Some(want), "{q:?}");
+        }
+    }
+}
+
+/// **The stretch an arc's end in band may meet a sheet on ends where that end
+/// was read.** A half-space's corner whose faces lie on one plane but for a
+/// dent, `10·zero` deep a tenth out, beside a short edge; read by directions
+/// just off the plane, where it is not dented. At the dented face's own reach
+/// a reference there is within the band of its neighbour, and at the probe's
+/// it is ten times as far off. Red where the stretch is carried on to the
+/// probe's distance: the dented face is then missed, and the answer turns.
+#[test]
+fn a_dent_is_met_at_its_own_reach() {
+    let zero = band().zero();
+    let ray = |bearing: f64, z: f64| Vec3::new(bearing.cos(), bearing.sin(), z);
+    let ring = [
+        ray(0.0, 10.0 * zero) * 0.1,
+        ray(0.05, 0.0) * 0.1,
+        ray(0.5, 0.0),
+        ray(2.0, 0.0),
+        ray(3.5, 0.0),
+        ray(5.0, 0.0),
+    ];
+    for bearing in [0.3, 0.6] {
+        for (off, want) in [(30.0, Material::In), (-30.0, Material::Out)] {
+            for reach in [1.0, 2.0] {
+                let q = ray(bearing, off * zero) * reach;
+                let (got, _) = read::<f64>(&[&ring], 0, q);
+                assert_eq!(got, Some(want), "{bearing} rad, {off} ε, {reach} long");
+            }
+        }
+    }
+}
+
+/// **A side decided near the point is the reference's all along, and the arc
+/// is drawn to the reference where it stands.** Two corners `0.9·zero` apart,
+/// an edge of the first swinging with the box, read by a direction twice
+/// their length. Red where the arc is drawn to the nearer point its side was
+/// read at: its crossings then lie nearer the corner, where the box places
+/// none, and no reference reads.
+#[test]
+fn an_arc_is_drawn_to_its_reference_and_not_to_where_its_side_is_read() {
+    let past = -0.9 * band().zero();
+    let v = Vec3::new;
+    let answer = over("tied_sheets_swing", (0.0, 0.5), |t| {
+        let c = fixture::<Sym<Interval>>;
+        let first = [
+            Vec3::new(c(1.0), c(0.3) * t, c(0.0)),
+            at(v(0.0, 1.0, 0.0)),
+            at(v(0.0, 0.0, 1.0)),
+        ];
+        let second = [v(past, 1.0, 0.0), v(-1.0, -0.5, 0.0), v(past, 0.25, 1.0)].map(at);
+        read(&[&first, &second], 2, v(2.0, 0.25, -0.5)).0
+    });
+    assert_eq!(answer, Some(Material::Out));
+}
+
+/// **Over a box a sheet's run along a direction encloses each value's own**,
+/// where some values lie on the sheet and some past its bound: from below as
+/// the sheet bounds it, and from above as nothing does. A quarter-turn sheet
+/// whose rays run 1 and a tenth, and a direction in its plane that swings
+/// past each. Red where a wedge that not every value lies in bounds nothing,
+/// or bounds the run from above.
+#[test]
+fn a_box_encloses_the_run_of_each_of_its_values() {
+    fn run<T: Decide>(turn: T) -> LeverBounds<T> {
+        let ray = |v: Vec3<f64>| super::point_ray(Point3::origin(), Point3::origin() + at::<T>(v));
+        let sheet = Sector {
+            outward: at(Vec3::new(0.0, 0.0, 1.0)),
+            apex: Point3::origin(),
+            wedges: vec![(ray(Vec3::new(1.0, 0.0, 0.0)), ray(Vec3::new(0.0, 0.1, 0.0)))],
+            closed: false,
+        };
+        let w = Vec3::new(turn.cos(), turn.sin(), T::zero()) * fixture::<T>(3.0);
+        let w = super::point_ray(Point3::origin(), Point3::origin() + w);
+        sheet.runs_along(w, w.arm())
+    }
+    let quarter = core::f64::consts::FRAC_PI_2;
+    for (mid, half) in [
+        (0.0, 0.2),
+        (quarter, 0.2),
+        (0.8, 0.2),
+        (0.8, 1.2),
+        (-0.5, 0.2),
+    ] {
+        let (least, most) = over("tied_sheets_run", (mid, half), |t| {
+            let run = run(t);
+            (run.below().length().lo(), run.above().length().hi())
+        });
+        for k in -20_i32..=20 {
+            let t = mid + half * f64::from(k) / 20.0;
+            let own = run(t).below().length();
+            assert!(
+                least <= own && own <= most,
+                "{mid} ± {half}, at {t}: {own} in [{least}, {most}]"
+            );
+        }
+    }
+}
+
+/// **A box that answers owes its answer to every member, one that refuses
+/// included.** Corners tied over one plane, one edge swinging: each box ends
+/// at or about a place where the `f64` reading turns, its answer or how many
+/// escalations it leaves. Where the box
+/// answers and leaves nothing, so does each member, with the same answer. The
+/// members stop a billionth short of the box's ends, where the `f64` margin
+/// may round to the other side of the band.
+#[test]
+fn a_box_ending_where_the_reading_turns_answers_as_its_members() {
+    let v = Vec3::new;
+    let mut answered = [0, 0];
+    let [first, second] = either_side(90.0, [1.0, 0.5], 0.9);
+    for (k, q, swing) in [
+        (0, v(-0.3, 0.7, 0.2) * 30.0, v(0.0, 0.5, 1.0)),
+        (1, v(0.4, 0.5, -0.6), v(0.0, 1.0, -0.5)),
+    ] {
+        let member = |t: f64| {
+            let moved = [first[0] + swing * t, first[1], first[2]];
+            read::<f64>(&[&moved, &second], k, q)
+        };
+        let steps: Vec<f64> = (-12..=12).map(|i| f64::from(i) / 20.0 + 0.007).collect();
+        let turns = steps
+            .windows(2)
+            .filter(|pair| member(pair[0]) != member(pair[1]));
+        for pair in turns.take(1) {
+            let from = member(pair[0]);
+            let (mut lo, mut hi) = (pair[0], pair[1]);
+            for _ in 0..50 {
+                let mid = 0.5 * (lo + hi);
+                if member(mid) == from {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            // Each a fiftieth wide, its end short of the turn or past it.
+            for off in [-1e-6, 1e-9] {
+                for mid in [lo - 0.01 + off, hi + 0.01 - off] {
+                    let boxed = over("tied_sheets_turn", (mid, 0.01), |t| {
+                        let moved = [at(first[0]) + at(swing) * t, at(first[1]), at(first[2])];
+                        read(&[&moved, &second.map(at)], k, q)
+                    });
+                    answered[1] += 1;
+                    if boxed.0.is_none() || boxed.1 > 0 {
+                        continue;
+                    }
+                    answered[0] += 1;
+                    for i in -8..=8 {
+                        let t = mid + 0.01 * (1.0 - 1e-9) * f64::from(i) / 8.0;
+                        assert_eq!(member(t), boxed, "{q:?}, at {t}");
+                    }
+                }
+            }
+        }
+    }
+    let [answered, of] = answered;
+    assert!(
+        answered > 0 && answered < of,
+        "{answered} of {of} boxes answer"
+    );
+}
