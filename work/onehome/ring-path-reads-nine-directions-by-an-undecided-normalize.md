@@ -28,3 +28,20 @@ PR 8006 decided `ring_path`'s two frame mints (`parallel`'s seam, the crest meet
 ## Shape
 
 Each read through the decided mint PR 8006 adds (`ring_path::decided_direction`), routed as a `PathRefusal::Frame`, or, where a construction keeps it off zero, a `UnitVec3::by_construction` that states which.
+
+## Read 2026-12-26 (nothing run)
+
+The table against `crates/topo/src/ring_path.rs` as it is now. All nine
+sites still call `.normalize()`; two entries read differently:
+- `LoopSplit::plane_torus`, meridian circles: the direction is now
+  `n.cross(axis)`, not the circle's centre less the torus's. So what keeps
+  it off zero is no longer "a major radius away"; it is the section's class
+  (a plane that holds the axis), as for the spiric ovals beside it.
+- The iso piece's arrival (`ring_path/spline_wall.rs`): `arrival.normalize()`
+  runs only where `SplineWallPathRead::Arrival` decided nonzero, inside the
+  `.then(..)`. That decides the piece's extent (`edge_extent_inf`), not the
+  length of the vector normalized, which is the carrier's derivative at the
+  stop (`travel`). A piece of decided length whose derivative vanishes at
+  its end is not excluded by it.
+`decided_direction` is still private to `ring_path.rs` and used at the
+parallel's seam and one more site, so it is there for the other reads.

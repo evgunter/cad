@@ -127,6 +127,7 @@ use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 use crate::stated_curve::StatedCurve;
 
+mod cells;
 pub mod closed_door;
 pub mod cone_torus;
 pub mod cones;
@@ -218,6 +219,8 @@ geom_core::decisions! {
         Listing,
         /// Whether a generator reaches past the apex, one way or the other.
         GeneratorSpan,
+        /// Whether an open conic's branch enters the region.
+        OpenArc,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
     }
@@ -231,7 +234,7 @@ impl SectionChoice {
 
     /// Whether some member may hold more of `length` than the band's
     /// escalation: `false` only where none does.
-    fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
+    pub(crate) fn held_past<T: Decide>(self, length: T, band: Band) -> bool {
         let past = Margin::of(length).less(band.escalate());
         steer(self, past, "F72") != Pick::Negative
     }
@@ -1106,6 +1109,14 @@ pub enum ClassCarrier<T: Real> {
     /// None mints: the component is classification data, for the reason
     /// given.
     Unminted(NoCarrier),
+    /// An open conic's branch whose exact arc over the region
+    /// ([`crate::ConicBranch::arc_over`]) refused.
+    ArcRefused {
+        /// Which conic the section is.
+        conic: crate::OpenConic,
+        /// The arc's refusal.
+        source: crate::ConicArcError,
+    },
     /// The surfaces are tangent along this whole curve, which the pose
     /// reading that decided the tangency certifies ([`coaxial_tangent`]):
     /// classification data as [`NoCarrier::Tangent`] is, with its locus.
@@ -1114,12 +1125,14 @@ pub enum ClassCarrier<T: Real> {
 
 impl<T: Real> ClassCarrier<T> {
     /// Why the component mints no carrier, where it mints none: a
-    /// [`Self::Tangent`] component is a tangency, which no section mints.
+    /// [`Self::Tangent`] component is a tangency, which no section mints,
+    /// and a [`Self::ArcRefused`] one is the open conic whose arc refused.
     #[must_use]
     pub fn unminted(&self) -> Option<NoCarrier> {
         match self {
             Self::Unminted(why) => Some(*why),
             Self::Tangent(_) => Some(NoCarrier::Tangent),
+            Self::ArcRefused { conic, .. } => Some(NoCarrier::of_open_conic(*conic)),
             Self::Closed(_) | Self::Span { .. } | Self::General | Self::Fitted(_) => None,
         }
     }
@@ -1147,17 +1160,16 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline pair's section is read whole for its certificate alone,
-    /// which carries none of its components.
-    SplinePairWhole,
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
-    /// A plane cuts a cone parallel to a generator, in a parabola, which
-    /// no curve kind holds (C1).
+    /// A plane cuts a cone parallel to a generator, in a parabola, whose
+    /// exact arc over the region ([`crate::ConicBranch::arc_over`]) did
+    /// not mint.
     Parabola,
-    /// A plane cuts both nappes of a cone, in a hyperbola, which no curve
-    /// kind holds (C1).
+    /// A plane cuts both nappes of a cone, in a hyperbola, whose exact
+    /// arc over the region ([`crate::ConicBranch::arc_over`]) did not
+    /// mint.
     Hyperbola,
 }
 
@@ -1186,22 +1198,28 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::SplinePairWhole => {
-                "a spline pair's section is read whole for the section certificate alone, which \
-                 carries none of its components"
-            }
             Self::ApexTouch => {
                 "a cone's apex touches the other surface at one point, an isolated point of the \
                  section, and no carrier is minted for it"
             }
             Self::Parabola => {
-                "a plane cuts a cone in a parabola, which no curve kind holds, and no carrier is \
-                 minted for it"
+                "a plane cuts a cone in a parabola, whose arc through the parts' region could \
+                 not be written as a curve"
             }
             Self::Hyperbola => {
-                "a plane cuts a cone in a hyperbola, which no curve kind holds, and no carrier is \
-                 minted for it"
+                "a plane cuts a cone in a hyperbola, whose arc through the parts' region could \
+                 not be written as a curve"
             }
+        }
+    }
+
+    /// The reason a component on an open conic with no arc is classified
+    /// by.
+    #[must_use]
+    pub const fn of_open_conic(conic: crate::OpenConic) -> Self {
+        match conic {
+            crate::OpenConic::Parabola => Self::Parabola,
+            crate::OpenConic::Hyperbola => Self::Hyperbola,
         }
     }
 
@@ -1217,7 +1235,6 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
@@ -1225,21 +1242,19 @@ impl NoCarrier {
     /// **The recourse every rendering of this reason ends with.** A
     /// tangency, an inner pinch and a touch are each a meeting the
     /// surfaces can be moved off, to cross or to part clearly.
-    /// A spline pair's section is a component the kernel does not carry
-    /// yet, and a section leaving a wall at its
-    /// corner or along a handed-in row, or a plane × cone parabola or
-    /// hyperbola, is one it mints no carrier for yet.
+    /// A section leaving a wall at its corner or along a handed-in row, or
+    /// a plane × cone parabola or hyperbola whose arc did not mint, is one
+    /// it has no carrier for
+    /// yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
             Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            Self::WallRegion
-            | Self::RowRegion
-            | Self::SplinePairWhole
-            | Self::Parabola
-            | Self::Hyperbola => geom_core::NOT_YET_ENDING,
+            Self::WallRegion | Self::RowRegion | Self::Parabola | Self::Hyperbola => {
+                geom_core::NOT_YET_ENDING
+            }
         }
     }
 }
@@ -2502,6 +2517,7 @@ impl PairSection<f64> {
                     c @ (ClassCarrier::General | ClassCarrier::Unminted(_)) => c,
                     ClassCarrier::Closed(_)
                     | ClassCarrier::Span { .. }
+                    | ClassCarrier::ArcRefused { .. }
                     | ClassCarrier::Tangent(_) => {
                         unreachable!("a spline × implicit section lists no closed form")
                     }
@@ -2888,6 +2904,13 @@ impl<T: Decide> PairSection<T> {
                 (ClassCarrier::Unminted(why), _) => {
                     Err(CarryError::Refused(CarryRefusal::Unminted(*why)))
                 }
+                (ClassCarrier::ArcRefused { conic, source }, _) => Err(match source {
+                    crate::ConicArcError::Escalated(diag) => CarryError::undecided(*diag),
+                    refused => CarryError::Refused(CarryRefusal::OpenArc {
+                        conic: *conic,
+                        source: refused.clone(),
+                    }),
+                }),
                 (ClassCarrier::Tangent(_), _) => Err(CarryError::Refused(CarryRefusal::Unminted(
                     NoCarrier::Tangent,
                 ))),
@@ -3546,15 +3569,10 @@ fn march_over_the_ball(
         }
         // Its whole reading marches it and lists every component with
         // its carrier or why it has none, so no component asks the march.
-        PairPose::SplineImplicit(_) => {
+        PairPose::SplineImplicit(_) | PairPose::SplinePair(_) => {
             return Err(CarryError::Desync(
-                "a spline × implicit section's march asked past its whole reading",
+                "a spline section's march asked past its whole reading",
             ));
-        }
-        PairPose::SplinePair(_) => {
-            return Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::SplinePairWhole,
-            )));
         }
         // Every component is a closed form, so none asks the march.
         PairPose::PlaneSphere(_)
@@ -4041,6 +4059,16 @@ fn farthest(b: crate::ssi::enclose::Box3, p: Point3<geom_core::Interval>) -> f64
 pub enum CarryRefusal {
     /// A component has no carrier: classification only.
     Unminted(NoCarrier),
+    /// A plane × cone section is an open conic, and a branch's exact arc
+    /// over the region did not mint ([`ClassCarrier::ArcRefused`]): the
+    /// arc's refusal. An arc refused in band is
+    /// [`CarryError::Escalated`].
+    OpenArc {
+        /// Which conic the section is.
+        conic: crate::OpenConic,
+        /// The arc's refusal.
+        source: crate::ConicArcError,
+    },
     /// The general rung is not marched at this scalar.
     NoLane {
         /// The scalar, by name.
@@ -4119,6 +4147,12 @@ impl CarryRefusal {
                 crate::recourse::read_at(&*e.as_section(), at)
             ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
+            Self::OpenArc { conic, source } => write!(
+                f,
+                "the plane cuts the cone in {}: {source}. {}",
+                conic.named(),
+                source.recourse()
+            ),
             Self::NoLane { scalar } => write!(
                 f,
                 "the section is marched on the general rung, which is written at f64 and not \
@@ -4263,6 +4297,7 @@ impl CarryRefusal {
         match self {
             Self::March(e) | Self::SideRow(e) => e.ran_out(),
             Self::Unminted(_)
+            | Self::OpenArc { .. }
             | Self::NoLane { .. }
             | Self::Winds(_)
             | Self::PadShort { .. }
@@ -4287,7 +4322,7 @@ impl CarryError {
 }
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
-/// `spline_implicit::cells::apart`): the two a refining loop stops on
+/// `cells::apart`): the two a refining loop stops on
 /// short of its target (`geom_core::descent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
@@ -4408,7 +4443,10 @@ pub struct CarriedComponent<T: Real> {
     pub shape: ComponentShape,
     /// The certificate of the fitted carrier over its whole span: the
     /// general rung's, or the spline × implicit whole reading's
-    /// ([`ClassCarrier::Fitted`]); `None` for a closed form.
+    /// ([`ClassCarrier::Fitted`]); `None` for a closed form, which lies on
+    /// both surfaces to rounding. A closed form whose carrier is a spline
+    /// is an exact smooth arc: a plane × cone parabola's or hyperbola's
+    /// ([`crate::ConicBranch::arc`]).
     certificate: Option<T::Carries<LocusCertificate<T>>>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
@@ -4426,11 +4464,11 @@ pub struct CarriedComponent<T: Real> {
     /// [`pad_and_reach`]'s over the boxes of its narrow chain, the
     /// narrowest rung limb 3 proves one arc over, and for an open arc
     /// over its tube's two end boxes as well ([`Tube::of`]). A fitted
-    /// spline × implicit arc's is the widest of its cells'
+    /// arc's, of a section with a spline wall, is the widest of its cells'
     /// ([`Self::boxes`]): the farthest from its carrier that the cells of
-    /// its chart tube's windows stand, cut to the knot rectangle, less
-    /// those the partner's form clears of the band, imaged on the wall,
-    /// each read against the whole carrier (`spline_implicit::cells`).
+    /// its chart tube's windows stand, cut to the knot rectangles, less
+    /// those cleared because the two surfaces stand past the band there,
+    /// each read against the whole carrier (`cells`).
     /// Two facts make it the pad, each a limb of the C2 certificate.
     ///
     /// - **Closeness**: every point of the component lies within `pad`
@@ -4484,8 +4522,8 @@ pub struct CarriedComponent<T: Real> {
     /// is read by.
     pub witness: Point3<T>,
     /// **The cells a site is read in** (C5's carry), empty for a marched
-    /// loop and a closed form, which are read whole: a fitted spline ×
-    /// implicit arc's surviving cells (`spline_implicit::cells`), each an
+    /// loop and a closed form, which are read whole: a fitted
+    /// arc's surviving cells (`cells`), each an
     /// enclosure of the cell's image on the wall with the farthest it
     /// stands from the carrier. Every point of the component lies in one,
     /// so a site reads the pad of the boxes it lies in, and a site in
@@ -4658,6 +4696,16 @@ impl TubeRun {
 }
 
 impl<T: Real> CarriedComponent<T> {
+    /// **Whether the component is a closed form**, on both surfaces to
+    /// rounding and owing no certificate: it holds none, and none of the
+    /// tube's pieces or cells that only a fitted carrier is read by. A
+    /// component with those and no certificate is one stripped of its
+    /// evidence, and is not exact.
+    #[must_use]
+    pub fn is_exact(&self) -> bool {
+        self.certificate.is_none() && self.runs.is_empty() && self.boxes.is_empty()
+    }
+
     /// Its carrier.
     #[must_use]
     pub fn carrier(&self) -> &StatedCurve<T> {
@@ -4772,6 +4820,13 @@ impl<T: Decide> CarriedComponent<T> {
             boxes: Vec::new(),
             runs: Vec::new(),
         }
+    }
+
+    /// A row's component with the pads a fitted one is read by.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_boxes(self, boxes: Vec<PadBox>) -> Self {
+        CarriedComponent { boxes, ..self }
     }
 
     /// Whether it is a loop.
@@ -4931,7 +4986,9 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi, curvature_hi_over, param_reach};
+        use geom::carrier_speed::{
+            curvature_hi, curvature_hi_over, param_reach, speed_inf_between,
+        };
         use geom_core::SizedPass;
         use geom_core::k_stats::{decide_reported, gate_rejection, sealed};
         let (at, d1) = self.carrier.ders1(t);
@@ -4939,10 +4996,15 @@ impl<T: Decide> CarriedComponent<T> {
         let along = d1.dot(off) / d1.norm();
         let arc = band.escalate_width().at::<T>();
         // Over the parameter run the arc spans at most, and over the whole
-        // carrier where its least speed gives no such run.
+        // carrier where its least speed gives no such run. The arc stays
+        // inside the run the whole carrier's least speed gives it, so the
+        // least speed over that run alone bounds it too.
         let run = param_reach(&self.carrier, arc).map_or_else(
             || curvature_hi(&self.carrier),
-            |w| curvature_hi_over(&self.carrier, (t - w, t + w)),
+            |w| {
+                let w = arc / speed_inf_between(&self.carrier, t - w, t + w).get();
+                curvature_hi_over(&self.carrier, (t - w, t + w))
+            },
         );
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a

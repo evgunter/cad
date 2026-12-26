@@ -360,13 +360,13 @@ fn adopt_edges(
                 Err(error) => {
                     return Err(StepImportError::Adoption {
                         id: edge_id,
-                        attempts: vec![AdoptionAttempt {
+                        attempt: Box::new(AdoptionAttempt {
                             candidate: AdoptionCandidate::Intersection,
                             refusal: topo::EulerOpError::DescriptionUncertified {
                                 edge: topo::EdgeSubject::Keyed(edge_key),
                                 error,
                             },
-                        }],
+                        }),
                         file,
                     });
                 }

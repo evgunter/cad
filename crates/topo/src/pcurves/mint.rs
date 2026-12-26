@@ -2206,8 +2206,7 @@ pub(crate) fn mint_pcurves<T: AtRestPolicy>(
     let rows = mint_rows(body, &faces, band)?;
     // Start from empty. A body reaching this pass may have been carved
     // from a scratch clone that inherited rows for half-edges the
-    // surgery killed (a `SecondaryMap` row outlives its key until the
-    // slot is reused), and a stale cache is worse than no cache. What
+    // surgery killed (a `SecondaryMap` row outlives its half-edge). What
     // this pass leaves behind is exactly what it minted and certified.
     // The whole-body entry is the only one that can make that claim: a
     // row whose half-edge is dead is reachable from no face, so the
@@ -2236,14 +2235,13 @@ pub(crate) fn mint_pcurves<T: AtRestPolicy>(
 ///
 /// The two differ in what they CLEAR, and the difference is not
 /// cosmetic. `mint_pcurves` empties the map first, so it also drops
-/// rows whose half-edge no longer exists — a `SecondaryMap` row
-/// outlives its key until the slot is reused. This entry reaches rows
+/// rows whose half-edge no longer exists. This entry reaches rows
 /// through the faces it is given, and **a dead half-edge is reachable
 /// from no face**: after a kill op, the rows of the killed half-edges
 /// survive this pass over *every* face of the body, where the
 /// whole-body pass leaves none. `validate_pcurves` cannot see them
-/// either — it reaches rows through face loops — so they are invisible
-/// to tier 3 until the slot is recycled.
+/// either: it reaches rows through face loops. No live half-edge reads
+/// one (`crate::pcurves`' module docs).
 ///
 /// **A caller that has killed a half-edge and wants the map whole must
 /// use [`mint_pcurves`].** What this entry gives is the weaker, scoped

@@ -49,3 +49,15 @@ island's turn is read by the planar reader on the wall unrolled
 (`crates/topo/src/loop_winding/wall.rs`). The length of a tilted section
 there is bounded by `Wave::length_hi`, a mean and no sup of the speed, so
 it is not this quantity spelled again. The `props::spiric` site stands.
+
+## Read 2026-12-26 (nothing run)
+
+Who reads the `span_rates` spelling? Nobody in this repository: a search of the
+whole checkout finds its definition in `crates/geom-brep/src/props/spiric.rs`
+and one doc link to it in the same file, and no call. It is `pub`, so only a
+caller outside the repository could reach it.
+The live azimuth-rate spelling is `image_rates` (same file), read by
+`pcurve_cache/speed.rs`. Both already read `window_rates`.
+Next step: delete `span_rates` and re-point the doc link. What is left of the
+row is then where `image_rates` lives, and its "apart" reading beside
+`geom::spiric_rate_bounds`.

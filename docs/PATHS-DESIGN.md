@@ -31,7 +31,9 @@ verb after another. The chain is typed so that:
 - **no step changes what another step means.**
 
 The chain is the profile's definition, and its segments are derived from
-it. Nothing here solves a constraint: every step is a closed form.
+it. Nothing here solves a constraint: every step is a closed form of the
+numbers it reads. Some of those may be solved for before the steps run
+(DESIGN `[sketches]`), and no step knows which.
 
 ## 2. The core
 
@@ -557,6 +559,6 @@ kind.
 
 ## 7. Out of scope
 
-- constraint solving;
+- constraint solving (DESIGN `[sketches]`);
 - paths that leave their plane;
 - a fillet onto a spline (§2).
