@@ -7582,3 +7582,35 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11677** meets CIW's `decide_apart` (PR 11703): its rule for when a
   refusal is final has to know the new kind of question, for which zero and
   negative are one answer.
+
+## 2026-12-26 (21:35Z)
+
+- **Merged**: PR 11685 (an edge's end off a face's rim is off the other
+  wall) and PR 11732 (two rows for what parts every leaf of a tangent
+  contact).
+- **PR 11737** (new, read by the orchestrator): a pair whose pose is decided
+  answers a Boolean's searches and is no longer "read by nobody". Of 25
+  certified leaves of cut sketches, 9 had stood on such a mark at their
+  witness. With it none of 38 does. The second half makes the drive refuse a
+  leaf that leaves a real one. A torus off the other carrier's axis stays
+  unread, and will then cost a certificate.
+- **PR 11731** (a loft cut level) is read. One pin of its own is owed.
+- **PR 11693** is reviewed, with no MAJOR. Its reviewer found three faults
+  that are older than it: a cut names every tool face for each piece, a line
+  shared by two regions is left open at a tilt, and a stepped bar with a
+  square hole refuses `RingOutsideOuter`.
+- **PR 11705** is reviewed, with no MAJOR left. Two solids that touch at a
+  crossing of two edges read "shown apart", though the touch is on record:
+  the answer will ask every contact on record.
+- **PR 11671** turned up an older gap: a meeting decided at a boundary's
+  vertex can close a box as "in" with nothing logged, where the crossing of
+  some members says otherwise. In the drawn pose a rounding charge keeps
+  those members from building. It is filed P0, and is that lane's next unit.
+- **The deletion has a second blocker, now with a document**: a plate and a
+  pin of one radius, both extruded. Main certifies ± 1e-3 in one leaf, the
+  deletion none of 16. The last arm of the census asks a vertex on the
+  shared wall for its distance to the rim's circle. The first blocker, the
+  turned press fit, certifies in one leaf with a third way to read a margin
+  (the early form's enclosure), which goes in as a small PR.
+- **OVOID's PR 10651** is on main: a drawn row of PR 11671 and the plane
+  instance of PR 11301 are checked against it.
