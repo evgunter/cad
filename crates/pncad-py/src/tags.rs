@@ -2225,6 +2225,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::SweptPast { .. } => "swept_past",
         DraftError::Interfere { .. } => "interfere",
         DraftError::Passes { .. } => "passes",
+        DraftError::PassEachOther { .. } => "pass_each_other",
         DraftError::InterferenceUncertified { .. } => "interference_uncertified",
         DraftError::BoundaryUnread { .. } => "boundary_unread",
         DraftError::PassUnread { .. } => "pass_unread",

@@ -83,8 +83,9 @@
 //! - **two walls interfere**: two faces, one of them changed, meet away
 //!   from where they are joined ([`DraftError::Interfere`]), or a wall
 //!   has passed a whole feature without crossing it, or has carried its
-//!   own solid into another ([`DraftError::Passes`]). The question is of
-//!   the faces, never of the planes run on past their edges.
+//!   own solid into another ([`DraftError::Passes`],
+//!   [`DraftError::PassEachOther`]). The question is of the faces, never of
+//!   the planes run on past their edges.
 //!
 //! # Why the body that comes back does not cross itself
 //!
@@ -392,6 +393,14 @@ pub enum DraftError<T: Real> {
         /// A face of what it passed.
         feature: FaceKey,
     },
+    /// Two shells that the draft changes have moved past each other without
+    /// crossing, and which of them passed the other is not known.
+    PassEachOther {
+        /// A face of one, the lesser key of the two.
+        shell: FaceKey,
+        /// A face of the other.
+        other: FaceKey,
+    },
     /// Whether two faces interfere could not be certified.
     InterferenceUncertified {
         /// The drafted wall, or the changed face where neither is one.
@@ -652,6 +661,14 @@ impl<T: Real> DraftError<T> {
                 f.cell(Face(*feature))?;
                 write!(f, ". Recourse: {}", Q::Interference.lever())
             }
+            Self::PassEachOther { shell, other } => {
+                f.write_str("at the draft angle the shells bounded by ")?;
+                f.cell(Face(*shell))?;
+                f.write_str(" and ")?;
+                f.cell(Face(*other))?;
+                f.write_str(" have moved past each other")?;
+                write!(f, ". Recourse: {}", Q::Interference.lever())
+            }
             Self::InterferenceUncertified {
                 wall,
                 other,
@@ -802,6 +819,7 @@ impl<T: Real> DraftError<T> {
                 .chain([feature])
                 .map(|&face| Face(face))
                 .collect(),
+            Self::PassEachOther { shell, other } => vec![Face(*shell), Face(*other)],
             Self::BoundaryUnread { face, .. } => vec![Face(*face)],
             Self::PassUnread { feature, .. } => vec![Face(*feature)],
             Self::RecordedTouch { wall, cell } => vec![Face(*wall), cell.entity()],
@@ -1736,6 +1754,9 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
 // work-bound: cap — refuses with the engine's `CellBudget::Pairs`
 const PAIR_MAX_CELL_PAIRS: usize = 65_536;
 
+/// Whether a wall turned over a point is left open.
+struct TurnOpen;
+
 impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// The face of this wall that turned over `x`, a point that did not
     /// move: `x` is between the wall's two planes, and the wall's face,
@@ -1743,8 +1764,10 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// pivot line and as far from it as `x` is. Asked of the face, since
     /// the plane run on passes what the face does not.
     ///
-    /// It names a wall in a refusal that is decided already, so what it
-    /// cannot decide names none.
+    /// # Errors
+    ///
+    /// [`TurnOpen`] where that is not decided. The reading only names a wall
+    /// in a refusal that is decided already, so nothing escalates.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, refusal: the pass is decided, and this names the wall that did it"
@@ -1755,7 +1778,7 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         after: &Body<T>,
         x: Point3<T>,
         band: Band,
-    ) -> Option<FaceKey> {
+    ) -> Result<Option<FaceKey>, TurnOpen> {
         use crate::containment::{LoopContainment, point_in_loop};
         let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band);
         let from = x - self.pivot;
@@ -1764,50 +1787,64 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         // Each plane's direction square to the pivot line, both on one side
         // of it.
         let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-        let signs = geom_core::k_stats::unlogged("F75", || {
-            Ok::<_, geom_core::decision::Escalation<DraftRead>>((
-                sign(off.dot(self.was))?,
-                sign(off.dot(self.outward.get()))?,
-                sign(off.dot(out[0] + out[1]))?,
-            ))
+        let [was, is, side] = geom_core::k_stats::unlogged("F75", || {
+            [self.was, self.outward.get(), out[0] + out[1]].map(|n| sign(off.dot(n)))
         });
-        // How far out along them `x` is.
-        let reach = match signs {
-            Ok((Sign::Positive, Sign::Negative, side) | (Sign::Negative, Sign::Positive, side)) => {
-                match side {
-                    Sign::Positive => off.norm(),
-                    Sign::Negative => -off.norm(),
-                    Sign::Zero => return None,
-                }
+        match (was, is) {
+            // Off both planes, between them.
+            (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)) => {
             }
-            _ => return None,
+            // On one of them, or on one side of both.
+            (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) | (Ok(_), Ok(_)) => return Ok(None),
+            (Err(_), _) | (_, Err(_)) => return Err(TurnOpen),
+        }
+        // How far out along them `x` is.
+        let reach = match side {
+            Ok(Sign::Positive) => off.norm(),
+            Ok(Sign::Negative) => -off.norm(),
+            Ok(Sign::Zero) => return Ok(None),
+            Err(_) => return Err(TurnOpen),
         };
         let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
             let view = body.proven_face(face);
             let outer = view.outer().0;
-            view.loops().all(|(lp, ..)| {
+            let mut holds = Ok(true);
+            for (lp, ..) in view.loops() {
                 let want = if lp == outer {
                     LoopContainment::In
                 } else {
                     LoopContainment::Out
                 };
-                point_in_loop(body, lp, plane_frame(body, face), at, band)
-                    .is_ok_and(|stands| stands == want)
-            })
+                match point_in_loop(body, lp, plane_frame(body, face), at, band) {
+                    Ok(stands) if stands == want => {}
+                    // Out of one loop's region is out of the face's,
+                    // whatever another loop left open.
+                    Ok(_) => return Ok(false),
+                    Err(_) => holds = Err(TurnOpen),
+                }
+            }
+            holds
         };
         let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
         geom_core::k_stats::unlogged("F75", || {
-            let turned =
-                |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
-            self.faces.iter().copied().find(turned)
+            for &face in &self.faces {
+                let was = holds(before, face, at(out[0]));
+                match (was, holds(after, face, at(out[1]))) {
+                    (Ok(true), _) | (_, Ok(true)) => return Ok(Some(face)),
+                    (Ok(false), Ok(false)) => {}
+                    (Err(open), _) | (_, Err(open)) => return Err(open),
+                }
+            }
+            Ok(None)
         })
     }
 }
 
 impl<T: geom_brep::ScalarLanes> Plan<T> {
     /// The wall that put `vertex` on another side of something, where one
-    /// is known to have: a wall that turned over it, or, for a corner that
-    /// moved, the one drafted wall it is on.
+    /// is known to have: a wall that turned over it, or, where none did, for a
+    /// corner that moved, the one drafted wall it is on. Where that is open for
+    /// any wall, none is known to have: it may be the one.
     fn passed_by(
         &self,
         before: &Body<T>,
@@ -1816,16 +1853,18 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
         band: Band,
     ) -> Option<FaceKey> {
         let x = point_at(before, vertex);
-        self.walls
+        let turned: Result<Vec<_>, TurnOpen> = self
+            .walls
             .iter()
-            .find_map(|wall| wall.turned_over(before, after, x, band))
-            .or_else(|| {
-                let mut on = before
-                    .faces_of_vertex_linked(vertex)
-                    .into_iter()
-                    .filter(|&f| self.wall_of(f).is_some());
-                on.next().filter(|_| on.next().is_none())
-            })
+            .map(|wall| wall.turned_over(before, after, x, band))
+            .collect();
+        turned.ok()?.into_iter().flatten().next().or_else(|| {
+            let mut on = before
+                .faces_of_vertex_linked(vertex)
+                .into_iter()
+                .filter(|&f| self.wall_of(f).is_some());
+            on.next().filter(|_| on.next().is_none())
+        })
     }
 }
 
@@ -1938,10 +1977,19 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
             };
             if stands(was)? != stands(is)? {
                 let wall = plan.passed_by(before, after, of.vertex, band);
-                // What was passed is on the other side from the wall.
-                let own = wall.map_or(!around.changed, |w| {
-                    proven(&after.faces, w, EntityId::Face).shell == of.shell
-                });
+                // What was passed is on the other side from the wall: the
+                // shell that stood still, where only one of them moved.
+                let own = match wall {
+                    Some(w) => proven(&after.faces, w, EntityId::Face).shell == of.shell,
+                    None if around.changed && of.changed => {
+                        // By their keys: the pair, and not which was asked.
+                        return Err(DraftError::PassEachOther {
+                            shell: around.face.min(of.face),
+                            other: around.face.max(of.face),
+                        });
+                    }
+                    None => !around.changed,
+                };
                 return Err(DraftError::Passes {
                     wall,
                     feature: if own { around.face } else { of.face },

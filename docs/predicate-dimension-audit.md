@@ -391,7 +391,7 @@ which is what actually moves the number.
 | topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | topo::SlitRead::RiderSpiricTwoOvals / topo::SlitRead::RiderSpiricTwoOvalsFloor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` (through `geom::spiric_regime`) | curve_face_pose_spiric_off_axis / curve_face_pose_spiric_two_ovals / curve_face_pose_spiric_two_ovals_floor | a spiric span's `offset`, then `(R − r) − \|offset\|`, at no swing (`decide_across`): outside the two-oval convention the arm refuses as a fault | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` | curve_face_pose_plane_parallel / curve_face_pose_plane_offset | the tilt `\|û × n̂\|` of the spiric's plane off the plane, levered by the oval's reach `R + r`; then the spiric's plane's height off the plane, to within that levered tilt | m | OK |
-| geom-brep/src/curve_face/pose.rs `stands_off` | geom_brep::EdgeFacePose::Clearance | how far a run stands off the surface at least, whichever way it leans: a conic's centre's distance less its larger semi-axis, and less `Kε` more (`culled`); a line's middle's distance off a cylinder wall less half its drift `\|d × â\|·(t1 − t0)` (`off_the_wall`), and a spiric's height over a plane at its cover ball less the ball's radius times the planes' tilt (`off_the_plane`) | m | OK |
+| geom-brep/src/curve_face/pose.rs `stands_off` | geom_brep::EdgeFacePose::Clearance | how far a run stands off the surface at least, whichever way it leans: a conic's centre's distance less its larger semi-axis, and less `Kε` more (`culled`); a line's middle's distance off a cylinder wall less half its drift `\|d × â\|·(t1 − t0)` (`off_the_wall`); a spiric's height over a plane at its cover ball less the ball's radius times the planes' tilt (`off_the_plane`); the least height of a conic's own run over a plane, on whichever side of it (`arc_off_the_plane`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `plane_line` | geom_brep::EdgeFacePose::PlaneRun, over geom_brep::EndRunRead::At and geom_brep::EdgeFacePose::AxisParallel | a line's height over the plane at each end of its run, `(o − O)·n̂ + (d·n̂)·t`; then, where those do not settle it, its drift `\|d·n̂\|·(t1 − t0)`, `d` unit | m | OK |
 | geom-brep/src/curve_face/pose.rs `lies_in_plane` | geom_brep::SplinePlaneRead::Cover | `max \|x·n̂ − O·n̂\|` over the supports of a spline span's cover, its net met with its pieces': at or over the span's own distance from the plane | m | OK |
 | geom-brep/src/curve_face/spiric_plane.rs `on_the_oval` | spiric_plane_oval_side | a root on the torus of a line of the spiric's plane: its offset along `axis × û` from the axis's projection on that plane, at least `√((R − r)² − offset²)` from zero on either oval | m | OK |
@@ -3571,8 +3571,8 @@ Notes (verified honest, kept for the design conversation):
   `DraftRead::FeatureSide`: which drafted wall turned over a point that did
   not move, on the sides of the wall's two planes that the point is on and
   the way out along them, each a length in metres. The pass is refused
-  before it is asked, and it names a wall in that refusal; what it cannot
-  decide names none. So nothing that a leaf certifies rests on it, and
+  before it is asked, and it names a wall in that refusal; where one wall's
+  question is open, no wall is named. So nothing that a leaf certifies rests on it, and
   logged, it would leave an escalation beside a refusal that is decided.
 
   **Carried as `k_stats::unlogged("F75", ..)`**, the sides and then the

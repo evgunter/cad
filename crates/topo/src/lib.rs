@@ -749,6 +749,28 @@ pub mod test_support {
         crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
     }
 
+    /// **Whether the census shows that `wall` stands on the planar face
+    /// `floor`** and touches it only where told: at `corners`, along the edges
+    /// of `seats`, and at `edges`, each of `wall`'s. The two may be of two
+    /// bodies. One wall against one plane, with no other finding to refuse
+    /// it.
+    #[must_use]
+    #[allow(clippy::unwrap_used)]
+    pub fn stands_as_recorded(
+        wall: (&crate::Body<f64>, crate::FaceKey),
+        floor: (&crate::Body<f64>, crate::FaceKey),
+        (corners, seats, edges): (&[crate::VertexKey], &[crate::EdgeKey], &[crate::EdgeKey]),
+        tol: geom_core::Tol,
+    ) -> bool {
+        let held = crate::census::stands_on::Held {
+            vertices: corners.iter().copied().collect(),
+            seats: seats.iter().copied().collect(),
+            edges: edges.iter().copied().collect(),
+        };
+        let band = geom_core::Band::linear(tol).unwrap();
+        crate::census::stands_on::touches_as_recorded(wall, floor, &held, band).is_ok()
+    }
+
     /// **`body`'s volume and area as numbers met at
     /// [`pinned_resolution`]**: [`crate::mass_properties`] under it, read
     /// through [`crate::MassMeasurement::met`], so a row that compares a
@@ -2123,7 +2145,7 @@ pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
     CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
-    PointTouchRead,
+    PointTouchRead, StandsOnRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
