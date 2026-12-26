@@ -4455,6 +4455,10 @@ mod rim_seam_rows {
 }
 
 #[cfg(test)]
+#[path = "shell_question_rows.rs"]
+mod question_rows;
+
+#[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
 mod edge_turn_rows;
 

@@ -8463,3 +8463,7 @@ mod depth_rows;
 
 #[cfg(test)]
 mod on_carrier_rows;
+
+#[cfg(test)]
+#[path = "link/place_question_rows.rs"]
+mod place_question_rows;

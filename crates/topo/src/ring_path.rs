@@ -4618,3 +4618,7 @@ mod frame_cause_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "ring_path/parity_question_rows.rs"]
+mod parity_question_rows;
