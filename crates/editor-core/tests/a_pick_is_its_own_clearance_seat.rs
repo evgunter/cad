@@ -13,10 +13,10 @@ use crate::a_pick_of_a_pick_reaches_the_copy_it_reads::{RAISED, TwoBolts, block,
 use crate::fixture::{fname, insert, len};
 use editor_core::clearance::{ClearanceReport, ClearanceVerdict};
 use editor_core::{
-    AssertionVerdict, CancelToken, CapEnd, ClearanceBounds, EvalOptions, Frame, Node, Operand,
-    ProfileDoc, RecipeNodeId, RoleSeg, ValuePayload,
+    AssertionVerdict, CancelToken, CapEnd, ClearanceBounds, EvalOptions, Node, Operand, ProfileDoc,
+    RecipeNodeId, RoleSeg, ValuePayload,
 };
-use geom_core::{Interval, Tol};
+use geom_core::{Interval, RigidMotion, Tol, Vec3};
 
 /// Where the lid's underside stands.
 const LID: f64 = 5.0;
@@ -26,7 +26,8 @@ const LID: f64 = 5.0;
 fn fixture(label: &str) -> (TwoBolts, RecipeNodeId, RecipeNodeId) {
     let mut at = two_bolts(label, |copy, path| Operand::pick(copy, path.to_vec()));
     let (doc, lid_block) = block(at.doc.clone(), 0.1, len(0.5));
-    let (doc, lid) = crate::fixture::in_world(doc, lid_block, &Frame::translation([0.0, 0.0, LID]));
+    let up = RigidMotion::translation(Vec3::new(0.0, 0.0, LID)).expect("a finite lift");
+    let (doc, lid) = crate::fixture::in_world(doc, lid_block, &up);
     at.doc = doc;
     (at, lid, lid_block)
 }
