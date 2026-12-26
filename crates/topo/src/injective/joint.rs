@@ -124,10 +124,12 @@ impl Cover {
     }
 
     /// Across one vertex two edges of a line share by key, `a` and `b` its
-    /// place as each stores it. **No concession**: the one edge covers the
-    /// line up to the vertex and the other on from it, so the stretch is
-    /// boundary wherever in either enclosure the vertex is. That the two are
-    /// one place is the key's, bound by the body's certificates.
+    /// place as each stores it. **Nothing is conceded to either enclosure's
+    /// width**: the one edge covers the line up to the vertex and the other
+    /// on from it, so the stretch is boundary wherever in the two the vertex
+    /// is. That they are readings of one place is the key's, which the
+    /// body's certificates bind within `4ε` (the parent's docs, "the
+    /// joint").
     pub(super) fn across_vertex(a: Interval, b: Interval) -> Self {
         Self {
             lo: min_bound(certified_lo(a), certified_lo(b)),
@@ -136,10 +138,11 @@ impl Cover {
     }
 
     /// From an edge's end `end` on past the vertex there to the far bound of
-    /// `line`, a line on `side` through that vertex. **No concession**: what
-    /// lies past the vertex is past `line`, off its face side, wherever in
-    /// its enclosure `line` is, so none of the face is beside it. What
-    /// bounds the face there is `line`'s own edges, which the caller asks
+    /// `line`, a line on `side` through that vertex. **Nothing is conceded to
+    /// the line's width**: what lies past the vertex is past `line`, off its
+    /// face side, wherever in its enclosure `line` is, so none of the face is
+    /// beside it. That the end and the line meet at one vertex is the key's,
+    /// as in [`Self::across_vertex`]. What bounds the face there is `line`'s own edges, which the caller asks
     /// about apart ([`super::run_on`]).
     pub(super) fn past_corner(end: Interval, side: Side, line: Interval) -> Self {
         let (lo, hi) = span_of(end);

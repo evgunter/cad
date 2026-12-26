@@ -122,49 +122,40 @@
 //!   its own width. [`vacuous`] reads the cell clipped to the sheet, so the
 //!   face's points past the extent's met corners (the joint, below) go
 //!   unread there, as they do where the cell misses the extent;
-//! - **the touch** ([`vacuous`], [`present_chart`]): a chart value held as
-//!   an enclosure is read against a cell's exact side three ways. A clip's
-//!   line is the cell's own side where no value of it lies inside the cell
-//!   and its enclosure's bound nearest the cell is the side, or where the
-//!   cell's span lies whole inside its enclosure ([`on_cell_side`]), so it
-//!   cuts nothing and its edges need not cover it ([`Clip::open`]); any
-//!   other line a value of which may lie inside the cell is a clip in it,
-//!   read as its enclosure, and the walk cuts a cell that ends inside one
-//!   at its near bound ([`line_cut`]); a cell whose far side the line's
-//!   whole enclosure lies at or past, off the face side, lies outside it. A
-//!   shared chart corner whose two lines are the cell's sides is the
-//!   rectangle's corner ([`rect_corners`]). In a pose ([`present_posed`]) a
+//! - **the touch** ([`vacuous`], [`present_chart`]): a line is the cell's
+//!   own side, cuts nothing and need not be covered ([`on_cell_side`],
+//!   [`Clip::open`]) where no value of it lies inside the cell and its
+//!   bound nearest the cell is the side, or where the cell's span lies
+//!   whole inside its enclosure, there only where the line is a joint's
+//!   width ([`ThinLine`]). Any other line a value of which may lie inside
+//!   the cell is a clip in it, read as its enclosure, and the walk cuts a
+//!   cell that ends inside one at its near bound ([`line_cut`]). A cell
+//!   whose far side the line's whole enclosure lies at or past, off the
+//!   face side, lies outside it. An empty cell is touched by every value of
+//!   a line, or by one of a [`ThinLine`]. In a pose ([`present_posed`]) a
 //!   line is a hull of its edge's lift's values, not one value's enclosure,
 //!   and is read by the same rule
-//!   (`work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md`).
-//!   A line whose cell is empty touches it by every value, or by one where
-//!   the line is a joint's width ([`ThinLine`], [`vacuous`]);
-//! - **the cover** ([`covered`]): an edge whose range stops within
-//!   [`few_ulps`] of the cell's side covers it ([`inward`],
+//!   (`work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md`);
+//! - **the cover** ([`covered`], of [`Cover`]s): an edge whose range stops
+//!   within [`few_ulps`] of the cell's side covers it ([`inward`],
 //!   `work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md`),
-//!   and an edge covers its own end's enclosure where that is a joint's
-//!   ([`JointEnd`]), and stops at the near bound of a wider one.
-//!   (A side's edge is first run on past a corner it makes with a line on
-//!   the other axis, to that line's far bound ([`run_on`]). That rests on
-//!   the joint, below, not on structure: the edge's end and the other
-//!   line are two readings of one vertex, read by its key, which the
-//!   body's certificates alone bind.)
-//! - **the reach** ([`reach_into`], read by [`present_chart`]): an edge
-//!   reaches into the cell's span along its line for certain only where
-//!   what it certainly covers does ([`EndsAt::Near`]): from its low end's
-//!   far bound to its high end's near bound, and across its joints. An edge
-//!   that runs into the cell only inside its end's enclosure, no wider than
-//!   a joint ([`Reach::Joint`]), reaches none of it, so its line neither
-//!   clips the cell nor has it on its face side, and [`vacuous`] may read
-//!   the cell empty; what that drops is the face beside the end, the
-//!   joint's (below). A wider end that may run into the cell puts the face
-//!   in it, and names nothing ([`Reach::Perhaps`]). An edge the pair shares
-//!   is still named there, by a cell whole inside that joint
-//!   ([`JointEnd::holds`]): the name claims the joint alone. Where
-//!   the two lines at a vertex both hold the cell whole, and their box is a
-//!   joint's, the pair meets
-//!   in it at that vertex at most ([`joint_box`]). An edge's end is read as
-//!   its joint's one enclosure (`clearance::image_ends`,
+//!   and an edge covers its own end's enclosure where that is a
+//!   [`JointEnd`]. A side's edge run on past a corner to the far bound of
+//!   the line there ([`run_on`]) rests on the joint, below, not on
+//!   structure: the edge's end and the other line are two readings of one
+//!   vertex, read by its key, which the body's certificates alone bind;
+//! - **the reach** ([`reach_into`], read by [`present_chart`]): an edge that
+//!   runs into the cell only inside its end's [`JointEnd`]
+//!   ([`Reach::Joint`]) reaches none of it, so its line neither clips the
+//!   cell nor has it on its face side, and [`vacuous`] may read the cell
+//!   empty; what that drops is the face beside the end, the joint's
+//!   (below). A wider end that may run into the cell puts the face in it,
+//!   and names nothing ([`Reach::Perhaps`]). An edge the pair shares is
+//!   still named there, by a cell whole inside that joint
+//!   ([`JointEnd::holds`]), and where the two lines at a vertex both hold
+//!   the cell whole, and their box is a joint's, the pair meets in it at
+//!   that vertex at most ([`joint_box`]). An edge's end is read as its
+//!   joint's one enclosure (`clearance::image_ends`,
 //!   `crate::pcurves::Lift::joint_reading`): the hull of the joint's
 //!   point (at a corner, where the edge's line meets a line on the other
 //!   axis, the meet, the other line's own value) and of both images' own
@@ -69891,6 +69882,35 @@ mod presentation_rows {
                 level,
             );
             assert!(!matches!(got, Outcome::Certified { .. }), "{u:?}: {got:?}");
+        }
+    }
+
+    /// **A side is open inside a line's enclosure only where the line is a
+    /// joint's width** ([`sides_are_the_faces`]): edge 3's line `u = ½ ± d`
+    /// covers its side from `v = ½` up, and the cell runs from `¼` to `¾`.
+    /// Inside the enclosure the face may lie on both sides of the line below
+    /// `v = ½`, which is conceded up to `4ε` wide. Beside the enclosure no value
+    /// of the line is in the cell, and the side is open however wide it is.
+    /// Red if the width is not asked, or is asked of a cell beside the line.
+    #[test]
+    fn a_side_inside_a_wide_lines_enclosure_is_not_open() {
+        let (b, s, eps) = (notched(), floor(), band().zero());
+        let open = |d: f64, u: (f64, f64)| {
+            let line = Interval::from_bounds(0.5 - d, 0.5 + d);
+            let cell = (u, (0.25, 0.75));
+            let rect = ((u.0, 0.5 + d), cell.1);
+            let clips = [Clip::line(Side::XHi, line, vec![3])];
+            sides_are_the_faces(&b, Lines::of(&s, band()), &clips, rect, cell)
+        };
+        for (d, conceded) in [
+            (1.9 * eps, true),
+            (2.1 * eps, false),
+            (1e-6, false),
+            (1e-3, false),
+        ] {
+            let inside = open(d, (0.5 - d, 0.5 + d / 2.0));
+            assert_eq!(inside, conceded.then(|| vec![true]), "inside ±{d:e}");
+            assert_eq!(open(d, (0.25, 0.5 - d)), Some(vec![true]), "beside ±{d:e}");
         }
     }
 
