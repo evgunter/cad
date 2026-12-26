@@ -6896,7 +6896,7 @@ mod edge_foot_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_check_rows {
     use super::super::{BooleanDecision, BooleanError};
-    use geom_core::{Band, Decide as _, Indeterminate, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
+    use geom_core::{Band, Decide as _, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -6908,10 +6908,7 @@ mod self_check_rows {
         let gap = 3e-9_f64.sign_within(Band::new(1e-9, 1e-8).unwrap());
         let unread = crate::LoopTurnUnread {
             why: crate::LoopTurnWhy::Crosses,
-            gap: Indeterminate {
-                predicate: Some(crate::LoopTurnRead::Turn.erased()),
-                ..gap.unwrap_err()
-            },
+            gap: gap.unwrap_err().named(crate::LoopTurnRead::Turn.erased()),
         };
         let err = super::super::loop_turn_refused(unread);
         let text = err.render(geom_brep::recourse::Reading::Build);
