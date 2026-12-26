@@ -49,10 +49,11 @@
 //!
 //! The margin is the gap less what its reader allows the two faces. The
 //! census and the clearance engine take off both faces' [`sweep_pad_width`]
-//! ([`swept`]), the pad the reach boxes' gap takes, a tolerance: a placement
-//! misread within the band, and the boundary's vertices certified within ε of
-//! the face. The solids' separation takes off the faces' own error
-//! ([`super::face_pair::face_own_error`]).
+//! ([`swept`]), the pad the reach boxes' gap takes, a tolerance that holds the
+//! boundary's vertices certified within ε of the face. The solids' separation
+//! takes off the faces' own error ([`super::face_pair::face_own_error`]). Where a
+//! plane's least point is placed ([`face_nearest`]) adds no error to either: it
+//! is read as out of the face only where that is decided past the band.
 //! Only a definite Positive clears; a Zero, a Negative, a bound that is
 //! not a number, an escalation or a face with no cover says nothing of
 //! the pair, which goes on to its reader's other arms (arm 1's refusal;

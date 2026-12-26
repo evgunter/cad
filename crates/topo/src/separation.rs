@@ -519,15 +519,20 @@ pub struct SolidsMeet {
 }
 
 /// **What a face's box is widened by for two that miss to show their faces
-/// apart**: the face's own error, and half of the width that a gap must be
-/// past. A box asks no question of the band, so its pad is the one place where
+/// apart**, where the error of both is derived: the face's own error, and half
+/// of the width that a gap must be past. A box asks no question of the band, so its pad is the one place where
 /// the band is counted: two boxes that miss stand their two errors and a whole
-/// band apart. The sweep's pad where the face's error is not derived.
-fn near_pad<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey, band: Band) -> f64 {
-    face_own_error(body, face, band).map_or_else(
-        || sweep_pad(band),
-        |own| (band.escalate_width().times(geom_core::lit!(0.5)) + own).get(),
-    )
+/// band apart. `None` where the face's error is not derived: a pair with such a
+/// face is read at the sweep's pad on both.
+fn near_pad<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey, band: Band) -> Option<f64> {
+    let own = face_own_error(body, face, band)?;
+    Some((band.escalate_width().times(geom_core::lit!(0.5)) + own).get())
+}
+
+/// Whether two boxes padded by [`near_pad`] miss; `false` where either is not
+/// read.
+fn near_miss(a: Option<Aabb>, b: Option<Aabb>) -> bool {
+    a.zip(b).is_some_and(|(a, b)| !a.overlaps(&b))
 }
 
 /// One solid's separation machinery: its padded face boxes, their hull,
@@ -542,9 +547,9 @@ struct SolidBoxes<'b, T: geom_core::Real> {
     hull: Aabb,
     /// Each face's own box ([`near_pad`]), in `boxes`' order: two that miss
     /// show their faces apart.
-    near: Vec<Aabb>,
-    /// The hull of every own box: the pair prefilter's operand.
-    near_hull: Aabb,
+    near: Vec<Option<Aabb>>,
+    /// The hull of every own box; `None` where a face has none.
+    near_hull: Option<Aabb>,
     /// The tree over `boxes`.
     tree: Bvh,
     /// The solid's material, for the containment read; `None` where the
@@ -649,7 +654,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                     // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one. Two boxes: the sweep's, which the cut's own reads of a solid's box and its kiss take, and the face's own, which certifies
                     let cover = face_cover(body, face, band);
                     boxes.push(cover_box(&cover, pad));
-                    near.push(cover_box(&cover, near_pad(body, face, band)));
+                    near.push(near_pad(body, face, band).map(|pad| cover_box(&cover, pad)));
                     faces.push(face);
                 }
             }
@@ -663,11 +668,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                 .copied()
                 .reduce(|a, b| a.hull(&b))
                 .unwrap_or_else(Aabb::poison);
-            let near_hull = near
-                .iter()
-                .copied()
-                .reduce(|a, b| a.hull(&b))
-                .unwrap_or_else(Aabb::poison);
+            let near_hull = (near.iter().copied())
+                .reduce(|a, b| Some(a?.hull(&b?)))
+                .flatten();
             let tree = Bvh::build(&boxes);
             index.insert(key, solids.len());
             solids.push((
@@ -788,7 +791,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// disjoint ([`Self::certify`]), `None` where a reading refused.
     fn certified(&self, lo: usize, hi: usize) -> Option<bool> {
         let (x, y) = (&self.solids[lo].1, &self.solids[hi].1);
-        if !x.near_hull.overlaps(&y.near_hull) {
+        if !x.hull.overlaps(&y.hull) || near_miss(x.near_hull, y.near_hull) {
             return Some(true);
         }
         // The hulls meet, so descend to faces. An empty box list makes
@@ -804,11 +807,11 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         let body = self.body;
         let boxed = x.boxes.iter().zip(&x.faces).enumerate();
         let faces_apart = every(boxed.flat_map(|(i, (b, fx))| {
-            let own = &x.near[i];
+            let own = x.near[i];
             let hits = y.tree.searched(SOLID_FACES, b).into_iter();
             // The tree holds the wider boxes; two faces whose own miss are
             // apart.
-            let hits = hits.filter(move |&k| own.overlaps(&y.near[k]));
+            let hits = hits.filter(move |&k| !near_miss(own, y.near[k]));
             hits.map(move |k| {
                 screen_candidate(SOLID_FACES, [i, k], || {
                     let (x, y) = ((body, *fx), (body, y.faces[k]));

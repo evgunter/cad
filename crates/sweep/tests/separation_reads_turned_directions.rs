@@ -459,3 +459,28 @@ fn two_solids_certify_from_a_band_and_their_faces_own_error() {
         assert_eq!(certified(&nested), apart, "a rod {gap:e} inside its bore");
     }
 }
+
+/// **A pair with a cone is read at the sweep's pad on both faces**, whose own
+/// error is not derived for a cone: a cone standing `gap` above a cube, whose
+/// boxes part from `2Kε + 4ε`, so a band past the least gap at which two cubes
+/// certify. Red where the cube's face is read at its own error beside the
+/// cone's wall.
+#[test]
+fn a_cone_beside_a_cube_certifies_from_the_sweeps_pad() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let cone = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(0.5, 0.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    for (over, apart) in [(2.0, false), (6.0, true)] {
+        let gap = 2.0 * band.escalate() + over * band.zero();
+        let above = moved(0.5, 1.0 + gap, 0.5);
+        let pair = two_solids(&cube(), &cone, &above, &RigidMotion::identity());
+        assert_eq!(certified(&pair), apart, "a cone {gap:e} above a cube");
+    }
+}

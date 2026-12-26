@@ -8726,10 +8726,9 @@ fn part_support(
 /// ([`depth_gap::gaps_in_depth`]). At `Interval` the carried site encloses each enclosed
 /// motion's image; at `f64` it and the motion are read as real
 /// numbers, and no rounding is charged (`[simple.conditioned]`). Each
-/// gap is less the pads [`depth_gap`] takes off it: a tolerance for
-/// each face's placement misread within the band and its boundary's
-/// vertices within ε of it, taken as the census takes it and not
-/// derived again for this reader.
+/// gap is less the census's pads ([`depth_gap::swept`]), a tolerance that
+/// holds each face's boundary vertices within ε of it and is not derived for
+/// this reader.
 /// `lift` crosses a gap to the bracket it is compared in; a gap that
 /// does not certify clears nothing, since the funnel refuses its
 /// margin. It is the caller's, which holds the certification bound

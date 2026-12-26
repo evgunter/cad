@@ -118,8 +118,14 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 
 /// **How far a face can stand past what its cover's readings say of it**: 2ε
 /// for a plane, a cylinder, a sphere or a torus, and `None` for a kind of
-/// which it is not derived. `ε` is the zero of the band that the body was
-/// certified on.
+/// which it is not derived.
+///
+/// **Whose ε.** The run's, which is one number: [`geom_core::Tol`] has one
+/// inhabitant, every certificate is decided on `Band::linear` of it, and so is
+/// the band that both separation doors build from the `Tol` they are handed. The
+/// allowance is that band's zero, so `band` here is such a band and no other. A
+/// caller with a band of its own must not read this
+/// (`work/scalar/the-band-a-face-cover-is-handed-is-the-rows-band-by-convention-only.md`).
 ///
 /// **The claim.** Let `m` be a length of a point that changes by no more than
 /// the point moves: a coordinate along a unit direction, or a distance from a
@@ -132,9 +138,16 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// (`[geom-brep.face-anchored.closed]`, `.strip`). It is its surface out to the
 /// feet of its boundary, and the strip from each foot to its boundary point.
 /// The boundary runs along each edge's carrier, and by a straight segment from
-/// each end of the carrier's span to the vertex's stored point. The certificate
-/// holds the carrier within ε of the surface, and each end of its span within ε
-/// of its vertex.
+/// each end of the carrier's span to the vertex's stored point.
+///
+/// **What it rests on**, of a body that passes tier 3: each carrier is within ε
+/// of the surface over its span, by the envelope of its row on a curved face and
+/// by check 5 on a plane; each end of the span is within ε of its vertex, by the
+/// edge's certificate; and each row's image is within ε of the carrier. A bound
+/// that a certificate takes at samples can be passed between them. On a conic
+/// that check 5 reads on a plane that is about a thousandth of ε, and no width is
+/// added for it here: what a certificate misses is the certificate's to mend
+/// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
 ///
 /// **Every boundary point is near the cover's boundary, by what its foot
 /// leaves.** The cover's boundary ([`crate::cover::boundary_cover`]) holds each
@@ -178,10 +191,14 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// - **The slab that an aimed cover adds**, between the face's supports along
 ///   the aim and as wide as its carrier's ball. The supports are the cover's
 ///   boundary's and those of the carrier's crests, less each crest placed
-///   definitely out of the face. The region's greatest is at a crest on it or
-///   at a foot, so it is past the supports by at most 2ε. Neither carrier has a
-///   straight edge, so `b` is within the supports, and the foot brought back to
-///   them along the aim is no farther from `b` than `f` is.
+///   definitely out of the face. A crest inside the feet is never placed out:
+///   the placement is past Kε from the boundary, and the feet are within 2ε of
+///   it. So the region's greatest is at a crest that the supports hold or at a
+///   foot, past them by at most 2ε. `b` is within the supports on a curved edge.
+///   The foot brought back to them along the aim is then no farther from `b`
+///   than `f` is. On a straight edge, which a sphere admits where it is a chord
+///   shorter than about `√(8rε)`, `b` is within `|b − q|` of the supports, and
+///   that foot is within `√2·ε` of it.
 ///
 /// **What this does not say.** ε is a geometric tolerance. `f64`'s rounding is
 /// no part of it (`[simple.conditioned]`), and what is left of a gap is still

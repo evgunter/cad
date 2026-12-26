@@ -2,7 +2,7 @@
 //! allows** ([`super::face_own_error`]): each vertex ε off its carriers' ends and
 //! each surface ε off its carriers. For one face of each kind the rows compare
 //! what the pair readings read of a length with the greatest and the least of it
-//! over the face's strip. The two differ by near 2ε at the worst, and never by
+//! over points of the face. The two differ by near 2ε at the worst, and never by
 //! more.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,6 +17,10 @@ use crate::boxes::tests::torus_wall;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z, sphere_cap};
+
+/// The torus patch's window.
+const TORUS_U: (f64, f64) = (0.2, 1.5);
+const TORUS_V: (f64, f64) = (-0.4, 0.9);
 
 type Built = (Body<f64>, FaceKey);
 
@@ -46,7 +50,7 @@ fn faces() -> Vec<(&'static str, Built)> {
         ("sphere", sphere_cap(0.3, tol)),
         (
             "torus",
-            torus_wall(Point3::origin(), z, x, 1.0, 0.3, (0.2, 1.5), (-0.4, 0.9)),
+            torus_wall(Point3::origin(), z, x, 1.0, 0.3, TORUS_U, TORUS_V),
         ),
     ]
 }
@@ -147,9 +151,49 @@ fn displaced(
     (body, *face)
 }
 
-/// Points of the face's strip: along each edge's carrier and from each end of
+/// Points of the face's surface inside `feet`, the feet of its boundary: on a
+/// plane and a wall between each two, on the cap below its rim down to the pole,
+/// and over the torus patch's window.
+fn inside(surface: &Surface<f64>, feet: &[Point3<f64>]) -> Vec<Point3<f64>> {
+    let on = |p| normal_and_foot(surface, p).1;
+    let ways = [0.25, 0.5, 0.75, 1.0];
+    match surface {
+        Surface::Sphere { frame, radius } => {
+            let pole = frame.origin() - unit(frame.axis()) * radius.get();
+            let down = |&f: &Point3<f64>| ways.map(|s| on(f + (pole - f) * s));
+            feet.iter().flat_map(down).collect()
+        }
+        Surface::Torus { frame, ring } => {
+            let (a, x) = (unit(frame.axis()), unit(frame.u_ref()));
+            let y = a.cross(x);
+            let grid = (0..=12).flat_map(|i| (0..=12).map(move |j| (i, j)));
+            let at = |(i, j): (u32, u32)| {
+                let (u, v) = (
+                    TORUS_U.0 + (TORUS_U.1 - TORUS_U.0) * f64::from(i) / 12.0,
+                    TORUS_V.0 + (TORUS_V.1 - TORUS_V.0) * f64::from(j) / 12.0,
+                );
+                let (cos, sin) = (geom_core::Real::cos, geom_core::Real::sin);
+                let out: Vec3<f64> = x * cos(u) + y * sin(u);
+                let r = ring.minor_radius();
+                frame.origin() + out * (ring.major_radius() + r * cos(v)) + a * (r * sin(v))
+            };
+            grid.map(at).collect()
+        }
+        _ => {
+            let feet: Vec<_> = feet.iter().step_by(5).copied().collect();
+            let between = |&f: &Point3<f64>| {
+                let to = |&g: &Point3<f64>| ways.map(|s| on(f + (g - f) * s));
+                feet.iter().flat_map(to).collect::<Vec<_>>()
+            };
+            feet.iter().flat_map(between).collect()
+        }
+    }
+}
+
+/// Points of the face: of its surface inside the feet of its boundary
+/// ([`inside`]) and of its strip, along each edge's carrier and from each end of
 /// it to its vertex, each with its foot and the middle between.
-fn strip((body, face): &Built) -> Vec<Point3<f64>> {
+fn points_of((body, face): &Built) -> Vec<Point3<f64>> {
     let f = body.proven_face(*face);
     let surface = f.surface().unwrap();
     let mut boundary = Vec::new();
@@ -171,11 +215,14 @@ fn strip((body, face): &Built) -> Vec<Point3<f64>> {
             boundary.extend((0..=4).map(|k| c + (v - c) * (f64::from(k) / 4.0)));
         }
     }
-    let with_foot = |b: Point3<f64>| {
-        let foot = normal_and_foot(surface, b).1;
-        [b, foot, foot + (b - foot) * 0.5]
-    };
-    boundary.into_iter().flat_map(with_foot).collect()
+    let foot = |&b: &Point3<f64>| normal_and_foot(surface, b).1;
+    let feet: Vec<_> = boundary.iter().map(foot).collect();
+    let middles = boundary.iter().zip(&feet).map(|(&b, &f)| f + (b - f) * 0.5);
+    let mut points: Vec<_> = middles.collect();
+    points.extend(inside(surface, &feet));
+    points.extend(feet);
+    points.extend(boundary);
+    points
 }
 
 /// `p`'s distance from `around`; a line's direction need not be unit.
@@ -196,12 +243,12 @@ fn distance(around: &Around<f64>, p: Point3<f64>) -> f64 {
     }
 }
 
-/// **How far the strip stands past what the pair readings read of the face**, at
+/// **How far the face stands past what the pair readings read of the face**, at
 /// the worst of its lengths.
 fn left_out(built: &Built) -> f64 {
     let (body, face) = built;
     let band = Band::linear(Tol::witness()).unwrap();
-    let points = strip(built);
+    let points = points_of(built);
     let past = |(lo, hi): (f64, f64), m: &dyn Fn(Point3<f64>) -> f64| {
         let past = points.iter().map(|&p| (m(p) - hi).max(lo - m(p)));
         past.fold(f64::NEG_INFINITY, f64::max)
