@@ -12048,6 +12048,36 @@ mod tag_vocabulary_tests {
         assert_eq!(lane(Target::Start), lane(Target::StartArriving));
     }
 
+    /// **A leg's written coordinate keys by its number and by its axis.**
+    /// The lane's hasher feeds the number alone: the axis is structure,
+    /// which the `f64` stream holds.
+    #[test]
+    fn a_written_coordinate_keys_by_its_axis_and_its_number() {
+        use profile::{CoordinateAxis, Step};
+        let step = |axis, at| Step::LineToCoordinate { axis, at };
+        let key = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let lane = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_lane_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let (x, y) = (CoordinateAxis::X, CoordinateAxis::Y);
+        let (one, next) = (1.0_f64, 1.0_f64.next_up());
+        assert_ne!(key(x, one), key(y, one), "the axis");
+        assert_ne!(key(x, one), key(x, next), "x's number");
+        assert_ne!(key(y, one), key(y, next), "y's number");
+        assert_ne!(lane(x, one), lane(x, next), "the lane's number");
+        assert_eq!(
+            lane(x, one),
+            lane(y, one),
+            "the lane's axis is the stream's"
+        );
+    }
+
     /// [`verb_tag`]'s two properties, computed over the transition
     /// table's own census rather than reviewed: every live verb gets a
     /// distinct tag, and none re-uses a retired number. Anchored on

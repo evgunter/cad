@@ -115,15 +115,19 @@ fn verb_tags_are_structure() {
     assert_ne!(key_of(&a), key_of(&b));
 }
 
-/// **The written coordinate and its axis are both in the key**: a leg's
-/// end keeps the number, so two outlines whose every other argument
-/// agrees, and that differ in it by one bit or in which coordinate it is,
-/// are two outlines.
+/// **A written coordinate is in the profile's key**: a leg's end keeps the
+/// number, so one document and itself with the number moved by one bit are
+/// two keys. One document is re-spelled, since two authored apart differ
+/// in their steps' ids whatever they hold. The axis is held at the hasher
+/// (`eval::tag_vocabulary_tests`), where no id rides.
 #[test]
-fn a_written_coordinate_and_its_axis_key_the_profile() {
+fn a_written_coordinate_keys_the_profile() {
     let one = 1.0_f64;
-    let to = |target| {
-        doc_with(vec![LoopProgram::Chain(vec![
+    for (target, arg) in [
+        (ProgramTarget::AtX(len(one)), StepArg::TargetX),
+        (ProgramTarget::AtY(len(one)), StepArg::TargetY),
+    ] {
+        let doc = doc_with(vec![LoopProgram::Chain(vec![
             ProgramStep::At(len2([0.0, 0.0])),
             ProgramStep::Toward {
                 dx: scl(1.0),
@@ -132,12 +136,12 @@ fn a_written_coordinate_and_its_axis_key_the_profile() {
             ProgramStep::LineTo(target),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
             ProgramStep::LineTo(ProgramTarget::Start),
-        ])])
-    };
-    let x = key_of(&to(ProgramTarget::AtX(len(one))));
-    assert_eq!(x, key_of(&to(ProgramTarget::AtX(len(one)))), "one document");
-    assert_ne!(x, key_of(&to(ProgramTarget::AtX(len(one.next_up())))));
-    assert_ne!(x, key_of(&to(ProgramTarget::AtY(len(one)))));
+        ])]);
+        let same = respelled(&doc, arg, len(one));
+        assert_eq!(key_of(&doc), key_of(&same), "{arg:?}: one number");
+        let moved = respelled(&doc, arg, len(one.next_up()));
+        assert_ne!(key_of(&doc), key_of(&moved), "{arg:?}: one bit on");
+    }
 }
 
 /// The resolved-value convention, and **the one place it no longer
