@@ -3791,13 +3791,14 @@ fn run_back<T: Decide>(
              carries no scaffold, and only lines and circles are minted as one)",
         )),
         // A screw's wall's row, which its chord states
-        // ([`carried_chord_spec`]): the same line of the chart, run back.
+        // ([`carried_chord_spec`]) and a copy of it on that wall keeps
+        // ([`chord_description`]): the same line of the chart, run back.
         geom_brep::EdgeDescriptionSpec::Chart {
             surface,
             image: Some(image),
             wrap: false,
             declared: None,
-        } if chart.is_none()
+        } if chart.is_none_or(|chart| chart == *surface)
             && let geom_brep::Pcurve::IsoLine { line, at0, rate } = **image =>
         {
             Ok(EdgeCurveSpec {
@@ -3829,7 +3830,8 @@ fn run_back<T: Decide>(
 /// edge (D1), and no chord lane states a declaration or carries an image
 /// of another curve's parameter. A copy of an edge stating any of those
 /// lies in the face it divides, whose surface is `chart`: it is
-/// re-stated there, its image derived from its own carrier. A section
+/// re-stated there, its image derived from its own carrier, save that a row
+/// or a column of that same chart keeps the one it has. A section
 /// chord (`chart` `None`) is computed, so it states none of them.
 fn chord_description<T: Real>(
     description: &geom_brep::EdgeDescriptionSpec<T>,
@@ -3850,6 +3852,18 @@ fn chord_description<T: Real>(
             | geom_brep::EdgeDescriptionSpec::Scaffold(_),
             _,
         ) => Ok(description.clone()),
+        // A row or a column of the very chart it divides, run as the edge is.
+        (
+            geom_brep::EdgeDescriptionSpec::Chart {
+                surface,
+                image: Some(image),
+                wrap: false,
+                declared: None,
+            },
+            Some(chart),
+        ) if *surface == chart && matches!(**image, geom_brep::Pcurve::IsoLine { .. }) => {
+            Ok(description.clone())
+        }
         (
             geom_brep::EdgeDescriptionSpec::OnPair { .. }
             | geom_brep::EdgeDescriptionSpec::Chart { .. },

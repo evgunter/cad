@@ -105,6 +105,39 @@ pub(super) fn arcs_along<T: Decide>(
     Ok(found)
 }
 
+/// The cylinder that the edge is a rim of, where one of its faces is on one.
+pub(super) fn cylinder_of_rim<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Option<&geom::Surface<T>> {
+    let of = x.proven_edge(edge);
+    [of.record().he_plus, of.record().he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .map(|f| x.proven_face(f).expect_described())
+        .find(|s| matches!(s, geom::Surface::Cylinder { .. }))
+}
+
+/// **Whether a spline span runs on `circle`**, a rim of the cylinder `wall`:
+/// it lies in the circle's plane and on the cylinder, which meet in the circle
+/// alone.
+pub(super) fn spline_on_circle<T: geom_brep::ScalarLanes>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    circle: &geom::Circle<T>,
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> bool {
+    let on = |surface: &geom::Surface<T>| {
+        matches!(
+            geom_brep::curve_face::pose(span, surface, band),
+            Ok(geom_brep::curve_face::Pose::Lies(_))
+        )
+    };
+    matches!(span.carrier(), geom::Curve3::Nurbs(_))
+        && on(&geom::Surface::Plane {
+            frame: circle.frame(),
+        })
+        && matches!(wall, geom::Surface::Cylinder { .. })
+        && on(wall)
+}
+
 /// **What [`arcs_along`] escalates on.** An arc it rules out by one
 /// decision never escalates on the other: one decided off the tangent's
 /// line whatever its direction, one decided backward whatever its

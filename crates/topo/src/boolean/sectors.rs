@@ -2367,7 +2367,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
     let (ca, cb) = (reach(a, ea, b)?, reach(b, eb, a)?);
     let (ta, tb) = match (ca, cb) {
         (Some((Touch::Boundary, _)), Some((Touch::Boundary, _))) => {
-            return one_segment(a, ea, b, eb, declared);
+            return one_segment(a, ea, b, eb, declared, band);
         }
         (Some((ta, _)), Some((tb, _))) => (ta, tb),
         (ca, cb) => {
@@ -2376,7 +2376,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
                 .vv()
                 .any(|c| far_a.contains(&c.a) && far_b.contains(&c.b))
             {
-                return one_segment(a, ea, b, eb, declared);
+                return one_segment(a, ea, b, eb, declared, band);
             }
             (
                 ca.map_or_else(|| touch(a, ea.far, contacts), |c| Ok(c.0))?,
@@ -2425,7 +2425,8 @@ fn germ_curve<T: Decide>(
 
 /// **Two edges leaving a site along the germ, with paired far ends,
 /// are one segment** when both are lines or circles, or both are
-/// sections of one plane and one cylinder or cone. Each is tangent to
+/// sections of one plane and one cylinder or cone, or one runs on the
+/// other's circle. Each is tangent to
 /// the germ at the site, and the sweep splits an edge at every crossing
 /// of the partner, so neither passes the other's far end.
 ///
@@ -2444,8 +2445,12 @@ fn germ_curve<T: Decide>(
 ///   carriers can meet in two branches tangent at a point, so the
 ///   identity is read only where one of the two is a plane.
 ///
-/// This is structure, not a test: no reading of the two curves could
-/// answer otherwise. Any other conic or spline can meet such a partner
+/// - A spline that runs on the partner's circle, a rim of a cylinder
+///   ([`super::arcs::spline_on_circle`]), leaves the site along it and
+///   comes to the same far end, so it is that arc.
+///
+/// The first two are structure, not a test: no reading of the two curves
+/// could answer otherwise. Any other conic or spline can meet such a partner
 /// again, and its pair is refused
 /// ([`BooleanError::GermEdgeCarrierUnsupported`]).
 ///
@@ -2458,13 +2463,24 @@ fn one_segment<T: crate::props::AtRestPolicy>(
     b: GermSide<'_, T>,
     eb: Along,
     declared: &super::GluedPairs<T>,
+    band: Band,
 ) -> Result<(super::Locus, super::Locus), BooleanError> {
     if same_construction(a, ea, b, eb, declared)? {
         return Ok((germ_along(ea.edge), germ_along(eb.edge)));
     }
-    for (side, e) in [(a, ea), (b, eb)] {
-        match germ_curve(side.body, e.edge)?.carrier() {
+    for ((side, e), (partner, pe)) in [((a, ea), (b, eb)), ((b, eb), (a, ea))] {
+        let curve = germ_curve(side.body, e.edge)?;
+        let on_the_partner = || -> Result<bool, BooleanError> {
+            let geom::Curve3::Circle(circle) = germ_curve(partner.body, pe.edge)?.carrier() else {
+                return Ok(false);
+            };
+            let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+            Ok(super::arcs::cylinder_of_rim(partner.body, pe.edge)
+                .is_some_and(|wall| super::arcs::spline_on_circle(&span, circle, wall, band)))
+        };
+        match curve.carrier() {
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) => {}
+            geom::Curve3::Nurbs(_) if on_the_partner()? => {}
             _ => {
                 return Err(BooleanError::GermEdgeCarrierUnsupported {
                     operand: side.operand,
