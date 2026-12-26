@@ -103,4 +103,7 @@ each shows (read off the messages, no edge traced):
   `the_lever_is_picked_at_the_sample_and_the_drift_read_past_it`, by the
   patch's change to `edge_contact`.
 
-The slow set (run 51955162162) and the tour are still to be read.
+The slow set and the tour are not read yet: the slow run (51955162162) was
+cancelled after four hours in the queue, PR 10403's head having moved. Read
+both over that PR's fix pass with `embedsmooth/apex-arm` and
+`embedsmooth/pinned-neighbours` merged in.
