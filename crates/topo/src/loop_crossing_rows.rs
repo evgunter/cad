@@ -869,7 +869,8 @@ fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
 /// `Interval` on a band as fine as its enclosures a crossing may be
 /// undecided too; what no answer may be is silent on a place in band. The
 /// corner itself is no such place: an arc beside its own neighbour stands
-/// within the band of it.
+/// within the band of it. The reading of a moved face's boundary
+/// ([`crate::edges_apart`]) answers alike.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
@@ -887,16 +888,25 @@ fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar:
             let touch = CensusContact::EdgeEdgeCross { a, b, side };
             let k = rise / eps;
             let in_gap = 1.25 < k.abs() && k.abs() < 9.5;
+            let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+            let band = Band::linear(tol()).unwrap();
+            let apart =
+                crate::edges_apart::edges_stand_apart(&body, faces, &[a].into(), band).is_ok();
             if in_gap || (may_refuse && only_undecided(&body)) {
+                assert!(!apart, "{label}: a moved face's boundary");
                 undecided(&label, &body, &[a, b].map(Cell::Edge), |why| {
                     matches!(
                         why,
                         SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
                     )
                 });
-            } else if k.abs() < 1.25 {
+                return;
+            }
+            let clear = k <= -1.25;
+            assert_eq!(apart, clear, "{label}: a moved face's boundary");
+            if k.abs() < 1.25 {
                 touches(&label, &body, &[touch]);
-            } else if k < 0.0 {
+            } else if clear {
                 touches(&label, &body, &[]);
             } else {
                 crosses(&label, &body, &[a, b].map(Cell::Edge));

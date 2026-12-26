@@ -16,10 +16,10 @@
 //! # One FIELD that must not, inside a type that otherwise does
 //!
 //! [`ProfileProgram`](crate::program::ProfileProgram) derives serde on
-//! its own declaration — its loop programs are the document vocabulary
-//! and persist as themselves. Its `plane` does not: a document written
-//! before the sketch plane became a node carries a placement object
-//! there, and `plane_ref` is the visitor that refuses it in terms
+//! its own declaration — its entries and their loops are the document
+//! vocabulary and persist as themselves. Its `plane` does not: a
+//! document written before the sketch plane became a node carries a
+//! placement object there, and `plane_ref` is the visitor that refuses it in terms
 //! naming what moved. What the derive still buys unchanged is the
 //! strict door at the program layer: deserialization can NEVER mint a
 //! `profile::ProfileLoop`. The wire rebuilds the PROGRAM only; loops
@@ -44,8 +44,8 @@
 //! # What is NOT here, and the consequence
 //!
 //! The document's own step vocabulary. `ProgramStep`, `ProgramTarget`,
-//! `ProgramArcData` and `LoopProgram` derive serde where they are
-//! declared, so the document form IS the persisted form: there is one
+//! `ProgramArcData`, `LoopProgram` and `LoopEntry` derive serde where
+//! they are declared, so the document form IS the persisted form: there is one
 //! spelling of a verb in this crate and nothing to keep in step with
 //! anything. What that costs is that a RENAME in `program.rs` is a
 //! FORMAT change — held by two rows in

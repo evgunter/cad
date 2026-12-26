@@ -529,7 +529,10 @@ fn extruded(
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: loops.iter().map(|steps| common::shape(steps)).collect(),
+            loops: loops
+                .iter()
+                .map(|steps| common::shape(steps).into())
+                .collect(),
         },
     );
     let extrude = common::session_insert(
