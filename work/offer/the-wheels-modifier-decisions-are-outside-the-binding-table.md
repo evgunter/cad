@@ -26,3 +26,13 @@ Why PR 7336 did not make them rows (`Binding::Scroll { held }`):
 So it is a change to the event vocabulary and to a toolkit option that reaches the whole window, in VGEOM's adapter, not a row added to a table.
 
 What a fix looks like: `ViewportEvent::Scroll` carries the keys held and the axis; `Held` names ctrl/⌘; the table holds the scroll rows; `scroll_event` passes on what it now drops; and `tests/controls_guide.rs`'s rows then cover the wheel's modifiers as they cover a drag's.
+
+## Read 2026-12-26 (nothing run)
+
+Is the viewport the only reader of the wheel? No. `pane/graph.rs` also calls
+`pane::viewport::scroll_event` and matches `ViewportEvent::Scroll { units }`,
+zooming its own camera without asking `InputMap::map`. So keys and an axis
+added to `ViewportEvent::Scroll`, or an `x` that `scroll_event` stops dropping,
+reach the graph pane too: its match has to say what a sideways or modified
+wheel does there. The gaps the row names still stand: `Held` holds only
+`shift` and `alt`, and `Scroll` holds only `units`.
