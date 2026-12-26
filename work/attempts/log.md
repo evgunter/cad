@@ -776,3 +776,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, 04:51Z
 
 - **PR 11050's last review: approve with fixes**, 1 MAJOR, new with the fix pass. Its cut at a crease's knot lets a leg settle with its corner unread, 2 to 8 zeros off the other edge, where main refuses. No definite meeting is lost in 54,000 readings, and no closed box holds a refusing member. The cure is asked for where a pair crossed a crease alone; the reviewer reruns its draws on it, then the merge.
+
+2026-12-26, 05:07Z
+
+- **PR 11234 is mended and read** (1c8053b5c9), and merges on a green run. Each fault its body names is planted again at the three ε, and red.
+- **PR 11018 is frozen at c10eb8b77f** with PR 11280 in it, and out for its second full review. Of 240,000 whole points about 15 bodies none goes from an answer to a refusal, and it cures `curved_edges::passes`' wrong certificate.
+- `sweep`'s boxed disc row is red on main: at ±1e-2 two aims read the true side, where the row pins that none reads. The curved-edge lane has it.
