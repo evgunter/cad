@@ -297,7 +297,7 @@ or more, run so, go from 1 to 4. Read alone at opt 0,
 `cert_cone_reads_the_axis_term_to_its_own_rounding` takes 0.39 s and
 `a_strip_lattice_off_row_sliver_stays_inside_the_box_bound` 0.31 s, from 0.21 s
 and 0.06 s, so, as above, a PR that edits `cert.rs` or `nurbs_cert.rs` can be red
-for one of them. CI's machines are faster by about half.
+for one of them. CI's machines run them in about half the time.
 `in_the_development_a_nodes_box_is_its_sector` went from 0.21 s to 0.78 s, and
 takes 0.21 s again now that it reads only the samples beside each node.
 
