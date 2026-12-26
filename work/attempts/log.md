@@ -865,3 +865,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **The P0's cure is PR 11494** at d5843738371, one line of `Run::passed`; an outside read and the hosted run are on.
 - The nightly of 05:23Z (main at 8ac85a28f1): 164 rows red over its shards, nearly all with a row in the tracker. One of ours: `a_half_round_boss_with_a_drilled_wall_blends` at the least ε refuses in the P0's words. No other row of our merges since the 25th is red.
 - PR 11344's one red of its own is the time of a row (0.391 s): its draw is to be halved.
+
+2026-12-26, 10:39Z
+
+- **PR 10991 merged** (7fea6952022): a tie is read at the corner's reach, and the P0 of the wrong lasting names is closed. Its reds were main's, named on the PR.
+- **PR 11494's outside read: approve with fixes**, 0 MAJOR. The cure gives at a point what stood before PR 11053, at all nine callers. It merges as it stands on green; a row that loses a member's decision to a NaN, and some sentences, follow.
+- PR 11018: of 290 rays that main reads and the branch does not, 121 are too shallow for `f64` and 39 a far crossing's half that the text would count: a refusal kept, P2, marked *Not yet* beside the rule. One ray of the reviewer reads a wrong side on main at the least ε (a crossing 4.5e6 m away): P1.
