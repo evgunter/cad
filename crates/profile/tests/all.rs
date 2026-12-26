@@ -176,6 +176,8 @@ mod lift_census;
 mod line_to_along_a_heading;
 #[path = "onarc_probe.rs"]
 mod onarc_probe;
+#[path = "one_fillet.rs"]
+mod one_fillet;
 #[path = "one_segment_loop.rs"]
 mod one_segment_loop;
 #[path = "open_path.rs"]

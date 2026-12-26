@@ -104,6 +104,7 @@ impl Verb {
             Self::FilletArc => "fillet corner onto arc",
             Self::ArcFillet => "arc, then fillet corner",
             Self::ArcFilletArc => "arc, fillet corner, arc",
+            Self::FilletOne => "round corner",
             Self::FarEndTo => "end fillet side at",
             Self::CloseTo => "close with the fillet",
             Self::Circle => "circle",
@@ -216,7 +217,10 @@ impl fmt::Display for Heading {
         let modes: Vec<String> = (self.modes())
             .map(|mode| Quoted(mode.phrase()).to_string())
             .collect();
-        f.write_str("for an arc by ")?;
+        f.write_str(match self.verb {
+            Verb::FilletOne => "for a side straight ahead, or an arc by ",
+            _ => "for an arc by ",
+        })?;
         list(f, &modes)?;
         f.write_str(", first ")?;
         let takes = |verb: Verb| verb.states().contains(&self.state);
@@ -325,7 +329,10 @@ impl fmt::Display for Order {
             return write!(f, "comes after the step that closes the {}", read.chain());
         }
         if !arc_specs_at(verb, state).is_empty() {
-            f.write_str("cannot have an arc of this form")?;
+            f.write_str(match verb {
+                Verb::FilletOne => "cannot leave along a side of this form",
+                _ => "cannot have an arc of this form",
+            })?;
         } else if step == 0 {
             return f.write_str("cannot be the first step");
         } else {
@@ -367,6 +374,7 @@ impl Close {
                     .any(|&(_, target)| target == Some(TargetKind::Start))
                     .then_some(Self::EndsAtStart)
             }
+            Verb::FilletOne => Some(Self::EndsAtStart),
             Verb::CloseTo => Some(Self::Itself),
             // An arc already ending at the start waits for its heading.
             Verb::Angle | Verb::Toward => {
@@ -569,7 +577,12 @@ mod tests {
     /// say it whole.
     #[test]
     fn an_arc_that_needs_a_direction_is_told_so_at_a_point() {
-        let verbs = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+        let verbs = [
+            Verb::ArcTo,
+            Verb::ArcFillet,
+            Verb::ArcFilletArc,
+            Verb::FilletOne,
+        ];
         for state in every_state() {
             for &verb in Verb::ALL {
                 let point = matches!(state, TipState::PlainPoint | TipState::DirectedPoint);

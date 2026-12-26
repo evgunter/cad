@@ -11,12 +11,12 @@
 
 use geom_core::{Arc2, Ellipse2, Point2, Tol};
 
-use super::PathErrorKind;
 use super::open::PlanarChain;
 use super::program::{
     ConstructedLoop, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
     replay_open_recording, replay_recording, replay_recording_emitting,
 };
+use super::{Arriving, FilletFrom, FilletTo, PathErrorKind};
 use crate::ConstructedSegment;
 use crate::structure::ReplayStructure;
 
@@ -343,8 +343,25 @@ fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
 fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<f64>>> {
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
+    if let Step::FilletOne {
+        to: FilletTo::Via { end, .. },
+        ..
+    } = &mut last
+        && let Arriving::Point(pose) = *end
+    {
+        if !pose.point.equals_exactly(start) {
+            return None;
+        }
+        *end = Arriving::Start(pose.dir);
+        return Some([before, &[last]].concat());
+    }
     let target = match &mut last {
-        Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
+        Step::LineTo(target)
+        | Step::EllipseTo { target, .. }
+        | Step::FilletOne {
+            to: FilletTo::Center { target, .. },
+            ..
+        } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,
@@ -363,6 +380,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::Line(_)
         | Step::Fillet { .. }
         | Step::ArcFillet { .. }
+        | Step::FilletOne { .. }
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -410,7 +428,12 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
         ] => (before, vec![heading, Step::FarEndTo(anchor)]),
         [
             ref before @ ..,
-            Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. },
+            Step::ArcFillet { spec, .. }
+            | Step::ArcFilletArc { spec, .. }
+            | Step::FilletOne {
+                from: FilletFrom::Arc(spec),
+                ..
+            },
         ] => (before, vec![Step::ArcTo(spec)]),
         _ => return None,
     };

@@ -73,7 +73,7 @@ use geom_core::{
 };
 
 use super::program::Overrun;
-use super::verbs::SideStart;
+use super::verbs::{DirectedPoint, SideStart};
 use super::{
     ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
     PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
@@ -118,6 +118,48 @@ pub(crate) struct FilletSide<T: Real> {
     pub anchor: Point2<T>,
     /// Its carrier.
     pub carrier: SideCarrier<T>,
+}
+
+/// **A fillet's arrival side**, and where it ends.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ArrivalSide<T: Real> {
+    /// A side that ends at its anchor, a written point of the path. Its
+    /// corner lies behind the anchor, and no trim passes it.
+    Ending(FilletSide<T>),
+    /// The straight side through a pose, which ends at the fillet's own
+    /// tangent point (`Line::along`). The pose's point fixes the line, and
+    /// where the line meets the incoming carrier at two corners ahead it
+    /// picks those behind it. It refuses nothing.
+    Through(DirectedPoint<T>),
+}
+
+impl<T: Real> ArrivalSide<T> {
+    /// The side as its anchor and carrier.
+    pub(crate) fn side(&self) -> FilletSide<T> {
+        match self {
+            Self::Ending(side) => *side,
+            Self::Through(DirectedPoint { at, dir }) => FilletSide {
+                anchor: *at,
+                carrier: SideCarrier::Ray(*dir),
+            },
+        }
+    }
+
+    /// The end the fit at `corner` holds the side to, against `incoming`.
+    ///
+    /// A side with no end of its own is handed one that no trim reaches.
+    /// The incoming side is then a circle of radius R through the corner,
+    /// and a fillet of radius r centred at most R + r from its centre, so
+    /// its foot on the line stands at most 2R + r from the corner.
+    fn end_at(&self, corner: Point2<T>, incoming: &FilletSide<T>, radius: T) -> Point2<T> {
+        match (self, incoming.carrier) {
+            (Self::Through(DirectedPoint { dir, .. }), SideCarrier::Circle { centre, .. }) => {
+                let past = (incoming.anchor - centre).norm_squared().sqrt() + radius;
+                corner + dir.get() * (past + past)
+            }
+            _ => self.side().anchor,
+        }
+    }
 }
 
 /// A fillet's incoming side, with the tip its run leaves.
@@ -300,6 +342,7 @@ fn no_corner<T: Real>(reason: PathNoCornerReason<T>, radius: T) -> PathError<T> 
 
 /// An anchor-window gate's refusal: which window the corner falls
 /// outside, or a margin the band could not classify.
+#[derive(Clone, Copy)]
 enum GateRefusal {
     /// The corner is outside this window — a fact about the corner, so
     /// it becomes an envelope entry beside the corner point.
@@ -449,6 +492,46 @@ fn reach_gate<T: Decide>(
         Ok(_) => Err(GateRefusal::Outside(CornerWindow::BehindArrivalAnchor)),
         Err(source) => Err(GateRefusal::Escalated(source)),
     }
+}
+
+/// A corner's gate outcome: which gate refused it, and how.
+type Gated = Result<(), (CornerGate, GateRefusal)>;
+
+/// **Which of `corners` the two sides admit**, one outcome each: those
+/// ahead on the incoming side ([`advance_gate`]) and behind the arrival's
+/// anchor ([`reach_gate`]).
+///
+/// A side [`Through`](ArrivalSide::Through) a point asks the second only
+/// where two corners are ahead, and only to pick between them: where
+/// neither is behind the point, both stand.
+fn gate_corners<T: Decide>(
+    incoming: &FilletSide<T>,
+    arrival: &ArrivalSide<T>,
+    corners: &[Point2<T>],
+    band: Band,
+) -> Vec<Gated> {
+    let side = arrival.side();
+    let ahead = |&corner: &Point2<T>| -> Gated {
+        advance_gate(incoming, corner, band).map_err(|e| (CornerGate::RefusedAdvance, e))
+    };
+    let behind = |&corner: &Point2<T>| -> Gated {
+        reach_gate(&side, corner, band).map_err(|e| (CornerGate::RefusedReach, e))
+    };
+    if let ArrivalSide::Ending(_) = arrival {
+        return (corners.iter())
+            .map(|corner| ahead(corner).and_then(|()| behind(corner)))
+            .collect();
+    }
+    let ahead: Vec<Gated> = corners.iter().map(ahead).collect();
+    if ahead.iter().filter(|gated| gated.is_ok()).count() < 2 {
+        return ahead;
+    }
+    let picked: Vec<Gated> = (corners.iter().zip(&ahead))
+        .map(|(corner, ahead)| ahead.and_then(|()| behind(corner)))
+        .collect();
+    let picks_none =
+        (picked.iter()).all(|gated| matches!(gated, Err((_, GateRefusal::Outside(_)))));
+    if picks_none { ahead } else { picked }
 }
 
 /// The corners the two carriers admit, in each pair's fixed
@@ -868,7 +951,7 @@ fn anchor_span<T: Bounds>(
 /// the lifted ladder (the module docs' four steps).
 ///
 /// `departing` is the incoming side (its anchor is the ray origin / the
-/// point the carrier was bound at), `arrival` the side the fillet lands
+/// point the carrier was bound at), `arriving` the side the fillet lands
 /// on. At least one of the two carries a circle; a straight pair is
 /// `path.rs`'s own business and never arrives here.
 ///
@@ -892,11 +975,11 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     guide: &mut Guide<T>,
     step: usize,
     departing: IncomingSide<T>,
-    arrival: FilletSide<T>,
+    arriving: ArrivalSide<T>,
     radius: T,
     tol: Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>> {
-    let incoming = departing.side();
+    let (incoming, arrival) = (departing.side(), arriving.side());
     let consumed = guide.consume().map_err(structure)?;
     let band = linear_band(tol)?;
     // Two ENTRY channels and one whole-pair slot; each entry channel is
@@ -949,14 +1032,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         }
         _ => e,
     })?;
-    for (ci, corner) in corners.into_iter().enumerate() {
-        let outcome = match advance_gate(&incoming, corner, band) {
-            Ok(()) => match reach_gate(&arrival, corner, band) {
-                Ok(()) => Ok(()),
-                Err(e) => Err((CornerGate::RefusedReach, e)),
-            },
-            Err(e) => Err((CornerGate::RefusedAdvance, e)),
-        };
+    let gated = gate_corners(&incoming, &arriving, &corners, band);
+    for (ci, (corner, outcome)) in corners.into_iter().zip(gated).enumerate() {
         let found = match &outcome {
             Ok(()) => CornerGate::Admitted,
             Err((g, _)) => *g,
@@ -1035,7 +1112,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                 },
                 FilletLegAt {
                     shape: out_shape,
-                    anchor: arrival.anchor,
+                    anchor: arriving.end_at(corner, &incoming, radius),
                     ray: arrival.carrier.ray(),
                 },
             ],

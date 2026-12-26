@@ -20,8 +20,8 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::{every_state, prefix, way_in};
 use profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ReplayError, ReplayErrorKind, SpecForms, Step, Target,
-    TargetKind, TipState, Verb, arc_specs_at, replay,
+    ArcData, ArcMode, ArcSide, ArcSweep, Bearing, FilletFrom, FilletTo, Pose, ReplayError,
+    ReplayErrorKind, SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
 };
 
 /// One step of `verb` with numbers that are not degenerate anywhere in
@@ -70,14 +70,16 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
             width: 2.0,
             height: 1.0,
         },
-        Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::ArcFilletArc => return None,
+        Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::ArcFilletArc | Verb::FilletOne => {
+            return None;
+        }
     })
 }
 
 /// How many arc specs a step of `verb` carries.
 fn spec_count(verb: Verb) -> usize {
     match verb {
-        Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet => 1,
+        Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::FilletOne => 1,
         Verb::ArcFilletArc => 2,
         _ => 0,
     }
@@ -92,6 +94,14 @@ fn arc_step(verb: Verb, specs: &[ArcData<f64>]) -> Step<f64> {
             spec,
             radius: 1.0,
             spec2,
+        },
+        (Verb::FilletOne, &[spec]) => Step::FilletOne {
+            from: FilletFrom::Arc(spec),
+            radius: 1.0,
+            to: FilletTo::Along(Pose {
+                point: Point2::new(-5.0, 25.0),
+                dir: Bearing::Angle(2.0),
+            }),
         },
         other => panic!("no arc step {other:?}"),
     }

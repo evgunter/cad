@@ -437,6 +437,7 @@ use geom_core::k_stats::{decide, decide_reported};
 pub(crate) mod arc_fillet;
 mod ellipse;
 mod family;
+mod fillet_one;
 mod onto;
 mod open;
 pub mod order;
@@ -454,6 +455,10 @@ pub use family::{
     ArcLeg, ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt,
     RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
+pub use fillet_one::{
+    Ahead, Along, Arc, Arriving, ArrivingRadius, ArrivingVia, Bearing, EndsAt, FilletArrival,
+    FilletFrom, FilletIncoming, FilletTo, Line, Pose, StartAlong,
+};
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
@@ -464,8 +469,8 @@ pub use order::{Closer, OrderFault};
 pub use program::{circle, circle_split, ellipse, rectangle};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
-    ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
-    chain_shape, chain_so_far, chain_states, path_shape,
+    ArcForm, ChainShape, FormLowered, FormTarget, FromForm, ShapeFault, ShapeFaultKind, StepForm,
+    ToForm, chain_shape, chain_so_far, chain_states, path_shape,
 };
 pub use verbs::{ArcLen, ArcSide, Bulge, Center, End, Radius, Stretched, Sweep, Via};
 #[doc(hidden)]
@@ -3323,8 +3328,8 @@ impl<T: Real> Tell for PathError<T> {
                 ),
             },
             Self::ClosesWithNothingDrawn => f.write_str(
-                "this straight leg returns to the path's start, and nothing is drawn yet for \
-                 it to return from. Recourse: draw a side before the leg that closes",
+                "this step returns to the path's start, and nothing is drawn yet for it to \
+                 return from. Recourse: draw a side before the step that closes",
             ),
             Self::Band(e) => write!(f, "the path's tolerance could not form a band: {e}"),
             Self::Structure(r) => write!(f, "{r}"),
@@ -4185,7 +4190,7 @@ impl<T: Real> Core<T> {
         resolver: verbs::ArcResolver<T>,
         step: usize,
         side: &verbs::BoundSide<T>,
-        arrival: arc_fillet::FilletSide<T>,
+        arrival: arc_fillet::ArrivalSide<T>,
         radius: T,
         tol: Tol,
     ) -> Result<Fitted<T>, PathError<T>> {
@@ -4312,13 +4317,19 @@ impl<T: Real> Core<T> {
     /// The first leg's arm: the departing leg at the seam junction.
     fn first_leg_arm(&self) -> Result<T, PathError<T>> {
         order::seam_reads_a_first_leg(self.drawn())?;
-        let [a, b, ..] = self.verts.as_slice() else {
-            unreachable!("two vertices, checked above")
+        self.leaving_arm(0)
+    }
+
+    /// The arm at its start of the leg leaving vertex `k`, which another
+    /// vertex follows.
+    fn leaving_arm(&self, k: usize) -> Result<T, PathError<T>> {
+        let Some([a, b]) = self.verts.get(k..k + 2) else {
+            return Err(disagrees("an arm read off a leg not drawn"));
         };
         match a.leaving {
             Leaving::Line(held) => Ok(held.get().length()),
             Leaving::Curve(curve) => Ok(curve.start_arm(a.at, b.at)),
-            Leaving::Unset => Err(disagrees("a seam read off a first leg not set")),
+            Leaving::Unset => Err(disagrees("an arm read off a leg not set")),
         }
     }
 }
@@ -5914,15 +5925,15 @@ impl<T: Decide> Core<T> {
         tol: Tol,
     ) -> Result<Fitted<T>, PathError<T>> {
         let (side, radius) = (pending.side(), pending.radius());
+        let arrival = arc_fillet::ArrivalSide::Ending(arc_fillet::FilletSide {
+            anchor: arr_pos,
+            carrier: arc_fillet::SideCarrier::Ray(arr_ang),
+        });
         let fitted = match &pending {
             verbs::Pending::Ray(ray) => {
-                self.fit_lines(bound_at, &ray.side, (arr_pos, arr_ang), radius, tol)?
+                self.fit_lines(bound_at, &ray.side, &arrival, radius, tol)?
             }
             verbs::Pending::Arc(arc) => {
-                let arrival = arc_fillet::FilletSide {
-                    anchor: arr_pos,
-                    carrier: arc_fillet::SideCarrier::Ray(arr_ang),
-                };
                 self.fit_arcs(arc.resolver, bound_at, &side, arrival, radius, tol)?
             }
         };
@@ -5953,17 +5964,28 @@ impl<T: Decide> Core<T> {
     }
 
     /// **Fits a fillet of `radius` between two straight sides**, for the
-    /// fillet that `step` wrote: `side`, and the line that arrives at
-    /// `arr_pos` along `arr_ang`. The corner is where the two lines meet,
-    /// and the trims are the shared [`line_line_fillet_trims`]'s.
+    /// fillet that `step` wrote. The corner is where the two lines meet,
+    /// and the trims are the shared [`line_line_fillet_trims`]'s. An
+    /// arrival with no end holds neither to its point, whose distance from
+    /// the incoming anchor is still the turn's lever.
     fn fit_lines(
         &mut self,
         step: usize,
         side: &verbs::RaySide<T>,
-        (arr_pos, arr_ang): (Point2<T>, UnitVec2<T>),
+        arrival: &arc_fillet::ArrivalSide<T>,
         radius: T,
         tol: Tol,
     ) -> Result<Fitted<T>, PathError<T>> {
+        let arc_fillet::FilletSide {
+            anchor: arr_pos,
+            carrier: arc_fillet::SideCarrier::Ray(arr_ang),
+        } = arrival.side()
+        else {
+            return Err(PathError::UnderdeterminedLeg {
+                site: "straight fillet fit reached with an arc arrival",
+            });
+        };
+        let ends = matches!(arrival, arc_fillet::ArrivalSide::Ending(_));
         let band = linear_band(tol)?;
         let (origin, dir) = (side.start.anchor(), side.dir);
         let u1 = dir.get();
@@ -5974,12 +5996,12 @@ impl<T: Decide> Core<T> {
         // margin sin φ levered by the anchor separation, and only a turn
         // decided nonzero places the corner (`Line2::meet`).
         let incoming = geom_core::Line2 { origin, dir: u1 };
-        let arrival = geom_core::Line2 {
+        let arriving = geom_core::Line2 {
             origin: arr_pos,
             dir: u2,
         };
         let meet = incoming
-            .meet(&arrival, |cross| {
+            .meet(&arriving, |cross| {
                 decide(
                     Gate::PathCornerTurn,
                     // Unsourced lever: the two anchors' separation, a length of the consumed path
@@ -6026,35 +6048,42 @@ impl<T: Decide> Core<T> {
             }
             Err(source) => return Err(PathError::escalated(source)),
         }
-        match decide(Gate::PathCornerAdvance, Margin::of(-s_arr), band) {
-            Ok(Sign::Positive) => {}
-            Ok(_) => {
+        match ends.then(|| decide(Gate::PathCornerAdvance, Margin::of(-s_arr), band)) {
+            None | Some(Ok(Sign::Positive)) => {}
+            Some(Ok(_)) => {
                 return Err(one_corner(
                     corner,
                     radius,
                     CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor),
                 ));
             }
-            Err(source) => return Err(PathError::escalated(source)),
+            Some(Err(source)) => return Err(PathError::escalated(source)),
         }
         // (3) the shared line×line closed form, anchored: head = the
         // ray's origin, next = the arrival's anchor.
-        let mut trims =
-            line_line_fillet_trims(origin, corner, arr_pos, [dir, arr_ang], radius, sgn, band)
-                .map_err(|e| {
-                    if let TrimRefusal::DoesNotFit { tangents, .. } = e {
-                        self.fit_answered(step, || {
-                            program::FilletFit::Overrun(vec![program::Overrun::new(
-                                corner,
-                                tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * radius),
-                                radius,
-                                tangents,
-                                sense,
-                            )])
-                        });
-                    }
-                    map_fillet_err(e, corner, radius, exact_fit_reach(band))
-                })?;
+        let mut trims = line_line_fillet_trims(
+            origin,
+            corner,
+            ends.then_some(arr_pos),
+            [dir, arr_ang],
+            radius,
+            sgn,
+            band,
+        )
+        .map_err(|e| {
+            if let TrimRefusal::DoesNotFit { tangents, .. } = e {
+                self.fit_answered(step, || {
+                    program::FilletFit::Overrun(vec![program::Overrun::new(
+                        corner,
+                        tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * radius),
+                        radius,
+                        tangents,
+                        sense,
+                    )])
+                });
+            }
+            map_fillet_err(e, corner, radius, exact_fit_reach(band))
+        })?;
         // A straight carrier pair derives ONE corner and its
         // construction admits one candidate, so the fit signs are this
         // resolution's whole discrete content.
@@ -9900,7 +9929,7 @@ mod stored_arc_landing {
     /// point and refuses `Gate::PathArcBranch`.
     #[test]
     fn an_arc_fillets_complementary_arc_refuses_on_its_branch() {
-        use arc_fillet::{FilletSide, IncomingSide, SideCarrier};
+        use arc_fillet::{ArrivalSide, FilletSide, IncomingSide, SideCarrier};
         let tol = Tol::witness();
         let trims = arc_fillet::resolve::<f64>(
             &mut crate::structure::Guide::recording(),
@@ -9909,13 +9938,13 @@ mod stored_arc_landing {
                 start: verbs::SideStart::at_tip(Point2::new(-5.0, 0.0)),
                 carrier: SideCarrier::Ray(UnitVec2::exact_x()),
             },
-            FilletSide {
+            ArrivalSide::Ending(FilletSide {
                 anchor: Point2::new(10.0, 3.0),
                 carrier: SideCarrier::Circle {
                     centre: Point2::new(5.0, 3.0),
                     winding: ArcSweep::Ccw,
                 },
-            },
+            }),
             0.5,
             tol,
         )

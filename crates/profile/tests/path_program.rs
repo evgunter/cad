@@ -68,7 +68,15 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
                 out.push(spec.mode());
                 out.push(spec2.mode());
             }
-            Step::At(_)
+            Step::FilletOne {
+                from: profile::FilletFrom::Arc(spec),
+                ..
+            } => out.push(spec.mode()),
+            Step::FilletOne {
+                from: profile::FilletFrom::Ahead,
+                ..
+            }
+            | Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
             | Step::Tangent
@@ -1083,7 +1091,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
          Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, LineTo, ArcTo, EllipseTo, ArcOnto, \
-         ArcFillet or ArcFilletArc"
+         ArcFillet, ArcFilletArc or FilletOne"
     );
 }
 
@@ -1709,16 +1717,30 @@ fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
             S::Fillet { radius }
             | S::FilletArc { radius, .. }
             | S::ArcFillet { radius, .. }
-            | S::ArcFilletArc { radius, .. },
+            | S::ArcFilletArc { radius, .. }
+            | S::FilletOne { radius, .. },
             RadiusRole::Fillet,
         ) => Some(*radius),
         (
-            S::ArcTo(spec) | S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. },
+            S::ArcTo(spec)
+            | S::ArcFillet { spec, .. }
+            | S::ArcFilletArc { spec, .. }
+            | S::FilletOne {
+                from: profile::FilletFrom::Arc(spec),
+                ..
+            },
             RadiusRole::Carrier,
         )
         | (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, RadiusRole::Carrier2) => {
             r(spec)
         }
+        (
+            S::FilletOne {
+                to: profile::FilletTo::Radius { r, .. },
+                ..
+            },
+            RadiusRole::Carrier2,
+        ) => Some(*r),
         _ => None,
     }
 }

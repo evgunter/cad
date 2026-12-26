@@ -61,7 +61,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
-use super::arc_fillet::{ArcFilletTrims, FilletSide, IncomingSide, SideCarrier};
+use super::arc_fillet::{ArcFilletTrims, ArrivalSide, IncomingSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
 use crate::sugar::ArcSweep;
 
@@ -82,7 +82,7 @@ pub(crate) type ArcResolver<T> = fn(
     &mut crate::structure::Guide<T>,
     usize,
     IncomingSide<T>,
-    FilletSide<T>,
+    ArrivalSide<T>,
     T,
     Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>>;

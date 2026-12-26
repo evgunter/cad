@@ -252,20 +252,23 @@ const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
 /// root enters the turn, the setback or a tangent point. The chords'
 /// lengths are read by the fit gates alone.
 ///
+/// `next` is `None` for an outgoing leg that ends at its own tangent
+/// point: its extent is the setback, whatever that is, so nothing is
+/// decided of it and its fit is `Positive`.
+///
 /// # Errors
 ///
 /// [`TrimRefusal`], mapped by each door — see its docs.
 pub(crate) fn line_line_fillet_trims<T: Decide>(
     head: Point2<T>,
     corner: Point2<T>,
-    next: Point2<T>,
+    next: Option<Point2<T>>,
     dirs: [UnitVec2<T>; 2],
     radius: T,
     sgn: T,
     band: Band,
 ) -> Result<LineFilletTrims<T>, TrimRefusal<T>> {
     let v1 = corner - head;
-    let v2 = next - corner;
     let [d1, d2] = dirs.map(UnitVec2::get);
     // tan(φ/2) of the corner's turn φ, by the home's select over the
     // legs' unit directors (`|d₁||d₂| = 1`): its first arm cancels at a
@@ -274,7 +277,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
     let bulge = half_tan / (T::one() + (T::one() + half_tan.powi(2)).sqrt());
     let setback = sgn * radius * half_tan;
     let len1 = v1.norm_squared().sqrt();
-    let len2 = v2.norm_squared().sqrt();
+    let len2 = next.map(|next| (next - corner).norm_squared().sqrt());
     let fit = |len: T| {
         decide_passing(
             Gate::FilletLegFit,
@@ -286,7 +289,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
         .map_err(TrimRefusal::Escalated)
     };
     let fit_in = fit(len1)?;
-    let fit_out = fit(len2);
+    let fit_out = len2.map_or(Ok(Sign::Positive), fit);
     let t1 = corner - d1 * setback;
     let t2 = corner + d2 * setback;
     if let Some(overrun) = OverrunLegs::of(
@@ -296,7 +299,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
         return Err(TrimRefusal::DoesNotFit {
             overrun,
             setback,
-            lengths: [len1, len2],
+            lengths: [len1, len2.unwrap_or(setback)],
             tangents: [t1, t2],
         });
     }
@@ -2083,7 +2086,7 @@ mod tests {
             let trims = line_line_fillet_trims(
                 head,
                 corner,
-                corner + v2,
+                Some(corner + v2),
                 [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
                 0.5,
                 sgn,
@@ -2106,7 +2109,7 @@ mod tests {
         let trims = line_line_fillet_trims(
             head,
             corner,
-            corner + v2,
+            Some(corner + v2),
             [UnitVec2::normalized(v1), UnitVec2::normalized(v2)],
             radius,
             sgn,

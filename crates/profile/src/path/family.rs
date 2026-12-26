@@ -138,7 +138,7 @@ use geom_core::{Point2, Real, Sign, Tol};
 use crate::gate::Gate;
 use crate::structure::PieceRole;
 
-use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
+use super::arc_fillet::{self, ArcCarrierScalar, ArrivalSide, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
 use super::verbs::{
     self, ArcLen, ArcSideRun, BoundSide, Center, DirectedPoint, End, PendingArc, PendingRay,
@@ -185,18 +185,25 @@ fn open_arc<T: ArcCarrierScalar>(
     )
 }
 
+/// A fillet's radius, gated definitely positive.
+pub(super) fn positive_radius<T: geom_core::Decide>(
+    radius: T,
+    tol: Tol,
+) -> Result<(), PathError<T>> {
+    verbs::gate_positive(Gate::PathFilletRadius, radius, linear_band(tol)?, |r| {
+        PathError::NonpositiveFilletRadius {
+            radius: super::authored_length(r),
+        }
+    })
+}
+
 /// Opens `pending`, its radius gated.
 fn open<T: geom_core::Decide>(
     core: &mut Core<T>,
     pending: verbs::Pending<T>,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
-    let band = linear_band(tol)?;
-    verbs::gate_positive(Gate::PathFilletRadius, pending.radius(), band, |r| {
-        PathError::NonpositiveFilletRadius {
-            radius: super::authored_length(r),
-        }
-    })?;
+    positive_radius(pending.radius(), tol)?;
     let bound_at = core.current_step()?;
     core.open_pending(pending, bound_at);
     Ok(())
@@ -237,7 +244,14 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     let (side, radius) = (pending.side(), pending.radius());
     let arrival = arriving_on_circle(&core, bound_at, anchor, &circle, tol)?;
     let fitted = core.resolving(bound_at, false, |core| {
-        let fitted = core.fit_arcs(resolver, bound_at, &side, arrival, radius, tol)?;
+        let fitted = core.fit_arcs(
+            resolver,
+            bound_at,
+            &side,
+            ArrivalSide::Ending(arrival),
+            radius,
+            tol,
+        )?;
         core.emit_fillet_in(&fitted, &side)?;
         Ok(fitted)
     })?;
@@ -356,7 +370,14 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
     let (side, radius) = (pending.side(), pending.radius());
     let arrival = arriving_on_circle(core, bound_at, start_pos, &circle, tol)?;
     let fitted = core.resolving(bound_at, true, |core| {
-        let fitted = core.fit_arcs(resolver, bound_at, &side, arrival, radius, tol)?;
+        let fitted = core.fit_arcs(
+            resolver,
+            bound_at,
+            &side,
+            ArrivalSide::Ending(arrival),
+            radius,
+            tol,
+        )?;
         core.emit_fillet_in(&fitted, &side)?;
         Ok(fitted)
     })?;
