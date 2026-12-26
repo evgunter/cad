@@ -479,10 +479,10 @@ pub mod test_support {
 
     use crate::body::Body;
 
-    /// **The side a spline face's loops encode in its chart**
-    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// **The side a face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
     /// `Ok(sign)` where it decides a side, else why not
-    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    /// (`ChartSideUnread`, a plane's or a torus's face among them), as text.
     #[cfg(any(test, feature = "test-support"))]
     pub fn spline_chart_side<T: geom_core::Decide>(
         body: &Body<T>,
@@ -747,6 +747,28 @@ pub mod test_support {
     #[must_use]
     pub fn pinned_budget() -> crate::Budget {
         crate::Budget::work(geom_brep::props::quad::KERNEL_QUESTION_WORK)
+    }
+
+    /// **Whether the census shows that `wall` stands on the planar face
+    /// `floor`** and touches it only where told: at `corners`, along the edges
+    /// of `seats`, and at `edges`, each of `wall`'s. The two may be of two
+    /// bodies. One wall against one plane, with no other finding to refuse
+    /// it.
+    #[must_use]
+    #[allow(clippy::unwrap_used)]
+    pub fn stands_as_recorded(
+        wall: (&crate::Body<f64>, crate::FaceKey),
+        floor: (&crate::Body<f64>, crate::FaceKey),
+        (corners, seats, edges): (&[crate::VertexKey], &[crate::EdgeKey], &[crate::EdgeKey]),
+        tol: geom_core::Tol,
+    ) -> bool {
+        let held = crate::census::stands_on::Held {
+            vertices: corners.iter().copied().collect(),
+            seats: seats.iter().copied().collect(),
+            edges: edges.iter().copied().collect(),
+        };
+        let band = geom_core::Band::linear(tol).unwrap();
+        crate::census::stands_on::touches_as_recorded(wall, floor, &held, band).is_ok()
     }
 
     /// **`body`'s volume and area as numbers met at
@@ -1772,6 +1794,57 @@ pub mod test_support {
             .rings_at(body, face, p)
     }
 
+    /// The face pairs a boolean's search of `a` and `b` reads, of the kinds
+    /// `keep` takes, and the operation's region ([`Searched`]), twice: off
+    /// every face of each, and off the boxes an operand holds.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn searched_both_ways<T: crate::props::AtRestPolicy + geom_core::Bounds>(
+        a: &Body<T>,
+        b: &Body<T>,
+        keep: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+        band: geom_core::Band,
+    ) -> (Searched, Searched) {
+        crate::face_boxes::searched_both_ways(a, b, keep, band)
+    }
+    pub use crate::face_boxes::Searched;
+
+    /// How far each solid of `body` reaches about `q`, as check 7 sizes
+    /// its rays, as text and twice: off every face's cover read for it, and
+    /// off the boxes a finish makes, in that order.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
+    pub fn reach_both_ways<T>(
+        body: &Body<T>,
+        q: geom_core::Point3<T>,
+        band: geom_core::Band,
+    ) -> Vec<(String, String)>
+    where
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
+    {
+        let held = crate::face_boxes::HeldBoxes::default();
+        let finishing = crate::face_boxes::Finishing::into_held(&held);
+        body.solids()
+            .map(|(solid, _)| {
+                let every = crate::SolidFaces::of(body, solid)
+                    .unwrap_or_else(|e| unreachable!("the body's own solid: {e:?}"));
+                let boxed = every.clone().finishing(&finishing);
+                let ball = |sel: &crate::SolidFaces<'_, T>| {
+                    let query = crate::solid_contain::QueryFaces::of(sel, band);
+                    format!("{:?}", query.ball(q))
+                };
+                (ball(&every), ball(&boxed))
+            })
+            .collect()
+    }
+
+    /// How many faces' covers `work` read on this thread, apart from those
+    /// a body's boxes are made of, and its value.
+    pub fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        // cover-reader: namesake — counts the covers `work` reads, for a pin
+        crate::cover::face_covers_during(work)
+    }
+
     /// How many faces the point-in-solid queries that read what is near
     /// resolved, and loops they walked, while `work` ran on this thread
     /// ([`PointReads`]).
@@ -1886,22 +1959,23 @@ pub use boolean::{
     BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
     DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
-    EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldPart,
+    EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions, GlueVerdict, Held, HeldPart,
     HeldRefusal, HeldStretch, Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal,
-    JoinUndecided, JudgedRow, JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, LostParts,
-    LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
-    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
-    SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim,
-    SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
-    UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
-    VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
-    nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
+    JoinUndecided, JudgedRow, JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault,
+    LostParts, LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement,
+    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,
+    NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge, OperandKeys, OperandRecords,
+    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
+    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOrientation, SideCode, SiteEntry,
+    SlitFaceGap, SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy,
+    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact,
+    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
+    subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1999,7 +2073,9 @@ pub use offset_derive::{
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
 pub use offset_together::{ChartMove, offset_planes_together};
-pub use pcurves::{ChartWinding, PcurveMintError, SiteRowRefusal, loop_windings, pcurve_of};
+pub use pcurves::{
+    ChartWinding, PcurveMintError, SiteRowRefusal, UndecidedPcurve, loop_windings, pcurve_of,
+};
 
 /// **The minting pass, for a test** (`test-support` only): every curved
 /// face's rows cleared and minted again. Crate-private otherwise — no
@@ -2071,7 +2147,7 @@ pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
     CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
-    PointTouchRead,
+    PointTouchRead, StandsOnRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
@@ -2151,8 +2227,8 @@ pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
-pub use spline_trim::side::SplineSideRead;
-pub use spline_trim::{SplineSideWhy, SplineTrimRead};
+pub use spline_trim::side::CurvedSideRead;
+pub use spline_trim::{CurvedSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{

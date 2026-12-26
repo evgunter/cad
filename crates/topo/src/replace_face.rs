@@ -234,7 +234,7 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{decide, decide_reported, decide_whether_negative};
 use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
@@ -4990,12 +4990,13 @@ fn corner_apart<T: Decide>(
 /// **Whether a distance `gap` read at one candidate is within ε for every
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
-/// otherwise a straddle of the two readings under
-/// `ReplaceFaceRead::VertexAgreement`. With no reach it is [`gap_within_eps_along`]'s reading.
+/// otherwise undecided over the two, one decision under
+/// `ReplaceFaceRead::VertexAgreement`. With no reach it is
+/// [`gap_within_eps_along`]'s reading.
 ///
 /// # Errors
 ///
-/// The band's escalation, or the straddle.
+/// The band's escalation, over the two ends where they do not agree.
 fn within_eps_along<T: Decide>(
     gap: T,
     along: Option<Reach>,
@@ -5018,21 +5019,11 @@ fn within_eps_along<T: Decide>(
                 .map_err(source);
         }
     };
-    let read = |margin| {
-        geom_core::k_stats::decide_reported(ReplaceFaceRead::VertexAgreement, margin, band)
-            .map_err(|cause| source(Kept::of(cause.erased())))
-    };
-    // `ε − gap` at the farthest candidate, then at the nearest: its lower
-    // bound and its upper one.
-    let far = read(margin.less_reach(along))?;
-    if !past_eps(&far) {
-        return Ok(true);
-    }
-    let near = read(margin.plus_reach(along))?;
-    if past_eps(&near) {
-        return Ok(false);
-    }
-    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, far, near, band).erased())
+    // `ε − gap` is negative where the gap is past ε, and it is never past ε
+    // itself, so whether it is negative is the whole question.
+    decide_whether_negative(ReplaceFaceRead::VertexAgreement, margin, Some(along), band)
+        .map(|past| !past)
+        .map_err(Escalation::erased)
 }
 
 /// **Whether the distance `gap`, in metres, is within ε**
@@ -5045,9 +5036,10 @@ fn within_eps_along<T: Decide>(
 /// 2ε reads coincident, one past ε + K·ε does not, and one between the
 /// two escalates by the predicate's name.
 ///
-/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose point stands anywhere within `along` of the one
-/// it was read at, the one form every solved value with a reach is held
-/// to ε by (a corner's crossing, a carrier's foot).
+/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose
+/// point stands anywhere within `along` of the one it was read at, the one
+/// form every solved value with a reach is held to ε by (a corner's crossing,
+/// a carrier's foot).
 ///
 /// # Errors
 ///
@@ -9834,6 +9826,29 @@ mod corner_rows {
             matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
             "past ε at every candidate"
         );
+    }
+
+    /// **A corner's disagreement under a reach is final where its gap alone is
+    /// between ε and the band's edge, and split where it is within ε**: a gap
+    /// of half ε within three of it may stand past ε, and within one it does
+    /// not. A gap in between is undecided under any reach. Red where every
+    /// refusal is final, and where none is.
+    #[test]
+    fn a_gap_within_eps_is_split_for_its_reach_and_one_between_is_a_sliver() {
+        use super::within_eps_along;
+        use geom_core::solved::Reach;
+        use geom_core::{Interval, Real as _};
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        let eps = band.zero();
+        let read = |gap: f64, reach: f64| {
+            let reach = Some(Reach::metres(reach * eps));
+            within_eps_along(Interval::from_f64(gap * eps), reach, tol, band)
+                .map_err(|d| d.terminal_sliver)
+        };
+        assert_eq!(read(0.5, 3.0), Err(false));
+        assert_eq!(read(0.5, 1.0), Ok(true));
+        assert_eq!(read(4.0, 3.0), Err(true));
+        assert_eq!(read(4.0, 30.0), Err(true));
     }
 
     /// **Two ends of a corner's reach that are decided apart are its

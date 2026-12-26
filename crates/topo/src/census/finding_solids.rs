@@ -132,9 +132,10 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopTurnUncertified { .. }
         | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
-        | E::SplineSideUnread { .. }
+        | E::CurvedSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
+        | E::TorusFaceOutsideItsLoops { .. }
         | E::ChartSingularityNotAVertex { .. }
         | E::ChartSingularityUndecided { .. }
         | E::WrapTipOffChartSingularity { .. }

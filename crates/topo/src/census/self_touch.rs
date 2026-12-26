@@ -483,7 +483,7 @@ pub(super) fn crossing_tetrahedra(lift: f64) -> Body<f64> {
 }
 
 /// Every vertex-on-face touch a finding names, recorded.
-fn recorded(errors: &[ValidationError]) -> ContactRecords {
+pub(super) fn recorded(errors: &[ValidationError]) -> ContactRecords {
     errors
         .iter()
         .filter_map(|e| match e {
