@@ -14,7 +14,7 @@
 | 6 | lean.rs moves no existing answer | **Held** as far as run |
 | 7 | Reasons are true, nothing reads as a pass | No refusal seen as a pass. Two reasons can be untrue (MINOR 4), and one unreachable arm fails open (MINOR 2) |
 | 8 | Fast enough for every edit | `releases_along` **held**; `least_draft` **broken** (MAJOR 3) |
-| 9 | The tests can fail | **Partly.** 12 of my 25 mutants survive the PR's rows besides the guard's (MINOR 5) |
+| 9 | The tests can fail | **Partly.** 13 of my 25 mutants survive the PR's rows, besides the guard's (MINOR 5) |
 | 10 | Shape for later units | Mostly good; see Style |
 
 **1.** I derived steps 1 to 4. A steepest line's shadow is square to the levels and its length is the run. Paths that spread outward give at most 2πρ·wᵢ of a disc, the sums add over faces, so ρ ≤ 2w. Holes only take away, several solids only add entries, and mixed planes and convex surfaces are covered. The torus is not covered as written. Evidence: random booleans of bricks, balls, rods, cones and rings (up to three parts, some moved up to about 500 m off), each Proven answer held to 1,681 lines through the material as a formula.
@@ -54,7 +54,7 @@ The 1,928-face plate builds in 3.7 s. It is about 10 ms a hole wall across the p
 2. **`least_draft.rs:189` fails open.** By inspection. If a face was read Short and `decide` then did not answer Positive, `(None, None)` returns Held. The two tests agree today, so I could not reach it.
 3. **Moving a body can lose a refutation.** DEMONSTRATED. Of the draws that were moved, one in my first seed at ε = 1e-9 and one at 1e-6 went from Refuted to NotDecided. It never went to Proven. Both reaches were small beside the part (1.7e-5 m in the first). The search's starts turn on rounding.
 4. **Two reasons can be untrue.** By inspection. `release.rs:349` and `:360` answer NotConvex, "this face leans that way", for a face whose lean is unsettled, or is within ε. `Several` says "different surfaces" for two sides of one surface, as claim 2's fixtures show.
-5. **The rows leave dangerous arms untested, and the PR body says two mutants survive.** DEMONSTRATED. Survivors: dropping the curvature term of `aside` (my draws catch it, 11 wrong reaches); a ring off its axis read as coaxial; the uncounted check; the same-surface condition in `near`; an undecided crossing taken as off the face; the doubled bend on a cone; the landing check; the sign at the entry; the cosine in the lower bound; the far quotient; the slant in `steepest_arms`; the two turn-back terms of `longest` (my traces catch it, 8 wrong); `least` reported as the sine read. Some may be equivalent.
+5. **The rows leave dangerous arms untested, and the PR body says two mutants survive.** DEMONSTRATED. Survivors: dropping the curvature term of `aside` (my draws catch it, 11 failed readings); a ring off its axis read as coaxial; the uncounted check; the same-surface condition in `near`; an undecided crossing taken as off the face; the doubled bend on a cone; the landing check; the sign at the entry; the cosine in the lower bound; the far quotient; the slant in `steepest_arms`; the two turn-back terms of `longest` (my traces catch it, 8 wrong); `least` reported as the sine read. Some may be equivalent.
 6. **DRAFT-DESIGN's Not-yet table lacks two gaps.** DR6 ends "whatever the kinds of their faces", but spline and spindle faces are not read. CLAUDE.md asks for the gap beside the rule. The undecided least drafts are missing too.
 
 ### NOTE
@@ -85,9 +85,9 @@ Questions exercised: Q1 to Q7. Q8 in part: I read the three modules and their te
 
 ## What I ran
 - The PR's 14 rows, debug build, at ε = 1e-9, 1e-6 and 1.37e-12: all pass.
-- Drawn booleans, final oracle: seed 1 at 1e-9 and 1e-6, seeds 2 and 11 at 1e-9, 60 or 70 bodies and three pulls each: no wrong answer.
+- Drawn booleans, final oracle: seeds 1 and 2 at 1e-9 and 1e-6, 70 bodies and three pulls each: no wrong answer. Seed 11 at 1e-9, 60 bodies, on the earlier oracle: none either.
 - The slit, two-sides, boss and traced probes at all three tolerances. The cut boss at 1e-9 and 1e-6; at 1.37e-12 it hit its time limit.
-- Mutants, each against the PR's rows at 1e-9. Of the survivors, only three were also run to the end on my drawn booleans: the curvature term (caught), and the cone's doubled bend and the landing check (both survive).
+- Mutants, each against the PR's rows at 1e-9. Of the survivors, only four were also run to the end on my drawn booleans: the curvature term (caught), and the cone's doubled bend, the landing check and the sign at the entry (all survive).
 
 **Not run or not finished:** drawn booleans at 1.37e-12; my probes on intervals; the `moved_bodies` probe, which printed nothing before I stopped waiting; face and solid order; the rest of the workspace's tests, the lint gates and CI.
 
