@@ -2,10 +2,12 @@
 id: a-union-that-built-refuses-joined-rest-unread-at-a-touching-boundary
 kind: issue
 title: Twelve unions that built refuse JoinedRestUnread, the pair's chart region reading TouchingBoundary
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-26
+pr: 11305
 ---
 
 Main at `5cced93e659` refuses 12 union orders of plain solids that main at
@@ -53,3 +55,14 @@ Over `RV_SEED` 1 to 8, `RV_N=60`, 32 of 11,520 union orders refused so (0.28%),
 in 6 scenes of 480, every one with this shape and this reason. The parent of
 `5a9ab4d7f53` built 30 of the 32 at the right volume and refused the other two
 elsewhere.
+
+## Closed by PR 11305 (2026-12-26)
+
+A face that passes a point more than once has a cone there: the bounds that
+leave the point and those that arrive at it, with no say which goes with which
+(`census::Cone`). 30 of the 32 orders build again, right in volume and area
+against an oracle apart from the kernel, and the other two refuse `Escalated`
+as they did before PR 11129. Two slow rows of `sweep` that PR 11129 had left
+red (`join_pierce_runs_sweep`, the notch's corner) are green again. What is
+read of a face at a point is still read from one of its cells there:
+[the next row](a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it.md).
