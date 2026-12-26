@@ -95,6 +95,23 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
         self.certifying(crate::policy_lane::Origin::Kernels(site), edge, spec, tol)
     }
 
+    /// **An edge whose curve the kernel held off the body, put back** as
+    /// `curve`, certified as `site`'s ([`Body::settle_withheld`]). It has no
+    /// stored carrier to restate ([`Self::restate_edge`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
+    pub(crate) fn settle_edge(
+        &mut self,
+        site: crate::policy_lane::KernelSite,
+        edge: EdgeKey,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<CurveKey, EulerOpError> {
+        self.certifying(crate::policy_lane::Origin::Kernels(site), edge, curve, tol)
+    }
+
     /// **A transverse edge described as its faces' `Intersection`**: a
     /// draft that kept the edge's own carrier restates it
     /// ([`Self::restate_edge`] at `site`); a chord is a spec of the

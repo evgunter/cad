@@ -35,3 +35,16 @@ on `review/half-ball` (f32cb91c781).
 
 **Closes when** those poses build at `f64` with their closed form's volume, or refuse for
 a reason that is not this one.
+
+## Read 2026-12-26 (nothing run)
+
+Is "which ends are on the rim" already at hand where the ends are read? Yes, and it is thrown away.
+`span_on_locus` answers `LocusMeetings::Points { inside, ends }`
+(`crates/topo/src/tangent_line.rs`), where `ends` are the ends of the edge that a meeting is at.
+`off_the_rim` (`crates/topo/src/boolean/reduce.rs`) matches `Points { inside, .. }`, keeps the side
+alone, and calls `covered_ends`, which reads both ends again by `implicit_residual` against the
+surface (`VertexFaceRead::Covered`).
+Next step: carry `ends` out of the climb and give it to `covered_ends`. Two things to settle there:
+`vertex_on_curved_face` takes the margin of the reading it replaces, and two parents may answer
+with different `ends`, while the climb compares sides only. `covered_ends` has another caller, with
+no rim, which keeps the reading it has.
