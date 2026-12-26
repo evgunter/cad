@@ -311,7 +311,8 @@ pub(crate) struct EdgeSpec {
     /// The mapped kernel carrier, exact.
     pub(crate) carrier: Curve3<f64>,
     /// Carrier parameter at `start` (derived — the file carries no
-    /// trim parameters in this subset; [`geometry::endpoint_params`]).
+    /// trim parameters in this subset; [`geometry::endpoint_params`],
+    /// and [`geometry::spline_trim`] on a spline).
     pub(crate) t0: f64,
     /// Carrier parameter at `end`; `t0 < t1`, periodic carriers
     /// normalized to the increasing-parameter arc (full period for a
@@ -2228,7 +2229,12 @@ impl Within<'_, '_> {
         let p_end = resolve_point(end)?;
         let curve_id = self.edge_curve_3d(id, as_ref(id, curve_ref, expected)?)?;
         let carrier = self.curve(id, curve_id)?;
-        let (t0, t1) = geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?;
+        let (t0, t1) = match &carrier {
+            Curve3::Nurbs(n) if start != end => {
+                geometry::spline_trim(id, n, (p_start, p_end), self.budget())?
+            }
+            _ => geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?,
+        };
         // A carrier promoted from a spline that covers part of its
         // analytic curve: the edge's trim is the stated spline's only
         // where it lies inside what the spline covers, in order.

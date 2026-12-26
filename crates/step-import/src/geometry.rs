@@ -15,7 +15,7 @@ use geom::Curve3;
 use geom_core::Point3;
 
 use crate::error::StepImportError;
-use crate::interpret::Reading;
+use crate::interpret::{AgreesAt, FileBand, Read, Reading, Rest};
 
 /// **An edge's trim inside what its carrier covers**: `(t0, t1)`, the
 /// interval [`endpoint_params`] derived from the vertices, read against
@@ -35,7 +35,7 @@ pub(crate) fn trim_within(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     (a, b): (f64, f64),
-    file: crate::interpret::FileBand,
+    file: FileBand,
 ) -> Result<(f64, f64), StepImportError> {
     let rate = match carrier {
         Curve3::Circle(c) => c.radius(),
@@ -51,7 +51,7 @@ pub(crate) fn trim_within(
             f64::INFINITY,
             |m, p| if p < m || p.is_nan() { p } else { m },
         );
-    if file.read(Reading::TrimCovered, past) != crate::interpret::Read::Zero {
+    if file.read(Reading::TrimCovered, past) != Read::Zero {
         return Err(StepImportError::Topology {
             id,
             what: "an edge whose vertices trim its carrier outside the piece the file's \
@@ -60,6 +60,105 @@ pub(crate) fn trim_within(
         });
     }
     Ok((t0, t1))
+}
+
+/// **The part of its spline carrier an edge from `p_start` to `p_end`
+/// runs along**, in the carrier `n`'s own parameter. STEP states no trim,
+/// and an edge may cover any part of its curve (our own writer states a
+/// marched section whole, past the edge's vertices), so each end is read
+/// off its vertex: the domain's end where the vertex stands there at the
+/// file's band, and otherwise the vertex's nearest point on the curve.
+///
+/// # Errors
+///
+/// Where the vertices place no part of the curve, which no whole domain
+/// stands in for:
+///
+/// - a vertex stands off the curve ([`Reading::VertexOnSpline`]), by a
+///   distance proved ([`geom::NearestFound`]);
+/// - the end's point does not lie past the start's: on a closed curve the
+///   edge would run through the curve's own start
+///   ([`StepImportError::NotYetSupported`]), and on an open one it runs
+///   against its curve ([`StepImportError::Topology`]);
+/// - the search for a nearest point spends its work
+///   ([`StepImportError::BuildSpent`]).
+pub(crate) fn spline_trim(
+    id: u64,
+    n: &std::sync::Arc<geom::NurbsCurve3<f64>>,
+    (p_start, p_end): (Point3<f64>, Point3<f64>),
+    file: FileBand,
+) -> Result<(f64, f64), StepImportError> {
+    let (lo, hi) = n.domain();
+    let at_end = |a: Point3<f64>, b: Point3<f64>| {
+        file.read(Reading::AtDomainEnd, a.distance(b)) == Read::Zero
+    };
+    let place = |p: Point3<f64>, end: f64| {
+        if at_end(n.eval(end), p) {
+            Ok(end)
+        } else {
+            nearest_param(id, n, p, file)
+        }
+    };
+    let (t0, t1) = (place(p_start, lo)?, place(p_end, hi)?);
+    if t0 < t1 {
+        return Ok((t0, t1));
+    }
+    Err(if at_end(n.eval(lo), n.eval(hi)) {
+        crate::build::unbuilt(
+            file,
+            id,
+            "an edge that runs through the start of the closed spline it is stated on".to_owned(),
+            "a closed spline opened off its edge",
+        )
+    } else {
+        StepImportError::Topology {
+            id,
+            what: "an edge whose end lies at or before its start on the spline it is stated \
+                   on: the edge runs against its own curve. Recourse: re-export the file",
+        }
+    })
+}
+
+/// The parameter of `p`'s nearest point on `n`, refused where `p` stands
+/// off `n` at the file's band ([`spline_trim`]).
+fn nearest_param(
+    id: u64,
+    n: &std::sync::Arc<geom::NurbsCurve3<f64>>,
+    p: Point3<f64>,
+    file: FileBand,
+) -> Result<f64, StepImportError> {
+    let mut tubes = crate::stand_off::tubes();
+    let near = geom::NearestOn::whole(&Curve3::Nurbs(std::sync::Arc::clone(n))).nearest(
+        crate::build::included(p),
+        None,
+        file.band().zero() / 64.0,
+        &mut tubes,
+    );
+    if near.ran_out {
+        let what = "the nearest point to an edge's vertex on the spline it is stated on".to_owned();
+        return Err(crate::build::spent(file, id, what, tubes.ran_out()));
+    }
+    // The two bounds meet within a small share of the band: where the
+    // lower one proves no miss and the upper one is no Zero, the upper is
+    // the distance, and it reads in the band.
+    let reads_zero = |gap: f64| file.read(Reading::VertexOnSpline, gap) == Read::Zero;
+    if !reads_zero(near.upper) {
+        let gap = if reads_zero(near.lower) {
+            near.upper
+        } else {
+            near.lower
+        };
+        file.agree_within(Reading::VertexOnSpline, gap, || AgreesAt::Found {
+            eps_in: crate::build::offered(near.upper),
+            rest: Rest::Nothing,
+        })
+        .map_err(|refusal| file.refused(id, refusal))?;
+    }
+    let foot = n.project_from_seed(p, near.t);
+    Ok(
+        geom_brep::stopped_foot::foot_on(foot, file.band(), Reading::SplineFoot)
+            .map_or(near.t, |foot| foot.iterate().t),
+    )
 }
 
 /// The carrier parameters of `p_start` / `p_end` (module docs).
@@ -169,11 +268,9 @@ pub(crate) fn endpoint_params(
             unreachable!("endpoint_params: the STEP import builds no periodic carrier")
         }
         Curve3::Nurbs(payload) => {
-            // Clamped B-splines interpolate their end control points,
-            // so the subset's B-spline edges span the whole knot
-            // domain; the adoption gate pins the vertex positions to
-            // the domain ends within ε (a trimmed B-spline edge would
-            // need parameter inversion — M7-2 vocabulary).
+            // The whole knot domain. An edge whose vertices stand inside
+            // it is trimmed by [`spline_trim`], which takes the file's
+            // band to place them.
             //
             // No finiteness refusal here, unlike the arms above: the
             // domain is knot values, and a knot vector refuses a
@@ -186,10 +283,11 @@ pub(crate) fn endpoint_params(
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
+#[allow(clippy::panic, clippy::unwrap_used)]
 mod tests {
-    use super::endpoint_params;
+    use super::{endpoint_params, spline_trim};
     use crate::error::StepImportError;
+    use crate::interpret::{AgreesAt, FileBand, Reading, Refusal};
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
 
@@ -267,6 +365,91 @@ mod tests {
             t1.to_bits(),
             (t0 + core::f64::consts::TAU).to_bits(),
             "an end at the start's point is a whole turn on"
+        );
+    }
+
+    /// A quarter circle's cubic from `(1, 0)` to `(0, 1)`, or, `closed`,
+    /// four of them round to `(1, 0)`, on the parameter 0 to 1 a quarter.
+    fn arc(closed: bool) -> std::sync::Arc<geom::NurbsCurve3<f64>> {
+        const K: f64 = 0.552_284_749_830_793_6;
+        let quarters = if closed { 4 } else { 1 };
+        let mut net = vec![Point3::new(1.0, 0.0, 0.0)];
+        let mut knots = vec![0.0; 4];
+        let (mut x, mut y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        for q in 1..=quarters {
+            net.extend([x + y * K, y + x * K, y].map(|v| Point3::origin() + v));
+            (x, y) = (y, -x);
+            knots.extend([f64::from(q); 3]);
+        }
+        knots.push(f64::from(quarters));
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let weights = vec![1.0; net.len()];
+        std::sync::Arc::new(geom::NurbsCurve3::new(knots, net, weights).unwrap())
+    }
+
+    fn file() -> FileBand {
+        FileBand::new(1e-6, geom_core::Tol::witness()).unwrap()
+    }
+
+    /// **An edge's part of its spline is read off its vertices**, to the
+    /// domain's own end where one stands there.
+    #[test]
+    fn a_spline_edge_covers_the_part_its_vertices_stand_on() {
+        let n = arc(false);
+        for (t0, t1) in [(0.0, 1.0), (0.25, 0.75), (0.0, 0.5), (0.5, 1.0)] {
+            let (a, b) = spline_trim(1, &n, (n.eval(t0), n.eval(t1)), file()).unwrap();
+            assert!(
+                (a - t0).abs() < 1e-8 && (b - t1).abs() < 1e-8,
+                "({t0}, {t1}) reads ({a}, {b})"
+            );
+            assert!(t0 > 0.0 || a.to_bits() == t0.to_bits(), "the start itself");
+            assert!(t1 < 1.0 || b.to_bits() == t1.to_bits(), "the end itself");
+        }
+    }
+
+    /// **Vertices that place no part of the spline refuse**, each for what
+    /// was read and never for the whole domain: one off the curve, by the
+    /// distance proved, which is no more than its own, and with the ε_in that
+    /// takes it; an end before its start on
+    /// an open curve; and an edge through a closed curve's own start, though
+    /// the arc between the same two vertices that stays off it is read.
+    #[test]
+    fn a_spline_edge_its_vertices_do_not_place_refuses_typed() {
+        let n = arc(false);
+        let off = n.eval(0.5) + Vec3::new(0.0, 0.0, 1e-3);
+        match spline_trim(7, &n, (n.eval(0.0), off), file()) {
+            Err(StepImportError::Interpretation {
+                id: 7,
+                refusal:
+                    Refusal::EvidenceMiss {
+                        reading: Reading::VertexOnSpline,
+                        miss,
+                        agrees_at: AgreesAt::Found { eps_in, .. },
+                    },
+                ..
+            }) => assert!(
+                miss <= 1e-3 && miss > 0.97e-3 && eps_in > 1e-3 && eps_in < 1.2e-3,
+                "{miss} {eps_in}"
+            ),
+            other => panic!("a vertex off its curve: {other:?}"),
+        }
+        match spline_trim(8, &n, (n.eval(0.75), n.eval(0.25)), file()) {
+            Err(StepImportError::Topology { id: 8, what }) => {
+                assert!(what.contains("runs against its own curve"), "{what}");
+            }
+            other => panic!("an edge run backward: {other:?}"),
+        }
+        let ring = arc(true);
+        match spline_trim(9, &ring, (ring.eval(3.5), ring.eval(0.5)), file()) {
+            Err(StepImportError::NotYetSupported { id: 9, what, .. }) => {
+                assert!(what.contains("start of the closed spline"), "{what}");
+            }
+            other => panic!("an edge through the start: {other:?}"),
+        }
+        let (a, b) = spline_trim(9, &ring, (ring.eval(0.5), ring.eval(3.5)), file()).unwrap();
+        assert!(
+            (a - 0.5).abs() < 1e-8 && (b - 3.5).abs() < 1e-8,
+            "({a}, {b})"
         );
     }
 

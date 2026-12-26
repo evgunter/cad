@@ -84,11 +84,9 @@ fn least_face_using(solid: &SolidSpec, edge: u64) -> Option<u64> {
         .min()
 }
 
-/// Splits every B-spline edge carrier at each of its crease knots.
-///
-/// A B-spline edge spans its carrier's whole knot domain
-/// ([`crate::geometry::endpoint_params`]), so every crease knot is
-/// strictly inside the edge. Each sub-arc is the carrier's
+/// Splits every B-spline edge carrier at each of its crease knots
+/// strictly inside the edge, which may run along a part of its carrier
+/// ([`crate::geometry::spline_trim`]). Each sub-arc is the carrier's
 /// [`NurbsCurve3::split_at`] child on the parent's own parameter, and
 /// the new vertex is the control point the sub-arcs share, which the
 /// spline interpolates at a crease run.
@@ -99,11 +97,12 @@ fn split_edges(
 ) -> Result<(), StepImportError> {
     let ids: Vec<u64> = solid.edges.keys().copied().collect();
     for id in ids {
-        let Curve3::Nurbs(ref carrier) = solid.edges[&id].carrier else {
+        let spec = &solid.edges[&id];
+        let Curve3::Nurbs(ref carrier) = spec.carrier else {
             continue;
         };
-        let carrier = Arc::clone(carrier);
-        let knots = carrier.knot_values().crease_values();
+        let mut knots = carrier.knot_values().crease_values();
+        knots.retain(|&k| spec.t0 < k && k < spec.t1);
         if knots.is_empty() {
             continue;
         }

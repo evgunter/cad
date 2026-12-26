@@ -80,3 +80,13 @@ zero band)" }))`. Typed, no body. Run by 10120's reviewer with geom-brep's
 debug assertions off. That the missing detour is the cause is read off
 the message, not traced: two arcs stand within a few ε of each other
 there, so a detour may meet the band as well.
+
+## A body that reaches the island's winding (2026-12-26)
+
+Found by `importgate/marched-results`, on main at `2fbbdaef7aa`. The unit ball
+poled along z (`sweep::test_support::ball_poled_z`) and a rod of radius 0.3 and
+half length 1.5 along y through its centre: union, subtraction and intersection
+all refuse `SectionInvariant` ("no outer-loop point of a cylinder, sphere, cone,
+torus or spline face reads which side of a ring-lane island it is on"), at 1e-9
+and at 1e-6. With the rod along the poles it builds. This ball
+and a cone of 0.5 to 0.2 about y through its centre refuse alike.

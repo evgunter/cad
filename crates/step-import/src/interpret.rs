@@ -41,8 +41,9 @@ geom_core::decisions! {
     /// ([`Refusal`]'s `reading`). Its key, `step_import::Reading::<Variant>`,
     /// is what a refusal prints.
     pub enum Reading {
-        /// Whether a built spline carrier's end stands at one of its domain's
-        /// ends, read at the run's band.
+        /// Whether an edge's end stands at an end of its spline carrier's
+        /// domain, read at the run's band on a built carrier and at the
+        /// file's on the printed one.
         AtDomainEnd,
         /// Whether a seamless band's rim circle is coaxial with its surface (its
         /// tilt at its radius, and its centre's distance off the axis): Zero
@@ -147,6 +148,10 @@ geom_core::decisions! {
         /// Whether a printed vertex point lies where the build put its vertex,
         /// read at the file's band.
         VertexBuilt,
+        /// Whether an edge's vertex, off both ends of the spline the edge is
+        /// stated on, lies on that spline, read at the file's band: Zero cuts
+        /// the edge's part of it there.
+        VertexOnSpline,
         /// Whether a `VERTEX_LOOP`'s point lies on its face's sphere: the
         /// point's distance from the sphere must read Zero.
         VertexLoopOnSphere,
