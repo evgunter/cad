@@ -286,8 +286,9 @@ use crate::{
 /// it**: the corner, up to ε off one of the two curves, puts their crossing
 /// that far from it over the angle they meet at, which at a shallow angle is
 /// past the band. On both curves it is the crossing, so the words ask for that
-/// only of a corner that is not. Empty where the two can share no corner. A segment does not say how many its loop has, so the
-/// first and any later one may be neighbours, and the words are conditional.
+/// only of a corner that is not. Empty where the two can share no corner. A
+/// segment does not say how many its loop has, so the first and any later one
+/// may be neighbours, and the words are conditional.
 fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
     let (a, b) = (first.segment_index, second.segment_index);
     let may_share = a.abs_diff(b) == 1 || a.min(b) == 0;
@@ -302,9 +303,9 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
 /// the corner they share.** Curves that bend alike there part so slowly that
 /// they stay in the band of each other, at any size and any tolerance, and
 /// wherever the corner stands. So it offers neither.
-const SMOOTH_JOINT_ENDING: &str = "They are smooth at the corner they share, and may run too close \
-     beside it to be told apart. Recourse: change the radius that one of them has there, by a per \
-     cent or, on a small shape or at a loose tolerance, by more, or draw the two as one arc";
+const SMOOTH_JOINT_ENDING: &str = "They join smoothly, and may run too close there to be told \
+     apart. Recourse: change the radius that one has there by a per cent or more, or draw the \
+     two as one arc";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in

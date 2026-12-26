@@ -1082,13 +1082,41 @@ fn a_smooth_joint_whose_bends_agree_says_to_change_a_radius() {
             panic!("{lane}: {got:?}");
         };
         let said = refused.to_string();
-        assert!(said.ends_with("or draw the two as one arc"), "{said}");
+        assert!(
+            said.ends_with("or draw the two as one arc") && said.contains("join smoothly"),
+            "{said}"
+        );
         for not in ["tighten", "both"] {
             assert!(!said.contains(not), "{said}");
         }
     }
     for (lane, got) in numeric_lanes(&[run_on(0.9)]) {
         assert!(got.is_ok(), "{lane}: {got:?}");
+    }
+}
+
+/// **An undecided pair elsewhere in a loop with a smooth joint keeps the
+/// words of its own.** The quarter arc runs smoothly into a line, and the tip
+/// of another line stops three zeros short of it.
+#[test]
+fn a_smooth_joint_speaks_for_its_own_pair_alone() {
+    let short = 3.0 * Tol::witness().eps() / 0.6_f64.hypot(1.6);
+    let quarter = ellipse((0.0, 0.0), (1.0, 0.5), -core::f64::consts::FRAC_PI_2);
+    let lp = RawLoop::new([
+        (p(0.0, 0.5), Segment::Ellipse(quarter)),
+        (p(1.0, 0.0), Segment::Line),
+        (p(1.0, -1.0), Segment::Line),
+        (p(3.0, -1.0), Segment::Line),
+        (p(3.0, 1.0), Segment::Line),
+        (p(0.6 + 0.6 * short, 0.4 + 1.6 * short), Segment::Line),
+        (p(0.0, 2.0), Segment::Line),
+    ]);
+    for (lane, got) in numeric_lanes(&[lp]) {
+        let Err(refused @ ProfileError::MeetingUndecided { smooth: false, .. }) = got else {
+            panic!("{lane}: {got:?}");
+        };
+        let said = refused.to_string();
+        assert!(!said.contains("join smoothly"), "{said}");
     }
 }
 
