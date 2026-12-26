@@ -322,13 +322,14 @@ fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
         |w: V| ((w.y * 0.9_f64.cos() - w.z * 0.9_f64.sin()).powi(2) / 0.2 - w.y * w.y) / WALL;
     // Where the point stands off one face, and where the planes part: what
     // the gap is, a stretch on, past its form. Both faces read the point as
-    // far off, so the gap there can be twice that where it stands between.
+    // far off, so the gap there can be twice that where it stands between. By
+    // a constant and by the stretch.
     let raised = P::new(off, 0.0, 0.0);
-    let cases: [(&str, &Surface<f64>, P, fn(f64) -> f64); 2] = [
-        ("off a face", &b, raised, |_| 2.0),
-        ("planes apart", &leaning, P::origin(), |stretch| stretch),
+    let cases = [
+        ("off a face", &b, raised, [2.0, 0.0]),
+        ("planes apart", &leaning, P::origin(), [0.0, 1.0]),
     ];
-    for (what, second, p, gap) in cases {
+    for (what, second, p, [fixed, rises]) in cases {
         let got = along_faces([&a, second], &straight(p, p + u * RUN), p, (0.0, 1.0));
         let got = got.unwrap_or_else(|| panic!("{what}: not read"));
         let Some(DirError::Within { area, length }) = got.error else {
@@ -339,13 +340,14 @@ fn the_error_between_tangent_faces_holds_the_edge_over_every_stretch() {
             let bound = area / (stretch * stretch) + length / stretch;
             for way in [off, -off] {
                 // The turn off `u` at which the form over the stretch is that.
-                let want = 2.0 * way * gap(stretch) / (stretch * stretch);
+                let gap = fixed + rises * stretch;
+                let want = 2.0 * way * gap / (stretch * stretch);
                 let (mut lo, mut hi) = (-0.2, 0.2);
                 let at = |x: f64| form((u + across * x).normalize());
-                let rises = at(hi) > at(lo);
+                let climbs = at(hi) > at(lo);
                 for _ in 0..100 {
                     let mid = 0.5 * (lo + hi);
-                    if (at(mid) > want) == rises {
+                    if (at(mid) > want) == climbs {
                         hi = mid;
                     } else {
                         lo = mid;
