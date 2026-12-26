@@ -272,7 +272,9 @@ fn a_spheroids_body_is_crossed_and_compared_by_no_door_yet() {
         (got.0 - want.0).abs() < 1e-14 && (got.1 - want.1).abs() < 1e-14,
         "{got:?} against {want:?}"
     );
+    // Raw door: EdgeCertification, as above.
     ts::measure_unvalidated_structural(&body, tol()).expect("no quadrature is asked for");
+    // Raw door: EdgeCertification, as above.
     ts::classify_unvalidated(&body, tol()).expect("its volume has a sign");
     for q in [Point3::new(0.0, 0.0, 0.0), Point3::new(0.1, 0.2, 1.2)] {
         let got = topo::point_in_solid(&body, q, band(), tol());

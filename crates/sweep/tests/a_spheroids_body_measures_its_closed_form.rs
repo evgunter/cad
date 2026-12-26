@@ -85,6 +85,8 @@ fn a_spheroids_body_measures_its_closed_form() {
             for (place, body, miss) in [("at home", body, 1e-14), ("moved", moved, 1e-11)] {
                 let at = format!("{name}, ratio {ratio}, {place}");
                 let largest = 8.0 * ratio.max(1.0);
+                // Raw door: tier 3 refuses a body with a spheroid face
+                // (EdgeCertification), and its measure is the subject.
                 let (_, held) = ts::measure_to(
                     &body,
                     topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9)),

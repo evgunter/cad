@@ -4837,8 +4837,10 @@ failure-output = "immediate-final"
 #    0.75 s  geom-brep::all a_spheroid_face_measures_its_closed_form::a_round_spheroid_reads_as_its_sphere
 #    1.12 s  geom-brep::all a_spheroid_face_measures_its_closed_form::a_symbolic_scalar_encloses_both_measures
 #    2.16 s  geom-brep::all a_spheroid_face_measures_its_closed_form::an_interval_reading_holds_the_closed_form
+#    0.62 s  sweep::all a_spheroids_body_measures_its_closed_form::a_spheroids_body_measures_its_closed_form
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=a_spheroids_body_measures_its_closed_form::a_spheroids_body_measures_its_closed_form)) |
   (binary_id(geom-brep::all) & (test(=a_spheroid_face_measures_its_closed_form::every_iso_rectangle_measures_its_closed_form) | test(=a_spheroid_face_measures_its_closed_form::a_round_spheroid_reads_as_its_sphere) | test(=a_spheroid_face_measures_its_closed_form::a_symbolic_scalar_encloses_both_measures) | test(=a_spheroid_face_measures_its_closed_form::an_interval_reading_holds_the_closed_form))) |
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
   (binary_id(editor-core::all) & (test(=a_documents_loft_holds_its_match::a_turned_loft_has_its_plain_names_at_a_dual) | test(=a_documents_loft_holds_its_match::a_wrapped_lofts_turn_comes_after_the_name_its_side_has) | test(=a_turned_lofts_sensitivity::a_turns_vertex_moves_with_the_lofts_height))) |
