@@ -7448,3 +7448,9 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11234** (ATTEMPTS) has a note that our cure of the held-value panic closes their row of it.
 - **The join's order is cured on the ring stack already** (PR 11156), so that dispatch was mine to check first: *before a row goes to a lane, look whether a branch of ours closes it*. The lane takes CLEAVETAIL's `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` in its place, moved here and P0: 142 of 2,100 lumps of wedges refuse with it first.
 - **The stack against main over the 2,100 wedges:** 10 documents more are named, none fewer.
+
+## 2026-12-26 01:02Z — Check-in
+
+- Main at eb22d577bfa. SCALAR's PR 11219 landed on the census and the cover; told to the lanes of the backstop's solid pair and of the press fit, which read the same two.
+- **PR 11235 lands without the charge on the longer length**: the length is a projection of the distance between the overlap's two ends, "no run" stands only where that distance read short at every member, and an end left undecided refuses before it. No mutant could hold the charge, and it cost 10 refusals of 8,000 against 2.
+- Nothing new from Ev or for us on the open PRs. CI mindful, nothing queues.
