@@ -219,6 +219,7 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
         ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::At(len2([0.5, 0.25])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -1373,8 +1374,8 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         _ => (None, None),
     };
     match (step, arg) {
-        (S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
-        (S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
+        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),

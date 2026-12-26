@@ -127,8 +127,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     assert!(
         said.ends_with(
             "loop 0 refused at step 0: \"line to\" cannot be the first step. Recourse: start with \
-             \"start at\", \"head at angle\", \"head toward\", \"arc, then fillet corner\" or \
-             \"arc, fillet corner, arc\""
+             \"start at\", \"arc, then fillet corner\" or \"arc, fillet corner, arc\""
         ),
         "the entry names the chain's entry steps and no loop form: {said}"
     );

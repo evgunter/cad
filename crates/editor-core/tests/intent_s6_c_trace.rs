@@ -923,15 +923,18 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
             F::NotARun,
         ),
         (
-            "a direction bound before any pen",
+            "a direction bound on a fillet's arrival, which has no pen",
             closing(vec![
+                start(),
+                toward(1.0, 0.0),
+                ProgramStep::Fillet(len(0.1)),
                 toward(0.0, 1.0),
                 ProgramStep::LineTo(ProgramTarget::OnTrace {
                     face: 0,
                     crossing: TraceCrossing::first(TracePassage::Leave),
                 }),
             ]),
-            1,
+            4,
             None,
             F::NoPen,
         ),

@@ -430,9 +430,11 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// msolve14 posture), and every row's volume bits are the same.
 // Re-measured when a placement came to read its body through a source
 // it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
+// every id the digest feeds; the volume did not move. And when a chain's
+// first step came to be `start`: a step's bytes are in the preimage its
+// profile's ids are minted from.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 17_883_205_110_766_293_039),
+    ("1e-9", 3_546_056_253_296_048_031),
     ("1e-6", 9_077_399_503_172_850_497),
     ("least", 17_228_918_796_442_647_451),
 ];

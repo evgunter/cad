@@ -145,7 +145,12 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// that it ran. The entries about the parting are the same in both runs.
 /// Nothing else in a row moved: with `step` put back the digest is the
 /// one before.
-const DIAGNOSIS_DIGEST: u64 = 0xea95_4048_e2e2_4d3f;
+///
+/// **Re-pinned for `start`**: a chain's first step is stored under that
+/// name, its bytes are in the preimage a profile's ids are minted from,
+/// and the rows spell those ids. Every row keeps its shape: a spelling
+/// change.
+const DIAGNOSIS_DIGEST: u64 = 0x6f7f_7eb8_2c95_45bc;
 
 #[test]
 fn diagnosis_corpus_is_golden() {
