@@ -59,6 +59,6 @@ pub fn forest(rng: &mut Rng, c: (f64, f64), r: f64, up: &[usize], depth: usize, 
     out.push(Drawn { l: rot(&l, k), inside: up.to_vec() });
     if depth == 0 { return; }
     let mut under = up.to_vec(); under.push(me);
-    for (x, y, s) in inn { if rng.u() < 0.75 { let p = at(x, y); let s2 = if s > 0.9 { s } else { s * (0.6 + 0.3 * rng.u()) }; forest(rng, p, s2 * r, &under, depth - 1, gap, out) } }
+    for (x, y, s) in inn { if s > 0.05 && rng.u() < 0.75 { let p = at(x, y); let s2 = if s > 0.9 { s } else { s * (0.6 + 0.3 * rng.u()) }; forest(rng, p, s2 * r, &under, depth - 1, gap, out) } }
     for (x, y, s) in sib { if rng.u() < 0.75 { let p = at(x, y); forest(rng, p, s * 0.9 * r, up, depth - 1, gap, out) } }
 }

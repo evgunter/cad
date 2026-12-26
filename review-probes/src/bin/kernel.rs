@@ -4,7 +4,7 @@ fn vol(b: &topo::AtRestBody<f64>) -> f64 { topo::mass_properties(b, tol(), topo:
 fn main() {
     let n: usize = std::env::args().nth(1).map_or(200, |s| s.parse().unwrap()); let seed0: u64 = std::env::args().nth(2).map_or(1, |s| s.parse().unwrap());
     let eps = tol().get().eps; let (mut ok, mut refused, mut wrong, mut nl, mut nr, mut worst, mut swept) = (0, vec![], 0, 0, 0, 0f64, 0);
-    let t0 = std::time::Instant::now();
+    let t0 = std::time::Instant::now(); let nest_only = std::env::args().nth(3).is_some();
     for s in 0..n {
         if t0.elapsed().as_secs() > 50 { println!("stopped at {s}"); break; }
         let mut rng = Rng(seed0 * 1_000_003 + s as u64); let gap = [100.0 * eps, 1e-3, 0.05][rng.n(3)].max(100.0 * eps);
@@ -16,10 +16,13 @@ fn main() {
         let (vp, rec) = match p.validate_recording(tol()) { Ok(v) => v, Err(e) => { refused.push(format!("{s}: {e:?}").chars().take(220).collect::<String>()); continue } };
         ok += 1; nl += d.len(); nr += vp.regions().len();
         for (w, &i) in ord.iter().enumerate() { let mut got: Vec<usize> = rec.loops[w].inside.iter().map(|&j| ord[j]).collect(); got.sort(); let mut want = d[i].inside.clone(); want.sort(); if got != want { wrong += 1; println!("NEST WRONG seed {s} loop {i}: {got:?} want {want:?}"); } }
+        // claim 9: any subset of a valid set passes; a refused set stays refused with a loop drawn round it all
+        for _ in 0..3 { let sub: Vec<Lp> = written.iter().filter(|_| rng.u() < 0.6).cloned().collect(); if let Err(e) = valid(&sub) { println!("SUBSET WRONG {s} {e:?}"); } }
+        { let mut bad = written.clone(); let (x, y, _) = d[0].l[0]; let t = eps; bad.push(rect(x + 40.0, y, 1.0, t)); let e1 = valid(&bad).is_err(); bad.push(rect(-60.0, -60.0, 160.0, 160.0)); let e2 = valid(&bad).is_err(); if !(e1 && e2) { println!("SLIVER WRONG {s} {e1} {e2}"); } }
         // regions and moments
         let regs = rec.regions().unwrap(); let (mut a, mut m) = (0.0, 0.0);
         for (i, x) in d.iter().enumerate() { let (aa, mm) = moments(&x.l); let sg = if x.inside.len() % 2 == 0 { 1.0 } else { -1.0 }; let _ = i; a += sg * aa.abs(); m += sg * mm.abs(); }
-        if d.len() > 25 { continue; } swept += 1;
+        if nest_only || d.len() > 25 { continue; } swept += 1;
         let chk = |w: &str, b: &topo::AtRestBody<f64>, want: f64, regs: usize| { let v = vol(b); let e = ((v - want) / want).abs(); if e > 1e-9 { println!("VOL WRONG {w} seed {s}: {v} want {want}"); }
             if let Err(e) = topo::validate_geometric(b, tol()) { println!("TIER3 {w} {s}: {e:?}") }
             if b.solids().count() != regs { println!("SOLIDS {w} {s}") } e };
