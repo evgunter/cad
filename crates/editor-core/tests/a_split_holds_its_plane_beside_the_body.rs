@@ -4,7 +4,7 @@
 //! session box while the cut is well inside it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{desc, insert, len, plane_on};
+use crate::fixture::{desc, insert, len, plane_on_frame};
 
 use editor_core::{
     CancelToken, EvalOptions, Node, ProfileDoc, SplitSide, ValuePayload, test_support::evaluate,
@@ -43,7 +43,7 @@ fn a_block_near_the_boxs_corner_splits_on_a_plane_held_in_the_box() {
         },
     );
     let (sin, cos) = 30.0_f64.to_radians().sin_cos();
-    let tool = plane_on(&doc, block, [985.0, 985.0, 0.0], [cos, sin, 0.0]);
+    let tool = plane_on_frame(&doc, block, [985.0, 985.0, 0.0], [cos, sin, 0.0]);
     let (doc, split) = insert(
         doc,
         Node::Split {
