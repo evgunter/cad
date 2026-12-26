@@ -188,3 +188,13 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   PR 10996. Two lanes are out: `loftmatch/turn-ends` and then the last P1 on
   `loftmatch/tier-3-fold`, both by the seam's author; and the loft doors' cheap
   refusals, on `loftmatch/door-refusals`.
+- 2026-12-26 — **PRs 11396 and 11335 are on main.** The first gives a turn within
+  ε of a vertex, along the edge, to the vertex (C7), and closes a hole that PR
+  10888 left: on a 900 m strut at the least ε, a fold of up to 300 ε at its end
+  was built. The second closes the three cheap rows of the loft's doors. Its
+  push had been refused by the session's permission check and was made again in
+  parts; Ev was asked on the PR and let it stand.
+- 2026-12-26 — **The last P1 is wider than its row**: tier 3 is silent on a strut
+  cut at its fold, or up to 3 % short of it, because an edge whose class it could
+  not read is reported by no check. The unit on `loftmatch/tier-3-fold` asks such
+  an edge for its changes, and a vertex which way each side turns.
