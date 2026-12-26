@@ -2,9 +2,11 @@
 id: a-rim-with-a-short-side-refuses-at-a-third-of-the-size-that-fits
 kind: issue
 title: "blend: a plate with a clipped corner, or an octagon, refuses its whole rim at a third of the size that fits"
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-26
+branch: band/round-rim-corner-carve
 cost: M
 refs: [a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts, the-reach-refuses-two-bands-a-little-apart-on-a-plane]
 ---
@@ -35,14 +37,20 @@ and leaves what lies past it to a region of its own
 (`reach::turn_reach`), which is exact. A corner of two lines could take
 the same.
 
-`band_face_closes::a_blunt_corners_short_side_runs_out` holds the third
-outline to a size under today's refusal and to a refusal past the limit.
+## Closed
 
-**A corner that points in, across from a nearly straight one, meets it too**
-(2026-12-26). The outline (x, y; bulge) `(0.992329, 0.089934; 0.650135)
-(-0.366498, 0.800867; 0) (-0.765194, 0.057641; 0) (-1.042488, -0.634309;
-0.803142) (-0.331212, -0.467844; 0)`, its whole top rim chamfered at 0.1921.
-At the third vertex the rim turns by 6° between two straight sides, so by the
-same reading each band's window runs on far past it, until it meets what the
-two bands at the last vertex take. It built until those were read
-(`a-rounded-rim-builds-over-a-hole-beside-a-turn`).
+At a mitre that points out each band now ends in the mitre's plane, and square
+to its edge at the edge's end; what a leaning third edge brings past both ends
+is all that is left of `pad` there (`reach::straight_reach`). The clipped
+plate, the octagon and the third outline build to 0.98 of the size at which
+their face closes, both verbs (`band_face_closes::a_short_side_runs_out`), as
+do two plates with a clip and an arched side.
+
+It was cured with `a-rounded-rim-builds-over-a-hole-beside-a-turn`, which
+could not land without it: the round wall that cut a straight side's reach by
+its whole circle, and let wrong bodies through, also kept that side from
+meeting a clip's long window.
+
+It covers corners that mitre. Where the two walls lean unequally the corner is
+an overrun and its window is as it was:
+`a-drafted-plate-with-a-clipped-corner-refuses-at-a-third-of-the-size-that-fits`.

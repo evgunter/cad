@@ -39,11 +39,12 @@
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
 //!   cross-section's run along it; at a corner patch it ends where its
-//!   band meets the patch ([`PatchEnd`]). A cut-off, a cap or a mitre
-//!   ends the band within that plane — at a mitre, the other band's
-//!   support, but where the corner points in: there both bands run on past
-//!   it. What they take past both ends there is one region of its own
-//!   ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
+//!   band meets the patch ([`PatchEnd`]). A cut-off or a cap ends the band
+//!   within that plane. At a mitre of a corner that points out the band
+//!   ends in the mitre's plane, and square to its edge at the edge's end but
+//!   for what a third edge that leans brings past both. Where the corner
+//!   points in both bands end square to their edges, and what they take past
+//!   both ends is one region of its own ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
@@ -1675,7 +1676,31 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                     continue;
                 }
                 caps.push((Role::Other, cap));
-                pad = pad.max(reach * (n.cross(tau.get()).norm() / along));
+                // At a mitre that points out the band ends where the other's
+                // begins, in the mitre's plane: the two sections are alike
+                // and cross in that plane alone, so on its own side each band
+                // is the deeper of the two, and holds whatever the other
+                // takes there. It ends square to its edge at the
+                // edge's end: what stands past that stands over the other
+                // edge. Past both ends stands only what a third edge that
+                // leans brings there, between the vertex and the bands' foot
+                // on it. At an overrun, or a cut-off, the band runs on in the
+                // plane that ends it, as far as its cross-section goes there.
+                let turn = turns
+                    .iter()
+                    .find(|t| vertex.is_some_and(|(v, _)| t.vertex == v))
+                    .filter(|t| !cut.iter().any(|c| c.vertex == t.vertex));
+                let run = match turn {
+                    Some(t) if t.overrun().is_none() && points_out(body, t, link.convexity)? => {
+                        let across = (t.meet.crossing - pv).cross(t.foot - pv);
+                        let on = if idx == 0 { end } else { start };
+                        caps.push((Role::Other, half_space(pv, across, on)));
+                        let out = if idx == 0 { -tau.get() } else { tau.get() };
+                        (t.foot - pv).dot(out).max(T::zero())
+                    }
+                    _ => reach * (n.cross(tau.get()).norm() / along),
+                };
+                pad = pad.max(run);
             }
             skip.push(f);
         }
@@ -2242,6 +2267,17 @@ fn walls_near<T: Decide + Bounds>(
 /// seam, so none is farther than the seam goes
 /// ([`Seam::past`](super::seam::Seam::past)); between two planes the seam is
 /// the mitre, and lies in the triangle of the vertex and its two ends.
+///
+/// This takes the two walls to lean alike off the shared face. Where they do
+/// not, solid can stand over one edge's run, outside that edge's wall and past
+/// the other's end, in neither band's reach nor in this region. No such
+/// corner that points in is built today: the battery refuses its feet or its
+/// lean before the reach is read. Whoever lifts that has to state this third
+/// place.
+///
+/// **It is the same for bands that fill**, with air for solid: a corner of the
+/// shared face that points in for them is a boss's own that points out, and
+/// what the two add past both its walls lies past both ends, in this region.
 ///
 /// **And all of it goes**, where it is solid: a point short of both sides is
 /// short of the one on whose side of the seam it lies. No bound is a wall's

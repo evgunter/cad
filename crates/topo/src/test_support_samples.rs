@@ -1161,6 +1161,17 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
+            asks: crate::UndecidedPcurve::Gap,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Side,
+        },
+        PcurveMintError::Escalated {
+            half_edge,
+            cause: diag(),
+            asks: crate::UndecidedPcurve::Interval,
         },
         PcurveMintError::NetStretchUndecided {
             half_edge,
@@ -1600,10 +1611,6 @@ fn ring_contacts() -> Vec<RingContact> {
             outer_vertex: vertex,
             ring_edge: edge,
         },
-        RingContact::Circles {
-            ring_loop: LoopKey::default(),
-            outer_loop: LoopKey::default(),
-        },
         RingContact::EdgesMeet {
             ring_edge: edge,
             outer_edge: edge,
@@ -1612,7 +1619,7 @@ fn ring_contacts() -> Vec<RingContact> {
 }
 
 fn ring_pair_contacts() -> Vec<RingPairContact> {
-    let (vertex, edge, r#loop) = (VertexKey::default(), EdgeKey::default(), LoopKey::default());
+    let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
     vec![
         RingPairContact::Vertex {
             ring_vertex: vertex,
@@ -1629,10 +1636,6 @@ fn ring_pair_contacts() -> Vec<RingPairContact> {
         RingPairContact::OtherVertexOnEdge {
             other_vertex: vertex,
             ring_edge: edge,
-        },
-        RingPairContact::Circles {
-            ring_loop: r#loop,
-            other_loop: r#loop,
         },
         RingPairContact::EdgesMeet {
             ring_edge: edge,
@@ -2057,20 +2060,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         s.push((label("Band", &error), ValidationError::Band { error }));
     }
     for (name, why) in [
-        ("NoOneRegion", crate::SplineSideWhy::NoOneRegion),
+        ("NoOneRegion", crate::CurvedSideWhy::NoOneRegion),
         (
             "RanOut",
-            crate::SplineSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+            crate::CurvedSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
         ),
-        ("Unlifted", crate::SplineSideWhy::Unlifted),
+        ("Unlifted", crate::CurvedSideWhy::Unlifted),
+        ("BothPoles", crate::CurvedSideWhy::BothPoles),
         (
             "Chain",
-            crate::SplineSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+            crate::CurvedSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
         ),
     ] {
         s.push((
-            format!("SplineSideUnread/{name}"),
-            ValidationError::SplineSideUnread {
+            format!("CurvedSideUnread/{name}"),
+            ValidationError::CurvedSideUnread {
                 face: crate::entity::FaceKey::default(),
                 why,
             },
@@ -2209,10 +2213,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
-                "SplineSideUnread/NotFound",
-                ValidationError::SplineSideUnread {
+                "CurvedSideUnread/NotFound",
+                ValidationError::CurvedSideUnread {
                     face,
-                    why: crate::SplineSideWhy::NotFound(cause),
+                    why: crate::CurvedSideWhy::NotFound(cause),
                 },
             ),
             (
