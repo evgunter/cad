@@ -455,11 +455,12 @@ fn two_edges_that_leave_a_joint_in_one_direction_meet_there_once() {
     assert_eq!(read, [Ok(1), Ok(1)]);
 }
 
-/// **A pair polished to a rounding off a corner stands at the corner**
-/// (`walk::at_crease`): an arc that starts on a cubic's corner, at a wide angle to
-/// both legs. The polish ends a rounding to one side of the corner, and the pieces
-/// on the other side are parted from it by the corner itself. Red where the pair
-/// is read only where the polish left it, which refuses one such arc in forty.
+/// **A pair polished to a rounding past a corner stands at the corner**
+/// (`walk::Read::on_leg`): an arc that starts on a cubic's corner, at a wide angle
+/// to both legs. The polish ends a rounding to one side of the corner, and the
+/// pieces on the other side are parted from it by the corner itself. Red where a
+/// polish that left its pieces' leg is read where it ended, which refuses one such
+/// arc in forty.
 #[test]
 fn an_arc_that_starts_a_rounding_off_a_splines_corner_meets_it_there() {
     let first = 3.499_877_573_084_376_5_f64;
@@ -484,4 +485,83 @@ fn an_arc_that_starts_a_rounding_off_a_splines_corner_meets_it_there() {
     let arc = Span::new(&arc, (1.895_376_968_225_727_8, 2.195_376_968_225_727_6));
     let read = counts(&arc, &Span::new(&bent, (0.0, 2.0)));
     assert_eq!(read, [Ok(1), Ok(1)]);
+}
+
+/// The `x` axis over 5 mm against a polyline of three legs that crosses it at
+/// 0.4 mm and comes back to a corner `h` off it at 1 mm. The last leg leaves the
+/// corner at the slope `lean`, for 2.7 mm. The knots go by the legs' lengths, but
+/// that the last leg runs `slow` times slower.
+fn counts_beside_a_corner(
+    degree: usize,
+    (lean, slow): (f64, f64),
+    h: f64,
+) -> [Result<usize, String>; 2] {
+    let corners = [
+        [3e-4, -8e-4],
+        [5e-4, 8e-4],
+        [1e-3, h],
+        [3.7e-3, h + lean * 2.7e-3],
+    ];
+    let (first, last) = (1.612e-3 + 9.43e-4, 2.7e-3 * slow);
+    let at = [0.0, 1.612e-3, first, first + last];
+    let (mut net, mut knots) = (vec![corners[0]], vec![at[0]; degree + 1]);
+    for k in 1..4 {
+        let [from, to] = [corners[k - 1], corners[k]];
+        net.extend((1..degree).map(|s| {
+            let f = s as f64 / degree as f64;
+            [0, 1].map(|c| from[c] * (1.0 - f) + to[c] * f)
+        }));
+        net.push(to);
+        knots.extend(vec![at[k]; degree]);
+    }
+    knots.push(at[3]);
+    let weights = vec![1.0; net.len()];
+    let bent = spline(degree, knots, &net, weights);
+    let axis = along_x([0.0, 0.0]);
+    counts(
+        &Span::new(&axis, (0.0, 5e-3)),
+        &Span::new(&bent, (at[0], at[3])),
+    )
+}
+
+/// **A corner in the band's gap is not answered over**: 0.6 mm from the one
+/// crossing, a corner that stands two to eight zeros off the other curve is
+/// neither a meeting nor clear, so the pair refuses. Red where a leg's polish
+/// runs over the corner to the crossing and the pair is read there: the leg is
+/// then settled for holding no two points within the zero.
+#[test]
+fn a_corner_in_the_gap_of_the_band_is_not_answered_over() {
+    for degree in 1..=3 {
+        for lean in [2e-6, 2e-5, 2e-3, 0.1] {
+            for slow in [1.0, 3.0, 10.0, 1e3, 1e5] {
+                for gap in [1.5, 2.0, 3.0, 5.0, 8.0] {
+                    let read = counts_beside_a_corner(degree, (lean, slow), gap * Z);
+                    let refused = read.iter().all(Result::is_err);
+                    assert!(refused, "{degree}, {lean:e}, {slow}, {gap}: {read:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A corner within the zero is a second meeting**, listed or refused over: the
+/// same pose, the corner on the axis, half a zero off it, or nine tenths. Red
+/// where a leg is settled for standing off the axis by less than the zero.
+#[test]
+fn a_corner_within_the_zero_is_not_lost() {
+    for degree in 1..=3 {
+        for lean in [2e-5, 2e-4, 2e-3, 0.1] {
+            for slow in [3.0, 10.0, 1e2, 1e3, 1e5] {
+                for gap in [0.0, 0.5, 0.9] {
+                    for read in counts_beside_a_corner(degree, (lean, slow), gap * Z) {
+                        let both = read.as_ref().is_ok_and(|&n| n == 2);
+                        assert!(
+                            both || read.is_err(),
+                            "{degree}, {lean:e}, {slow}, {gap}: {read:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
