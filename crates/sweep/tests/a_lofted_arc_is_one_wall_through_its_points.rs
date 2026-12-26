@@ -279,46 +279,51 @@ fn volume(body: &topo::AtRestBody<f64>) -> (f64, f64) {
 
 /// **Every segment is one wall, at the rule's degree, and every point of it
 /// is the definition's**, at each case and at 33 × 17 places a wall. The
-/// slack is rounding's, and not ε's: the wall is exact.
+/// slack is rounding's, and not ε's: the wall is exact. A circle of one arc
+/// is that wall in two halves, each read on its own part of the segment.
 #[test]
 fn every_wall_is_the_interpolant_of_its_sections_points() {
     for c in cases() {
         let l = build(&c);
         for (j, subs) in l.side_faces[0].iter().enumerate() {
-            let [slabs] = &subs[..] else {
-                panic!("{}: segment {j} is one wall, not {}", c.what, subs.len());
-            };
-            let wall = match l.body.face_surface(slabs[0].unwrap()) {
-                Ok(geom::Surface::Nurbs(n)) => n,
-                other => panic!("{}: a wall is a spline: {other:?}", c.what),
-            };
-            let knots = wall.knot_values_u();
-            assert_eq!(knots.degree(), c.degrees[j], "{}: segment {j}", c.what);
-            assert_eq!(
-                knots.structure().crease_runs().count(),
-                0,
-                "{}: segment {j} has no joint in its knots",
-                c.what
-            );
-            for iu in 0..=32 {
-                for iv in 0..=16 {
-                    let (u, v) = (f64::from(iu) / 32.0, f64::from(iv) / 16.0);
-                    let got = wall.eval(u, v);
-                    let [want, ..] = defined(&c, &l.section_params, j, u, v);
-                    let off = (got.x - want[0])
-                        .hypot(got.y - want[1])
-                        .hypot(got.z - want[2]);
-                    assert!(
-                        off <= 2e-14,
-                        "{}: segment {j} at ({u}, {v}) is {off:e} from its definition",
-                        c.what
-                    );
+            let halves = if c.degrees.len() == 1 { 2 } else { 1 };
+            assert_eq!(subs.len(), halves, "{}: segment {j}'s walls", c.what);
+            for (q, slabs) in (0u8..).zip(subs) {
+                let wall = match l.body.face_surface(slabs[0].unwrap()) {
+                    Ok(geom::Surface::Nurbs(n)) => n,
+                    other => panic!("{}: a wall is a spline: {other:?}", c.what),
+                };
+                let knots = wall.knot_values_u();
+                assert_eq!(knots.degree(), c.degrees[j], "{}: segment {j}", c.what);
+                assert_eq!(
+                    knots.structure().crease_runs().count(),
+                    0,
+                    "{}: segment {j} has no joint in its knots",
+                    c.what
+                );
+                for iu in 0..=32 {
+                    for iv in 0..=16 {
+                        let (u, v) = (f64::from(iu) / 32.0, f64::from(iv) / 16.0);
+                        let got = wall.eval(u, v);
+                        #[allow(clippy::cast_precision_loss)]
+                        let along = (f64::from(q) + u) / halves as f64;
+                        let [want, ..] = defined(&c, &l.section_params, j, along, v);
+                        let off = (got.x - want[0])
+                            .hypot(got.y - want[1])
+                            .hypot(got.z - want[2]);
+                        assert!(
+                            off <= 2e-14,
+                            "{}: segment {j} at ({u}, {v}) is {off:e} from its definition",
+                            c.what
+                        );
+                    }
                 }
             }
         }
+        let joints = usize::from(c.degrees.len() == 1);
         assert!(
-            l.joint_edges[0].iter().all(Vec::is_empty),
-            "{}: no seam inside a segment",
+            l.joint_edges[0].iter().all(|at| at.len() == joints),
+            "{}: no seam inside a segment, but where a circle of one arc is cut",
             c.what
         );
     }

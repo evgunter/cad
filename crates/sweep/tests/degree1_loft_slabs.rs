@@ -72,6 +72,11 @@ impl Shape {
             Self::FullTurn => 1,
         }
     }
+
+    /// Walls per slab: one a segment, and two for a circle drawn as one arc.
+    fn walls(self) -> usize {
+        self.segments().max(2)
+    }
 }
 
 /// The section heights of `n` sections over `[0, 2]`, by spacing.
@@ -315,7 +320,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(lofted.side_faces[0].len(), segs, "{what}: segments");
         let mut keys = Vec::new();
         let subs: Vec<&Vec<_>> = lofted.side_faces[0].iter().flatten().collect();
-        assert_eq!(subs.len(), shape.segments(), "{what}: the sub-arc walls");
+        assert_eq!(subs.len(), shape.walls(), "{what}: the walls");
         for (j, walls) in subs.iter().enumerate() {
             assert_eq!(walls.len(), slabs, "{what}: wall {j}'s slabs");
             for &w in *walls {
@@ -336,7 +341,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         keys.dedup();
         assert_eq!(
             keys.len(),
-            shape.segments() * slabs,
+            shape.walls() * slabs,
             "{what}: one surface per wall"
         );
         let joints = lofted.joint_edges[0].iter().flatten();
@@ -452,7 +457,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         assert_eq!(chi, 2, "{what}: V − E + F, ({v}, {e}, {f})");
         assert_eq!(
             f,
-            2 + shape.segments() * slabs,
+            2 + shape.walls() * slabs,
             "{what}: two caps and the walls"
         );
     }

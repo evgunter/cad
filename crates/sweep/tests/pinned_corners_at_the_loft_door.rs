@@ -75,8 +75,8 @@ fn lift(z: f64) -> Affine3<f64> {
 
 /// **A full turn's pinned vertex builds.** Two one-segment circles, one
 /// turned about the tangent at its vertex, pin that vertex. The full turn
-/// is one wall closed in `u`: its two rims meet at the one vertex, with no
-/// strut, and both its `u` sides collapse there. The body is closed (tier 2), at rest (tier 3), a
+/// is one wall cut in two: its two rims meet at the one vertex, with no
+/// strut, and each half collapses there on one side. The body is closed (tier 2), at rest (tier 3), a
 /// pseudomanifold (tier 3′), and its volume holds the ruled solid's,
 /// read off the sections alone.
 #[test]
@@ -100,8 +100,8 @@ fn a_full_turns_pinned_vertex_builds() {
     let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol)
         .unwrap_or_else(|e| panic!("the full turn with a pinned vertex lofts: {e:?}"));
     assert!(
-        matches!(&lofted.side_faces[0][0][..], [slabs] if matches!(slabs[..], [Some(_)])),
-        "one wall: {:?}",
+        matches!(&lofted.side_faces[0][0][..], [a, b] if matches!((&a[..], &b[..]), ([Some(_)], [Some(_)]))),
+        "one wall in two halves: {:?}",
         lofted.side_faces
     );
     assert_eq!(
