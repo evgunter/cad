@@ -2394,7 +2394,6 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     tol: Tol,
 ) -> Result<(), DraftError<T>> {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
     let partition = crate::offset_together::Scope::whole(staged);
     let mut faces = crate::shell::moved_walls(staged, &partition);
     // Drafted walls first, so a refusal names one wherever one interferes.
@@ -2434,6 +2433,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             {
                 continue;
             }
+            if stood_apart(staged, plan, [face, beside], band) {
+                continue;
+            }
             let [wall, moved, other] = plan.named(staged, face, beside);
             let engine = |geometric: &mut Option<_>| {
                 if geometric.is_none() {
@@ -2459,22 +2461,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
                     }),
                 }
             };
-            // The engine is asked where the walls leave it open: what it
-            // answers, whichever way, is the pair's answer.
-            let read = climb(Answering::Any, [false, true], |asks| {
-                if asks {
-                    return Rung::Answers(engine(&mut geometric));
-                }
-                match stood_apart(staged, plan, [face, beside], band) {
-                    Ok(true) => Rung::Answers(Ok(())),
-                    Ok(false) => Rung::Passes,
-                    Err(open) => Rung::InBand(open),
-                }
-            });
-            match read {
-                Climb::Answered { answer, .. } => answer?,
-                Climb::Passed | Climb::Undecided(_) => unreachable!("the engine answers"),
-            }
+            engine(&mut geometric)?;
         }
     }
     Ok(())
@@ -2486,9 +2473,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
 /// where all that the two can have in common is on one side of both planes
 /// of every wall beside either, neither gained a point of the other, and the
 /// operand is a body, so they met in no other point before. That is read of
-/// what holds all they have in common:
+/// the covers of what holds all they have in common:
 ///
-/// - one of them, where it is flat, by its outer loop;
+/// - one of them, where it is flat, by the edges of its outer loop;
 /// - the one closed conic that a plane meets a cylinder, a cone or a ball
 ///   in, where an edge between the two lies on it.
 ///
@@ -2497,18 +2484,16 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
 /// (`draft_rims_that_slide::a_side_that_grows_into_a_rod_refuses`,
 /// `crates/sweep/tests/`).
 ///
-/// # Errors
-///
-/// The escalation of a side in the band.
+/// `false` where that is not shown, and the engine is asked.
 fn stood_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     pair: [FaceKey; 2],
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> bool {
     use geom::SurfaceKind as K;
     if pair.iter().any(|&f| plan.wall_of(f).is_some()) {
-        return Ok(false);
+        return false;
     }
     let round = |f: FaceKey| {
         matches!(
@@ -2521,122 +2506,66 @@ fn stood_apart<T: geom_brep::ScalarLanes>(
         .then(|| {
             staged.edge_views().find_map(|edge| {
                 let sides = crate::edge_faces(staged, edge.key());
-                let conic = Swept::conic(curve_of(edge).carrier())?;
-                (pair.iter().all(|f| sides.contains(f))).then(|| vec![conic])
+                let carrier = curve_of(edge).carrier();
+                let conic = matches!(
+                    carrier.kind(),
+                    geom::CurveKind::Circle | geom::CurveKind::Ellipse
+                ) && pair.iter().all(|f| sides.contains(f));
+                let turn = carrier.period().filter(|_| conic)?.length();
+                // The whole conic: a bigger cover asks the engine.
+                let whole = carrier.cover_over(geom::cover::ParamWindow::new(T::zero(), turn));
+                whole.ok().map(|cover| vec![cover])
             })
         })
         .flatten();
     let outlines = (pair.into_iter().zip(flat))
         .filter(|(_, flat)| *flat)
-        .filter_map(|(face, _)| Swept::outline(staged, face));
+        .filter_map(|(face, _)| {
+            let outer = staged.proven_face(face).outer().0;
+            let halves = staged.loop_halves(outer);
+            halves
+                .unwrap_or_else(|| unreachable!("{outer:?} bounds a face, so it walks"))
+                .into_iter()
+                .map(|half_edge| {
+                    let edge = proven(&staged.half_edges, half_edge, EntityId::HalfEdge).edge;
+                    // cover-reader: refuses — the outline, shown clear of the walls' planes: a bigger cover asks the engine
+                    crate::cover::edge_cover(staged, edge).ok()
+                })
+                .collect::<Option<Vec<_>>>()
+        });
     let beside = pair
         .map(|f| walls_moving(staged, &plan.walls, Cell::Face(f)))
         .concat();
     let walls: Vec<&Wall<T>> = beside.iter().filter_map(|&f| plan.wall_of(f)).collect();
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let read = climb(
-        Answering::Any,
-        outlines.chain(conic),
-        |held| match clear_of_the_turns(&held, &walls, band) {
-            Ok(true) => Rung::Answers(()),
-            Ok(false) => Rung::Passes,
-            Err(open) => Rung::InBand(open),
-        },
-    );
-    match read {
-        Climb::Answered { .. } => Ok(true),
-        Climb::Passed => Ok(false),
-        Climb::Undecided(open) => Err(open),
-    }
+    outlines.chain(conic).any(|held| {
+        walls
+            .iter()
+            .all(|wall| clear_of_the_turn(&held, wall, band))
+    })
 }
 
-/// A part of what holds two faces' points in common ([`stood_apart`]): a
-/// whole closed conic, by its centre and its two half-axes, or a point,
-/// whose axes are zero.
-struct Swept<T: Real> {
-    centre: Point3<T>,
-    axes: [Vec3<T>; 2],
-}
-
-impl<T: geom_brep::ScalarLanes> Swept<T> {
-    fn point(centre: Point3<T>) -> Self {
-        Self {
-            centre,
-            axes: [Vec3::zero(); 2],
-        }
-    }
-
-    /// The whole of `carrier`, where it is a closed conic.
-    fn conic(carrier: &geom::Curve3<T>) -> Option<Self> {
-        match carrier {
-            geom::Curve3::Circle(c) => Some(Self {
-                centre: c.frame().origin(),
-                axes: [c.u_ref() * c.radius(), c.v_ref() * c.radius()],
-            }),
-            geom::Curve3::Ellipse(e) => {
-                let ((u, v), (a, b)) = (e.plane_basis(), e.semi_axes());
-                Some(Self {
-                    centre: e.frame().origin(),
-                    axes: [u * a, v * b],
-                })
-            }
-            _ => None,
-        }
-    }
-
-    /// What the outer loop of the flat `face` is in the hull of, where each
-    /// edge of it is a line or on a closed conic.
-    fn outline(body: &Body<T>, face: FaceKey) -> Option<Vec<Self>> {
-        let outer = body.proven_face(face).outer().0;
-        let mut parts: Vec<Self> = (loop_vertices(body, outer).into_iter())
-            .map(|v| Self::point(point_at(body, v)))
-            .collect();
-        let halves = body.loop_halves(outer);
-        for half_edge in halves.unwrap_or_else(|| unreachable!("{outer:?} walks")) {
-            let edge = proven(&body.half_edges, half_edge, EntityId::HalfEdge).edge;
-            let carrier = curve_of(body.proven_edge(edge)).carrier();
-            if carrier.kind() != geom::CurveKind::Line {
-                parts.push(Self::conic(carrier)?);
-            }
-        }
-        Some(parts)
-    }
-}
-
-/// Whether all of `held` is on one side of both planes of each of `walls`,
-/// the plane that it had and the one that it has.
-fn clear_of_the_turns<T: Decide>(
-    held: &[Swept<T>],
-    walls: &[&Wall<T>],
+/// Whether all of `held` is shown on one side of both planes of `wall`, the
+/// plane that it had and the one that it has.
+fn clear_of_the_turn<T: Decide>(
+    held: &[geom::cover::Cover<T>],
+    wall: &Wall<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    let sign = |length: T| {
-        decide(DraftRead::FeatureSide, Margin::of(length), band)
-            .map_err(geom_core::decision::Escalation::erased)
+) -> bool {
+    let within = |n: Vec3<T>| {
+        held.iter().all(|cover| {
+            geom_core::k_stats::one_sided(
+                DraftRead::FeatureSide,
+                Margin::of(-cover.support_from(wall.pivot, n)),
+                band,
+                "a proof: not shown, the engine is asked of the pair whole, and a pair that is \
+                 clear it does not find crossing",
+            )
+            .prunes(geom_core::SizedPass::Positive)
+            .is_some()
+        })
     };
-    for wall in walls {
-        let mut on = None;
-        for part in held {
-            for n in [wall.was, wall.outward.get()] {
-                let off = (part.centre - wall.pivot).dot(n);
-                let [a, b] = part.axes.map(|axis| axis.dot(n));
-                let reach = (a * a + b * b).sqrt();
-                // question-mark: not-a-search — every part has to be on the one side.
-                let side = if sign(off - reach)? == Sign::Positive {
-                    Sign::Positive
-                // question-mark: not-a-search — as above.
-                } else if sign(off + reach)? == Sign::Negative {
-                    Sign::Negative
-                } else {
-                    return Ok(false);
-                };
-                if *on.get_or_insert(side) != side {
-                    return Ok(false);
-                }
-            }
-        }
-    }
-    Ok(true)
+    let (was, now) = (wall.was, wall.outward.get());
+    (within(was) && within(now)) || (within(-was) && within(-now))
 }
 
 /// **The boundary of every changed face is simple, and its loops stand
@@ -2760,20 +2689,18 @@ impl<T: Decide> Wall<T> {
     /// them before the turn, at less than the angle that it turns by.
     /// `false` where that is not decided: it words a refusal that is decided
     /// already.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, refusal: the wall left its neighbour, and this words how it met it"
-    )]
     fn met_shallowly(&self, curved: &geom::Surface<T>, at: Point3<T>, band: Band) -> bool {
         let normal = geom_brep::implicit_gradient(curved, at).normalize();
         let met = self.was.cross(normal).norm();
         let turned = self.was.cross(self.outward.get()).norm();
-        geom_core::k_stats::unlogged("F75", || {
-            matches!(
-                decide(DraftRead::WallCrosses, Margin::of(turned - met), band),
-                Ok(Sign::Positive)
-            )
-        })
+        geom_core::k_stats::one_sided(
+            DraftRead::WallCrosses,
+            Margin::of(turned - met),
+            band,
+            "a proof: the refusal is made, and this only words it",
+        )
+        .prunes(geom_core::SizedPass::Positive)
+        .is_some()
     }
 }
 

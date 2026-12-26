@@ -1046,7 +1046,6 @@ fn running_alike<T: Decide>(
     let mut alike = Vec::new();
     for branch in &candidates {
         let (p, d) = branch.0.ders1(T::zero());
-        // question-mark: not-a-search — every line's way is needed.
         let Some(now) = turn_about(pair, (p, d), band)? else {
             continue;
         };
@@ -1070,6 +1069,7 @@ fn running_alike<T: Decide>(
 /// Nothing where either has no centre.
 pub(crate) fn centre_moved<T: Decide>(old: &Curve3<T>, new: &Curve3<T>) -> Vec3<T> {
     /// How many of a closed spline's points stand for its centre.
+    // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
     const ABOUT: i64 = 8;
     let centre = |c: &Curve3<T>| match c {
         Curve3::Circle(circle) => Some(circle.frame().origin()),
@@ -1595,6 +1595,7 @@ fn continuing_at<T: geom::StoresFoot>(
         let carried = p + centre_moved(edge.carrier, c.carrier());
         let (beside, _) = passes_nearest(c.carrier(), c.span(), carried, band);
         let (q, tangent) = c.carrier().ders1(beside);
+        // question-mark: not-a-search — every component's sense is needed.
         let Some(now) = turn_about(pair, (q, tangent), band)? else {
             return Ok(Err(SectionVerdict::Tangent));
         };

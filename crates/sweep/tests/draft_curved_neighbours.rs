@@ -625,6 +625,32 @@ fn a_ball_whose_pole_the_wall_uncovers_refuses() {
     less(first.clone(), ball());
 }
 
+/// **Of two walls that cross one ball, the one that uncovers its pole is
+/// named**, whichever is selected first: the other drafts alone.
+#[test]
+fn the_wall_that_uncovers_a_pole_is_the_one_named() {
+    let ball = sweep::test_support::ball_poled_z(0.5, Vec3::new(4.0, 2.7, 1.0), tol());
+    let body = less(block::<f64>(), ball);
+    let wall = ends(&body)[0];
+    let side = facing(&body, [0.0, 1.0, 0.0], [0.5, 3.0, 0.5]);
+    let operand = at_rest(body);
+    draft(&operand, side, 1.0, 5.0).unwrap();
+    for walls in [[wall, side], [side, wall]] {
+        let error = draft_faces(&operand, &walls, from_level(1.0, 5.0 * DEG), tol()).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                DraftError::NeighbourUnserved {
+                    wall: named,
+                    why: NeighbourLimit::Uncovered,
+                    ..
+                } if named == wall
+            ),
+            "{error:?}"
+        );
+    }
+}
+
 /// **A window through a boss**: a loop of the boss's round face, which the
 /// wall leaves alone, runs into or passes whole.
 #[test]
