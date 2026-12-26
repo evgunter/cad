@@ -305,10 +305,10 @@ exact at every ratio of its semi-axes, so what a leg cannot have as a
 circle's arc it has as itself, and refuses only as an ellipse arc does.
 
 **It stands in where what the profile can tell of the readers after it
-stays within ε of the drawing**, and not the leg's own points alone. The change of form
-turns the leg's tangent at its ends, by up to `g/r`, `g` the difference of
-the semi-axes and `r` their mean, and each reader takes that turn over a
-lever of its own.
+stays within ε of the drawing**, and not the leg's own points alone. The
+change of form turns the leg's tangent at its ends, by up to `g/r`, `g` the
+difference of the semi-axes and `r` their mean, and each reader takes that
+turn over a lever of its own.
 
 - **One function chooses** (`round_leg::circle_for`), and validation asks
   it: after the arc's own facts and the joints beside it, which are read
