@@ -215,7 +215,7 @@ fn meets<T: Decide>(p: T, bounds: &[[(f64, f64, usize); 2]]) -> Option<bool> {
             o,
         );
         super::Leaving::halves(
-            geom_core::UnitVec3::squared(v),
+            geom_core::UnitVec3::along(v),
             Some(lift([0.0; 3])),
             (reach, reach),
             true,

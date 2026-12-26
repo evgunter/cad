@@ -586,5 +586,5 @@ charge added (`pose::one_curve`).
   whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
   rounding gives a weight wider than a point at an enclosure, which a carrier
   does not hold.
-- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
-  knot of its arc. A site that stated the knot it stands on would need none.
+- `geom::NurbsCurve3::cut_to` (`re-pose`): whether the end a spline is cut
+  at (a chord's, or an imported edge's) is at one of its knots. A site that stated the knot it stands on would need none.
