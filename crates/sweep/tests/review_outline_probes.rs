@@ -187,7 +187,7 @@ fn overhang(parts: &[(char, Prim)], p: P, far: f64, eps: f64, most: i32) -> f64 
     for i in -n..=n { for j in -n..=n {
         let (x, y) = ((i as f64 + 0.317) * step, (j as f64 + 0.713) * step);
         if !two(x, y) { continue; }
-        let mut fine = |a: i32, b: i32| *known.entry((a, b)).or_insert_with(|| two(a as f64 * h, b as f64 * h));
+        let mut fine = |a: i32, b: i32| *known.entry((a, b)).or_insert_with(|| two((a as f64 + 0.37) * h, (b as f64 + 0.29) * h));
         let (ci, cj) = ((x / h).round() as i32, (y / h).round() as i32);
         // The fine points about this one, for where the disc's middle is.
         for di in -3..=3 { for dj in -3..=3 {
@@ -665,3 +665,36 @@ fn bosses_on_one_plate() {
         for p in [Z, unit([0.001, 0.0005, 1.0])] { show::<f64>("round bosses on both sides", &b, p); }
     }
 }
+
+/// A box over a ball beside it, whose shadows overlap by 0.5 m, turned with
+/// its pull every way: no answer is `Proven`.
+#[test]
+fn a_box_over_a_ball_turned() {
+    let mut rng = test_utils::fuzz::start("outline_box_over_ball");
+    let parts = [('+', Prim { kind: Kind::Brick(0.736457494205335, 0.49110440972654434, 0.42263376075508663), k: [1.0, 0.0, 0.0], th: 0.0, c: [-0.33223784326131545, 0.40572258530889316, -0.25373179896697995] }), ('+', Prim { kind: Kind::Ball(0.609886913911148), k: [1.0, 0.0, 0.0], th: 0.0, c: [0.44549216547242154, -0.5572115757859104, 0.2174553589392001] })];
+    let body = beside(parts.iter().map(|(_, p)| p.body::<f64>().unwrap()).collect());
+    let y: P = [0.0, 1.0, 0.0];
+    let up = runs(&parts, [0.1, 0.0, 0.0], y);
+    println!("a line at x 0.1, z 0 meets {up:?}; as drawn {}", why(&releases_along(&body, dir(y), band(), tol())));
+    let mut said = BTreeMap::<String, usize>::new();
+    let mut wrong = 0;
+    for k in 0..draws() * 20 {
+        let axis = [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)];
+        let by = rng.range(0.0, 6.2);
+        let m = RigidMotion::rotation(dir(axis), by).unwrap();
+        let moved = done::<f64>(topo::transform_rigid(&raw::<f64>(&body), &m).unwrap());
+        let q = m.turn(dir(y));
+        let r = releases_along(&moved, q, band(), tol());
+        *said.entry(why(&r)).or_default() += 1;
+        if matches!(r, Release::Proven) { wrong += 1; if wrong < 4 {
+            let at = |x: P| spin(x, unit(axis), by);
+            println!("PROVEN {k}: turned by {by} about {axis:?}, pull {:?}", q.get());
+            for s in [plus([0.1, 0.0, 0.0], y, up[0].0 + 0.01), plus([0.1, 0.0, 0.0], y, 0.5 * (up[0].1 + up[1].0)), plus([0.1, 0.0, 0.0], y, up[1].0 + 0.01)] { let x = at(s); println!("   {:?} is {:?}", x, topo::point_in_solid(&moved, Point3::new(x[0], x[1], x[2]), band(), tol())); }
+            for f in moved.face_views() { let c = moved.face_cover(f.key(), band()); println!("   {:?} {:?} cover along the pull {:?}", f.key(), f.surface().unwrap().kind(), c.map(|c| c.range_along(at([0.44549216547242154, -0.5572115757859104, 0.2174553589392001]).into_point(), q.get()))); }
+        } }
+    }
+    println!("{said:?}");
+    assert_eq!(wrong, 0, "false proofs");
+}
+trait IntoPoint { fn into_point(self) -> Point3<f64>; }
+impl IntoPoint for P { fn into_point(self) -> Point3<f64> { Point3::new(self[0], self[1], self[2]) } }
