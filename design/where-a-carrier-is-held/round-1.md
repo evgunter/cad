@@ -1,12 +1,12 @@
 # Where on itself a carrier is held: round 1
 
-Read at `63552a2142`. Probes are in `probes/`. *Held* means: the point a carrier is stored about. A *free* datum is one that any other point of the plane, line or axis could replace.
+Read at main `2fbbdaef7a`, where a cone stores its slope `k = tan α` (PR 10890) and its frame still stands at the apex. Every code citation was checked there; the ratified text concerned is word for word that of `63552a2142`. The arithmetic probes use the slope. The dump of test bodies was run on `63552a2142` and not repeated. Probes are in `probes/`. *Held* means: the point a carrier is stored about. A *free* datum is one that any other point of the plane, line or axis could replace.
 
 ## Recommendation
 
 **1. A carrier's construction chooses where it is held, once, at a point it already names beside the piece. From then on the point belongs to the carrier.** A motion, a mirror or a copy carries it, and nothing chooses again. So a chart's coordinates, a line's parameter and everything stored in them never change under a motion. (`sure`)
 
-**2. A cone is held the same way: a point `c` of its axis, the signed radius `r` there, and the half-angle α.** `S(u,v) = c + axis·(v cos α) + radial(u)·(r + v sin α)`, `v` the slant length from the held circle. Where the piece has the apex as an end, it is held there with `r = 0`, which is exactly today's form. The apex is otherwise derived. (`sure` on the form, `likely` on each detail)
+**2. A cone is held the same way: a point `c` of its axis, the signed radius `r` there, and the slope `k` it has now.** `S(u,v) = c + axis·(v cos α) + radial(u)·(r + v sin α)`, `v` the slant length from the held circle, sine and cosine read from `k` as today. Where the piece has the apex as an end, it is held there with `r = 0`, which is exactly today's form. The apex is otherwise derived. (`sure` on the form, `likely` on each detail)
 
 **3. The planned "nearest the box's centre" rule is dropped, not built.** What is left of its row is a small import rule, and **the cone does not wait on it**. (`sure`)
 
@@ -33,11 +33,11 @@ The reason in one line: a datum near the piece is what conditioning needs, a dat
 
 | radius, taper, height (m) | apex off | surface moved at the piece by storage alone | line × cone root, worst error: from the apex | held |
 |---|---|---|---|---|
-| 100, 3e-4, 10 | 3.3e6 m | 2.2e-10 m | 1.5e-5 m | 1.1e-12 m |
-| 1, 1e-7, 1 | 1e7 m | 7e-10 m | **1.2e-2 m** | 1.4e-14 m |
-| 0.5, 2e-3, 5 | 1.25e3 m | 1.1e-13 m | 1.4e-9 m | 1.7e-14 m |
+| 100, 3e-4, 10 | 3.3e6 m | 2.2e-10 m | 1.4e-5 m | 1.4e-12 m |
+| 1, 1e-7, 1 | 1e7 m | 7e-10 m | **1.4e-2 m** | 1.4e-14 m |
+| 0.5, 2e-3, 5 | 1.25e3 m | 1.1e-13 m | 1.6e-9 m | 1.7e-14 m |
 
-  (Uncharged forms. The roots include grazing lines. Main's charge is what refuses instead of returning these.) Held at `c`, the storage term is only the rounding of in-box numbers.
+  (Uncharged forms. The roots include grazing lines. Main's charge is what refuses instead of returning these.) Held at `c`, the storage term is only the rounding of in-box numbers. **The slope does not change this**: the loss is in the apex's coordinates, not in the opening. PR 10890 met it too: a frustum with its apex thousands of kilometres off built less often until `sin α` and `cos α` were taken in double-double, because readers multiply them by the apex's distance.
 
 So it is three questions of unequal size: a principle (small, for Ev), the cone's form (the real work), and an import rule (minor).
 
@@ -46,25 +46,25 @@ So it is three questions of unequal size: a principle (small, for Ev), the cone'
 | Operation | The held point |
 |---|---|
 | Construction | A point it names beside the piece: a vertex or its foot on the axis, a sketch's origin, the caller's `at`. A cone wall: the foot of an end of its segment, with that end's radius; the end on the axis if there is one, already decided by the revolve |
-| Rigid motion, mirror, copy, placement | Carried by the map. `r` and α are invariants, so a cone moves as a cylinder does |
+| Rigid motion, mirror, copy, placement | Carried by the map. `r` and `k` are invariants, so a cone moves as a cylinder does |
 | Split, Boolean, merge | The record is kept, so the point is. Several faces may wear one record |
-| Offset | Moves along the normal: `c − axis·d sin α`, `r + d cos α`, and **(u, v) unchanged**. Today the apex slides `d/sin α` (10 km for 1 mm at α = 1e-7) and `v` shifts `d cot α` |
-| Export | Written as stored. A cone is STEP's `CONICAL_SURFACE(location, radius, angle)`, field for field. STEP wants radius ≥ 0, so a negative `r` (an offset past the apex) is written with the axis reversed |
+| Offset | Moves along the normal: `c − axis·d sin α`, `r + d cos α`, and **(u, v) unchanged**. Today the apex slides `d/sin α` (10 km for 1 mm at k = 1e-7) and `v` shifts `d/k` |
+| Export | Written as stored. A cone is STEP's `CONICAL_SURFACE(location, radius, angle)`: location and radius to the bit, the angle as `atan k`, which can come back a unit in the last place off, as today. STEP wants radius ≥ 0, so a negative `r` (an offset past the apex) is written with the axis reversed |
 | Import | The file's point as stated, where the session box holds it; otherwise slid, reading the carrier alone, to its point nearest the world's origin of those in the box. For a cone the radius slides with it |
 | Reading | Free to slide for itself (`extent::anchored_at`), as `[geom-brep.face-anchored.datum]` says. The record does not move |
 
-- **Import is a fixed point**: a slid point is in the box, so the next import keeps it. This is `anchored_by_its_surfaces`' rule for lines, extended to every free datum. The slide is computed without rounding at the far distance (`geom_core::exact`). The world's origin is legitimate here only because a file has one and has not been moved yet.
+- **The held point is a fixed point of import**: a slid point is in the box, so the next import keeps it. This is `anchored_by_its_surfaces`' rule for lines, extended to every free datum. The slide is computed without rounding at the far distance (`geom_core::exact`). The world's origin is legitimate here only because a file has one and has not been moved yet.
 - **A point far out by the caller's own statement stays refused**, such as a sketch plane whose origin the user put 5 km away at the least ε. The user's points carry that rounding too, and the refusal's recourse ("draw the piece nearer the origin") is the right one. Topo's tier-3 slab rows state such planes by hand, so their pin becomes permanent and its comment changes.
 - **What is left over**: a body cut down to a piece up to 3.5 km from its datum and then moved can put the datum outside the box with the piece inside. It is refused only for ε under about 6.1e-12 m. I would leave it as the kernel's limit, worded as one. A re-hold at the move would bring the parameter change back for a case that nobody has met.
 
 ## The cone's readers
 
-- **Distance**: `(ρ − r) cos α − h sin α`, with `h`, `ρ` read from `c`. It has no square and no far length, and becomes the cylinder's as α → 0. The line's quadratic is `cos²α(ρ² − r²) − 2 r h sin α cos α − h² sin²α`. `ConeCharge` and `ConeRootSlack` go with it, as PR 8299 ruled.
-- **Two cones as one carrier** (`carrier_eq`): compare axes, radii and slopes at one station inside the extent. Today it asks `|apex₁ − apex₂|`, so two records equal at the piece to δ read as `δ/α` apart. (`likely`, read and not run.)
+- **Distance**: `(ρ − r − k h)/√(1 + k²)`, with `h`, `ρ` read from `c`. It has no square and no far length, and becomes the cylinder's as `k → 0`. The line's quadratic is `ρ² − r² − 2 r k h − k² h²`, a polynomial in what is stored, as PR 10890 wanted of the slope. `ConeCharge` and `ConeRootSlack` go with it, as PR 8299 ruled.
+- **Two cones as one carrier** (`carrier_eq`): compare axes, radii and slopes at one station inside the extent. Today it asks `|apex₁ − apex₂|`, so two records whose radii at the piece differ by δ read as `δ/k` apart. (`likely`, read and not run.)
 - **Apex as a point** (apex vertices, rulings through it, mesh fans, node readings): these concern pieces that reach the apex. Ask the radius at the piece's end first; only where it is not definitely positive is the apex a point of the piece. A new cone whose piece ends at the apex is held there, so it is exact.
 - **Closed forms through the apex** where the piece does not reach it (a plane through the axis, a conic section's far focus): re-pose at the held circle. "The plane holds the axis" is decided as an offset at `c` and a tilt over the piece, which is what the halved tank and column refuse on today.
-- **One accessor derives the apex**, `c − axis·(r cot α)`, exact at `r = 0`. It is a quotient by a divisor that can vanish, so "Re-posing" already governs a reader of it.
-- `r` is a signed number, not a `Size`: zero is the apex and a negative value the other nappe. α keeps its type, strictly inside (0, π/2).
+- **One accessor derives the apex**, `c − axis·(r/k)`, exact at `r = 0`. It is a quotient by a divisor that can vanish, so "Re-posing" already governs a reader of it.
+- `r` is a signed number, not a `Size`: zero is the apex and a negative value the other nappe. `ConeSlope` keeps its type and its mint.
 - The import families that lost bodies (504 → 313 of 1,200) should come back, since chart and ruling then round alike beside the piece. (`likely`; I did not build it. The unit must count it.)
 
 ## Text
@@ -73,7 +73,7 @@ So it is three questions of unequal size: a principle (small, for Ev), the cone'
 
 > ### Where a carrier is held
 > **A carrier is held at a point that its construction names beside the piece it serves, and that point is part of the carrier from then on.** A plane, a line and an axis would serve from any of their points, so the choice is a gauge. It is made once, because a chart's coordinates and a line's parameter are measured from it. A rigid motion moves the point with the carrier and changes no coordinate in its chart. Two records of one carrier may be held at different points, and that they are one is decided at the band, never read off their numbers.
-> A cone is held about a point of its axis, with its radius there and its half-angle, and at its apex only where the piece has it. Its apex is otherwise derived, and is asked for only by a reading of a piece that reaches it.
+> A cone is held about a point of its axis, with its radius there and its slope, and at its apex only where the piece has it. Its apex is otherwise derived, and is asked for only by a reading of a piece that reaches it.
 > A file's point is kept where the session box holds it, and otherwise slid along the carrier into the box, by a rule that reads the carrier alone.
 
 - **"Stored lengths"**: delete its last sentence ("A cone's apex is not asked …"). A cone is asked its axis point and `|r|`, as a cylinder is. Until the unit lands, the sentence stays as a *Not yet* with a link.
@@ -98,7 +98,7 @@ Provenance: the apex exception is PR 9580's question 3, where Ev had no opinion 
 ## What the orchestrator needs
 
 - **Order.** Take `a-planes-lines-…` out of the cone's `blocked_on`. The anchor row becomes the import slide, P3 on the evidence above, retitled. The cone is independent of the motion step too: it is carried as a cylinder is. The line × cone row still waits on the cone.
-- **Doing it in steps:** first add `r` with every mint at `r = 0` and all apex reads through the one accessor (no behaviour changes); then the readers, family by family; then the mints (revolve, import, offset); then the door asks. The rows' size (about 850 match sites) is unchecked; the word "apex" occurs in 645 files under `crates/`.
+- **Doing it in steps:** first add `r` with every mint at `r = 0` and all apex reads through the one accessor (no behaviour changes); then the readers, family by family; then the mints (revolve, import, offset); then the door asks. The rows' size (about 850 match sites) is unchecked; the word "apex" occurs in 678 files under `crates/`. The cone's row still says "slope" for what it plans; the slope is now built, so what is left of it is the held point and the radius.
 - **Errors in the brief:** `one_sphere_value` no longer exists; `splitting::finish` and `census` do not compare carrier bits.
 - **Limits of the evidence.** `editor-core`, and most of `sweep` (275 of 5,041 tests), were not dumped. The cone's form was measured in stand-alone arithmetic, not in the kernel. Whether each closed form through a far apex has a re-posing was not checked site by site; the conic sections are where I would expect trouble.
-- **Seen on the way, not filed:** three `sweep` tests fail in this container with the probe switched off (it is inert then, but I did not re-run them on the untouched tree): `a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`, `every_sphere_offer_passes_just_below_it`, `a_boxed_plates_volume_holds_every_members_exact_volume`. They look unrelated.
+- **Seen on the way, not filed:** three `sweep` tests fail in this container on `63552a2142` with the probe switched off (it is inert then, but I did not re-run them on the untouched tree): `a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`, `every_sphere_offer_passes_just_below_it`, `a_boxed_plates_volume_holds_every_members_exact_volume`. They look unrelated.
