@@ -39,6 +39,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
+| What each carve cuts off its supports and side edges, for the carry of the body's touches | `crates/sweep/src/blend/strips.rs` |
 
 ## Conventions every sweep keeps
 
@@ -479,6 +480,20 @@ is read. Along a crease of two planes, a flat face with straight edges is
 read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
 overlap, but for a depth in the band.
 
+**A touch that the body arrives with is read against what the blend cuts
+off** (`blend/strips.rs`): the strip of each support between its trimline and
+the blended edge, and the piece of each side edge that goes with it. The
+lineage names them removed, each in the body that the carve cut it in.
+
+- *A touch wholly on them* goes, whether the band takes them off or covers
+  them. One that lies partly on them keeps its record on what is left.
+- *A touch on a strip that `F` covers* is in the added material, so the two
+  overlap there for certain, whatever the reading above says of the other
+  solid's walls. It is one overlap with whatever that reading finds, and is
+  said once.
+- *A touch up to the trimline* shares no volume with `F`. It stays, and is no
+  overlap.
+
 *Not yet:*
 
 - Over a curved support `F` is not certified to be all material, so there an
@@ -487,9 +502,6 @@ overlap, but for a depth in the band.
   face of the other solid that dips a little way into `F` can go uncertified
   over plane supports too. Both are said undecided, and never clear
   (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
-- Another solid that rests on the blended one within `F` refuses the blend,
-  though the rule builds it
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the

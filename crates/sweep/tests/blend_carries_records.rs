@@ -480,3 +480,44 @@ fn a_touch_on_what_a_blend_removes_goes_with_it() {
         }
     }
 }
+
+/// **A corner resting where a fill goes is in the fill**: an L's concave edge
+/// at `x = y = 1`, filled at 0.5, and a tilted cube whose corner rests on the
+/// wall `x = 1` at `y = 1.2`. The corner's record goes and the one overlap is
+/// said. At `y = 1.7`, past the fill, the record stays and nothing is said. Red
+/// where the touch refuses, and where a corner's touch says no overlap.
+#[test]
+fn a_corner_resting_where_a_fill_goes_is_in_the_fill() {
+    let joined = |a: &<f64 as topo::AtRestPolicy>::Finished, b: &_| match union(a, b, tol()) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("the union builds: {other:?}"),
+    };
+    let boxed = |hi: Point3<f64>| finished("a leg", brick(Point3::origin(), hi), tol());
+    let ell = joined(
+        &boxed(Point3::new(2.0, 1.0, 1.0)),
+        &boxed(Point3::new(1.0, 2.0, 1.0)),
+    );
+    let (p, q) = (Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 1.0));
+    for (y, overlaps, kept) in [(1.2, 1, 0), (1.7, 0, 1)] {
+        let tip = |a: f64, b: f64, c: f64| {
+            let (a, b, c) = (0.2 * a, 0.2 * b, 0.2 * c);
+            Point3::new(
+                1.0 + 0.6 * a + 0.5 * b + 0.6 * c,
+                y + 0.7 * a - 0.7 * b,
+                0.5 + 0.4 * a + 0.5 * b - 0.8 * c,
+            )
+        };
+        let tilted = topo::test_support::mapped_cube(tip, tol());
+        let base = joined(&ell.body, &finished("a tilted cube", tilted, tol()));
+        assert_eq!(base.contacts().vertex_face().count(), 1, "y = {y}");
+        let edge = edge_between(&base.body, p, q);
+        for (verb, out) in [
+            ("fillet", fillet_edges(&base.body, &[edge], 0.5, tol())),
+            ("chamfer", chamfer_edges(&base.body, &[edge], 0.5, tol())),
+        ] {
+            let out = out.unwrap_or_else(|e| panic!("y = {y}, {verb}: {:?}", e.error));
+            assert_eq!(out.made.overlaps.len(), overlaps, "y = {y}, {verb}");
+            assert_eq!(out.body.records().len(), kept, "y = {y}, {verb}");
+        }
+    }
+}

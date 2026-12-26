@@ -1966,6 +1966,33 @@ fn a_piece_resting_where_a_fill_goes_is_in_the_fill() {
     }
 }
 
+/// **A piece inside the filled one is in no fill**, though it touches the wall
+/// that the fill covers, from behind: a block with a wall in it, and one with
+/// an edge on it. The two overlapped before, and the fill adds
+/// nothing to that. Red where a touch on the wall says an overlap whichever
+/// side of the wall the piece is on.
+#[test]
+fn a_piece_touching_the_filled_wall_from_behind_is_in_no_fill() {
+    for (what, ring) in [
+        ("a wall", over((0.7, 1.0), (1.1, 1.3))),
+        (
+            "an edge",
+            vec![(1.0, 1.2), (0.9, 1.3), (0.8, 1.2), (0.9, 1.1)],
+        ),
+    ] {
+        let doc = ProfileDoc::empty_derived("behind-the-wall", Tol::witness());
+        let (doc, l) = ell(doc);
+        let (doc, q) = piece_on(doc, l, vec![ring], (0.25, 0.75));
+        let members = Bodies::spelled(vec![l.into(), q.into()]);
+        let (doc, asm) = insert(doc, Node::Assemble { members });
+        let filled = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        for round in [true, false] {
+            let (doc, f) = blended(doc.clone(), asm, vec![filled.clone()], 0.5, round);
+            assert_eq!(told_at_both(&doc, f), [(0, 0); 2], "{what}, round {round}");
+        }
+    }
+}
+
 /// **A piece that rests on what a blend takes off rests there no longer.** A
 /// bar's top edge at `y = 0.5` rounded and chamfered at 0.2, under a block that
 /// rests on the strip taken off, wholly or in part: the touch goes or stays,
