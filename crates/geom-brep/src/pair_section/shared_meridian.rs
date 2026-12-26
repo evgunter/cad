@@ -145,7 +145,7 @@ impl<T: Decide> SharedMeridian<T> {
         let (Some(axis), Some(ring)) = (cylinder.axis_line(), Ring::of(torus)) else {
             return Ok(None);
         };
-        match square_pose(ring.frame().axis_line(), axis, ring.ball(), band) {
+        match square_pose(ring, axis, band) {
             Some(wall) => Self::read(ring, &wall, radius.get(), band),
             None => Ok(None),
         }

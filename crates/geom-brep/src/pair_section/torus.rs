@@ -1024,12 +1024,10 @@ impl<T: Decide> CylinderTorusPose<T> {
                         (CtStance::Parallel { e, toward, slack }, sweep()?)
                     }
                     AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                    AxisPose::Other => {
-                        match torus_arms::square_pose(ring_axis, cylinder_axis, ring.ball(), band) {
-                            Some(wall) => (CtStance::Square(wall), sweep()?),
-                            None => (CtStance::General, sweep()?),
-                        }
-                    }
+                    AxisPose::Other => match torus_arms::square_pose(ring, cylinder_axis, band) {
+                        Some(wall) => (CtStance::Square(wall), sweep()?),
+                        None => (CtStance::General, sweep()?),
+                    },
                 };
             // The one tangency whose whole section is read in closed form
             // (`shared_meridian`): the axis on the core circle, the radii
