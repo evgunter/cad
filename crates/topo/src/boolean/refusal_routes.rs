@@ -1572,7 +1572,8 @@ impl BooleanDecision {
             // different passes.
             Self::ScrewStand => Ending::Lever(
                 "move the parts so the face is clearly square to the screw's axis, and at an end \
-                 of its wall or clearly off it, or keeps clear of the wall",
+                 of its wall or clearly off it, or is round about that axis and clearly wider or \
+                 thinner than the thread is at its crest and at its root, or keeps clear of the wall",
             ),
             // Two roots pass at every arm; a miss passes where both ends
             // are off the wall and refuses where one is on it (a miss

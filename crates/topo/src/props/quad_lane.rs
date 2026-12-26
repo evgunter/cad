@@ -4187,6 +4187,141 @@ mod mid_pad_rows {
     }
 }
 
+/// [`stepped_parts`] by the area of the region, against the walk's own
+/// shoelace sum.
+#[cfg(test)]
+mod stepped_parts_rows {
+    use super::*;
+    use geom_brep::ChartAxis;
+
+    /// The sides of the walk through `corners`, whose first side holds `v`.
+    fn walk(corners: &[(f64, f64)]) -> Vec<Side> {
+        let n = corners.len();
+        (0..n)
+            .map(|k| {
+                let (a, b) = (corners[k], corners[(k + 1) % n]);
+                let (axis, value, up) = if a.1 == b.1 {
+                    (ChartAxis::V, a.1, b.0 > a.0)
+                } else {
+                    (ChartAxis::U, a.0, b.1 > a.1)
+                };
+                let way = if up {
+                    Way::WithChannel
+                } else {
+                    Way::AgainstChannel
+                };
+                Side { axis, value, way }
+            })
+            .collect()
+    }
+
+    fn shoelace(corners: &[(f64, f64)]) -> f64 {
+        let n = corners.len();
+        let twice = |k: usize| {
+            let (a, b) = (corners[k], corners[(k + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        };
+        (0..n).map(twice).sum::<f64>() / 2.0
+    }
+
+    /// *Red where* a part is taken that should be given back, or the turn is
+    /// read off the wrong row: the shapes are a rectangle, a step, a notch in
+    /// the top and one in the foot, and a mouth in a side.
+    #[test]
+    fn the_parts_sum_to_the_region_from_any_corner_and_either_way() {
+        let shapes: [&[(f64, f64)]; 5] = [
+            &[(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)],
+            &[
+                (0.0, 0.0),
+                (4.0, 0.0),
+                (4.0, 3.0),
+                (2.0, 3.0),
+                (2.0, 1.0),
+                (0.0, 1.0),
+            ],
+            &[
+                (0.0, 0.0),
+                (6.0, 0.0),
+                (6.0, 4.0),
+                (4.0, 4.0),
+                (4.0, 1.0),
+                (1.0, 1.0),
+                (1.0, 3.0),
+                (0.0, 3.0),
+            ],
+            &[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 1.0),
+                (3.0, 1.0),
+                (3.0, 0.5),
+                (6.0, 0.5),
+                (6.0, 4.0),
+                (0.0, 4.0),
+            ],
+            &[
+                (0.0, 0.0),
+                (5.0, 0.0),
+                (5.0, 1.0),
+                (2.0, 1.0),
+                (2.0, 2.0),
+                (4.0, 2.0),
+                (4.0, 3.0),
+                (0.0, 3.0),
+            ],
+        ];
+        for shape in shapes {
+            for from in 0..shape.len() {
+                for turn in [Turn::CounterClockwise, Turn::Clockwise] {
+                    let mut corners = shape.to_vec();
+                    corners.rotate_left(from);
+                    if turn == Turn::Clockwise {
+                        corners.reverse();
+                    }
+                    let (parts, read) = stepped_parts(&walk(&corners)).expect("a simple walk");
+                    let area = |&(taken, r): &(bool, ChartRect)| {
+                        let whole = (r.u.1 - r.u.0) * (r.v.1 - r.v.0);
+                        if taken { whole } else { -whole }
+                    };
+                    let sum: f64 = parts.iter().map(area).sum();
+                    assert_eq!(sum, shoelace(shape), "{corners:?}: {parts:?}");
+                    assert!(read == turn, "{corners:?}");
+                }
+            }
+        }
+    }
+
+    /// *Red where* a walk that crosses or touches itself is summed, whose
+    /// parts are no region's.
+    #[test]
+    fn a_walk_that_meets_itself_has_no_parts() {
+        let crossing = [
+            (0.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 2.0),
+            (1.0, 2.0),
+            (1.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 3.0),
+            (0.0, 3.0),
+        ];
+        let touching = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 3.0),
+            (3.0, 3.0),
+            (3.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 3.0),
+            (0.0, 3.0),
+        ];
+        for corners in [crossing, touching] {
+            assert!(stepped_parts(&walk(&corners)).is_none(), "{corners:?}");
+        }
+        assert!(stepped_parts(&walk(&crossing)[..3]).is_none());
+    }
+}
+
 /// The step a loop walks along a collapsed side ([`along_a_collapsed_side`]).
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
