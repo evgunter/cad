@@ -16090,6 +16090,17 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             let found = meets_found(&errors[..standing], sa, sb);
             let declared_only =
                 !found && (!recorded(sa, sb).is_empty() || !shared(sa, sb).is_empty());
+            let named = |s: &TouchSite| {
+                matches!(s, TouchSite::VertexVertex(..) | TouchSite::VertexOnFace(..))
+            };
+            let old = recorded(sa, sb).iter().any(|r| match r {
+                Recorded::FacePair => true,
+                Recorded::Site(s) => named(s),
+            });
+            assert!(
+                !declared_only || old || !shared(sa, sb).is_empty(),
+                "NEWLY READ"
+            );
             // A pair the gate alone separates, with nothing on record of it,
             // is clear. **One the gate does not part is named, whatever the
             // probe reads** (unread where a margin of the gate's is in band,
