@@ -2,10 +2,12 @@
 id: a-point-the-pre-pass-places-on-a-spline-boundary-edge-has-no-split-parameter
 kind: issue
 title: A point the boundary pre-pass places on a spline boundary edge, with no meeting behind it, refuses PointSplitCarrierUnsupported: the pre-pass holds no parameter on the edge
-status: open
+status: closed
 opened: 2026-11-03
 priority: P2
 cost: M
+closed: 2026-12-26
+branch: sectarms/guard-spline-walls-share-a-side
 ---
 
 
@@ -55,3 +57,16 @@ split projects the point onto the spline (`NurbsCurve3::project`, as
 that the foot is the point's. The first keeps one reading. The second
 is a second reading of the same point, which `split_other_at_point`'s
 callers avoid by construction where a meeting holds the parameter.
+
+## Closed
+
+The first arm of the fork: the reading that places the point names the
+parameter. `PiecedArc::contact` answers `On` by a piece's middle within the
+band's zero of the point, and now says that middle's parameter beside the
+margin (`pieced_arc::OnEdgeAt`). It goes with the placement to
+`split_other_at_point`, which takes the point's foot from there
+(`Curve3::on_carrier`), as it does on a circle. The row is
+`reduce::spline_face_rows::a_point_placed_on_a_spline_edge_splits_it_at_its_foot`.
+
+`overlap::half_plane` keeps its refusal, on
+`an-overlap-corner-inside-a-spline-edge-is-unread`.

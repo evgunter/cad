@@ -35,12 +35,12 @@ prototype. Four things stand in the way, in this order:
 
 1. **The split has no parameter.** A point placed on a spline boundary edge has
    none there to split at
-   (`work/splice/a-point-the-pre-pass-places-on-a-spline-boundary-edge-has-no-split-parameter.md`,
+   (`work/sectarms/a-point-the-pre-pass-places-on-a-spline-boundary-edge-has-no-split-parameter.md`,
    whose witness this is). `PiecedArc::contact` (`crates/topo/src/pieced_arc.rs`)
    finds one, a piece's middle within the band's zero of the point, and drops
    it. With the nearest parameter supplied, the splits land within 1e-15.
 2. **An edge along its copy on another net is not read as one run**
-   (`work/boxfinish/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
+   (`work/sectarms/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
    The boss on the cut rim refuses here in both orders, and the half over `z`
    0.25 to 0.75 with the barrel first: `Unsettled::Exhausted`, raised as
    `CurvedBooleanUnsupported`. The edge that is split and the edge on it are one

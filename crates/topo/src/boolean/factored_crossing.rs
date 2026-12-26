@@ -300,7 +300,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
                                     y,
                                     x_is.other(),
                                     ey,
-                                    (pw, None),
+                                    (pw, None, landed.and_then(|on| on.near)),
                                     crate::boolean::Cell::Vertex(w),
                                     band,
                                     tol,
