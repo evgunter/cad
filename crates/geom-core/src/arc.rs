@@ -261,7 +261,7 @@ impl<T: Real> Arc2<T> {
     /// authored arc's start and its own sub-range's parameter, so its
     /// start sample is not exact: it pays the sub-range start's rounding
     /// times `radius·sweep`
-    /// (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
+    /// (`work/curve/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
     pub fn point_from(self, a: Point2<T>, s: T) -> Point2<T> {
         a + turn_less_identity(a - self.centre, s, self.sweep)
     }

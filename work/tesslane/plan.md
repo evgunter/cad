@@ -13,7 +13,29 @@ meshes as coarsely as its own worst-triangle theorem allows
 serves is authoring arbitrary geometry through the UI: a body the
 viewer cannot draw is where that goal most visibly breaks.
 
-## The two halves of the slate
+## What a person waits for comes first
+
+Whatever makes someone wait, on a body people commonly make, is P1 at
+least (Ev, in chat, 2026-12-26). A mesh is made again for every body that
+an edit changes, so its time is the delay between the edit and the
+picture. Measured on 2026-12-26 over the tour's bodies (figures in
+`log.md`): analytic parts mesh in milliseconds, and the wait is on spline
+walls. So the slate opens with them, in two lanes that touch different
+code:
+
+1. **The certificate's time.**
+   `a-rational-spline-faces-certificate-is-built-again-at-every-tessellation`,
+   then `the-chord-schedules-search-costs-near-half-a-small-bodys-meshing-call`
+   if a fresh measurement still shows the cost.
+2. **The lattice's size.**
+   `a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs`,
+   `rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule` and
+   `a-long-helical-wall-meshes-far-under-its-delta`, one lane, since all
+   three are `mesh::nurbs_cert`'s row schedule. The lattice share
+   (`the-nurbs-lattice-share-is-not-chosen-by-measurement`, P2) is chosen
+   by measurement after them, since they move what it would measure.
+
+## The rest of the slate
 
 - **Reach.** Faces no lane meshes: a (chart, boundary) pair the
   trimmed lane has no arm for (a torus or plane face bounded by a
@@ -24,6 +46,15 @@ viewer cannot draw is where that goal most visibly breaks.
   one-count grid axes, the arms that size at `UNPROVED_HEADROOM` for
   want of a theorem, split rims, the NURBS lattice's share, rows and
   cells, and one δ for a whole body.
+
+- **Honesty** (TESSLIE's charter). The mesh answers `Ok`, or panics, where
+  it should refuse or mesh right, and refusals whose words name the wrong
+  cause.
+- **Arithmetic** (CHORD's charter). A certified sup multiplied by a span
+  in plain `f64` is an uncertified number with a certificate's name:
+  `chord-count-arithmetic-is-plain-f64-across-every-speed-arm` leads
+  these. The measured-floor rows (`S236`, `S237`) are one unit. A wrong
+  number here is a confident one, which weighs towards a full review.
 
 A new arm lands with its theorem or with its headroom filed, so a reach
 unit reads the sizing rows of the lane it extends before it is specced.
