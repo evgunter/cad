@@ -50,8 +50,7 @@ FreeCAD, one sketch for each design:
 | the fixed part | 341 | 30.5 | 36.4 | 56.3 | 81.5 | 95.9 |
 | whole, free freedoms at drawn values | 341 | 33.7 | 40.5 | 61.6 | 82.1 | 96.2 |
 
-Sampling error at 95%: about ±1.3 points on 95.1, ±2.9 on 59.6, ±4.7 on 79.9.
-Values carried (b+, sketches that order): Onshape none 87%, one 8%, two 3%, three or more 2%. FreeCAD none 83%, one 15%.
+Sampling error at 95%: about ±1.3 points on 95.1, ±2.9 on 59.6, ±4.7 on 79.9. Values carried (b+, sketches that order): Onshape none 87%, one 8%, two 3%, three or more 2%. FreeCAD none 83%, one 15%.
 
 **What remains, and its size** (largest block that needs a simultaneous solve, % of all analysed):
 
