@@ -50,3 +50,21 @@ P1 by `work/README.md` Priority (an order of members that refuses where another 
 - The citation correction stands.
 
 Moved from ONEROUND to ONEDOOR's slate with the boolean fold it lives in.
+
+## Read 2026-12-26 (nothing run)
+
+Three of the points left "not re-read" on 2026-12-11:
+
+- `nary::tool_parts`: unchanged in kind. A carried record between two
+  solids becomes a `PairVerdict` with `GivenDecision::Rest { margin: None }`
+  on `contact::area_record` alone; no margin is read there.
+- `nary::MemberLineage`'s doc still says a superset is harmless because "a
+  verdict decides a carrier pair", and the module doc repeats it.
+  `given_pairs` hands a verdict to every accumulation face whose lineage
+  lists the member face, and checks only that two verdicts on one pair
+  agree in class (`VerdictsDisagree`). It does not check which record the
+  accumulation face wears.
+- The holdings panic: a `debug_assert!` with the same meaning is in
+  `held.rs`, its message now naming the premise ("a point held on its
+  face's carrier ({premise}) reads ..."). Whether the three slabs still
+  reach it needs a run.

@@ -46,3 +46,15 @@ place for one.
 - **On save**: whether a save needs to say it at all, now that the badge
   beside it does. A saved document with a broken requirement is ordinary
   work in progress, so nothing should refuse the save.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so. `DocSession::requirement_rows_of` (`session.rs`) lists the
+  `Node::Assertion` nodes of the run's own document, so a part's are never
+  reached.
+- The carrying has one home: `CarriedFindings` in
+  `checks/at_rest/carried.rs`, with a list for each kind of finding and a route
+  to the part (`Route`, `RouteHop`). A verdict would need a list of its own
+  there.
+- As a `CheckEvidence` arm it would also meet the exhaustive matches in
+  `checks.rs`, where `CarriedInterference` is named in about seven.

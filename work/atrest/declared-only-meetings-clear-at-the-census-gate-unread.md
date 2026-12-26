@@ -181,6 +181,34 @@ sense."
   is filed as a row:
   `the-touch-analysis-reads-curved-cones-tighter-than-the-reach-box`.
 
+## A pair on record only by vertex–edge, edge–edge or edge–face records is not probed at all (2026-12-26, SPLITDOOR)
+
+`backstop_instance_containment`'s `recorded` (`crates/topo/src/census.rs`)
+names a pair's records by the vertex–face, vertex–vertex and face–face ones
+alone. The three kinds with an edge in them came later and were not added.
+So a pair whose only meetings are of those kinds is not `declared_only`, and
+where neither solid's box reaches round the other's it clears at the gate:
+no vertex is probed and no touch is read.
+
+**A built wrong clear, on main's reading.** A triangular prism under `z = 0`
+and a frustum sunk into its top, the frustum's three edges running down
+through the top's three corners (or through a point of each of its sides) to a
+small triangle strictly inside the prism, up to 0.7 m deep. With the three
+vertex–edge (or edge–edge) records, `validate_pseudomanifold` answers
+`Ok(())`. Without them it refuses, `InstanceInterference`. Of 969 such bodies
+drawn at ε = 1e-9 with the corners exactly on the edges, 846 pass recorded.
+The records are supplied by hand: no operation is known to build the body.
+
+**The reader is right, and is not asked.** At those touches
+`TouchSite::verdict` answers `Crossing`, or undecided where a piece is short,
+and never a rest. With the vertex–edge and edge–edge records added to
+`recorded`, every body refuses, at 1e-6, 1e-9 and 1.37e-12, and topo's
+`census::`, `link::`, `boolean::` and tier-3 unit tests answer as without it.
+*Not measured*: sweep and editor-core, and the edge–face records.
+
+The bodies are `crates/topo/src/census/pierce_beside_touch.rs`
+(`probe_sunk`, ignored) on the branch `splitdoor/pierce-beside-a-touch`.
+
 ## 2026-12-25: what is left (CENSUSREAD, `censusread/record-sides`)
 
 Built: `records_on_their_word` is gone. A recorded touch, and one a
