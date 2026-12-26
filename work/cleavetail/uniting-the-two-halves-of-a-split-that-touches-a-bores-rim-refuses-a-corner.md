@@ -41,7 +41,7 @@ union in both orders, an intersect, and a subtract with one tool or two:
 A block that holds the touch inside, or is clear of it, builds. So does the pinched
 body that a `Subtract` or an `Intersect` with a block makes in place of the split.
 
-Two more refusals at the same vertex, traced no further:
+Two more refusals at the same vertex, run on `6f55b78b4a` only and not traced:
 
 - A second `Split`, by the upright plane through the touch and the axis:
   `Split(Reduce(SliverSector))`, with the reading undecided at margin 1.272.
