@@ -5762,16 +5762,13 @@ struct SelectionInfinity(
 impl SelectionInfinity {
     /// The reading at `band`, taken through `read` where the
     /// selection holds none that serves here.
-    fn get(&self, band: Band, read: impl FnOnce() -> InfinityReading) -> InfinityReading {
+    fn get(&self, band: Band, read: impl Fn() -> InfinityReading) -> InfinityReading {
         let held = self
             .0
             .get()
             .filter(|(at, ..)| *at == band)
             .map(|(_, reading, record)| (reading.clone(), record));
-        // A reading is compared by its text, which is its every value: a
-        // margin that is no number is not equal to itself.
-        let same = |a: &InfinityReading, b: &InfinityReading| format!("{a:?}") == format!("{b:?}");
-        match geom_core::k_stats::replay_or_derive(held, read, same) {
+        match geom_core::k_stats::replay_or_derive(held, read) {
             geom_core::k_stats::Got::Held(reading) => reading,
             geom_core::k_stats::Got::Derived(reading, record) => {
                 // The reading runs outside the cell, since it can hand work

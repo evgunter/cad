@@ -38,6 +38,8 @@ box of 1e-3). No verdict was seen to turn on one. All stood before PR
   `mint_carrier` (`offset_axial.rs`), `length_bound` and
   `carrier_metric_length` (`props/quad_lane.rs`), `Psi::rate` and
   `square_to` (`injective.rs`).
+- By `Vec3::reject_from`, which divides by the square: `geom-brep`'s
+  `offset.rs:222` and `topo`'s `replace_face.rs:1715`.
 - `crates/sweep/src/blend/battery.rs`: `contact_caps_square`,
   `mixed_corner_square`.
 
