@@ -29,3 +29,16 @@ PR 7884 made `mass_properties` read the resolution over the whole measured surfa
 Make the one-point reading the whole-surface walk with no region carried: read every face about its shell's reference and stop where the whole surface meets the resolution, as `mass_properties` does, rather than per face. Then lift the two pins. The row's premise, "the one point per shell the walk read before regions", needs the same walk on both sides.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(/bit_for_bit/)'` (the pins then pass; remove them to see the two readings).
+
+## Read 2026-12-26 (nothing run)
+
+Checked still true: `mass_properties_one_point` (`topo/src/props.rs`) runs each
+face through `face_flux(.., Some(len))` and folds, with no `resolution_walk`.
+What the fix has to get past: `resolution_walk` takes a `SignCertificate`, and
+its constructor `at_round_zero` builds `References::of` with the certified lane,
+which is what carries regions (`References::points` skips them when the lane is
+`None`). So the test door needs a certificate whose round 0 is read under
+references built with no lane, while its quadrature lane stays certified.
+`SignCertificate::of_runs` takes runs already read, so it is the likely place to
+enter; it says "under no question yet", so the spend has to be set as
+`at_round_zero` does.

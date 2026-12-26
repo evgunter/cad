@@ -606,6 +606,41 @@ fn a_corner_that_stands_on_a_side_is_all_they_share() {
     }
 }
 
+/// **A side that is a column of its chart reads as one that is a row**: the
+/// corner that stands on it is all the two walls share, and one said to stand
+/// elsewhere along it, where the walls are apart, is not set aside.
+#[test]
+fn a_corner_that_stands_on_a_column_is_all_they_share() {
+    let [a, b] = standing(&[((1, 0), 0.5), ((0, 1), 0.3)], 0.0);
+    let a = transposed(&a);
+    for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+        let on = |at: f64| {
+            let mut known = stand(at, turned);
+            known.stands[0].side.fixed = ChartAxis::U;
+            read((x, y), known)
+        };
+        let got = on(0.4);
+        assert!(alone(&got, 1), "{turned}: {got:?}");
+        let got = on(0.6);
+        assert!(!alone(&got, 1), "{turned}: {got:?}");
+    }
+}
+
+/// `net` with its two axes exchanged.
+fn transposed(net: &NurbsSurface<f64>) -> NurbsSurface<f64> {
+    let (nu, nv) = net.control_counts();
+    let order: Vec<usize> = (0..nv)
+        .flat_map(|iv| (0..nu).map(move |iu| iu * nv + iv))
+        .collect();
+    NurbsSurface::new(
+        net.knot_values_v().clone(),
+        net.knot_values_u().clone(),
+        order.iter().map(|&i| net.control()[i]).collect(),
+        order.iter().map(|&i| net.weights()[i]).collect(),
+    )
+    .unwrap()
+}
+
 /// **A corner at the side's own end is no corner inside it**: one of its two
 /// cells has no width, so neither is set aside.
 #[test]

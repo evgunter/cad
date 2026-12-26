@@ -23,3 +23,21 @@ result cell"), so the `unproven-coincidence` lint never sees a revolve
 whose caps hold only at θ = π. The document layer wants a name for a
 sweep's output cell in a row and a prover rung for it (the caps are
 `plane(frame, θ)` and `plane(frame, 0)`, one polynomially at no θ but π).
+
+## Read 2026-12-26 (nothing run)
+
+The gap stands, and the description of it has moved:
+- `topo::RowCell` has no `Result` variant now (`Input` and `Tool` only), and
+  `coincide::name_rows` no longer has the `unreachable!` for one.
+- `sweep::ClosingMerge::caps` is an `Option<topo::OwnRow>`. The document layer
+  can name an `OwnRow`: `coincide::name_made` does, for what
+  `reading_made` (`eval/wire.rs`) hands it.
+- Nothing in `editor-core/src` reads `closing_merge`. The `Partial` arm in
+  `names/emit_sweep.rs` drops it under `..`.
+
+So naming is no longer the obstacle. What is: by `ClosingMerge`'s docs both
+cells of that row name the one merged cap, and the name table gives that face
+one name (`RevolveCap(MeridianEnd::Start)`). Passed through `name_made` as it
+is, the row would say that a face is one with itself, and the first rung would
+likely prove it, which hides the finding. The row needs to say "start cap" and
+"end cap" as two constructions before it is worth recording.

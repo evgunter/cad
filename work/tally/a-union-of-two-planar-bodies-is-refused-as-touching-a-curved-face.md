@@ -2,10 +2,11 @@
 id: a-union-of-two-planar-bodies-is-refused-as-touching-a-curved-face
 kind: issue
 title: Two bodies with planar faces only, a block standing against a wall with its top and bottom flush to the part's, refuse their union as touching a curved face
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: tally/planar-flush-union
 ---
 
 Found off its question by a designer on LEVER's shallow-legs fork, and not

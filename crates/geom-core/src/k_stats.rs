@@ -1001,7 +1001,7 @@ pub mod margin_watch {
 /// from `7.812e2 · ε` to `2.630e8 · ε` — four identity residuals, of
 /// which the first three were worth 2× between them and the fourth
 /// 1.68·10⁵×, and then a REAL assertion margin
-/// (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`); with the
+/// (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`); with the
 /// form-level algebra (rule D with A1's `atan2` fold for the chart's
 /// phase) all four are discharged and the shipped tier sits AT the
 /// walk's end — 0.2368, 0.2630, 0.2631 of the real study at the three
@@ -2972,6 +2972,36 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     }
 }
 
+/// **A margin quoted and not decided**: `margin` as `name`'s decision on
+/// `band` would have read it, to stand in a report beside a fact.
+///
+/// **Use it only where something else has already decided that fact**, and
+/// name what did at the site. A question that is still open is
+/// [`decide_reported`]'s.
+///
+/// Outside the log under its ledger row, as a pick is ([`Pick`]), though
+/// it picks nothing. The reading's sign, or that it did not decide, is not
+/// handed out, so nothing can turn on it; an undecided one is quoted like
+/// any other. What the margin does carry is whether the symbolic tier
+/// proved it zero ([`MarginDiag::proven`]), which only a classification
+/// says. Its K samples still reach the sink under `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a reading whose margin alone is handed out, to be quoted (its ledger row), outside the log"
+)]
+pub fn quote<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    band: Band,
+    ledger_row: &'static str,
+) -> MarginDiag {
+    let key = name.predicate();
+    match unlogged(ledger_row, || classify(key, margin, band)) {
+        Ok(read) => read.margin,
+        Err(undecided) => undecided.margin,
+    }
+}
+
 /// [`decide`], keeping the reporting margin the classifier decided on
 /// ([`Decided`]): for a decision whose refusal quotes it — a sized
 /// decision's tolerance offer (D4 ¶1 (i)), and a residual's definite
@@ -4272,6 +4302,12 @@ impl Wanting {
         let out = work();
         let undecided = frame.finish().escalations;
         (out, Self::over(undecided.into_iter().map(|e| e.source)))
+    }
+
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(recorded.escalations.iter().map(|e| e.source))
     }
 
     /// These readings, in order.

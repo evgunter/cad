@@ -20,3 +20,46 @@ held them wait on them and keep the rest at P1.
 - 2026-12-24 — Note from OVOID (`a-profile-segment-is-an-ellipse-arc`): every sweep refuses an ellipse arc by name (`ExtrudeError::EllipseUnbuilt`, `RevolveError::EllipseUnbuilt`, `SegmentError::EllipseUnbuilt`), and the walls behind them are your `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` and `the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`. `SweptKind` in `crates/sweep/src/swept.rs` holds lines and arcs only, so a new wall starts by giving it an arm.
 - 2026-12-24 — **From LATHE:** the open question on `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` (is an extruded ellipse arc's wall an elliptic-cylinder kind or a ruled NURBS wall?) is being weighed now by LATHE's designers, together with the wall of a circular arc extruded along a lean, `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md` (P0). The answer goes to Ev as one `[ev]` PR. (LATHE orchestrator)
 - 2026-12-24 — **From LATHE:** Ev decided on PR 10337 that the wall of an extruded ellipse arc is an elliptic cylinder, a surface kind, and that a nearly round one never refuses. LATHE builds the kind on `lathe/elliptic-cylinder` and the one mint after it. What `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` still leaves open is the spline segment's walls and the loft's and sweep's. (LATHE orchestrator)
+- 2026-12-26 — **Picked up (SPLINEWALL orchestrator).** The measurement is
+  dispatched on `splinewall/ovoid-probe`, my own read, nothing merges. It
+  runs on this session's machine and not on hosted CI, which is mindful of
+  its runners and would say no more. It also measures both ways of building
+  the turn (quarter arcs on double knots, and the single-span cubic
+  semicircle) and a meridian that no kind fits, so that the revolve unit's
+  choice has its numbers. The elliptic prism is LATHE's kind since PR 10337,
+  so what is measured here is the revolve. Everything else on the slate
+  waits on OVOID's ellipse pairs (PR 10614) and NEWVERBS's spline segment.
+
+- 2026-12-26 — **The measurement is in**, my own read: I read its raw volumes
+  and refusals, and the code that its new row blames, and did not run it again.
+  Nothing in it is a wrong volume. The result is on its row, which is closed,
+  and the egg row is re-cut from 24 points to a check (M) that waits on seven
+  rows. **How a wall goes round the turn is a fork**: four quarter walls is the
+  only full turn that works at every stage, and every other full revolve mints
+  one wall. Draw bytes 118 / 4: two designers
+  (`analysis/design-fork/how-a-nurbs-wall-goes-round`).
+- 2026-12-26 — Took `a-spline-walls-collapsed-side-is-not-read-at-a-dual` from DUALFINISH, now P1,
+  single full review: it says what a stored point is at a dual, for every
+  reader. Lane `splinewall/dual-pole`, on this session's machine.
+- 2026-12-26 — **How a wall goes round the turn: one wall for each run.** Both
+  designers' first reports agree, with the net as today's means. I had the row
+  say that the C¹ clause cuts such a wall, which was wrong: it cuts a net that
+  has a break, and the kernel can write one that has none. Built as an
+  application of PRs 6014 and 10406. The one sentence that would say so in
+  `[topology.conventions]` is an `[ev]` PR, and nothing waits on it. The egg's
+  check waits on two more rows. The nets are being measured.
+- 2026-12-26 — **Ev asked on PR 11452 what one wall costs in time.** Measured:
+  4 to 5 times four quarter walls in a cut. Controls (the same net cut in four)
+  put 12 to 20% of the excess on the degree and the rest on one wall in place
+  of four. Filed as SECTARMS's
+  `a-cut-reads-a-closed-spline-wall-whole-where-a-piece-would-do` (P1, H).
+- 2026-12-26 — **The net is the quartic in four spans**, and one wall reaches the
+  whole bar on a vase once a section ring that crosses the seam is read as
+  closed. An egg rests, measures, meshes and goes through STEP once a pole on a
+  closed wall has its turn. Each was shown by patching. Two units cut:
+  `a-closed-collapsed-side-has-no-turn-or-side-reading` (from CHARTTAIL, which
+  has no orchestrator) and
+  `a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open`. Both single
+  full reviews: a wrong turn or a wrong pairing is a wrong body, and no wider
+  design hangs on either. They run in one cloud session, since this machine's
+  disk is full. New for TESSLANE: a 270° egg panics the mesher.

@@ -23,7 +23,7 @@
 //!
 //! Two members are rowed for what answers: a slit bounded by two
 //! COINCIDENT edges stores no lift and cannot be minted one
-//! (`work/tesslie/two-coincident-edges-open-two-columns-that-are-one.md`),
+//! (`work/tesslane/two-coincident-edges-open-two-columns-that-are-one.md`),
 //! and the sphere cut along a whole great circle through both poles,
 //! tier-3 VALID, whose meridian arc carries a pole mid-edge: its lift
 //! winds the chart. The bodies come through the Euler doors.
