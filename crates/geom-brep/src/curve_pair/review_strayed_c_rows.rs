@@ -121,3 +121,21 @@ fn a_box_about_a_corner_in_the_gap_answers_as_its_members_do() {
     println!("{closed} boxes close");
     assert!(wrong.is_empty(), "{} of {closed}: {wrong:#?}", wrong.len());
 }
+
+/// **A corner within the zero is a second meeting**: the same pose, the corner
+/// half a zero off, or nine tenths. Both meetings are listed, or the pair refuses.
+/// Red where the leg is settled for standing any distance off, short of the zero.
+#[test]
+fn a_corner_within_the_zero_is_not_lost() {
+    for degree in 1..=3 {
+        for lean in [2e-5, 2e-4, 2e-3, 0.1] {
+            for slow in [3.0, 10.0, 1e2, 1e3, 1e5] {
+                for gap in [0.0, 0.5, 0.9] {
+                    for (met, _) in beside::<f64>(degree, (lean, slow), gap * Z) {
+                        assert!(met.is_none_or(|n| n == 2), "{degree}, {lean:e}, {slow}, {gap}: {met:?}");
+                    }
+                }
+            }
+        }
+    }
+}
