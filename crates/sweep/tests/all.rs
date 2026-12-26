@@ -396,6 +396,8 @@ mod a_torus_walls_boxes_move_with_the_model;
 mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touch_on_record_clears_no_more_of_its_wall.rs"]
+mod a_touch_on_record_clears_no_more_of_its_wall;
 #[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
@@ -426,6 +428,8 @@ mod a_wall_drilled_through_its_seam;
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
+#[path = "a_wall_stands_on_a_plane_by_its_least_points.rs"]
+mod a_wall_stands_on_a_plane_by_its_least_points;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
