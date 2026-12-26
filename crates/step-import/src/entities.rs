@@ -20,7 +20,7 @@ mod said;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3, stored_point};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -876,7 +876,9 @@ impl Within<'_, '_> {
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
     /// placement built ([`Self::placement`]) and its lengths read as
-    /// positive ([`Self::root_length`]). Covers
+    /// positive ([`Self::root_length`]). A plane's and a cylinder's point
+    /// is the file's only where the session box holds it, and is otherwise
+    /// brought into the box ([`geom_core::stored_point`]). Covers
     /// the five elementary kinds plus the writer's two NURBS arms
     /// (M7-3): the non-rational simple `B_SPLINE_SURFACE_WITH_KNOTS`
     /// and the `RATIONAL_B_SPLINE_SURFACE` complex instance — the
@@ -900,8 +902,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Plane {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_plane(location, axis)),
                 })
             }
             "CYLINDRICAL_SURFACE" => {
@@ -910,8 +913,9 @@ impl Within<'_, '_> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
+                let (location, axis) = (carrier_frame.origin(), carrier_frame.axis());
                 Ok(Surface::Cylinder {
-                    frame: carrier_frame,
+                    frame: carrier_frame.with_origin(stored_point::of_line(location, axis)),
                     radius: self.root_radius(id, radius, expected, CYLINDER_RADIUS)?,
                 })
             }
