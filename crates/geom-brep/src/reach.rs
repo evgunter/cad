@@ -217,6 +217,10 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// read. Where the arm is short of the points' reach
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
+    ///
+    /// Only a definite `FoldBinds` is used, and any other reading reads the
+    /// cover, so at `Sym` no proof of a zero is asked
+    /// ([`Margin::zero_as_read`]).
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -237,7 +241,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()),
+                Margin::of(self.points.length() - cap.length()).zero_as_read(),
                 band,
             )
         })
@@ -565,6 +569,40 @@ mod reach_rows {
             "a definite sign at the bound from below"
         );
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
+    }
+
+    /// **A fold's arm is weighed with no proof of a zero**: short of the points' reach it
+    /// is the reach, and at it the cover is read, with no proof asked that
+    /// the two are one. Red where the arm is weighed as a value.
+    #[test]
+    fn a_folds_arm_is_weighed_with_no_proof_of_a_zero() {
+        use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (above, decisions) = with_session(budget, || {
+            let arm = |id, x: f64| {
+                let x = Sym::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+                fixture_lever(x)
+            };
+            let (reach, short) = (arm(1, 2.0), arm(2, 1.0));
+            revalue::record(|| {
+                [short, reach].map(|arm| {
+                    let of = ReachBounds::below_only(reach).folded(arm);
+                    of.above(band()).is_some()
+                })
+            })
+        })
+        .0;
+        assert_eq!(above, [true; 2]);
+        let row = super::ReachRead::FoldBinds.erased();
+        let of = decisions.iter().filter(|d| d.predicate == row);
+        let read: Vec<_> = of
+            .map(|d| (d.sign == Some(Sign::Positive), d.asks))
+            .collect();
+        assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
     }
 
     /// **The greater of two folds holds each of them**: two caps give the

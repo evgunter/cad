@@ -1350,6 +1350,18 @@ pub(crate) fn is_fold_side(read: VarId) -> bool {
     read == FOLD_A || read == FOLD_B
 }
 
+/// The crease past a [`RoleSeg::Turn`]: before it, the edge is the
+/// other.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum EdgeTurnTo {
+    /// Its two faces meet at a convex corner past it.
+    Convex,
+    /// At a concave one.
+    Concave,
+}
+
 /// One op-typed role segment (N1; closed enum, spec D2). Grouped by
 /// op; each group versions with its op's contract.
 #[derive(
@@ -1425,6 +1437,14 @@ pub enum RoleSeg {
     /// one does. Where several sections have a piece that does, it is the
     /// one of the least id.
     AtFacing(SectionId, LoftFacing),
+    /// **The vertex where a loft's edge ends because the way its two
+    /// faces meet changes** (DESIGN `[topology.conventions]`), composed
+    /// after every segment that names the whole edge: which way the edge
+    /// turns there, a seam's from the first section on and a rim's or an
+    /// interior section's edge's the way its loop is walked. The edge's
+    /// pieces are named by their ends ([`Qualifier::Ends`]), as any
+    /// edge's are.
+    Turn(EdgeTurnTo),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
     /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
@@ -2151,6 +2171,7 @@ macro_rules! inert_seg {
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
     };
@@ -3036,6 +3057,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::AtStrut(_)
             | $crate::names::RoleSeg::Between(..)
             | $crate::names::RoleSeg::AtFacing(..)

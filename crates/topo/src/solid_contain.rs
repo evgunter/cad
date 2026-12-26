@@ -1387,7 +1387,11 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
                 matches!(
-                    decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
+                    decide(
+                        SolidPointRead::PastEveryReach,
+                        Margin::of(m - pad).zero_as_read(),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             };
@@ -3199,17 +3203,22 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// reading of it is on no record.
 ///
 /// **At an edge's end it waits at the near bound of where the ray passes**,
-/// where an edge met stands over its whole passage. That is the earliest it
-/// can lie, so a count that turns before it turns before the place at every
-/// member; and one reached early can only refuse, since a place that waits
-/// answers nothing.
+/// where an edge met stands over its whole passage. That is the earliest the
+/// end can lie, so a count that turns before it turns before the place at
+/// every member whose place is an end too; and one reached early can only
+/// refuse, since a place that waits answers nothing.
 ///
-/// **A member may be shown inside the end where its box is not**, and meet
-/// the edge there. Past the band of the edge's line, both read nothing.
-/// Within it, the box refuses where its count reaches the place, and where
-/// it does not, what the member meets lies past the turn too. One member can
-/// still refuse there: an edge met by a gap nothing placed sets the ray
-/// aside wherever along it it lies
+/// **A member may be shown inside the end where its box is not**, and then
+/// it meets the edge. A met edge stands for its two faces' crossings, wherever
+/// along the ray they lie; a count that comes to one of these comes to all that
+/// lies in band of it, a corner among it. So where a member may be inside, the
+/// place waits at the near bound of these and the passage, and not of the
+/// passage alone ([`ray_crossings`]). An edge met beside it, which the two mark
+/// as a wedge, needs no bound of its own: it shares a face, so it stands for
+/// that face's crossing too, where the place already waits, and no cluster that
+/// holds it is shown before the place. One member can still refuse beside a box
+/// that answers: an edge met by a gap nothing placed sets the ray aside
+/// wherever along it it lies
 /// (`work/attempts/a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside.md`).
 #[derive(Debug)]
 pub(crate) struct Waiting<T> {
@@ -5115,7 +5124,24 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         let at = m.at;
         offer(m, (at, at), true)?;
     }
-    let waiting = meets.waiting;
+    // An edge's end that a member may be shown inside waits as near as its
+    // faces' crossings ([`Waiting`]). Where every member's place is an end too,
+    // as at a point, it waits where the ray passes the edge.
+    let mut waiting = meets.waiting;
+    for (at, place) in &mut waiting {
+        if let Place::End { short, .. } = &place.what {
+            let mut open = Wanting::default();
+            for reading in short.iter() {
+                open.note(reading);
+            }
+            if !open.may_settle() {
+                continue;
+            }
+            for c in planes.iter().filter(|c| place.faces.contains(&c.face)) {
+                *at = at.min(lower(c.t));
+            }
+        }
+    }
     // A curved face's crossing at `t`, `outward` its sign there, or what
     // the ray reads nothing at there.
     let mut offer_root =
