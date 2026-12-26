@@ -3280,8 +3280,8 @@ failure-output = "immediate-final"
 #    0.22 s  sweep::all draft_plane_walls::a_neutral_plane_a_hair_off_level_drafts
 # And the walls that cross a curved face (this box, opt 0, three at a time;
 # the two that trace their sections beside other work):
-#  200 s  sweep::all draft_curved_neighbours::a_ring_shaped_groove_matches_its_closed_form
-#  310 s  sweep::all draft_curved_neighbours::a_spline_walled_hole_matches_its_closed_form (at opt 2)
+#  144 s  sweep::all draft_curved_neighbours::a_ring_shaped_groove_matches_its_closed_form
+# 1855 s  sweep::all draft_curved_neighbours::a_spline_walled_hole_matches_its_closed_form
 #    14.78 s  sweep::all draft_curved_neighbours::a_hole_through_one_wall_and_two_matches_its_closed_form_at_interval
 #    13.16 s  sweep::all draft_curved_neighbours::a_hole_through_one_wall_and_two_matches_its_closed_form
 #    7.82 s  sweep::all draft_curved_neighbours::a_rim_that_would_reach_another_refuses
