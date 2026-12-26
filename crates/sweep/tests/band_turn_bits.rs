@@ -19,9 +19,10 @@ test_utils::gated_to![
     "crates/sweep/tests/band_round_turn.rs",
 ];
 
+use geom_core::{Point3, Vec3};
 use sweep::blend::{BlendError, UnbuiltEnd};
-use sweep::test_support::at_rest;
-use topo::{AtRestBody, EdgeKey, validate_geometric};
+use sweep::test_support::{at_rest, sketch_from_axes};
+use topo::{AtRestBody, ContactRecords, EdgeKey, validate_geometric, validate_pseudomanifold};
 
 use super::band_round_turn::{Outline, Verb, at_height, edges_where, prism, tol, volume};
 
@@ -146,6 +147,9 @@ fn is_read(of: Of, verb: Verb, size: f64, o: &Outline, bit: (f64, f64, f64)) {
         .apply::<f64>(&body, &rim(&body, o), size)
         .unwrap_or_else(|e| panic!("{what}: out of the way: {e}"));
     validate_geometric(&kept.body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    // It refuses a hole's end that stands outside, which the other passes.
+    validate_pseudomanifold(&kept.body, &ContactRecords::default(), tol())
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
     let ((v0, w0), (v1, w1)) = (volume::<f64>(&out.body), volume::<f64>(&kept.body));
     assert!(
         (v1 - v0 - adds).abs() <= w0 + w1 + 1e-12,
@@ -193,6 +197,57 @@ fn a_blind_hole_beside_a_round_corner_is_read() {
             (-0.322106, -1.175417, 0.977958),
         ],
         (-0.299869, -1.1346, 0.928656),
+    );
+}
+
+/// **The other wall of a corner that points out bounds a band only so far**
+/// (`reach::walls_near`): not past where the two carriers cross again, nor
+/// past the far end of either edge.
+#[test]
+fn a_wall_of_a_corner_that_points_out_bounds_a_band_only_near_it() {
+    // The arc's circle comes back across the first side's line.
+    is_read(
+        Plate,
+        Verb::Fillet,
+        0.267522,
+        &vec![
+            (0.830142, 0.112724, 0.0),
+            (-0.187722, 0.575877, 0.0),
+            (-0.133914, -1.419838, 0.849808),
+        ],
+        (-0.0773, 0.3458, 0.9817),
+    );
+    // The arc is short, and its circle runs on past its far end.
+    is_read(
+        Plate,
+        Verb::Chamfer,
+        0.0886,
+        &vec![
+            (-1.1667, 0.504, 0.0),
+            (-0.3506, -0.4895, 0.0),
+            (0.0201, -1.4152, 0.4447),
+        ],
+        (0.0648, -1.0173, 0.9889),
+    );
+}
+
+/// **Along a straight side, far from any corner**: an arched plate with one
+/// clipped corner. The arch's circle cuts across the side beside it, whose
+/// band goes on past it.
+#[test]
+fn a_blind_hole_along_a_side_beside_an_arch_is_read() {
+    is_read(
+        Plate,
+        Verb::Chamfer,
+        0.08,
+        &vec![
+            (0.0, 0.0, 0.0),
+            (1.8, 0.0, 0.0),
+            (2.0, 0.2, 0.0),
+            (2.0, 2.0, 0.5),
+            (0.0, 2.0, 0.0),
+        ],
+        (1.97, 0.45, 0.99),
     );
 }
 
@@ -270,8 +325,9 @@ fn a_bit_floating_in_what_a_corner_fills_is_read() {
 /// **A band beside a round rim stops at the other wall of a corner that
 /// points out**: two bosses that mirror one another across a gap of a tenth,
 /// each with a sharp corner of a straight side and an arc on it, their tops
-/// rounded at 0.191. Run on square to its edge alone, a band at such a corner
-/// goes through the air to the other boss.
+/// rounded at 0.191, in a turned pose. Run on square to its edge alone, a band
+/// at such a corner goes through the air to the other boss, and the reach
+/// cannot tell them apart.
 #[test]
 fn a_boss_beside_a_corner_that_points_out_is_clear() {
     let boss: Outline = vec![
@@ -284,16 +340,24 @@ fn a_boss_beside_a_corner_that_points_out_is_clear() {
         .into_iter()
         .map(|(x, y, q)| (x + reach, y, q))
         .collect::<Outline>();
-    let block = at_rest(
-        &prism::<f64>(&square(0.7, 0.0, 4.0), at_height(-0.5), 1.0),
-        tol(),
+    let (u, v) = (
+        Vec3::new(-0.038_059, 0.624_291, -0.780_264).normalize(),
+        Vec3::new(-0.620_599, 0.597_226, 0.508_112).normalize(),
     );
-    let body = [&boss, &twin].into_iter().fold(block, |body, o| {
-        let boss = at_rest(&prism::<f64>(o, at_height(0.2), 0.8), tol());
-        let made = topo::boolean::union(&body, &boss, tol()).unwrap();
-        at_rest(&made.body().expect("a body").body, tol())
-    });
-    let tops = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+    let n = u.cross(v).normalize();
+    let foot = Point3::new(0.484_23, -0.176_078, -0.283_809);
+    let slab = |o: &Outline, from: f64, to: f64| {
+        let plane = sketch_from_axes(foot + n * from, u, v, tol());
+        at_rest(&prism::<f64>(o, plane, to - from), tol())
+    };
+    let body =
+        [&boss, &twin]
+            .into_iter()
+            .fold(slab(&square(0.7, 0.0, 4.0), -0.5, 0.5), |body, o| {
+                let made = topo::boolean::union(&body, &slab(o, 0.2, 1.0), tol()).unwrap();
+                at_rest(&made.body().expect("a body").body, tol())
+            });
+    let tops = edges_where(&body, |p| ((p - foot).dot(n) - 1.0).abs() < 1e-9);
     assert_eq!(tops.len(), 6, "FIXTURE: both tops");
     let out = Verb::Fillet
         .apply::<f64>(&body, &tops, 0.191)

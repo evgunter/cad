@@ -1351,15 +1351,19 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
         let v = turn_vertex(&body, edges);
         let line = match filleted(&body, &edges, D, &what) {
             Ok(out) => {
+                // At the flattest the two feet are one within the band, and
+                // the turn is a mitre.
+                let mitres = eps < 0.02;
                 assert!(
-                    eps >= 1.0,
+                    eps >= 1.0 || mitres,
                     "{what}: builds where the far foot is inside a face"
                 );
-                assert!(
+                assert_eq!(
                     out.coincidences
                         .iter()
-                        .all(|r| r.relation != topo::Relation::CommonFoot),
-                    "{what}: the needle never mitres"
+                        .any(|r| r.relation == topo::Relation::CommonFoot),
+                    mitres,
+                    "{what}: the needle mitres where its feet are one"
                 );
                 let want = taken_on(&halves_of(&body), &body, &edges, D);
                 assert_delta(&body, &out.body, want, 1e-11, &what);

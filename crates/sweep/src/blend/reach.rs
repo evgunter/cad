@@ -1668,7 +1668,28 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                     continue;
                 }
                 caps.push((Role::Other, cap));
-                pad = pad.max(reach * (n.cross(tau.get()).norm() / along));
+                // At a mitre that points out the band ends where the other's
+                // begins, in the mitre's plane, and square to its edge at the
+                // edge's end: what stands past that stands over the other
+                // edge. Past both ends stands only what a third edge that
+                // leans brings there, between the vertex and the bands' foot
+                // on it. At an overrun, or a cut-off, the band runs on in the
+                // plane that ends it, as far as its cross-section goes there.
+                let turn = turns
+                    .iter()
+                    .find(|t| vertex.is_some_and(|(v, _)| t.vertex == v))
+                    .filter(|t| !cut.iter().any(|c| c.vertex == t.vertex));
+                let run = match turn {
+                    Some(t) if t.overrun().is_none() && points_out(body, t, link.convexity)? => {
+                        let across = (t.meet.crossing - pv).cross(t.foot - pv);
+                        let on = if idx == 0 { end } else { start };
+                        caps.push((Role::Other, half_space(pv, across, on)));
+                        let out = if idx == 0 { -tau.get() } else { tau.get() };
+                        (t.foot - pv).dot(out).max(T::zero())
+                    }
+                    _ => reach * (n.cross(tau.get()).norm() / along),
+                };
+                pad = pad.max(run);
             }
             skip.push(f);
         }
