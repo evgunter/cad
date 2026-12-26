@@ -2,9 +2,10 @@
 id: runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope
 kind: issue
 title: runs_cover takes the way a run leaves its end from its carrier's slope there, which a certified spline may have backward
-status: open
+status: closed
 opened: 2026-12-25
-priority: P1
+closed: 2026-12-26
+priority: P3
 cost: E
 ---
 
@@ -31,3 +32,25 @@ that carries it is read as stopping, and a covered edge as not.
   against where `own` is, decided past what the two may stand apart by, as
   `ground::along_faces` turns its line. An edge too short to tell is undecided.
 - A row has a hooked run, each way.
+
+## Closed
+
+Where either edge is a fitted spline the way is read off places on the two
+(`runs_ahead`); lines, conics and spirics keep their slopes, which are exact.
+`cover_rows::a_hooked_run_goes_the_way_its_places_do` has the hooked run, each
+way.
+
+**What a wrong answer cost, and why this is P3 and not P1.** The one reader is
+check 6, which asks whether a planar loop whose turn it could not read is a slit
+of no width (`validate::is_slit`).
+
+- *Not covered, wrongly:* a slit refuses as `LoopTurnUndecided`. A body shows it,
+  `planar_turn_rows::a_slit_on_a_spline_bent_back_is_the_gates`.
+- *Covered, wrongly:* `runs_cover` alone shows it, and no body was found. By
+  inspection, what keeps it out is upstream: `is_slit` asks only of overlaps
+  handed on, and `loop_crossing` and `tied_vertex` refuse the loops that would
+  abuse it.
+
+**Left undecided that the slopes decided:** some short spline edges. In a random
+sweep none of 1 m was, on an open or a closed spline, and the longest was some
+960 ε long.

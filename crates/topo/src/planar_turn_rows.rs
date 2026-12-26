@@ -577,6 +577,79 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     assert!(errors.iter().any(tips), "{errors:?}");
 }
 
+/// **A slit whose edges bend back by less than ε is the gate's**: one edge
+/// out, and two back that meet over its middle, on splines of one basis
+/// along one line. One of the three runs back over 0.8 ε where the two meet,
+/// so its slope there is against its way. Red where the way a run leaves its
+/// end is read off the two slopes: the long edge's place there is carried by
+/// neither of the two, and the slit's turn is refused as undecided.
+///
+/// At `Interval` a slit on a spline is refused at its tips whether it is bent
+/// back or not ([`a_slit_on_a_spline_is_refused_at_its_tips_too`]).
+fn a_slit_on_a_spline_bent_back_is_the_gates<T: Scalar>() {
+    use geom_core::spline::KnotVector;
+    let h = 0.4 * tol().eps();
+    let on = |bent: bool| {
+        let g = if bent { -h } else { h };
+        let x = [0.0, 0.25, 0.5 - g, 0.5, 0.5 + g, 0.75, 1.0];
+        let y = [0.0, 0.0, 0.0, h, 0.0, 0.0, 0.0];
+        let points = std::iter::zip(x, y).map(|(x, y)| Point3::new(x, y, 0.0));
+        let inner = [-1.5, -0.5, 0.5, 1.5].map(|k| 0.5 + k * h);
+        let knots = [&[0.0; 3][..], &inner, &[1.0; 3]].concat();
+        let knots = KnotVector::clamped(knots, 2).unwrap();
+        let curve = geom::NurbsCurve3::new(knots, points.collect(), vec![1.0; 7]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve))
+    };
+    for bent in [[false; 3], [false, true, false], [true, false, true]] {
+        let mut slit = there_and_back_by_two();
+        let spans = [(0.0, 0.5), (0.5, 1.0), (0.0, 1.0)];
+        for (i, (bent, span)) in std::iter::zip(bent, spans).enumerate() {
+            set_on(&mut slit, i, &on(bent), span);
+        }
+        let (errors, touches) = T::tier_3(&slit.body);
+        assert_eq!(of_the_turn(errors), [], "{bent:?}");
+        assert_eq!(touches.len(), 2, "{bent:?}: {touches:?}");
+    }
+}
+
+#[test]
+fn bent_slit_f64() {
+    a_slit_on_a_spline_bent_back_is_the_gates::<f64>();
+}
+
+#[test]
+fn bent_slit_dual() {
+    a_slit_on_a_spline_bent_back_is_the_gates::<Dual64>();
+}
+
+/// A flat sheet of two faces and no width between three edges along `x`:
+/// one from end to end and its two halves.
+fn there_and_back_by_two<T: Scalar>() -> Sheet<T> {
+    use crate::euler::{MefSite, MevSite};
+    let f = T::from_f64;
+    let at = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
+    let mut body = Body::<T>::new();
+    let seed = body.mvfs(at(0.0), FaceSense::ALONG).unwrap();
+    let r#loop = seed.r#loop;
+    let first = (body.mev_line(MevSite::Lone { r#loop }, at(0.5), tol())).unwrap();
+    let (he1, he2) = (first.he_minus, first.he_minus);
+    let second = (body.mev_line(MevSite::Fan { he1, he2 }, at(1.0), tol())).unwrap();
+    let (he1, he2) = (first.he_plus, second.he_minus);
+    let whole = (body.mef_chord(MefSite::Chords { he1, he2 }, tol())).unwrap();
+    let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+    for &face in &faces {
+        let (surface, sense) = (flat(), FaceSense::ALONG);
+        body.set_face_surface(face, FaceSurface::New { surface, sense })
+            .unwrap();
+    }
+    Sheet {
+        body,
+        faces: [faces[0], faces[1]],
+        corners: vec![seed.vertex, first.vertex, second.vertex],
+        edges: vec![first.edge, second.edge, whole.edge],
+    }
+}
+
 /// The half-edges of `l`, in order.
 fn cycle<T: Scalar>(body: &Body<T>, l: crate::LoopKey) -> Vec<crate::HalfEdgeKey> {
     body.area_cycle(l).unwrap().cycle_loop().cycle()

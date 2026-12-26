@@ -688,8 +688,13 @@ fn runs_cover<T: geom::StoresFoot>(
     // Whether `run` leaves its end `end` along `own`, whose parameter there
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
-        let (t0, t1) = run.params();
-        let at = if end == SpanEnd::Start { t0 } else { t1 };
+        let fitted =
+            |s: &Span<'_, T>| matches!(s.carrier(), Curve3::Nurbs(_) | Curve3::Periodic(_));
+        if fitted(&own.0) || fitted(run) {
+            let has = |p| Ok(contact(&own.0, p)?.map(|hit| own.0.at(hit)));
+            return runs_ahead((has, t), (run, end), band);
+        }
+        let at = run.at(Hit::End(end));
         let along = own.0.carrier().deriv(t).dot(run.carrier().deriv(at));
         let forward = match prove(LoopTurnRead::Along, Margin::sign_of(along))? {
             Sign::Positive => true,
@@ -723,32 +728,36 @@ fn runs_cover<T: geom::StoresFoot>(
         let (own, run) = joined(own, run, band);
         // Of a place that is an end of both, the run's end is counted.
         let mut places = 0;
-        let mut starts = false;
-        let mut its = Vec::new();
+        let mut start = None;
+        let mut inside = Vec::new();
         // An endless span has no ends: any place on it is a start.
         let (t0, _) = own.params();
         let whole = (own.ends().next().is_none()).then(|| (t0, own.carrier().eval(t0)));
         for (nth, (t, p)) in own.ends().chain(whole).enumerate() {
             let hit = contact(&run, p)?;
             places += usize::from(matches!(hit, Some(Hit::On { .. })));
-            if let (Some(hit), true) = (hit, nth == 0) {
-                starts = carries(&run, hit, t)?;
+            if nth == 0 {
+                start = hit.map(|hit| (hit, t));
             }
         }
         for (end, (_, p)) in [SpanEnd::Start, SpanEnd::Stop].into_iter().zip(run.ends()) {
             let hit = contact(&own, p)?;
             places += usize::from(hit.is_some());
-            if let Some(Hit::On { t, .. }) = hit
-                && !leaves(&run, end, t)?
-            {
-                its.push((k, end, t));
+            if let Some(Hit::On { t, .. }) = hit {
+                inside.push((end, t));
             }
         }
         // Two spans with no ends are one whole curve.
         let endless = whole.is_some() && run.ends().next().is_none();
         if places >= 2 || endless {
-            started |= starts;
-            stops.extend(its);
+            if let Some((hit, t)) = start {
+                started |= carries(&run, hit, t)?;
+            }
+            for (end, t) in inside {
+                if !leaves(&run, end, t)? {
+                    stops.push((k, end, t));
+                }
+            }
             along.push(k);
         }
     }
@@ -771,6 +780,69 @@ fn runs_cover<T: geom::StoresFoot>(
         matches!(read, Ok(Ok(Sign::Positive)))
     };
     Ok(started && stops.iter().all(carried))
+}
+
+/// How many stretches of a run [`runs_ahead`] tries, each three quarters of
+/// the last.
+// work-bound: cap — a run whose way no stretch of it tells is left undecided, and covers nothing
+const STRETCHES: i32 = 128;
+
+/// **Whether `run` goes on from its end `end` the way an edge runs from its
+/// parameter `t`**, which is at that end, read off places and not off a slope:
+/// a spline is certified to lie within the band's zero `z` of its curve, and
+/// nothing is certified of its slope. `has` is the edge's parameter at a place,
+/// where the edge has it.
+///
+/// The two are one curve, as [`runs_cover`]'s are, and one that nowhere comes
+/// back beside itself. `q` is a stretch on from the end `p`, and `m` between
+/// them on the run, each of the three more than `2z` from the others, so that
+/// the edge has them in the order they stand in. With `m` inside, the edge's
+/// part from `p` to `q` is the run's, and the way is the order in which it has
+/// the two. Else the two parts are the two ways round a closed curve, and the
+/// way is the other one.
+///
+/// # Errors
+///
+/// No stretch tells: the edge has no such `q`, or is too short for `m` to be
+/// read inside it.
+fn runs_ahead<T: geom::StoresFoot>(
+    (has, t): (impl Fn(Point3<T>) -> Result<Option<T>, AttemptEnd>, T),
+    (run, end): (&Span<'_, T>, SpanEnd),
+    band: Band,
+) -> Result<bool, AttemptEnd> {
+    use crate::LoopTurnRead;
+    use geom_core::k_stats::{Ended, Unanswered, param_order, read_in_turn};
+    let (from, far) = match (run.params(), end) {
+        ((t0, t1), SpanEnd::Start) => (t0, t1),
+        ((t0, t1), SpanEnd::Stop) => (t1, t0),
+    };
+    let apart = |a: Point3<T>, b: Point3<T>| {
+        geom_core::structure_ascends(band.zero_width().at::<T>() * T::integer(2), (a - b).norm())
+    };
+    let order = |s, t| param_order(LoopTurnRead::Along, s, t);
+    let tells = |k: i32| -> Result<Sign, AttemptEnd> {
+        let to = from + (far - from) * T::lit(geom_core::lit!(0.75)).powi(k);
+        let [p, m, q] = [from, geom::mid_param(from, to), to].map(|at| run.carrier().eval(at));
+        if !(apart(p, m) && apart(m, q) && apart(p, q)) {
+            return Err(AttemptEnd::Unsettled);
+        }
+        let there = has(q)?.ok_or(AttemptEnd::Unread)?;
+        let way = order(there, t)?;
+        let inside = match has(m)? {
+            Some(between) => order(between, t)? == way && order(there, between)? == way,
+            None => false,
+        };
+        Ok(if inside { way } else { way.flip() })
+    };
+    let Ok(read) = read_in_turn(LoopTurnRead::Along, 0..STRETCHES, |k| {
+        let read = tells(k).map_err(|ending| Ended { ending, report: () });
+        Ok::<_, core::convert::Infallible>(read)
+    });
+    match read {
+        Ok(way) => Ok(way == Sign::Positive),
+        Err(Unanswered::Escalated { escalation, .. }) => Err(AttemptEnd::Undecided(escalation)),
+        Err(Unanswered::Unrecorded { .. }) => Err(AttemptEnd::Unsettled),
+    }
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
@@ -1322,6 +1394,111 @@ mod cover_rows {
         }
         assert!(on(2.0, &[(0.0, 2.0, 0.0)]), "on the edge");
         assert!(on(2.0, &[(-1.0, 3.0, 0.0)]), "past both its ends");
+    }
+
+    /// A spline over `0..1` from the origin a metre along `x`, or against
+    /// it (`way`), half of ε off the axis at most. Where it is `hooked` it
+    /// leaves the origin the other way, by a hook 0.8 ε long.
+    fn bristle<T: geom::StoresFoot>(way: f64, hooked: bool) -> Curve3<T> {
+        let eps = Tol::witness().eps();
+        let (h, off) = (0.8 * eps, 0.5 * eps);
+        let first = if hooked { -h } else { h };
+        let points = [
+            (0.0, 0.0),
+            (first, 0.0),
+            (first, off),
+            (0.5, off),
+            (1.0, 0.0),
+        ];
+        let knots = [0.0, 0.0, 0.0, 2.0 * h, 4.0 * h, 1.0, 1.0, 1.0];
+        let points = points.map(|(x, y)| Point3::new(way * x, y, 0.0)).to_vec();
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 2).unwrap();
+        let curve = geom::NurbsCurve3::new(knots, points, vec![1.0; 5]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(curve)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// **The way a run goes is where it goes, and not its slope at its end**,
+    /// where a spline within ε of its line may leave backward. On the edge or
+    /// on the run beside it, that neither uncovers an edge nor covers the
+    /// stretch past a run that stops, and the hook alone tells no way. Red on
+    /// the sign of the two slopes, and where places in the band tell the way.
+    #[test]
+    fn a_hooked_run_goes_the_way_its_places_do() {
+        fn rows<T: geom::StoresFoot>() {
+            type Run<'a, T> = (&'a Curve3<T>, (f64, f64));
+            let f = T::from_f64;
+            let on = |(own, over): Run<'_, T>, (run, along): Run<'_, T>| {
+                let own = (Span::new(own, (f(over.0), f(over.1))), None);
+                let run = (Span::new(run, (f(along.0), f(along.1))), None);
+                super::runs_cover(own, &[run], band())
+            };
+            let axis = line();
+            let mut wrong = Vec::new();
+            for hooked in [false, true] {
+                let (ahead, against) = (bristle(1.0, hooked), bristle(-1.0, hooked));
+                let slope = ahead.deriv(f(0.0)).x;
+                assert_eq!(slope.structure_positive(), !hooked);
+                for (what, run) in [
+                    ("as it is", (&against, (0.0, 1.0))),
+                    ("run back", (&against.reversed(), (-1.0, 0.0))),
+                ] {
+                    for (own, want) in [((-1.0, 0.0), true), ((-1.0, 1.0), false)] {
+                        let got = on((&axis, own), run);
+                        if got != Ok(want) {
+                            wrong.push(format!("{what}, hooked {hooked}, over {own:?}: {got:?}"));
+                        }
+                    }
+                }
+                for (what, own, run) in [
+                    ("the run", (&axis, (0.0, 1.0)), (&ahead, (0.0, 1.0))),
+                    ("the edge", (&ahead, (0.0, 1.0)), (&axis, (0.0, 1.0))),
+                ] {
+                    let got = on(own, run);
+                    if got != Ok(true) {
+                        wrong.push(format!("{what} hooked {hooked}: {got:?}"));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "{wrong:#?}");
+            let (run, on_axis) = (bristle(1.0, true), |p: Point3<T>| Ok(Some(p.x)));
+            let hook = Span::new(&run, (f(0.0), f(1.6 * Tol::witness().eps())));
+            let got = super::runs_ahead((on_axis, f(0.0)), (&hook, SpanEnd::Start), band());
+            assert!(got.is_err(), "the hook alone: {got:?}");
+        }
+        rows::<f64>();
+        rows::<Interval>();
+    }
+
+    /// **On a closed curve that starts at a vertex, a run may leave the vertex
+    /// backward**, along the far end: the half that runs back from there does
+    /// not cover the start, and both halves cover the curve, whichever way each
+    /// is held. On a flat ellipse and on a spline. Red where the edge is taken
+    /// to have the run's place the way round that its parameters rise, and
+    /// where the lengths of the two parts are asked whether they are one.
+    #[test]
+    fn a_run_that_leaves_a_closed_edges_vertex_backward_does_not_start_it() {
+        use core::f64::consts::TAU;
+        let (one, flat) = (Size::fixture(1.0), Size::fixture(0.05));
+        let (up, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let ellipse = Curve3::ellipse(Point3::origin(), up, one, flat, x).unwrap();
+        let points = [(0.0, 0.0), (2.4, -0.3), (2.4, 0.3), (0.0, 0.0)];
+        let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let knots = [[0.0; 4], [1.0; 4]].concat();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let drop = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
+        let drop = Curve3::Nurbs(std::sync::Arc::new(drop));
+        for (carrier, turn) in [(ellipse, TAU), (drop, 1.0)] {
+            let half = turn / 2.0;
+            for stop in [0.55 * turn, turn] {
+                let on = |runs: &[((f64, f64), bool)]| covers(&carrier, (0.0, stop), runs);
+                for back in [false, true] {
+                    let (first, second) = (((0.0, half), back), ((half, turn), !back));
+                    assert!(!on(&[second]), "the second half alone, to {stop}");
+                    assert!(!on(&[first]), "the first half alone, to {stop}");
+                    assert!(on(&[first, second]), "both, to {stop}");
+                }
+            }
+        }
     }
 
     /// On a whole turn, a run across the place where the parameters start again goes on from a stop of a
