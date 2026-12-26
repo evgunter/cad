@@ -25,7 +25,12 @@ witness at `x` = −0.80 on the pole `y`.
 
 Poled on `z` it refuses `SectionInvariant` ("no outer-loop point …").
 
-By the geometry, not traced: just below the circle the first ball reaches
+A simpler pose answers the same poled on `y` or aslant: the meet of the two
+such balls about `y` = 0.1 and 0.3, less the cone about `y` of base radius
+0.8 at 0.2 with its apex at 1.2. The balls' crease is the cone's rim, and
+the volume is 1.139639482.
+
+By the geometry, not traced, of the first pose: just below the circle the first ball reaches
 past the drum and the second does not, so what is left outside the drum
 touches what is left above it along the circle and nowhere else.
 
