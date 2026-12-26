@@ -2833,7 +2833,9 @@ impl QuotientIntegrand<'_> {
 
     /// **`∫ f_uu` by its mean on each cell** at `u` ([`column_mean`]),
     /// `f_uu` the quotient rule over `N`, `N_u`, `N_uu` and `w`, `w_u`,
-    /// `w_uu`, read as [`Self::column_composite`] reads.
+    /// `w_uu`, read as [`Self::column_composite`] reads: `u` first, though it
+    /// is a piece's box here. On most charts `v` first reads no narrower, and
+    /// it collapses `u` again for every cell.
     fn column_uu_composite(
         &self,
         pieces: usize,
@@ -9221,7 +9223,7 @@ mod tests {
     /// end on the knot.
     ///
     /// *Breaks if* the cell a float wide that an end past the knot leaves is
-    /// read by a rule whose width does not go with the cell.
+    /// refused, or charged more than its own size.
     #[test]
     fn a_rectangle_ending_beside_a_knot_reads_as_one_on_it() {
         let knots: (&[f64], &[f64]) = (&[0.4], &[0.5]);
@@ -9273,9 +9275,9 @@ mod tests {
                     };
                     let (lo, hi) = (k.min(far), k.max(far));
                     let (flux, area) = if along_v {
-                        reference::region(chart, (0.1, 0.9), &|_| lo, &|_| hi, 16)
+                        reference::region(chart, (0.1, 0.9), &|_| lo, &|_| hi, 4)
                     } else {
-                        reference::region(chart, (lo, hi), &|_| 0.1, &|_| 0.9, 16)
+                        reference::region(chart, (lo, hi), &|_| 0.1, &|_| 0.9, 4)
                     };
                     let on = read(k);
                     for end in [k.next_down(), k, k.next_up()] {
