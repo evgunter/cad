@@ -452,11 +452,11 @@ fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId
 }
 
 /// A turn about no axis of the world's, and a step away.
-fn turn() -> editor_core::Frame {
-    editor_core::Frame {
-        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-        translation: [310.3, -120.7, 77.1],
-    }
+fn turn() -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose(
+        [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+        [310.3, -120.7, 77.1],
+    )
 }
 
 /// **A blend tangent to a wall leans one way**: a roll along a top edge
