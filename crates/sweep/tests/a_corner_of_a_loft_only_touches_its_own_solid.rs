@@ -73,7 +73,7 @@ fn a_block_less_a_loft_that_stands_on_its_corner() {
     let tol = Tol::witness();
     let block = cuboid((-3.0, 3.0), (-3.0, 3.0), (0.0, 1.0), tol);
     let across = Vec3::new(1.0, -1.0, 0.0).normalize();
-    let tip = Affine3::rotation_about_axis(Point3::origin(), across, -0.5);
+    let tip = Affine3::rotation_about_axis(Point3::origin(), across, 0.5);
     let tip = geom_core::test_support::rigid(&tip, tol);
     for sway in SWAYS {
         let pocket = loft(((0.0, 0.7), (0.0, 0.7)), [0.0, 1.0, 2.0], sway, tol);
