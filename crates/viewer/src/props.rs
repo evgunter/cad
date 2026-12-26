@@ -2657,7 +2657,7 @@ pub fn slot_literal(
         .slot_expansion(node, slot)
         .ok_or_else(|| SlotUnitFault::NoExpression {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })?;
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
@@ -2673,9 +2673,11 @@ pub fn slot_literal(
 }
 
 /// What `node`'s row of `slot` is called ([`Node::slot_label`]).
-fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
-    doc.node(node)
-        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
+pub(crate) fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node).map_or_else(
+        || slot.label(crate::sketch::ReadAs::Loops),
+        |held| held.slot_label(slot),
+    )
 }
 
 /// Why a display-unit change was refused.
@@ -2685,8 +2687,8 @@ pub enum SlotUnitFault {
     NoExpression {
         /// The node named, as the document held it.
         node: crate::nodes::Named,
-        /// The slot named.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The slot's expression is computed, so it has no authored
     /// notation to rewrite.
@@ -2708,12 +2710,8 @@ pub enum SlotUnitFault {
 impl core::fmt::Display for SlotUnitFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoExpression { node, slot } => {
-                write!(
-                    f,
-                    "{node} carries no expression in its {} slot",
-                    slot.label()
-                )
+            Self::NoExpression { node, called } => {
+                write!(f, "{node} carries no expression in its {called} slot")
             }
             Self::NotALiteral { node, called } => write!(
                 f,
@@ -2739,9 +2737,9 @@ impl SlotUnitFault {
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         match self {
-            Self::NoExpression { node, slot } => Self::NoExpression {
+            Self::NoExpression { node, called } => Self::NoExpression {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),

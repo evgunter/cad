@@ -163,10 +163,7 @@ fn major_arc_prism_matches_independent_closed_forms() {
     let lp = bulge_loop(vec![v(0.0, 0.0, 0.0), v(1.0, 0.0, b), v(0.0, -1.0, 0.0)]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -194,10 +191,7 @@ fn two_hole_plate_matches_independent_closed_forms() {
     ]);
     let t = extrude(
         &validated(vec![outer, round, square]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -217,10 +211,7 @@ fn an_extrusion_against_the_normal_is_positively_oriented() {
     ]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 1.5,
-            side: ExtrudeSide::Against,
-        },
+        Extrusion::straight(1.5, ExtrudeSide::Against),
         Tol::witness(),
     )
     .unwrap();

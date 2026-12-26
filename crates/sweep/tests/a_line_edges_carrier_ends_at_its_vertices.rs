@@ -58,15 +58,8 @@ fn slab_ends_at_its_vertices(what: &str, lp: ConstructedLoop<f64>) {
 }
 
 fn profile_slab_ends_at_its_vertices(what: &str, profile: &profile::ValidatedProfile<f64>) {
-    let slab = extrude(
-        profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the slab extrudes");
+    let slab = extrude(profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol())
+        .expect("the slab extrudes");
     let (miss, at) = worst_end_miss(&slab.body);
     assert!(
         miss < 1e-12,

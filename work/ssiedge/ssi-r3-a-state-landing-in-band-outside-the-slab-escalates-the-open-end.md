@@ -63,3 +63,11 @@ in the march (`ssi_closure_return`, now read as a return in the band).
 It did not touch these two: an in-band open end chooses between ending
 the branch and marching on, and which reading is sound there (or
 deciding at the face crossing, as "Done when" says) is this row's.
+
+- 2026-12-24 (`shell/marched-moved-edge`): the offset lane meets this too, since the ball
+  it reads a moved edge's section over cuts the pair's loops. At ε 1e-6, 11 of 12 poses
+  of pipe tees and rods on a frustum refused at such a cut (`ssi_branch_open_end`, or
+  the ruling sweep's `ruling_cut` and `ruling_branch_cut_straddle`). The lane now reads a
+  wider ball where the cut lands in the band (`crates/topo/src/replace_face.rs`,
+  `region_width`), and none does. When this is built, that ladder has only the sweep's
+  own cuts left to serve.

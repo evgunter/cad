@@ -48,7 +48,7 @@ use crate::axispick::{AxisEvent, AxisTool};
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
-    PlaneEvent, PlaneSeats, RepickEvent, RepickTool, SplitTool,
+    PlaneEvent, PlaneSeats, RepickEvent, RepickTool, SplitTool, SweepTool,
 };
 use crate::drafttool::{DraftEvent, DraftTool};
 use crate::facelist::{FaceList, FaceListEvent};
@@ -89,6 +89,8 @@ vocabulary! {
         Assertion,
         /// The loft tool: two or more profiles, in skin order.
         Loft,
+        /// The sweep tool: a profile and the path it is carried along.
+        Sweep,
         /// The shell tool: one body and an ordered list of its faces.
         Shell,
         /// The draft tool: a neutral plane and the walls to lean from it.
@@ -135,6 +137,7 @@ impl ToolKind {
             Self::Mirror => "mirror",
             Self::Assertion => "assertion",
             Self::Loft => "loft",
+            Self::Sweep => "sweep",
             Self::Shell => "shell",
             Self::Draft => "draft",
             Self::Repick => "re-pick",
@@ -252,6 +255,9 @@ impl ToolKind {
             // Its sections are profiles, picked by their drawn outlines
             // (or in the graph), which only the bare cursor's rule offers.
             Self::Loft => PickKinds::Any,
+            // Both its seats are filled by an outline, and nothing else a
+            // cursor meets fills either.
+            Self::Sweep => PickKinds::OutlinesOnly,
             // It takes FACES, and its body is the one they are on, or a
             // graph pick for the sealed hollow.
             Self::Shell => PickKinds::FacesOnly,
@@ -279,6 +285,7 @@ impl ToolKind {
             // A re-pick creates no node.
             Self::Mirror
             | Self::Loft
+            | Self::Sweep
             | Self::Shell
             | Self::Draft
             | Self::Repick
@@ -310,6 +317,7 @@ impl ToolKind {
             | Self::Mirror
             | Self::Assertion
             | Self::Loft
+            | Self::Sweep
             | Self::Shell
             | Self::Draft
             | Self::Repick
@@ -335,7 +343,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
             Some(ToolKind::Assertion)
         }
-        SessionOp::AddLoft { .. } => Some(ToolKind::Loft),
+        SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => Some(ToolKind::Loft),
+        SessionOp::AddSweep { .. } => Some(ToolKind::Sweep),
         SessionOp::AddShell { .. } => Some(ToolKind::Shell),
         SessionOp::AddDraft { .. } => Some(ToolKind::Draft),
         // Two ops, one tool: the output choice picks the door, and
@@ -423,8 +432,9 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::CancelFreeMove
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
@@ -556,7 +566,7 @@ vocabulary! {
         /// The New tube buttons.
         Tube,
         /// The profile editor.
-        EditProfile,
+        EditSteps,
         /// A node's label field, on a create form or in the properties
         /// pane.
         Label,
@@ -573,7 +583,7 @@ impl FormKind {
             Self::Extrude => "extrude",
             Self::Revolve => "revolve",
             Self::Tube => "tube",
-            Self::EditProfile => "edit profile",
+            Self::EditSteps => "edit profile",
             Self::Label => "label",
         }
     }
@@ -688,6 +698,8 @@ pub enum OpenTool {
     Assertion(AssertionTool),
     /// The loft tool.
     Loft(LoftTool),
+    /// The sweep tool.
+    Sweep(SweepTool),
     /// The shell tool, open.
     Shell(FaceList),
     /// The draft tool.
@@ -785,8 +797,19 @@ impl OpenTool {
             Self::Mirror(tool) => each(tool.seated(by)),
             Self::Pattern(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Part(tool) => each(crate::seats::seated(tool.seats(), by)),
+            Self::Sweep(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Assertion(tool) => each(tool.seated(by)),
-            Self::Loft(tool) => each(tool.seated(by)),
+            Self::Loft(tool) => {
+                let mut picks = match tool.loft() {
+                    Some(_) => Vec::new(),
+                    None => each(tool.seated(by)),
+                };
+                picks.extend(tool.match_made(by).map(|(count, made)| LostPick {
+                    count,
+                    said: said(&made),
+                }));
+                picks
+            }
             Self::Blend(tool) => tool
                 .spoken_target()
                 .map(|target| LostPick {
@@ -864,6 +887,7 @@ impl OpenTool {
             ToolKind::Mirror => Self::Mirror(MirrorTool::new()),
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
             ToolKind::Loft => Self::Loft(LoftTool::default()),
+            ToolKind::Sweep => Self::Sweep(SweepTool::default()),
             ToolKind::Shell => Self::Shell(FaceList::new(crate::seats::Seat::ShelledBody)),
             ToolKind::Draft => Self::Draft(DraftTool::default()),
             ToolKind::ProfileOnFace => Self::ProfileOnFace(OnFaceTool::default()),
@@ -903,6 +927,7 @@ impl OpenTool {
             Self::Pattern(_) => seats(Seat::PatternBody),
             Self::Part(_) => seats(Seat::PartInstance),
             Self::Loft(_) => seats(Seat::LoftSection),
+            Self::Sweep(_) => seats(Seat::Profile) || seats(Seat::Path),
             Self::Split(_) => plane() || seats(Seat::SplitTarget),
             Self::Mirror(_) => plane() || seats(Seat::MirrorBody),
             Self::Assertion(_) => seats(Seat::AssertedFirst),
@@ -945,6 +970,7 @@ impl OpenTool {
             | Self::Mirror(_)
             | Self::Pattern(_)
             | Self::Part(_)
+            | Self::Sweep(_)
             | Self::Blend(_)
             | Self::Shell(_)
             | Self::Draft(_)
@@ -995,6 +1021,7 @@ impl OpenTool {
             | Self::Mirror(_)
             | Self::Assertion(_)
             | Self::Loft(_)
+            | Self::Sweep(_)
             | Self::RevolveAxis(_)
             | Self::ProfileOnFace(_) => Vec::new(),
         }
@@ -1013,6 +1040,7 @@ impl OpenTool {
             Self::Mirror(_) => ToolKind::Mirror,
             Self::Assertion(_) => ToolKind::Assertion,
             Self::Loft(_) => ToolKind::Loft,
+            Self::Sweep(_) => ToolKind::Sweep,
             Self::Shell(_) => ToolKind::Shell,
             Self::Draft(_) => ToolKind::Draft,
             Self::Repick(_) => ToolKind::Repick,
@@ -1238,6 +1266,20 @@ impl Tools {
             .is_some_and(|on| on.stage == Stage::Waiting)
     }
 
+    /// **What the open tool was opened on is not fed to it** where `lacks`
+    /// names a node whose body it is drawn in the place of, as a click on it
+    /// would not be: that node.
+    pub fn refuse_opening(
+        &mut self,
+        lacks: impl FnOnce(&Selection) -> Option<RecipeNodeId>,
+    ) -> Option<RecipeNodeId> {
+        let node = (self.opened_on.as_ref())
+            .filter(|on| on.stage == Stage::Waiting)
+            .and_then(|on| lacks(&on.selection))?;
+        self.opened_on = None;
+        Some(node)
+    }
+
     /// Whether the open tool holds only what it was opened on, or, for the
     /// re-pick tool, what its slot reads, however it came to hold that.
     fn untouched(&self) -> bool {
@@ -1273,6 +1315,7 @@ impl Tools {
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
+                | OpenTool::Sweep(_)
                 | OpenTool::RevolveAxis(_)
                 | OpenTool::ProfileOnFace(_),
             ) => return,
@@ -1473,6 +1516,21 @@ impl Tools {
         self.put(Some(OpenTool::RevolveAxis(tool)), DropWhy::ToolOpened);
     }
 
+    /// **Open the loft tool on what `tool` holds**, closing whatever was
+    /// open: the match row of a loft.
+    pub fn open_loft(&mut self, tool: LoftTool) {
+        self.show();
+        self.put(Some(OpenTool::Loft(tool)), DropWhy::ToolOpened);
+    }
+
+    /// The open loft tool, to change the match it drafts.
+    pub fn loft_mut(&mut self) -> Option<&mut LoftTool> {
+        match &mut self.open {
+            Some(OpenTool::Loft(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
     /// The open axis tool, by reference.
     pub fn axis(&self) -> Option<&AxisTool> {
         match &self.open {
@@ -1504,7 +1562,8 @@ impl Tools {
     /// re-pick tool is open on, at the document's end with any other
     /// tool or none ([`SessionOp::ShowBefore`]); `None` where it stands
     /// there already. The axis tool open on a revolve stands it before
-    /// that too: the body is not in the way of the lines it turned about.
+    /// that too: the body is not in the way of the lines it turned about,
+    /// nor a loft of the points its match is picked at.
     /// The application puts it first in each frame's
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
@@ -1520,7 +1579,8 @@ impl Tools {
         stood: &std::collections::BTreeSet<RecipeNodeId>,
     ) -> Option<SessionOp> {
         let before = (self.repick().map(RepickTool::node))
-            .or_else(|| self.axis().and_then(AxisTool::revolve));
+            .or_else(|| self.axis().and_then(AxisTool::revolve))
+            .or_else(|| self.loft().and_then(LoftTool::loft));
         let nodes = match (before, self.placement().and_then(PlacementEditor::door)) {
             (Some(node), _) => std::collections::BTreeSet::from([node]),
             (None, Some(door)) => crate::world::hiding_groups(doc, door.placement),
@@ -1562,6 +1622,7 @@ impl Tools {
             OpenTool::Place(tool) => tool.door().map(|door| door.placement),
             OpenTool::Repick(tool) => Some(tool.node()),
             OpenTool::RevolveAxis(tool) => tool.revolve(),
+            OpenTool::Loft(tool) => tool.loft(),
             _ => None,
         }
     }
@@ -1779,6 +1840,14 @@ impl Tools {
     pub fn loft(&self) -> Option<&LoftTool> {
         match &self.open {
             Some(OpenTool::Loft(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open sweep tool, by reference.
+    pub fn sweep(&self) -> Option<&SweepTool> {
+        match &self.open {
+            Some(OpenTool::Sweep(tool)) => Some(tool),
             _ => None,
         }
     }
@@ -2233,6 +2302,9 @@ impl Tools {
             Some(OpenTool::Loft(tool)) => {
                 on_node_pick(selection, |node| tool.pick(doc, node));
             }
+            Some(OpenTool::Sweep(tool)) => {
+                on_node_pick(selection, |node| tool.pick(doc, node));
+            }
             // A face opens; a graph pick is the body alone, for the
             // sealed hollow.
             Some(OpenTool::Shell(tool)) => match selection {
@@ -2300,6 +2372,7 @@ impl Tools {
             Some(OpenTool::Mirror(tool)) => tool.respeak(doc),
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
+            Some(OpenTool::Sweep(tool)) => tool.respeak(doc),
             Some(OpenTool::Shell(tool)) => tool.respeak(doc),
             Some(OpenTool::Draft(tool)) => tool.respeak(doc),
             Some(OpenTool::Repick(tool)) => tool.respeak(doc),
@@ -2330,6 +2403,7 @@ impl Tools {
                 | OpenTool::Pattern(_)
                 | OpenTool::Part(_)
                 | OpenTool::Loft(_)
+                | OpenTool::Sweep(_)
                 | OpenTool::RevolveAxis(_),
             ) => Vec::new(),
         });
@@ -2349,6 +2423,7 @@ impl Tools {
                 | OpenTool::Part(_)
                 | OpenTool::Assertion(_)
                 | OpenTool::Loft(_)
+                | OpenTool::Sweep(_)
                 | OpenTool::Shell(_)
                 | OpenTool::Draft(_)
                 | OpenTool::RevolveAxis(_)
@@ -2473,6 +2548,7 @@ impl Tools {
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
                 | OpenTool::Loft(_)
+                | OpenTool::Sweep(_)
                 | OpenTool::Shell(_)
                 | OpenTool::Draft(_)
                 | OpenTool::Repick(_)
@@ -2589,7 +2665,18 @@ impl Tools {
             }
             OpenTool::Pattern(tool) => tool.reconcile(doc),
             OpenTool::Part(tool) => tool.reconcile(doc),
-            OpenTool::Loft(tool) => tool.reconcile(doc),
+            OpenTool::Loft(tool) => {
+                if let Some(now) = tool.reopened(doc) {
+                    let why = match now {
+                        Some(_) => DropWhy::DocumentMoved,
+                        None => DropWhy::NodeGone,
+                    };
+                    self.put(now.map(OpenTool::Loft), why);
+                    return Vec::new();
+                }
+                tool.reconcile(doc)
+            }
+            OpenTool::Sweep(tool) => tool.reconcile(doc),
             // The body seat answers from the document; the plane, a
             // face, from the landed pair, as the placement editor's picks do.
             OpenTool::Mirror(tool) => {

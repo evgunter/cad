@@ -1,8 +1,7 @@
 //! **Rows from the review of the readers asked in turn**: whose ends a
 //! shared run is recorded between, in every arrangement and with either
-//! edge walked backwards, and a body whose census reads its long edges
-//! charged over a box and uncharged at a member. And what verifies a
-//! declared pair: either frame order, and never a door that refused.
+//! edge walked backwards. And what verifies a declared pair: either frame
+//! order, and never a door that refused.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -23,14 +22,10 @@ fn run_shared_with(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
         Span {
             p0: p,
             dir: if q.x > p.x { along } else { -along },
-            along: Along {
-                from: 0.0,
-                length: (q - p).norm(),
-            },
+            far: (q - p).norm(),
+            arc: (q - p).norm(),
             ends: [p, q],
             points: [None, None],
-            produced: 0.0,
-            stored: true,
         }
     };
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -81,79 +76,6 @@ fn a_shared_run_is_recorded_between_the_ends_that_bound_it() {
     }
 }
 
-/// A bar `length` long on its long side, its ends mitred, drawn oblique
-/// about the origin, so that the boxes of its long edges meet.
-fn bar<T: crate::props::AtRestPolicy>(length: T) -> Body<T> {
-    let lift = |x: f64| geom_core::test_support::fixture::<T>(x);
-    let mut body = Body::<T>::new();
-    // A corner's first coordinate is its distance in from the end it is at,
-    // negative at the far end.
-    prism_ops(
-        &mut body,
-        &[(0.0, 0.0), (-0.0, 0.0), (-7.0, 1.0), (7.0, 1.0)],
-        (0.0, 1.0),
-        |x, y, z| {
-            let half = length * lift(0.5);
-            let end = if x.is_sign_negative() { half } else { -half };
-            let along = end + lift(x);
-            Point3::new(
-                along * lift(0.8) - lift(0.6 * y),
-                along * lift(0.6) + lift(0.8 * y),
-                lift(z),
-            )
-        },
-        FaceGeometry::Certified,
-        Tol::witness(),
-    );
-    body
-}
-
-/// **A bar's whole census records alike over lengths its long edges read
-/// charged and at a member they read uncharged** ([`span_charge`]): at
-/// `ε = 3·10⁻¹³` the turn is near 760 m. That band is finer than any a run
-/// admits (`.config/least-eps`): at one it admits the turn is past any bar
-/// this row could draw in the session box, so the row holds the mechanism,
-/// and no body a user can certify. Red where
-/// the spans' comparisons stay on the record, under other names at the
-/// member than over the box.
-#[test]
-fn a_long_bars_census_records_alike_over_a_box_that_reads_it_charged() {
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census this row runs, at its own bound
-    fn census<T: crate::props::AtRestPolicy + Bounds>(
-        length: T,
-    ) -> (bool, geom_core::k_stats::Recorded) {
-        let band = Band::new(3e-13, 3e-12).expect("a fine band");
-        let body = bar(length);
-        let geo = snapshot(&body);
-        let [a, b] = [0, 2].map(|i| &geo.edges[i]);
-        let ends = |e: &EdgeGeo<T>| (e.p0, e.p1);
-        let noise = on_one_line(a.dir.get(), ends(a), ends(b), T::zero()).noise;
-        let bracket = Bracket::open();
-        let tol = Tol::witness();
-        let found = census_and_certify(&body, &Default::default(), band, tol, T::region_lane());
-        assert!(found.is_empty(), "{found:?}");
-        (span_charge(noise, band).is_some(), bracket.finish())
-    }
-    let (at, half) = (759.9, 0.1);
-    let (charged, member) = census(at);
-    assert!(!charged, "the member reads uncharged");
-    let budget = SymBudget {
-        max_terms: 256,
-        max_degree: 16,
-    };
-    let ((charged, boxed), _) = geom_core::sym::with_session(budget, || {
-        let symbol = ParamSymbol::new(test_utils::symbol_id("readers_in_turn_bar"));
-        let off = Sym::param_over(symbol, Interval::from_bounds(-half, half), -half, half);
-        census(geom_core::test_support::fixture::<Sym<Interval>>(at) + off)
-    });
-    assert!(charged, "the box reads charged");
-    let said = |log: &geom_core::k_stats::Recorded| -> Said {
-        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
-        log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
-    };
-    assert_eq!(said(&member), said(&boxed));
-}
-
 /// **A brick standing clear in a block's hole shares no interior with the
 /// block's top over a box of its place**: the region door leaves the area
 /// undecided over the box, where it decides one at the member, and each
@@ -188,7 +110,7 @@ fn a_brick_moved_in_a_hole_is_read_clear_over_the_box_as_at_the_member() {
         for (i, a) in geo.faces.iter().enumerate() {
             for b in geo.faces.iter().skip(i + 1) {
                 let aligned = matches!(
-                    door_one(&mut balls, a.key, b.key),
+                    door_one(&mut balls, &geo, (a.key, b.key), || Some((a, b))),
                     DoorOne::One { aligned: true, .. }
                 );
                 if !aligned || body.solid_of_face(a.key) == body.solid_of_face(b.key) {
@@ -211,7 +133,7 @@ fn a_brick_moved_in_a_hole_is_read_clear_over_the_box_as_at_the_member() {
     let half = 0.05;
     let clear = (
         false,
-        vec![(CensusRead::SharesInterior.erased(), Sign::Zero)],
+        vec![(CensusRead::SharesInterior.erased(), Sign::Negative)],
     );
     let expected = vec![clear; 4];
     assert_eq!(read(0.0_f64), expected, "at the member");
@@ -252,7 +174,7 @@ fn a_pair_is_verified_in_whichever_order_answers() {
         (verified, said.collect::<Said>())
     };
     let rests = |sign| vec![(CensusRead::RestsOverArea.erased(), sign)];
-    let (area, none) = (Ok(Ok(Sign::Positive)), Ok(Ok(Sign::Zero)));
+    let (area, none) = (Ok(Ok(Sign::Positive)), Ok(Ok(Sign::Negative)));
     let (unread, torn) = (
         Ok(Err(AttemptEnd::Unsettled)),
         Err(ChartRegionError::Corrupt),
@@ -260,8 +182,8 @@ fn a_pair_is_verified_in_whichever_order_answers() {
     for (first, second, verified) in [
         (&area, &none, (true, rests(Sign::Positive))),
         (&unread, &area, (true, rests(Sign::Positive))),
-        (&unread, &none, (false, rests(Sign::Zero))),
-        (&none, &area, (false, rests(Sign::Zero))),
+        (&unread, &none, (false, rests(Sign::Negative))),
+        (&none, &area, (false, rests(Sign::Negative))),
         (&unread, &unread, (false, vec![])),
         (&torn, &area, (false, vec![])),
         (&unread, &torn, (false, vec![])),
@@ -317,6 +239,6 @@ fn a_rest_verdict_in_band_leaves_the_pair_undecided() {
     assert_eq!(consult(between), (vec![], 1));
     assert_eq!(
         consult(3.0 * band.escalate()),
-        (vec![(rests, Sign::Zero)], 0)
+        (vec![(rests, Sign::Negative)], 0)
     );
 }

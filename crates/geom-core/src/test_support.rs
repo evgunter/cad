@@ -1,5 +1,7 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+pub mod members;
+
 use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
@@ -300,6 +302,15 @@ pub fn admitted<T: Decide>(
     RigidMotion::admitted_for_a_suite(map, band)
 }
 
+/// **[`admitted`] with no band to decide by**: the motion `map` states,
+/// its columns as given, where they are rigid within their own rounding
+/// ([`RigidMotion::check_rigid`]), and `None` where they are not.
+#[must_use]
+pub fn admitted_within_its_rounding(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    RigidMotion::check_rigid(map).ok()?;
+    RigidMotion::admitted_for_a_suite(map, Band::least()).ok()
+}
+
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the
 /// arithmetic the retired `restrict_bernstein` ran: the oracle for the
 /// trim bisection's bit-identity row against the door it moved to,
@@ -341,7 +352,7 @@ pub use crate::predicate::fixture_lever;
 /// suites' one spelling of the edge.
 #[must_use]
 pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
-    2.0 * arm / tol.rounding_reach()
+    2.0 * arm / tol.rounding_reach().get()
 }
 
 /// **The reading of a scale twin's margin streams**: one body at two
@@ -823,9 +834,17 @@ impl crate::solved::Encloses for Stated {
         self.over
     }
 
-    fn length(&self) -> f64 {
-        self.length
+    fn length(&self) -> Option<f64> {
+        Some(self.length)
     }
+}
+
+/// **A reach's metres, for a row to compare**: zero where there is no
+/// other candidate. Production has no such door
+/// ([`Reach`](crate::solved::Reach)).
+#[must_use]
+pub fn metres_of(reach: Option<crate::solved::Reach>) -> f64 {
+    reach.map_or(0.0, crate::solved::Reach::get)
 }
 
 /// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
@@ -900,4 +919,27 @@ impl Placed {
     pub fn point(self, p: crate::Point3<f64>) -> crate::Point3<f64> {
         crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
     }
+}
+
+/// **Whether a change between any two of `answers` turns a verdict**
+/// ([`crate::k_stats::Answer`]'s second duty): the first verdict two of
+/// them state differently is one name with two signs. The first pair whose
+/// records part instead, and so also any two that state the same.
+#[must_use]
+pub fn first_parting<A: crate::k_stats::Answer>(answers: &[A]) -> Option<(A, A)> {
+    let said = |a: A| {
+        let says = a.says();
+        core::iter::once((None, says.sign))
+            .chain(says.beside.into_iter().flatten().map(|(p, s)| (Some(p), s)))
+            .collect::<Vec<_>>()
+    };
+    let turns = |a: A, b: A| {
+        let (a, b) = (said(a), said(b));
+        let first = a.iter().zip(&b).find(|(x, y)| x != y);
+        first.is_some_and(|(x, y)| x.0 == y.0)
+    };
+    answers.iter().enumerate().find_map(|(i, &a)| {
+        let later = answers[i + 1..].iter();
+        later.copied().find(|&b| !turns(a, b)).map(|b| (a, b))
+    })
 }

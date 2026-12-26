@@ -31,15 +31,15 @@ use crate::entity::FaceKey;
 ///   face proposes to the other's nearest boundary segment point, either
 ///   face's arc chords' normals, the line between the two carriers' axes
 ///   or centres), each face's cover met with its own range along the
-///   direction ([`crate::separating::apart_by`],
+///   direction ([`crate::separating::parted_by`],
 ///   [`crate::cover::face_cover_toward`]). The aimed cover differs from
 ///   the plain one only on a sphere, torus or spindle face, so the first
 ///   step's normals and axes are read again only where a face is one; the
 ///   anchor axis,
-///   which [`crate::separating::apart_by`] always reads, is read again on
+///   which [`crate::separating::parted_by`] always reads, is read again on
 ///   every pair;
-/// - a gap in depth about an axis, a centre or a circle either face
-///   proposes ([`depth_gap::apart_in_depth`]), which clears a nested
+/// - a gap in depth about an axis, a centre or a circle, or off a cone's
+///   line, either face proposes ([`depth_gap::apart_in_depth`]), which clears a nested
 ///   pair no direction separates;
 /// - for two planar faces, a gap where one meets the other's plane
 ///   ([`in_plane::apart_in_plane`]).
@@ -70,7 +70,25 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> bool {
-    use crate::separating::{Item, apart, apart_by, planar_axis};
+    faces_parted((x, fa), (y, fb), axes, pad, band) == Some(true)
+}
+
+/// [`faces_apart`], and where it proves nothing whether a reading refused:
+/// `Some(false)` where each was taken and none parts the two (a margin in
+/// band leaves its escalation), `None` where a face has no cover, or a
+/// placement or a boundary in the planes' own reading was refused.
+///
+/// # Panics
+///
+/// As [`faces_apart`].
+pub(crate) fn faces_parted<T: geom_brep::ScalarLanes>(
+    (x, fa): (&Body<T>, FaceKey),
+    (y, fb): (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
+    pad: f64,
+    band: Band,
+) -> Option<bool> {
+    use crate::separating::{Item, apart, parted_by, planar_axis};
     let (xi, yi) = ((x, Item::Face(fa)), (y, Item::Face(fb)));
     let mut dirs: Vec<_> = [(x, fa), (y, fb)]
         .into_iter()
@@ -78,7 +96,7 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
         .collect();
     dirs.extend_from_slice(axes);
     if apart(xi, yi, &dirs, pad, band) {
-        return true;
+        return Some(true);
     }
     // Both faces are read once for their depths, which aim the offset
     // directions and bound the depth gap.
@@ -105,11 +123,25 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     };
     let (of_x, of_y) = (|aim| toward(x, fa, aim), |aim| toward(y, fb, aim));
-    apart_by(xi, yi, &dirs, pad, band, (&of_x, &of_y))
-        || reads
-            .as_ref()
-            .is_some_and(|(rx, ry)| depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), band))
-        || (planar(x, fa)
-            && planar(y, fb)
-            && in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band))
+    let along = parted_by(xi, yi, &dirs, pad, band, (&of_x, &of_y));
+    if along == Some(true) {
+        return along;
+    }
+    // A face with no cover was read along no direction.
+    let (rx, ry) = reads.as_ref()?;
+    if depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), band) {
+        return Some(true);
+    }
+    let within = if planar(x, fa) && planar(y, fb) {
+        in_plane::apart_in_plane((x, fa), (y, fb), &proposed, band)
+    } else {
+        Some(false)
+    };
+    // Neither reading parts the two, unless the second does: refused where
+    // either was.
+    if within == Some(true) {
+        within
+    } else {
+        along.and(within)
+    }
 }

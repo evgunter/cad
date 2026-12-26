@@ -2,66 +2,33 @@
 //! segments on one segment's axis overlap, or how far apart they lie.
 //!
 //! One reading, in the one crate every reader of two straight spans can
-//! see, so each decides its own question on the same values and the
-//! same charge; `geom_brep::curve_pair`'s router reads its gap here. The
-//! question comes before any end-against-carrier reading: for any two
-//! segments, collinear or not, a point `p` of one and `q` of the other
-//! satisfy `|p − q| ≥ |(p − q)·û|`, so projections on a unit `û` that lie
-//! apart by more than the band hold every pair of points apart by as
-//! much.
+//! see, so each decides its own question on the same values;
+//! `geom_brep::curve_pair`'s router reads its gap here. The question
+//! comes before any end-against-carrier reading: for any two segments,
+//! collinear or not, a point `p` of one and `q` of the other satisfy
+//! `|p − q| ≥ |(p − q)·û|`, so projections on a unit `û` that lie apart
+//! by more than the band hold every pair of points apart by as much.
 //!
 //! **The axis and its anchor.** The projections are read along the unit
 //! `û` the caller passes (its carrier's or its chord's) from the first
-//! span's START, never from a carrier's origin. A carrier's origin can
-//! stand anywhere on its line, metres from either span; read from it, a
-//! projection's own chain rounds at the origin's distance. The anchor
-//! saves that only where the ends are given points: an end evaluated on
-//! a far carrier carries the far metres already ("The charge").
-//!
-//! **The charge** covers two chains, and the reading is only as good as
-//! the caller's account of the first.
-//! - **How the ends were produced.** An end the caller evaluated, as
-//!   `origin + dir·t` on a carrier, already carries that evaluation's
-//!   rounding, which scales with the metres it was computed at
-//!   (`|origin| + |dir|·|t|` for a line), not with where the end lies: a
-//!   carrier whose origin stands `2²⁰` m from a span puts `~2⁻³³` m of
-//!   rounding in an end at the origin of space. The caller passes those
-//!   metres, summed over the four ends, as `produced`; zero only for ends
-//!   that are given points, never computed.
-//! - **The projections.** Read from `a0`, they round with the spans'
-//!   own lengths, not with where the spans lie: the points are `f64`
-//!   values as given, so their difference is one rounding of the real
-//!   difference. With `u = 2⁻⁵³` and `p` any of `a1`, `b0`, `b1`, the
-//!   chain `t(p) = fl(fl(p − a0)·û)` errs by at most
-//!   - `u·|p − a0|` in the difference, carried through the dot;
-//!   - `3u·|p − a0|` in the dot itself: three products and two sums in
-//!     space (two products and one sum in the plane), with `|û| ≤ 1 + 5u`;
-//!   - `5u·|p − a0|` for the unit: the caller's `û` is a rounded
-//!     normalization, within `5u` of a unit in direction and length (the
-//!     contract at [`on_one_line`](fn@on_one_line));
-//!
-//!   so `9u·|p − a0|` per projection, and the extent, two projections
-//!   and one more difference, within `10u` of the two ends' distances
-//!   from `a0`.
-//!
-//! [`crate::rounding_charge`] (sixteen half-ulps, so `16u` per metre) of
-//! `produced` plus `|a1 − a0| + |b0 − a0| + |b1 − a0|` dominates both
-//! chains, with room: every caller reads its margin past it. Charged at
-//! the spans' own scale, two spans a kilometre out at `ε = 10⁻¹²` read as
-//! finely as two at the origin; an end evaluated far away still carries
-//! its evaluation through `produced`. A ROUNDING estimate, as that charge
-//! is: at `Interval` the values are enclosures and the charge only
-//! widens them.
+//! span's START, by arc length from there, never from a carrier's origin
+//! or the origin of space. Each is one difference and one dot of points
+//! as given, a short chain whose rounding is at the spans' own lengths
+//! (`crates/geom-core/README.md`, "Float rounding"). Between points the
+//! session box bounds that rounding stays under the admission floor to
+//! the box's diagonal (the family test,
+//! `rows::the_readings_fit_under_the_admission_floor_to_the_box_diagonal`),
+//! so the overlap, the gap and their ends are plain values, decided as
+//! they read. A reader whose points no box bounds reads them past a
+//! charge of its own (`profile::seg`'s `on_one_line_charged`).
 
 use crate::{Point2, Point3, Real, Vec2, Vec3};
 
-/// The overlap of two intervals on one line, and the rounding they
-/// carry (module docs). The overlap's ends ([`Self::lo`], [`Self::hi`])
-/// are read off the two intervals, so they cannot disagree with them.
+/// The overlap of two intervals on one line. The overlap's ends
+/// ([`Self::lo`], [`Self::hi`]) are read off the two intervals, so they
+/// cannot disagree with them.
 #[derive(Clone, Copy, Debug)]
 pub struct OnOneLine<T> {
-    /// The rounding the ends carry ([`crate::rounding_charge`]).
-    pub noise: T,
     /// The first interval as read, its ends in the order given.
     pub a: (T, T),
     /// The second interval as read, its ends in the order given: for
@@ -73,10 +40,10 @@ pub struct OnOneLine<T> {
 
 impl<T: Real> OnOneLine<T> {
     /// The overlap of the intervals `a` and `b`, each a pair of ends in
-    /// either order, read by value, carrying `noise`.
+    /// either order, read by value.
     #[must_use]
-    pub fn of(a: (T, T), b: (T, T), noise: T) -> Self {
-        Self { noise, a, b }
+    pub fn of(a: (T, T), b: (T, T)) -> Self {
+        Self { a, b }
     }
 
     /// The overlap's lower end: the greater of the two intervals' lower
@@ -100,17 +67,6 @@ impl<T: Real> OnOneLine<T> {
         self.hi() - self.lo()
     }
 
-    /// The overlap's signed length with the rounding it carries: the
-    /// enclosure its ends ([`crate::Rounded::lower_end`],
-    /// [`crate::Rounded::upper_end`]) bound it by.
-    #[must_use]
-    pub fn overlap(&self) -> crate::Rounded<T> {
-        crate::Rounded {
-            value: self.extent(),
-            error: self.noise,
-        }
-    }
-
     /// The overlap's middle (between the intervals where they are
     /// apart).
     #[must_use]
@@ -118,9 +74,9 @@ impl<T: Real> OnOneLine<T> {
         crate::mid_param(self.lo(), self.hi())
     }
 
-    /// The gap past the charge: positive where the intervals lie apart
-    /// by more than their rounding, so no point of one comes within it
-    /// of the other (module docs). A caller decides it on its own row.
+    /// The signed gap between the intervals: positive where they lie
+    /// apart, so no point of one comes within it of the other (module
+    /// docs). A caller decides it on its own row.
     ///
     /// Where they overlap it is negative by the overlap's DEPTH, the
     /// lesser run from one interval's lower end to the other's upper
@@ -128,24 +84,12 @@ impl<T: Real> OnOneLine<T> {
     /// across the axis) inside the other reads how deep inside it lies,
     /// where its overlap's length is zero at every depth. Where the
     /// intervals are apart it is the overlap's negated length, bit for
-    /// bit; where they overlap it is never above it, so a `Positive`
-    /// reading never moves, but over an enclosure a value nearer the band
-    /// can read in band where the length read a definite `Zero`, and a
-    /// reader that keeps a screen's escalation sees the difference.
+    /// bit; where they overlap it is never above it.
     #[must_use]
     pub fn apart(&self) -> T {
-        self.gap().lower_end()
-    }
-
-    /// The signed gap between the intervals, with the charge
-    /// ([`Self::apart`]).
-    fn gap(&self) -> crate::Rounded<T> {
         let (a_lo, a_hi) = (self.a.0.min(self.a.1), self.a.0.max(self.a.1));
         let (b_lo, b_hi) = (self.b.0.min(self.b.1), self.b.0.max(self.b.1));
-        crate::Rounded {
-            value: (b_lo - a_hi).max(a_lo - b_hi),
-            error: self.noise,
-        }
+        (b_lo - a_hi).max(a_lo - b_hi)
     }
 }
 
@@ -157,15 +101,9 @@ macro_rules! on_one_line {
             unit: $vec<T>,
             (a0, a1): ($point<T>, $point<T>),
             (b0, b1): ($point<T>, $point<T>),
-            produced: T,
         ) -> OnOneLine<T> {
             let along = |p: $point<T>| (p - a0).dot(unit);
-            let terms = produced + (a1 - a0).norm() + (b0 - a0).norm() + (b1 - a0).norm();
-            OnOneLine::of(
-                (T::zero(), along(a1)),
-                (along(b0), along(b1)),
-                crate::rounding_charge(terms),
-            )
+            OnOneLine::of((T::zero(), along(a1)), (along(b0), along(b1)))
         }
     };
 }
@@ -173,25 +111,18 @@ macro_rules! on_one_line {
 on_one_line!(
     /// **The overlap of the segments `b0 b1` and `a0 a1` projected on the
     /// unit `unit`, read from `a0`** (module docs): `a`'s interval is
-    /// `[0, (a1 − a0)·û]`, `b`'s its ends' projections. `produced` is the
-    /// metres the four ends were computed at (module docs, "The charge").
-    ///
-    /// **The axis's contract.** `unit` is the caller's rounded
-    /// normalization of a nonzero vector, `v·(1/|v|)` or `v.normalize()`,
-    /// which holds it within `5u` of a unit in length and of `v` in
-    /// direction; the charge's derivation counts on that (module docs).
-    /// Every caller passes one: `geom_brep::curve_pair`'s router its
-    /// carrier's direction, `topo`'s check 9 its edges' chords. An axis
-    /// built any other way is outside the charge.
+    /// `[0, (a1 − a0)·û]`, `b`'s its ends' projections. `unit` is the
+    /// caller's normalization of a nonzero vector (its carrier's
+    /// direction, or its chord's).
     on_one_line,
     Point3,
     Vec3
 );
 
 on_one_line!(
-    /// [`on_one_line`](fn@on_one_line) in the plane, under the same axis
-    /// contract: the reading for a planar reader of two straight spans,
-    /// such as `profile::seg`'s segment pairs.
+    /// [`on_one_line`](fn@on_one_line) in the plane: the reading for a
+    /// planar reader of two straight spans, such as `profile::seg`'s
+    /// segment pairs.
     on_one_line_2d,
     Point2,
     Vec2
@@ -201,6 +132,7 @@ on_one_line!(
 mod rows {
     #![allow(clippy::unwrap_used)]
 
+    use crate::exact::Dyadic;
     use crate::test_support::RawEnds as _;
     use crate::{Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
@@ -209,143 +141,181 @@ mod rows {
 
     /// `v` as an enclosure.
     fn iv(v: Point3<f64>) -> Point3<Interval> {
-        Point3::new(
-            Interval::from_f64(v.x),
-            Interval::from_f64(v.y),
-            Interval::from_f64(v.z),
-        )
+        v.map(Interval::from_f64)
     }
 
-    /// `v` as an enclosure.
-    fn iv_vec(v: Vec3<f64>) -> Vec3<Interval> {
-        Vec3::new(
-            Interval::from_f64(v.x),
-            Interval::from_f64(v.y),
-            Interval::from_f64(v.z),
-        )
-    }
-
-    /// A unit direction drawn uniformly over the cube's directions.
-    fn direction(rng: &mut fuzz::Rng) -> Vec3<f64> {
-        Vec3::new(
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-            rng.range(-1.0, 1.0),
-        )
-        .normalize()
-    }
-
-    /// **The charge is no looser than sixteen times what it stands for.**
-    /// Containment alone grows easier as the charge grows, so a sweep also
-    /// reads the largest share of the charge any draw spends: `0.16`–`0.34`
-    /// over five runs of either sweep at the default effort, against this
-    /// floor of `1/16`. A floor bounds the loosest the charge may be
-    /// anywhere; that it is at the spans' own scale is
-    /// [`the_charge_is_at_the_spans_scale_wherever_they_lie`]'s.
-    fn tight(worst: f64) {
-        assert!(
-            worst >= 1.0 / 16.0,
-            "no draw spent a sixteenth of its charge (worst {worst}): the \
-             charge stands for far more rounding than the reading carries — {}",
-            fuzz::replay()
-        );
-    }
-
-    /// Each of `lo`, `hi`, the extent and the gap of `got` lies within its charge
-    /// of the enclosure `real` of the same real quantity; returns the
-    /// largest share of the charge any of them spends.
-    fn holds(got: super::OnOneLine<f64>, real: super::OnOneLine<Interval>) -> f64 {
-        let mut spent = 0.0_f64;
+    /// Each of `lo`, `hi`, the extent and the gap of `got` lies inside
+    /// the enclosure `real` of the same real quantity.
+    fn enclosed(got: super::OnOneLine<f64>, real: super::OnOneLine<Interval>) {
         for (what, v, e) in [
             ("lo", got.lo(), real.lo()),
             ("hi", got.hi(), real.hi()),
             ("extent", got.extent(), real.extent()),
-            ("gap", got.gap().value, real.gap().value),
+            ("gap", got.apart(), real.apart()),
         ] {
             assert!(
-                v - got.noise <= e.lo() && e.hi() <= v + got.noise,
-                "{what}: {v} ± {} does not hold {e:?} — {}",
-                got.noise,
+                e.lo() <= v && v <= e.hi(),
+                "{what}: {v} outside its enclosure {e:?} — {}",
                 fuzz::replay()
             );
-            spent = spent.max((v - e.lo()).abs().max((e.hi() - v).abs()) / got.noise);
         }
-        spent
     }
 
-    /// **The ends, the extent and the gap carry their rounding within the
-    /// charge.** Against the same reading at `Interval`, an enclosure of
-    /// the real projections of the same `f64` points, each of `lo`, `hi`,
-    /// the extent and the gap lies within `noise` of every real value it stands for, over
-    /// segments drawn at every scale and offset from the origin, half of
-    /// them near each other wherever they lie (the charge's tightest
-    /// regime: it is at the spans' own scale, not the origin's). Red where
-    /// the charge is dropped, where it is more than sixteen times loose
-    /// ([`tight`]), and where an overlap's gap reads shallower than its
-    /// depth.
+    /// The exact value of `x`.
+    fn exact(x: f64) -> Dyadic {
+        Dyadic::of(x).unwrap()
+    }
+
+    /// `lo`, `hi`, the extent and the gap of [`on_one_line`]'s formula
+    /// over the same `f64` points and axis, each in exact arithmetic:
+    /// the real quantities the `f64` reading stands for.
+    fn exact_reading(unit: Vec3<f64>, [a0, a1, b0, b1]: [Point3<f64>; 4]) -> [Dyadic; 4] {
+        let along = |p: Point3<f64>| {
+            [
+                (p.x, a0.x, unit.x),
+                (p.y, a0.y, unit.y),
+                (p.z, a0.z, unit.z),
+            ]
+            .into_iter()
+            .fold(Dyadic::zero(), |sum, (p, o, u)| {
+                sum.plus(&exact(p).minus(&exact(o)).times(&exact(u)))
+            })
+        };
+        let a = (Dyadic::zero(), along(a1));
+        let b = (along(b0), along(b1));
+        let (a_lo, a_hi) = (a.0.clone().min(a.1.clone()), a.0.max(a.1));
+        let (b_lo, b_hi) = (b.0.clone().min(b.1.clone()), b.0.max(b.1));
+        let lo = a_lo.clone().max(b_lo.clone());
+        let hi = a_hi.clone().min(b_hi.clone());
+        let extent = hi.minus(&lo);
+        let gap = b_lo.minus(&a_hi).max(a_lo.minus(&b_hi));
+        [lo, hi, extent, gap]
+    }
+
+    /// The farthest any of `lo`, `hi`, the extent and the gap of `got`
+    /// stands from its exact value `real`.
+    fn error(got: super::OnOneLine<f64>, real: &[Dyadic; 4]) -> f64 {
+        [got.lo(), got.hi(), got.extent(), got.apart()]
+            .into_iter()
+            .zip(real)
+            .map(|(v, e)| exact(v).minus(e).magnitude_above())
+            .fold(0.0, f64::max)
+    }
+
+    /// **The reading's family test: every value fits under the admission
+    /// floor between any two points of the session box.** The ends are
+    /// drawn anywhere in the box, `±1000` m on each axis, the axis `a`'s
+    /// own chord, and the draws binned by the farthest end's reach from
+    /// `a0`, from `0.75` of each bin's reach to all of it, up to the box's
+    /// diagonal. Each `f64` value of `lo`, `hi`, the extent and the gap
+    /// lies within [`crate::tolerance::ADMISSION_FLOOR`] of the same
+    /// formula over the same `f64` points and axis read exactly.
+    ///
+    /// The exact value takes the rounded axis as given. `û` is a unit to
+    /// about `2u`, which scales every coordinate along it by as much,
+    /// `2u·D` at the diagonal: a sixteenth of the floor, on top of the
+    /// error measured here. A common scale moves no gap near zero, and the
+    /// sum still fits the floor.
+    ///
+    /// The same formula at `Interval` encloses each value too, and that is
+    /// checked; its width is not the reading's error but the enclosure's
+    /// own rounding, the products and sums each widened outward, so the
+    /// floor is read against the exact value.
     #[test]
-    fn the_overlap_lies_within_its_charge_of_the_real_one() {
-        let mut rng = fuzz::start("one-line-charge");
-        let mut worst = 0.0_f64;
-        for _ in 0..fuzz::scaled(20_000) {
-            let scale = 10f64.powf(rng.range(-3.0, 4.0));
-            let far = 10f64.powf(rng.range(-3.0, 5.0));
-            let at = |rng: &mut fuzz::Rng| {
-                Point3::new(
-                    far * rng.range(-1.0, 1.0) + scale * rng.range(-1.0, 1.0),
-                    far * rng.range(-1.0, 1.0) + scale * rng.range(-1.0, 1.0),
-                    far * rng.range(-1.0, 1.0) + scale * rng.range(-1.0, 1.0),
-                )
-            };
-            // Half the draws put the two spans near each other wherever
-            // they lie, the regime the charge at the spans' own scale is
-            // tightest in; half scatter them `far` apart.
-            let a0 = at(&mut rng);
-            let b0 = if rng.range(0.0, 1.0) < 0.5 {
-                a0 + Vec3::new(
-                    scale * rng.range(-1.0, 1.0),
-                    scale * rng.range(-1.0, 1.0),
-                    scale * rng.range(-1.0, 1.0),
-                )
-            } else {
-                at(&mut rng)
-            };
-            let d = direction(&mut rng);
-            let a1 = a0 + d * scale;
-            let b1 = b0 + d * (scale * rng.range(-2.0, 2.0));
-            let got = on_one_line(d, (a0, a1), (b0, b1), 0.0);
-            let real = on_one_line(
-                iv_vec(d),
-                (iv(a0), iv(a1)),
-                (iv(b0), iv(b1)),
-                Interval::zero(),
-            );
-            worst = worst.max(holds(got, real));
-            // Overlapping, the gap reads at least the overlap's depth,
-            // the lesser run from one interval's lower end to the other's
-            // upper end; read by length, a span inside the other reads
-            // shallower than it lies.
-            let ((al, ah), (bl, bh)) = (
-                (got.a.0.min(got.a.1), got.a.0.max(got.a.1)),
-                (got.b.0.min(got.b.1), got.b.0.max(got.b.1)),
-            );
-            let depth = (ah - bl).min(bh - al);
-            if depth > 0.0 {
-                assert!(
-                    got.apart() <= -depth,
-                    "overlapping by {depth}, the gap reads {} — {}",
-                    got.apart(),
-                    fuzz::replay()
+    fn the_readings_fit_under_the_admission_floor_to_the_box_diagonal() {
+        let floor = crate::tolerance::ADMISSION_FLOOR;
+        let mut rng = fuzz::start("one-line-floor");
+        let in_box = |rng: &mut fuzz::Rng| {
+            Point3::new(
+                rng.range(-1000.0, 1000.0),
+                rng.range(-1000.0, 1000.0),
+                rng.range(-1000.0, 1000.0),
+            )
+        };
+        for reach in [375.0, 1500.0, 2000.0, 2500.0, 3464.2] {
+            let mut worst = 0.0_f64;
+            let mut drawn = 0;
+            while drawn < fuzz::scaled(20_000) {
+                let a0 = in_box(&mut rng);
+                let far = in_box(&mut rng);
+                let r = (far - a0).norm();
+                if r > reach || r < 0.75 * reach {
+                    continue;
+                }
+                let near = |rng: &mut fuzz::Rng| loop {
+                    let q = a0
+                        + Vec3::new(
+                            rng.range(-reach, reach),
+                            rng.range(-reach, reach),
+                            rng.range(-reach, reach),
+                        );
+                    let inside = [q.x, q.y, q.z].iter().all(|c| c.abs() <= 1000.0);
+                    if inside && (q - a0).norm() <= r {
+                        break q;
+                    }
+                };
+                let mut ends = [far, near(&mut rng), near(&mut rng)];
+                ends.swap(0, (rng.range(0.0, 3.0) as usize).min(2));
+                let [a1, b0, b1] = ends;
+                drawn += 1;
+                let d = (a1 - a0).normalize();
+                let got = on_one_line(d, (a0, a1), (b0, b1));
+                let real = on_one_line(
+                    d.map(Interval::from_f64),
+                    (iv(a0), iv(a1)),
+                    (iv(b0), iv(b1)),
                 );
+                enclosed(got, real);
+                worst = worst.max(error(got, &exact_reading(d, [a0, a1, b0, b1])));
+            }
+            assert!(
+                worst <= floor,
+                "reach {reach} m: a reading stands {worst:e} from its exact value, \
+                 past the floor {floor:e} — {}",
+                fuzz::replay()
+            );
+        }
+    }
+
+    /// **Each projection is read from the first span's start.** Points a
+    /// millimetre to ten metres from `a0` along and across a tilted axis,
+    /// `a0` at the origin and up to 900 m out: each `f64` projection lies
+    /// inside the `Interval` enclosure of `(p − a0)·û`, written out here
+    /// over the same `f64` inputs, an enclosure about `u` of the point's
+    /// distance from `a0` wide. Red where the projections are read from
+    /// the origin of space (`p·û − a0·û`), whose rounding is about `u` of
+    /// the points' distance from the origin.
+    #[test]
+    fn each_projection_is_read_from_the_first_spans_start() {
+        let unit = Vec3::new(0.3, -0.7, 0.2).normalize();
+        let across = Vec3::new(0.7, 0.3, 0.0).normalize();
+        let iu = unit.map(Interval::from_f64);
+        for out in [0.0, 30.0, 900.0] {
+            let a0 = Point3::new(out * 0.6, out * 0.71, -out * 0.37);
+            for s in [1e-3, 0.37, 10.0] {
+                let p = |k: f64| a0 + unit * (s * k) + across * (s / 3.0);
+                let (a1, b0, b1) = (p(1.0), p(-0.5), p(2.5));
+                let got = on_one_line(unit, (a0, a1), (b0, b1));
+                let real = |q: Point3<f64>| (iv(q) - iv(a0)).dot(iu);
+                for (what, v, e) in [
+                    ("a1", got.a.1, real(a1)),
+                    ("b0", got.b.0, real(b0)),
+                    ("b1", got.b.1, real(b1)),
+                ] {
+                    assert!(
+                        e.lo() <= v && v <= e.hi(),
+                        "{out} m out, {s} m along: {what} reads {v}, outside {e:?}"
+                    );
+                }
             }
         }
-        tight(worst);
     }
 
-    /// **An overlap reads its depth, not its length.** A span across the
-    /// axis projects to a point; one metre inside a three-metre span its
-    /// overlap is zero long, and the gap reads it a metre deep, so the
-    /// pair reads definitely not apart rather than at the gap's zero.
+    /// **An overlap reads its depth, not its length, and both as plain
+    /// values.** A span across the axis projects to a point; one metre
+    /// inside a three-metre span its overlap is zero long, and the gap
+    /// reads it exactly a metre deep. Red where any charge is taken off
+    /// the gap.
     #[test]
     fn a_point_inside_the_other_span_reads_how_deep_it_lies() {
         let x = Vec3::new(1.0, 0.0, 0.0);
@@ -353,147 +323,41 @@ mod rows {
             x,
             (Point3::new(0.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0)),
             (Point3::new(1.0, 1.5, 0.0), Point3::new(1.0, 3.0, 0.0)),
-            0.0,
         );
         assert_eq!(across.extent(), 0.0, "the overlap is a point");
         assert_eq!(
             across.apart(),
-            -1.0 - across.noise,
-            "the gap is the point's depth inside the span, past the charge"
+            -1.0,
+            "the gap is the point's depth inside the span"
         );
         let beyond = on_one_line(
             x,
             (Point3::new(0.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0)),
             (Point3::new(4.0, 1.5, 0.0), Point3::new(4.0, 3.0, 0.0)),
-            0.0,
         );
         assert_eq!(
             beyond.apart(),
-            1.0 - beyond.noise,
+            1.0,
             "apart, the gap is the distance between the spans"
         );
     }
 
-    /// **The overlap's ends are its length past the charge, both ways.**
-    /// Two spans `[0, 3]` and `[2, 5]` along `x̂` overlap by one metre: the
-    /// overlap reads `1 ∓ noise`, its lower end below its upper, and a
-    /// charge that is not zero.
+    /// **Two spans that meet end to end read an overlap of zero wherever
+    /// they lie.** `[0, 3]` and `[3, 5]` along `x̂`, at the origin and
+    /// 900 m out along `ŷ`: the overlap and the gap read exactly zero.
+    /// Red where a charge widens either.
     #[test]
-    fn the_overlaps_ends_are_its_length_past_the_charge() {
+    fn spans_meeting_end_to_end_read_no_overlap_and_no_gap_wherever_they_lie() {
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let along = on_one_line(
-            x,
-            (Point3::new(0.0, 0.0, 0.0), Point3::new(3.0, 0.0, 0.0)),
-            (Point3::new(2.0, 0.0, 0.0), Point3::new(5.0, 0.0, 0.0)),
-            0.0,
-        );
-        let o = along.overlap();
-        assert!(along.noise > 0.0, "the spans carry a charge");
-        assert_eq!(
-            (o.lower_end(), o.upper_end()),
-            (1.0 - along.noise, 1.0 + along.noise),
-            "the overlap's ends"
-        );
-    }
-
-    /// **The charge is at the spans' own scale, wherever they lie.** Two
-    /// spans a metre long, a metre apart, `10³` … `10⁶` m from the origin:
-    /// their `noise` is bounded by the charge of a few metres, the spans'
-    /// own lengths from `a0`, at every distance from the origin. Red where
-    /// the charge is read at the points' distances from the origin, the
-    /// scale this replaced: there `noise` grows with `|p|`, about `10⁶`
-    /// times this bound at the far end of the draw.
-    #[test]
-    fn the_charge_is_at_the_spans_scale_wherever_they_lie() {
-        let mut rng = fuzz::start("one-line-span-scale");
-        for _ in 0..fuzz::scaled(2_000) {
-            let far = 10f64.powf(rng.range(3.0, 6.0));
-            let a0 = Point3::new(
-                far * rng.range(-1.0, 1.0),
-                far * rng.range(-1.0, 1.0),
-                far * rng.range(-1.0, 1.0),
+        for out in [0.0, 0.1, 900.0] {
+            let p = |s: f64| Point3::new(s + 0.1, out, 0.3);
+            let along = on_one_line(x, (p(0.0), p(3.0)), (p(3.0), p(5.0)));
+            assert_eq!(
+                along.extent(),
+                0.0,
+                "{out} m out: the overlap is the meeting point"
             );
-            let d = direction(&mut rng);
-            let off = Vec3::new(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            ) * (1.0 / 3f64.sqrt());
-            let (a1, b0) = (a0 + d, a0 + off);
-            let b1 = b0 + d;
-            let got = on_one_line(d, (a0, a1), (b0, b1), 0.0);
-            // `|a1 − a0| + |b0 − a0| + |b1 − a0| ≤ 1 + 1 + 2` metres.
-            let bound = crate::rounding_charge(4.0);
-            assert!(
-                got.noise <= bound,
-                "{} m out: noise {:e} past the spans' own {:e} — {}",
-                (a0 - Point3::origin()).norm(),
-                got.noise,
-                bound,
-                fuzz::replay()
-            );
+            assert_eq!(along.apart(), 0.0, "{out} m out: no gap");
         }
-    }
-
-    /// **Ends evaluated on far carriers carry their evaluation within the
-    /// charge.** Each end is `origin + dir·t` in `f64` on a carrier whose
-    /// origin stands up to `10⁶` m from its span, charged its
-    /// `|origin| + |dir|·|t|` as `produced`. Against the same reading at
-    /// `Interval` of the same carriers' exact ends, an enclosure of the
-    /// real projections, each of `lo`, `hi` and the extent lies within
-    /// `noise` of every real value it stands for, and spends enough of it
-    /// ([`tight`]). Red where `produced` is dropped: the ends' own
-    /// rounding, `~|origin|·2⁻⁵³`, is then charged only at their distance
-    /// from the origin of space.
-    #[test]
-    fn ends_evaluated_on_far_carriers_lie_within_the_charge() {
-        let mut rng = fuzz::start("one-line-produced");
-        let mut worst = 0.0_f64;
-        for _ in 0..fuzz::scaled(20_000) {
-            let scale = 10f64.powf(rng.range(-3.0, 3.0));
-            let far = 10f64.powf(rng.range(0.0, 6.0));
-            let d = direction(&mut rng);
-            // The spans lie near the origin of space, scattered by
-            // `scale`; their carriers' origins lie `far` along `±d`.
-            let carrier = |rng: &mut fuzz::Rng| {
-                let back = far
-                    * rng.range(0.5, 1.0)
-                    * if rng.range(-1.0, 1.0) < 0.0 {
-                        -1.0
-                    } else {
-                        1.0
-                    };
-                let off = Vec3::new(
-                    scale * rng.range(-1.0, 1.0),
-                    scale * rng.range(-1.0, 1.0),
-                    scale * rng.range(-1.0, 1.0),
-                );
-                let origin = Point3::origin() + off - d * back;
-                let t0 = back + scale * rng.range(-1.0, 1.0);
-                (origin, (t0, t0 + scale * rng.range(-2.0, 2.0)))
-            };
-            let ((oa, (ta0, ta1)), (ob, (tb0, tb1))) = (carrier(&mut rng), carrier(&mut rng));
-            let at = |o: Point3<f64>, t: f64| o + d * t;
-            let produced = [(oa, ta0), (oa, ta1), (ob, tb0), (ob, tb1)]
-                .into_iter()
-                .map(|(o, t)| (o - Point3::origin()).norm() + d.norm() * t.abs())
-                .sum::<f64>();
-            let got = on_one_line(
-                d,
-                (at(oa, ta0), at(oa, ta1)),
-                (at(ob, tb0), at(ob, tb1)),
-                produced,
-            );
-            let d_iv = iv_vec(d);
-            let real_at = |o: Point3<f64>, t: f64| iv(o) + d_iv * Interval::from_f64(t);
-            let real = on_one_line(
-                d_iv,
-                (real_at(oa, ta0), real_at(oa, ta1)),
-                (real_at(ob, tb0), real_at(ob, tb1)),
-                Interval::zero(),
-            );
-            worst = worst.max(holds(got, real));
-        }
-        tight(worst);
     }
 }

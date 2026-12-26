@@ -120,10 +120,7 @@ fn seamed_walls_keep_their_seams_and_read_pappus() {
     let vp = Profile::new(SketchPlane::<f64>::xy(), vec![circle(ox, -0.25, r)])
         .validate(tol())
         .unwrap();
-    let side = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let side = Extrusion::straight(h, ExtrudeSide::Along);
     let cylinder = extrude(&vp, side, tol()).unwrap().body;
     let (cx, r_tube) = (3.0, 0.5);
     let vp = Profile::new(SketchPlane::<f64>::xy(), vec![circle(cx, 0.25, r_tube)])
@@ -324,7 +321,8 @@ fn a_built_spur_is_out_of_the_chart_image() {
         up,
     );
     let tip = carrier.eval(1.0);
-    let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, 1.0).unwrap();
+    let spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, 1.0).unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, tip, spec, tol())
         .expect("the spur splices into the lune's loop");
     let (full, image) = counts(&body, lune);

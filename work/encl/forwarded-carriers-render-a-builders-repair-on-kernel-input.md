@@ -38,7 +38,7 @@ Every forwarded carrier whose input the kernel supplied:
   samples.
 - `crates/sweep/src/skin.rs:224-226` `SkinError::Fit`, `KnotAlgebra`,
   `Structure` (CARVE): forwarded bare. The skin's own section checks
-  (`TooFewSections`, `SectionShapeMismatch`) refuse the user's input
+  (`TooFewSections`, `Match`) refuse the user's input
   first, so what reaches the fit is the kernel's compatible net.
 - `crates/geom-brep/src/pcurve.rs:77-78` `PcurveError::Structure`, `Fit`
   (no owner): "pcurve: {e}"; the kernel sampled the edge.

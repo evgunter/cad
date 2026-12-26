@@ -218,7 +218,7 @@ impl DraftTool {
         };
         if let Selection::Face(face) = selection
             && !self.holds(face)
-            && eval.is_some_and(|eval| !crate::onface::is_flat(face, eval))
+            && eval.is_some_and(|eval| crate::onface::is_flat(face, eval) == Some(false))
         {
             return Some(DraftEvent::Curved {
                 picked_as: wall.map_or(PickedAs::Neutral, |_| PickedAs::Wall),

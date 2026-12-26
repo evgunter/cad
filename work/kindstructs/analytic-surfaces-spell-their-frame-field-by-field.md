@@ -140,3 +140,5 @@ holding a `RigidMotion`).
 
 **Update (2026-12-23, `boxes/one-chart-window`).** `sphere_chart_trim` (2)
 and `surface_group.rs`'s `wrap_rims` are deleted.
+
+- 2026-12-24: `chord_join.rs` `WallChart` is now `topo/src/loop_winding/wall.rs` `Unrolled`, which still spells its frame field by field.

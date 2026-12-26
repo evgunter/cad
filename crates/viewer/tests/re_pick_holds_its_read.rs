@@ -86,9 +86,53 @@ fn indices(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: OperandSlot) -> 
         .unwrap_or_default()
 }
 
+/// A row of two boxes, each split, and a union that reads one half of one
+/// member.
+fn split_each(tol: Tol) -> Doc<ProfileProgram> {
+    use pncad::document::{Operand, TargetAxis};
+    use viewer::session::{EachMember, PatternDirection, PatternRuleSpec};
+    let doc = Doc::empty_derived("re-pick-split-each", tol);
+    let mut session = crate::common::inline_without_door(doc, tol);
+    let raw = crate::common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    let (doc, body) = crate::common::world_copy(session.committed_doc(), raw, tol);
+    let mut session = crate::common::inline_without_door(doc, tol);
+    session.pump();
+    let row = SessionOp::AddPattern {
+        input: body.into(),
+        count: 2,
+        rule: PatternRuleSpec::Linear {
+            direction: PatternDirection::Axis(TargetAxis::X),
+            spacing: crate::common::len(0.05),
+        },
+    };
+    let row = crate::common::session_insert(&mut session, row);
+    session.pump();
+    let plane = crate::common::cut_across(&session, body, 0.004);
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: row.into(),
+        plane,
+    });
+    let split = crate::common::session_insert(&mut session, split);
+    session.pump();
+    let half = |port, member| {
+        pncad::document::BodyRead::indexed(
+            Operand::output(split, port),
+            vec![pncad::document::Formula::count(member)],
+        )
+    };
+    let union = SessionOp::AddBoolean {
+        spec: viewer::session::BooleanSpec::Union(vec![half(0, 1), half(1, 0)]),
+        relates: Vec::new(),
+    };
+    crate::common::session_insert(&mut session, union);
+    session.committed_doc().clone()
+}
+
 /// **What the tool opens on writes what the slot reads**, over every
-/// document of the corpus. The only slots it opens empty on are the planes
-/// that are a pose moved off a face or an edge, which no pick writes.
+/// document of the corpus, and one with a split of each member. The only
+/// slots it opens empty on are those that no pick writes: the planes that
+/// are a pose moved off a face or an edge, and the read by which each
+/// member's split reads its own.
 ///
 /// *Breaks if* a read is turned into the pick of another entity or body:
 /// the read committed is then another.
@@ -99,10 +143,14 @@ fn what_the_tool_opens_on_writes_what_the_slot_reads() {
     for d in crate::corpus::documents() {
         opened_over(&mut opened, d.name, &d.doc, tol);
     }
+    opened_over(&mut opened, "a split of each member", &split_each(tol), tol);
     let moved =
         |line: &String| line.contains("tool: Pose(Slide") || line.contains("tool: Pose(Spin");
+    // Each member's split reads its own member, which no one pick writes.
+    let own =
+        |line: &String| line.starts_with("a split of each member ") && line.contains(" target: ");
     assert!(
-        opened.empty.iter().all(moved),
+        opened.empty.iter().all(|line| moved(line) || own(line)),
         "{}",
         opened.empty.join("\n")
     );
