@@ -285,7 +285,7 @@ fn an_in_band_pose_escalates() {
 /// name one, sized by the margin decided.
 #[test]
 fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
-    let band = Band::new(1e-6, 1e-5).unwrap();
+    let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
     let cone = cone_z(5.0e-7f64.acos());
     let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
     let refused = plane_cone_section(&cut, &cone, &at_apex(1.0), band).unwrap_err();
@@ -516,7 +516,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
         for (angle, end) in [(1e-300, "zero"), (ulp_inside, "a right angle")] {
             let got = read(&cone_z(angle));
             assert!(
-                matches!(got, Err(SectionError::ConeAtTheBand { what }) if what.contains(end)),
+                matches!(got, Err(SectionError::ConeAtTheBand { what, .. }) if what.contains(end)),
                 "{site}, at {end}: {got:?}"
             );
         }

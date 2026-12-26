@@ -9616,7 +9616,7 @@ mod apex_section_standing_rows {
                 what: geom_brep::SectionPoseRead::PlaneConeSin.key(),
                 at: geom_brep::recourse::Classified {
                     margin: geom_core::MarginDiag::value(5e-10),
-                    band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                    band: diag.band,
                 },
             }),
             Ok(Refusal::InBand),
