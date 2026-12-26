@@ -4,7 +4,7 @@ kind: issue
 title: A solid with a closed spline wall refuses every subtract and union that keeps both of the wall's faces
 status: closed
 opened: 2026-12-24
-closed: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -52,16 +52,19 @@ does not change the merge.
 
 ## Built
 
-`describe_edges` takes an edge whose two faces lie on one surface record as
-resting in that surface's chart, with no second order asked
-(`one_record_reading`). The key is the ground: two records of one shape still
-owe what they owed. On a spline the first order is read on each side's own
-image at the must-carry rule's interior stations, and a corner or an
-undecided station refuses.
+`describe_edges` takes an edge inside one surface record as resting in that
+surface's chart, with no second order asked (`inside_one_record`,
+`boolean/ops.rs`). The key is the ground: two records of one shape still owe
+what they owed. For a surface with an implicit form it is enough. For a spline
+both sides must also state one line of the chart, off its seam and off every
+knot line of full multiplicity, with one sense
+(`geom_brep::one_smooth_line`). That is read off the knots, so it holds along
+the whole edge, and no station is read.
 
-A generator on the closed chart's own seam, or on a knot line of full
-multiplicity, refuses typed as before (`EdgeDescribeFailure::Crease`), since
-`chart_normal_at` gives no normal there.
+What is not shown so refuses as it did. The chart's own seam is
+`a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`, and an edge that is
+no line of the chart is
+`an-edge-inside-one-spline-wall-on-a-general-image-refuses`.
 
 ## A torus's two halves
 
