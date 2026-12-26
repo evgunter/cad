@@ -202,7 +202,7 @@ fn a_hooked_edge_leaves_along_its_line() {
             assert!(!left.is_fitted());
             assert!((left.dir().get() - runs).norm() < 1e-12, "{left:?}");
         }
-        for share in [1e-9, 0.5] {
+        for share in [0.025 * tol().eps(), 0.5] {
             let t = if forward { share } else { 1.0 - share };
             let p = curve.carrier().eval(t);
             let slope = curve.carrier().deriv(t).normalize();

@@ -49,6 +49,10 @@ It cannot be refused instead: every loft that touches itself, or the block it is
 cut from, at a corner is read so, and is sound
 (`crates/sweep/tests/a_corner_of_a_loft_only_touches_its_own_solid.rs`).
 
+- *At a corner that the Boolean or the splitter cuts*, since 2026-12-26
+  (`splitdoor/corner-directions`), which reads this same home: an edge beside a
+  spline face still bounds its corner's sectors by its slope.
+
 ## Done when
 
 - First, a body: a keel of `fitted_slope_rows` with a spline floor, sagging and

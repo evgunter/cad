@@ -548,7 +548,7 @@ fn spline_normal<T: Decide>(
     let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), at).lever();
     // The face's corner sweeps counter-clockwise about its outward
     // normal from the edge leaving the vertex to the one arriving.
-    let known = std::env::var("XCREASE").is_ok() || !own.is_fitted() && !next.is_fitted(); // TEMP
+    let known = !own.is_fitted() && !next.is_fitted();
     let corner = known.then(|| {
         let arm = geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach());
         ((own.dir(), next.dir()), arm)
