@@ -259,10 +259,9 @@ fn a_pierce_ring_beside_a_sphere_island_stays_outside() {
 /// `z = 0.5` against the probe ball: the well's walls cut the ball's face
 /// in a ring inside the island the slab's top edge walls off, which the
 /// path reads inside and moves. The section loop about the well then
-/// flanks only sphere patches, every witness of which lies on the slab
-/// (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`),
-/// and the join reads the patches' sides at the seam instead
-/// (`boolean::join`'s `seam_germ_side`). Every op, either way round,
+/// flanks only sphere patches, whose every corner and edge lies on the
+/// slab, and the join reads each patch's side by a point inside it
+/// (`topo`'s witness ladder, its curved rung). Every op, either way round,
 /// holds the slice integral's volume and places a lattice about the ball
 /// as the analytic region does.
 #[test]
@@ -271,7 +270,7 @@ fn a_ring_inside_a_sphere_island_moves_and_builds() {
     the_well_builds("the well", ((0.1, 0.4), (1.8, 2.2)), c, ball_y(0.5, c));
 }
 
-/// **The well at other poses**, each reaching the seam read
+/// **The well at other poses**, each read as that one is
 /// ([`a_ring_inside_a_sphere_island_moves_and_builds`]): wider in `y`,
 /// narrow, under a lower ball, and with the ball poled on `x`. Each op,
 /// either way round, holds its slice integral and lattice.

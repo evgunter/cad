@@ -274,11 +274,10 @@ fn curved_revert_reverts_the_ball_instead_of_refusing() {
 /// on that face (a conic lying in a plane face's plane takes the line
 /// lane's endpoint posture). With those events the reduction takes the
 /// crossings path, and the join chords the section it meets there —
-/// the great circle `z = 0`, along the ball's seam edges. Every witness
-/// of both hemispheres lies on the slab's bottom face
-/// (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`),
-/// and the join reads which section loop bounds the result at the seam
-/// instead (`boolean::join`'s `seam_germ_side`). The op stops at the
+/// the great circle `z = 0`, along the ball's seam edges. Every corner
+/// and edge of both hemispheres lies on the slab's bottom face, and the
+/// join reads which section loop bounds the result by a point inside each
+/// (`topo`'s witness ladder, its curved rung). The op stops at the
 /// top face, which meets the ball EXACTLY at its point `(0, 0, 1)`: the
 /// crossings path's interior-loop guard cannot certify the sphere and
 /// the top face free of a section loop interior to both, and refuses
@@ -408,9 +407,9 @@ fn the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pol
 }
 
 /// **The die pip's slab standing above the ball builds every op at its
-/// closed form**: its seam great circle in the bottom face, read at the
-/// seam (`boolean::join`'s `seam_germ_side`), and the top `z = 1.3`
-/// clear of it. The slab holds the upper half ball, `2π/3`.
+/// closed form**: its seam great circle in the bottom face, each
+/// hemisphere told by a point inside it, and the top `z = 1.3` clear of
+/// it. The slab holds the upper half ball, `2π/3`.
 #[test]
 fn the_die_slab_above_the_ball_builds_at_its_closed_form() {
     use crate::common::membership::{Region, ball as round, cuboid, holds};
