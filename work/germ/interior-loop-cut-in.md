@@ -143,3 +143,18 @@ sphere case, is a design question: `design: true`.
   face, so they are likely in that remainder.
 - Next step: replay the 2026-11-23 pip poses. If they build, the P0 reason is
   spent, and the design question is about the pairs with no sphere face.
+
+## Evidence (2026-12-26, CPAIR, PR 11526)
+
+On main `3dbc1d86467`, `f64`, ε 1e-9: a donut about `y` (`R` 1.5, `r` 0.5)
+against a box 2 tall in `y`, centred with it, that the donut bulges out of.
+Every op in both orders refuses. In `x` and `z`:
+
+- `[−1.8, 1.8] × [−3, 3]` (two bulges) and `[−1.8, 1.8]²` (four):
+  `CurvedPairUnsupported { site: InteriorLoopGuard, kind: Torus, other_kind: Plane }`;
+- the first box turned 30° about `y`: `FallbackExtentUnsupported`, "a closed
+  loop interior to both faces … cutting it in is not built".
+
+The first box with its top brought down to `y = 0.2`, so that the top crosses
+the donut and the sections are no longer closed loops, builds all six at volumes
+that add up.

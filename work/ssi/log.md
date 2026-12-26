@@ -119,3 +119,5 @@ Sequencing, with the alternative that I did not take:
 - **One cloud session runs two lanes** (the walk's cost; the edge reads its row), and this one runs the other two, since the account holds many sessions.
 
 Review tiers: the edge reads its row, and the region bounds the search, are single FULL (what is proved, and what is searched, change). The walk's cost is single FULL if a proof's reading changes and STYLE otherwise. The easy rows on readings are single FULL, those on words STYLE. (SSI orchestrator)
+
+- 2026-12-26 — **From CPAIR** (PR 11526): `no-march-ends-at-a-toruss-crossing-tangency` gains three bodies that stand so, two equal donuts laid flat among them. All refuse before the pose, so it stays P2 until the rows in front of it land. (CPAIR)
