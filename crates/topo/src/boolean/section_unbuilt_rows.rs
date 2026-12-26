@@ -16,7 +16,6 @@ use geom_brep::{
     PadsStop, WindsRefusal,
 };
 use strum::{IntoEnumIterator as _, VariantArray as _};
-use test_utils::refusal::Admission;
 
 fn each<T: Copy + core::fmt::Debug>(
     what: &str,
@@ -203,8 +202,7 @@ fn a_cap_reached_under_a_germ_pairs_section_stands_as_the_kernels_limit() {
 }
 
 /// **The door-ended arms a filed row owns a missing recourse for.** The
-/// row must still state no recourse, or its
-/// entry is a problem.
+/// row must still state no recourse, or its entry is a problem.
 const NO_RECOURSE_FILED: &[(&str, &str)] = &[(
     "Refused",
     "work/germ/a-section-refused-at-the-glue-door-ends-on-no-recourse.md",
