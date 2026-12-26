@@ -56,4 +56,7 @@ the test shown to fail with the search left in.
 **`validate_pseudomanifold` gives up on the same bodies.** Its search of a
 wall's cells returns `CensusUnsupported` for `Exhausted` on a rod of 10 turns
 and a spring of 20, and on a bar of one turn whose turns stand 40 ε apart:
-it reports that it gave up, and no contact. It has to answer these too.
+it reports that it gave up, and no contact. It has to answer these too. At
+ε 1e-6 it also escalates (`CensusEscalated`, the pair's gap) for a rim and a
+strut that leave one corner: they part by no more than the screw climbs, 2°
+on that bar, so the first stretch from the corner is within the band.

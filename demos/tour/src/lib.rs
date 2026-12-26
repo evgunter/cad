@@ -39,12 +39,13 @@
 //!
 //! *Not yet:* some scenes still compute a coordinate or a length at
 //! `f64` and lift the result
-//! (`work/scalar/the-tour-authors-its-numbers-through-the-bare-door.md`).
+//! (`work/demos/the-tour-authors-its-numbers-through-the-bare-door.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod assembly;
 mod az;
+pub mod bearingplate;
 mod bodies;
 pub mod bool_bodies;
 pub mod booleans;
@@ -583,8 +584,7 @@ fn run_body(
     // on the plain geometric gate (on contact-free bodies the two
     // agree). The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
-    // passed and not a second time after it
-    // (`work/perf/gate-then-measure-pays-two-quadratures.md`).
+    // passed and not a second time after it.
     //
     // The at-rest arm TOLERATES a 3′ refusal: the scene asserts the
     // verdict at the assembly door, so the tour narrates it and carries
@@ -937,7 +937,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!(
         "\n-- the snowman (two coaxial balls under every boolean; the waist rolled into a \
-         torus band; a head moved off the axis in the seam plane builds too) --"
+         torus band; a head moved off the axis builds too) --"
     );
     for stop in snowman::stops(tol) {
         visit(&stop);
@@ -1054,6 +1054,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in assembly::stops(work, tol) {
         visit(&stop);
     }
+
+    println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
+    visit(&bearingplate::stop(tol));
 }
 
 /// The two certified cells: the plate's tolerance study (M10-6 §6) and

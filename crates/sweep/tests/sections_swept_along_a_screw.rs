@@ -622,11 +622,11 @@ fn turns_that_stand_nearer_than_the_section_shows_are_refused() {
             near(&format!("a plain box, {gap} ε"), beside(&plain, 1.0, turns));
         }
     }
-    let section = diamond(1.0e-4, 10.0, 3.0e3 * eps, (1.0, 1.0));
-    near("ten metres a turn", beside(&section, 10.0, 0.05));
+    let section = diamond(5.0e-4, 50.0, 3.0e3 * eps, (1.0, 1.0));
+    near("fifty metres a turn", beside(&section, 50.0, 0.05));
     // The same section clear of its next turn is a sliver of a bar, and stands.
-    let section = diamond(1.0e-4, 10.0, 1.0, (1.0, 1.0));
-    no_contact(&beside(&section, 10.0, 0.05).unwrap());
+    let section = diamond(5.0e-4, 50.0, 5.0, (1.0, 1.0));
+    no_contact(&beside(&section, 50.0, 0.05).unwrap());
     // The head stands a millimetre's half from the next foot, and the walls
     // do too.
     for ends in [(-1.0, 1.0), (1.0, -1.0)] {
@@ -637,14 +637,25 @@ fn turns_that_stand_nearer_than_the_section_shows_are_refused() {
 }
 
 /// No two walls of the body are found to meet. The check may give up on a
-/// screw's walls, which is no finding.
+/// screw's walls, which is no finding, and it may not call how far apart
+/// two edges run from the corner that they share: a rim and a strut leave
+/// it no further apart than the screw climbs.
 fn no_contact(swept: &ScrewSwept<f64>) {
     let found = topo::validate_pseudomanifold(&swept.body, &topo::ContactRecords::default(), tol());
     for e in found.err().into_iter().flatten() {
-        assert!(
-            matches!(e, topo::ValidationError::CensusUnsupported { .. }),
-            "{e:?}"
-        );
+        let given_up = match e {
+            topo::ValidationError::CensusUnsupported { .. } => true,
+            topo::ValidationError::CensusEscalated {
+                a: topo::EntityId::Edge(a),
+                b: topo::EntityId::Edge(b),
+                ..
+            } => {
+                let ends = |k| <[_; 2]>::from(swept.body.edge_vertices(k).unwrap());
+                ends(a).iter().any(|v| ends(b).contains(v))
+            }
+            _ => false,
+        };
+        assert!(given_up, "{e:?}");
     }
 }
 
@@ -771,6 +782,30 @@ fn an_outline_that_crosses_itself_is_refused() {
     );
 }
 
+/// **An outline whose last leg runs back over its copy's first is refused
+/// for the two**, though they share the corner where the copy starts.
+#[test]
+fn an_outline_that_runs_back_over_its_copy_is_refused() {
+    let folded = outline(&[
+        (R, 0.0),
+        (1.1 * R, -0.05 * P),
+        (1.3 * R, 0.4 * P),
+        (1.2 * R, 0.9 * P),
+        (R, P),
+    ]);
+    let section = ScrewSection::Around {
+        outline: &folded,
+        plane: SketchPlane::zx(),
+        axis: axis(0.0),
+    };
+    let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
+    assert!(
+        matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. }
+            if (x.segment, y.segment) == (3, 0)),
+        "{e:?}"
+    );
+}
+
 /// **A hole's wall is held off the wall round it** as two turns are: a gap
 /// up the axis that a steep screw leans to nothing.
 #[test]
@@ -802,14 +837,14 @@ fn a_hole_too_near_its_section_is_refused() {
     };
     assert!(
         matches!(
-            made(gap, 10.0),
+            made(gap, 0.8),
             Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. }) if x.loop_index != y.loop_index
         ),
         "{:?}",
-        made(gap, 10.0)
+        made(gap, 0.8)
     );
     made(gap, 5.0e-3).unwrap();
-    made(0.5e-3, 10.0).unwrap();
+    made(0.8e-3, 0.8).unwrap();
 }
 
 /// **Two walls hold their strut as one column**, to the bit, though each
@@ -938,64 +973,63 @@ fn a_reader_of_a_screws_turns_is_seen() {
 fn a_section_too_narrow_for_its_screw_is_refused() {
     let eps = tol().eps();
     let x = 2.0e-3;
-    // Most of a circle of radius `r`, closed by an arc bowed into it between
-    // corners `apart`: one above the other, or side by side.
-    let bead = |r: f64, apart: f64, upright: bool| {
-        let half = 0.5 * apart;
-        let foot = (r * r - half * half).sqrt();
-        let sag = apart - (apart * apart - half * half).sqrt();
-        let at = |out: f64, along: f64| {
-            if upright {
-                p2(x + out, along)
-            } else {
-                p2(x - along, out)
-            }
-        };
-        Open.at(at(foot, half))
-            .arc_to(
-                Via {
-                    q: at(-r, 0.0),
-                    p: at(foot, -half),
-                },
-                tol(),
-            )
+    // Two arcs between two corners.
+    let between = |a: Point2<f64>, over: Point2<f64>, b: Point2<f64>, back: Point2<f64>| {
+        Open.at(a)
+            .arc_to(Via { q: over, p: b }, tol())
             .unwrap()
-            .arc_to(
-                Via {
-                    q: at(foot - sag, 0.0),
-                    p: Start,
-                },
-                tol(),
-            )
+            .arc_to(Via { q: back, p: Start }, tol())
             .unwrap()
             .into()
     };
-    let made = |lp| {
+    // Neither arc of this one is half of its circle, and its corners stand
+    // `tall` apart up the axis.
+    let lens = |tall: f64| {
+        let (half, bow) = (0.5 * tall, 0.3 * tall);
+        between(
+            p2(x, half),
+            p2(x - bow, 0.0),
+            p2(x, -half),
+            p2(x + bow, 0.0),
+        )
+    };
+    // Most of a circle of radius `r`, closed by an arc bowed into it between
+    // corners `apart` side by side.
+    let bead = |r: f64, apart: f64| {
+        let half = 0.5 * apart;
+        let foot = (r * r - half * half).sqrt();
+        let sag = apart - (apart * apart - half * half).sqrt();
+        between(
+            p2(x - half, foot),
+            p2(x, -r),
+            p2(x + half, foot),
+            p2(x, foot - sag),
+        )
+    };
+    let made = |lp, climb: f64| {
         let profile = ConstructedProfile::new(SketchPlane::zx(), vec![lp])
             .validate(tol())
             .unwrap();
-        // On this climb a gap in the section leans to about a twelfth.
-        beside(&profile, 0.15, 1.0e-2).map(drop)
+        beside(&profile, climb, 1.5e-3 / climb).map(drop)
     };
-    // The walls ask for about 150 ε up the axis. The corners of the
+    // On this climb a gap up the axis leans to about an eightieth, which
+    // takes both to under what the walls may stray by. The corners of the
     // second stand clear, as nothing leans a gap across the axis away.
     for (what, narrow) in [
-        ("corners", bead(83.0 * eps, 135.0 * eps, true)),
-        ("circle", bead(65.0 * eps, 125.0 * eps, false)),
+        ("corners", lens(135.0 * eps)),
+        ("circle", bead(65.0 * eps, 125.0 * eps)),
     ] {
-        let e = made(narrow).unwrap_err();
+        let e = made(narrow, 1.0).unwrap_err();
         assert!(
             matches!(
                 &e,
-                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. }
-                    | ScrewSweepError::TurnsUndecided { turns: 0, segments: [x, y], .. }
-                    if x == y
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. } if x == y
             ),
             "{what}: {e:?}"
         );
     }
-    made(bead(0.5e-3, 0.7e-3, true)).unwrap();
-    made(bead(0.5e-3, 0.7e-3, false)).unwrap();
+    made(lens(1.4e-3), 0.05).unwrap();
+    made(bead(1.0e-3, 1.4e-3), 0.05).unwrap();
 }
 
 /// **What the walls stray by is taken off the gap**: turns apart by what

@@ -1808,7 +1808,9 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
     match step {
         S::Line(_) => true,
         S::LineTo(target) => match target {
-            // A length along the heading ([`crate::trace`]).
+            // A length along the heading: to a trace's crossing
+            // ([`crate::trace`]), or to a coordinate
+            // ([`profile::Step::LineToCoordinate`]).
             T::OnTrace { .. } | T::AtX(_) | T::AtY(_) => true,
             T::Point(_) | T::Start | T::StartArriving => false,
         },

@@ -585,17 +585,16 @@ impl Selection {
 }
 
 /// Whether the selection still denotes something in the evaluation on
-/// screen — the ratified resolution-failure semantics
-/// (`docs/SELECT-DESIGN.md` §4), as a value.
+/// screen, as a value. A name is resolved by the kernel's one rule
+/// (`docs/SELECT-DESIGN.md` §4).
 ///
 /// **A vanished reference is a STATE, not an event.** Nothing clears
 /// the selection when the thing it names stops existing (an undo goes
 /// back to what its press replaced, `OpOutcome::selects`): the name
 /// stays, this verdict changes, and the chrome renders the unresolved
 /// state distinctly while the affordances that need a live entity
-/// switch off. That is the whole of GQ7's recorded constraint (tools
-/// survive the referenced entity vanishing) at v1's single-select
-/// scope.
+/// switch off ([`Standing::live`]). The switching off is this module's
+/// own choice: no design clause states it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Standing {
     /// There is nothing selected to resolve.
