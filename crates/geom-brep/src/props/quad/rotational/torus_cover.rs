@@ -405,6 +405,20 @@ mod tests {
         assert_eq!(slot(1.0), told_apart(2));
     }
 
+    /// A small face is metered over its own rim, and not over a neighbour's
+    /// however long: it reads, and counts. Metered over the last face's it
+    /// would be thin and left out, and two would be counted for three.
+    #[test]
+    fn a_small_face_reads_over_its_own_rim() {
+        let long = 1.0 / Tol::witness().eps();
+        let edges = [
+            vec![(Some(1), pt(1.0)), (Some(2), pt(1.0)), (None, pt(1.0))],
+            vec![(Some(0), pt(1.0)), (None, pt(1.0))],
+            vec![(Some(0), pt(1.0)), (None, pt(long))],
+        ];
+        assert_eq!(both(&[30.0, 1.0, 40.0], &edges), told_apart(3));
+    }
+
     /// A face too thin to have a side is left out, and two others say,
     /// whichever sign its area has.
     #[test]

@@ -463,7 +463,14 @@ of the tool's inner touches can reach the result. So:
   itself over an area is `TouchesItself`, and a refusal of the union
   itself is `ToolFuseRefused`;
 - the result is told in the tool's own cells, and not in the union's
-  (`boolean/material.rs`).
+  (`boolean/material.rs`). An edge that the union made has no such cell,
+  so the naming is told what each is: a piece of an edge of the tool, or a
+  seam between two of its solids, with the tool's faces on either side
+  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
+  and an edge that it joined of an edge of the tool and a seam, are not
+  told, and a cut that keeps one refuses its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
+  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
@@ -880,7 +887,12 @@ how a touch is kept.
 - **Merging never fuses two vertices**, and the carry rests on that. It
   deletes a vertex only with a loose seam edge, or where it joins two
   edges. The records of the three cells that a join replaces go to the
-  edge that it makes.
+  edge that it makes, or, where that edge's end owns the touch
+  (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
+  carry decides which, for every operation that joins or merges
+  (`boolean/records.rs`, `landings`). *Not yet*: a touch on another edge
+  that the joined one meets twice
+  (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
 
 ### The embedding question

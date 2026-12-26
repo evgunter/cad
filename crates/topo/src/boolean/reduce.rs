@@ -9734,13 +9734,16 @@ mod declaration_order_rows {
         );
         for class in [GlueClass::Rest, GlueClass::Tangent] {
             let door = match class {
-                GlueClass::Tangent => {
-                    crate::boolean::glue::decided_glue(&x, &y, &crate::boolean::Glue::none(), b)
-                        .expect("the door reads every pair")
-                        .pairs
-                        .iter()
-                        .any(|p| (p.a, p.b) == (xw, yw) && p.class() == GlueClass::Tangent)
-                }
+                GlueClass::Tangent => crate::boolean::glue::decided_glue(
+                    &crate::face_boxes::Indexed::fresh(&x, b),
+                    &crate::face_boxes::Indexed::fresh(&y, b),
+                    &crate::boolean::Glue::none(),
+                    b,
+                )
+                .expect("the door reads every pair")
+                .pairs
+                .iter()
+                .any(|p| (p.a, p.b) == (xw, yw) && p.class() == GlueClass::Tangent),
                 _ => contact_door((&x, xw), (&y, yw), class, None, b),
             };
             assert!(

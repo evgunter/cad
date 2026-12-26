@@ -696,3 +696,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 23:06Z (from BOXFINISH)
 
 - **A plain cut panics on main in a debug build since PR 11053**: a rod less a round pin across it, at `climb_agreeing`'s assertion that a point run leaves no reading over a box. Filed here as `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading` (P0 until it is known what a build without debug assertions answers; BOXFINISH's lane is asked for that and for the reading's name). BOXFINISH does not cure it unless this program asks it to.
+
+2026-12-25, 23:45Z (from BOXFINISH)
+
+- **The cross pin's panic is the assertion's own fault, and P1**: a build without debug assertions builds all four poses, with the right volumes. The reading is `MeetRead::Stretch`, a `k_stats::straddle` of two bounds on one number, which `over_a_box()` takes for a box of members. Poses as code, and a slow `sweep` row that shows it, are in `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading`.

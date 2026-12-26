@@ -2359,10 +2359,15 @@ impl<T: geom_core::Real> PairSenses<T> {
             let Some((member, other, at)) = place(row.operand, row.vertex)? else {
                 continue;
             };
+            let topo::OperandEdge::Of(edge) = row.edge(naming) else {
+                unreachable!(
+                    "a union fuses no tool, so each edge it classes is a member's: {row:?}"
+                )
+            };
             self.classes.push(PairClass {
                 member,
                 other,
-                edge: row.edge,
+                edge,
                 at,
                 starts: row.starts,
                 inside: row.class != topo::SideCode::Out,

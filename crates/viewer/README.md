@@ -1847,14 +1847,24 @@ when it goes, nothing is said, unless a person has moved the part since.
   member too, so the order of the two does not matter.
   - **Where the result goes.** It takes the place of one operand, in every
     list that shows that body, and the other operands' entries go, since
-    their material is in the result or is only the tool.
+    their material is in the result or is only the tool. **Where a result
+    stands does not turn on the order in which its operands were picked.**
     - A cut stands where the body cut stood, however the product shows it.
     - A union or an intersection stands in the place of an operand that the
       product lists itself, before one that it shows only through a copy, a
-      cut or a piece; of several shown alike, of the first picked.
-    - Where the product shows none of them, the first that any list shows
-      gives its place. Where it is empty, each body that nothing reads
-      counts as shown.
+      cut or a piece, and before one that only a list outside the product
+      shows. Where the product is empty, each body that nothing reads counts
+      as shown.
+    - Of several shown alike, one whose place can be written, by the rules
+      below and in its space; then one that stands in every list that
+      another does and in more; and otherwise the one made first in the
+      document. Where none can be written, the press is refused for the one
+      made first.
+    - A list holds only bodies of its own space, so a result stands in the
+      space of the body whose place it takes, and the others come there. Of
+      two bodies that no list shows, that is the space of the one made
+      first, if the other can go to it, and else the other's. A cut stands
+      in the space of the body cut, if its tools can come there.
     - The product shows what its value holds, through a feature of a list as
       well; what an intersection shares, or a cut takes away again, it does
       not hold.
@@ -1862,11 +1872,10 @@ when it goes, nothing is said, unless a person has moved the part since.
       with all that it is made of. The press is refused where the cut is one
       of a body that the result is made of.
 
-    So a press that takes a body out of the product shows the result in it.
-    *Not yet* in each place that the body goes from: of two bodies that the
-    product shows in copies only, one can go from a copy that the result
-    does not stand in
-    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
+    So a press that takes a body out of the product shows the result in it,
+    though not in each place that the body goes from: of two bodies in two
+    placed lists, neither of which has both, one goes from its copy, and the
+    result stands in the other.
   - **A list that shapes the product keeps its bodies**: one that a cut's
     tool or an operand of an intersection reads, at any depth, a piece of a
     copy included. The cut or the intersection would change where the body

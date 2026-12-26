@@ -1,0 +1,299 @@
+//! **A wall of a full turn is drilled alike wherever its seam stands.** A
+//! pipe, a cup, a cone's pipe and a rod, each one full revolve, less a tool
+//! that goes through both sides. Where the seam runs through an opening the
+//! cut walls off the whole rest of the wall as the new piece, and the piece
+//! left is half the opening, whose whole boundary lies on the new one's: so
+//! the wall's other opening has to be placed by the new piece's own boundary.
+//!
+//! `y` is the axis, and the seam stands at azimuth 0. The tool is turned
+//! about the axis instead, so an azimuth is the angle from the opening's
+//! middle to the seam.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Point2, Point3, Tol, Vec3};
+use profile::test_support::bulge_loop;
+use sweep::Revolution;
+use sweep::test_support::{at_rest, extruded, revolved_about_y, sketch_from_axes};
+use topo::{AtRestBody, BooleanOp, BooleanResult};
+
+type Solid = AtRestBody<f64>;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The full revolve of the polygon `at` of `(radius, height)`.
+fn turned(at: &[(f64, f64)]) -> Solid {
+    let outline = at.iter().map(|&(r, y)| (Point2::new(r, y), 0.0)).collect();
+    at_rest(&revolved_about_y(outline, Revolution::Full, tol()), tol())
+}
+
+fn pipe(bore: f64) -> Solid {
+    turned(&[(bore, 0.0), (1.0, 0.0), (1.0, 2.0), (bore, 2.0)])
+}
+
+fn cup() -> Solid {
+    turned(&[
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 2.0),
+        (0.55, 2.0),
+        (0.55, 0.3),
+        (0.0, 0.3),
+    ])
+}
+
+fn cone_pipe() -> Solid {
+    turned(&[(0.75, 0.0), (1.2, 0.0), (0.9, 2.0), (0.45, 2.0)])
+}
+
+fn ball() -> Solid {
+    let half = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    at_rest(&revolved_about_y(half, Revolution::Full, tol()), tol())
+}
+
+fn rod() -> Solid {
+    turned(&[(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)])
+}
+
+/// The prism of `outline` (across, up; with its bulges) through the axis at
+/// azimuth `degrees`, from 2 before it to 2 past it.
+fn through(degrees: f64, outline: &[([f64; 2], f64)]) -> Solid {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let along = Vec3::new(c, 0.0, -s);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let across = up.cross(along);
+    let sketch = sketch_from_axes(Point3::origin() - along * 2.0, across, up, tol());
+    let outline = outline
+        .iter()
+        .map(|&([x, y], bulge)| (Point2::new(x, y), bulge))
+        .collect();
+    at_rest(
+        &extruded(sketch, vec![bulge_loop(outline)], 4.0, tol()),
+        tol(),
+    )
+}
+
+/// A slot across `x` and up `y`.
+fn slot(degrees: f64, x: [f64; 2], y: [f64; 2]) -> Solid {
+    let corners = [[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]];
+    through(degrees, &corners.map(|p| (p, 0.0)))
+}
+
+/// A round pin at mid height. Its two arcs meet level with its middle, so
+/// a wall's seam through the middle runs between them.
+fn pin(degrees: f64, radius: f64) -> Solid {
+    through(degrees, &[([-radius, 1.0], 1.0), ([radius, 1.0], 1.0)])
+}
+
+/// The volume of `a op b`, a sound body.
+fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
+    let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+    let body = match made {
+        Ok(BooleanResult::Body(out)) => out.body,
+        Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+        Err(refused) => panic!("{what}: {refused}"),
+    };
+    let found = topo::validate_geometric(&body, tol());
+    assert!(found.is_ok(), "{what}: {found:?}");
+    topo::test_support::pinned_volume(what, &body, tol()).volume
+}
+
+/// `wall` less `tool` has one volume with the seam in either opening and
+/// clear of both.
+fn alike(what: &str, wall: &Solid, tool: impl Fn(f64) -> Solid, seams: &[f64]) {
+    let clear = volume(what, BooleanOp::Subtract, wall, &tool(90.0));
+    for &seam in seams {
+        let what = format!("{what}, the seam {seam} degrees off");
+        let got = volume(&what, BooleanOp::Subtract, wall, &tool(seam));
+        assert!((got - clear).abs() < 1e-6, "{what}: {got} against {clear}");
+    }
+}
+
+/// The slot of the tracker's row, off the middle and off mid height.
+fn row_slot(degrees: f64) -> Solid {
+    slot(degrees, [-0.2, 0.15], [0.7, 1.3])
+}
+
+const IN_AN_OPENING: [f64; 5] = [0.0, 1.0, 4.0, -3.0, 180.0];
+
+/// *Breaks if* a wall's other opening is placed by a point outside the new
+/// piece: none is.
+#[test]
+fn a_pipe_is_slotted_alike_wherever_its_seam_stands() {
+    alike("a pipe", &pipe(0.55), row_slot, &IN_AN_OPENING);
+}
+
+#[test]
+fn a_thick_and_a_thin_pipe_are_slotted_alike() {
+    for bore in [0.05, 0.3, 0.95] {
+        alike(&format!("bore {bore}"), &pipe(bore), row_slot, &[0.0, 4.0]);
+    }
+}
+
+#[test]
+fn a_cup_is_slotted_alike_wherever_its_seam_stands() {
+    alike("a cup", &cup(), row_slot, &[0.0, 4.0, 180.0]);
+}
+
+#[test]
+fn a_rod_is_slotted_alike_wherever_its_seam_stands() {
+    alike("a rod", &rod(), row_slot, &IN_AN_OPENING);
+}
+
+/// Round pins, whose arcs on the wall are splines.
+#[test]
+fn a_pipe_is_cross_drilled_alike_wherever_its_seam_stands() {
+    for radius in [0.05, 0.2, 0.3] {
+        let what = format!("a pin of {radius}");
+        alike(&what, &pipe(0.55), |at| pin(at, radius), &[0.0, 180.0]);
+    }
+}
+
+#[test]
+fn a_cup_a_cone_and_a_rod_are_cross_drilled_alike() {
+    for (what, wall) in [("a cup", cup()), ("a cone", cone_pipe()), ("a rod", rod())] {
+        alike(what, &wall, |at| pin(at, 0.2), &[0.0, 4.0, 180.0]);
+    }
+}
+
+/// The union, in both orders, and the intersection add up with the cut.
+#[test]
+fn a_beam_through_a_pipe_unites_and_meets_it_wherever_its_seam_stands() {
+    let wall = pipe(0.55);
+    for seam in [0.0, 4.0, 180.0] {
+        let beam = row_slot(seam);
+        let ask = |op, a, b| volume(&format!("{op:?} at {seam}"), op, a, b);
+        let own = |b| topo::test_support::pinned_volume("an operand", b, tol()).volume;
+        let shared = ask(BooleanOp::Intersect, &wall, &beam);
+        let united = ask(BooleanOp::Union, &wall, &beam);
+        let turned = ask(BooleanOp::Union, &beam, &wall);
+        assert!((united - turned).abs() < 1e-6, "{united} against {turned}");
+        let sum = own(&wall) + own(&beam) - shared;
+        assert!((united - sum).abs() < 1e-6, "{united} against {sum}");
+    }
+}
+
+/// The sector from azimuth `from` to `to`, in degrees, over the heights `y`
+/// and the radii `r`: a wedge from the axis where `r[0]` is zero.
+fn sector([from, to]: [f64; 2], y: [f64; 2], r: [f64; 2]) -> Solid {
+    let floor = Point3::new(0.0, y[0], 0.0);
+    let sketch = sketch_from_axes(floor, Vec3::unit_x(), -Vec3::unit_z(), tol());
+    let at = |r: f64, degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        (Point2::new(r * c, r * s), 0.0)
+    };
+    let outline = if r[0] > 0.0 {
+        vec![at(r[0], from), at(r[1], from), at(r[1], to), at(r[0], to)]
+    } else {
+        vec![at(0.0, 0.0), at(r[1], from), at(r[1], to)]
+    };
+    let made = extruded(sketch, vec![bulge_loop(outline)], y[1] - y[0], tol());
+    at_rest(&made, tol())
+}
+
+fn less(what: &str, a: &Solid, b: &Solid) -> Solid {
+    match topo::subtract(a, b, tol()) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        Ok(BooleanResult::Empty) => panic!("{what}: empty"),
+        Err(refused) => panic!("{what}: {refused}"),
+    }
+}
+
+/// `wall` with a hole through it at azimuths 127 to 147 over `hole`, less a
+/// wedge from azimuth 0 to 20 over `cut`, all turned on by `turn` degrees
+/// against the seam.
+fn holed_then_cut(wall: &Solid, hole: [f64; 2], cut: [f64; 2], turn: f64) -> f64 {
+    let what = format!("turned {turn:e}");
+    let hole = sector([127.0 + turn, 147.0 + turn], hole, [0.3, 1.5]);
+    let holed = less(&what, wall, &hole);
+    let wedge = sector([turn, 20.0 + turn], cut, [0.0, 3.0]);
+    volume(&what, BooleanOp::Subtract, &holed, &wedge)
+}
+
+/// **A tool's side on a wall's seam, or a hair from it, cuts as it does
+/// clear of it**: the side's copy of the seam walls off a piece of no width,
+/// which holds none of the wall's holes. A ball's whole face runs back along its
+/// seam as well, and is told from the piece by the rest of the seam. *Breaks
+/// if* such a piece is asked by a path to its own edges: each lies on the
+/// other.
+#[test]
+fn a_tools_side_on_the_seam_cuts_as_clear_of_it() {
+    let ball = ball();
+    let (mid, top) = ([0.6, 1.1], [1.0, 3.0]);
+    let slit = [1.3, 1.35];
+    for (what, wall, hole, cut) in [
+        ("a pipe, through the middle", pipe(0.55), slit, mid),
+        ("a pipe, open at the top", pipe(0.55), slit, top),
+        ("a cup, through the middle", cup(), slit, mid),
+        ("a rod, through the middle", rod(), slit, mid),
+        ("a ball", ball.clone(), [-0.1, 0.1], [-0.3, 0.3]),
+        ("a ball, low", ball.clone(), [0.5, 0.55], [-0.3, -0.15]),
+        ("a ball, high", ball, [-0.55, -0.5], [0.2, 0.35]),
+    ] {
+        let clear = holed_then_cut(&wall, hole, cut, 60.0);
+        // Half of a billionth of the radius, as an angle.
+        let hair = 5e-10_f64.to_degrees();
+        for turn in [0.0, hair, -hair, -20.0] {
+            let got = holed_then_cut(&wall, hole, cut, turn);
+            assert!(
+                (got - clear).abs() < 1e-6,
+                "{what}, turned {turn:e}: {got} against {clear}"
+            );
+        }
+    }
+}
+
+/// The volumes of the halves of a pipe, drilled at azimuths 40 to 50, 127 to
+/// 147 and 175 to 185, on either side of the plane through its axis at
+/// azimuth 0, all turned on by `turn` degrees against the seam.
+fn drilled_then_split(turn: f64) -> [f64; 2] {
+    let what = format!("a split turned {turn:e}");
+    let reach = [0.3, 1.5];
+    let holes = [
+        sector([40.0 + turn, 50.0 + turn], [1.6, 1.7], reach),
+        sector([127.0 + turn, 147.0 + turn], [1.3, 1.35], reach),
+        sector([175.0 + turn, 185.0 + turn], [0.4, 0.5], reach),
+    ];
+    let wall = holes.iter().fold(pipe(0.55), |w, h| less(&what, &w, h));
+    let (s, c) = turn.to_radians().sin_cos();
+    let across = Vec3::new(s, 0.0, c);
+    let plane = topo::test_support::split_plane(Point3::origin(), across, tol());
+    let halves = topo::split(&wall, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    [halves.above, halves.below].map(|half| {
+        let topo::SplitPart::Body(half) = half else {
+            panic!("{what}: an empty half");
+        };
+        topo::validate_geometric(&half, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        topo::test_support::pinned_volume(&what, &half, tol()).volume
+    })
+}
+
+/// **A wedge from pole to pole of a drilled ball cuts alike** whether the
+/// seam is in what it takes, in what it leaves, or on its far side.
+#[test]
+fn a_wedge_over_both_poles_of_a_ball_cuts_alike() {
+    let cut = |turn| holed_then_cut(&ball(), [-0.1, 0.1], [-2.0, 2.0], turn);
+    let clear = cut(60.0);
+    for turn in [-10.0, 5.0, -20.0] {
+        let got = cut(turn);
+        assert!((got - clear).abs() < 1e-6, "turned {turn}: {got}");
+    }
+}
+
+/// **A drilled pipe splits along its seam as it does clear of it**: the
+/// chord along the seam walls off a piece of no width.
+#[test]
+fn a_drilled_pipe_splits_through_its_seam_as_clear_of_it() {
+    let clear = drilled_then_split(60.0);
+    for turn in [0.0, 180.0] {
+        let got = drilled_then_split(turn);
+        for (got, clear) in got.into_iter().zip(clear) {
+            assert!(
+                (got - clear).abs() < 1e-6,
+                "turned {turn:e}: {got} against {clear}"
+            );
+        }
+    }
+}

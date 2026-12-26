@@ -17,11 +17,12 @@ Each caller outside tests that is left, by reading and not by running:
 
 **The other side is asked too, so the pair is sound.**
 
-- `replace_face::within_eps_along` and `props::settle::relation_step`: a
-  gap is within ε where its farther end reads `Zero` or `Positive`, and past
-  it where its nearer end reads `Negative`. That is no one sign over two
-  ends: `Margin::less_between` would leave undecided a gap whose ends read
-  `Zero` and `Positive`, which is within ε at both.
+- `props::settle::relation_step`: a relation holds where its worse end reads
+  `Zero` or `Positive`, and fails where its better end reads `Negative`. That
+  is no one sign over two ends: `Margin::less_between` would leave undecided
+  one whose ends read `Zero` and `Positive`, which holds at both.
+  `k_stats::decide_whether_negative` answers such a question over a `Reach`
+  (`replace_face::within_eps_along`), and this one's change is a bare `f64`.
 - `pair_section`'s `within_span`: less `along`, then plus it, but only to
   refuse. `clear_of`: less `along`, then plus it and twice the zero, at two
   meters, so it is no one quantity's two ends.

@@ -231,6 +231,8 @@ as a signed-area or winding sum over a vertex list.
   about a PAIR of loops, and no single point's walk answers it. Removing
   the `Disc` class would therefore be wrong: the arc-aware walk does not
   replace it.
+  *(2026-12-26: PR 11199 took out that arm and `loop_circle`, which `loop_shape` had become. Check 9
+  reads each arc of one loop against each of the other, with the same answers.)*
 - **`LoopShape::{Polygon, ArcParity, NoWalk}` have no production
   reader.** They are produced on every call and read only by test rows
   that assert a fixture's class: `validate.rs`'s lune test, and

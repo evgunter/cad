@@ -2629,13 +2629,10 @@ fn collinear_overlap<T: Decide>(
 }
 
 /// Line/line contacts, read in the order in which check 9 reads two
-/// straight edges (`topo::validate`'s `lines_meet`). The two part in two
-/// places. Check 9 reads points the session box bounds and takes its gap
+/// straight edges (`topo::validate`'s `lines_meet`). The two part in one
+/// place. Check 9 reads points the session box bounds and takes its gap
 /// and its overlap as they stand; this crate bounds none, so it reads both
-/// past their rounding ([`on_one_line_charged`]). And here the gap is a
-/// [`Screen`], and one segment's sides answer past the other's undecided
-/// one, where check 9 leaves both on the record
-/// (`work/boxfinish/check-9-leaves-its-gap-on-the-record-where-the-sides-answer.md`).
+/// past their rounding ([`on_one_line_charged`]).
 ///
 /// - First the **`Gate::SegmentGap`** predicate ([`gaps_apart`]): the gap
 ///   between the two spans' projections on either one's axis, past its
