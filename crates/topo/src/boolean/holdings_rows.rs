@@ -91,9 +91,10 @@ fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> 
 
 /// **The part of a region that a face holds is outlined where either's area
 /// lies along the other's boundary**, and two parts touch where their outlines
-/// do, or where one lies inside the other. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
-/// sides of `x = 0` and stops at `x = 2`, one over the rest of it, and one that
-/// starts at `x = 3`. A fourth lies inside the first, off its outline.
+/// do, or where one lies inside the other. The region is `[0,6] × [0,2]`, over a
+/// face that runs on past it on both sides of `x = 0` and stops at `x = 2`, one
+/// over the rest of it, and one that starts at `x = 3`. A fourth lies inside the
+/// first, off its outline.
 #[test]
 fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() {
     let top = |x, y| {
@@ -158,6 +159,41 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
         !touch(&ell, &clear),
         "beside the L's arm, and a unit from its part"
     );
+}
+
+/// **A part inside another's hole does not touch it**: a ring's part of a
+/// region, and that of a face in the ring's hole, a unit from its rim. Over a
+/// face without the hole it does.
+#[test]
+fn a_part_in_the_hole_of_another_stands_apart_from_it() {
+    let top = |body, face| {
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let square = |lo, hi| at_one(&rect((lo, hi), (lo, hi)), true);
+    let (plate, plate_top) = square(0.0, 7.0);
+    let plate = finished("the plate", plate, tol());
+    let hole = finished(
+        "the hole",
+        brick::<f64>((2.0, 5.0), (2.0, 5.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let Ok(BooleanResult::Body(cut)) = super::subtract(&plate, &hole, tol()) else {
+        panic!("the hole cuts through");
+    };
+    let ring = Body::clone(&cut.body);
+    let ring_top = crate::test_support::face_facing(&ring, 1.0);
+    let (whole, whole_top) = square(0.0, 7.0);
+    let region = top(whole, whole_top);
+    let of = |body, face| HeldPart::of(&region, &top(body, face), band()).unwrap();
+    let (disc, disc_top) = square(3.0, 4.0);
+    let (ring, disc) = (of(ring, ring_top), of(disc, disc_top));
+    let plate = of(Body::clone(&plate), plate_top);
+    for (a, b) in [(&ring, &disc), (&disc, &ring)] {
+        assert!(!a.touches(b, band()).unwrap(), "in the hole");
+    }
+    for (a, b) in [(&plate, &disc), (&disc, &plate)] {
+        assert!(a.touches(b, band()).unwrap(), "in the plate");
+    }
 }
 
 /// **The door says how two faces meet**: in area by each kind of witness,

@@ -875,7 +875,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let members = members.as_slice();
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
-    let mut held_in = BTreeMap::new();
+    let mut held_in = HeldIn::new();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let handed = match verdicts {
@@ -1283,6 +1283,9 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
+/// The members, by place, that some region's part stands in ([`lost_parts`]).
+type HeldIn<T> = BTreeMap<usize, Arc<Body<T>>>;
+
 /// The parts of each region that `step` lost, in the order of its discard rows
 /// ([`NaryStep::parts`]), whose member faces `holdings` gives. `held_in` has
 /// each member that an earlier step's part stands in, for this one's to share.
@@ -1290,7 +1293,7 @@ fn lost_parts<T: Decide + crate::AtRestPolicy>(
     op: NaryOp,
     step: &BooleanBody<T>,
     holdings: &Holdings,
-    (members, held_in): (&[NaryMember<'_, T>], &mut BTreeMap<usize, Arc<Body<T>>>),
+    (members, held_in): (&[NaryMember<'_, T>], &mut HeldIn<T>),
     band: Band,
 ) -> Vec<LostParts<T>> {
     let parts = |(row, held): (&super::DiscardRow, &Held)| {

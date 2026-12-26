@@ -589,15 +589,20 @@ impl<T: geom_brep::ScalarLanes> HeldPart<T> {
     /// can lie beside the part, where the two run along one line on either side
     /// of it. Nothing lies in a line off its outline, which is all of it.
     fn holds(&self, q: Point3<T>, band: Band) -> Result<bool, OverlapRefusal> {
+        // Each is asked: one that does not hold the point answers, past one
+        // that gave no verdict.
+        let mut unread = None;
         for region in &self.within {
             let RegionCell::Face(face) = region.region().cell else {
                 return Ok(false);
             };
-            if place((region.body(), face), q, band)? != FaceContainment::In {
-                return Ok(false);
+            match place((region.body(), face), q, band) {
+                Ok(FaceContainment::In) => {}
+                Ok(_) => return Ok(false),
+                Err(refusal) => unread = unread.or(Some(refusal)),
             }
         }
-        Ok(true)
+        unread.map_or(Ok(true), Err)
     }
 }
 
