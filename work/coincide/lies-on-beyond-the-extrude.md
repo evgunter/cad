@@ -28,3 +28,12 @@ All of this is sound, since nothing is proven falsely, but it leaves rows unprov
 ## Slate triage (2026-10-28, INTENT)
 
 Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT's D10 build that belongs to COINCIDE's charter (the coincidence door and its lint). INTENT keeps D10's core (G and its riders, the stage-3 umbrellas, the carry, the refactor rows, the roots rename); Ev asked for INTENT's slate to be cut to its charter and its residue handed on (in chat, 2026-10-28).
+
+## A cut rim is not read as on its cap (2026-12-26, REFS)
+
+"A rim edge lies on its cap" holds "for any minter" only where the rim's name
+is one segment: `on_face` asks both names for exactly one. A loft's rim that
+the kernel cut is `[RimEdge(..), SubArc(q)]` or `[RimEdge(..), Between(..)]`,
+so it answers `false` for its own cap. From reading, not run. It is sound, as
+the rest of this row is. Which trailing segments say a piece of the same thing
+is `RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`).

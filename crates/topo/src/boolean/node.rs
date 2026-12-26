@@ -31,7 +31,7 @@
 //! **A neutral point of a tangency** (C7, `geom_brep::NodeSides::Across`),
 //! where the curve a cylinder's wall and a torus's cross along meets the
 //! meridian they touch along, is listed as a node and is not minted. On
-//! an edge of both faces it is a point of a rim the glue door decided, and
+//! an edge of both bodies it is a point of a rim the glue door decided, and
 //! this pass leaves it to that door; inside a face it refuses
 //! ([`super::NodeWhy::Neutral`]). No pose measured reaches that refusal: an
 //! edge that crosses the meridian inside a face is tangent to the other wall
