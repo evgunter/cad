@@ -364,6 +364,17 @@ fn the_sampled_drift_stays_within_the_stated_bound() {
         }
     }
     println!("unbounded: {unbounded:#?}");
+    // Only a circle that lies well off its line, or one bent within a
+    // tangent plane, may go near enough to an axis to be left unbounded.
+    for (family, rows) in &unbounded {
+        let far = |at: &String| at.contains("1e-2") || *family == "touching";
+        assert!(rows.iter().all(far), "{family}: {rows:#?}");
+    }
+    let touching = rows.iter().filter(|row| row.family == "touching").count() * 2;
+    assert!(
+        unbounded["touching"].len() * 2 < touching,
+        "half of the {touching} touching rows are unbounded"
+    );
     println!("{} rows; worst sampled/stated: {worst:#?}", rows.len());
     for (family, (ratio, at)) in &worst {
         assert!(

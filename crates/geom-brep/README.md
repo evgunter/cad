@@ -1007,8 +1007,9 @@ it, so Taylor gives `|s′| ≤ 2ε/δ + Nδ/2`. The better of `δ = h/2` and
     |s′| ≤ max(4ε/h, √(εN)) + √(εN),   V² ≥ c² − s′².
 
 **Where a floor reaches zero** the bound is infinite or no number, and the
-tube refuses, typed. That is a circle that may meet the axis or an apex, a
-torus whose tube fills its ring to within ε, and an edge so short (about
+tube refuses, typed. That is a circle that may meet the axis or an apex (the
+whole circle, even where the edge is an arc of it that does not), a torus
+whose tube fills its ring to within ε, and an edge so short (about
 `4ε`) that standing within ε says nothing of its direction.
 
 **How tight it is.** Along the meridian of a pipe's bend (`R = 1`,
