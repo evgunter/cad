@@ -612,16 +612,38 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
     in_orders(what, pose, &["K first", "K second"], want, tol);
 }
 
-/// Whether two of `body`'s solids hold the node `at`: a partner that the cone
-/// cuts in two there, on the record or not. A ball that cuts `K` in two off
+/// The solids of `body` that hold the node `at`: two where the cone cuts the
+/// partner in two there, on the record or not. A ball that cuts `K` in two off
 /// the node leaves its parts apart.
-fn parts_meet_at_the_node(body: &topo::Body<f64>, at: Point3<f64>, tol: Tol) -> bool {
-    let holding: std::collections::BTreeSet<_> = body
-        .vertex_points()
+fn solids_at_the_node(
+    body: &topo::Body<f64>,
+    at: Point3<f64>,
+    tol: Tol,
+) -> std::collections::BTreeSet<topo::SolidKey> {
+    body.vertex_points()
         .filter(|(_, p)| (*p - at).norm() <= 10.0 * tol.eps())
         .filter_map(|(v, _)| body.solid_of_face(*body.faces_of_vertex(v)?.first()?))
-        .collect();
-    holding.len() > 1
+        .collect()
+}
+
+/// Whether `found` leaves open how two of the solids `held` stand to each
+/// other: the two, or a face of each.
+fn leaves_two_open(
+    found: &topo::ValidationError,
+    held: &std::collections::BTreeSet<topo::SolidKey>,
+    body: &topo::Body<f64>,
+) -> bool {
+    let topo::ValidationError::CensusUndecidable { a, b, reason, .. } = *found else {
+        return false;
+    };
+    let pair = match (a, b) {
+        (topo::EntityId::Face(a), topo::EntityId::Face(b)) => [a, b].map(|f| body.solid_of_face(f)),
+        (topo::EntityId::Solid(a), topo::EntityId::Solid(b)) => [Some(a), Some(b)],
+        _ => return false,
+    };
+    reason == topo::Undecidable::MayOverlap
+        && pair[0] != pair[1]
+        && pair.iter().flatten().filter(|s| held.contains(s)).count() == 2
 }
 
 /// [`every_order`] over the orders `orders` names alone (`"K first"`,
@@ -691,16 +713,14 @@ fn in_orders(
                         .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
                     let contacts = res.body().expect("material").contacts();
                     let rest = topo::validate_pseudomanifold(body, contacts, tol);
-                    if parts_meet_at_the_node(body, pose.at, tol) {
+                    let held = solids_at_the_node(body, pose.at, tol);
+                    if held.len() > 1 {
                         // Two solids that touch at curved faces, which the
                         // census leaves open whatever is on the record
                         // (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
                         let errors = rest.expect_err("two curved parts meet at the node");
                         assert!(
-                            errors.iter().all(|e| matches!(
-                                e,
-                                topo::ValidationError::CensusUndecidable { .. }
-                            )),
+                            errors.iter().all(|e| leaves_two_open(e, &held, body)),
                             "{label}: tier 3′: {errors:?}"
                         );
                     } else {
