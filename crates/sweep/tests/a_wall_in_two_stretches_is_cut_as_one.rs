@@ -1,15 +1,15 @@
-//! **Two faces far apart on one cylinder are cut by one plane, each by what
-//! it reads over its own reach**: a rod with a groove round its middle keeps
-//! two short stretches of one wall. A plane that leans off the axis by about
-//! the band runs along the rulings of each stretch, though over the length of
-//! the rod the lean is plain. So each stretch is cut straight. Red where one
-//! reading over both stretches says what each is cut in: the section is then
-//! an ellipse some `1/ε` long, or undecided.
+//! **Two faces far apart on one cylinder take one section**
+//! (`[one-way.region]`): a rod with a groove round its middle keeps two short
+//! stretches of one wall. A plane that leans off the axis by about the band
+//! runs within it along the rulings of each stretch, and over the length of
+//! the rod the lean shows. No curve that the kernel holds is the section of
+//! both, so the split refuses, and says which of two things stopped it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_brep::SectionPoseRead;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
-use topo::{AtRestBody, Body};
+use topo::{AtRestBody, Body, JoinError, SplitError};
 
 /// The rod's half length, its unit radius's stretch at each end, and the
 /// radius of its groove.
@@ -42,7 +42,7 @@ fn volume(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
 }
 
 #[test]
-fn a_plane_that_leans_by_the_band_cuts_two_far_stretches_along_their_rulings() {
+fn a_plane_that_leans_by_the_band_off_two_far_stretches_is_refused_at_the_section() {
     let tol = Tol::witness();
     let washer = less(&rod(2.0, HALF - KEPT, tol), &rod(NECK, HALF, tol), tol);
     let grooved = less(&rod(1.0, HALF, tol), &washer, tol);
@@ -51,23 +51,40 @@ fn a_plane_that_leans_by_the_band_cuts_two_far_stretches_along_their_rulings() {
     let past = 2.0 * KEPT * (OFF.acos() - OFF * (1.0 - OFF * OFF).sqrt());
     let turned = core::f64::consts::PI;
     let whole = turned * (2.0 * KEPT + NECK * NECK * 2.0 * (HALF - KEPT));
-    let zero = Band::linear(tol).unwrap().zero();
-    for lean in [0.0625, 0.125, 0.25, 0.5, 1.0] {
-        let lean = lean * zero;
+    let band = Band::linear(tol).unwrap();
+    let split = |lean: f64| {
         let normal = Vec3::new(1.0, 0.0, lean);
-        let normal = normal / normal.norm();
-        let plane = topo::test_support::split_plane(Point3::new(OFF, 0.0, 0.0), normal, tol);
-        let parts = topo::splitting::split(&grooved, &plane, tol)
-            .unwrap_or_else(|refused| panic!("lean {lean:e}: {refused:?}"));
-        let sides = [(&parts.above, past), (&parts.below, whole - past)];
-        for (side, truth) in sides {
-            let (read, pad) = volume(side.body().unwrap(), tol);
-            // The chord is at most two wide, and each stretch `KEPT` long.
-            let moved = 4.0 * KEPT * HALF * lean;
-            assert!(
-                (read - truth).abs() <= pad + moved + 1e-12 * whole,
-                "lean {lean:e}: {read} ± {pad:e}, not {truth}"
-            );
+        let at = Point3::new(OFF, 0.0, 0.0);
+        let plane = topo::test_support::split_plane(at, normal / normal.norm(), tol);
+        topo::splitting::split(&grooved, &plane, tol)
+    };
+    // In band over the rod: whether the plane leans off the wall is open.
+    for lean in [0.0625, 0.125] {
+        let refused = split(lean * band.zero()).err();
+        assert!(
+            matches!(&refused, Some(SplitError::Join(JoinError::Escalated { diag, .. }))
+                if diag.predicate == Some(SectionPoseRead::PlaneCylinderParallel.erased())),
+            "lean {lean} zeros: {refused:?}"
+        );
+    }
+    // Definite over the rod: an ellipse whose own rounding is past the band,
+    // or, at a wide band, one that is not, whose split is the right one.
+    for lean in [0.3, 0.5, 1.0] {
+        let lean = lean * band.zero();
+        match split(lean) {
+            Err(SplitError::Join(JoinError::SectionUnresolved { .. })) => {}
+            Ok(parts) if tol.eps() > 1e-9 => {
+                for (side, truth) in [(&parts.above, past), (&parts.below, whole - past)] {
+                    let (read, pad) = volume(side.body().unwrap(), tol);
+                    // The chord is at most two wide, and each stretch `KEPT` long.
+                    let moved = 4.0 * KEPT * HALF * lean;
+                    assert!(
+                        (read - truth).abs() <= pad + moved + 1e-12 * whole,
+                        "lean {lean:e}: {read} ± {pad:e}, not {truth}"
+                    );
+                }
+            }
+            other => panic!("lean {lean:e}: {:?}", other.err()),
         }
     }
 }
