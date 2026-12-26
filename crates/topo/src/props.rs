@@ -3462,7 +3462,7 @@ type SideRead<T> = (
     Option<EnteredFace<T>>,
 );
 
-/// A torus's cover census, and its members as they were entered to read it
+/// A torus's cover census, and the members that were entered to read it
 /// (`quad_lane::torus_cover`).
 type TorusCover<T> =
     Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace<T>)>), PropsError>;
@@ -3475,6 +3475,8 @@ type TorusCover<T> =
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    /// The members of each torus region whose cover census read.
+    counted: std::collections::BTreeSet<FaceKey>,
     /// Each seam region whose cover census refused, by its first member.
     unread: Vec<(FaceKey, PropsError)>,
 }
@@ -3485,6 +3487,7 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         Self {
             body,
             faces: slotmap::SecondaryMap::new(),
+            counted: std::collections::BTreeSet::new(),
             unread: Vec::new(),
         }
     }
@@ -3500,10 +3503,16 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         self.unread.iter().cloned()
     }
 
-    /// The faces a torus region's census entered, kept.
-    pub(crate) fn keep(&mut self, faces: Vec<(FaceKey, EnteredFace<T>)>) {
-        for (face, entered) in faces {
-            self.faces.insert(face, entered);
+    /// What `region`'s census read and entered, kept: where it read, check 7
+    /// does not read it again.
+    pub(crate) fn keep(&mut self, region: &mut ReadRegion<T>) {
+        if let RegionRead::Torus { cover, entered } = &mut region.read {
+            if matches!(cover, Some(Ok(_))) {
+                self.counted.extend(&region.members);
+            }
+            for (face, entered) in core::mem::take(entered) {
+                self.faces.insert(face, entered);
+            }
         }
     }
 
@@ -7488,7 +7497,7 @@ pub(crate) enum RegionRead<T: Real> {
         /// torus face's area, and where check 6 read the region before
         /// ([`EnteredFaces`]).
         cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
-        /// The members as the census entered them.
+        /// The members that the census entered, as it entered them.
         entered: Vec<(FaceKey, EnteredFace<T>)>,
     },
 }
@@ -7512,14 +7521,6 @@ impl<T: Decide> ReadRegion<T> {
         match &self.read {
             RegionRead::Sphere { cover, .. } | RegionRead::Torus { cover, .. } => cover.as_ref(),
             RegionRead::Corrupt(_) | RegionRead::Unread => None,
-        }
-    }
-
-    /// The members as a torus's census entered them, taken out.
-    pub(crate) fn take_entered(&mut self) -> Vec<(FaceKey, EnteredFace<T>)> {
-        match &mut self.read {
-            RegionRead::Torus { entered, .. } => core::mem::take(entered),
-            _ => Vec::new(),
         }
     }
 }
@@ -7613,8 +7614,8 @@ fn torus_region_cover<T: AtRestPolicy>(
     if let Some(cover) = geom_brep::props::quad::torus_cover_by_count(&senses, bounded) {
         return Some(Ok((cover, Vec::new())));
     }
-    let held = |f: &FaceKey| before.is_some_and(|b| b.faces.contains_key(*f));
-    if region.members.iter().all(held) {
+    let counted = |f: &FaceKey| before.is_some_and(|b| b.counted.contains(f));
+    if region.members.iter().all(counted) {
         return None;
     }
     let members: Vec<(FaceKey, bool)> = region.members.iter().copied().zip(senses).collect();
@@ -7710,7 +7711,7 @@ fn seam_refusals<T: AtRestPolicy>(
                     }
                     Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
                     Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
-                    // The closed form may read every member and say nothing of it.
+                    // A region that nobody counted is refused, whatever its members read.
                     Some(Err(refusal)) => refusal.clone(),
                     Some(Ok(SeamCover::Once)) | None => continue,
                 };
