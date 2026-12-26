@@ -45,3 +45,21 @@ stale. Not built for that reason.
 
 Not running the slow set on a pull request at all would take the median to 15.4
 and the minutes to -31%. That changes what the gate runs, so it is Ev's.
+
+## 2026-12-25: the tests it does not run leave its build
+
+`scripts/leave-tests-out.py` starts every test the selection does not name
+with a panic, in the job's own checkout, so rustc generates nothing for what
+that test calls. A selection of 144 tests (six and 41 of editor-core's, 97 of
+topo's) sits in packages with 12,514 others that it leaves out. Its build, on four cores with
+ci.yml's settings and no cache of the workspace's crates:
+
+| | before | after |
+|---|---|---|
+| wall | 13m14 | 10m31 |
+| processor time | 43m15 | 36m01 |
+
+What stays is the kernel's libraries, `verbs` and `editor-core` last, so a
+binary's own code is no longer the long pole. A selection in `topo` alone
+gains the most, by its share. The lever above, a small selection in the test
+job, is still open: this makes it worth less.

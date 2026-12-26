@@ -35,3 +35,17 @@ Signed: (GREEN orchestrator)
 **Evidence from ONECOPY (2026-12-24, PR 10358), for two of the four.** `die_fillet`'s and `boss_union`'s feeds were written out before PR 8072 (at `fe7806519a` and `75a84e844`) and on main `6693eeefd`, and every stored number was compared, cell by cell. `die_fillet` differs in its two cap planes' origins alone. `boss_union` differs in its cap planes' origins, PR 7354's re-seated arcs and the last places of the boss's frames. Each of those is judged elsewhere, and no radius moved in either. So for these two PR 8072 changed the spelling (`Size(..)`) and no number that main still has. `cut_cylinder` and `kitchen_sink` were not read. The older pins named above are judged and off. `filleted_die.step`'s lines on main are the ones PR 6533 left.
 
 **Evidence from UX (2026-12-24), for `kitchen_sink`.** Its body as main builds it is right: `the_kitchen_sinks_product_is_its_closed_form` (`crates/editor-core/tests/seat7_sweep_lowering.rs`) holds the product to its recipe's corners, walls, area and volume. What PR 8072 changed in it was not read. Its two constants are re-cut and no longer listed as unjudged. `cut_cylinder` is the one of the four that is left.
+
+## Read 2026-12-26 (nothing run)
+
+- The tests' doc lists do not yet carry the 2026-12-24 evidence above:
+  `seat4_verb_lowering.rs` still lists `die_fillet`, and
+  `seat7_sweep_lowering.rs` still lists `boss_union`, as unjudged on this row
+  "for its move at PR 8072". Only `kitchen_sink` reads as judged.
+- Main's constants are no longer the ones in the table above: `cut_cylinder`
+  is `0xfc485fece19b6611` in seat7 and seat8, and `boss_union`
+  `0x126ac1bff1c550b5`, re-cut at PR 10682 by the comment there.
+- `cut_cylinder` is also listed as unjudged on two later rows (PRs 9159 and
+  9006), so one judgement of its present body would serve all three.
+- Next step: strike the two judged entries from the seat files, and judge
+  `cut_cylinder` once.
