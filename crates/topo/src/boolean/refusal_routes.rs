@@ -460,7 +460,7 @@ impl<T: crate::props::AtRestPolicy> super::GluedPairs<T> {
     /// [`Self::read`] at a door that admits no class: the first declared
     /// pair's class, or nothing. No declaration settles a question there,
     /// so what it read is one for every question, and the site names none.
-    pub(crate) fn declared_read(
+    pub(super) fn declared_read(
         &self,
         pairs: &[(
             super::Operand,
