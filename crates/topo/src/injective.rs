@@ -17970,7 +17970,10 @@ fn leaves_curve(
     band: Band,
 ) -> Option<Leaves> {
     let side = (rising, above);
-    leaves_curve_as(piece, th, column, tau, order_two, side, vertex, r, None, band).map(|(l, _)| l)
+    leaves_curve_as(
+        piece, th, column, tau, order_two, side, vertex, r, None, band,
+    )
+    .map(|(l, _)| l)
 }
 
 /// [`leaves_curve`], and how far the next edge reaches along the columns.

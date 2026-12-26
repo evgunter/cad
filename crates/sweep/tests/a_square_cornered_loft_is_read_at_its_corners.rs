@@ -19,8 +19,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{
-    Affine3, Angle, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol,
-    UnitVec3, Vec3,
+    Affine3, Angle, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, UnitVec3,
+    Vec3,
 };
 use profile::{ProfileLoop, SketchPlane};
 use sweep::test_support::{brick, finished};
@@ -68,7 +68,10 @@ fn square(half: f64) -> ProfileLoop<f64> {
         (0..4)
             .map(|k| {
                 let a = FRAC_PI_4 + f64::from(k) * FRAC_PI_2;
-                (Point2::new(half * SQRT_2 * a.cos(), half * SQRT_2 * a.sin()), 0.0)
+                (
+                    Point2::new(half * SQRT_2 * a.cos(), half * SQRT_2 * a.sin()),
+                    0.0,
+                )
             })
             .collect(),
     )
@@ -125,20 +128,35 @@ fn booleans<T: Scalar>() -> Vec<(&'static str, Result<topo::BooleanResult<T>, Bo
     let (level, lean) = (under::<T>(0.0), under::<T>(0.3));
     let bite = boxed::<T>((0.2 * Z, 2.0 * Z), (0.1 * Z, 2.0 * Z), (0.4 * Z, 2.0 * Z));
     vec![
-        ("the plate less the loft", topo::subtract(&plate(), &p, tol())),
+        (
+            "the plate less the loft",
+            topo::subtract(&plate(), &p, tol()),
+        ),
         ("the plate with the loft", topo::union(&plate(), &p, tol())),
-        ("the loft below a level cut", topo::intersect(&p, &level, tol())),
-        ("the loft above a level cut", topo::subtract(&p, &level, tol())),
-        ("the loft below a leaning cut", topo::intersect(&p, &lean, tol())),
-        ("the loft above a leaning cut", topo::subtract(&p, &lean, tol())),
-        ("the loft bitten at a corner", topo::subtract(&p, &bite, tol())),
+        (
+            "the loft below a level cut",
+            topo::intersect(&p, &level, tol()),
+        ),
+        (
+            "the loft above a level cut",
+            topo::subtract(&p, &level, tol()),
+        ),
+        (
+            "the loft below a leaning cut",
+            topo::intersect(&p, &lean, tol()),
+        ),
+        (
+            "the loft above a leaning cut",
+            topo::subtract(&p, &lean, tol()),
+        ),
+        (
+            "the loft bitten at a corner",
+            topo::subtract(&p, &bite, tol()),
+        ),
     ]
 }
 
-fn built<T: Scalar>(
-    what: &str,
-    r: Result<topo::BooleanResult<T>, BooleanError>,
-) -> AtRestBody<T> {
+fn built<T: Scalar>(what: &str, r: Result<topo::BooleanResult<T>, BooleanError>) -> AtRestBody<T> {
     match r {
         Ok(topo::BooleanResult::Body(b)) => b.body,
         other => panic!("{what} builds: {other:?}"),
@@ -252,8 +270,9 @@ fn a_plate_less_or_with_a_square_cornered_loft_drafts() {
             .faces()
             .map(|(k, _)| k)
             .filter(|&f| {
-                topo::face_normal::face_plane(&body, f)
-                    .is_some_and(|p| (p.normal.x - 1.0).abs() < 1e-9 && (p.origin.x - Z).abs() < 1e-9)
+                topo::face_normal::face_plane(&body, f).is_some_and(|p| {
+                    (p.normal.x - 1.0).abs() < 1e-9 && (p.origin.x - Z).abs() < 1e-9
+                })
             })
             .collect();
         assert_eq!(walls.len(), 1, "{what}: the plate's +x side");

@@ -59,7 +59,12 @@ fn next_edge(lift: f64, lift_near: f64) -> Rim {
     spline_rim(
         20,
         [3, 1],
-        &[(0.0, 0.0), (1.0 / 3.0, lift), (2.0 / 3.0, lift_near), (1.0, 0.0)],
+        &[
+            (0.0, 0.0),
+            (1.0 / 3.0, lift),
+            (2.0 / 3.0, lift_near),
+            (1.0, 0.0),
+        ],
     )
 }
 
@@ -75,7 +80,10 @@ fn read(b: &Boundary) -> Result<((f64, f64), bool), Unpresented> {
             panic!("one piece: {:?}", p.pieces().len());
         };
         let Zero::Curve(Side::XLo, c) = &q.zero else {
-            panic!("the curve is the zero, the face toward the origin: {:?}", q.zero);
+            panic!(
+                "the curve is the zero, the face toward the origin: {:?}",
+                q.zero
+            );
         };
         assert!(
             q.x.0 <= 0.99 && 0.99 <= q.x.1,
