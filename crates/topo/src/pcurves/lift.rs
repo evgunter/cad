@@ -786,6 +786,30 @@ impl<T: Decide> Lift<T> {
         Self::read_with(body, r#loop, Scaffolding::Skipped, Deck::IDENTITY)
     }
 
+    /// **The lift of one of `face`'s surface cycles**
+    /// ([`crate::surface_boundary::surface_cycles`]): the rows of the cycle's
+    /// members, each moved by the elements of every half-edge that `walk`
+    /// enters before it. An edge that the face lies on both sides of has no
+    /// row and its elements stay, so the rows either side of it stand as they
+    /// would with the edge gone (`crate::joint`'s *Kills are sums*).
+    ///
+    /// # Errors
+    ///
+    /// [`Lift::read`]'s.
+    ///
+    /// # Panics
+    ///
+    /// Where a half-edge of `walk` does not resolve.
+    #[track_caller]
+    pub(crate) fn read_surface_cycle(
+        body: &Body<T>,
+        face: FaceKey,
+        walk: &crate::surface_boundary::SurfaceWalk,
+    ) -> Result<Self, LiftGap> {
+        let turned = |h| !walk.members().contains(&h);
+        Self::read_chain(body, face, walk.entered.clone(), turned, Deck::IDENTITY)
+    }
+
     /// The one read [`Lift::read`], [`Lift::read_from`] and
     /// [`Lift::read_past_placeholders`] make, a placeholder's half as
     /// `scaffolding` says, in the gauge `start`.
@@ -798,6 +822,29 @@ impl<T: Decide> Lift<T> {
     ) -> Result<Self, LiftGap> {
         let cycle = loop_rows(body, r#loop);
         let face = proven(&body.loops, r#loop, EntityId::Loop).face;
+        let point = |half_edge| {
+            scaffolding == Scaffolding::Skipped
+                && body.pcurve(half_edge).is_none()
+                && crate::null::is_placeholder(body, edge_record(body, half_edge).key())
+        };
+        Self::read_chain(body, face, cycle, point, start)
+    }
+
+    /// The chain of `cycle`, a closed run of `face`'s half-edges, in the gauge
+    /// `start`: every one's element, and the row of each that `rowless` does
+    /// not leave out.
+    ///
+    /// # Errors
+    ///
+    /// [`Lift::read`]'s.
+    #[track_caller]
+    fn read_chain(
+        body: &Body<T>,
+        face: FaceKey,
+        cycle: Vec<HalfEdgeKey>,
+        rowless: impl Fn(HalfEdgeKey) -> bool,
+        start: Deck,
+    ) -> Result<Self, LiftGap> {
         // A row on a pending chart lifts nowhere: it is a gap.
         let surface = body.proven_face(face).surface().ok();
         // No band is at hand, so the periods are the chart's as stated:
@@ -810,14 +857,11 @@ impl<T: Decide> Lift<T> {
             let Some(element) = body.joint(half_edge) else {
                 return Err(LiftGap { half_edge });
             };
-            let row = body.pcurve(half_edge);
-            if row.is_none()
-                && !(scaffolding == Scaffolding::Skipped
-                    && crate::null::is_placeholder(body, edge_record(body, half_edge).key()))
-            {
-                return Err(LiftGap { half_edge });
-            }
-            stored.push(row);
+            stored.push(if rowless(half_edge) {
+                None
+            } else {
+                Some(body.pcurve(half_edge).ok_or(LiftGap { half_edge })?)
+            });
             elements.push(element);
         }
         let rows = cycle
