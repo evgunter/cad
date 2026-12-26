@@ -307,6 +307,15 @@ fn block<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     slope: f64,
     motion: &Affine3<T>,
 ) -> (Body<T>, Vec<(crate::Cell, crate::Cell)>) {
+    cut_from_block(pocket(k, down, slope), motion)
+}
+
+/// [`block`] with `tool` for its pocket.
+// bounds: at-rest — the validator the rows read, at its own bound
+fn cut_from_block<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    tool: Body<T>,
+    motion: &Affine3<T>,
+) -> (Body<T>, Vec<(crate::Cell, crate::Cell)>) {
     let mut body = brick::<T>((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol());
     let own: Vec<VertexKey> = body.vertices.keys().collect();
     let facing = |body: &Body<T>, z: f64| {
@@ -317,7 +326,7 @@ fn block<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     };
     let (top, bottom) = (facing(&body, 1.0), facing(&body, -1.0));
     let own_faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    super::self_touch_curved::graft_in(&mut body, &pocket(k, down, slope).reverted());
+    super::self_touch_curved::graft_in(&mut body, &tool.reverted());
     // The pocket's lid, on the block's top, becomes the pocket's mouth.
     let lid = body
         .faces()
@@ -439,6 +448,112 @@ fn a_pocket_that_arches_inside_its_block_passes_f64() {
 #[test]
 fn a_pocket_that_arches_inside_its_block_passes_interval() {
     a_pocket_that_arches_inside_its_block_passes::<Interval>(1);
+}
+
+/// `tool`'s floor toward `+y` with a net on its own cylinder for its surface: a
+/// rational arc across `x`, straight along the axis. Its edges are described
+/// on the faces beside it.
+fn net_floor(tool: &mut Body<f64>) {
+    let up = Vec3::new(0.0, -1.0, 1.0).normalize();
+    let axis = Vec3::new(0.0, 1.0, 1.0).normalize();
+    let (floor, centre, radius) = tool
+        .faces()
+        .find_map(|(f, _)| match tool.face(f)?.surface() {
+            Ok(geom::Surface::Cylinder { frame, radius }) => {
+                (frame.axis().dot(axis) > 0.99).then(|| (f, frame.origin(), radius.get()))
+            }
+            _ => None,
+        })
+        .expect("a cylinder for a floor");
+    let toward = (P::origin() - centre).normalize();
+    // The arc past the keel's two ends, by its end points and the meet of
+    // its tangents there.
+    let half = HALF * 1.02;
+    let high = (radius * radius - half * half).sqrt();
+    let cos = high / radius;
+    let arc = [
+        (-half, high, 1.0),
+        (0.0, radius / cos, cos),
+        (half, high, 1.0),
+    ];
+    let row = |(x, high, w): (f64, f64, f64)| {
+        [-0.02, 0.22, 0.46].map(|along| {
+            (
+                centre + axis * along + Vec3::unit_x() * x + toward * high,
+                w,
+            )
+        })
+    };
+    let (points, weights) = arc.into_iter().flat_map(row).unzip();
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let net = geom::NurbsSurface::new(knots(), knots(), points, weights).unwrap();
+    let surface = geom::Surface::Nurbs(std::sync::Arc::new(net));
+    let at = |u, v| surface.eval(u, v);
+    let chart = (at(1.0, 0.5) - at(0.0, 0.5)).cross(at(0.5, 1.0) - at(0.5, 0.0));
+    let sense = if chart.dot(up) < 0.0 {
+        FaceSense::ALONG
+    } else {
+        FaceSense::ALONG.reversed()
+    };
+    let edges: Vec<EdgeKey> = tool
+        .proven_face(floor)
+        .half_edges()
+        .iter()
+        .map(|&h| tool.half_edges[h].edge)
+        .collect();
+    // Lifts RechartUnvouched and RechartStrandsDescriptions: every edge of the
+    // floor is described on its other face below.
+    tool.set_face_surface_unvouched_for_tests(floor, FaceSurface::New { surface, sense })
+        .unwrap();
+    for e in edges {
+        let (f, g) = crate::readback::edge_sides(tool, e).unwrap().faces();
+        let beside = tool.get_face(if f == floor { g } else { f }).unwrap();
+        let description = EdgeDescriptionSpec::chart(beside.surface);
+        let curve = tool.edge(e).unwrap().certified().unwrap();
+        let (param_start, param_end) = curve.params();
+        let spec = EdgeCurveSpec {
+            description,
+            carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
+            param_start,
+            param_end,
+        };
+        tool.set_edge_curve(e, spec, tol()).unwrap();
+    }
+}
+
+/// **Beside a spline floor the keel is read by its fitted slope, and two of
+/// the six answers are wrong**: the same pockets, one floor a net on the very
+/// cylinder. With the slope fitted up the pocket that breaks out through its
+/// block passes, and with it fitted down the one that arches inside is a
+/// crossing. The row holds what is read, wrong answers and all; they are
+/// `work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md`'s.
+#[test]
+fn a_keel_beside_a_spline_floor_is_read_by_its_fitted_slope() {
+    let k = keel();
+    for (down, slope, passes) in [
+        (true, 0.0, false),
+        (true, k.slope, true), // wrong: it crosses itself
+        (true, -k.slope, false),
+        (false, 0.0, true),
+        (false, k.slope, true),
+        (false, -k.slope, false), // wrong: it only touches
+    ] {
+        let mut tool = pocket::<f64>(k, down, slope);
+        net_floor(&mut tool);
+        let (body, ties) = cut_from_block(tool, &Affine3::identity());
+        let records = crate::test_support::records(&body, ties);
+        let read = validate_pseudomanifold(&body, &records, tol());
+        let as_read = match &read {
+            Ok(()) => passes,
+            Err(found) => {
+                !passes
+                    && found
+                        .iter()
+                        .all(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. }))
+            }
+        };
+        assert!(as_read, "sagging {down}, slope {slope:e}: {read:?}");
+    }
 }
 
 /// **Two solids that meet along a spline edge are read there by their faces**
@@ -614,4 +729,77 @@ fn two_voids_that_meet_under_a_spline_top_only_touch() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+fn mid_touch() {
+    use super::self_touch_curved::graft_in;
+    for angle in [0.02, 0.1, 0.4] {
+        for net in [false, true] {
+            let k = Keel {
+                angle,
+                slope: 0.0,
+                fit: 0.01,
+            };
+            let mut tool = pocket::<f64>(k, true, 0.0);
+            if net {
+                net_floor(&mut tool);
+            }
+            let (e, _) = edge(&tool, P::new(-HALF, 0.0, 0.0), P::new(HALF, 0.0, 0.0));
+            let c = tool.edge(e).unwrap().certified().unwrap();
+            let low = c.carrier().eval(0.5);
+            let lift = Affine3::translation(Vec3::new(0.0, 0.0, -low.z));
+            let lift = geom_core::test_support::rigid(&lift, tol());
+            let tool = crate::transform_rigid(&tool, &lift).unwrap();
+            let mut body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (0.0, 2.0), tol());
+            let own: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
+            let bottom = body
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| faces(&body, f, -Vec3::new(0.0, 0.0, 1.0)))
+                .unwrap();
+            graft_in(&mut body, &tool.reverted());
+            let minted = crate::pcurves::mint_pcurves(&mut body, tol()).is_ok();
+            let keel = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|e| !own.contains(e))
+                .find(|&e| {
+                    let (a, b) = body.edge_vertices(e).unwrap();
+                    at(&body, a).y.abs() + at(&body, b).y.abs() < 1e-9
+                        && (at(&body, a).z - at(&body, b).z).abs() < 1e-9
+                        && at(&body, a).z < 0.5
+                })
+                .unwrap();
+            let records = crate::test_support::records(
+                &body,
+                [(crate::Cell::Edge(keel), crate::Cell::Face(bottom))],
+            );
+            let got = validate_pseudomanifold(&body, &records, tol());
+            println!(
+                "[mid] angle {angle} net {net} low {:e} minted {minted}: {got:?}",
+                low.z
+            );
+        }
+    }
+    panic!("DONE");
+}
+#[test]
+#[allow(non_snake_case)]
+fn mid_mt_none() {
+    mid_touch();
+}
+#[test]
+#[allow(non_snake_case)]
+fn mid_mt_R2T() {
+    mid_touch();
+}
+#[test]
+#[allow(non_snake_case)]
+fn mid_mt_R2D() {
+    mid_touch();
+}
+#[test]
+#[allow(non_snake_case)]
+fn mid_mt_R3P() {
+    mid_touch();
 }
