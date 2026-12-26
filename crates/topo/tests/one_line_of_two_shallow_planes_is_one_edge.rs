@@ -1,5 +1,5 @@
 //! **The join of two edges between two planes, from both sides**
-//! (`boolean/edge_join.rs`, `on_the_planes_line`): what is one line is one
+//! (`boolean/edge_join.rs`, `off_the_planes_line`): what is one line is one
 //! edge whatever frame it is computed in and however shallow the planes
 //! cross, and what is a corner stays.
 
@@ -92,6 +92,52 @@ fn a_shallow_top_planed_in_two_halves_is_the_top_planed_at_once() {
                 assert_eq!(once.vertices().count(), 10, "{what}: planed at once");
                 let half = cut(&what, &block, &tool(-1.0, 1.1));
                 match topo::subtract(&half, &tool(1.1, 4.0), tol()) {
+                    Ok(BooleanResult::Body(bb)) if bb.body.vertices().count() == 10 => {}
+                    Ok(BooleanResult::Body(bb)) => {
+                        wrong.push(format!("{what}: {} vertices", bb.body.vertices().count()));
+                    }
+                    Ok(_) => panic!("{what}: a body"),
+                    Err(e) => wrong.push(format!("{what}: {e}")),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "eps {eps:e}: {wrong:#?}");
+}
+
+/// **So is a top far wider than its crossing stands from any origin.** The
+/// block runs 900 either side of the crossing, and the crossing passes within
+/// 3 of the world's origin and of both planes'. The shared vertex is cut out
+/// of an edge that long, so it rounds by an ulp of 900 and not of 3, and
+/// nothing that the pair and its three vertices store says so. Red where the
+/// reading takes the vertex's rounding for one of its own lengths: the vertex
+/// stays, or the second cut refuses. The second row trims the block to 5
+/// either side between the two cuts, so that no vertex of the body is far off
+/// by the time the join reads it.
+#[test]
+fn a_wide_shallow_top_planed_in_two_halves_is_the_top_planed_at_once() {
+    let eps = tol().eps();
+    let mut wrong = Vec::new();
+    for trimmed in [false, true] {
+        for slope in [100.0 * eps, 1000.0 * eps] {
+            for k in 1..5 {
+                let half = 900.0;
+                let block = |x: (f64, f64), y: (f64, f64), z: (f64, f64), lean: f64| {
+                    let square = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+                    over(&square, z, lean, &turn(k))
+                };
+                let what = format!("slope {slope:e}, turn {k}, trimmed {trimmed}");
+                let top = block((-half, half), (0.0, 3.0), (-5.0, 0.0), slope);
+                let once = |y| block((-half - 10.0, half + 10.0), y, (0.0, 5.0), 0.0);
+                let whole = cut(&what, &top, &once((-1.0, 4.0)));
+                assert_eq!(whole.vertices().count(), 10, "{what}: planed at once");
+                let mut first = cut(&what, &top, &once((-1.0, 1.1)));
+                if trimmed {
+                    for x in [(5.0, half + 10.0), (-half - 10.0, -5.0)] {
+                        first = cut(&what, &first, &block(x, (-1.0, 4.0), (-9.0, 9.0), 0.0));
+                    }
+                }
+                match topo::subtract(&first, &once((1.1, 4.0)), tol()) {
                     Ok(BooleanResult::Body(bb)) if bb.body.vertices().count() == 10 => {}
                     Ok(BooleanResult::Body(bb)) => {
                         wrong.push(format!("{what}: {} vertices", bb.body.vertices().count()));
