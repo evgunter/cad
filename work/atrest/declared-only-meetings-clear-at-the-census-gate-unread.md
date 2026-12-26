@@ -222,7 +222,7 @@ word: two straight bars, one through the other, that touch at edges alone, no
 vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, their
 half-widths from a floor of 100ε to 100,000ε up. In each pair that passes,
 every recorded touch reads `InBand` or `PieceInBand`, edge–edge and edge–face
-records alike.
+records alike (read at 1e-9).
 
 | floor | pass at ε = 1e-6 | pass at ε = 1e-9 |
 |---|---|---|
