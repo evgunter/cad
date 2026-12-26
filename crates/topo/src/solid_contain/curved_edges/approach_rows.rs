@@ -37,6 +37,17 @@ fn beside(draw: &mut Draw, carrier: &Curve3<f64>, (t0, t1): (f64, f64), sine: f6
     (pose, 0.5 + 9.0 * share(draw))
 }
 
+/// `pose` with its ray stood `off` along `u` already, and turned to move
+/// across itself in the plane of ray and edge: there the place it passes the
+/// edge at moves by the aim's move over the sine of their angle.
+fn across(pose: Pose, off: f64) -> Pose {
+    Pose {
+        base: pose.base + pose.u * off,
+        u: pose.d.cross(pose.u).normalize(),
+        ..pose
+    }
+}
+
 /// Where along the ray every member passes the edge.
 fn advance<T: geom::StoresFoot>(
     span: &EdgeSpan<T>,
@@ -104,7 +115,7 @@ fn a_ray_is_read_where_it_passes_nearest_the_edge() {
 }
 
 /// **Over a box the advance holds every member's own**: the aim moves off the
-/// edge or along it, and each of nine members passes the edge, by its own
+/// edge, along it or [`across`] the ray, and each of nine members passes the edge, by its own
 /// search, inside the box's reading of where. Red where the
 /// box takes its middle's place for every member's.
 #[test]
@@ -120,8 +131,11 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
             for _ in 0..test_utils::fuzz::scaled(8) {
                 let (pose, off) = beside(&mut draw, at.carrier(), span_of(kind), sine);
                 let half = draw.pick(&[0.01, 0.1, 1.0]) * ZERO;
-                let which = draw.pick(&[0, 2]);
-                let mid = [off * ZERO, 0.0, 0.0];
+                let (pose, which, mid) = match draw.pick(&[0, 1, 2]) {
+                    0 => (pose, 0, [off * ZERO, 0.0, 0.0]),
+                    1 => (pose, 2, [off * ZERO, 0.0, 0.0]),
+                    _ => (across(pose, off * ZERO), 0, [0.0; 3]),
+                };
                 let mut aim = mid.map(|x| Interval::from_bounds(x, x));
                 aim[which] = Interval::from_bounds(mid[which] - half, mid[which] + half);
                 let (ray, seed) = posed(&pose, aim);
@@ -150,6 +164,47 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
         held >= 200 && wide >= 50,
         "{held} read, {wide} wider than ε"
     );
+}
+
+/// **A box whose members pass the edge at its end reads no meeting**: rays at
+/// a sine of 0.01 to the edge, 3 ε off it, the middle passing 14 ε inside its
+/// start and the members, moved ±0.08 ε [`across`] the ray, 6 ε to 22 ε. The
+/// nearer ones graze the end. Red where the ends are asked at the box's one
+/// place.
+#[test]
+fn a_box_with_members_at_the_edges_end_is_not_met() {
+    let mut grazes = 0;
+    for (kind, name) in KINDS.iter().enumerate() {
+        if matches!(*name, "tiny arc" | "circle endless") {
+            continue;
+        }
+        let (at, boxed) = (edge::<f64>(kind), edge::<Interval>(kind));
+        let (carrier, (t0, _)) = (at.carrier(), span_of(kind));
+        let t = t0 + 14.0 * ZERO / carrier.deriv(t0).norm();
+        let tau = carrier.deriv(t).normalize();
+        let u = tau.cross(Vec3::new(0.3, 0.5, 0.8)).normalize();
+        let d = (tau.cross(u) * 0.01 + tau * (1.0f64 - 1e-4).sqrt()).normalize();
+        let base = carrier.eval(t);
+        let pose = across(Pose { base, u, d, tau }, 3.0 * ZERO);
+        let said = |x: f64| {
+            let (ray, seed) = posed(&pose, [x, 0.0, 0.0]);
+            passes(&at, &ray, seed, band())
+        };
+        let half = 0.08 * ZERO;
+        grazes += usize::from(
+            matches!(said(half), Passes::End(_)) != matches!(said(-half), Passes::End(_)),
+        );
+        let zero = Interval::from_f64(0.0);
+        let (ray, seed) = posed(&pose, [Interval::from_bounds(-half, half), zero, zero]);
+        let frame = Bracket::open();
+        let read = passes(&boxed, &ray, seed, band());
+        let open = frame.finish().escalations.len();
+        assert!(
+            open > 0 || matches!(read, Passes::End(_)),
+            "{name}: a box holding grazes of the end reads another answer, with nothing open"
+        );
+    }
+    assert!(grazes >= 8, "{grazes} edges whose members part at the end");
 }
 
 /// **At a dual the advance moves as the passage does**: its tangent is the
