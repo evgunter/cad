@@ -56,7 +56,7 @@ use crate::tags::{
 };
 use pncad::analysis as a;
 use pncad::document as d;
-use pncad::tolerance::Tol;
+use super::run_tol;
 
 /// Raise `RangeRefusal` with the whole payload projected: `variant`
 /// plus every arm's payload, present on every arm and `None` where
@@ -896,7 +896,7 @@ impl CertifiedRange {
 /// The search's budget for an admitted seed: the depth that seed needs
 /// (`RangeBudget::for_seed`) unless one is stated.
 fn budget(seed: a::RangeSeed, max_depth: Option<u32>, max_replays: usize) -> a::RangeBudget {
-    let sized = a::RangeBudget::for_seed(seed, Tol::witness(), max_replays);
+    let sized = a::RangeBudget::for_seed(seed, run_tol()?, max_replays);
     a::RangeBudget {
         max_depth: max_depth.unwrap_or(sized.max_depth),
         ..sized
@@ -958,7 +958,7 @@ impl RangeSearch {
         let request = admitted(py, recipe, field, seed, None)?;
         let config = budget(request.seed, max_depth, max_replays);
         let resolver = super::doc::seam(resolver);
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         // The nominal build is a whole document evaluation, so the
         // interpreter runs while it is paid.
         let opened = py.detach(|| {

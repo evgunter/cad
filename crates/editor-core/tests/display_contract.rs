@@ -1490,7 +1490,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         (
             SnapshotError::EpsilonInvalid {
                 value: 0.0,
-                k: geom_core::tolerance::DEFAULT_K,
+                floor: geom_core::tolerance::EpsFloor::AtK(geom_core::tolerance::DEFAULT_K),
             },
             vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),

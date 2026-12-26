@@ -57,6 +57,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
 
 use crate::errors::{ErrorClass, StlRefusal};
+use super::run_tol;
 use crate::py::quantity::Length;
 use crate::py::typed_err;
 use crate::tags::tessellate_error_tag;
@@ -548,7 +549,7 @@ pub(crate) fn tessellate(
     body: &pncad::topo::AtRestBody<f64>,
     chordal: &Length,
 ) -> PyResult<Mesh> {
-    let tol = pncad::tolerance::Tol::witness();
+    let tol = run_tol()?;
     mesh::tessellate(body, chordal.0.meters(), tol)
         .map(|m| Mesh { inner: Arc::new(m) })
         .map_err(|err| tessellate_err(py, &err))

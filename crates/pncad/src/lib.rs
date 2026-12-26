@@ -74,17 +74,13 @@
 //! section has to name. It re-exports `geom_core`'s ε vocabulary and
 //! adds three doors that *report* the run's committed ε and where it
 //! came from. Two of them — [`tolerance::report`] and
-//! [`tolerance::eps_source`] — **commit the ambient bootstrap as a side
-//! effect of being asked**, exactly as `Tolerance::get` does, so a
-//! program that later loads a document turns that load into a
-//! `ToleranceConflict` by having asked. That is the one place in this
-//! façade where calling a wrapper changes the run, and
-//! [`tolerance::committed_report`] is the door that does not; the
-//! module says so at each of the three. **So the section's *"no numeric
-//! behavior"* is true of the geometry and false of ε**: nothing here
-//! computes a number, and two doors here can decide which ε every later
-//! predicate is evaluated at. Stating that is the whole reason this
-//! module is named in a section about what the façade contains.
+//! [`tolerance::eps_source`] — **commit the environment's tolerance as a
+//! side effect of being asked**, exactly as [`tolerance::try_witness`]
+//! does. That is the one place in this façade where calling a wrapper
+//! changes the run, and [`tolerance::committed_report`] is the door that
+//! does not. **So the section's *"no numeric behavior"* is true of the
+//! geometry and false of ε**: nothing here computes a number, and those
+//! doors can decide which ε every later predicate is evaluated at.
 //!
 //! [`validated`]: authoring::validated
 //! [`polygon`]: authoring::polygon

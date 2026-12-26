@@ -134,6 +134,7 @@ use pncad::profile::{
     ReplayErrorKind, StructureRefusalKind,
 };
 use pncad::quantity::FmtQuantityError;
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::select::{
     CrossingSensesShape, DisagreeShape, HitTestError, InterrogateError, JoinShape, MeshPickError,
     NameLookupError, NamingError, NodePickError, ReadbackError, Resolution, ResolveError,
@@ -3932,6 +3933,17 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+    }
+}
+
+/// The stable tag for a refused tolerance variable
+/// (`ToleranceError.variant`).
+pub fn tolerance_env_error_tag(err: &ToleranceEnvError) -> &'static str {
+    match err.kind {
+        ToleranceEnvErrorKind::Unparsable => "unparsable",
+        ToleranceEnvErrorKind::Invalid { .. } => "invalid",
+        ToleranceEnvErrorKind::BelowFloor { .. } => "below_floor",
+        ToleranceEnvErrorKind::NoHeadroom { .. } => "no_headroom",
     }
 }
 

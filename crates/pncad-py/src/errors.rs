@@ -183,7 +183,7 @@ pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'sta
 /// moving this map in means weakening the one claim that makes the
 /// reader exact, for four words. Capitalised Python-visible
 /// vocabulary is not rare and this is not the only list of it:
-/// [`ErrorClass::class_name`] mints 34 exception-class names below,
+/// [`ErrorClass::class_name`] mints the exception-class names below,
 /// `py::value::Verdict`'s `status` answers `Holds`/`Violated`/
 /// `Unevaluated`/`Refused`, and every fieldless `#[pyclass]` enum under
 /// `src/py/` carries capitalised member names. What is true of this
@@ -558,6 +558,10 @@ pub enum ErrorClass {
     /// is `StepHandleError`, after the Rust type
     /// [`StepHandleRefusal`](pncad::document::StepHandleRefusal).
     StepHandle,
+    /// The environment holds a tolerance the kernel refuses, so the
+    /// process has no ε to decide anything at. The Python class is
+    /// `ToleranceError`.
+    Tolerance,
 }
 
 /// **Five doors, four classes.** The document layer's `DimensionError`
@@ -625,6 +629,7 @@ impl ErrorClass {
             Self::Mc => "McRefusal",
             Self::Range => "RangeRefusal",
             Self::StepHandle => "StepHandleError",
+            Self::Tolerance => "ToleranceError",
         }
     }
 }

@@ -16,7 +16,7 @@
 //! door, and the error propagates.
 
 use pncad::document as d;
-use pncad::tolerance::Tol;
+use super::run_tol;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
@@ -178,7 +178,7 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
             def: pncad::pattern::index_def(count.formula(py, d::Dimension::Count)?, indices.last()),
         };
         let applied =
-            d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+            d::apply(&doc.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
         doc.accept(applied);
         indices.push(
             doc.inner
@@ -239,7 +239,7 @@ fn write_yields(
     added: &[d::VarId],
 ) -> PyResult<()> {
     let edit = d::DocEdit::yielding_more(&doc.inner, opened.binder, added);
-    let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+    let applied = d::apply(&doc.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
     doc.accept(applied);
     Ok(())
 }

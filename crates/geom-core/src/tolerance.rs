@@ -28,25 +28,25 @@
 //!
 //! # Initialization protocol
 //!
-//! Every door below admits only a run (ε, K) whose headroom `(K − 1)·ε`
-//! covers the [`ADMISSION_FLOOR`] the [session box](SESSION_BOX_EXTENT)
-//! sets ([`admissible`]); an ε below it is refused typed
-//! ([`ToleranceError::BelowFloor`], [`ToleranceEnvErrorKind::BelowFloor`]).
+//! **A tolerance the kernel refuses stops the run, and is never replaced
+//! by another.** Every door below admits only a run (ε, K) whose headroom
+//! `(K − 1)·ε` covers the [`ADMISSION_FLOOR`] the
+//! [session box](SESSION_BOX_EXTENT) sets ([`admissible`]); it refuses any
+//! other typed, and commits nothing when it refuses.
 //!
 //! - [`Tolerance::init`] installs an explicit value, exactly once, with
 //!   typed errors ([`ToleranceError`]) for invalid values or double
 //!   initialization. There is no API to change the value afterwards —
 //!   "never loosened mid-run" is structural.
-//! - [`Tol::witness`] is **infallible and total**. On first use without a
-//!   prior `init` it self-initializes from the environment ([`ENV_EPS`]):
-//!   a well-formed value wins, an absent variable falls back to the
-//!   compiled default, and a malformed or invalid value falls back to the
-//!   default **while recording the failure**. The rejected variable is
-//!   recorded, retrievable via [`Tolerance::env_init_errors`]. Loudness is
-//!   restored structurally: a regular `#[test]` in this crate asserts the
-//!   recorded slice is empty, so a typo'd ε in a CI matrix row fails
-//!   visibly through the normal test mechanism (no library panic per D9,
-//!   no silent config swallow per D4).
+//! - [`Tol::try_witness`] is a program's door. On first use without a
+//!   prior `init` it commits the environment's tolerance ([`ENV_EPS`],
+//!   [`ENV_K`]): a variable that is set and admissible gives the value,
+//!   an unset one means the compiled default, and one that holds anything
+//!   else is a [`ToleranceEnvError`] naming it. A program's `main` prints
+//!   that error and exits nonzero.
+//! - `Tol::witness` is a test's door, compiled for tests alone (the
+//!   `test-support` feature). It is the same call, and stops the test
+//!   with the error's text where the environment is refused.
 //! - [`Tolerance::init_document_eps`] commits a LOADED DOCUMENT's
 //!   recorded ε. It outranks the env variable by being the first
 //!   toucher of the lock — the env channel is process *bootstrap*, a
@@ -72,8 +72,7 @@
 //! [`EpsilonSource`] closes that: every commitment path records its
 //! channel, [`Tolerance::eps_source`] reads it back, and
 //! [`Tolerance::report`] / [`Tolerance::committed_report`] render the
-//! committed value, its provenance, and any rejected env value as one
-//! line for a run to print. **This is a channel, not a decision**: no
+//! committed value and its provenance as one line for a run to print. **This is a channel, not a decision**: no
 //! ranking, no refusal, and no predicate branches on it, and nothing in
 //! the kernel reads `eps_source` at all.
 
@@ -82,7 +81,7 @@ use std::sync::OnceLock;
 
 use crate::running::UNIT_ROUNDOFF;
 
-/// Environment variable consulted for ε on `get()` self-initialization
+/// Environment variable consulted for ε when a run commits its environment's tolerance
 /// (name fixed by CI's multi-ε matrix; M0 L3).
 pub const ENV_EPS: &str = "CAD_TOLERANCE_EPS";
 
@@ -213,8 +212,9 @@ pub fn rounding_reach(eps: f64, k: f64) -> f64 {
 ///
 /// ```
 /// use geom_core::Tol;
-/// let reach = Tol::witness().rounding_reach();
+/// let reach = Tol::try_witness()?.rounding_reach();
 /// assert_eq!(reach.at::<f64>(), reach.get());
+/// # Ok::<(), geom_core::ToleranceEnvError>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub struct RoundingReach(f64);
@@ -259,35 +259,39 @@ pub fn eps_admitting_extent(extent: f64, k: f64) -> f64 {
 }
 
 /// **The K a tolerance of `eps` runs at**: the committed run's K where
-/// one is committed; else the environment's ([`ENV_K`]) where it is a K
-/// and admits `eps`, else [`DEFAULT_K`], the fallback every commitment
-/// path takes ([`Tolerance::init_document_eps`] and the env bootstrap).
-/// Reads, never commits.
-#[must_use]
-pub fn k_admitted(eps: f64) -> f64 {
-    if let Some(g) = GLOBAL.get() {
-        return g.tolerance.k;
+/// one is committed; else the environment's ([`ENV_K`]), or
+/// [`DEFAULT_K`] where that is unset. Reads, never commits.
+///
+/// # Errors
+///
+/// The [`ToleranceEnvError`] of [`ENV_K`], where nothing is committed and
+/// the variable holds what is no K, or a K that refuses an `eps` the
+/// default K admits ([`ToleranceEnvErrorKind::NoHeadroom`]).
+pub fn k_admitted(eps: f64) -> Result<f64, ToleranceEnvError> {
+    match GLOBAL.get() {
+        Some(g) => Ok(g.tolerance.k),
+        None => env_k_for(&env_lookup, eps),
     }
-    let (k, k_err) = resolve_var(&env_lookup, ENV_K, DEFAULT_K, refuse_env_k);
-    admit_env_k(&env_lookup, eps, k, k_err).0
 }
 
 /// **Whether `eps` may be a run's ε at the K it would run at**
 /// ([`admissible`] at [`k_admitted`]): for a door that records an ε,
-/// which so asks what every commitment path asks.
+/// which so asks what every commitment path asks. No ε is, where the
+/// environment's K is refused.
 #[must_use]
 pub fn eps_admissible(eps: f64) -> bool {
-    admissible(eps, k_admitted(eps))
+    k_admitted(eps).is_ok_and(|k| admissible(eps, k))
 }
 
-/// **What an admissible ε is at multiplier `k`, and why** — the one
-/// sentence every refusal of a sub-floor or non-finite ε renders after
-/// its own head ("… is not admissible: {EpsFloor}"): a finite length of
-/// at least [`eps_min`] of `k`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EpsFloor {
-    /// The K the refused ε was asked at.
-    pub k: f64,
+/// **What an admissible ε is, and why** — the one sentence every refusal
+/// of an ε renders after its own head ("… is not admissible: {EpsFloor}").
+#[derive(Debug, Clone, PartialEq)]
+pub enum EpsFloor {
+    /// Asked at this K: a finite length of at least [`eps_min`] of it.
+    AtK(f64),
+    /// The run has no K to ask at, since its environment's is refused:
+    /// the sentence is that refusal's, which names the variable.
+    NoK(ToleranceEnvError),
 }
 
 impl EpsFloor {
@@ -295,26 +299,39 @@ impl EpsFloor {
     /// ([`k_admitted`]).
     #[must_use]
     pub fn for_eps(eps: f64) -> Self {
-        Self { k: k_admitted(eps) }
+        match k_admitted(eps) {
+            Ok(k) => Self::AtK(k),
+            Err(e) => Self::NoK(e),
+        }
+    }
+
+    /// The least ε, or `None` where there is no K to set one.
+    #[must_use]
+    pub fn least(&self) -> Option<f64> {
+        match self {
+            Self::AtK(k) => Some(eps_min(*k)),
+            Self::NoK(_) => None,
+        }
     }
 }
 
 impl fmt::Display for EpsFloor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "a tolerance is a finite length of at least {:.2e} m at K = {}: the larger of \
-             the rounding budget at the {SESSION_BOX_DIAGONAL:.0} m diagonal of the session box \
-             over the headroom (K - 1) and a coordinate's spacing at its edge (D4 ¶4)",
-            eps_min(self.k),
-            self.k
-        )
+        match self {
+            Self::AtK(k) => write!(
+                f,
+                "a tolerance is a finite length of at least {:.2e} m at K = {k}: the larger of \
+                 the rounding budget at the {SESSION_BOX_DIAGONAL:.0} m diagonal of the session \
+                 box over the headroom (K - 1) and a coordinate's spacing at its edge (D4 ¶4)",
+                eps_min(*k)
+            ),
+            Self::NoK(e) => write!(f, "no tolerance is, while the run's K is refused: {e}"),
+        }
     }
 }
 
-/// Environment variable consulted for the ambiguity multiplier K on
-/// `get()` self-initialization (Ev-directed at M2 PR 7: K joins ε as
-/// an ε-style once-per-run configured value; previously a hard const).
+/// Environment variable consulted for the ambiguity multiplier K,
+/// as [`ENV_EPS`] is for ε.
 pub const ENV_K: &str = "CAD_AMBIGUITY_K";
 
 /// Compiled default for the ambiguity multiplier K = 10 (the ratified
@@ -384,8 +401,8 @@ pub struct Tolerance {
     /// band's `escalate` threshold is K times its `zero` threshold (K·ε for
     /// linear bands, K·(ε/r) for angular ones). One value per run,
     /// never changed after commitment — exactly ε's invariant (D4 ¶1).
-    /// Configured like ε: [`Tolerance::init`] or the [`ENV_K`] env var
-    /// on first `get()`, defaulting to [`DEFAULT_K`] = 10 (Ev-directed
+    /// Configured like ε: [`Tolerance::init`] or the [`ENV_K`] env
+    /// var, defaulting where that is unset to [`DEFAULT_K`] = 10 (Ev-directed
     /// at M2 PR 7; previously the hard `AMBIGUITY_K` const). Any
     /// [admissible K](k_clears_floor) is accepted whose headroom
     /// `(K − 1)·ε` covers the [`ADMISSION_FLOOR`] ([`admissible`]), so a
@@ -397,9 +414,9 @@ pub struct Tolerance {
     pub k: f64,
 }
 
-/// Typed error from [`Tolerance::init`] (D9: every failure is a typed
-/// error, never a panic).
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Typed error from [`Tolerance::init`] and
+/// [`Tolerance::init_document_eps`].
+#[derive(Debug, Clone, PartialEq)]
 pub enum ToleranceError {
     /// The attempted `Tolerance`'s `eps` is not finite and strictly
     /// positive.
@@ -422,13 +439,15 @@ pub enum ToleranceError {
         value: f64,
     },
     /// The global tolerance was already initialized (by an earlier `init`
-    /// or by `get()`'s env self-initialization) and cannot change mid-run.
+    /// or by [`Tol::try_witness`]) and cannot change mid-run.
     AlreadyInitialized {
         /// The tolerance the run is already committed to.
         current: Tolerance,
         /// The value this rejected `init` call attempted to install.
         attempted: Tolerance,
     },
+    /// A document's ε has no K to run at: the environment's is refused.
+    Env(ToleranceEnvError),
 }
 
 impl fmt::Display for ToleranceError {
@@ -437,12 +456,12 @@ impl fmt::Display for ToleranceError {
             Self::InvalidValue { value } => write!(
                 f,
                 "invalid tolerance: eps = {value:e} is not admissible: {}",
-                EpsFloor::for_eps(*value)
+                EpsFloor::AtK(DEFAULT_K)
             ),
             Self::BelowFloor { value, k } => write!(
                 f,
                 "invalid tolerance: eps = {value:e} m is not admissible: {}",
-                EpsFloor { k: *k }
+                EpsFloor::AtK(*k)
             ),
             Self::InvalidK { value } => write!(
                 f,
@@ -454,6 +473,7 @@ impl fmt::Display for ToleranceError {
                  eps = {:e}, k = {} — one value per run (D4)",
                 current.eps, current.k, attempted.eps, attempted.k
             ),
+            Self::Env(e) => e.fmt(f),
         }
     }
 }
@@ -489,64 +509,43 @@ pub enum ToleranceEnvErrorKind {
     },
 }
 
-/// A recorded failure from `get()`'s env self-initialization.
-///
-/// This is *recorded*, not raised — [`Tol::witness`] stays total and
-/// falls back to the compiled default; retrieve it via
-/// [`Tolerance::env_init_errors`]. A test in this crate asserts the
-/// recorded slice is empty, which is what makes a malformed CI env value
-/// fail loudly.
+/// A tolerance environment variable the kernel refuses. The run it was
+/// set for commits nothing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToleranceEnvError {
-    /// The environment variable that was rejected.
+    /// The environment variable that was refused.
     pub var: &'static str,
     /// Its raw string value (non-Unicode values appear lossily).
     pub raw: String,
-    /// Why it was rejected.
+    /// Why it was refused.
     pub kind: ToleranceEnvErrorKind,
 }
 
 impl fmt::Display for ToleranceEnvError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "tolerance env var {} = {}",
+            self.var,
+            crate::prose::Quoted(&self.raw)
+        )?;
         match &self.kind {
-            ToleranceEnvErrorKind::Unparsable => write!(
-                f,
-                "tolerance env var {} = {} does not parse as a number; \
-                 the compiled default was used instead",
-                self.var,
-                crate::prose::Quoted(&self.raw)
-            ),
-            ToleranceEnvErrorKind::Invalid { value } if self.var == ENV_K => write!(
-                f,
-                "tolerance env var {} = {} (= {value:e}) must be finite and > {K_FLOOR}; \
-                 the compiled default was used instead",
-                self.var,
-                crate::prose::Quoted(&self.raw)
-            ),
-            ToleranceEnvErrorKind::Invalid { value } => write!(
-                f,
-                "tolerance env var {} = {} (= {value:e}) is not admissible: {}; \
-                 the compiled default was used instead",
-                self.var,
-                crate::prose::Quoted(&self.raw),
-                EpsFloor::for_eps(*value)
-            ),
-            ToleranceEnvErrorKind::BelowFloor { value, k } => write!(
-                f,
-                "tolerance env var {} = {} (= {value:e} m) is not admissible: {}; \
-                 the compiled default was used instead",
-                self.var,
-                crate::prose::Quoted(&self.raw),
-                EpsFloor { k: *k }
-            ),
-            ToleranceEnvErrorKind::NoHeadroom { value, eps } => write!(
-                f,
-                "tolerance env var {} = {} (= {value:e}) leaves eps = {eps:e} m less \
-                 headroom (K - 1)·eps than the {ADMISSION_FLOOR:.2e} m rounding budget at the \
-                 session box's diagonal; the compiled default K = {DEFAULT_K} was used instead",
-                self.var,
-                crate::prose::Quoted(&self.raw)
-            ),
+            ToleranceEnvErrorKind::Unparsable => {
+                write!(f, " does not parse as a number: ")?;
+            }
+            ToleranceEnvErrorKind::Invalid { value }
+            | ToleranceEnvErrorKind::BelowFloor { value, .. } => {
+                write!(f, " (= {value:e}) is not admissible: ")?;
+            }
+            ToleranceEnvErrorKind::NoHeadroom { eps, .. } => {
+                write!(f, " leaves eps = {eps:e} m below its least: ")?;
+            }
+        }
+        match self.kind {
+            ToleranceEnvErrorKind::BelowFloor { k, .. }
+            | ToleranceEnvErrorKind::NoHeadroom { value: k, .. } => EpsFloor::AtK(k).fmt(f),
+            _ if self.var == ENV_K => write!(f, "K is a finite number above {K_FLOOR}"),
+            _ => EpsFloor::AtK(DEFAULT_K).fmt(f),
         }
     }
 }
@@ -569,13 +568,6 @@ impl std::error::Error for ToleranceEnvError {}
 pub enum EpsilonSource {
     /// [`DEFAULT_EPS`], the compiled default — nothing supplied a
     /// value.
-    ///
-    /// Also the answer when [`ENV_EPS`] was present but **rejected**
-    /// (unparsable, not finite and > 0, or below the run's floor): a
-    /// rejected value never reaches the tolerance, so the compiled
-    /// default is what the run is actually deciding at. The rejection itself rides
-    /// [`Tolerance::env_init_errors`] and is printed by
-    /// [`ToleranceReport`].
     Default,
     /// The process environment's [`ENV_EPS`], parsed and accepted.
     ///
@@ -609,11 +601,10 @@ impl fmt::Display for EpsilonSource {
 }
 
 /// One line stating what the run committed to and where it came from:
-/// ε, its [`EpsilonSource`], K, and any env value that was rejected on
-/// the way.
+/// ε, its [`EpsilonSource`] and K.
 ///
-/// Built by [`Tolerance::report`] (which commits the ambient bootstrap
-/// if nothing has, exactly as [`Tol::witness`] does) or by
+/// Built by [`Tolerance::report`] (which commits the environment's
+/// tolerance if nothing has, exactly as [`Tol::try_witness`] does) or by
 /// [`Tolerance::committed_report`] (which never commits, so a program
 /// may report at any point without *deciding* ε by asking).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -622,9 +613,6 @@ pub struct ToleranceReport {
     pub tolerance: Tolerance,
     /// Which channel supplied `tolerance.eps`.
     pub eps_source: EpsilonSource,
-    /// Every env value rejected on the way to the commitment — the
-    /// same slice [`Tolerance::env_init_errors`] returns.
-    pub env_errors: &'static [ToleranceEnvError],
 }
 
 impl fmt::Display for ToleranceReport {
@@ -633,26 +621,14 @@ impl fmt::Display for ToleranceReport {
             f,
             "tolerance: eps = {:e} m from {}, K = {}",
             self.tolerance.eps, self.eps_source, self.tolerance.k
-        )?;
-        for e in self.env_errors {
-            write!(f, "; REJECTED: {e}")?;
-        }
-        Ok(())
+        )
     }
 }
 
-/// The once-per-run global state: the committed tolerance plus, when the
-/// commitment came from `get()`'s env path, every recorded env failure
-/// (empty when nothing was rejected).
-///
-/// `env_errors` holds **at most one entry per tolerance env var** — at
-/// most two at present ([`ENV_EPS`] and [`ENV_K`]). The `Vec` shape is a
-/// stable surface for future run-global config vars, so adding one never
-/// changes [`Tolerance::env_init_errors`]'s signature.
-#[derive(Debug)]
+/// The once-per-run global state: the committed tolerance.
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Global {
     tolerance: Tolerance,
-    env_errors: Vec<ToleranceEnvError>,
     /// Which channel supplied `tolerance.eps` — written by whichever
     /// path won the `get_or_init` race, read by nothing in the kernel.
     eps_source: EpsilonSource,
@@ -660,90 +636,95 @@ struct Global {
 
 static GLOBAL: OnceLock<Global> = OnceLock::new();
 
-/// The process-environment lookup used by `get()`'s self-initialization.
-/// Non-Unicode values are read lossily so they surface as a recorded parse
-/// error rather than silently reading as absent (fail loud, D4).
+/// The process-environment lookup. Non-Unicode values are read lossily,
+/// so they are refused as unparsable rather than read as unset.
 fn env_lookup(key: &str) -> Option<String> {
     std::env::var_os(key).map(|v| v.to_string_lossy().into_owned())
 }
 
-fn global() -> &'static Global {
-    GLOBAL.get_or_init(|| {
-        let (tolerance, env_errors) = resolve_from_env(env_lookup);
-        Global {
-            eps_source: env_eps_source(env_lookup, &env_errors),
-            tolerance,
-            env_errors,
-        }
+/// The committed state, committing the environment's tolerance if nothing
+/// has been. The environment is read only then, and a refusal commits
+/// nothing.
+fn commit_env() -> Result<&'static Global, ToleranceEnvError> {
+    if let Some(g) = GLOBAL.get() {
+        return Ok(g);
+    }
+    let resolved = resolve_from_env(env_lookup)?;
+    Ok(GLOBAL.get_or_init(|| resolved))
+}
+
+/// The committed state, read through a [`Tol`].
+fn committed(_: Tol) -> &'static Global {
+    let Some(g) = GLOBAL.get() else {
+        unreachable!("a Tol is made only once the run's tolerance is committed")
+    };
+    g
+}
+
+/// One tolerance variable: `None` where it is unset, its value where
+/// that is admissible, else its refusal. The raw string is parsed as-is
+/// (no trimming): a value that needs cleanup is a config anomaly worth
+/// surfacing.
+fn read_var(
+    lookup: &impl Fn(&str) -> Option<String>,
+    var: &'static str,
+    refuse: impl Fn(f64) -> Option<ToleranceEnvErrorKind>,
+) -> Result<Option<f64>, ToleranceEnvError> {
+    let Some(raw) = lookup(var) else {
+        return Ok(None);
+    };
+    let refused = match raw.parse::<f64>() {
+        Ok(value) => match refuse(value) {
+            None => return Ok(Some(value)),
+            Some(kind) => kind,
+        },
+        Err(_) => ToleranceEnvErrorKind::Unparsable,
+    };
+    Err(ToleranceEnvError {
+        var,
+        raw,
+        kind: refused,
     })
 }
 
-/// Which channel supplied the ε that `resolve_from_env` just returned:
-/// [`EpsilonSource::Env`] when [`ENV_EPS`] was present AND accepted,
-/// [`EpsilonSource::Default`] otherwise — absent, or present and
-/// rejected (a rejected value falls back to [`DEFAULT_EPS`] and is
-/// recorded, so the run really is deciding at the compiled default).
-///
-/// Split out rather than folded into `resolve_from_env` so the env
-/// policy above keeps its shape and its tests: this reads the same
-/// injectable lookup and the errors that policy produced.
-fn env_eps_source(
-    lookup: impl Fn(&str) -> Option<String>,
-    env_errors: &[ToleranceEnvError],
-) -> EpsilonSource {
-    let rejected = env_errors.iter().any(|e| e.var == ENV_EPS);
-    if !rejected && lookup(ENV_EPS).is_some() {
-        EpsilonSource::Env
-    } else {
-        EpsilonSource::Default
-    }
-}
-
-/// Resolves one tolerance field from the environment: absent ⇒ default,
-/// well-formed ⇒ the env value, malformed/invalid ⇒ default plus a
-/// recorded error. The raw string is parsed as-is (no trimming): a value
-/// that needs cleanup is a config anomaly worth surfacing.
-fn resolve_var(
-    lookup: &impl Fn(&str) -> Option<String>,
-    var: &'static str,
-    default: f64,
-    refuse: impl Fn(f64) -> Option<ToleranceEnvErrorKind>,
-) -> (f64, Option<ToleranceEnvError>) {
-    let Some(raw) = lookup(var) else {
-        return (default, None);
-    };
-    match raw.parse::<f64>() {
-        Ok(value) => match refuse(value) {
-            None => (value, None),
-            Some(kind) => (default, Some(ToleranceEnvError { var, raw, kind })),
-        },
-        Err(_) => (
-            default,
-            Some(ToleranceEnvError {
-                var,
-                raw,
-                kind: ToleranceEnvErrorKind::Unparsable,
-            }),
-        ),
-    }
-}
-
-/// Pure resolution of a [`Tolerance`] from an injectable environment
+/// Pure resolution of the environment's tolerance from an injectable
 /// lookup — the whole env policy lives here, unit-testable without
-/// touching the process environment or the global `OnceLock`; the
-/// `OnceLock` wrapper above is a thin shell over this.
+/// touching the process environment or the global `OnceLock`.
 ///
 /// K ([`ENV_K`], [`k_clears_floor`]) and then ε ([`ENV_EPS`],
-/// [`admissible`] at that K) are consulted; the returned `Vec` holds at
-/// most one error per var. The pair is [`admissible`]: an ε that falls
-/// back to [`DEFAULT_EPS`] has the headroom at every admissible K.
+/// [`admissible`] at that K) are read, and the first refused is the
+/// error. The pair is [`admissible`]: [`DEFAULT_EPS`] has the headroom at
+/// every admissible K.
 fn resolve_from_env(
     lookup: impl Fn(&str) -> Option<String>,
-) -> (Tolerance, Vec<ToleranceEnvError>) {
-    let (k, k_err) = resolve_var(&lookup, ENV_K, DEFAULT_K, refuse_env_k);
-    let (eps, eps_err) = resolve_var(&lookup, ENV_EPS, DEFAULT_EPS, |v| refuse_env_eps(v, k));
-    let env_errors = eps_err.into_iter().chain(k_err).collect();
-    (Tolerance { eps, k }, env_errors)
+) -> Result<Global, ToleranceEnvError> {
+    let k = read_var(&lookup, ENV_K, refuse_env_k)?.unwrap_or(DEFAULT_K);
+    let (eps, eps_source) = match read_var(&lookup, ENV_EPS, |v| refuse_env_eps(v, k))? {
+        Some(eps) => (eps, EpsilonSource::Env),
+        None => (DEFAULT_EPS, EpsilonSource::Default),
+    };
+    Ok(Global {
+        tolerance: Tolerance { eps, k },
+        eps_source,
+    })
+}
+
+/// The K the environment gives a run whose ε is `eps`, stated by
+/// something other than the environment: [`ENV_K`]'s, or [`DEFAULT_K`]
+/// where that is unset. A K that refuses an ε the default K admits is
+/// itself the refusal ([`ToleranceEnvErrorKind::NoHeadroom`]); an ε that
+/// neither admits is the ε's.
+fn env_k_for(
+    lookup: &impl Fn(&str) -> Option<String>,
+    eps: f64,
+) -> Result<f64, ToleranceEnvError> {
+    let k = read_var(lookup, ENV_K, |k| {
+        refuse_env_k(k).or_else(|| {
+            (admissible(eps, DEFAULT_K) && !admissible(eps, k))
+                .then_some(ToleranceEnvErrorKind::NoHeadroom { value: k, eps })
+        })
+    })?;
+    Ok(k.unwrap_or(DEFAULT_K))
 }
 
 /// Why [`ENV_EPS`]'s parsed `value` is refused at the run's `k`, or
@@ -756,31 +737,6 @@ fn refuse_env_eps(value: f64, k: f64) -> Option<ToleranceEnvErrorKind> {
         }
         Err(_) => Some(ToleranceEnvErrorKind::Invalid { value }),
     }
-}
-
-/// [`ENV_K`]'s `k` where the run's `eps` admits it ([`admissible`]),
-/// else the default K and a recorded refusal of `k`: a document's ε can
-/// lack the headroom at a small env K, and the run then keeps the
-/// default K.
-fn admit_env_k(
-    lookup: &impl Fn(&str) -> Option<String>,
-    eps: f64,
-    k: f64,
-    k_err: Option<ToleranceEnvError>,
-) -> (f64, Option<ToleranceEnvError>) {
-    if k_err.is_some() || admissible(eps, k) {
-        return (k, k_err);
-    }
-    let raw = lookup(ENV_K).unwrap_or_default();
-    let kind = ToleranceEnvErrorKind::NoHeadroom { value: k, eps };
-    (
-        DEFAULT_K,
-        Some(ToleranceEnvError {
-            var: ENV_K,
-            raw,
-            kind,
-        }),
-    )
 }
 
 /// Why [`ENV_K`]'s parsed `value` is refused, or `None` where it is
@@ -834,14 +790,13 @@ impl Tolerance {
     ///   not [`admissible`] (all checked before touching the global state, so
     ///   a rejected call leaves initialization for later).
     /// - [`ToleranceError::AlreadyInitialized`] if the global tolerance was
-    ///   already committed — by an earlier `init` or by [`Tol::witness`]'s
-    ///   env self-initialization — carrying both the current and the
+    ///   already committed — by an earlier `init` or by
+    ///   [`Tol::try_witness`] — carrying both the current and the
     ///   attempted value. There is no way to change the tolerance after
     ///   commitment (D4 ¶1: never loosened mid-run).
     ///
     /// When `init` is used it should be called during single-threaded
-    /// startup, before any [`Tol::witness`]; racing `init` against a first
-    /// `get` is safe (a single commit wins, the loser gets a typed error),
+    /// startup, before any [`Tol::try_witness`]; racing the two is safe (a single commit wins, the loser gets a typed error),
     /// but which value wins is scheduling-dependent.
     pub fn init(tolerance: Tolerance) -> Result<(), ToleranceError> {
         tolerance.validate()?;
@@ -850,7 +805,6 @@ impl Tolerance {
             installed = true;
             Global {
                 tolerance,
-                env_errors: Vec::new(),
                 eps_source: EpsilonSource::Init,
             }
         });
@@ -869,8 +823,7 @@ impl Tolerance {
     /// recorded value wins over an unread [`ENV_EPS`] — the ambient
     /// env mechanism is process BOOTSTRAP, and a document that states
     /// its ε outranks it), while K still resolves from the
-    /// environment ([`ENV_K`], with any malformed value recorded
-    /// exactly as `get()` records it).
+    /// environment ([`ENV_K`]).
     ///
     /// # Errors
     ///
@@ -880,22 +833,16 @@ impl Tolerance {
     ///   committed run's K where one is committed, so a reload into it is
     ///   asked what the snapshot check asked; checked before touching the
     ///   global).
+    /// - [`ToleranceError::Env`] if nothing is committed and the
+    ///   environment's K is refused, or is what refuses `eps`
+    ///   ([`k_admitted`]).
     /// - [`ToleranceError::AlreadyInitialized`] if the run's
     ///   tolerance was already committed. The CALLER decides whether
     ///   the committed ε matches the document (bit compare) — a match
     ///   is a benign reload, a mismatch is the one-process-one-ε
     ///   refusal (the persistence layer's `ToleranceConflict`).
     pub fn init_document_eps(eps: f64) -> Result<(), ToleranceError> {
-        // The K in force (`k_admitted`): a committed run's own K, so a
-        // reload into a run committed at another K asks the rule at the K
-        // the ε runs at, as the snapshot check did.
-        let (k, k_err) = match GLOBAL.get() {
-            Some(g) => (g.tolerance.k, None),
-            None => {
-                let (k, k_err) = resolve_var(&env_lookup, ENV_K, DEFAULT_K, refuse_env_k);
-                admit_env_k(&env_lookup, eps, k, k_err)
-            }
-        };
+        let k = k_admitted(eps).map_err(ToleranceError::Env)?;
         let tolerance = Tolerance { eps, k };
         tolerance.validate()?;
         let mut installed = false;
@@ -903,7 +850,6 @@ impl Tolerance {
             installed = true;
             Global {
                 tolerance,
-                env_errors: k_err.into_iter().collect(),
                 eps_source: EpsilonSource::Document,
             }
         });
@@ -917,53 +863,37 @@ impl Tolerance {
         }
     }
 
-    /// Every failure recorded by `get()`'s env self-initialization.
-    ///
-    /// At most one entry per tolerance env var — at most two at present
-    /// ([`ENV_EPS`] and [`ENV_K`]); the slice shape is kept stable for
-    /// future run-global config vars.
-    ///
-    /// Forces initialization (as if by [`Tol::witness`]) if it has not
-    /// happened yet, so the answer is definitive. An empty slice means the
-    /// committed tolerance involved no rejected env value — in particular,
-    /// initialization via [`Tolerance::init`] never consults the
-    /// environment and records nothing.
-    ///
-    /// The crate's test suite asserts this is empty, which is what makes
-    /// a typo'd tolerance in a CI matrix row fail loudly (through the
-    /// normal test mechanism rather than a library panic, per D9).
-    pub fn env_init_errors() -> &'static [ToleranceEnvError] {
-        &global().env_errors
-    }
-
     /// Which channel supplied the run's committed ε (S22, ruled
     /// 2026-08-19): the environment, an explicit [`Tolerance::init`],
     /// a loaded document, or the compiled default.
     ///
-    /// Forces initialization (as if by [`Tol::witness`]) if it has
-    /// not happened yet, so the answer is definitive — use
+    /// Commits the environment's tolerance if nothing has been (as
+    /// [`Tol::try_witness`] does), so the answer is definitive — use
     /// [`Tolerance::committed_report`] to ask without committing.
     ///
     /// Reporting only. No ranking, no refusal, and no predicate reads
     /// this.
-    pub fn eps_source() -> EpsilonSource {
-        global().eps_source
+    ///
+    /// # Errors
+    ///
+    /// [`Tol::try_witness`]'s.
+    pub fn eps_source() -> Result<EpsilonSource, ToleranceEnvError> {
+        Ok(commit_env()?.eps_source)
     }
 
     /// The run's tolerance and the provenance of its ε, as one
     /// printable line.
     ///
-    /// Forces initialization exactly as [`Tol::witness`] does — so a
-    /// program that may later load a document should report through
+    /// Commits exactly as [`Tol::try_witness`] does — so a program that
+    /// may later load a document should report through
     /// [`Tolerance::committed_report`] instead, which never decides ε
     /// by asking about it.
-    pub fn report() -> ToleranceReport {
-        let g = global();
-        ToleranceReport {
-            tolerance: g.tolerance,
-            eps_source: g.eps_source,
-            env_errors: &g.env_errors,
-        }
+    ///
+    /// # Errors
+    ///
+    /// [`Tol::try_witness`]'s.
+    pub fn report() -> Result<ToleranceReport, ToleranceEnvError> {
+        Ok(commit_env()?.report())
     }
 
     /// The same report, or `None` when the run has not committed an ε
@@ -977,11 +907,16 @@ impl Tolerance {
     /// point where the answer is interesting, and `None` truthfully
     /// means "nothing has decided yet".
     pub fn committed_report() -> Option<ToleranceReport> {
-        GLOBAL.get().map(|g| ToleranceReport {
-            tolerance: g.tolerance,
-            eps_source: g.eps_source,
-            env_errors: &g.env_errors,
-        })
+        GLOBAL.get().map(Global::report)
+    }
+}
+
+impl Global {
+    fn report(&self) -> ToleranceReport {
+        ToleranceReport {
+            tolerance: self.tolerance,
+            eps_source: self.eps_source,
+        }
     }
 }
 
@@ -1003,9 +938,9 @@ impl Tolerance {
 /// the evidence it rested on).
 ///
 /// `Tol` resolves it by carrying **evidence instead of the value**. It is
-/// zero-sized with a private field, and [`Tol::witness`] — which commits
-/// the ambient bootstrap exactly as the removed `Tolerance::get` did — is
-/// its only constructor. So the type has exactly **one inhabitant**: two
+/// zero-sized with a private field, and [`Tol::try_witness`] — which
+/// commits the run's tolerance if nothing has — is its only constructor
+/// (a test's `witness` calls it). So the type has exactly **one inhabitant**: two
 /// `Tol` values are the same `Tol`, and a second ε is not a discipline
 /// problem but something the type cannot express. The value never leaves
 /// the `OnceLock`; passing a `Tol` passes the right to read it.
@@ -1025,7 +960,7 @@ impl Tolerance {
 ///
 /// # Obtaining one
 ///
-/// [`Tol::witness`] is confined by CI gate to the `pncad` door, binaries
+/// [`Tol::try_witness`] is confined by CI gate to the `pncad` door, binaries
 /// and tests: kernel `src` receives a `Tol` from its caller and never
 /// mints one, which is what keeps an ambient read from quietly returning.
 /// Because witnessing **commits** ε, a program that may later load a
@@ -1036,27 +971,46 @@ impl Tolerance {
 pub struct Tol(());
 
 impl Tol {
-    /// Commits the run's tolerance if nothing has yet, and returns the
-    /// witness.
+    /// **A program's door to the run's tolerance**: commits it if nothing
+    /// has yet, and returns the witness.
     ///
-    /// Committing is exactly what the removed `Tolerance::get` did: with
-    /// no prior [`Tolerance::init`] this self-initializes from the
-    /// environment ([`ENV_EPS`]); an absent variable falls back to
-    /// [`DEFAULT_EPS`], and a malformed or invalid value falls back to
-    /// the default while recording the failure (see
-    /// [`Tolerance::env_init_errors`]). Infallible and total.
+    /// With no prior [`Tolerance::init`] the tolerance is the
+    /// environment's ([`ENV_EPS`], [`ENV_K`]), an unset variable meaning
+    /// its compiled default ([`DEFAULT_EPS`], [`DEFAULT_K`]). Once a
+    /// tolerance is committed the environment is not read.
     ///
-    /// Call it at a program's entry point, or in a test — **not** inside
-    /// kernel `src`, where the parameter is the point (see the [type
-    /// docs](Tol)).
+    /// Call it at a program's entry point — **not** inside kernel `src`,
+    /// where the parameter is the point (see the [type docs](Tol)).
+    ///
+    /// # Errors
+    ///
+    /// The [`ToleranceEnvError`] of a variable that holds a value the
+    /// kernel refuses. Nothing is committed then.
+    pub fn try_witness() -> Result<Self, ToleranceEnvError> {
+        commit_env()?;
+        Ok(Self(()))
+    }
+
+    /// **A test's door to the run's tolerance**: [`Tol::try_witness`],
+    /// stopping the test where the environment is refused. A program has
+    /// no such door: an input never panics (DESIGN `[failure]`).
+    ///
+    /// # Panics
+    ///
+    /// With the [`ToleranceEnvError`]'s text.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    #[track_caller]
     pub fn witness() -> Self {
-        let _ = global();
-        Self(())
+        match Self::try_witness() {
+            Ok(tol) => tol,
+            Err(e) => panic!("{e}"),
+        }
     }
 
     /// The run's committed tolerance — ε and K.
     pub fn get(self) -> Tolerance {
-        global().tolerance
+        committed(self).tolerance
     }
 
     /// The run's committed linear tolerance ε, in meters.
@@ -1195,7 +1149,7 @@ mod tests {
     // everything here goes through the *pure* `resolve_from_env` /
     // `validate` paths — except the single test at the bottom, which is the
     // only test in this binary allowed to touch the global `OnceLock`
-    // (`get` / `env_init_errors` / a necessarily-failing late `init`). The
+    // (`witness` / a necessarily-failing late `init`). The
     // successful-`init` path lives in its own integration-test binary
     // (`tests/tolerance_init.rs`), i.e. its own process.
 
@@ -1209,77 +1163,67 @@ mod tests {
         }
     }
 
+    /// What the environment `pairs` commits.
+    fn admitted(pairs: &[(&str, &str)]) -> Tolerance {
+        resolve_from_env(table(pairs))
+            .unwrap_or_else(|e| panic!("{pairs:?} is admitted: {e}"))
+            .tolerance
+    }
+
+    /// The refusal of the environment `pairs`.
+    fn refused(pairs: &[(&str, &str)]) -> ToleranceEnvError {
+        resolve_from_env(table(pairs)).expect_err("the environment is refused")
+    }
+
     #[test]
-    fn env_absent_yields_default_without_error() {
-        let (t, err) = resolve_from_env(table(&[]));
-        assert_eq!(t, Tolerance::with_eps(DEFAULT_EPS));
-        assert!(err.is_empty());
+    fn an_unset_environment_is_the_default() {
+        assert_eq!(admitted(&[]), Tolerance::with_eps(DEFAULT_EPS));
     }
 
     #[test]
     fn env_well_formed_value_wins() {
-        let (t, err) = resolve_from_env(table(&[(ENV_EPS, "1e-6")]));
-        assert!(err.is_empty());
-        assert_eq!(t, Tolerance::with_eps(1e-6));
-
-        let (t, err) = resolve_from_env(table(&[(ENV_EPS, "2.5e-8")]));
-        assert!(err.is_empty());
-        assert_eq!(t, Tolerance::with_eps(2.5e-8));
-    }
-
-    #[test]
-    fn env_malformed_value_defaults_and_records() {
-        let (t, err) = resolve_from_env(table(&[(ENV_EPS, "bogus")]));
-        assert_eq!(t, Tolerance::with_eps(DEFAULT_EPS));
+        assert_eq!(admitted(&[(ENV_EPS, "1e-6")]), Tolerance::with_eps(1e-6));
         assert_eq!(
-            err,
-            vec![ToleranceEnvError {
-                var: ENV_EPS,
-                raw: "bogus".to_string(),
-                kind: ToleranceEnvErrorKind::Unparsable,
-            }]
+            admitted(&[(ENV_EPS, "2.5e-8")]),
+            Tolerance::with_eps(2.5e-8)
         );
-
-        // Empty string and stray whitespace are malformed too (parsed
-        // as-is, no trimming — a config anomaly worth surfacing).
-        for raw in ["", " 1e-6", "1e-6 "] {
-            let (t, err) = resolve_from_env(table(&[(ENV_EPS, raw)]));
-            assert_eq!(t.eps, DEFAULT_EPS);
-            let [err] = &err[..] else {
-                panic!("malformed value must be recorded (exactly one error)");
-            };
-            assert_eq!(err.var, ENV_EPS);
-            assert_eq!(err.kind, ToleranceEnvErrorKind::Unparsable);
-        }
     }
 
+    /// **An ε that is no number is refused, naming the variable, its text
+    /// and the least ε.** The empty string and stray whitespace are among
+    /// them (parsed as-is, no trimming).
     #[test]
-    fn env_non_finite_value_defaults_and_records() {
-        for raw in ["inf", "-inf", "NaN"] {
-            let (t, err) = resolve_from_env(table(&[(ENV_EPS, raw)]));
-            assert_eq!(t.eps, DEFAULT_EPS);
-            let [err] = &err[..] else {
-                panic!("non-finite value must be recorded (exactly one error)");
-            };
-            assert_eq!(err.var, ENV_EPS);
+    fn a_malformed_env_eps_is_refused() {
+        for raw in ["bogus", "", " 1e-6", "1e-6 "] {
+            let e = refused(&[(ENV_EPS, raw)]);
+            assert_eq!(
+                e,
+                ToleranceEnvError {
+                    var: ENV_EPS,
+                    raw: raw.to_string(),
+                    kind: ToleranceEnvErrorKind::Unparsable,
+                }
+            );
+            let said = e.to_string();
             assert!(
-                matches!(err.kind, ToleranceEnvErrorKind::Invalid { .. }),
-                "expected Invalid, got {:?} for {raw:?}",
-                err.kind
+                said.contains(ENV_EPS)
+                    && said.contains(raw)
+                    && said.contains(&format!("{EPS_MIN:.2e} m")),
+                "{said}"
             );
         }
     }
 
     #[test]
-    fn env_non_positive_value_defaults_and_records() {
-        for raw in ["-1e-9", "0", "-0.0"] {
-            let (t, err) = resolve_from_env(table(&[(ENV_EPS, raw)]));
-            assert_eq!(t.eps, DEFAULT_EPS);
-            let [err] = &err[..] else {
-                panic!("non-positive value must be recorded (exactly one error)");
-            };
-            assert_eq!(err.var, ENV_EPS);
-            assert!(matches!(err.kind, ToleranceEnvErrorKind::Invalid { .. }));
+    fn a_non_finite_or_non_positive_env_eps_is_refused() {
+        for raw in ["inf", "-inf", "NaN", "-1e-9", "0", "-0.0"] {
+            let e = refused(&[(ENV_EPS, raw)]);
+            assert_eq!((e.var, e.raw.as_str()), (ENV_EPS, raw));
+            assert!(
+                matches!(e.kind, ToleranceEnvErrorKind::Invalid { .. }),
+                "{raw:?}: {e:?}"
+            );
+            assert!(e.to_string().contains(&format!("{EPS_MIN:.2e} m")), "{e}");
         }
     }
 
@@ -1334,8 +1278,8 @@ mod tests {
     }
 
     /// **K is admitted strictly above 2** (DESIGN `[verdicts]`), at every
-    /// ε, and the first K above it at the default ε, which is what the
-    /// env path falls back to.
+    /// ε, and the first K above it at the default ε, which is the ε of a
+    /// run that sets K alone.
     #[test]
     fn k_is_admitted_strictly_above_two() {
         for eps in [1e-6, DEFAULT_EPS, 2e-11, 1.0] {
@@ -1402,46 +1346,59 @@ mod tests {
         assert!(!said.contains(&format!("{EPS_MIN:.2e}")), "{said}");
     }
 
-    /// **An env K a document's ε lacks the headroom for is refused**,
-    /// recorded, and the run keeps the default K ([`admit_env_k`]). An
-    /// env ε is asked at the env K instead, and is the one refused.
+    /// **An env K that a stated ε lacks the headroom for is refused**, and
+    /// names itself and its least ε ([`env_k_for`]); an ε that no usual K
+    /// admits is left for the ε's own refusal, and an env ε, asked at the
+    /// env K, is itself the one refused.
     #[test]
-    fn an_env_k_without_headroom_falls_back_to_the_default() {
+    fn an_env_k_without_headroom_is_refused() {
         let env = table(&[(ENV_K, "2.5")]);
-        assert_eq!(admit_env_k(&env, 1e-11, 2.5, None), (2.5, None));
-        let (k, err) = admit_env_k(&env, 1e-12, 2.5, None);
-        assert_eq!(k, DEFAULT_K, "default K kept");
-        let err = err.expect("the refused K is recorded");
-        assert_eq!((err.var, err.raw.as_str()), (ENV_K, "2.5"));
-        assert_eq!(
-            err.kind,
-            ToleranceEnvErrorKind::NoHeadroom {
-                value: 2.5,
-                eps: 1e-12
-            },
-            "a K that is one, with no headroom, is told apart from one that is not a K"
-        );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "2.5"), (ENV_EPS, "1e-11")]));
-        assert_eq!(
-            (t.eps, t.k, err.len()),
-            (1e-11, 2.5, 0),
-            "1e-11 at K = 2.5 is admitted"
-        );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "2.5"), (ENV_EPS, "1e-12")]));
-        assert_eq!(
-            (t.eps, t.k),
-            (DEFAULT_EPS, 2.5),
-            "1e-12 at K = 2.5 is refused"
-        );
+        assert_eq!(env_k_for(&env, 1e-11), Ok(2.5));
+        assert_eq!(env_k_for(&env, 1e-14), Ok(2.5), "the ε is at fault");
+        let eps = test_utils::least_eps();
+        let e = env_k_for(&env, eps).expect_err("no headroom at K = 2.5");
+        assert_eq!((e.var, e.raw.as_str()), (ENV_K, "2.5"));
+        assert_eq!(e.kind, ToleranceEnvErrorKind::NoHeadroom { value: 2.5, eps });
+        let said = e.to_string();
         assert!(
-            matches!(err[0].kind, ToleranceEnvErrorKind::BelowFloor { .. }),
-            "{err:?}"
+            said.contains(ENV_K) && said.contains(&format!("{:.2e} m at K = 2.5", eps_min(2.5))),
+            "{said}"
+        );
+        assert_eq!(env_k_for(&table(&[]), eps), Ok(DEFAULT_K));
+        assert_eq!(
+            env_k_for(&table(&[(ENV_K, "ten")]), eps)
+                .expect_err("no K")
+                .kind,
+            ToleranceEnvErrorKind::Unparsable
+        );
+
+        assert_eq!(
+            admitted(&[(ENV_K, "2.5"), (ENV_EPS, "1e-11")]),
+            Tolerance { eps: 1e-11, k: 2.5 }
+        );
+        let e = refused(&[(ENV_K, "2.5"), (ENV_EPS, &format!("{eps:e}"))]);
+        assert_eq!(e.var, ENV_EPS);
+        assert_eq!(
+            e.kind,
+            ToleranceEnvErrorKind::BelowFloor { value: eps, k: 2.5 }
         );
     }
 
+    /// **An ε asked where the run has no K says so, naming the variable**,
+    /// and is not blamed itself.
+    #[test]
+    fn a_refused_k_is_named_where_an_eps_is_asked() {
+        let e = env_k_for(&table(&[(ENV_K, "ten")]), DEFAULT_EPS).expect_err("no K");
+        let floor = EpsFloor::NoK(e);
+        assert_eq!(floor.least(), None);
+        let said = floor.to_string();
+        assert!(said.contains(ENV_K) && said.contains("ten"), "{said}");
+        assert_eq!(EpsFloor::AtK(DEFAULT_K).least(), Some(EPS_MIN));
+    }
+
     /// **A run's ε below ε_min is refused at every door**, typed, with a
-    /// message naming ε_min and why: `init`, a document's ε, and the env
-    /// path (recorded, the run falls back to the default). ε_min itself is
+    /// message naming ε_min and why: `init`, a document's ε, and the
+    /// environment's. ε_min itself is
     /// admitted.
     #[test]
     fn an_eps_below_the_floor_is_refused_at_every_door() {
@@ -1461,14 +1418,8 @@ mod tests {
                 want,
                 "document at {eps:e}"
             );
-            let raw = format!("{eps:e}");
-            let (t, err) = resolve_from_env(table(&[(ENV_EPS, &raw)]));
-            assert_eq!(t.eps, DEFAULT_EPS, "env at {eps:e} falls back");
-            let [err] = &err[..] else {
-                panic!("a below-floor env ε is recorded (exactly one error): {err:?}");
-            };
             assert_eq!(
-                err.kind,
+                refused(&[(ENV_EPS, &format!("{eps:e}"))]).kind,
                 ToleranceEnvErrorKind::BelowFloor {
                     value: eps,
                     k: DEFAULT_K
@@ -1485,14 +1436,13 @@ mod tests {
             said.contains("1e-14") && said.contains(&floor) && said.contains("session box"),
             "{said}"
         );
-        let (_, err) = resolve_from_env(table(&[(ENV_EPS, "1e-14")]));
-        let said = err[0].to_string();
-        assert!(
-            said.contains(&floor) && said.contains("default was used"),
-            "{said}"
+        let said = refused(&[(ENV_EPS, "1e-14")]).to_string();
+        assert!(said.contains(&floor), "{said}");
+        assert_eq!(
+            admitted(&[(ENV_EPS, &format!("{EPS_MIN:e}"))]).eps,
+            EPS_MIN,
+            "ε_min itself is admitted"
         );
-        let (t, err) = resolve_from_env(table(&[(ENV_EPS, &format!("{EPS_MIN:e}"))]));
-        assert_eq!((t.eps, err.len()), (EPS_MIN, 0), "ε_min itself is admitted");
     }
 
     // `init` with an *invalid* value is rejected before the global
@@ -1520,34 +1470,16 @@ mod tests {
     }
 
     /// THE single test in this binary that touches the global `OnceLock` —
-    /// env sanity, get/env consistency, init-after-get, and get stability
-    /// all funnel through here so the outcome is deterministic under any
-    /// test interleaving.
-    ///
-    /// The first assertion is the designed loud-failure path for the CI
-    /// multi-ε matrix: `CAD_TOLERANCE_EPS=bogus cargo test` must fail
-    /// exactly here.
+    /// witness/env consistency, init-after-witness, and stability all funnel
+    /// through here so the outcome is deterministic under any test
+    /// interleaving.
     #[test]
-    fn global_get_env_sanity_and_once_semantics() {
+    fn global_witness_reads_the_env_and_commits_once() {
         let t = Tol::witness().get();
-
-        // Env sanity: any malformed/invalid tolerance env var fails the run
-        // here, loudly, with the recorded error in the message.
-        let env_errors = Tolerance::env_init_errors();
-        assert!(
-            env_errors.is_empty(),
-            "tolerance environment override(s) were rejected:\n{}",
-            env_errors
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
 
         // Consistency: the global value is exactly what the pure resolver
         // computes from the real environment.
-        let (expected, _) = resolve_from_env(env_lookup);
-        assert_eq!(t, expected);
+        assert_eq!(Ok(t), resolve_from_env(env_lookup).map(|g| g.tolerance));
 
         // init after get: typed AlreadyInitialized carrying current and
         // attempted (D4: the tolerance cannot change mid-run).
@@ -1565,123 +1497,70 @@ mod tests {
     }
     #[test]
     fn env_k_well_formed_value_wins() {
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "30")]));
-        assert!(err.is_empty());
         assert_eq!(
-            t,
+            admitted(&[(ENV_K, "30")]),
             Tolerance {
                 eps: DEFAULT_EPS,
                 k: 30.0
             }
         );
-
-        let (t, err) = resolve_from_env(table(&[(ENV_EPS, "1e-6"), (ENV_K, "3.5")]));
-        assert!(err.is_empty());
-        assert_eq!(t, Tolerance { eps: 1e-6, k: 3.5 });
+        assert_eq!(
+            admitted(&[(ENV_EPS, "1e-6"), (ENV_K, "3.5")]),
+            Tolerance { eps: 1e-6, k: 3.5 }
+        );
     }
 
+    /// **A K at or below [`K_FLOOR`], or that is no number, is refused**,
+    /// and before the ε beside it, which is asked at it.
     #[test]
-    fn env_k_invalid_or_malformed_defaults_and_records() {
-        // K must be strictly above K_FLOOR: the floor itself and anything
-        // below it fall back to the default and record.
-        for raw in ["2", "1.5", "1.0", "-3"] {
-            let (t, err) = resolve_from_env(table(&[(ENV_K, raw)]));
-            assert_eq!(t.k, DEFAULT_K);
-            let [e] = &err[..] else {
-                panic!("expected exactly one recorded error for {raw:?}");
-            };
-            assert_eq!(e.var, ENV_K);
+    fn an_invalid_or_malformed_env_k_is_refused() {
+        for raw in ["2", "1.5", "1.0", "-3", "NaN", "ten"] {
+            for pairs in [
+                &[(ENV_K, raw)][..],
+                &[(ENV_K, raw), (ENV_EPS, "1e-6")],
+                &[(ENV_K, raw), (ENV_EPS, "bogus")],
+            ] {
+                let e = refused(pairs);
+                assert_eq!((e.var, e.raw.as_str()), (ENV_K, raw));
+                let said = e.to_string();
+                assert!(said.contains("above 2"), "{said}");
+            }
         }
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "ten")]));
-        assert_eq!(t.k, DEFAULT_K);
-        assert_eq!(
-            err,
-            vec![ToleranceEnvError {
-                var: ENV_K,
-                raw: "ten".to_string(),
-                kind: ToleranceEnvErrorKind::Unparsable,
-            }]
-        );
     }
 
     // ---- ε provenance (S22, 2026-08-19) ----
     //
-    // The PURE half: `env_eps_source` reads the same injectable lookup
-    // the env policy does, so the whole env-bootstrap side of the
-    // channel is decidable without touching the process env or the
+    // The PURE half: `resolve_from_env` reads an injectable lookup, so
+    // the whole env side of the channel is decidable without touching the
+    // process env or the
     // global `OnceLock`. The `Init` / `Document` variants need a fresh
     // process each and live in `tests/eps_provenance.rs`.
 
-    /// Resolve, then classify — exactly the pair `global()` performs.
-    fn resolve_and_source<'a>(
-        pairs: &'a [(&'a str, &'a str)],
-    ) -> (Tolerance, EpsilonSource, Vec<ToleranceEnvError>) {
-        let (t, errs) = resolve_from_env(table(pairs));
-        let source = env_eps_source(table(pairs), &errs);
-        (t, source, errs)
-    }
-
     #[test]
-    fn eps_source_is_default_when_env_is_absent() {
-        let (t, source, errs) = resolve_and_source(&[]);
-        assert_eq!(t.eps, DEFAULT_EPS);
-        assert_eq!(source, EpsilonSource::Default);
-        assert!(errs.is_empty());
-    }
-
-    #[test]
-    fn eps_source_is_env_when_env_supplies_the_value() {
-        let (t, source, errs) = resolve_and_source(&[(ENV_EPS, "1e-6")]);
-        assert_eq!(t.eps, 1e-6);
-        assert_eq!(source, EpsilonSource::Env);
-        assert!(errs.is_empty());
-    }
-
-    #[test]
-    fn a_rejected_env_eps_reports_default_not_env() {
-        // The value the run DECIDES at is the compiled default, so the
-        // provenance must say so — reporting `Env` here would name a
-        // number that never reached a predicate. The rejection is still
-        // carried, and the report prints it.
-        for raw in ["bogus", "", "0", "-1e-9", "NaN"] {
-            let (t, source, errs) = resolve_and_source(&[(ENV_EPS, raw)]);
-            assert_eq!(t.eps, DEFAULT_EPS, "{raw:?}");
-            assert_eq!(source, EpsilonSource::Default, "{raw:?}");
-            assert_eq!(errs.len(), 1, "{raw:?}");
+    fn eps_source_is_env_exactly_where_env_supplies_the_eps() {
+        for (pairs, want) in [
+            (&[][..], EpsilonSource::Default),
+            (&[(ENV_K, "20")], EpsilonSource::Default),
+            (&[(ENV_EPS, "1e-6")], EpsilonSource::Env),
+        ] {
+            let g = resolve_from_env(table(pairs)).expect("admitted");
+            assert_eq!(g.eps_source, want, "{pairs:?}");
         }
-    }
-
-    #[test]
-    fn a_rejected_k_does_not_disturb_eps_provenance() {
-        // K's rejection is recorded against ENV_K; the ε channel is
-        // unaffected, and the ε provenance must not read the wrong var.
-        let (t, source, errs) = resolve_and_source(&[(ENV_EPS, "1e-6"), (ENV_K, "ten")]);
-        assert_eq!(t.eps, 1e-6);
-        assert_eq!(t.k, DEFAULT_K);
-        assert_eq!(source, EpsilonSource::Env);
-        assert_eq!(errs.len(), 1);
-        assert_eq!(errs[0].var, ENV_K);
-
-        let (_, source, _) = resolve_and_source(&[(ENV_K, "ten")]);
-        assert_eq!(source, EpsilonSource::Default);
     }
 
     #[test]
     fn the_report_line_names_the_value_and_the_channel() {
         // Reporting is the whole point of the channel (S22 / the
         // no-ambient-env rule's clause 3), so the rendered line is
-        // pinned: it must carry the number, the source, and any
-        // rejected value.
+        // pinned: it must carry the number and the source.
         let report = ToleranceReport {
             tolerance: Tolerance { eps: 1e-6, k: 10.0 },
             eps_source: EpsilonSource::Env,
-            env_errors: &[],
         };
         let line = report.to_string();
         assert!(line.contains("1e-6"), "{line}");
         assert!(line.contains(ENV_EPS), "{line}");
         assert!(line.contains("K = 10"), "{line}");
-        assert!(!line.contains("REJECTED"), "{line}");
 
         for (source, needle) in [
             (EpsilonSource::Default, "compiled default"),
@@ -1691,32 +1570,10 @@ mod tests {
             let line = ToleranceReport {
                 tolerance: Tolerance::with_eps(DEFAULT_EPS),
                 eps_source: source,
-                env_errors: &[],
-            }
+                }
             .to_string();
             assert!(line.contains(needle), "{source:?}: {line}");
         }
-    }
-
-    #[test]
-    fn the_report_line_prints_a_rejected_env_value() {
-        // Issue #497's shape: the run is at the compiled default
-        // because the ambient value was garbage, and the line has to
-        // say both halves.
-        static REJECTED: std::sync::OnceLock<Vec<ToleranceEnvError>> = std::sync::OnceLock::new();
-        let errs = REJECTED.get_or_init(|| {
-            let (_, errs) = resolve_from_env(table(&[(ENV_EPS, "bogus")]));
-            errs
-        });
-        let line = ToleranceReport {
-            tolerance: Tolerance::with_eps(DEFAULT_EPS),
-            eps_source: EpsilonSource::Default,
-            env_errors: errs,
-        }
-        .to_string();
-        assert!(line.contains("compiled default"), "{line}");
-        assert!(line.contains("REJECTED"), "{line}");
-        assert!(line.contains("bogus"), "{line}");
     }
 
     #[test]

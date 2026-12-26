@@ -108,7 +108,7 @@ use crate::tags::{
 };
 use pncad::analysis as a;
 use pncad::document as d;
-use pncad::tolerance::Tol;
+use super::run_tol;
 
 /// One offset argument, as it crossed: the canonical `f64` and the
 /// dimension the caller wrote it in.
@@ -1220,7 +1220,7 @@ fn monte_carlo(
     config: Option<&McConfig>,
 ) -> PyResult<McReport> {
     let config = config.map_or_else(a::McConfig::default, |c| c.0);
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let recipe = &doc.inner;
     let box_ = &analyzed.0;
     // One full document evaluation per sample is the lane's honest

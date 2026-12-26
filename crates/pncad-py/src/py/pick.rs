@@ -52,6 +52,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyList, PyString};
 
 use crate::errors::ErrorClass;
+use super::run_tol;
 use crate::py::doc::{NodeId, name_text};
 use crate::py::mesh::Mesh;
 use crate::py::quantity::Length;
@@ -502,7 +503,7 @@ impl NodePick {
         body: u32,
         chordal: &Length,
     ) -> PyResult<Self> {
-        let tol = pncad::tolerance::Tol::witness();
+        let tol = run_tol()?;
         s::NodePick::build(
             &*evaluation.at(py, node.0.into())?,
             node.0,
@@ -543,7 +544,7 @@ impl NodePick {
         node: &NodeId,
         chordal: &Length,
     ) -> PyResult<Vec<Self>> {
-        let tol = pncad::tolerance::Tol::witness();
+        let tol = run_tol()?;
         s::NodePick::build_all(
             &*evaluation.at(py, node.0.into())?,
             node.0,

@@ -27,6 +27,7 @@
 //! nature; serializer failure is save-only; ε reconciliation is
 //! process state, not a document property.
 
+use geom_core::tolerance::EpsFloor;
 use crate::Said;
 use crate::appearance::AppearanceRecord;
 use crate::distribution::DistributionFault;
@@ -1634,9 +1635,8 @@ pub enum SnapshotError {
     EpsilonInvalid {
         /// The recorded value.
         value: f64,
-        /// The K it was asked at (`geom_core::tolerance::k_admitted`),
-        /// captured when refused.
-        k: f64,
+        /// What is admissible, captured when refused.
+        floor: EpsFloor,
     },
     /// A placement's constraint whose id the mint log does not hold
     /// as a constraint's, or that a second constraint of the document
@@ -2289,11 +2289,9 @@ impl crate::Say for SnapshotError {
                     Said(&fault, by)
                 )
             }
-            Self::EpsilonInvalid { value, k } => write!(
-                f,
-                "the recorded ε {value:e} is not admissible: {}",
-                geom_core::tolerance::EpsFloor { k: *k }
-            ),
+            Self::EpsilonInvalid { value, floor } => {
+                write!(f, "the recorded ε {value:e} is not admissible: {floor}")
+            }
             Self::ConstraintNotMinted { node, constraint } => say!(
                 f,
                 by.mention(node),
@@ -2428,7 +2426,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     if !crate::doc::epsilon_admissible(doc.epsilon) {
         return Err(SnapshotError::EpsilonInvalid {
             value: doc.epsilon,
-            k: geom_core::tolerance::k_admitted(doc.epsilon),
+            floor: EpsFloor::for_eps(doc.epsilon),
         });
     }
     // Every id in the document is one the document has minted — an
@@ -3136,7 +3134,7 @@ mod tests {
             },
             SnapshotError::EpsilonInvalid {
                 value: 0.0,
-                k: geom_core::tolerance::DEFAULT_K,
+                floor: geom_core::tolerance::EpsFloor::AtK(geom_core::tolerance::DEFAULT_K),
             },
             SnapshotError::ConstraintNotMinted {
                 node: node(),

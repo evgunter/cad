@@ -240,7 +240,7 @@ pub fn persist_payload(err: &PersistError) -> PersistPayload<'_> {
         },
         // `value` IS the document's recorded ε, the concept the
         // conflict arm reports as `document`.
-        E::ToleranceInvalid { value, k: _ } => PersistPayload {
+        E::ToleranceInvalid { value, floor: _ } => PersistPayload {
             document: Some(*value),
             ..none
         },
