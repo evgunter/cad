@@ -1,6 +1,6 @@
 //! **A curved face with interior rings reads back as the kernel built
 //! it.** Each body here is a boolean whose tool leaves a ring in a
-//! cylinder, cone, sphere or torus wall; it is exported, and the text is
+//! cylinder, cone, sphere, torus or spline wall; it is exported, and the text is
 //! restated in the ways a file may state the same face: which bound is
 //! outer left unsaid, the bounds in the other order, the chart's `u_ref`
 //! turned under the ring, and the wall's seam left out (a seamless band,
@@ -413,10 +413,64 @@ fn a_wall_ringed_by_ellipse_arcs_reads_back() {
     }
 }
 
+/// A loft of three rectangles `x` by `y` in half sides, stacked from
+/// `z = 0` at each `z`: four spline walls, bulged where the middle one is
+/// wider.
+fn lofted(sections: [(f64, f64, f64); 3]) -> AtRestBody<f64> {
+    let sections = sections.map(|(x, y, z)| {
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)].map(|(x, y)| (Point2::new(x, y), 0.0));
+        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+        Profile::new(plane, vec![RawLoop::polygon(corners.map(|(p, _)| p))])
+            .validate(tol())
+            .unwrap()
+    });
+    let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 2, tol()).unwrap();
+    at_rest(&lofted.body)
+}
+
+/// **A square pocket in a loft's wall**: its ring is read on the wall's own
+/// spline chart, on a wall that bulges and on two so nearly flat along one
+/// direction that no cylinder is read there, with the outer bound stated,
+/// unsaid and last.
+#[test]
+fn a_ringed_spline_wall_reads_back() {
+    let post = |z: (f64, f64)| at_rest(&ts::brick((0.1, 0.5), (-0.3, 0.2), z, tol()));
+    let turned = rotated(&post((0.0, 3.0)), Vec3::new(0.0, 1.0, 0.0), 1.4);
+    for (what, middle, tool) in [
+        ("a bulged wall", 1.4, &turned),
+        ("a waisted wall", 0.8, &turned),
+        ("a wall that hardly bulges", 1.001, &turned),
+    ] {
+        let wall = lofted([
+            (1.0, 0.8, -1.0),
+            (middle, 0.8 * middle, 0.0),
+            (1.0, 0.8, 1.2),
+        ]);
+        let native = cut(&wall, tool);
+        let text = exported(&native);
+        let file = || File::of(&text);
+        for (how, text) in [
+            ("as exported", file().text()),
+            ("outer unsaid", file().unstated().text()),
+            ("the ring first", file().unstated().reversed_bounds().text()),
+        ] {
+            reads_back(&format!("{what}, {how}"), &native, &text);
+        }
+        let mut ring_outer = file().unstated();
+        let (_, bounds, _) = ring_outer.ringed();
+        ring_outer.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
+        let said = read(&ring_outer.text()).expect_err(what);
+        assert!(
+            said.contains("is not the bound its own geometry makes outer"),
+            "{what}: {said}"
+        );
+    }
+}
+
 /// **A file that contradicts itself about the outer bound refuses**: the
 /// ring stated outer where the geometry makes it interior, on the seamed
-/// wall and beside a seamless wall's rims. A bound of its own on a spline
-/// wall refuses saying so.
+/// wall and beside a seamless wall's rims. Bounds that do not lie on the
+/// spline wall they are stated on refuse saying so.
 #[test]
 fn a_ringed_wall_misstated_refuses_typed() {
     let native = cut(&pipe(), &sector((0.8, 1.2), (1.0, 1.5)));
@@ -494,9 +548,9 @@ fn a_ringed_wall_misstated_refuses_typed() {
             "whose stated FACE_OUTER_BOUND is an interior ring and neither of its rims",
         ),
         (
-            "a spline wall",
+            "bounds off their spline wall",
             spline.text(),
-            "a face on a spline surface with more than one bound",
+            "a face bound whose ring does not lie on the face's own surface chart",
         ),
     ] {
         let said = read(&text).expect_err(what);

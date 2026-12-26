@@ -1740,17 +1740,6 @@ impl Within<'_, '_> {
         // off how each winds the surface's period ([`curved_bounds`]).
         let curved = surface.kind() != geom::SurfaceKind::Plane;
         let bounds = if bound_specs.len() > 1 && curved {
-            // A spline patch whose bounds only a promotion could read, and
-            // whose promotion the recognizer could not decide at ε_in, is
-            // the recognizer's ambiguity.
-            if let Some((kind, margin)) = ill_conditioned {
-                return Err(StepImportError::RecognitionAmbiguous {
-                    id,
-                    surface: surface_id,
-                    kind,
-                    margin,
-                });
-            }
             curved_bounds(&surface, &bound_specs, edges, self.budget().band())
                 .map_err(|what| StepImportError::Topology { id, what })?
         } else {
@@ -1772,7 +1761,20 @@ impl Within<'_, '_> {
         }
         let outer = match bounds {
             CurvedBounds::Nested => {
-                CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
+                let unpromoted =
+                    ill_conditioned.map(|(kind, margin)| StepImportError::RecognitionAmbiguous {
+                        id,
+                        surface: surface_id,
+                        kind,
+                        margin,
+                    });
+                CurvedBounds::Outer(self.outer_bound_index(
+                    id,
+                    &surface,
+                    &bound_specs,
+                    edges,
+                    unpromoted,
+                )?)
             }
             decided => decided,
         };
@@ -1832,13 +1834,18 @@ impl Within<'_, '_> {
     }
 
     /// Which bound is outer (module docs' Leg B rule; the inference
-    /// itself is [`crate::chart::infer_outer`]).
+    /// itself is [`crate::chart::infer_outer`]). `unpromoted` is the
+    /// recognizer's ambiguity on a spline surface whose promotion it could
+    /// not decide at ε_in: where the spline's own chart does not take the
+    /// bounds and the file states none outer, a promotion was the only
+    /// reader left.
     fn outer_bound_index(
         &self,
         id: u64,
         surface: &Surface<f64>,
         bounds: &[BoundSpec],
         edges: &BTreeMap<u64, EdgeSpec>,
+        unpromoted: Option<StepImportError>,
     ) -> Result<usize, StepImportError> {
         let stated: Vec<usize> = bounds
             .iter()
@@ -1903,7 +1910,10 @@ impl Within<'_, '_> {
             // subset the kernel's own writer emits. One the geometry
             // decides against is a contradiction as above.
             (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
-            (_, Err(refusal)) => Err(refusal.refused(id, self.budget())),
+            (_, Err(refusal)) => Err(match (refusal, unpromoted) {
+                (chart::OuternessRefusal::NotOnChart, Some(ambiguity)) => ambiguity,
+                (refusal, _) => refusal.refused(id, self.budget()),
+            }),
         }
     }
 
@@ -2593,9 +2603,11 @@ enum CurvedBounds {
 ///   hold a bound that goes all the way round, so the rim is outer.
 ///
 /// Any other count bounds no region of the surface, and a bound that
-/// winds a torus's tube has no re-mint: both refuse. A bound that passes
-/// through a pole or an apex, or whose samples are too sparse to unwrap,
-/// reads no winding. Where no other winds it is left to
+/// winds a torus's tube, or a spline wall that closes on itself, has no
+/// re-mint: each refuses. A spline has no pole a wrap edge runs to, so a
+/// bound that is wrap edges alone is read as any other there. A bound that
+/// passes through a pole or an apex, or whose samples are too sparse to
+/// unwrap, reads no winding. Where no other winds it is left to
 /// [`CurvedBounds::Nested`], which refuses it unless the file states one
 /// outer bound; beside one that does, what the two bound is not read, and
 /// the face refuses.
@@ -2605,13 +2617,7 @@ fn curved_bounds(
     edges: &BTreeMap<u64, EdgeSpec>,
     band: geom_core::Band,
 ) -> Result<CurvedBounds, &'static str> {
-    if !geom_brep::is_analytic(surface) {
-        return Err(
-            "a face on a spline surface with more than one bound, the surface \
-                    certifying as no plane, cylinder, cone, sphere or torus at ε_in: which \
-                    bound is outer is not read on a spline's chart",
-        );
-    }
+    let spline = matches!(surface, Surface::Nurbs(_));
     let mut slits = Vec::new();
     let mut winding = Vec::new();
     let mut unread = false;
@@ -2619,7 +2625,7 @@ fn curved_bounds(
         let kept = geom_brep::chart_image::without_reversals(&bound.uses, |a, b| {
             a.edge == b.edge && a.forward != b.forward
         });
-        if kept.is_empty() {
+        if kept.is_empty() && !spline {
             slits.push(i);
             continue;
         }
@@ -2628,6 +2634,14 @@ fn curved_bounds(
             .and_then(|ring| chart::image(surface, &ring, band).ok());
         match read.map(|image| image.winding) {
             Some((0, 0)) => {}
+            Some(_) if spline => {
+                return Err(
+                    "a face with more than one bound on a spline wall that closes on itself, one \
+                            of which goes all the way round it: a band of such a wall stated \
+                            without a seam has no re-mint. Recourse: state the wall with a seam \
+                            edge",
+                );
+            }
             Some((u, 0)) if u.abs() == 1 => winding.push((i, u)),
             Some(_) => {
                 return Err(

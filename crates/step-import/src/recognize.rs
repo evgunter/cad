@@ -99,7 +99,8 @@
 //! [`Recognition::IllConditioned`] — the estimator cannot answer at
 //! the interpretation budget — unless a later kind certifies. The caller escalates that to the typed
 //! `RecognitionAmbiguous` refusal ONLY where promotion was needed to
-//! import at all (the multi-bound curved-face gate); an importable
+//! import at all (a face with several bounds, none stated outer, that
+//! its spline's own chart does not take); an importable
 //! face with an ill-conditioned estimator stays NURBS, exactly like a
 //! refuted one. The cone, sphere and torus estimators read their own
 //! conditioning — whether the candidate can be told from its degenerate

@@ -436,9 +436,9 @@ pub enum StepImportError {
         source: geom_core::spline::Built<geom_core::spline::SplineError>,
     },
     /// D7's typed ambiguity at ε_in (stage-1 surface recognition,
-    /// ruling #256): a face that cannot import WITHOUT promotion (a
-    /// multi-bound curved face — the trim-ring class) sits on a NURBS
-    /// surface whose recognition estimator is ill-conditioned by its
+    /// ruling #256): a face that cannot import WITHOUT promotion (one
+    /// with several bounds, none stated outer, a point of which has no one
+    /// place on the spline's own chart) sits on a NURBS surface whose recognition estimator is ill-conditioned by its
     /// own margin trilean (e.g. a cylinder axis from a patch whose
     /// azimuth samples are collinear within ε_in). No answer exists at
     /// the interpretation budget, so the refusal names the condition

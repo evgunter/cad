@@ -22,7 +22,8 @@
 //!   because it is a definition and not a measurement.)
 //! - A face with several bounds: each ring is mapped into the face
 //!   surface's own (u, v) chart by the kernel's chart reading
-//!   ([`uv_of`], `geom::Surface::chart_point` at the file's band),
+//!   ([`uv_of`], at the file's band: `geom::Surface::chart_point`, and on
+//!   a spline wall its feet, `geom_brep::FittedLane::chart_foot`),
 //!   sampled into a chart polygon ([`image`]). The **outer** ring is the
 //!   one whose polygon contains every other ring's, a ring read at each
 //!   whole period where the chart has one; the signed
@@ -51,8 +52,9 @@
 //! honored AND cross-checked against this inference; disagreement is a
 //! typed error, not a preference (`entities`' face reader).
 
-use geom::{Curve3, Surface};
+use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::interval::min_bound;
+use geom_core::period::Period;
 use geom_core::predicate::Band;
 
 use crate::interpret::Reading;
@@ -64,8 +66,8 @@ use geom_core::{Point2, Point3};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum OuternessRefusal {
     /// A ring point does not invert into the face surface's chart (off
-    /// the surface, or at a chart singularity where the inverse is not
-    /// a function).
+    /// the surface, or where the inverse is not a function: at a chart
+    /// singularity, or where a spline wall touches itself).
     NotOnChart,
     /// A ring's chart image is seam-dependent (module docs).
     SeamDependent,
@@ -89,9 +91,8 @@ pub(crate) enum OuternessRefusal {
     /// one turns one way, or the only one turns as a hole does. The face
     /// outside them all goes round the torus both ways.
     RoundTheTorus,
-    /// The chart is one the closed-form inverse does not cover: a
-    /// spline face's. `entities::curved_bounds` refuses such a face with
-    /// several bounds before it asks here.
+    /// The surface is neither one of closed form nor a spline, so no
+    /// reader inverts its chart.
     UnsupportedChart,
 }
 
@@ -158,7 +159,7 @@ impl OuternessRefusal {
                  rest"
             }
             Self::UnsupportedChart => {
-                "a face on a surface whose chart has no closed-form inverse, so \
+                "a face on a surface whose chart no reader inverts, so \
                  outerness cannot be inferred (state FACE_OUTER_BOUND instead)"
             }
         };
@@ -166,36 +167,84 @@ impl OuternessRefusal {
     }
 }
 
-/// The chart preimage of `p` on `surface`: geom's reading
-/// ([`Surface::chart_point`]) at the file's band ([`crate::interpret::file_band`]), kept
-/// only where it names one point. `None` for a chart with no closed
-/// form (NURBS), a point whose preimage is not a point (a pole or the
-/// apex, where every azimuth maps to one place, decided at the band),
-/// or no band.
+/// The chart preimage of `p` on `surface`, read at the file's band
+/// ([`crate::interpret::file_band`]) and kept only where it names one
+/// point: a spline wall's feet ([`one_foot`]), or geom's reading
+/// ([`Surface::chart_point`]). `None` for a surface that is neither, a
+/// point whose preimage is not a point (a pole or the apex, where every
+/// azimuth maps to one place, decided at the band), or no band.
 pub(crate) fn uv_of(
     surface: &Surface<f64>,
     p: Point3<f64>,
     band: Option<Band>,
 ) -> Option<Point2<f64>> {
-    let read = surface.chart_point(p, band?).ok()?;
+    let band = band?;
+    if let Surface::Nurbs(wall) = surface {
+        return one_foot(surface, wall, p, band);
+    }
+    let read = surface.chart_point(p, band).ok()?;
     (!read.singular && read.uv.x.is_finite() && read.uv.y.is_finite()).then_some(read.uv)
 }
 
-/// Whether the chart wraps in u / v — where a wrapping ring image is
-/// seam-dependent (module docs).
-fn periodic(surface: &Surface<f64>) -> (bool, bool) {
+/// **The one place of `surface`, the spline `wall`, at `p`**: its foot within the
+/// band, of every foot there ([`geom_brep::FittedLane::chart_foot`], which
+/// reads every sheet). Feet whole periods apart are one place, and so are
+/// feet the wall runs no farther than the band between. `None` where the
+/// wall is off `p`, or passes it twice.
+fn one_foot(
+    surface: &Surface<f64>,
+    wall: &NurbsSurface<f64>,
+    p: Point3<f64>,
+    band: Band,
+) -> Option<Point2<f64>> {
+    let periods = periods(surface, band);
+    let feet = geom_brep::FittedLane::certified()
+        .chart_foot(p, wall, band)
+        .ok()?;
+    let (&first, rest) = feet.split_first()?;
+    let jet = surface.jet(first.x, first.y);
+    let one = rest.iter().all(|&foot| {
+        let off = near(periods, foot, first) - first;
+        (jet.du * off.x + jet.dv * off.y).norm() <= band.escalate()
+    });
+    one.then_some(first)
+}
+
+/// A chart's period in each of `(u, v)`, none where it does not wrap.
+type Periods = [Option<Period<f64>>; 2];
+
+/// Where the chart wraps — where a wrapping ring image is seam-dependent
+/// (module docs). A spline wall wraps by the width of its knot domain in
+/// each channel its net closes in ([`geom_brep::spline_net_closes`]).
+fn periods(surface: &Surface<f64>, band: Band) -> Periods {
+    let turn = Some(Period::angle());
     match surface {
-        Surface::Plane { .. } => (false, false),
+        Surface::Plane { .. } => [None, None],
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
-        | Surface::Spindle { .. } => (true, false),
-        Surface::Torus { .. } => (true, true),
-        // The conservative answer for a chart this module cannot
-        // invert: assume both directions wrap, as the spline arm does.
-        Surface::Nurbs(_) | Surface::Approx(_) => (true, true),
+        | Surface::Spindle { .. } => [turn, None],
+        Surface::Torus { .. } => [turn, turn],
+        Surface::Nurbs(wall) => {
+            let wraps = |channel, (lo, hi): (f64, f64)| {
+                geom_brep::spline_net_closes(wall, channel, band).then(|| Period::of_domain(lo, hi))
+            };
+            [
+                wraps(geom_brep::ChartAxis::U, wall.knot_values_u().domain()),
+                wraps(geom_brep::ChartAxis::V, wall.knot_values_v().domain()),
+            ]
+        }
+        // No reader inverts this chart ([`OuternessRefusal::UnsupportedChart`]),
+        // so nothing is lifted in it.
+        Surface::Approx(_) => [None, None],
     }
+}
+
+/// `uv` moved by whole periods to its copy nearest `to`.
+fn near([per_u, per_v]: Periods, uv: Point2<f64>, to: Point2<f64>) -> Point2<f64> {
+    let moved = |x: f64, to: f64, period: Option<Period<f64>>| period.map_or(x, |p| p.near(x, to));
+    Point2::new(moved(uv.x, to.x, per_u), moved(uv.y, to.y, per_v))
 }
 
 /// A lower bound on the chart's local metric over `samples`:
@@ -234,16 +283,13 @@ pub(crate) fn image(
     ring: &[Point3<f64>],
     band: Band,
 ) -> Result<Image, OuternessRefusal> {
-    let (per_u, per_v) = periodic(surface);
+    let periods = periods(surface, band);
     let mut poly: Vec<Point2<f64>> = Vec::with_capacity(ring.len());
-    let lifted = |prev: Point2<f64>, mut uv: Point2<f64>| {
-        if per_u {
-            uv.x = unwrap(prev.x, uv.x)?;
-        }
-        if per_v {
-            uv.y = unwrap(prev.y, uv.y)?;
-        }
-        Ok(uv)
+    let lifted = |prev: Point2<f64>, uv: Point2<f64>| {
+        let lifted = near(periods, uv, prev);
+        followed(periods[0], prev.x, lifted.x)?;
+        followed(periods[1], prev.y, lifted.y)?;
+        Ok(lifted)
     };
     for &p in ring {
         let uv = uv_of(surface, p, Some(band)).ok_or(OuternessRefusal::NotOnChart)?;
@@ -258,13 +304,17 @@ pub(crate) fn image(
     // The walk closed on its first sample: whole periods, up to sampling
     // arithmetic, in each periodic direction, and nothing in the others.
     let closed = lifted(last, first)?;
-    let turn = geom_core::period::Period::<f64>::angle().length();
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a whole number no larger than the sample count"
     )]
-    let turns = |d: f64| (d / turn).round() as i32;
-    let winding = (turns(closed.x - first.x), turns(closed.y - first.y));
+    let turns = |d: f64, period: Option<Period<f64>>| {
+        period.map_or(0, |period| (d / period.length()).round() as i32)
+    };
+    let winding = (
+        turns(closed.x - first.x, periods[0]),
+        turns(closed.y - first.y, periods[1]),
+    );
     Ok(Image { poly, winding })
 }
 
@@ -288,7 +338,7 @@ impl Swept {
     /// where it reaches it. Bounds from below the piece's distance from any
     /// meridian or ruling there.
     fn clearance(self, u: f64) -> f64 {
-        let off = (geom_core::period::Period::<f64>::angle().near(u, self.at) - self.at).abs();
+        let off = (Period::<f64>::angle().near(u, self.at) - self.at).abs();
         let beside = if off < core::f64::consts::FRAC_PI_2 {
             self.rho * geom_core::Real::sin(off)
         } else {
@@ -376,7 +426,7 @@ pub(crate) fn clear_azimuth(
     rings: &[Swept],
     file: FileBand,
 ) -> Result<f64, NoClearAzimuth> {
-    let period = geom_core::period::Period::<f64>::angle();
+    let period = Period::<f64>::angle();
     let turn = period.length();
     let clearance = |u: f64| {
         rings
@@ -443,12 +493,10 @@ pub(crate) fn infer_outer(
     rings: &[Vec<Point3<f64>>],
     file: FileBand,
 ) -> Result<usize, OuternessRefusal> {
-    // Outerness is inferred in the chart, and neither spline kind has
-    // the closed-form inverse this needs.
-    if !geom_brep::is_analytic(surface) {
+    if !(geom_brep::is_analytic(surface) || matches!(surface, Surface::Nurbs(_))) {
         return Err(OuternessRefusal::UnsupportedChart);
     }
-    let periods = periodic(surface);
+    let periods = periods(surface, file.band());
     let mut charted = Vec::with_capacity(rings.len());
     let mut floor = f64::INFINITY;
     for ring in rings {
@@ -556,13 +604,12 @@ pub(crate) fn outside_the_ring(
 /// The copies of the chart point `p`, whole periods apart, that lie
 /// within a period of `poly`'s box: the one point of the surface, at
 /// every place the lifted polygon could hold it or pass near it.
-fn lifts(p: Point2<f64>, poly: &[Point2<f64>], (per_u, per_v): (bool, bool)) -> Vec<Point2<f64>> {
-    let period = geom_core::period::Period::<f64>::angle();
-    let turn = period.length();
-    let along = |x: f64, periodic: bool, at: fn(&Point2<f64>) -> f64| -> Vec<f64> {
-        if !periodic {
+fn lifts(p: Point2<f64>, poly: &[Point2<f64>], [per_u, per_v]: Periods) -> Vec<Point2<f64>> {
+    let along = |x: f64, period: Option<Period<f64>>, at: fn(&Point2<f64>) -> f64| -> Vec<f64> {
+        let Some(period) = period else {
             return vec![x];
-        }
+        };
+        let turn = period.length();
         let lo = poly.iter().map(at).fold(f64::INFINITY, f64::min);
         let hi = poly.iter().map(at).fold(f64::NEG_INFINITY, f64::max);
         let mut out = vec![period.near(x, lo) - turn];
@@ -580,16 +627,17 @@ fn lifts(p: Point2<f64>, poly: &[Point2<f64>], (per_u, per_v): (bool, bool)) -> 
         .collect()
 }
 
-/// `next` moved into the branch continuous with `prev`, or the seam
-/// refusal when the lifted step still exceeds a quarter turn (the sampling is
+/// The seam refusal where `lifted`, the copy nearest `prev` in a channel of
+/// `period`, still stands more than a quarter of it away (the sampling is
 /// then too coarse to tell a wrap from a jump — an honest refusal, not
 /// a guessed branch).
-fn unwrap(prev: f64, next: f64) -> Result<f64, OuternessRefusal> {
-    let lifted = geom_core::period::Period::<f64>::angle().near(next, prev);
-    if (lifted - prev).abs() > core::f64::consts::FRAC_PI_2 {
-        return Err(OuternessRefusal::SeamDependent);
+fn followed(period: Option<Period<f64>>, prev: f64, lifted: f64) -> Result<(), OuternessRefusal> {
+    match period {
+        Some(period) if (lifted - prev).abs() > 0.25 * period.length() => {
+            Err(OuternessRefusal::SeamDependent)
+        }
+        _ => Ok(()),
     }
-    Ok(lifted)
 }
 
 /// The shoelace signed area of a closed chart polygon.
@@ -887,7 +935,8 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod review_outerness {
-    use super::{OuternessRefusal, infer_outer};
+    use super::{OuternessRefusal, infer_outer, uv_of};
+    use crate::interpret::file_band;
     use geom::Surface;
     use geom_core::{Point3, Tol, Vec3};
 
@@ -974,10 +1023,136 @@ mod review_outerness {
         );
     }
 
+    /// A tube closed in `u`, radius 1 to 1.2 and round to the spline's
+    /// first derivative, `u` over `[0, 4]` and `z` from 0 to 1.
+    fn closed_tube() -> Surface<f64> {
+        let (k, d) = (
+            geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0],
+                2,
+            )
+            .unwrap(),
+            [
+                (1.0, 0.0),
+                (1.0, 1.0),
+                (-1.0, 1.0),
+                (-1.0, -1.0),
+                (1.0, -1.0),
+                (1.0, 0.0),
+            ],
+        );
+        let net = geom::NurbsSurface::new(
+            k,
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            d.iter()
+                .flat_map(|&(x, y)| {
+                    [(1.0, 0.0), (1.2, 1.0)].map(|(r, z)| Point3::new(r * x, r * y, z))
+                })
+                .collect(),
+            vec![1.0; 12],
+        )
+        .unwrap();
+        Surface::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// The images of a chart polygon's sides on `s`, 16 samples to a side.
+    fn drawn(s: &Surface<f64>, corners: &[(f64, f64)]) -> Vec<Point3<f64>> {
+        let n = corners.len();
+        (0..n)
+            .flat_map(|i| {
+                let ((u0, v0), (u1, v1)) = (corners[i], corners[(i + 1) % n]);
+                (0..16).map(move |k| {
+                    let f = f64::from(k) / 16.0;
+                    s.eval((u0 + (u1 - u0) * f).rem_euclid(4.0), v0 + (v1 - v0) * f)
+                })
+            })
+            .collect()
+    }
+
+    /// **A spline wall closed on itself wraps by its knot domain**: a ring
+    /// on its seam is read whole, inside a bound that walks the seam out and
+    /// back and inside one that crosses it, whichever is given first; one
+    /// that goes round winds once.
+    #[test]
+    fn a_closed_spline_wall_reads_its_rings_across_its_seam() {
+        let tube = closed_tube();
+        let file = crate::interpret::FileBand::new(1e-9, Tol::witness()).unwrap();
+        let seamed = drawn(&tube, &[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)]);
+        let across = drawn(&tube, &[(3.0, 0.1), (5.0, 0.1), (5.0, 0.9), (3.0, 0.9)]);
+        let on_seam = drawn(&tube, &[(3.7, 0.3), (3.7, 0.6), (4.3, 0.6), (4.3, 0.3)]);
+        let clear = drawn(&tube, &[(1.5, 0.3), (1.5, 0.6), (2.0, 0.6), (2.0, 0.3)]);
+        for (outer, hole) in [(&seamed, &clear), (&across, &on_seam)] {
+            let rings = [outer.clone(), hole.clone()];
+            assert_eq!(infer_outer(&tube, &rings, file), Ok(0));
+            let [outer, hole] = rings;
+            assert_eq!(infer_outer(&tube, &[hole, outer], file), Ok(1));
+        }
+        assert_eq!(
+            infer_outer(&tube, &[across, clear], file),
+            Err(OuternessRefusal::NoUniqueOuter),
+            "a ring clear of the bound"
+        );
+        for (rim, winding) in [
+            (vec![(0.0, 0.5), (2.0, 0.5)], (1, 0)),
+            (vec![(4.0, 0.5), (2.0, 0.5)], (-1, 0)),
+        ] {
+            let there = drawn(&tube, &rim);
+            // The second half of the turn, from where the first one ends.
+            let (a, b) = (rim[0].0, rim[1].0);
+            let on = drawn(&tube, &[(b, 0.5), (2.0 * b - a, 0.5)]);
+            let ring: Vec<_> = there[..16].iter().chain(&on[..16]).copied().collect();
+            let image = super::image(&tube, &ring, file.band()).unwrap();
+            assert_eq!(image.winding, winding);
+        }
+    }
+
+    /// **A wall that passes one point twice names no place there**, and one
+    /// read at its own knots names the parameter it was evaluated at.
+    #[test]
+    fn a_spline_walls_foot_is_the_one_place_of_the_point() {
+        let k = |v: Vec<f64>, d| geom_core::spline::KnotVector::clamped(v, d).unwrap();
+        // A ribbon whose cubic section crosses itself, standing in `z`.
+        let ribbon = geom::NurbsSurface::new(
+            k(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3),
+            k(vec![0.0, 0.0, 1.0, 1.0], 1),
+            [(-1.0, 0.0), (3.0, 2.0), (-3.0, 2.0), (1.0, 0.0)]
+                .iter()
+                .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 8],
+        )
+        .unwrap();
+        // Its section is symmetric in `x`, so it crosses itself where `x` is
+        // zero off the middle.
+        let x = |t: f64| ribbon.eval(t, 0.0).x;
+        let (mut lo, mut hi) = (0.01, 0.4);
+        assert!(x(lo) * x(hi) < 0.0, "a crossing between");
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if x(mid) * x(lo) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let s = Surface::Nurbs(std::sync::Arc::new(ribbon));
+        let band = file_band(1e-9, Tol::witness());
+        assert!(uv_of(&s, s.eval(lo, 0.5), band).is_none(), "the crossing");
+        for (u, v) in [(0.0, 0.0), (0.05, 0.5), (0.5, 0.25), (1.0, 1.0)] {
+            let foot = uv_of(&s, s.eval(u, v), band).expect("one place");
+            assert!(
+                (foot.x - u).abs() < 1e-9 && (foot.y - v).abs() < 1e-9,
+                "{foot:?}"
+            );
+        }
+        let off = s.eval(0.5, 0.5) + Vec3::new(0.0, 1e-6, 0.0);
+        assert!(uv_of(&s, off, band).is_none(), "a point off the wall");
+    }
+
     #[test]
     fn review_six_refusals_fire() {
-        // 1. UnsupportedChart is nurbs-only: skipped (no nurbs ctor here);
-        //    entities.rs routes nurbs faces elsewhere.
+        // 1. UnsupportedChart is an approximated surface's: skipped (no
+        //    file states one).
         // 2. SeamDependent: a ring encircling the cylinder axis.
         let wrap: Vec<Point3<f64>> = (0..64)
             .map(|i| {
