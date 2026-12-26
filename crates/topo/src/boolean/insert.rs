@@ -4018,12 +4018,10 @@ mod tests {
             walk_order(&secs, &[at(3, x), at(0, x), at(0, y)], band).unwrap(),
             vec![2, 1, 0]
         );
+        let tied = walk_order(&secs, &[at(2, x), at(2, x)], band).expect_err("a tie");
         assert!(matches!(
-            walk_order(&secs, &[at(2, x), at(2, x)], band),
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                ..
-            })
+            tied.escalated(),
+            Some((BooleanDecision::Coincidence(Coincide::Sectors, _), _))
         ));
         let mut twin_first = secs.clone();
         twin_first.rotate_left(1);
@@ -4106,15 +4104,13 @@ mod tests {
                     "{what}, tied"
                 );
                 let alone = |c: Cut<f64>| Cut::apart(0, c.line);
+                let tied = apart(&short, alone(p), alone(q), band).expect_err("a tie");
                 assert!(
                     matches!(
-                        apart(&short, alone(p), alone(q), band),
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                            ..
-                        })
+                        tied.escalated(),
+                        Some((BooleanDecision::Coincidence(Coincide::Sectors, _), _))
                     ),
-                    "{what}, with no edge between"
+                    "{what}, with no edge between: {tied:?}"
                 );
             }
         }
@@ -4441,11 +4437,9 @@ mod tests {
         .expect_err("nothing orders the struts' germs");
         assert!(
             matches!(
-                err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(Coincide::Sectors, _),
-                    diag,
-                } if diag.predicate == Some(crate::star::GermOrderRead::Order.erased())
+                err.escalated(),
+                Some((BooleanDecision::Coincidence(Coincide::Sectors, _), diag))
+                    if diag.predicate == Some(crate::star::GermOrderRead::Order.erased())
             ),
             "{err:?}"
         );

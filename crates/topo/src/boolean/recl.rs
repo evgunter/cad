@@ -2378,7 +2378,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     }
     // The whole reference lies in the flanker's face at its bounds'
     // reaches, which the flanker's own reach reads off it.
-    Err(super::sectors::lies_in(ref_sector, &own_secs[flank], band))
+    super::sectors::lies_in(ref_sector, &own_secs[flank], band)
 }
 
 /// Bisector-only graze (module docs): the wide sector is crossed iff
