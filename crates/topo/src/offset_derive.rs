@@ -171,6 +171,36 @@ pub enum SectionVerdict {
 }
 
 impl SectionVerdict {
+    /// **What this refusal is to a ladder**, an edge's or a corner's path's:
+    /// a march or an image that reached a cap of the kernel's is still open; a
+    /// size past its range and a sweep out of cells take the inner refusal's
+    /// own standing (DESIGN `[sizes]` Q6); every other mixes classes.
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_brep::SectionError;
+        match self {
+            Self::Ssi(e) | Self::FromMiddle(e) if e.ran_out().is_some() => {
+                Ok(geom_core::ladder::Refusal::Unsettled)
+            }
+            Self::Closed(refused @ (SectionError::Size { .. } | SectionError::Spent(_))) => {
+                refused.refusal()
+            }
+            Self::Closed(_)
+            | Self::Ssi(_)
+            | Self::FromMiddle(_)
+            | Self::NoBranch
+            | Self::BranchesTied
+            | Self::BranchesPart
+            | Self::Carry(_)
+            | Self::BranchUnfound
+            | Self::Tangent
+            | Self::Corner { .. }
+            | Self::Value(_)
+            | Self::Unclassified { .. }
+            | Self::Unsupported { .. }
+            | Self::OpenConic { .. } => Err(geom_core::ladder::Aborts),
+        }
+    }
+
     /// Whether this is the march refusing on a margin in the band: a cut
     /// where the region ends the section, or a step's own reading, either
     /// of which another region may place elsewhere.
@@ -2907,7 +2937,7 @@ pub(crate) fn plane_spline_root(
 /// length `h` is bounded to a share of `h²`, so a touch settles in some tens
 /// of halvings and a walk of many knots in a few pieces a knot.
 // work-bound: cap — the corner refuses as `CornerVerdict::ReturnUnread`
-const RETURN_PIECES: geom_core::work::Cap = geom_core::work::Cap::new(
+pub(crate) const RETURN_PIECES: geom_core::work::Cap = geom_core::work::Cap::new(
     &geom_core::work::Counted {
         name: "corner_return_pieces",
         unit: "pieces of an edge a moved corner travels along",

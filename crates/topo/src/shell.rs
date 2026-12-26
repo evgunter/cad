@@ -1127,6 +1127,16 @@ impl<T: Real> AsShelled<'_, T> {
                  {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands clear of the corner"
             ),
+            R::CornerSection {
+                verdict:
+                    verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
+                    | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
+                ..
+            } => write!(
+                f,
+                "where a wall this thick puts a corner of a face was not settled: {verdict}. \
+                 Recourse: {THINNER_WALL}"
+            ),
             R::ApexWindow { .. } => write!(
                 f,
                 "the wall is thick enough to carry part of the cone face to or past the cone's \

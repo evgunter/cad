@@ -105,8 +105,13 @@ the band the way is undecided, and it refuses typed.
 
 A dip on the way that stays on d's side of the old plane changes nothing: all
 of the section before the first root is on one side of the moved plane, which is
-the side the direct cut keeps or takes. A section that comes back to the old
-plane first has no root for the corner, and refuses typed.
+the side the direct cut keeps or takes. Moved in, a section that goes
+back through the old plane first has no root for the corner, and refuses typed.
+Moved out, the old plane is not asked about: the walk covers carrier that the
+edge has not had, and the first root's reason speaks of the moved plane alone.
+Where two planes move, the corner goes along the section that their common line
+sweeps on the held wall, and the return is asked for only where each plane alone
+would run the corner back along the other's old edge.
 
 ## What the rows found
 

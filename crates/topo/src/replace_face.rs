@@ -1097,19 +1097,22 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
-            // A march or an image that reached a cap of the kernel's: a
-            // limit of its work, and no arm not built.
-            Self::EdgeSection {
-                verdict:
-                    crate::offset_derive::SectionVerdict::Ssi(e)
-                    | crate::offset_derive::SectionVerdict::FromMiddle(e),
+            // A section stands by its own verdict, an edge's and the one that
+            // a corner goes along alike.
+            Self::EdgeSection { verdict, .. } => verdict.refusal(),
+            Self::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::PathUnread { why },
                 ..
-            } if e.ran_out().is_some() => Ok(geom_core::ladder::Refusal::Unsettled),
+            } => why.refusal(),
+            // Still open when the pieces of its walk ran out.
+            Self::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::ReturnUnread { .. },
+                ..
+            } => Ok(geom_core::ladder::Refusal::Unsettled),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
-            // offset's radius past the range, and a section's size past
-            // it, take the inner refusal's own standing, as a section's
-            // sweep out of cells does. Every other
-            // offset and section refusal mixes classes and aborts below.
+            // offset's radius past the range takes the inner refusal's
+            // own standing. Every other offset refusal mixes classes and
+            // aborts below.
             Self::Offset {
                 error:
                     geom_brep::OffsetError::RadiusBeyondRange {
@@ -1119,14 +1122,6 @@ impl<T: Real> ReplaceFaceError<T> {
                     },
                 ..
             } => Ok(geom_core::ladder::Refusal::Limit),
-            Self::EdgeSection {
-                verdict:
-                    crate::offset_derive::SectionVerdict::Closed(
-                        refused @ (geom_brep::SectionError::Size { .. }
-                        | geom_brep::SectionError::Spent(_)),
-                    ),
-                ..
-            } => refused.refusal(),
             // A corner whose root reads in the band is a margin question:
             // a tighter ε decides it.
             Self::CornerSection {
@@ -1165,7 +1160,6 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::ResultNotClosed { .. }
             | Self::Offset { .. }
             | Self::IsoRow { .. }
-            | Self::EdgeSection { .. }
             | Self::CornerSection { .. }
             | Self::TogetherAxialEdge { .. }
             | Self::TogetherConicArc { .. }
@@ -1390,6 +1384,16 @@ impl<T: Real> ReplaceFaceError<T> {
                 "a corner of the face has no place on an edge beside it: {verdict}. Recourse: \
                  use a smaller offset, or turn a round wall so that its seam stands clear of \
                  the corner"
+            ),
+            Self::CornerSection {
+                verdict:
+                    verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
+                    | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
+                ..
+            } => write!(
+                f,
+                "where a corner of the face goes was not settled: {verdict}. Recourse: use a \
+                 smaller offset"
             ),
             Self::CornerSection { verdict, .. } => write!(
                 f,
@@ -5291,7 +5295,8 @@ type Landed<T> =
 ///
 /// `None` where the corner is no such one: `inc` has not one moved side, not
 /// exactly two charts move there, one of them is no plane, or neither has an
-/// edge with the held surface.
+/// edge with the held surface. `None` too where the curve read is no
+/// clamped spline, as a closed conic is not: the walk runs between its ends.
 fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
@@ -5382,7 +5387,9 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
         Ok(Some(match apart {
             None => Ok((path, span, from)),
             Some(_) => Err(CornerVerdict::PathUnread {
-                why: Box::new(crate::offset_derive::SectionVerdict::NoBranch),
+                why: Box::new(crate::offset_derive::SectionVerdict::Unsupported {
+                    what: "the curve found there does not pass through the corner",
+                }),
             }),
         }))
     };
@@ -9604,11 +9611,12 @@ mod refusal_rows {
     /// corner past the range, an offset radius past it, and a section's
     /// size past it are limits, a section's zero size aborts as its own
     /// standing does, and every other offset or section refusal still
-    /// aborts. Red with either delegated arm dropped.
+    /// aborts. A corner's path stands by its section, and its return whose
+    /// pieces ran out is open. Red with a delegated arm dropped.
     #[test]
     fn an_over_range_offset_is_a_limit() {
         use crate::entity::{EdgeKey, VertexKey};
-        use crate::offset_derive::SectionVerdict;
+        use crate::offset_derive::{CornerVerdict, SectionVerdict};
         use geom::SurfaceKind;
         let past = || geom_core::Size::new(f64::INFINITY).unwrap_err();
         let zero = || geom_core::Size::new(0.0_f64).unwrap_err();
@@ -9620,6 +9628,11 @@ mod refusal_rows {
             edge: EdgeKey::default(),
             kind: SurfaceKind::Sphere,
             other_kind: SurfaceKind::Plane,
+            verdict,
+        };
+        let corner = |verdict| ReplaceFaceError::<f64>::CornerSection {
+            vertex: VertexKey::default(),
+            edge: EdgeKey::default(),
             verdict,
         };
         let size = |refusal| {
@@ -9662,6 +9675,30 @@ mod refusal_rows {
                 "a section with no branch",
                 section(SectionVerdict::NoBranch),
                 Err(Aborts),
+            ),
+            (
+                "a corner's path whose section ran out",
+                corner(CornerVerdict::PathUnread {
+                    why: Box::new(SectionVerdict::Ssi(geom_brep::SsiError::CellBudget {
+                        budget: 1,
+                    })),
+                }),
+                Ok(Refusal::Unsettled),
+            ),
+            (
+                "a corner's path with no branch",
+                corner(CornerVerdict::PathUnread {
+                    why: Box::new(SectionVerdict::NoBranch),
+                }),
+                Err(Aborts),
+            ),
+            (
+                "a corner's return whose pieces ran out",
+                corner(CornerVerdict::ReturnUnread {
+                    spent: geom_core::work::Allowed::fixed(crate::offset_derive::RETURN_PIECES)
+                        .ran_out(1),
+                }),
+                Ok(Refusal::Unsettled),
             ),
         ] {
             assert_eq!(refused.refusal(), standing, "{what}");
