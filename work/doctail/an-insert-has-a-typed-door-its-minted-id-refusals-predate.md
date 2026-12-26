@@ -30,10 +30,10 @@ and so carry an arm for a contract violation no caller can reach:
 - `crates/viewer/src/scene.rs`'s scene-document insert,
   `SceneDocError::NoNodeMinted` (and its prose rows in
   `crates/viewer/tests/error_display.rs`).
-- The single-insert helpers that `.expect` the id: twelve in
+- The single-insert helpers that `.expect` the id: eleven in
   `demos/tour/` (`src/`'s `checks.rs`, `plate.rs`, `chain.rs`,
   `ring.rs`, `diefillet.rs`, `bracket.rs`, `heatsink.rs`, `teapot.rs`,
-  `assembly.rs`, `impeller.rs` and `clevis.rs` (gap-commented there),
+  `assembly.rs` and `impeller.rs`,
   and `tests/teapot_document.rs`) plus
   test fixtures in editor-core, pncad and the viewer. The demos are
   the evidence: a user inserting one node has no typed door short of
