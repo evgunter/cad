@@ -303,11 +303,64 @@ fn taken_by(
     shown_by(doc, reader, var, at).map(|shown| (shown.node, shown.covers))
 }
 
+/// **What a key names of a family** ([`named_by`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Named {
+    /// The members it covers, by their places: one for a member's own key,
+    /// and for a shorter one every member of its row, which may have none.
+    Members(Vec<u32>),
+    /// No member and no row, though each index has a value: a count came
+    /// down.
+    Gone,
+    /// An index has no value there.
+    Unsaid,
+}
+
+/// **What the key `key` of the family `family` names**, its indices read as
+/// `reader`, one member of what reads them, reads them, or as the document
+/// does for `None`: the members that it covers
+/// ([`pncad::document::key_covers`]).
+pub(crate) fn named_by(
+    doc: &Doc<ProfileProgram>,
+    reader: Option<&KeptMember>,
+    family: RecipeNodeId,
+    key: &[VarId],
+) -> Named {
+    let values = key.iter().map(|&index| doc.count_at(index, reader));
+    let (Some(values), Some(members)) = (values.collect::<Option<Vec<i64>>>(), doc.members(family))
+    else {
+        return Named::Unsaid;
+    };
+    let covers =
+        |member: &KeptMember| pncad::document::key_covers(&values, &member.at, |a, b| a == b);
+    let covered: Vec<u32> = (0u32..)
+        .zip(members)
+        .filter(|(_, member)| covers(member))
+        .map(|(place, _)| place)
+        .collect();
+    let reach = doc.node_reach(family);
+    let chain = reach.chain().unwrap_or_default();
+    // A row with no member in it is there where the outer indices reach it.
+    let there = || {
+        chain.get(..key.len()).is_some_and(|outer| {
+            key.len() < chain.len()
+                && doc
+                    .member_envs::<f64>(outer)
+                    .any(|row| row.is_ok_and(|row| row.at == values))
+        })
+    };
+    if covered.is_empty() && !there() {
+        return Named::Gone;
+    }
+    Named::Members(covered)
+}
+
 /// **The members of the family `family` an indexed read by `reader`
 /// names**, one per member of `reader` in its member order (one for a
 /// reader evaluated once): each member's index values, the read's
 /// indices evaluated in that member's environment, found among the
-/// family's own ([`Doc::members`], the evaluator's enumeration).
+/// family's own ([`named_by`]). A read of one body names one member, by a key
+/// as long as the family's.
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
 pub(crate) fn members_read(
@@ -316,17 +369,10 @@ pub(crate) fn members_read(
     family: RecipeNodeId,
     at: &[VarId],
 ) -> Option<Vec<u32>> {
-    let members = doc.members(family)?;
-    let position = |reader: Option<&KeptMember>| {
-        let values = at
-            .iter()
-            .map(|&index| doc.count_at(index, reader))
-            .collect::<Option<Vec<i64>>>()?;
-        // Members are listed in the order of their index values.
-        let position = members
-            .binary_search_by(|member| member.at.cmp(&values))
-            .ok()?;
-        u32::try_from(position).ok()
+    let rank = doc.node_reach(family).chain()?.len();
+    let position = |reader: Option<&KeptMember>| match named_by(doc, reader, family, at) {
+        Named::Members(members) if at.len() == rank => members.first().copied(),
+        _ => None,
     };
     if doc.node_reach(reader).chain()?.is_empty() {
         return Some(vec![position(None)?]);

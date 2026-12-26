@@ -33,3 +33,7 @@ radius, its true gap just over 20ε. 3,300 fresh seeds at
 the class about once in 3,000 or less. An ε pin cannot hold a seed, so GREEN
 leaves the choice here: the gap decides the class, or the row says which
 poses twenty zeros do not decide, and why.
+
+2026-12-25: a torus and a cone read undecided too, on the seed `0x9f6a0e069eb1232d`
+at effort 1 (pose 20 of the row, kind 2, at ε 1e-6, 0 m out, tilt 0.036), on main
+`0c655141f8` and on PR 10814's `673b9dbd67`.

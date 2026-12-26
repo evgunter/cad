@@ -136,21 +136,24 @@
 mod lane_seal {
     pub trait Sealed {}
 
-    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
-    /// can name it, so only this crate's role reader asks the base.
+    /// The seal on [`crate::AtRestPolicy::at_base`] and
+    /// [`crate::AtRestPolicy::turn_at_base`]: only this crate can name it,
+    /// so only this crate's readers ask the base.
     pub struct Token(pub(crate) ());
 
-    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
-    /// refusal per selection, in their order.
-    pub struct BaseRoles(
-        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
-    );
+    /// **A question [`crate::AtRestPolicy::at_base`] asks of a body copied
+    /// out**: what a dual may not decide for itself, decided by its base's
+    /// own code. A key the question holds names the same cell in the copy
+    /// ([`crate::copy_out`], keys for keys).
+    pub trait AskedAtBase<T: crate::AtRestPolicy> {
+        /// The base's answer.
+        type Answer;
 
-    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
-    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
-
-    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
-    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
+        /// Asks `base`, the body's copy at the base scalar.
+        fn ask(self, base: &crate::Body<T::Value>, tol: geom_core::Tol) -> Self::Answer
+        where
+            T::Value: crate::AtRestPolicy;
+    }
 
     /// The loop [`crate::AtRestPolicy::turn_at_base`] is asked: its
     /// sides, how many edges were left out of it, and the face's normal.
@@ -1890,16 +1893,16 @@ pub use boolean::{
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
     NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
     PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RimChord, RunLeft,
-    SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim,
-    SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SolidRun,
-    SolidRuns, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces,
-    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment,
-    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_by_solid,
-    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
-    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
-    subtract, tangent_pair_relation, union,
+    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
+    RunLeft, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling,
+    SharedRim, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap,
+    SolidRun, SolidRuns, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy,
+    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact,
+    VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
+    boolean_by_solid, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
+    flush_pair_relation, insert_void, insert_voids, intersect, is_conventional_vertex, join_covers,
+    joinable_vertices, joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed,
+    region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2061,8 +2064,8 @@ pub use boolean::{
     FanNappeRead, FanRead, FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead,
     InteriorCutRead, JunctionRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead,
     ReclassifyRead, ReduceUnraisedRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
-    SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
-    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
+    ShellWitnessRead, SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead,
+    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};

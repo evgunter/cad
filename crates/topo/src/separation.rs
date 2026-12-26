@@ -674,10 +674,10 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     }
 
     /// **Whether solids `a` and `b` share no point past the band** along some
-    /// direction they could touch along ([`separating::part_no_deeper`]): each
+    /// direction they could touch along ([`crate::separating::part_no_deeper`]): each
     /// planar face's normal, and for two faces whose boxes meet the
     /// directions their curved carriers touch along
-    /// ([`separating::touching_axes`]). `true` proves that they hold no
+    /// ([`crate::separating::touching_axes`]). `true` proves that they hold no
     /// material in common; `false` says nothing.
     pub(crate) fn part_no_deeper(&self, a: SolidKey, b: SolidKey) -> bool {
         use crate::separating::{self, Item};

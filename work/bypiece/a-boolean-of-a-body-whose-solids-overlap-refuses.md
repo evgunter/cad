@@ -62,9 +62,20 @@ needs before the editor's distribution can retire: retired today, the
   (`crates/topo/README.md`, `[topo.one-run]`). Some of these built, and
   wrongly: the shared material once, where the rule holds it once with each
   piece. The n-ary cut and meet refuse the same.
+- A `∪` that makes one solid of two overlapping pieces refuses the same, once
+  it has run. Main built it, crossing itself, wherever `t` joined the two away
+  from where they overlap: an L against the far ends of two crossed bars gave
+  one solid of 70 where the material is 69, and a document reaches it. One that
+  joins `t` to one of the two, or to neither, builds.
 - Still refusing past that: a cut or a union that leaves two crossing outers
   (`Pieces(Overlapping)`), a tool that reaches the pieces and not their
-  overlap among them.
+  overlap among them; and a union whose `t` covers the overlap, in the join.
+- **What the refusal costs.** It asks boxes, so it refuses some poses that one
+  run gets right. Over a reviewer's drawn bricks: 33 of about 7,090 cuts and
+  23 of about 1,830 meets that built rightly before, and 8 of 2,500 with two
+  pieces a few ε into or off each other. A run for each solid
+  (`bypiece/boolean-per-solid-2`) asks no pair for these: each piece is cut or
+  met by itself.
 
 One run cannot answer for two overlapping pieces: a wall of `t` inside both
 is in the result twice, once with each, and a run keeps each cell of `t`

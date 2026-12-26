@@ -572,11 +572,8 @@ where
 pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
     contacts: &ContactRecords,
-    (rows, read_back, kept): (
-        &mut Vec<crate::Coincidence>,
-        &mut ReadBack<F>,
-        [Option<&Body<T>>; 2],
-    ),
+    (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
+    kept: [Option<&Body<T>>; 2],
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
@@ -4794,8 +4791,8 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [Some(&input); 2],
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -4855,8 +4852,8 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [Some(&input); 2],
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -5103,8 +5100,8 @@ mod spline_rider {
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-                [Some(&input); 2],
             ),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         );
@@ -5162,7 +5159,8 @@ mod spline_rider {
         let (parted, _) = part_riders(
             &mut body,
             &contacts,
-            (&mut Vec::new(), &mut read_back, [Some(&input); 2]),
+            (&mut Vec::new(), &mut read_back),
+            [Some(&input); 2],
             band(),
             Tol::witness(),
         )

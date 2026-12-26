@@ -496,10 +496,12 @@ fn orders(of: &[Brick]) -> Vec<Vec<Brick>> {
 /// beside a seat, in every order. In the first, the two that overlap do so only
 /// outside the target, and one group by the seat between them. In the others a
 /// union divides an edge that a third piece touches, so the touch is read again
-/// on what they became.
+/// on what they became. In the next a record names an edge that the union
+/// divides and whose key a piece keeps, and in the last two a flush union
+/// leaves a face the key of a brick and the area of another.
 #[test]
 fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
-    let rows: [(&str, Brick, [Brick; 3]); 3] = [
+    let rows: [(&str, Brick, [Brick; 3]); 5] = [
         (
             "an overlap out of reach, a seat in it",
             [(0.0, 10.0), (0.0, 10.0), (0.0, 10.0)],
@@ -527,7 +529,46 @@ fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
                 [(1.0, 2.0), (1.0, 3.0), (3.0, 4.0)],
             ],
         ),
+        (
+            "an edge divided under its key",
+            [(1.0, 5.0), (1.0, 6.0), (2.0, 4.0)],
+            [
+                [(2.0, 3.0), (0.0, 4.0), (0.0, 2.0)],
+                [(2.0, 4.0), (3.0, 4.0), (0.0, 2.0)],
+                [(3.0, 5.0), (0.0, 3.0), (2.0, 3.0)],
+            ],
+        ),
+        (
+            "a face kept by its key alone",
+            [(2.0, 4.0), (0.0, 2.0), (0.0, 1.0)],
+            [
+                [(1.0, 2.0), (2.0, 3.0), (0.0, 4.0)],
+                [(0.0, 2.0), (0.0, 3.0), (1.0, 2.0)],
+                [(1.0, 4.0), (2.0, 3.0), (1.0, 3.0)],
+            ],
+        ),
     ];
+    // Two pieces that a record holds apart in one place and that overlap in
+    // another: a brick, and a hollow one whose hollow it fills in part.
+    let hollow = op(
+        BooleanOp::Subtract,
+        &brick(&[(2.0, 6.0), (2.0, 5.0), (1.0, 6.0)]),
+        &brick(&[(4.0, 5.0), (3.0, 4.0), (4.0, 5.0)]),
+    );
+    let Ok(BooleanResult::Body(hollow)) = hollow else {
+        panic!("a hollow brick");
+    };
+    let filling = brick(&[(1.0, 5.0), (2.0, 6.0), (3.0, 5.0)]);
+    let target = brick(&[(0.0, 5.0), (1.0, 6.0), (0.0, 5.0)]);
+    for tool in [
+        [filling.clone(), hollow.body.clone()],
+        [hollow.body, filling],
+    ] {
+        let tool = assembled(&tool);
+        assert!(topo::FinishedBody::records(&tool).face_face().count() > 0);
+        let cut = op(BooleanOp::Subtract, &target, &tool).expect("the cut builds");
+        assert_eq!(measured(&cut), (1, 1, 75.0));
+    }
     for (what, target, tool) in rows {
         for tool in orders(&tool) {
             builds_by_the_rule(
@@ -537,6 +578,45 @@ fn a_cut_by_pieces_that_overlap_and_rest_builds_in_every_order() {
                 &tool,
             );
         }
+    }
+}
+
+/// **A touch whose cell a union divided is still the tool's**: two bricks that
+/// overlap, inside a block, and a wedge whose corner lies on an edge of one that
+/// their union divides. The cavity they leave and the wedge's touch at that
+/// corner, and the record of it cites the tool's. Red where the touch is not
+/// read again on what the union made: the result says nothing of it.
+#[test]
+fn a_touch_on_an_edge_that_a_union_divides_is_carried_into_the_cut() {
+    let pieces = [
+        brick(&[(-3.0, 0.0), (-3.0, 3.0), (1.0, 3.0)]),
+        brick(&[(-1.0, 1.0), (1.0, 2.0), (0.5, 1.5)]),
+        prism(&[(0.0, 0.0), (2.0, -1.0), (2.0, 1.0)]),
+    ];
+    let target = brick(&[(-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)]);
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [2, 0, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 1, 0],
+    ] {
+        let tool = assembled(&order.map(|k| pieces[k].clone()));
+        assert_eq!(topo::FinishedBody::records(&tool).rows().len(), 1);
+        let cut = op(BooleanOp::Subtract, &target, &tool);
+        let cut = cut.unwrap_or_else(|e| panic!("{order:?}: refused {e:?}"));
+        // 36, 2, less the 0.5 in both, and the wedge's 2.
+        assert_eq!(measured(&cut), (1, 3, 1000.0 - 39.5), "{order:?}");
+        let BooleanResult::Body(cut) = cut else {
+            panic!("a body");
+        };
+        let cites: Vec<_> = cut.contacts().cites().flat_map(topo::Cites::iter).collect();
+        let touch = topo::Backing::Carried {
+            input: 1,
+            record: 0,
+        };
+        assert_eq!(cites, [touch], "{order:?}");
     }
 }
 
@@ -562,6 +642,42 @@ fn a_pair_that_meets_outside_the_target_is_neither_read_nor_united() {
             "{gap}: {:?}",
             holding.map(|r| measured(&r))
         );
+    }
+}
+
+/// **Where no reading decides whether two pieces overlap, nothing is built on
+/// it**: two bricks four ε into each other. A cut or a meet of the two, and a
+/// cut by them, refuse naming the two and what did not read, wherever the
+/// other operand reaches where they meet.
+#[test]
+fn a_pair_that_no_reading_decides_refuses_and_says_so() {
+    let past = 4.0 * Tol::witness().eps();
+    let pair = bricks(&[
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(1.0 - past, 2.0), (0.0, 1.0), (0.0, 1.0)],
+    ]);
+    let named: Vec<_> = pair.solids().map(|(solid, _)| solid).collect();
+    let across = brick(&[(0.5, 1.5), (-1.0, 0.5), (-1.0, 0.5)]);
+    for (verb, a, b, side) in [
+        (BooleanOp::Subtract, &pair, &across, Operand::A),
+        (BooleanOp::Intersect, &pair, &across, Operand::A),
+        (BooleanOp::Intersect, &across, &pair, Operand::B),
+    ] {
+        match op(verb, a, b) {
+            Err(BooleanError::SolidsOverlap {
+                operand,
+                solids,
+                unread: Some(_),
+            }) => assert_eq!((operand, &solids[..]), (side, &named[..]), "{verb:?}"),
+            other => panic!("{verb:?} {side:?}: {:?}", other.map(|r| measured(&r))),
+        }
+    }
+    match op(BooleanOp::Subtract, &across, &pair) {
+        Err(BooleanError::ToolFuseRefused { why }) => match *why {
+            topo::ToolFuseRefusal::Unread { solids, .. } => assert_eq!(solids[..], named[..]),
+            why => panic!("the pair's reading refuses, got {why:?}"),
+        },
+        other => panic!("a cut by the two: {:?}", other.map(|r| measured(&r))),
     }
 }
 
@@ -615,6 +731,197 @@ fn a_piece_that_rests_and_sinks_in_another_overlaps_it() {
     assert!((volume - (200.0 - 23.0)).abs() < 1e-9, "{volume}");
 }
 
+/// Every end of a union of `bodies`, by the n-ary door, in every order.
+fn unions<'b>(bodies: &[&'b AtRestBody<f64>]) -> Vec<topo::NaryEnd> {
+    let mut orders: Vec<Vec<&'b AtRestBody<f64>>> = vec![Vec::new()];
+    for &body in bodies {
+        let with = |of: Vec<_>| {
+            (0..=of.len()).map(move |k| {
+                let mut of = of.clone();
+                of.insert(k, body);
+                of
+            })
+        };
+        orders = orders.into_iter().flat_map(with).collect();
+    }
+    let end = |order: Vec<&AtRestBody<f64>>| {
+        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
+            .zip(order)
+            .map(|(rank, body)| topo::NaryMember { body, rank })
+            .collect();
+        let (op, sweep) = (topo::NaryOp::Union, SweepStrategy::Realized);
+        topo::nary_boolean(op, &members, sweep, Tol::witness()).end
+    };
+    orders.into_iter().map(end).collect()
+}
+
+/// **A union makes one solid of no two pieces that overlap**: an L that meets
+/// each of two crossed bars at its far end, away from where they cross, and a
+/// block about one bar's whole length that the other runs through, which
+/// leaves no face of the one. Each refuses naming the bars, whichever operand
+/// they are and in every order of an n-ary union. A block at one bar's end is joined to
+/// that bar, and one that meets neither stands by itself: the bars' overlap
+/// is still theirs.
+#[test]
+fn a_union_that_joins_two_overlapping_pieces_refuses_naming_them() {
+    let bars: [Brick; 2] = [
+        [(0.0, 6.0), (2.0, 3.0), (2.0, 3.0)],
+        [(2.0, 3.0), (0.0, 6.0), (2.0, 3.0)],
+    ];
+    let body = bricks(&bars);
+    let named: Vec<_> = body.solids().map(|(solid, _)| solid).collect();
+    let ends: [Brick; 2] = [
+        [(5.0, 7.0), (1.0, 7.0), (1.0, 4.0)],
+        [(1.0, 7.0), (5.0, 7.0), (1.0, 4.0)],
+    ];
+    let BooleanResult::Body(angle) =
+        op(BooleanOp::Union, &brick(&ends[0]), &brick(&ends[1])).unwrap()
+    else {
+        panic!("an L");
+    };
+    for (what, t) in [
+        ("an L at the far ends", angle.body),
+        (
+            "a block about one",
+            brick(&[(-1.0, 7.0), (1.0, 4.0), (1.0, 4.0)]),
+        ),
+    ] {
+        for (a, b, side) in [(&body, &t, Operand::A), (&t, &body, Operand::B)] {
+            match op(BooleanOp::Union, a, b) {
+                Err(BooleanError::SolidsOverlap {
+                    operand,
+                    solids,
+                    unread: None,
+                }) => assert_eq!((operand, &solids[..]), (side, &named[..]), "{what}"),
+                other => panic!("{what}, {side:?}: {:?}", other.map(|r| measured(&r))),
+            }
+        }
+        for end in unions(&[&body, &t]) {
+            assert!(!matches!(end, topo::NaryEnd::Built), "{what}: built");
+        }
+    }
+    // Two blocks that a third member's bars join: no step has the L whole.
+    let [x, y] = ends.map(|end| brick(&end));
+    for end in unions(&[&body, &x, &y]) {
+        assert!(
+            !matches!(end, topo::NaryEnd::Built),
+            "the L's two arms: built"
+        );
+    }
+    // A bar's 6, and the block's 8 less the 1 of the bar's end in it.
+    for (what, t, want) in [
+        (
+            "at one bar's end",
+            [(5.0, 7.0), (1.0, 3.0), (1.0, 3.0)],
+            [6.0, 13.0],
+        ),
+        (
+            "clear of both",
+            [(8.0, 9.0), (8.0, 9.0), (8.0, 10.0)],
+            [6.0, 8.0],
+        ),
+    ] {
+        let t = brick(&t);
+        for (a, b) in [(&body, &t), (&t, &body)] {
+            let out = op(BooleanOp::Union, a, b).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let (solids, _, volume) = measured(&out);
+            let solids_want = if want[1] == 13.0 { 2 } else { 3 };
+            assert_eq!(solids, solids_want, "{what}");
+            assert!(
+                (volume - want[0] - want[1]).abs() < 1e-9,
+                "{what}: {volume}"
+            );
+        }
+    }
+}
+
+/// **A union that takes in one piece refuses where no reading decides whether
+/// it overlaps the piece that the union joins it to**: two bricks four ε into
+/// each other, and a block that holds the second.
+#[test]
+fn a_union_that_joins_two_pieces_no_reading_parts_refuses_and_says_so() {
+    let past = 4.0 * Tol::witness().eps();
+    let pieces = bricks(&[
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(1.0 - past, 2.0), (0.0, 1.0), (0.0, 1.0)],
+    ]);
+    let block = brick(&[(0.5, 2.5), (-1.0, 2.0), (-1.0, 2.0)]);
+    for (a, b, side) in [(&pieces, &block, Operand::A), (&block, &pieces, Operand::B)] {
+        match op(BooleanOp::Union, a, b) {
+            Err(BooleanError::SolidsOverlap {
+                operand,
+                unread: Some(_),
+                ..
+            }) => assert_eq!(operand, side),
+            other => panic!("{side:?}: {:?}", other.map(|r| measured(&r))),
+        }
+    }
+}
+
+/// **A pair of the tool's pieces with a seat, that touch besides, refuses the
+/// touch whatever else its pieces do**: a slab, a piece that stands on it with
+/// an arm along its top edge, and a block sunk in the slab's far end. The
+/// verdict that the fold is given of the first two is the seat's alone.
+#[test]
+fn a_touch_beside_a_seat_refuses_beside_an_overlap_too() {
+    let mut stand = brick(&[(0.0, 1.0), (0.0, 1.0), (1.0, 3.0)]);
+    for part in [
+        [(0.0, 4.0), (0.0, 2.0), (2.5, 3.0)],
+        [(3.0, 4.0), (1.0, 2.0), (1.0, 3.0)],
+    ] {
+        let BooleanResult::Body(joined) = op(BooleanOp::Union, &stand, &brick(&part)).unwrap()
+        else {
+            panic!("a stand");
+        };
+        stand = joined.body;
+    }
+    let slab = brick(&[(0.0, 6.0), (0.0, 1.0), (0.0, 1.0)]);
+    let sunk = brick(&[(5.0, 7.0), (0.2, 0.8), (0.5, 2.0)]);
+    let tool = assembled(&[slab, stand, sunk]);
+    let target = brick(&[(-1.0, 8.0), (-1.0, 3.0), (-1.0, 4.0)]);
+    match op(BooleanOp::Subtract, &target, &tool) {
+        Err(BooleanError::ToolSeatUnread { cells, .. }) => {
+            assert!(
+                cells.iter().any(|c| !matches!(c, topo::Cell::Face(_))),
+                "{cells:?}"
+            );
+        }
+        other => panic!("refuses the touch, got {:?}", other.map(|r| measured(&r))),
+    }
+}
+
+/// **A union that joins two pieces that both rest on each other and overlap
+/// refuses for the overlap**: a bridge with one foot sunk in a slab and the
+/// other on it, and a block through the edge of the rest. To unite the
+/// two first, as a refusal of the rest advises, would decide the overlap away.
+#[test]
+fn a_union_that_joins_two_pieces_that_rest_and_overlap_refuses_the_overlap() {
+    let mut bridge = brick(&[(0.0, 1.0), (0.0, 1.0), (0.0, 2.0)]);
+    for foot in [
+        [(0.0, 4.0), (0.0, 1.0), (1.5, 2.0)],
+        [(3.0, 4.0), (0.0, 1.0), (-0.5, 2.0)],
+    ] {
+        let BooleanResult::Body(joined) = op(BooleanOp::Union, &bridge, &brick(&foot)).unwrap()
+        else {
+            panic!("a bridge");
+        };
+        bridge = joined.body;
+    }
+    let both = assembled(&[bridge, brick(&[(-1.0, 7.0), (-1.0, 2.0), (-1.0, 0.0)])]);
+    assert_eq!(topo::FinishedBody::records(&both).face_face().count(), 1);
+    let t = brick(&[(-0.5, 0.5), (0.2, 0.8), (-0.5, 1.0)]);
+    for (a, b, side) in [(&both, &t, Operand::A), (&t, &both, Operand::B)] {
+        match op(BooleanOp::Union, a, b) {
+            Err(BooleanError::SolidsOverlap {
+                operand,
+                unread: None,
+                ..
+            }) => assert_eq!(operand, side),
+            other => panic!("{side:?}: {:?}", other.map(|r| measured(&r))),
+        }
+    }
+}
+
 /// **Pieces that overlap at one place and touch at another cut as one
 /// material that touches itself**: the bridge's one foot is sunk in a slab,
 /// and the other meets the slab at a corner alone.
@@ -658,7 +965,7 @@ fn a_cut_by_several_tools_refuses_one_whose_pieces_overlap() {
     let post = brick(&[(6.0, 7.0), (6.0, 7.0), (-1.0, 10.0)]);
     let named: Vec<_> = crossing.solids().map(|(solid, _)| solid).collect();
     let bodies = [&block, &post, &crossing];
-    let members: Vec<_> = (0..)
+    let members: Vec<topo::NaryMember<'_, f64>> = (0..)
         .zip(bodies)
         .map(|(rank, body)| topo::NaryMember { body, rank })
         .collect();
@@ -904,10 +1211,7 @@ fn assert_runs_by_the_rule(
     runs: &topo::SolidRuns<f64>,
 ) {
     let want = by_the_rule(verb, a, b);
-    let got = runs
-        .assembled
-        .as_ref()
-        .map_or_else(Vec::new, |all| volumes(all));
+    let got = runs.assembled.as_ref().map_or_else(Vec::new, volumes);
     assert!(
         same(&got, &want),
         "{what}: {got:?}, and the rule gives {want:?}"
@@ -1064,8 +1368,8 @@ fn a_boolean_by_solid_leaves_each_piece_its_own() {
 /// others standing**: a block at one bar's end makes one solid of the two and
 /// leaves the other bar, whose overlap with the first is the operand's finding
 /// and is not said again. A
-/// block that would fuse both bars refuses at both doors, naming them. One in
-/// neither stands beside them.
+/// block that would fuse both bars refuses naming them, and one run over the
+/// three builds nothing. One in neither stands beside them.
 #[test]
 fn a_union_by_solid_joins_what_it_fuses_and_refuses_to_fuse_an_overlap() {
     let bars: [Brick; 2] = [
@@ -1102,19 +1406,15 @@ fn a_union_by_solid_joins_what_it_fuses_and_refuses_to_fuse_an_overlap() {
     }
     let over = bricks(&[[(-1.5, 1.5), (-1.5, 1.5), (0.5, 2.5)]]);
     for (x, y, side) in [(&body, &over, Operand::A), (&over, &body, Operand::B)] {
-        for refused in [
-            by_solid(BooleanOp::Union, x, y).map(drop),
-            op(BooleanOp::Union, x, y).map(drop),
-        ] {
-            match refused {
-                Err(BooleanError::SolidsOverlap {
-                    operand,
-                    solids: named,
-                    unread: None,
-                }) => assert_eq!((operand, &named[..]), (side, &solids[..])),
-                other => panic!("{side:?}: refuses SolidsOverlap, got {other:?}"),
-            }
+        match by_solid(BooleanOp::Union, x, y).map(drop) {
+            Err(BooleanError::SolidsOverlap {
+                operand,
+                solids: named,
+                unread: None,
+            }) => assert_eq!((operand, &named[..]), (side, &solids[..])),
+            other => panic!("{side:?}: refuses SolidsOverlap, got {other:?}"),
         }
+        assert!(op(BooleanOp::Union, x, y).is_err(), "{side:?}");
     }
     let far = bricks(&[[(8.0, 9.0), (8.0, 9.0), (8.0, 9.0)]]);
     let runs = by_solid(BooleanOp::Union, &body, &far).expect("it builds");
@@ -1472,9 +1772,17 @@ fn overlap(pieces: &[Brick]) -> bool {
 
 /// The refusals that bricks with flush faces and shared corners meet, one
 /// solid a side as well as several: a vertex on two faces or beside a partner,
-/// edges and faces met along each other, a tool whose record or whose own
-/// union says less than the cut needs.
-const FLUSH_REFUSALS: [BooleanErrorKind; 11] = [
+/// edges and faces met along each other, a solid whose whole boundary lies on
+/// the other's, a section whose side no point off a boundary reads, a tool
+/// whose record or whose own union says less than the cut needs.
+///
+/// A solid whose whole boundary lies on the other's (`CoincidentShell`) is
+/// [2, 4] × [1, 2] × [3, 4] cut by itself with [3, 4] × [1, 3] × [2, 3] below
+/// it. A section whose side no such point reads (`Join`) is
+/// [1, 2] × [3, 4] × [0, 4] met with [1, 2] × [3, 4] × [0, 2] and
+/// [0, 4] × [3, 4] × [2, 3], and only a meet is let refuse so.
+const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
+    BooleanErrorKind::CoincidentShell,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
     BooleanErrorKind::LineWedges,
@@ -1544,7 +1852,9 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                                 crossing && e.kind() == BooleanErrorKind::Pieces
                             } else {
                                 // Outside the lattice two planes are in band.
-                                !matches!(draw, Draw::Lattice) || FLUSH_REFUSALS.contains(&e.kind())
+                                !matches!(draw, Draw::Lattice)
+                                    || FLUSH_REFUSALS.contains(&e.kind())
+                                    || met && e.kind() == BooleanErrorKind::Join
                             };
                             assert!(!twice && of_its_class, "{what}: refused {e:?}");
                         }

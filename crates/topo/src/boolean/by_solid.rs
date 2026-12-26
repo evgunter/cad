@@ -643,21 +643,11 @@ fn run_of<T: Decide + Bounds + AtRestPolicy>(
 /// **The solids that a `∪` makes one of**: two solids of two operands are of
 /// one group where their own union is one solid.
 struct Groups<T: AtRestPolicy> {
-    /// Each solid's place in the list of every operand's, each operand's
-    /// from its base.
-    bases: Vec<usize>,
+    /// How many solids operand A has: B's come after them in the list of both.
+    base: usize,
     link: Links,
     /// The unions that joined two solids, each by its two places.
     unions: Vec<([usize; 2], BooleanResult<T>)>,
-}
-
-/// Why no `∪` of some operands makes one solid of each group.
-pub(super) struct Ungrouped {
-    /// The two operands read, by place: where the refusal is of two solids of
-    /// one, that one and another that both are fused with; one place twice
-    /// where the reading was of one alone.
-    pub(super) operands: [usize; 2],
-    pub(super) error: Box<BooleanError>,
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
@@ -670,66 +660,38 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
     /// fuses no two pieces of an assembly that hold material in common, since
     /// what they share is a finding of the assembly's that no operator above
     /// it decides away.
-    fn of(sides: &[Side<'_, T>], how: (SweepStrategy, Tol)) -> Result<Self, Ungrouped> {
-        let mut bases = Vec::with_capacity(sides.len());
-        let mut n = 0;
-        for side in sides {
-            bases.push(n);
-            n += side.len();
-        }
-        let mut link = Links::new(n);
+    fn of(
+        sides @ [a, b]: &[Side<'_, T>; 2],
+        how: (SweepStrategy, Tol),
+    ) -> Result<Self, BooleanError> {
+        let base = a.len();
+        let mut link = Links::new(base + b.len());
         let mut unions = Vec::new();
-        for (y, b) in sides.iter().enumerate() {
-            for (x, a) in sides[..y].iter().enumerate() {
-                for i in 0..a.len() {
-                    for j in (0..b.len()).filter(|&j| a.reaches(&[i], b, &[j])) {
-                        let united = run_of(BooleanOp::Union, [a, b], [&[i], &[j]], how).map_err(
-                            |error| Ungrouped {
-                                operands: [x, y],
-                                error: Box::new(error),
-                            },
-                        )?;
-                        let one = |out: &BooleanBody<T>| out.body.solids().nth(1).is_none();
-                        if united.body().is_some_and(one) {
-                            let at = [bases[x] + i, bases[y] + j];
-                            link.join(at[0], at[1]);
-                            unions.push((at, united));
-                        }
-                    }
+        for i in 0..a.len() {
+            for j in (0..b.len()).filter(|&j| a.reaches(&[i], b, &[j])) {
+                let united = run_of(BooleanOp::Union, [a, b], [&[i], &[j]], how)?;
+                let one = |out: &BooleanBody<T>| out.body.solids().nth(1).is_none();
+                if united.body().is_some_and(one) {
+                    link.join(i, base + j);
+                    unions.push(([i, base + j], united));
                 }
             }
         }
-        for (x, side) in sides.iter().enumerate() {
+        for (side, from) in sides.iter().zip([0, base]) {
             for &pair in &side.loose {
-                let [root, other] = pair.map(|k| link.root(bases[x] + k));
-                if root != other {
-                    continue;
+                let [root, other] = pair.map(|k| link.root(from + k));
+                if root == other {
+                    side.overlap(pair)?;
                 }
-                side.overlap(pair).map_err(|error| {
-                    // Two solids of one operand are one group through a solid
-                    // of another.
-                    let through = (0..n).find(|&k| {
-                        link.root(k) == root && !(bases[x]..bases[x] + side.len()).contains(&k)
-                    });
-                    let through = through.map_or(x, |k| bases.partition_point(|&b| b <= k) - 1);
-                    Ungrouped {
-                        operands: [x, through],
-                        error: Box::new(error),
-                    }
-                })?;
             }
         }
-        Ok(Self {
-            bases,
-            link,
-            unions,
-        })
+        Ok(Self { base, link, unions })
     }
 
-    /// Each group's places in each of two operands, in the order of its first.
+    /// Each group's places in each operand, in the order of its first.
     fn pairs(&self) -> Vec<[Vec<usize>; 2]> {
         let n = self.link.len();
-        let m = self.bases[1];
+        let m = self.base;
         (0..n)
             .filter(|&k| self.link.root(k) == k)
             .map(|root| {
@@ -766,44 +728,6 @@ impl<T: Decide + Bounds + AtRestPolicy> Side<'_, T> {
             unread,
         })
     }
-}
-
-/// **A `∪` of `operands` fuses no two overlapping solids of one of them**,
-/// for the doors that read each operand whole: the pair Boolean's and the
-/// n-ary fold's. Each comes with the operand a refusal names its solids as.
-///
-/// # Errors
-///
-/// [`BooleanError::SolidsOverlap`] where the first operand it names holds two
-/// that overlap and are fused; where an operand has two solids that may
-/// overlap, the refusal of a union of one solid of each.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
-// (boolean_op_given); reads no bracket of its own
-pub(super) fn fuses_no_overlap<T: Decide + Bounds + AtRestPolicy>(
-    operands: &[(Operand, &T::Finished)],
-    strategy: SweepStrategy,
-    tol: Tol,
-) -> Result<(), Ungrouped> {
-    if operands
-        .iter()
-        .all(|(_, body)| body.solids().nth(1).is_none())
-    {
-        return Ok(());
-    }
-    let sides = operands
-        .iter()
-        .enumerate()
-        .map(|(x, &(operand, body))| {
-            Side::<T>::of(operand, body, (strategy, tol)).map_err(|error| Ungrouped {
-                operands: [x, x],
-                error: Box::new(error),
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if sides.iter().all(|side| side.loose.is_empty()) {
-        return Ok(());
-    }
-    Groups::of(&sides, (strategy, tol)).map(|_| ())
 }
 
 /// **`a op b`, piece by piece** (module docs): the rule's answer whether or
@@ -870,9 +794,8 @@ where
             runs.keep_made([&all, &every], made)?;
         }
         BooleanOp::Union => {
-            let mut groups =
-                Groups::of(&sides, (strategy, tol)).map_err(|refused| *refused.error)?;
-            let base = groups.bases[1];
+            let mut groups = Groups::of(&sides, (strategy, tol))?;
+            let base = groups.base;
             for [in_a, in_b] in groups.pairs() {
                 match (&in_a[..], &in_b[..]) {
                     (standing, []) => runs.keep_standing(0, standing)?,

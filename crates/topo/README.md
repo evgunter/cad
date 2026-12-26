@@ -462,19 +462,22 @@ the result. So:
   solids that a seat or an overlap joins are united, and any other stands
   as it is. A record between two solids does not say that they overlap
   nowhere else;
-- the answer does not turn on the order of the tool's solids. How every
-  two solids of a group stand is read before any two are united, and each
-  union is given those readings and decides none of its own;
-- a record of the tool is a record of its material. Where a union divided
-  or consumed the cell that it names, the touch is read again between the
+- no two orders of the tool's solids give two answers. How every two
+  solids of a group stand is read before any two are united, and each union
+  is given those readings and decides none of its own. *Not yet:* a union
+  can refuse in one order and build in another, and then so does the cut
+  (`work/bypiece/a-cut-refuses-in-one-order-of-its-tools-pieces-and-builds-in-another.md`);
+- a record of the tool is a record of its material. Where a union did not
+  leave the cell that it names whole, the touch is read again between the
   united solids, and cites that record. A touch that is on no record of the
   tool refuses;
 - a record that says less than a planar face record refuses
   `ToolSeatUnread`: one between curved faces, which may be an area or a
-  line, or one between lower cells of two solids that seats alone are to
-  unite. Among solids that an overlap joins, the union decides their
-  meetings. A solid that touches itself over an area is
-  `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
+  line, or one between lower cells of two solids that do not overlap, where
+  the union is told of nothing but seats: the two have one, or seats alone
+  join their group. Any other two solids of a group are judged by their own
+  union, which has every meeting of theirs in it. A solid that touches itself
+  over an area is `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
   that the target reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`).
@@ -498,6 +501,13 @@ result with each. One run holds it once. So:
   member. A cut's tool is its material, and is united instead;
 - how two solids stand has one reader (`boolean/solid_pairs.rs`), and four
   answers: apart, touching and no more, overlapping, or not decided;
+- a union may join `t` to either of two overlapping solids, or to neither,
+  but may not make one solid of the two. Once it has run, each two solids
+  of an operand that a solid of the result holds are asked whether they
+  overlap, and refuse `SolidsOverlap` if they do. So are two of which one
+  has no face left: the other operand holds that one whole, so whatever
+  overlaps it was joined with it. The gate's own refusal of two joined solids
+  that rest on each other comes after;
 - a pair not decided refuses as one that overlaps does, and says what
   stopped the reading. To take it for a touch could keep the shared
   material once.
@@ -530,8 +540,8 @@ is `boolean_by_solid`:
   overlap is the operand's, and is not said again;
 - a union joins two solids of its two operands where their own union is
   one solid, and leaves every other solid standing. One that would so
-  fuse two overlapping solids of one operand refuses `SolidsOverlap`.
-  The pair Boolean and the n-ary fold refuse it too.
+  fuse two overlapping solids of one operand refuses `SolidsOverlap`,
+  as `[topo.one-run]` says of one run.
 
 *Not yet*: a document's Boolean reads an overlapping pair whole where it
 is no assembly's
@@ -912,6 +922,20 @@ how a touch is kept.
 - **A solid is one piece of material.** An island inside a cavity is a
   solid of its own. Pieces that only touch are separate solids, and a
   piece that touches itself is one.
+- **No op makes one solid of two pieces that rest on each other over an
+  area.** The two may be solids of one operand whose contact no record
+  names, since the census records only what it could read. So where a
+  solid of a result holds faces of two solids of one operand, the result
+  gate asks each pair of them itself, flat or curved (`boolean/ops.rs`,
+  `Held::joined`). A pair found to rest refuses `TouchesItself`, and one
+  that no reading parts refuses `JoinedRestUnread`. That two faces lie on
+  two surfaces is no answer by itself, since the two may stay within the
+  band of each other over all of one face: it parts them only where a known
+  point of each face is past the band from the other's surface
+  (`census/off_surface.rs`). Pieces that share a point or a line are
+  joined, and pieces that stay two solids are not
+  asked about. *Not yet*: two pieces that overlap
+  (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
