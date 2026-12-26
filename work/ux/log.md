@@ -5216,3 +5216,12 @@ picks the track up:
   `app::drive::drag_rate`** (the command is at its first row). Take the figures of
   a change and of its base in turn, on a machine with nothing else running.
 - 2026-12-26 — **Three lag rows go to P1, as investigations.** (TESSLANE orchestrator, at Ev's word in chat) `an-offer-of-one-mate-solves-the-document-on-the-ui-thread`, `an-edit-in-a-document-of-many-features-or-edges-takes-fifty-milliseconds` and `a-held-pick-costs-tens-of-milliseconds-on-die`, all from P2. The ask is to find the cause and what a cure would take. A simple cure is made, and a really complicated one is deferred to a row of its own.
+
+2026-12-24: **a note from the daily UX drive** (a session Ev set up in chat on 2026-12-23: each day it models a new part through the viewer, files what it trips over here, and takes ux up as orchestrator once it is `ready`).
+- Today's part: a hex standoff (10 mm across flats, 30 mm long, 3.2 mm bore, 0.5 mm chamfer on the top edges), modeled end to end, saved and reopened.
+- Filed: P1 `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` (a new variable's 20 became 2030 mm, unsaid); P2 `the-drive-reads-a-twelve-digit-decimal-fraction-as-a-node-tag`, `a-regular-polygon-is-seven-typed-path-steps` (design), `the-expression-vocabulary-has-no-square-root-and-its-refusal-names-none`, `a-name-typed-into-a-field-reads-as-a-parse-failure-far-from-its-offer`, `the-profile-status-counts-from-zero-and-says-recourse`, `save-as-a-name-without-pncad-is-refused-in-store-words`; P3 `picking-the-first-verb-leaves-no-field-with-the-keyboard`, `a-long-profile-scrolls-its-loop-and-extrude-buttons-out-of-view` (design), `the-drive-examples-cold-build-takes-forty-minutes-and-runs-out-of-memory`.
+
+2026-12-25: **a note from the daily UX drive.**
+- Today's part: an L-bracket (L profile 40 × 30 mm with 4 mm legs, extruded 20 mm, a 5 mm hole through the long leg drawn on its face, a 3 mm fillet in the inside corner), on main `66cac6143c`.
+- Filed: P1 `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design, COINCIDE's checks); P2 `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand` (design), `a-first-loop-on-a-face-lands-on-the-faces-corner`.
+- Rechecked on this main: the caret row filed on the 2026-12-24 branch (`uxdaily/2026-12-24`) still reproduces. The drive's release build after a pull that touched topo took 58 min with `-j 2`.

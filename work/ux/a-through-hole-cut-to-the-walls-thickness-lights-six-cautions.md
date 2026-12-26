@@ -1,0 +1,53 @@
+---
+id: a-through-hole-cut-to-the-walls-thickness-lights-six-cautions
+kind: issue
+title: an ordinary through hole, cut to the wall's typed thickness, lights six cautions that the cutter's caps line up with the wall's faces 'at the current values; not proven for others'
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+design: true
+---
+
+
+Found by the daily UX drive of 2026-12-25 (an L-bracket: an L profile 40 × 30 mm with 4 mm legs, extruded 20 mm, a 5 mm hole through the long leg, a 3 mm fillet in the inside corner), driven at 1400 × 900 with `crates/viewer/examples/drive.rs` on main `66cac6143c`. The L is a path loop (`start at` (0, 0), `line to` (40, 0), (40, 4), (4, 4), (4, 30), (0, 30), then **Start (close)**), extruded 20 mm; the hole is drawn on the long leg's outer wall: `clickat 400 600` on that wall, `click "Add"`, `click "New profile on a face…"`, `click "New profile on a face"`.
+
+## Finding
+
+The hole made as in `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand`
+(a 2.5 mm radius circle on the wall, extruded `-4 mm`, subtracted) is
+right, and the toolbar reads **checks: 6 cautions, 1 note**. The Checks
+window (`click "checks: 6 cautions, 1 note"`):
+
+> the side wall over loop 0 step 1 of Extrude 1 lines up with the end cap
+> of Extrude 2 at the current values; not proven for others — Recourse:
+> build them as one construction of the same variables
+
+> the side wall over loop 0 step 3 of Extrude 1 lines up with the start
+> cap of Extrude 2 at the current values; not proven for others
+
+> the start cap vertex over the start of piece 0 of loop 0 step 0 of
+> Extrude 2 lies on the side wall over loop 0 step 3 of Extrude 1 at the
+> current values; not proven for others — Recourse: build them as one
+> construction of the same variables
+
+and three more of the same kind (`crates/editor-core/src/checks.rs:790`,
+`coincide.rs:1029`). Each is the cutter's cap or rim lying in the wall's
+face, which is what a through hole is.
+
+The closed P1 `a-row-of-holes-lights-the-checks` (PR 9816) took the case
+where the pins and the plate start on the one plane a free profile gets.
+Here the cutter is drawn **on the wall's own face** and its depth is the
+thickness typed again, so one coincidence is structural (the start cap is
+on the face it was drawn on) and the other holds by value. A first-time
+author sees six cautions on a correct bracket, worded in loops, steps and
+caps, and the recourse ("one construction of the same variables") does
+not say what to do in the GUI.
+
+Filed at P1, the band of the row it follows. Design (COINCIDE's ground,
+`crates/editor-core/src/checks.rs`): a profile drawn on a face could be
+known structurally to lie in it, and a depth read from the body
+(`a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand`) would make the
+far side structural too; or the caution could name the variable to share.
+
+Filed by the daily UX drive.
