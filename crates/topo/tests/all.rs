@@ -306,6 +306,8 @@ mod offset_a_corner_kiss;
 mod offset_doors_read_charts_not_material;
 #[path = "on_verdict.rs"]
 mod on_verdict;
+#[path = "one_line_of_two_shallow_planes_is_one_edge.rs"]
+mod one_line_of_two_shallow_planes_is_one_edge;
 #[path = "one_record_carry.rs"]
 mod one_record_carry;
 #[path = "pcurve_door_refusals.rs"]
