@@ -167,7 +167,7 @@ fn extrude(profile: RecipeNodeId, distance: f64) -> AuthoredNode {
 /// centre, tangent to both.
 fn ear_outline() -> Chain {
     let scalar = |v| Formula::scalar(v).expect("a finite number");
-    Chain::at(len(-EAR_R), len(PIN_Y))
+    Chain::start(len(-EAR_R), len(PIN_Y))
         .toward(scalar(0.0), scalar(-1.0))
         .onto_trace(
             0,
