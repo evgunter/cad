@@ -869,7 +869,7 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
 fn a_tangency_to_a_rods_wall_is_unproven() {
     use editor_core::pose::{PoseDef, RoleRead};
     use editor_core::{NamedCell, NamedCoincidence, Proof};
-    let s = rod(3.0);
+    let s = rod(0.25);
     let pose = |def| Operand::Pose(Box::new(def));
     let pick = |name: StableName| Operand::select(Operand::output(s.screw, 0), vec![name]);
     let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 1).into()));
