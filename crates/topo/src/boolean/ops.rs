@@ -4666,7 +4666,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
-            let _ = held_to_its_faces::<T>;
+            held_to_its_faces(edge, carrier, interval, [surf1, surf2], band)?;
             continue;
         }
         let reach_read =
