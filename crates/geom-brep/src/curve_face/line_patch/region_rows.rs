@@ -250,6 +250,21 @@ fn a_region_is_clear_of_a_line_from_the_bands_edge() {
             let Some(thin) = walk.own_across(&region).next() else {
                 continue;
             };
+            let Frame { n1, n2, .. } = walk.frame;
+            let spread = |n: Vec3<f64>| {
+                let along: Vec<f64> = walk.points(&region).map(|x| x.dot(n)).collect();
+                let count = f64::from(u32::try_from(along.len()).unwrap());
+                let mean = along.iter().sum::<f64>() / count;
+                along.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
+            };
+            for k in 0..8 {
+                let turn = 0.4 * f64::from(k);
+                let other = spread(n1 * turn.cos() + n2 * turn.sin());
+                assert!(
+                    spread(thin) <= other * (1.0 + 1.0e-9) + 1.0e-24,
+                    "{what}: {rect:?} along {d:?} is thinner at {turn}; {replay}"
+                );
+            }
             let [u0, u1, v0, v1] = rect;
             for n in [thin, -thin] {
                 // The corner that the region has least of along `n`, where
