@@ -278,7 +278,9 @@ fn holds_up<T: Lane>(name: &str, part: &Part<T>, p: P, found: &Undercut<T>) {
         dot(across, across).sqrt() < 1e-9,
         "{name}: one line, {across:?}"
     );
-    let near = 1e-4 * gap.min(reach);
+    // The faces lean there by a sine of at least `reach / gap`, so this far
+    // along the line is past the rounding of a point on one.
+    let near = (1e-4 * gap.min(reach)).max(1e-14 * gap / reach);
     let reads = [
         (from, -near, true),
         (from, near, false),

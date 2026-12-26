@@ -13,9 +13,11 @@
 //! faces cast no shadow along `p` and pass. The answer is the same along
 //! `−p`.
 //!
-//! **What is decided is a length.** Call a line *doubled* that enters
+//! **What is decided is a length**: how far one part of the body overhangs
+//! another, measured square to the pull. Call a line *doubled* that enters
 //! twice. The body releases, at the band, where every doubled line is
-//! within ε of one that is not.
+//! within ε of one that is not. It is no question of the angle that a face
+//! leans by, which is [`crate::least_draft`]'s.
 //!
 //! The lean sorts the faces and position decides: a level slot in a box
 //! has no normal that the box lacks. So two arguments answer, one each
@@ -522,8 +524,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
         let mut off = room * half;
         for _ in 0..HALVINGS {
             let y = x + into * off;
-            let next = off * half;
-            off = next;
+            off = off * half;
             if let Some((_, to_point, found)) = self.line_near(from, y, &[to]) {
                 if found.is_some() {
                     return found;
@@ -531,8 +532,8 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
                 // Where the line comes to the other face past the middle of
                 // it, start as much nearer the fold.
                 let gone = (to_point - x).norm();
-                if let Some(back) = quotient(beyond * half * next, gone) {
-                    off = next.min(back + back);
+                if let Some(back) = quotient(beyond * half * off, gone) {
+                    off = off.min(back + back);
                 }
             }
         }
