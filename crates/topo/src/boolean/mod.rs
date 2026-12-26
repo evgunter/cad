@@ -1342,8 +1342,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Parallel | R::Corner | R::OnBoundary => return None,
+            | R::SplineLeaf
+            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            // `Beside` is off the log: no refusal carries it.
+            R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

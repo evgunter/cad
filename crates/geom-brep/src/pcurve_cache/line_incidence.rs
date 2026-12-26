@@ -99,9 +99,10 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
-        // The bound under the distance falls and rises with the point's
-        // scale about the centre, least where the line passes nearest it
-        // in the spheroid's metric.
+        // A place to read more, and not every one the distance peaks at:
+        // where the line passes nearest the centre in the spheroid's
+        // metric, so deepest inside. No line lies on a spheroid, so what
+        // this misses costs a line its refusal here and shows none on it.
         Surface::Spheroid { frame, radii } => {
             let axis = mid3(frame.axis());
             let (a, c) = (

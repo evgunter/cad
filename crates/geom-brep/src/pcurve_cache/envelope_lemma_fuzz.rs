@@ -2154,20 +2154,15 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
     }
 }
 
-/// **A section tilted off a long spheroid's meridian is no meridian**: a
-/// plane through the centre that leaves the axis by twice the band's top, on
-/// a spheroid so long that the tilt over its greater radius is inside the
-/// zero band. The meridian beside it is one.
-///
-/// Two readings say it, the tilt over the lesser radius
-/// (`PoledChart::least`) and the pole's own (`ChartClass::SpherePoleFrame`),
-/// so neither is held here alone.
-#[test]
-fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
-    let (zero, escalate) = (band().zero(), band().escalate());
-    // The tilt reads `2·escalate` over the lesser radius, and half of `zero`
-    // over the greater.
-    let polar = 4.0 * escalate / zero;
+/// The section of a spheroid of equatorial radius 1 and polar radius
+/// `polar` by the plane through its centre and its reference direction,
+/// turned off its axis: the stretch of the unit sphere's great circle turned
+/// by `tilt`, which stands `sin tilt` off the axis at its farthest. And what
+/// the derivation reads of it.
+fn tilted_meridian(
+    polar: f64,
+    tilt: f64,
+) -> Result<(Pcurve<f64>, Derivation), PcurveCertifyError> {
     let (at, axis, u_ref) = (
         Point3::new(0.4, -0.7, 0.3),
         Vec3::new(0.0, 0.0, 1.0),
@@ -2177,35 +2172,59 @@ fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
         frame: geom::Frame::new(at, axis, u_ref),
         radii: geom::SpheroidRadii::fixture(1.0, polar, geom_core::Tol::witness()),
     };
-    // The stretch of the unit sphere's great circle through `u_ref` and the
-    // axis turned by `tilt` about `u_ref`.
-    let section = |tilt: f64| {
-        let up = axis * (polar * tilt.cos()) + axis.cross(u_ref) * tilt.sin();
-        Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(at, u_ref.cross(up).normalize(), up.normalize()),
-            geom_core::Size::fixture(up.norm()),
-            geom_core::Size::fixture(1.0),
-        ))
-    };
-    let derived = |tilt: f64| {
-        let carrier = section(tilt);
-        derive_harmonic(
-            &carrier,
-            &surface,
-            super::Placement::own(&carrier, &surface),
-            band(),
-        )
-    };
+    let up = axis * (polar * tilt.cos()) + axis.cross(u_ref) * tilt.sin();
+    let carrier = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(at, u_ref.cross(up).normalize(), up.normalize()),
+        geom_core::Size::fixture(up.norm()),
+        geom_core::Size::fixture(1.0),
+    ));
+    let place = super::Placement::own(&carrier, &surface);
+    derive_harmonic(&carrier, &surface, place, band())
+}
+
+/// **A section tilted off a long spheroid's meridian is no meridian**: a
+/// plane through the centre that leaves the axis by twice the band's top, on
+/// a spheroid so long that the tilt over its greater radius is inside the
+/// zero band. The meridian beside it is one.
+///
+/// Two readings say it, the tilt over the equatorial radius
+/// (`ChartClass::SphereMeridian`) and the pole's own
+/// (`ChartClass::SpherePoleFrame`), so neither is held here alone.
+#[test]
+fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    // The tilt reads `2·escalate` over the lesser radius, and half of `zero`
+    // over the greater.
+    let polar = 4.0 * escalate / zero;
+    let straight = tilted_meridian(polar, 0.0);
     assert!(
-        matches!(derived(0.0), Ok((_, Derivation::SphereMeridian { .. }))),
-        "the meridian: {:?}",
-        derived(0.0)
+        matches!(straight, Ok((_, Derivation::SphereMeridian { .. }))),
+        "the meridian: {straight:?}"
     );
-    let tilted = derived(2.0 * escalate);
+    let tilted = tilted_meridian(polar, 2.0 * escalate);
     assert!(
         matches!(tilted, Err(PcurveCertifyError::ImageMismatch { .. })),
         "the tilted section: {tilted:?}"
     );
+}
+
+/// **A flat spheroid's meridian is one while it stands within the zero band
+/// of the axis**, as a sphere's is, at ten and at a hundred to one; past the
+/// band's top it is none.
+///
+/// Mutant: the tilt over the lesser radius, which reads ten and a hundred
+/// times how far the section stands off, and refuses it.
+#[test]
+fn a_flat_spheroids_meridian_is_one_within_the_band_of_the_axis() {
+    for polar in [1.0, 0.1, 0.01] {
+        let within = tilted_meridian(polar, 0.5 * band().zero());
+        assert!(
+            matches!(within, Ok((_, Derivation::SphereMeridian { .. }))),
+            "{polar}: {within:?}"
+        );
+        let past = tilted_meridian(polar, 2.0 * band().escalate());
+        assert!(past.is_err(), "{polar}: {past:?}");
+    }
 }
 
 /// A random tilted plane section of a random cone, and the cone.

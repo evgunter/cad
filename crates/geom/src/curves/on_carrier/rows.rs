@@ -1502,6 +1502,12 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              `Span::read` reads",
         ),
         (
+            "topo/src/spheroid_region.rs",
+            1,
+            "the point of an edge that its side is read at, near a query beside it: any \
+             point of the edge will do, and what the side is read on is shown at it",
+        ),
+        (
             "topo/src/touch_arc.rs",
             2,
             "a corner's parameter on an edge that it is on, and the place on the other \

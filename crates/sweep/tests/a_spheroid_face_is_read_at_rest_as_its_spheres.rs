@@ -1,9 +1,7 @@
 //! **A body with a spheroid face is read at rest as the sphere's it is**:
 //! each body is a sphere's with its surface slot restated as a spheroid of
 //! equal radii, point for point the same body, so tier 3, the finish and
-//! each reading of it answer what they answer of the sphere's. What no
-//! reader takes yet, a ray's crossing with the face, refuses by the face's
-//! kind and calls it valid.
+//! each reading of it answer what they answer of the sphere's.
 //!
 //! A spheroid of two radii has other edges than its sphere's, so its bodies
 //! are the revolve's
@@ -11,12 +9,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::wrap_tip;
-use geom::{SpheroidRadii, Surface, SurfaceKind};
+use geom::{SpheroidRadii, Surface};
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, dome, finished, lantern, revolved_about_y, sphere_zone};
 use topo::construction::Construct;
-use topo::{Body, FaceKey, PointInSolidError, ValidationError};
+use topo::{Body, FaceKey, ValidationError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -215,29 +213,32 @@ fn a_spheroids_body_measures_as_its_spheres() {
     }
 }
 
-/// **A point whose rays cross a spheroid's face is refused by the face's
-/// kind**; one with a ray that meets nothing is placed by the volume's sign.
+/// **A point is in a spheroid's body or out of it as in its sphere's**: past
+/// the dome's flat face and its curved one, near each and far.
+///
+/// Mutant: the rays' kinds without a spheroid, which refuses the points
+/// inside.
 #[test]
-fn a_ray_across_a_spheroid_refuses_by_its_kind() {
-    let (body, _) = restated(&dome(1.0, tol()));
-    let placed = |q| topo::point_in_solid(&body, q, band(), tol());
-    let inside = placed(Point3::new(0.0, 0.0, 0.0));
-    assert!(
-        matches!(
-            inside,
-            Err(PointInSolidError::KindUnsupported {
-                kind: SurfaceKind::Spheroid,
-                ..
-            })
-        ),
-        "{inside:?}"
-    );
-    for q in [Point3::new(0.1, 0.2, 1.2), Point3::new(5.0, 0.1, 0.2)] {
-        let out = placed(q);
-        assert!(
-            matches!(out, Ok(topo::SolidContainment::Out)),
-            "{q:?}: {out:?}"
-        );
+fn a_point_is_placed_against_a_spheroids_body_as_its_spheres() {
+    let sphere = dome(1.0, tol());
+    let (body, _) = restated(&sphere);
+    let near = 40.0 * tol().eps();
+    let up = |z: f64| Point3::new(0.0, 0.0, z);
+    for q in [
+        up(0.5),
+        up(0.001),
+        up(1.0 - near),
+        up(1.0 + near),
+        up(1.2),
+        Point3::new(0.6, 0.0, 0.8 - near),
+        Point3::new(0.6, 0.0, 0.8 + near),
+        Point3::new(0.1, 0.2, 1.2),
+        Point3::new(5.0, 0.1, 0.2),
+    ] {
+        let placed = |b: &Body<f64>| topo::point_in_solid(b, q, band(), tol());
+        let want = placed(&sphere);
+        assert!(want.is_ok(), "{q:?}: {want:?}");
+        assert_eq!(placed(&body), want, "{q:?}");
     }
 }
 

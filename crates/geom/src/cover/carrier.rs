@@ -194,11 +194,15 @@ pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
     }
 }
 
-/// **A point's distance from a spheroid of `radii`, from below**, and exact
-/// to first order on both sides of it; `rho_sq` the square of its distance
-/// from the axis, `h` its height along it from the centre. The distance
-/// itself is a root of a quartic. Never certainly past zero where the point
-/// is on the spheroid.
+/// **A point's distance from a spheroid of `radii`, from below**; `rho_sq`
+/// the square of its distance from the axis, `h` its height along it from
+/// the centre. The distance itself is a root of a quartic. Never certainly
+/// past zero where the point is on the spheroid.
+///
+/// It meets the distance to first order on both sides, at depths small
+/// against the least radius of curvature `R = m²/M`; inside, by a depth of
+/// that size, it reads little of it. So it shows a point clear of the
+/// spheroid and never on it, which [`to_spheroid`] reads.
 ///
 /// With `σ = √(ρ²/a² + h²/c²)` and `∇ = (ρ/a², h/c²)`, the point is the
 /// surface's `s = p/σ` scaled by `σ` about the centre, and the normal at `s`
@@ -230,10 +234,45 @@ pub fn off_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho_sq: T, h: T) ->
     let deep = inward.max(T::zero());
     let slope = (across / a.powi(2) + along / c.powi(2)).sqrt() + deep / least;
     let ball = inward * least;
-    let radius = least.powi(2) / greatest;
+    let radius = radii.least_curvature_radius();
     let reach_sq = rho_sq + h.powi(2) + greatest.powi(2) * short.max(T::zero());
     let rolled = inward * (scale / slope - deep * reach_sq / (two * radius));
     (T::zero() - inward / slope).max(ball).max(rolled)
+}
+
+/// **A point's distance from a spheroid of `radii`, from above**: its
+/// distance to one of the spheroid's points, by which it is no farther.
+/// `rho` is its distance from the axis and `h` its height along it from the
+/// centre.
+///
+/// The point read to is a foot by one step. With `G = (ρ²/a² + h²/c² − 1)/2`,
+/// the step `p − ∇G·G/|∇G|²` lands within the second order of the foot, and
+/// drawn along its ray from the centre it lands on the spheroid: within a
+/// thirtieth of the distance at depths to half the least radius of
+/// curvature, at any ratio of the radii. The ray from `p` itself would not
+/// do: its offset is up to half of `a/c + c/a` times the distance.
+///
+/// Where `p` or the step is less than a quarter of the way out from the centre to the
+/// spheroid, the point read to is the nearer of a pole and an equator's
+/// point, so the centre has a reading too. Those depths' points are at least
+/// half way out.
+pub fn to_spheroid<T: Real>(radii: crate::SpheroidRadii<T>, rho: T, h: T) -> T {
+    let (one, half, least_out) = (T::one(), T::from_f64(0.5), T::from_f64(0.25));
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    // How far out from the centre, the spheroid at one.
+    let out = |rho: T, h: T| ((rho / a).powi(2) + (h / c).powi(2)).sqrt();
+    let apart = |rho: T, h: T| (rho.powi(2) + h.powi(2)).sqrt();
+    let scale = out(rho, h);
+    let (across, along) = (rho / a.powi(2), h / c.powi(2));
+    // `|∇G| ≥ σ/M`, so from a quarter of the way out the floor is never the greater.
+    let floor = (least_out / radii.greatest()).powi(2);
+    let step = (scale.powi(2) - one) * half / (across.powi(2) + along.powi(2)).max(floor);
+    let (at_rho, at_h) = (rho - across * step, h - along * step);
+    let landed = out(at_rho, at_h);
+    let drawn = landed.max(least_out);
+    let foot = apart(rho - at_rho / drawn, h - at_h / drawn);
+    let coarse = apart(rho - a, h).min(apart(rho, h.abs() - c));
+    (least_out - scale.min(landed)).select_le_zero(foot, coarse)
 }
 
 /// **A cone's two signed forms at `p`, with their gradients**
@@ -258,12 +297,60 @@ pub fn cone_lines(
     Some([(one, out * cos - a * sin), (other?, out * cos + a * sin)])
 }
 
+/// **The distance of a conic's arc from a spheroid, from below, enclosed over
+/// its angles `theta`**: the greater of two readings of each point, neither
+/// less than zero.
+/// - [`off_spheroid`] at the point's `h` and `ρ²`, each a sum of the terms
+///   `cos θ`, `sin θ`, `cos 2θ` and `sin 2θ`: one place of the meridian
+///   half-plane on a circle about the axis, which so reads its distance
+///   however long it is.
+/// - `|σ − 1|·m`, `σ` the point's scale about the centre and `m` the lesser
+///   radius: a spheroid scaled by `σ` stands that far off it or farther. `σ²`
+///   is one such sum too, and near constant on a section of a spheroid that
+///   is nearly a scaling of this one, which so reads clear however long it is.
+fn off_spheroid_along(
+    (frame, radii): (crate::Frame<Interval>, crate::SpheroidRadii<Interval>),
+    conic: &dyn crate::Conic<Interval>,
+    theta: Interval,
+) -> Interval {
+    let (zero, one, two) = (Interval::zero(), Interval::one(), Interval::from_f64(2.0));
+    let axis = frame.axis_unit().get();
+    let (u, v) = conic.semi_diameters();
+    let c = conic.point_at(zero) - u - frame.origin();
+    let (cos, sin) = (theta.cos(), theta.sin());
+    let twice = two * theta;
+    let (cos_two, sin_two) = (twice.cos(), twice.sin());
+    // `|c + u·cos θ + v·sin θ|²` of the three vectors as they are given.
+    let square = |[c, u, v]: [Vec3<Interval>; 3]| {
+        let (uu, vv) = (u.norm_squared(), v.norm_squared());
+        c.norm_squared()
+            + (uu + vv) / two
+            + (uu - vv) / two * cos_two
+            + u.dot(v) * sin_two
+            + two * (c.dot(u) * cos + c.dot(v) * sin)
+    };
+    let parts = [c, u, v];
+    let h = c.dot(axis) + u.dot(axis) * cos + v.dot(axis) * sin;
+    let rho_sq = square(parts.map(|w| w - axis * w.dot(axis))).max(zero);
+    let (a, polar) = (radii.equatorial_radius(), radii.polar_radius());
+    let scale = square(parts.map(|w| {
+        let up = w.dot(axis);
+        (w - axis * up) / a + axis * (up / polar)
+    }))
+    .max(zero)
+    .sqrt();
+    let scaled = (scale - one).abs() * radii.least();
+    off_spheroid(radii, rho_sq, h).max(scaled)
+}
+
 /// **An arc's signed distances to a carrier, enclosed over its span**,
 /// read along the circle: a plane's or a sphere's one, and off any other
 /// surface of revolution its [`Meridian`]'s, a cone's two in
 /// [`cone_lines`]' order. A spindle sheet's is to its whole circle, no
 /// farther than the sheet: a distance to the sheet from below, and none
-/// from above. `None` for any other carrier or curve.
+/// from above. Off a spheroid it is a bound from below
+/// ([`off_spheroid_along`]), of an ellipse too. `None` for any other carrier
+/// or curve.
 ///
 /// With `o` and `a` the surface's frame origin and axis, the arc's height
 /// `h = a·(c − o)` and its squared offset `|c − o|²` are each
@@ -282,6 +369,14 @@ pub fn arc_forms(
     (t0, t1): (f64, f64),
 ) -> Option<Vec<Interval>> {
     use crate::Conic as _;
+    if let Surface::Spheroid { frame, radii } = surface {
+        let theta = Interval::from_bounds(t0, t1);
+        return Some(vec![off_spheroid_along(
+            (*frame, *radii),
+            carrier.conic()?,
+            theta,
+        )]);
+    }
     let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
         return None;
     };

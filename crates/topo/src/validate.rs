@@ -10433,7 +10433,10 @@ pub(crate) fn tier3_local_checks_marked<
                         // past the band's far edge, off every corner and every
                         // edge at every member of a box, so only the two
                         // readings' rounding reaches it, which the band's gap is
-                        // far wider than.
+                        // far wider than. A spheroid's door reads an image too,
+                        // on which a point off every edge can come to stand
+                        // within the band of one: that it refuses, an `Err`
+                        // here, and says `None` of its own body's reading alone.
                         Ok(None) if sheet_apex => {
                             use geom_brep::chart_singularity::Unread;
                             match crate::one_region::sheet_apex_side(body, face, point, band) {

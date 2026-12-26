@@ -491,12 +491,15 @@ pub fn face_cover_toward<T: geom_brep::ScalarLanes>(
 }
 
 /// Whether [`face_cover_toward`] can hold less than [`face_cover`] on a
-/// face of `surface`: a sphere, a torus or a spindle, whose crests are
+/// face of `surface`: a sphere, a spheroid, a torus or a spindle, whose crests are
 /// read and whose cover is not its boundary's hull already.
 pub(crate) fn aim_narrows<T: Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
-        Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. }
+        Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
+            | Surface::Spindle { .. }
     )
 }
 
@@ -629,6 +632,19 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **The radius a window's caps are read on**, for the carriers a tube
+/// holds: the tube's, and a spheroid's lesser radius, as its window is
+/// ([`ChartChannels::of`]).
+fn cap_sphere<T: Real>(surface: &Surface<T>) -> Option<T> {
+    match surface {
+        Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Spheroid { radii, .. } => Some(radii.least()),
+        Surface::Torus { ring, .. } => Some(ring.minor_radius()),
+        Surface::Spindle { sheet, .. } => Some(sheet.minor_radius()),
+        _ => None,
+    }
+}
+
 /// **A face's chart window as a region of its carrier**, for the
 /// carriers a tube holds: the patch of the window's rectangle
 /// ([`Cover::patch`]), or of its latitude zone where the window reads no
@@ -637,15 +653,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
 /// a datum that is not a finite number, and for every other carrier. A `u`
 /// not read narrower than a turn is the whole channel, which has no seam.
 fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
-    let minor = match surface {
-        Surface::Sphere { radius, .. } => radius.get(),
-        // A spheroid's window is read on the sphere of its lesser radius
-        // ([`ChartChannels::of`]), and so are its caps.
-        Surface::Spheroid { radii, .. } => radii.least(),
-        Surface::Torus { ring, .. } => ring.minor_radius(),
-        Surface::Spindle { sheet, .. } => sheet.minor_radius(),
-        _ => return None,
-    };
+    let minor = cap_sphere(surface)?;
     let patch = |u: CoverSpan<T>, v| match surface {
         Surface::Sphere { frame, radius } => Cover::patch(frame, (T::zero(), radius.get()), u, v),
         Surface::Spheroid { frame, radii } => Cover::spheroid_patch(frame, *radii, u, v),
@@ -3282,6 +3290,50 @@ mod chart_window_slack_rows {
     use geom_brep::{Channel, Pcurve};
     use geom_core::{Band, CertifiedEnclosure, Dual64, Real, Tol};
 
+    /// **A spheroid's window is read on no longer a radius than its chart
+    /// moves a point by**: over any two of its points, the chord is no
+    /// shorter than the same chart points' on the sphere of the channels'
+    /// radius, so an allowance in metres moves an image no farther than that
+    /// sphere's; and the zone that holds a cap holds each point as near the
+    /// axis as the cap.
+    ///
+    /// Mutants: the channels, or the caps, on the sphere of the greater
+    /// radius.
+    #[test]
+    fn a_spheroids_window_is_read_on_the_sphere_inside_it() {
+        use geom_core::{Point3, Vec3};
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            let read = ChartChannels::of(&surface).unwrap();
+            let (r, minor) = (read.u.unwrap(), super::cap_sphere(&surface).unwrap());
+            assert_eq!(read.v, Some(r));
+            let on = geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(r, Tol::witness()),
+            };
+            let chart = |i: i32, j: i32| (f64::from(i) * 0.7, f64::from(j) * 0.19);
+            for (i, j) in (0..5).flat_map(|i| (-8..=8).map(move |j| (i, j))) {
+                let (u, v) = chart(i, j);
+                for (k, l) in [(1, 0), (0, 1), (2, -3)] {
+                    let (s, t) = chart(i + k, j + l);
+                    let apart = |on: &geom::Surface<f64>| on.eval(u, v).distance(on.eval(s, t));
+                    let (own, inner) = (apart(&surface), apart(&on));
+                    assert!(
+                        inner <= own * (1.0 + 1e-12),
+                        "({a}, {c}): {inner} past {own}"
+                    );
+                }
+                // A point `cap` off the axis is past the rim the cap is
+                // given on the caps' sphere.
+                let cap = a * v.cos().abs();
+                let rim = (cap / minor).min(1.0).acos();
+                assert!(v.abs() >= rim - 1e-7, "({a}, {c}) at {v}: rim {rim}");
+            }
+        }
+    }
+
     /// **The cover's code reads no certificate.** What a row's
     /// certificate measured is read only by code that certifies, and the
     /// cover builds at every scalar: its allowance comes in through
@@ -3686,6 +3738,35 @@ pub(crate) mod face_support_rows {
                 got.is_none(),
                 "the lone-vertex {what} reads support {got:?}"
             );
+        }
+    }
+
+    /// **A spheroid's crest along a direction is its farthest point that
+    /// way**, long and flat, at every slant.
+    ///
+    /// Mutant: the crest of the sphere of its greater radius.
+    #[test]
+    fn a_spheroids_crest_is_its_farthest_point() {
+        let frame = geom::Frame::new(Point3::new(0.2, 0.1, -0.3), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 100.0), (100.0, 1.0)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, Tol::witness());
+            let surface = Surface::Spheroid { frame, radii };
+            for tilt in [-1.5, -0.7, 0.0, 0.2, 1.1, core::f64::consts::FRAC_PI_2] {
+                let (sin, cos) = f64::sin_cos(tilt);
+                let e = Vec3::new(0.6 * cos, 0.8 * cos, sin);
+                let [ref crest] = super::carrier_crests(&surface, &[e]).unwrap()[..] else {
+                    panic!("one crest");
+                };
+                let at = |p: Point3<f64>| (p - frame.origin()).dot(e);
+                let what = format!("({a}, {c}) along {tilt}");
+                let miss = geom_brep::implicit_residual(&surface, crest.point);
+                assert!(miss.abs() < 1e-12 * a.max(c), "{what}: {miss} off");
+                for i in 0..=400 {
+                    let v = (f64::from(i) / 200.0 - 1.0) * core::f64::consts::FRAC_PI_2;
+                    let p = surface.eval(f64::atan2(0.8, 0.6), v);
+                    assert!(at(p) <= at(crest.point) + 1e-12 * a.max(c), "{what} at {v}");
+                }
+            }
         }
     }
 

@@ -275,15 +275,17 @@ impl<T: Real> SpheroidForm<T> {
     }
 }
 
-/// **A point's distance from a spheroid, from below**
-/// ([`geom::cover::off_spheroid`]).
-pub(crate) fn spheroid_distance_below<T: Real>(
+/// **A point's distance from a spheroid, from above**
+/// ([`geom::cover::to_spheroid`]): what a point is read on the spheroid by.
+/// The distance itself may be less, by a thirtieth of it at most at depths to
+/// half the least radius of curvature.
+pub fn spheroid_distance_above<T: Real>(
     frame: geom::Frame<T>,
     radii: geom::SpheroidRadii<T>,
     p: Point3<T>,
 ) -> T {
     let (h, w) = axial_radial(p, frame.origin(), frame.axis());
-    geom::cover::off_spheroid(radii, w.norm_squared(), h)
+    geom::cover::to_spheroid(radii, w.norm(), h)
 }
 
 /// The linearized implicit residual of `p` against `s`, in meters (the
@@ -529,9 +531,7 @@ pub fn min_radius_of_curvature_toward<T: Real>(
         (Surface::Spheroid { .. }, SurfaceSide::Outer) => T::from_f64(f64::MAX),
         // The hardest bend on it, at the equator of an oblate one and at
         // the poles of a prolate one.
-        (Surface::Spheroid { radii, .. }, SurfaceSide::Inner) => {
-            radii.least().powi(2) / radii.greatest()
-        }
+        (Surface::Spheroid { radii, .. }, SurfaceSide::Inner) => radii.least_curvature_radius(),
         // The rest bend toward their inside at their principal radius:
         // a sphere's or a cylinder's radius, a torus's tube, a cone's
         // parallel at `p`; a spline is poison.
@@ -1679,6 +1679,15 @@ mod tests {
     /// Spheroids ten times as long one way as the other.
     const STRETCHED: [(f64, f64); 2] = [(1.0, 0.1), (0.1, 1.0)];
 
+    /// Spheroids a hundred times as long one way as the other.
+    const FAR_STRETCHED: [(f64, f64); 2] = [(1.0, 0.01), (0.01, 1.0)];
+
+    /// Spheroids from round to a hundred to one, long and flat.
+    fn round_to_far() -> impl Iterator<Item = (f64, f64)> {
+        let all = SPHEROID_RADII.into_iter().chain(STRETCHED);
+        all.chain(FAR_STRETCHED)
+    }
+
     /// Latitudes at the equator, at both poles and between.
     fn latitudes() -> [f64; 7] {
         let pole = core::f64::consts::FRAC_PI_2;
@@ -1886,7 +1895,7 @@ mod tests {
     fn meridian_distance((a, c): (f64, f64), rho: f64, z: f64) -> f64 {
         let at = |t: f64| (rho - a * t.cos()).hypot(z - c * t.sin());
         let (mut middle, mut half) = (0.0, core::f64::consts::PI);
-        for _ in 0..6 {
+        for _ in 0..9 {
             let step = half / 50.0;
             middle = (-50..=50)
                 .map(|k| middle + step * f64::from(k))
@@ -1897,17 +1906,28 @@ mod tests {
         at(middle)
     }
 
+    /// [`geom::cover::off_spheroid`] at a point.
+    fn spheroid_distance_below(
+        frame: geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+        p: Point3<f64>,
+    ) -> f64 {
+        let (h, w) = axial_radial(p, frame.origin(), frame.axis());
+        geom::cover::off_spheroid(radii, w.norm_squared(), h)
+    }
+
     /// **A spheroid's distance bound is under its distance everywhere, and
-    /// meets it to first order from both sides**, on radii ten to one either
-    /// way, from the centre out to five times the greater radius and at
+    /// meets it to first order from both sides**, on radii to a hundred to one
+    /// either way, from the centre out to five times the greater radius and at
     /// depths under every latitude.
     ///
     /// Mutants: the ball about the centre at the greater radius, or the
-    /// rolling ball at the equatorial radius, each past the distance; the
-    /// rolling ball left out, which reads a tenth of it inside.
+    /// rolling ball at the lesser or the equatorial radius, each past the
+    /// distance (the lesser at a hundred to one alone); the rolling ball left
+    /// out, which reads a tenth of it inside.
     #[test]
     fn a_spheroids_distance_bound_is_under_its_distance() {
-        for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {
+        for (a, c) in round_to_far() {
             let s = spheroid::<f64>(a, c);
             let Surface::Spheroid { frame, radii } = s else {
                 unreachable!("the row builds a spheroid")
@@ -1933,6 +1953,12 @@ mod tests {
                 for share in [0.999, 0.99, 0.95, 0.8, 0.5] {
                     under(share * a * v.cos(), share * c * v.sin(), a.max(c));
                 }
+                // At depths the size of the least radius of curvature.
+                for share in [0.05, 0.2, 0.5, 1.0, 2.0, 5.0] {
+                    let bend = a.min(c).powi(2) / a.max(c);
+                    let p = Vec3::new(v.cos() / a, 0.0, v.sin() / c).normalize() * (share * bend);
+                    under(a * v.cos() - p.x, c * v.sin() - p.z, bend);
+                }
                 for d in [1e-6f64, 1e-5, -1e-6, -1e-5] {
                     let p = s.eval(0.7, v) + s.normal(0.7, v) * d;
                     let got = spheroid_distance_below(frame, radii, p);
@@ -1947,6 +1973,88 @@ mod tests {
         }
     }
 
+    /// **A spheroid's Hessian is its chart's bend along each tangent**: the
+    /// graph's acceleration is the second fundamental form's, inward, along a
+    /// parallel, along a meridian, and aslant.
+    ///
+    /// Mutants: the metric left out of the first term, or its two radii
+    /// exchanged.
+    #[test]
+    fn a_spheroids_graph_bends_as_its_chart() {
+        for (a, c) in round_to_far() {
+            let s = spheroid::<f64>(a, c);
+            for v in [0.0, 0.3, 1.0, -1.2] {
+                let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
+                let (across, along) = (s.deriv_u(0.7, v), s.deriv_v(0.7, v));
+                // `1/(r·ρ₁)` across, by Meusnier, and `ac/|S_v|³` along.
+                let bend_v = a * c / along.norm().powi(3);
+                let bend_u = c / (a * along.norm());
+                for turn in [0.0, 0.5, core::f64::consts::FRAC_PI_2] {
+                    let (sin, cos) = f64::sin_cos(turn);
+                    let d = across.normalize() * cos + along.normalize() * sin;
+                    let want = bend_u * cos.powi(2) + bend_v * sin.powi(2);
+                    let got = implicit_graph_acceleration(&s, p, d, n * -1.0);
+                    assert!(
+                        (got - want).abs() < 1e-9 * want.max(bend_u),
+                        "({a}, {c}) at {v} by {turn}: {got} for {want}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A spheroid's distance from above is no less than its distance
+    /// anywhere, and within a thirtieth of it at depths to half its least
+    /// radius of curvature**, at ratios to a hundred; at the centre it is the
+    /// lesser radius.
+    ///
+    /// Mutants: the ray from the point itself in place of the step, which
+    /// reads fifty times the distance at a hundred to one; the bound from
+    /// below, which reads a hundredth of it.
+    #[test]
+    fn a_spheroids_distance_from_above_is_over_its_distance() {
+        for (a, c) in round_to_far() {
+            let s = spheroid::<f64>(a, c);
+            let Surface::Spheroid { frame, radii } = s else {
+                unreachable!("the row builds a spheroid")
+            };
+            let (least, most) = (a.min(c), a.max(c));
+            let at = |rho: f64, z: f64| {
+                let p = frame.origin() + frame.u_ref() * rho + frame.axis() * z;
+                spheroid_distance_above(frame, radii, p)
+            };
+            assert!((at(0.0, 0.0) - least).abs() <= 1e-14 * most, "({a}, {c})");
+            for i in 0..=8 {
+                for j in -4..=4 {
+                    for reach in [least, most, 5.0 * most] {
+                        let (rho, z) = (reach * f64::from(i) / 8.0, reach * f64::from(j) / 4.0);
+                        let (got, truth) = (at(rho, z), meridian_distance((a, c), rho, z));
+                        assert!(
+                            got >= truth - 1e-9 * reach,
+                            "({a}, {c}) at ({rho}, {z}): {got} under {truth}"
+                        );
+                    }
+                }
+            }
+            let bend = least * least / most;
+            for v in latitudes() {
+                for share in [-0.5, -0.1, -1e-3, 1e-3, 0.1, 0.5] {
+                    let d = share * bend;
+                    let got = spheroid_distance_above(
+                        frame,
+                        radii,
+                        s.eval(0.7, v) + s.normal(0.7, v) * d,
+                    );
+                    let slack = 1e-14 * most;
+                    assert!(
+                        got >= d.abs() - slack && got <= d.abs() * (31.0 / 30.0 + 0.003) + slack,
+                        "({a}, {c}) at {v}, {d} off: {got}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **A spheroid's bends are its chart's**: the second form along a
     /// meridian and along a parallel over the gradient's length is the
     /// curvature a circle through three points of each has in the normal's
@@ -1954,10 +2062,17 @@ mod tests {
     /// the readers hold is under each and met at one latitude.
     #[test]
     fn a_spheroids_bends_are_its_charts() {
-        for (a, c) in STRETCHED.into_iter().chain(SPHEROID_RADII) {
+        for (a, c) in SPHEROID_RADII.into_iter().chain(STRETCHED) {
             let s = spheroid::<f64>(a, c);
             let mut least = f64::INFINITY;
-            for v in [0.0, 0.3, 1.0, 1.4, 1.5707, -1.2] {
+            for v in [
+                0.0,
+                0.3,
+                1.0,
+                1.4,
+                core::f64::consts::FRAC_PI_2 - 1e-4,
+                -1.2,
+            ] {
                 let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
                 let h = 1e-4;
                 // `x'' · n / |x'|²`, turned inward, off central differences.

@@ -56,6 +56,7 @@ pub mod stored;
 use carrier::off_meridian_line;
 pub use carrier::{
     Meridian, arc_forms, cone_lines, least_magnitude, off_meridian, off_spheroid, own_size,
+    to_spheroid,
 };
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;

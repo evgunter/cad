@@ -101,7 +101,8 @@
 //!   band of a carrier far from its face is off that face.
 //! - **`SolidPointRead::OnSphere`**: the same pre-pass question on a
 //!   sphere face, the linearized radial residual `(|q − c|² − r²)/2r`
-//!   (metres).
+//!   (metres), and on a spheroid face the distance from above
+//!   ([`geom_brep::spheroid_distance_above`]).
 //! - **`SolidPointRead::Denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
 //!   door's `geom_brep::EdgeFacePose::AxisParallel`), each levered by how
@@ -237,12 +238,14 @@ use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
+use crate::read_as::AsStored;
 use crate::side_reader::{SideUnread, side_at_infinity};
 use crate::stands::Strict;
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_torus_roots, line_wall_roots,
+    ConeRoots, WallRoots, line_cone_roots, line_sphere_roots, line_spheroid_roots,
+    line_torus_roots, line_wall_roots,
 };
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
@@ -252,6 +255,7 @@ use crate::pcurves::PIECE_VISITS;
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
+use crate::spheroid_region::{SpheroidFaceRegion, spheroid_face_region_as};
 use crate::spline_region::none_within;
 use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
 use crate::surface_group::surface_group;
@@ -402,7 +406,8 @@ pub enum PointInSolidError {
     /// count per kind: `Plane` (its in-face walk), `Cylinder` and `Cone`
     /// (a face's region, [`crate::ruled_region`]), `Sphere` (a closed
     /// group, or a trimmed face whose every edge is a certified circle
-    /// or spline arc, [`crate::sphere_region`]) and `Torus` (a closed group, or a
+    /// or spline arc, [`crate::sphere_region`]), `Spheroid` (as a sphere,
+    /// its edges conics, [`crate::spheroid_region`]) and `Torus` (a closed group, or a
     /// face's region, [`crate::torus_region`]) have one; `Nurbs` and
     /// `Approx` do not.
     ///
@@ -457,9 +462,10 @@ pub enum PointInSolidError {
     /// decides, this says so rather than reporting a HEALTHY body as
     /// broken. A body with no planar face offers no ray to aim.
     VolumeUncertified,
-    /// A `Sphere` face that is not closed on its own surface and has a
-    /// boundary edge the region reading cannot read: one that is neither a
-    /// circle nor a spline arc.
+    /// A `Sphere` or `Spheroid` face that is not closed on its own surface
+    /// and has a boundary edge the region reading cannot read: on a sphere,
+    /// one that is neither a circle nor a spline arc; on a spheroid, one
+    /// that is no conic.
     ///
     /// A trimmed sphere face is read from its boundary arcs
     /// ([`crate::sphere_region`]), a circle's or a spline's, the curves a
@@ -468,7 +474,8 @@ pub enum PointInSolidError {
     /// placeholder ([`crate::null::is_placeholder`]) is a gap in the
     /// boundary: neither has a crossing to read.
     PartialSphereFace {
-        /// The sphere face whose outline the region reading cannot cross.
+        /// The sphere or spheroid face whose outline the region reading
+        /// cannot cross.
         face: FaceKey,
     },
     /// A `Cone` face whose region cannot be read
@@ -893,10 +900,10 @@ impl PointInSolidError {
             ),
             Self::PartialSphereFace { .. } => write!(
                 f,
-                "cannot tell what is inside the solid: one of its sphere faces has an \
-                 outline the inside/outside test cannot read. The solid itself is fine. \
-                 Recourse: bound the sphere face only with edges that lie on the sphere — \
-                 the circles and curves other solids cut it in; a derivative (sensitivity) \
+                "cannot tell what is inside the solid: one of its sphere or spheroid \
+                 faces has an outline the inside/outside test cannot read. The solid itself \
+                 is fine. Recourse: bound the face only with edges that lie on its surface \
+                 — the circles and curves other solids cut it in; a derivative (sensitivity) \
                  read takes its circle edges alone"
             ),
             Self::PartialConeFace { .. } => write!(
@@ -1007,11 +1014,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     /// one crossing pair per ray (a per-face arm would fold the same
     /// root twice and tie itself into a permanent graze).
     Sphere {
-        /// The sphere's centre.
-        center: Point3<T>,
-        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
-        /// positive where the surface was minted.
-        radius: T,
+        /// The surface.
+        ball: Ball<T>,
         /// The group's representative — the first face of the
         /// selection, in the selection's order, carrying this surface.
         /// Arms no-op on every other member.
@@ -1041,21 +1045,18 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// derived from the chart normal.
         sense: geom_brep::FaceSense,
     },
-    /// A TRIMMED sphere face: the same ray/sphere quadratic as
+    /// A TRIMMED sphere or spheroid face: the same quadratic as
     /// [`FaceGeo::Sphere`], with each root tested against the face's own
     /// region, read from its boundary arcs
-    /// ([`crate::sphere_region`]). Unlike the closed group this arm IS
+    /// ([`crate::sphere_region`], [`crate::spheroid_region`]). Unlike the closed group this arm IS
     /// per face: a trimmed face carries its own region, so two faces of
     /// one sphere surface contribute different crossings and no
     /// representative stands in for the rest.
     SpherePatch {
-        /// The sphere's centre.
-        center: Point3<T>,
-        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
-        /// positive where the surface was minted.
-        radius: T,
-        /// The face's region on the sphere.
-        region: SphereFaceRegion<T>,
+        /// The surface.
+        ball: Ball<T>,
+        /// The face's region on it.
+        region: BallRegion<T>,
         /// The face's orientation sense (S10) — `false` swaps the
         /// near/far crossing pair, as for the closed group.
         sense: geom_brep::FaceSense,
@@ -1147,6 +1148,85 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     },
 }
 
+/// **A sphere, or the stretch of one that a spheroid is**: convex and closed,
+/// so a line crosses it twice, in and then out, or not at all.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Ball<T: geom_core::Real> {
+    /// A sphere.
+    Sphere {
+        /// Its centre.
+        center: Point3<T>,
+        /// Its radius: the sphere's witness's ([`geom::Radius`]), decided
+        /// positive where the surface was minted.
+        radius: T,
+    },
+    /// A spheroid.
+    Spheroid {
+        /// Its frame, about the axis.
+        frame: geom::Frame<T>,
+        /// Its two radii.
+        radii: geom::SpheroidRadii<T>,
+    },
+}
+
+impl<T: geom_brep::ScalarLanes> Ball<T> {
+    /// Where `line` crosses it, in the line's parameter, the crossing in
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// The line's depth in band.
+    fn roots(self, line: geom::Line<T>, band: Band) -> Result<WallRoots<T>, Indeterminate> {
+        match self {
+            Self::Sphere { center, radius } => line_sphere_roots(line, center, radius, band),
+            Self::Spheroid { frame, radii } => line_spheroid_roots(line, (frame, radii), band),
+        }
+    }
+
+    /// How far `q` is off it, in metres, zero on it: a sphere's linearized
+    /// radial residual, and a spheroid's distance from above
+    /// ([`geom_brep::spheroid_distance_above`]).
+    fn elevation(self, q: Point3<T>) -> T {
+        match self {
+            Self::Sphere { center, radius } => {
+                ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius)
+            }
+            Self::Spheroid { frame, radii } => geom_brep::spheroid_distance_above(frame, radii, q),
+        }
+    }
+}
+
+/// A trimmed [`Ball`] face's region.
+#[derive(Clone, Debug)]
+pub(crate) enum BallRegion<T: geom_core::Real> {
+    /// On a sphere.
+    Sphere(SphereFaceRegion<T>),
+    /// On a spheroid.
+    Spheroid(SpheroidFaceRegion<T>),
+}
+
+impl<T: geom_brep::ScalarLanes> BallRegion<T> {
+    /// Is `p`, a point on the surface, in the face, `None` on its boundary.
+    ///
+    /// # Errors
+    ///
+    /// As [`SphereFaceRegion::contains`].
+    fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal> {
+        match self {
+            Self::Sphere(region) => region.contains(p, band),
+            Self::Spheroid(region) => region.contains(p, band),
+        }
+    }
+
+    /// A point to aim a ray at ([`SphereFaceRegion::aim`]).
+    pub(crate) fn aim(&self) -> Option<Point3<T>> {
+        match self {
+            Self::Sphere(region) => region.aim(),
+            Self::Spheroid(region) => region.aim(),
+        }
+    }
+}
+
 /// The representative of `face`'s sphere-surface face group when that
 /// group is CLOSED — every edge on its boundary is shared by two faces
 /// of the SAME sphere surface, so the group's union has no boundary
@@ -1178,7 +1258,8 @@ pub(super) fn closed_sphere_group<T: Decide>(
 /// Resolves [`FaceGeo`]; a spindle sheet's face refuses as
 /// [`PointInSolidError::KindUnsupported`] (per-arm, C12.1: it has no
 /// ray-crossing arm), a TRIMMED sphere face with a boundary edge that is
-/// neither a circle arc nor a spline arc, as
+/// neither a circle arc nor a spline arc, and a trimmed spheroid's with
+/// one that is no conic, as
 /// [`PointInSolidError::PartialSphereFace`], and a spline face whose trim
 /// is not read as [`PointInSolidError::PartialSplineFace`]. A face of the
 /// selection that
@@ -1197,6 +1278,37 @@ pub(crate) fn face_geo<T: geom_brep::ScalarLanes>(
         return Err(e);
     }
     face_geo_arms(body, face, charts, band)
+}
+
+/// [`face_geo_arms`]' face on `ball`: the whole of it, or a patch by its
+/// region.
+fn ball_geo<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    charts: &ChartGroups,
+    ball: Ball<T>,
+) -> Result<FaceGeo<T>, PointInSolidError> {
+    if let Some(representative) = closed_sphere_group(body, face, charts) {
+        return Ok(FaceGeo::Sphere {
+            ball,
+            representative,
+            sense: proven(&body.faces, representative, EntityId::Face).sense,
+        });
+    }
+    let region = match ball {
+        Ball::Sphere { .. } => sphere_face_region(body, face)?.map(BallRegion::Sphere),
+        Ball::Spheroid { .. } => {
+            spheroid_face_region_as::<AsStored, T>(body, face)?.map(BallRegion::Spheroid)
+        }
+    };
+    match region {
+        Some(region) => Ok(FaceGeo::SpherePatch {
+            ball,
+            region,
+            sense: body.proven_face(face).sense(),
+        }),
+        None => Err(PointInSolidError::PartialSphereFace { face }),
+    }
 }
 
 /// [`face_geo`]'s dispatch, past the predicate: an arm for each kind
@@ -1260,25 +1372,15 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 ),
             }
         }
-        &Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            match closed_sphere_group(body, face, charts) {
-                Some(representative) => Ok(FaceGeo::Sphere {
-                    center,
-                    radius: radius.get(),
-                    representative,
-                    sense: proven(&body.faces, representative, EntityId::Face).sense,
-                }),
-                None => match sphere_face_region(body, face)? {
-                    Some(region) => Ok(FaceGeo::SpherePatch {
-                        center,
-                        radius: radius.get(),
-                        region,
-                        sense: f.sense(),
-                    }),
-                    None => Err(PointInSolidError::PartialSphereFace { face }),
-                },
-            }
+        &Surface::Sphere { frame, radius } => {
+            let ball = Ball::Sphere {
+                center: frame.origin(),
+                radius: radius.get(),
+            };
+            ball_geo(body, face, charts, ball)
+        }
+        &Surface::Spheroid { frame, radii } => {
+            ball_geo(body, face, charts, Ball::Spheroid { frame, radii })
         }
         &Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -1329,12 +1431,10 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
         }
         // Refused in `face_geo` through `uncrossable`: only this
         // dispatch read alone reaches here, and it refuses the same way.
-        s @ (Surface::Spheroid { .. } | Surface::Spindle { .. }) => {
-            Err(PointInSolidError::KindUnsupported {
-                face,
-                kind: s.kind(),
-            })
-        }
+        s @ Surface::Spindle { .. } => Err(PointInSolidError::KindUnsupported {
+            face,
+            kind: s.kind(),
+        }),
     }
 }
 
@@ -1450,10 +1550,11 @@ pub(crate) const fn ray_crosses(kind: geom::SurfaceKind) -> bool {
         | SurfaceKind::Cylinder
         | SurfaceKind::Cone
         | SurfaceKind::Sphere
+        | SurfaceKind::Spheroid
         | SurfaceKind::Torus
         | SurfaceKind::Nurbs
         | SurfaceKind::Approx => true,
-        SurfaceKind::Spheroid | SurfaceKind::Spindle => false,
+        SurfaceKind::Spindle => false,
     }
 }
 
@@ -2869,15 +2970,14 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // carries no trim, so a Zero residual IS boundary — there
         // is no second containment question to ask.
         FaceGeo::Sphere {
-            center,
-            radius,
+            ball,
             representative,
             sense: _, // a residual against Zero: orientation-free
         } => {
             if face != representative {
                 return Ok(false);
             }
-            let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
+            let elev = ball.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -2890,12 +2990,11 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // whether it is on THIS face (a point on the region's
         // boundary counts as ON, as it does for the cylinder wall).
         FaceGeo::SpherePatch {
-            center,
-            radius,
+            ball,
             ref region,
             sense: _, // a residual against Zero: orientation-free
         } => {
-            let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
+            let elev = ball.elevation(q);
             if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -4544,27 +4643,24 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         None => missed.push(face),
                     }
                 }
-                FaceGeo::SpherePatch {
-                    center,
-                    radius,
-                    sense,
-                    ..
-                } => match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
-                    WallRoots::Two([near, far]) => {
-                        push(
-                            near,
-                            T::zero(),
-                            RootSide::Ordered(oriented(Sign::Negative, sense)),
-                        );
-                        push(
-                            far,
-                            T::zero(),
-                            RootSide::Ordered(oriented(Sign::Positive, sense)),
-                        );
+                FaceGeo::SpherePatch { ball, sense, .. } => {
+                    match ball.roots(ray.line(), band).map_err(escalate)? {
+                        WallRoots::Two([near, far]) => {
+                            push(
+                                near,
+                                T::zero(),
+                                RootSide::Ordered(oriented(Sign::Negative, sense)),
+                            );
+                            push(
+                                far,
+                                T::zero(),
+                                RootSide::Ordered(oriented(Sign::Positive, sense)),
+                            );
+                        }
+                        WallRoots::Tangent => return Err(RayFault::Graze),
+                        WallRoots::Miss | WallRoots::AxisParallel => missed.push(face),
                     }
-                    WallRoots::Tangent => return Err(RayFault::Graze),
-                    WallRoots::Miss | WallRoots::AxisParallel => missed.push(face),
-                },
+                }
                 FaceGeo::TorusPatch {
                     axis: torus,
                     major_radius,
@@ -5633,20 +5729,18 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // grazing-incidence hit is exactly the Zero-discriminant
             // case, already handled above.
             FaceGeo::Sphere {
-                center,
-                radius,
+                ball,
                 representative,
                 sense,
             } => {
                 if face != representative {
                     continue;
                 }
-                let [near, far] =
-                    match line_sphere_roots(ray.line(), center, radius, band).map_err(escalate)? {
-                        WallRoots::Two(ts) => ts,
-                        WallRoots::Tangent => return Err(RayFault::Graze),
-                        WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
-                    };
+                let [near, far] = match ball.roots(ray.line(), band).map_err(escalate)? {
+                    WallRoots::Two(ts) => ts,
+                    WallRoots::Tangent => return Err(RayFault::Graze),
+                    WallRoots::Miss | WallRoots::AxisParallel => continue, // definite miss
+                };
                 // The near/far outward pair is read off the geometry
                 // (`d·(p − c)/r = ±√disc/r`) and is therefore a CHART
                 // statement: it says the near root enters the BALL and
