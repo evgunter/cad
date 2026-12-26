@@ -277,10 +277,9 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         )
     };
     // Where each bore wall is read, and the name that picks it there.
-    // A cut passes on the names of the body it cuts (PR 10961, names
-    // README N1) and marks only what its tool reads, so each hole's wall
-    // is spelled through the cut that made it, and the second cut keeps
-    // the first's wall by that name.
+    // On the cut part a name records its lineage read by read, so "the
+    // faces hole a cut" is spelled through both cuts: the second's
+    // `from` read, then the first's `tool` read.
     let face = || NamePat::of_kind(EntityKind::Face);
     let from = |inner: NamePat| face().seg(SegPat::tag(SegTag::From).of([inner]));
     let (placed, sites) = if cut {
@@ -289,7 +288,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         (
             part,
             [
-                (part, from(face().node(minted_a))),
+                (part, from(from(face().node(minted_a)))),
                 (part, from(face().node(minted_b))),
             ],
         )
