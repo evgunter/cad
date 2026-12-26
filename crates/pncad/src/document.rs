@@ -153,7 +153,7 @@ pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
     LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
     RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
-    extrude_translation, straight,
+    extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -399,10 +399,11 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
-    LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding,
-    NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun,
-    RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway,
-    ValuePayload, WrittenUnits, evaluate, evaluate_seen, failure_notation,
+    KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue,
+    PriorRefusal, PriorRun, RunOf, RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped,
+    StrutFault, Underway, ValuePayload, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
+    failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
@@ -555,6 +556,11 @@ pub use editor_core::LeverRefusal;
 /// beside slides along picked directions: what a row along a read
 /// direction is written across ([`crate::pattern::linear_pattern`]).
 pub use editor_core::mate::slides_across;
+/// The one mate that says what several say together, and the finer pose
+/// two reads make (D10 `[variables.poses]`).
+pub use editor_core::mate::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
+/// How a sensed mate reads its sides reversed ([`MateFault::Reversed`]).
+pub use editor_core::mate::{RefusedFlips, Reversal};
 pub use editor_core::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
     MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,

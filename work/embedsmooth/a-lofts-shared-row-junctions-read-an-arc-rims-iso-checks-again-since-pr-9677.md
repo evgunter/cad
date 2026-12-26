@@ -2,10 +2,12 @@
 id: a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677
 kind: issue
 title: Since PR 9677 minted a loft's junctions as shared rows, two sweep rows read an arc rim's iso-boundary checks more often than they pinned (a lofted arc wall 2 against 1; the sheath on its blade 56 against 52)
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
+closed: 2026-12-25
+pr: 11298
 ---
 
 Found by GREEN lane B on 2026-12-22, sorting `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2.md`.
@@ -25,6 +27,40 @@ PR 9677 states each strut and interior line rim as a shared row. Its edge certif
 
 ## Fix
 
-Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the lofted arc wall's pin, whose count is still 1 extra. The sheath's pin is lifted: since the interior-loop guard certifies a side that two walls share once, whole, and not the edges along it, the row reads 44, with these 4 extra reads still in it. Restate its count when they go. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
+Find the new reads. If a shared row's certificate re-derives a check that another reader of the same rim already certified, read it once, as the sheath's history asks ("the rim is certified once, in the reader"). Then lift the two pins, whose counts are still 1 extra and 52. If the reads are the shared row's own and cannot be shared, say so on the two rows and close this.
 
 Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(/a_lofted_arc_wall_is_a_function_of_the_sections_bulge|a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim/)'` (passes under the pins; remove them to see 2 and 56).
+
+## 2026-12-25: the arc wall's row is answered, the sheath's is left
+
+The two extra reads of `a_lofted_arc_wall_is_a_function_of_the_sections_bulge` are the arc wall's two struts. A strut is stated as the shared row of both walls that it parts, so its edge's certificate checks its image on each of them. Counted over the whole loft: walking the four walls' loops reads 22 iso-boundary `Zero`s (10 on the arc's wall and 4 on each flat one), the build reads 30, and the eight more are four struts times two images. Before PR 9677 a strut was one wall's image. The reads are the shared row's own, one a wall, and no check is read twice. The arc rims' weight margin is read as often by the build as by the walk.
+
+So the row asks for that count and its pin is gone. It counts reads and not theorems: since PR 11061 a gap is metered by the wall's stretch as a bound, a new unknown at each read, and one check read twice no longer has one node. The counts are the same before that PR (30 and 10) and after it.
+
+Left here: the sheath's 56 against 52.
+
+The sheath's row reads 40 on main at `b1937ce5c9` (2026-12-25, ATREST's PR 10814, which reads the same), under both the pin's 56 and the 52 that it asserts, so its pin is red. Which reads went is not traced.
+
+2026-12-25 (LATHE): the sheath on its blade now reads 40 checks, not 56, so its pin (56 against 52) fails: the same at c1fc8c4d34, 5d48996db2 and b0cdf9520a. Not bisected. Which 16 checks are gone, and whether another reader still makes them, was not looked at: that comes before the count is pinned again.
+
+## Closed
+
+**No check went away. PR 10503 took 16 of them off the record** (merge `a2fb4141477`, 2026-12-25; its first parent reads 56 and it reads 40). Traced with a backtrace at each read (hosted, default ε): all 56 are still made on main, at the same places.
+
+The interior-loop guard reads each face pair for its section, and PR 10503 made that walk a search (`walk_pairs` in `crates/topo/src/boolean/ops.rs`, through `k_stats::read_candidate`). A candidate read clear leaves no verdict on the record. Two of the pairs here share a rim, and before a rim is handed to the section it is certified on both walls (`certify_side_row`). That is four certificates of four checks each, the 16. They still run, and a rim whose certificate refuses is not handed over. At the least ε the pair at rim 1 is clear too, but beside two margins in band (`MarchRead::SettleResidual`), and a candidate with an escalation keeps its record. So its eight stay, and the count is 48.
+
+What the 56 are, in each operand order:
+
+| reads | made by | on the record |
+|---|---|---|
+| 16 | the guard's certificate of each of two rims on two walls | only where a margin fell in band |
+| 4 | the graft's certificate of two struts, each on the two walls that it parts | yes |
+| 4 | the same two struts, certified again where the zip moves an end onto its partner | yes |
+| 16 | the seam's dihedral at the result's edge, which derives each rim's image on each wall with its certificate (`seam_face_at`) | yes |
+| 16 | the shared row's certificate, of the same four images (`run_checks`) | yes |
+
+The four extra since PR 9677 are the struts' second images: a strut was one wall's image, and it is now the row of both walls, as in the arc wall's half above.
+
+**The count is gone from the row.** It summed struts, rims and a search's record, and it turned on ε. The row now counts the certificates of an arc rim's image outside any search, by a reading that no other certificate makes (`IsoImageRead::ArcSpan`): eight, two rims by two walls by two readers. It goes red at ten where a rim is certified again, and at four where the dihedral takes its image uncertified; both were run.
+
+**The pin hid a second change.** Since PR 10925 the union refuses at that rim with `ContactTurns`, which names the stretch where the crossing changes sign, and no longer with `NotTransverse`. The row now asserts that stretch, at the first of the two points where the walls touch.

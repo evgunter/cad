@@ -2,8 +2,10 @@
 id: a-cut-renames-every-face-it-keeps
 kind: issue
 title: a cut, a fillet, a chamfer and a shell rename every face and edge that they keep
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 10961
 priority: P1
 cost: H
 ---
@@ -54,6 +56,12 @@ deletion and a reorder below a selection made at the end of a chain.
 
 **Done when** those hold, and naming a cut costs in proportion to what
 the cut changed.
+
+**The second half of that is not met** (PR 10961). Naming the last cut of a
+chain grew with the square of the cuts, and grows with the body now: a cut
+copies the whole table of the body that it continues, though every name in it
+passes on. `work/perf/an-operation-that-keeps-a-body-copies-its-whole-name-table.md`
+has the rest.
 
 **Two controls, run on the same branch.** The ten holes as one cut with a
 list of tools: adding, dropping or swapping a tool loses no selection.

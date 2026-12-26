@@ -43,7 +43,7 @@
 //! there is a located miss ([`PcurveCertifyError::MissLocated`]).
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::predicate::{Band, Decided, Sign};
+use geom_core::predicate::{Band, Sign};
 use geom_core::{Decide, Margin, Real, Vec3};
 
 use super::trig::{Trig, Trig3};
@@ -481,9 +481,9 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
             Trig3::constant(apex - origin)
                 .times(&q2)
@@ -614,9 +614,9 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = free(&v)?;
             Trig3::constant(apex - geom_core::Point3::origin())
                 .plus(&Trig3::along(&slant.scaled(cos_a), axis))
@@ -659,16 +659,14 @@ pub(super) fn verdict<T: Decide>(
     span: EdgeSpan<T>,
     band: Band,
     miss: impl Fn(T) -> T,
-) -> Result<T, PcurveCertifyError> {
-    let decided = geom_core::k_stats::decide_measured(
-        ClosedBoundRead::Bound,
-        Margin::of(bound).upper_bound(),
-        || largest_on_a_grid(frequency, span, miss),
-        band,
-    );
-    match decided {
-        Ok(decided) if decided.sign == Sign::Zero => Ok(bound),
-        Ok(Decided { margin, .. }) => Err(PcurveCertifyError::MissLocated { margin }),
+) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
+    // Formed at `T`, and a bound all the same: the sum of the coefficients'
+    // sizes, which the residual need not reach.
+    let bound = geom_core::Held::bound_read(bound);
+    let measured = || largest_on_a_grid(frequency, span, miss);
+    match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
+        Ok(Ok(passed)) => Ok(passed),
+        Ok(Err(margin)) => Err(PcurveCertifyError::MissLocated { margin }),
         Err(cause) => Err(PcurveCertifyError::Escalated {
             check: PcurveCheck::Envelope,
             sample: 0,
@@ -760,14 +758,14 @@ pub(super) fn certify<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<super::PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<super::PcurveVerdict<T>, PcurveCertifyError> {
     let residual = residual_of((image, form), span, carrier, surface, band)?;
     let miss = |t: T| {
         let p = image.eval(t);
         carrier.eval(t).distance(surface.eval(p.x, p.y))
     };
     let bound = verdict(residual.bound(), residual.frequency(), span, band, miss)?;
-    Ok(super::PcurveCertificate::closed(
+    Ok(super::PcurveVerdict::closed(
         0,
         T::zero(),
         bound,

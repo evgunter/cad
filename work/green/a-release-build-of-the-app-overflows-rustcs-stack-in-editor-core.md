@@ -53,6 +53,10 @@ stack it runs until memory is gone, so no stack size helps.
   `8bc90969e` has none of it.
 - **It depends on the features.** `cargo build --release -p editor-core
   -p topo` with their `test-support` features finished at `8bc90969e`.
+- A later merge of main has it too: `9b12e7e935`, merged into
+  `ux/as-it-settles-picture` at `33805352a4`, dies there with
+  `cargo test --release -p viewer --features app --lib --no-run` at
+  `RUST_MIN_STACK=8388608`.
 - A larger stack is no way round it: it overflows at `RUST_MIN_STACK=67108864`
   too. `--config 'profile.release.package.editor-core.opt-level=1'` is one,
   and gives an app that runs.
@@ -65,6 +69,8 @@ stack it runs until memory is gone, so no stack size helps.
 merge brought it. In the range above `mate/solve.rs` did not change, and
 `geom-core/src/linalg/rigid_motion.rs` changed a lot (PR 9031): a first
 guess, untested.
+
+**64 MB does not help either**: `RUST_MIN_STACK=67108864 cargo build -j 2 --release -p viewer --features app --example drive` ends in the same overflow in LLVM (2026-12-24, on `doors/a-pattern-of-a-pattern` with main of that evening merged in).
 
 **Done when** the command above finishes on main, and something red says so
 the next time for `drive` and for the app: a scheduled job that builds both

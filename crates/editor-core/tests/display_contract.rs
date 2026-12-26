@@ -2156,7 +2156,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         cause,
     };
     let tail =
-        ", upstream of node 00000000000b, the name's minting node, but not on its derivation path";
+        ", upstream of node 00000000000b, which decided the name, but not on its derivation path";
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
@@ -2260,6 +2260,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let one = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3)],
+        finer: None,
         free: 0,
     };
     assert_f6(
@@ -2274,6 +2275,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let two = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 1,
     };
     let shown = two.to_string();
@@ -2286,10 +2288,49 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
     let shown = MateFault::Overconstrained {
         placement,
         constraints: vec![id(3), id(5)],
+        finer: None,
         free: 3,
     }
     .to_string();
     assert!(shown.contains("leaves its copy 3 freedoms"), "{shown:?}");
+
+    // The one mate that says both is named first, by what each side reads.
+    use editor_core::VarKind as K;
+    for (kind, order, wants) in [
+        (
+            K::Pivot,
+            [(id(5), K::Axis), (id(3), K::Plane)],
+            [
+                "write one pivot mate in their place",
+                "'s axis cut by constraint",
+                "'s sense",
+            ],
+        ),
+        (
+            K::Frame,
+            [(id(3), K::Axis), (id(5), K::Point)],
+            [
+                "where the point is off the axis",
+                "the frame through constraint",
+                "flipped where",
+            ],
+        ),
+    ] {
+        let shown = MateFault::Overconstrained {
+            placement,
+            constraints: vec![id(3), id(5)],
+            finer: Some(editor_core::mate::FinerOrder {
+                kind,
+                order: order.to_vec(),
+            }),
+            free: 0,
+        }
+        .to_string();
+        let ends = format!("; or {}", editor_core::OVERCONSTRAINED_RECOURSE);
+        for want in wants.into_iter().chain([ends.as_str()]) {
+            assert!(shown.contains(want), "{shown:?} is missing {want:?}");
+        }
+    }
 }
 
 /// **A lever refusal names the instance and says why its part's reach
@@ -2420,7 +2461,6 @@ test_utils::f6_variants! {
         SharedRim,
         ChordOffRim,
         MemberEdgeTied,
-        ClosedCarrierUnread,
         CarrierUnplaced,
         PartnerUnread,
         UnsupportedCrossingSenses,
@@ -2711,13 +2751,6 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 face: topo::FaceKey::default(),
             },
             vec!["two pieces of face", "operand node 00000000001d"],
-        ),
-        (
-            NamingError::ClosedCarrierUnread {
-                edge: topo::EdgeKey::default(),
-                carrier: geom::CurveKind::Nurbs,
-            },
-            vec!["closed on its", "no period"],
         ),
         (
             NamingError::CarrierUnplaced {

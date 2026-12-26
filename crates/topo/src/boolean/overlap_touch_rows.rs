@@ -83,7 +83,7 @@ fn lobed(arcs: &[(Point3<f64>, (f64, f64))], far: Point3<f64>) -> (Body<f64>, Fa
                 pair: SurfacePair::new(wall, plane),
                 selector: geom_brep::CurveSelector::Witness(middle),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -136,10 +136,10 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// by its tangents, which part by a definite angle.
 ///
 /// With a vertex of the lobe within the arc too, the touch's cut goes and its
-/// meeting is one at an end. The kiss is then unread for one reason or
-/// another, and never a witness. Where the middle lies beside the vertex and
-/// within the arc the reason is that (`OverlapUnread::TouchUndecided`), in
-/// some of the poses at least.
+/// meeting is one at an end. The kiss is then unread for the lobe in band or
+/// the short edge, and never a witness. It is not unread for the middle beside
+/// the vertex: the two carriers say the touch there, and some of the poses
+/// have such a middle.
 ///
 /// Here at one pose that is red for each of the two, and one far off;
 /// [`a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid`] is
@@ -177,7 +177,7 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
         .find(|e| e.curve.carrier().is_curved())
         .unwrap();
     let span = Span::new(edge.curve.carrier(), edge.curve.params());
-    let mut beside_an_end = 0;
+    let mut beside_a_vertex = 0;
     for outer in [true, false] {
         let bend = if outer { 1.0 / r + 1.0 } else { 1.0 / r - 1.0 };
         let arc = (2.0 * 0.9 * eps / bend).sqrt();
@@ -225,6 +225,16 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                         "{what}"
                     );
                 }
+                if outer && vertex.is_some() {
+                    // The disc's angle rises with the parameter, a radian a
+                    // length, and the arc is that long either side.
+                    let (t0, t1) = edge.curve.params();
+                    let mut cuts: Vec<f64> = located.cuts().into_iter().chain([t0, t1]).collect();
+                    cuts.sort_by(f64::total_cmp);
+                    beside_a_vertex += (cuts.windows(2))
+                        .filter(|w| (0.5 * (w[0] + w[1]) - touch).abs() < arc)
+                        .count();
+                }
                 let (back, fc) = other_side(&(body.clone(), fb));
                 let (on_disc, lobes) = (
                     CarrierRegion::face(&disc, fa),
@@ -244,9 +254,8 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
                     if outer {
                         let refused = match (&read, vertex) {
                             (Err(OverlapRefusal::Placement(_)), _) => true,
-                            (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), v) => {
-                                beside_an_end += 1;
-                                v.is_some()
+                            (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), _) => {
+                                false
                             }
                             (read, v) => read.is_err() && v.is_some(),
                         };
@@ -259,7 +268,7 @@ fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
         }
     }
     assert!(
-        beside_an_end > 0,
-        "no middle lay beside a vertex in the arc"
+        beside_a_vertex > 0,
+        "no piece's middle lay beside a vertex in the arc"
     );
 }
