@@ -1383,15 +1383,6 @@ impl<T: Real> Cover<T> {
     /// `p` along `−dir` and `dir` ([`Cover::support_from`]); on a segment and
     /// a conic arc, the region's own range but for that rounding. Two regions
     /// compared along one direction are read from one point, whichever.
-    ///
-    /// **Which point.** Any point is right, and the rounding is that of the
-    /// distance from it to the piece's stored one. Between points that bodies
-    /// at rest store, a plane's origin among them, that is under the band's
-    /// headroom, since a carrier is admitted only so (the geom-core README,
-    /// "Stored lengths"). A plane that nothing admitted may be stored farther
-    /// off, and a cone's apex is not asked. A reader of those that calls a
-    /// region clear reads from a point near it, and adds that point's own
-    /// offset, posed ([`crate::plane_offset`]).
     pub fn range_along(&self, p: Point3<T>, dir: Vec3<T>) -> (T, T) {
         support_range(&|e| self.support_from(p, e), dir)
     }
