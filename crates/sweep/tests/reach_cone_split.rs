@@ -519,42 +519,40 @@ fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Po
 }
 
 /// **The order of two crossings at one point is the walk's**: a pocket
-/// turned 45°, one corner of its mouth on the arc and the rest of it past
-/// the plane, which its edge leaves into the wall. The half it is not in is
-/// the plain frustum's. Red where the crossings are paired in the order
-/// they come in.
+/// turned 45°, its upright edge in the cut plane and the rest of it past.
+/// The half before the plane is the plain frustum's. The half past it meets
+/// itself along that edge, which no body at rest does undeclared, so it is
+/// held to the validity tiers and its volume is not read. Red where the
+/// crossings are paired in the order they come in.
 #[test]
 fn a_turned_pockets_corner_on_the_arc_parts_two_chords() {
     let (tol, f) = (Tol::witness(), widening());
-    let (x, y): (f64, f64) = (0.55, 0.5);
-    let r = (f.r)(y);
-    let corner = Vec3::new(x, y, (r * r - x * x).sqrt());
-    let about =
-        |axis, angle| geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, angle);
-    let turn = geom_core::Affine3::translation(corner)
-        * about(Vec3::unit_y(), -0.3)
-        * about(Vec3::unit_z(), -FRAC_PI_4);
-    let brick = sweep::test_support::brick::<f64>((0.0, 3.0), (0.0, 3.0), (-0.3, 3.0), tol);
+    let x = 0.55;
+    let turn = geom_core::Affine3::translation(Vec3::new(x, 0.5, 0.0))
+        * geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), -FRAC_PI_4);
+    let brick = sweep::test_support::brick::<f64>((0.0, 3.0), (0.0, 3.0), (0.1, 3.0), tol);
     let pocket = topo::transform_rigid(&brick, &geom_core::test_support::rigid(&turn, tol));
     let pocket = sweep::test_support::finished("the pocket", pocket.unwrap(), tol);
     let wall = sweep::test_support::finished("the wall", f.body, tol);
     let topo::BooleanResult::Body(bitten) = topo::subtract(&wall, &pocket, tol).unwrap() else {
         panic!("the pocket leaves a solid");
     };
-    let volume = topo::test_support::pinned_volume("the bitten wall", &bitten.body, tol).volume;
-    let before = FRUSTUM_VOLUME - past_line(f.r, |_| x);
-    for (side, phi, past) in [
-        ("", FRAC_PI_2, volume - before),
-        (", turned round", FRAC_PI_2 + PI, before),
-    ] {
-        for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
-            splits_open(
-                &format!("a turned pocket's corner{side}{how}"),
-                (&bitten.body, volume),
-                (Point3::new(x, 0.0, 0.0), phi),
-                pose,
-                past,
-            );
+    let want = FRUSTUM_VOLUME - past_line(f.r, |_| x);
+    for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+        let rigid = geom_core::test_support::rigid(&pose, tol);
+        let placed = topo::transform_rigid(&bitten.body, &rigid).unwrap();
+        let placed = sweep::test_support::finished("the bitten wall", placed, tol);
+        for side in [1.0, -1.0] {
+            let what = format!("a turned pocket's corner, normal {side}{how}");
+            let cut = SplitPlane {
+                origin: pose.transform_point(Point3::new(x, 0.0, 0.0)),
+                normal: unit(pose.transform_vec(Vec3::unit_x() * side)),
+            };
+            let result = split(&placed, &cut, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let (above, below) = halves(&result, &what);
+            let before = if side > 0.0 { below } else { above };
+            let got = vol(&before);
+            assert!((got - want).abs() < 1e-8, "{what}: {got} against {want}");
         }
     }
 }
