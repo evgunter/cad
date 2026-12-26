@@ -52,16 +52,12 @@ fn a_torus_cut_in_two_unites_again() {
             let what = format!("cut at {x}, {order}");
             let got = topo::union(a, b, tol);
             if least {
-                assert!(
-                    matches!(
-                        got,
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(Coincide::SectorSide, _),
-                            ..
-                        })
-                    ),
-                    "{what}: {got:?}"
-                );
+                let at_a_corner = matches!(&got, Err(BooleanError::Escalated(asked))
+                if matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                ));
+                assert!(at_a_corner, "{what}: {got:?}");
                 continue;
             }
             let read = volume_at(&what, &built(&what, got), tol, WIDTH);
