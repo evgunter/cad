@@ -143,6 +143,12 @@ impl Shape {
         }
     }
 
+    /// How many solids it is: two where the brick stands clear of the cut,
+    /// past the band, and one where they meet.
+    fn solids(self, tol: Tol) -> usize {
+        1 + usize::from(self.brick[0].0 - self.kept.x > tol.eps())
+    }
+
     fn holds(self, [x, y, z]: [f64; 3]) -> bool {
         let w = half_width(z);
         let across = if self.round {
@@ -212,6 +218,7 @@ fn poses<const N: usize>(
 }
 
 /// `united` is `shape`: the volume its integral has, within [`OFF_BY`], and
+/// as many solids, and
 /// each of its points in or out. The points find a region that is wrong; a
 /// face a little off is the volume's to find.
 ///
@@ -235,20 +242,26 @@ fn right(
         "{name}: {want} for {read:?}"
     );
     let band = Band::linear(tol).unwrap();
-    let solids: Vec<_> = body.solids().map(|(key, _)| key).collect();
-    let [solid] = solids[..] else {
-        panic!("{name}: one solid: {solids:?}");
-    };
-    let faces = topo::SolidFaces::of(&body, solid).unwrap();
+    let solids: Vec<_> = body
+        .solids()
+        .map(|(key, _)| topo::SolidFaces::of(&body, key).unwrap())
+        .collect();
+    assert_eq!(solids.len(), shape.solids(tol), "{name}: its solids");
     for p in shape.points() {
         let q = Point3::new(p[0], p[1], p[2]);
-        let got = topo::point_in_solid_faces(&faces, q, band, tol).unwrap();
-        let want = if shape.holds(p) {
-            SolidContainment::In
-        } else {
-            SolidContainment::Out
-        };
-        assert_eq!(got, want, "{name}: {p:?}");
+        let read: Vec<_> = solids
+            .iter()
+            .map(|faces| topo::point_in_solid_faces(faces, q, band, tol).unwrap())
+            .collect();
+        // In one of them, and out of every other.
+        let inside = read.iter().filter(|r| **r == SolidContainment::In).count();
+        let outside = read.iter().filter(|r| **r == SolidContainment::Out).count();
+        let want = usize::from(shape.holds(p));
+        assert_eq!(
+            (inside, outside),
+            (want, solids.len() - want),
+            "{name}: {p:?}: {read:?}"
+        );
     }
     Ok(())
 }
