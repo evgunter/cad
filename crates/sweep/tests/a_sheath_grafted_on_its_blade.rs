@@ -271,3 +271,24 @@ fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
         .count();
     assert_eq!(walls, 4, "every wall pair is read: {report:?}");
 }
+
+#[test]
+fn sheath_verify_row() {
+    a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
+}
+#[test]
+fn sheath_verify_guard() {
+    the_guard_reads_the_walls_with_their_shared_rims_handed_in();
+}
+#[test]
+#[allow(unsafe_code)]
+fn sheath_verify_red_certified_again() {
+    unsafe { std::env::set_var("SHEATH_MUT", "again") };
+    a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
+}
+#[test]
+#[allow(unsafe_code)]
+fn sheath_verify_red_uncertified() {
+    unsafe { std::env::set_var("SHEATH_MUT", "never") };
+    a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim();
+}
