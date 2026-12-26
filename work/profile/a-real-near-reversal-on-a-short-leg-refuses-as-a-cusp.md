@@ -26,7 +26,7 @@ about". On a leg of `k·ε` with `k` above the band's `k` (10 at
 both: `sin φ · arm` inside ε, `cos φ · arm` past `−kε`.
 
 Measured at `Tol::witness()` (ε = 1e-9), after
-`Open.at((0,0)).line_to((k·ε, 0))`, departing `.toward(cos φ, sin φ)`:
+`start((0,0)).line_to((k·ε, 0))`, departing `.toward(cos φ, sin φ)`:
 
 | k | φ | outcome |
 |---|---|---|

@@ -168,7 +168,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
     StepperMode, Unsettled,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
@@ -4281,6 +4283,7 @@ fn past_the_gap(
             verdict: Refused::Zero(crate::recourse::Classified {
                 margin: zero.margin,
                 band,
+                predicate: zero.decision.name(),
             }),
         });
     }
@@ -5199,6 +5202,7 @@ mod ending_tests {
                 verdict: Refused::Zero(Classified {
                     margin: MarginDiag::value(5e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             }
             .to_string();
@@ -5305,6 +5309,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
@@ -5447,6 +5452,7 @@ mod ending_tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -5506,6 +5512,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let death = SsiError::TransversalityBand {
             sin_theta: 5e-10,
@@ -5972,6 +5979,7 @@ mod ending_tests {
         let zero = Refused::Zero(Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
         let stalled = || {

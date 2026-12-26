@@ -513,7 +513,7 @@ fn one_unit_change_of_several_slots_is_one_step_or_none() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+            loops: vec![common::circle_at([0.02, 0.0], 0.005).into()],
         },
     );
     let revolve = common::session_insert(
