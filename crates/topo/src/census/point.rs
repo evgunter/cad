@@ -834,7 +834,7 @@ fn circle_wall<T: crate::props::AtRestPolicy>(
     } else {
         w.next
     };
-    super::wall_leaves(sheet.dot(up), w.arm, band).map_err(WallUnread::InBand)
+    super::wall_leaves(sheet.dot(up), w.arm, band).map_err(|why| WallUnread::InBand(why.erased()))
 }
 
 /// Whether curved `edge` is decided to meet edge `bound` nowhere: neither

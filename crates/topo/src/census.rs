@@ -6451,7 +6451,7 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
 
 /// The side of a face that a wall leaves to, by its rise off the face per
 /// unit along it, over the edge's `arm`.
-fn wall_leaves<T: Decide>(rise: T, arm: T, band: Band) -> Result<Sign, Indeterminate> {
+fn wall_leaves<T: Decide>(rise: T, arm: T, band: Band) -> Result<Sign, Escalation<CensusRead>> {
     decide(
         CensusRead::WallSide,
         // Unsourced lever: the wedge's arm, the edge's length; it waits

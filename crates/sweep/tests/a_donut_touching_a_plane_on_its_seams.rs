@@ -22,8 +22,8 @@ use crate::germ_plane_torus_frame::one_face_torus;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, Cell, ContactKind, EdgeKey,
-    FaceKey, ValidationError,
+    Body, BooleanError, BooleanResult, BooleanResultKind, Cell, ContactKind, EdgeKey, FaceKey,
+    ValidationError,
 };
 
 fn tol() -> Tol {
@@ -427,120 +427,75 @@ fn a_part_of_a_ring_stands_on_its_rim() {
     }
 }
 
+/// **On a curved face too, a touch along an edge answers as one beside
+/// it**: a ball with an edge on its equator in a bore and in a rod, and a
+/// ball resting in the hole of a ring whose parallel is on the circle.
+/// Each op builds the same volume and stands the same at tier 3 prime, or
+/// refuses, as the pose with that edge elsewhere.
 #[test]
-fn probe_curved() {
-    let show = |name: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
-        for (op, got, _) in every_op_both_orders(a, b, (0.0, 0.0, 0.0), tol()) {
-            let s = match got {
-                Ok(BooleanResult::Empty) => "EMPTY".into(),
-                Ok(BooleanResult::Body(b)) => format!(
-                    "{:?} v={:.7} 3'={:?} rec={:?}",
-                    b.kind,
-                    topo::test_support::pinned_volume("r", &b.body, tol()).volume,
-                    topo::validate_pseudomanifold(&b.body, b.contacts(), tol())
-                        .err()
-                        .map(|e| format!("{e:?}").chars().take(200).collect::<String>()),
-                    b.contacts().kinds().collect::<Vec<_>>()
-                ),
-                Err(e) => format!(
-                    "ERR {}",
-                    format!("{e:?}").chars().take(200).collect::<String>()
-                ),
+fn a_touch_on_a_curved_face_answers_as_one_beside_the_edge() {
+    type Read = Option<(BooleanResultKind, f64, bool)>;
+    let read =
+        |label: &str, got: Result<BooleanResult<f64>, BooleanError>| -> Result<Read, String> {
+            let r = match got {
+                Ok(BooleanResult::Empty) => return Ok(None),
+                Ok(BooleanResult::Body(r)) => r,
+                Err(why) => return Err(format!("{why:?}")),
             };
-            println!("{name} {op}: {s}");
-        }
-    };
+            assert_eq!(
+                topo::validate_geometric(&r.body, tol()),
+                Ok(()),
+                "{label}: tier 3"
+            );
+            let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
+            let confirmed = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).is_ok();
+            Ok(Some((r.kind, v, confirmed)))
+        };
     let belted = || {
+        let quarter = (PI / 8.0).tan();
         revolved(
             bulge_loop(vec![
-                (Point2::new(0.0, -1.0), (PI / 8.0).tan()),
-                (Point2::new(1.0, 0.0), (PI / 8.0).tan()),
+                (Point2::new(0.0, -1.0), quarter),
+                (Point2::new(1.0, 0.0), quarter),
                 (Point2::new(0.0, 1.0), 0.0),
             ]),
             0.0,
         )
     };
-    let r = |b| at_rest("x", b, false);
-    show(
-        "belted/bore",
-        &r(belted()),
-        &r(extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0)),
-    );
-    show(
-        "ball/bore",
-        &r(ball(1.0, 0.0)),
-        &r(extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0)),
-    );
-    show(
-        "belted/rod",
-        &r(belted()),
-        &r(extruded(vec![circle(1.0)], -2.0, 2.0)),
-    );
-    show(
-        "ball/rod",
-        &r(ball(1.0, 0.0)),
-        &r(extruded(vec![circle(1.0)], -2.0, 2.0)),
-    );
-    let p2 = |x, z, b| (Point2::new(x, z), b);
-    let plate = || r(extruded(vec![square(4.0)], -2.0, -0.5));
-    let half = |n: &str, v| show(n, &r(revolved(bulge_loop(v), 0.0)), &plate());
-    half("outer", vec![p2(2.0, -0.5, 1.0), p2(2.0, 0.5, 0.0)]);
-    half("inner", vec![p2(2.0, 0.5, 1.0), p2(2.0, -0.5, 0.0)]);
-    half(
-        "coneouter",
-        vec![p2(2.0, -0.5, 1.0), p2(2.0, 0.5, 0.0), p2(1.0, 0.2, 0.0)],
-    );
-    half(
-        "post",
-        vec![
-            p2(0.0, -1.5, 0.0),
-            p2(2.0, -1.5, 0.0),
-            p2(2.0, -0.5, 1.0),
-            p2(2.0, 0.5, 0.0),
-            p2(0.0, 0.5, 0.0),
-        ],
-    );
-    half(
-        "flat",
-        vec![
-            p2(0.0, -0.5, 0.0),
-            p2(2.0, -0.5, 1.0),
-            p2(2.0, 0.5, 0.0),
-            p2(0.0, 0.5, 0.0),
-        ],
-    );
-    half(
-        "dish",
-        vec![
-            p2(0.0, 0.0, 0.0),
-            p2(2.0, -0.5, 1.0),
-            p2(2.0, 0.5, 0.0),
-            p2(0.0, 0.5, 0.0),
-        ],
-    );
-    show(
-        "outer/slab",
-        &r(revolved(
-            bulge_loop(vec![p2(2.0, -0.5, 1.0), p2(2.0, 0.5, 0.0)]),
-            0.0,
-        )),
-        &r(extruded(vec![square(4.0)], -0.5, 1.0)),
-    );
-    let at = 1.5f64.atan2(2.0);
-    let on = PI - at;
-    show(
-        "ballonring/seam",
-        &r(ball(2.0, 1.5)),
-        &r(ring(2.0, 0.5, 0.0, &[on])),
-    );
-    show(
-        "ballonring/2seam",
-        &r(ball(2.0, 1.5)),
-        &r(ring(2.0, 0.5, 0.0, &[on, on + PI])),
-    );
-    show(
-        "ballonring/off",
-        &r(ball(2.0, 1.5)),
-        &r(ring(2.0, 0.5, 0.0, &[on - 1.0, on + 2.0])),
-    );
+    let bore = || extruded(vec![square(2.0), circle(1.0)], -2.0, 2.0);
+    let rod = || extruded(vec![circle(1.0)], -2.0, 2.0);
+    let on = PI - 1.5f64.atan2(2.0);
+    let ringed = |at: &[f64]| ring(2.0, 0.5, 0.0, at);
+    for turned in [false, true] {
+        for (name, [edged, beside], other) in [
+            ("in a bore", [belted(), ball(1.0, 0.0)], bore()),
+            ("in a rod", [belted(), ball(1.0, 0.0)], rod()),
+            (
+                "resting on a ring of two bands",
+                [ringed(&[on, on + PI]), ringed(&[on - 1.0, on + 2.0])],
+                ball(2.0, 1.5),
+            ),
+            (
+                "resting on a ring of one face",
+                [ringed(&[on]), ringed(&[on - 1.0])],
+                ball(2.0, 1.5),
+            ),
+        ] {
+            let other = at_rest("the other", other, turned);
+            let [edged, beside] = [edged, beside].map(|b| {
+                every_op_both_orders(&at_rest(name, b, turned), &other, (0.0, 0.0, 0.0), tol())
+            });
+            for ((op, got, _), (_, want, _)) in edged.into_iter().zip(beside) {
+                let label = format!("a ball {name}, turned {turned}, {op}");
+                match (read(&label, got), read(&label, want)) {
+                    (Ok(None), Ok(None)) | (Err(_), Err(_)) => {}
+                    (Ok(Some((kind, v, at))), Ok(Some((kind_b, v_b, at_b)))) => {
+                        assert_eq!((kind, at), (kind_b, at_b), "{label}: the kind and tier 3′");
+                        assert!((v - v_b).abs() < 1e-9 * v_b, "{label}: {v}, want {v_b}");
+                    }
+                    (got, want) => panic!("{label}: {got:?}, but beside the edge {want:?}"),
+                }
+            }
+        }
+    }
 }
