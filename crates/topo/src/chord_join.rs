@@ -8226,16 +8226,21 @@ mod tests {
         use crate::{Escalation, LoopDecision};
         use geom_core::{Decided, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let read = 3e-9_f64.sign_within(band).unwrap_err();
+        let read = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let straddle = geom_core::k_stats::straddle(
             geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
         )

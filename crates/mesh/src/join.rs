@@ -579,9 +579,11 @@ fn held(
 ///   check of the join reads that.
 /// - **On a spheroid, the ray's point and not the foot**: the chart reads
 ///   the surface point on the midpoint's ray from the centre, which is
-///   the sphere's foot under the stretch the spheroid is of it. A
-///   triangle's side of the surface at its corners' image is a fact the
-///   stretch keeps, so what a sphere's split does not fold, this does not.
+///   the sphere's foot under the stretch the spheroid is of it. It is not
+///   the nearest point, and a stretch keeps no angle, so a piece can wind
+///   against a spheroid where the sphere's does not, and its face then
+///   refuses `FoldedTriangle`
+///   (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
 /// - **By surface kind, the chart midpoint**: a spindle sheet and a spline
 ///   or fitted face have no foot in closed form, and keep it. So does a
 ///   side whose midpoint has no single foot, on a cylinder's, cone's or
@@ -1000,6 +1002,35 @@ mod tests {
                     (got[0] - want[0]).abs() < 1e-12 && (got[1] - want[1]).abs() < 1e-12,
                     "a {a} c {c}, {from:?} to {to:?}: {got:?} against {want:?}"
                 );
+            }
+        }
+    }
+
+    /// **A forced split of a long spheroid's zone refuses as folded**, where
+    /// its sphere's meshes: latitudes −0.5 to 0.9 over 2 rad, with every
+    /// inside side split ([`FORCED`]), at radii 1:1 and 1:10. No body has
+    /// been found that does so unforced
+    /// (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
+    #[test]
+    fn a_forced_split_of_a_long_spheroids_zone_refuses_as_folded() {
+        use crate::spheroid_rows::{stretched, zone};
+        let zone = zone((-0.5, 0.9), sweep::Revolution::Partial(2.0));
+        for part in [0.3, 0.1, 0.03] {
+            for (ratio, folds) in [(1.0, false), (10.0, true)] {
+                let body = stretched(&zone, ratio);
+                FORCED.with(|f| f.set(true));
+                let got = crate::tessellate::tessellate_impl(&body, part, Tol::witness(), None);
+                FORCED.with(|f| f.set(false));
+                match got {
+                    Ok((mesh, _)) => {
+                        assert!(!folds, "ratio {ratio}, δ {part}: meshes");
+                        assert_eq!(crate::validate::check_mesh(&mesh), Ok(()));
+                    }
+                    Err(e) => assert!(
+                        folds && matches!(e, TessellateError::FoldedTriangle { .. }),
+                        "ratio {ratio}, δ {part}: {e:?}"
+                    ),
+                }
             }
         }
     }
