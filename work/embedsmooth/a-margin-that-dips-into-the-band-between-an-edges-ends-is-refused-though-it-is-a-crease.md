@@ -65,6 +65,6 @@ touching pieces.
 PR 10403: a crease is read from two lengths of the whole edge, so a dip within
 the band refutes nothing (`contact::decide_cover`). The square lofted to a
 circle and back passes tier 3
-(`sweep::all a_loft_through_a_smooth_section_is_creased`). Where the faces are
+(`sweep::all a_crease_that_touches_flat_gets_no_vertex`). Where the faces are
 folded, check 4 still refuses a dip, since they come together there with no
-vertex between them (`contact::opens_from_ends`).
+vertex between them (`contact::fold`).

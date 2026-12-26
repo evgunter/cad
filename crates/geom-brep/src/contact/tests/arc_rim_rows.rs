@@ -569,16 +569,13 @@ fn a_class_of_two_walls_along_an_arc_holds_about_it() {
 
 /// Two walls that rise `0.2` from an arc of angle `rows[k].0` in `rows[k].1`
 /// sub-arcs, one sliding by `slide` along it as it goes and one by `-slide`, the
-/// second leaning out by `lean`: they lie in one cone's band but for the
-/// lean.
+/// second leaning out so that its far row is `lean` off the first's cone:
+/// they lie in one cone's band but for the lean.
 fn sliding(rows: [(f64, usize); 2], slide: f64, lean: f64) -> [Rim; 2] {
+    let height = 0.2;
     [
-        Rim::of(rows[0].0, rows[0].1, [0.0, slide, 0.2]),
-        Rim::of(
-            rows[1].0,
-            rows[1].1,
-            [0.2 * lean.sin(), -slide, 0.2 * lean.cos()],
-        ),
+        Rim::of(rows[0].0, rows[0].1, [0.0, slide, height]),
+        Rim::of(rows[1].0, rows[1].1, [lean, -slide, height]),
     ]
 }
 

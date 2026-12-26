@@ -3771,7 +3771,7 @@ Notes (verified honest, kept for the design conversation):
   (`unread_throughout`), which factor is zero by an identity or touches
   (`with_zeros`, `factor_touch`), one decision of all the pieces that does
   not decide (`most_parted`, `all_touch`), and how a folded stretch opens
-  from an end of the edge (`opens_from_ends`), which hands its refusal back.
+  from an end of the edge (`contact::fold`), which hands its refusal back.
 
   **Kind: search.** The most the faces part to a side is decided again in the
   caller's frame, and so is a touch, and a piece left undecided is the
