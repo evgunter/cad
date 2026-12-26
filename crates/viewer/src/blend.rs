@@ -665,10 +665,9 @@ impl BlendTool {
     ///
     /// `all_edges` reads one node's name table, and a node whose value
     /// is several bodies has one table covering all of them: asked
-    /// about a split it answers both halves, about a pattern every
-    /// instance. Loading that unnarrowed broke this tool's own
-    /// one-target rule from the inside — the panel counted 24 edges
-    /// where the picture drew 12, and no body-seat gate applies here
+    /// about a pattern it answers every instance. Loading that
+    /// unnarrowed broke this tool's own one-target rule from the
+    /// inside — the panel counted 24 edges where the picture drew 12, and no body-seat gate applies here
     /// because that gate (`crate::session::admits`) is the COMMIT door's.
     ///
     /// So the door's answer is intersected with the names the index
@@ -830,14 +829,10 @@ impl BlendTool {
     /// placement editor's survival step takes.
     ///
     /// The membership test is the target NODE's edge names
-    /// (`all_edges`), not the drawn body's: a name that survived on
-    /// another body of a multi-body node is therefore not flagged
-    /// here. The commit door admits one such target: a pattern, a
-    /// family the body gate takes as a body (`crate::session::admits`),
-    /// whose name table covers every member
-    /// (`work/chrome/blend-reconcile-says-the-commit-door-admits-only-single-body-targets.md`).
-    /// Closing the gap would need the pick index, which the survival
-    /// step runs before this frame's is built.
+    /// (`all_edges`), not the drawn body's, and on a pattern the two
+    /// agree: the family's table names each member's edges apart, so a
+    /// name held on one member is no other member's, and it leaves the
+    /// table with its member.
     pub fn reconcile(
         &mut self,
         doc: &Doc<ProfileProgram>,
