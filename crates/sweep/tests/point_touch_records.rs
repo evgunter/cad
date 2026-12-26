@@ -966,3 +966,122 @@ fn a_touch_on_an_edge_a_face_took_in_is_the_arcs_ends() {
     let (carried, _) = carry(|_| (2.0, 6.0));
     assert_eq!(carried, Err(topo::CarryRefusal::Stale { record: 0 }));
 }
+
+fn zz_rigid(m: &geom_core::Affine3<f64>, b: &Body<f64>) -> Body<f64> {
+    topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol())).unwrap()
+}
+
+/// `b` about z, the corner `v` turned to azimuth -π/2 + `past`, leaned by
+/// `lean`, and `low` (its own lowest point then) set at (2, 2, 1).
+fn zz_stand(b: &Body<f64>, v: VertexKey, past: f64, lean: f64, low: Point3<f64>) -> (Body<f64>, f64) {
+    use sweep::test_support::turn_about;
+    let at = b.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+    let spin = turn_about([0.0; 3], [0.0, 0.0, 1.0], -core::f64::consts::FRAC_PI_2 + past - at.y.atan2(at.x));
+    let tilt = turn_about([0.0; 3], [1.0, 0.0, 0.0], lean);
+    let b = zz_rigid(&tilt, &zz_rigid(&spin, b));
+    let low = tilt.transform_point(low);
+    let t = geom_core::Affine3::translation(Vec3::new(2.0 - low.x, 2.0 - low.y, 1.0 - low.z));
+    let b = zz_rigid(&t, &b);
+    let least = b.vertex_points().map(|(_, p)| p.z).fold(f64::INFINITY, f64::min);
+    (b, least - 1.0)
+}
+
+fn zz_ask(shape: &str, how: &str, b: &Body<f64>, h: f64) {
+    let (body, _) = graft(slab(), b);
+    let kind = |c: Cell| match c { Cell::Face(f) => format!("F:{:?}", body.face_surface(f).unwrap().kind()), Cell::Edge(_) => "E".into(), Cell::Vertex(_) => "V".into(), };
+    let mut held: Vec<(Cell, Cell)> = vec![];
+    let mut asked = String::new();
+    let end = loop {
+        let found = all_findings(&body, &held);
+        if found.is_empty() { break "OK".to_owned(); }
+        let more: Vec<_> = found.iter().filter_map(topo::census_contact_row).map(|r| (r.cells[0], r.cells[1])).filter(|c| !held.contains(c)).collect();
+        if more.is_empty() {
+            let mut k: Vec<String> = found.iter().map(|e| { let d = format!("{e:?}"); let n: String = d.chars().take_while(|c| c.is_alphanumeric()).collect(); if n == "CensusUndecidable" { "Und".into() } else { n } }).collect();
+            k.sort(); let mut out = String::new(); let n = k.len(); k.dedup_by(|a, b| a == b); out += &format!("{n}:{}", k.join("+"));
+            break format!("{out} {:?}", unread(&body, &held));
+        }
+        for m in &more { asked += &format!("{}-{} ", kind(m.0), kind(m.1)); }
+        held.extend(more);
+    };
+    println!("SW\t{shape}\t{how}\t{h:.1e}\t[{}]\t{end}", asked.trim());
+}
+
+fn zz_low_corner(b: &Body<f64>, near: impl Fn(Point3<f64>) -> f64) -> VertexKey {
+    b.vertex_points().min_by(|x, y| near(x.1).total_cmp(&near(y.1))).unwrap().0
+}
+
+#[test]
+fn zz_sweep() {
+    use sweep::test_support::{lofted_cylinder, revolved_about_y, turn_about};
+    let e = tol().eps();
+    let mut steps: Vec<(String, f64)> = [0.0, 1.0, 2.0, 5.0, 10.0, 30.0, 100.0].map(|k| (format!("{k}e"), k * e)).into();
+    steps.extend([0.03, 0.1, 0.3, 0.6].map(|k| (format!("{k}rt"), k * e.sqrt())));
+    let up = turn_about([0.0; 3], [1.0, 0.0, 0.0], core::f64::consts::FRAC_PI_2);
+    let flat = sketch_from_axes(Point3::new(0.0, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y(), tol());
+    let lean: f64 = 0.6;
+    let rims = [
+        ("disc rim", extruded(flat, vec![circle((0.0, 0.0), 0.5, 0.0)], 0.05, tol()), 0.5),
+        ("cylinder rim", extruded(flat, vec![circle((0.0, 0.0), 0.5, 0.0)], 0.6, tol()), 0.5),
+        ("cone rim", zz_rigid(&up, &revolved_about_y([(0.0, 0.0), (0.5, 0.0), (0.3, 0.5), (0.0, 0.5)].map(|(x, y)| (Point2::new(x, y), 0.0)).into(), sweep::Revolution::Full, tol())), 0.5),
+        ("spline rim", lofted_cylinder(0.6, tol()), 1.0),
+    ];
+    for (shape, b, r) in &rims {
+        let v = zz_low_corner(b, |p| if (p.x.hypot(p.y) - r).abs() < 1e-9 { p.z.abs() } else { 9.0 });
+        for (how, d) in &steps { for side in [1.0, -1.0] {
+            let (b, h) = zz_stand(b, v, side * d / r, lean, Point3::new(0.0, -r, 0.0));
+            zz_ask(shape, &format!("{how}{}", if side > 0.0 { "+" } else { "-" }), &b, h);
+        } }
+    }
+    let (big, small) = (0.5, 0.2);
+    for (how, d) in &steps { for (way, a, b) in [("along", 0.0, 1.0), ("along-", 0.0, -1.0), ("round", 1.0, 0.0), ("round-", -1.0, 0.0), ("both", 0.7, 0.7)] {
+        let from = (-lean.cos()).atan2(lean.sin());
+        let torus = zz_rigid(&up, &revolved_about_y(bulge_vec(big, small, from + a * d / small), sweep::Revolution::Full, tol()));
+        let (r, z) = (big + small * lean.sin(), -small * lean.cos());
+        let v = zz_low_corner(&torus, |p| (p.x.hypot(p.y) - r).hypot(p.z - z));
+        let (torus, h) = zz_stand(&torus, v, b * d / r, lean, Point3::new(0.0, -r, z));
+        zz_ask("torus", &format!("{how} {way}"), &torus, h);
+    } }
+    for (how, d) in &steps { for (way, x, y) in [("x", 1.0, 0.0), ("y", 0.0, 1.0), ("xy", 0.6, 0.8)] {
+        let ball = sweep::test_support::ball_poled(0.5, Vec3::new(2.0, 2.0, 1.5), Vec3::new(2.0 * d * x, 2.0 * d * y, 1.0), tol());
+        zz_ask("ball", &format!("{how} {way}"), &ball, d * d);
+    } }
+    // A spline tube that rises from its end, its keel an edge: turned so that
+    // the keel's lowest point is `d` in from the end.
+    let path = [(0.0, 0.0, 1.0, 0.0), (0.5, 0.15, 0.9, 0.4), (1.0, 0.7, 0.6, 0.8)];
+    let places: Vec<_> = path.iter().map(|&(x, z, tx, tz): &(f64, f64, f64, f64)| {
+        let n = tx.hypot(tz); let (tx, tz) = (tx / n, tz / n);
+        sketch_from_axes(Point3::new(x, 0.0, z), Vec3::new(tz, 0.0, -tx), Vec3::unit_y(), tol())
+    }).collect();
+    let sections: Vec<_> = path.iter().map(|_| vec![circle((0.0, 0.0), 0.2, 0.0)]).collect();
+    let made = sweep::loft_body(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol());
+    let tube = match made { Ok(t) => t.body.into_body(), Err(e) => { println!("SW\ttube\t-\t-\t-\tno loft {e:?}"); return; } };
+    let v = zz_low_corner(&tube, |p| p.x.abs() + (p.z + 0.2).abs());
+    let start = tube.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+    let keel = |b: &Body<f64>| {
+        let c = b.edges().map(|(k, _)| k).filter(|&k| <[_; 2]>::from(b.edge_vertices(k).unwrap()).contains(&v)).find_map(|k| {
+            let c = b.edge(k).unwrap().certified().unwrap();
+            let (t0, t1) = c.params(); let (p, q) = (c.carrier().eval(t0), c.carrier().eval(t1));
+            ((p - q).x.abs() > 0.3).then(|| (c.carrier().clone(), t0, t1))
+        }).unwrap(); c
+    };
+    let (c, t0, t1) = keel(&tube);
+    let (from, dir) = if (c.eval(t0) - start).norm() < 1e-9 { (t0, 1.0) } else { (t1, -1.0) };
+    for (how, d) in &steps {
+        // The slope `d` in, by a central difference.
+        let s = |x: f64| c.eval(from + dir * x);
+        let speed = (s(1e-4) - s(0.0)).norm() / 1e-4;
+        let x = d / speed;
+        let slope = |x: f64| { let k = 1e-4; let (p, q, m) = (s(x + 2.0 * k), s(x + k), s(x)); let v = (q - m) * 4.0 - (p - m); v.z.atan2(v.x) };
+        let turn = turn_about([start.x, 0.0, start.z], [0.0, 1.0, 0.0], slope(x));
+        let b = zz_rigid(&turn, &tube);
+        let low = turn.transform_point(s(x));
+        let b = zz_rigid(&geom_core::Affine3::translation(Vec3::new(2.0 - low.x, 2.0 - low.y, 1.0 - low.z)), &b);
+        let h = b.vertex_points().map(|(_, p)| p.z).fold(f64::INFINITY, f64::min) - 1.0;
+        zz_ask("spline keel", how, &b, h);
+    }
+}
+
+fn bulge_vec(big: f64, small: f64, from: f64) -> Vec<(Point2<f64>, f64)> {
+    let third = 2.0 * core::f64::consts::PI / 3.0;
+    (0..3).map(|i| { let a = from + third * f64::from(i); (Point2::new(big + small * a.cos(), small * a.sin()), (third / 4.0).tan()) }).collect()
+}
