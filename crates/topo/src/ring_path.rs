@@ -1141,6 +1141,7 @@ pub(crate) struct SplineArc<T: Real> {
 }
 
 impl<T: Decide> SplineArc<T> {
+    pub(crate) fn zz(&self) -> (Point3<T>, Point3<T>) { let [a, b] = self.ends(); (a, b) }
     /// The arc on the value channel, on its carrier's own value view
     /// ([`geom::Curve3::value_view`]): what the carrier remembers of its
     /// rates serves every path the arc is read against.

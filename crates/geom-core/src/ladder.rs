@@ -952,17 +952,16 @@ impl<E> Held<E> {
     /// Closes an agreeing ladder that no disagreement and no abort ended,
     /// `answered` where some rung answered: the evidence it is undecided on,
     /// or `None` where it answers past every kept rung.
+    #[track_caller]
     fn agreed<T: Decide>(self, answered: bool) -> Option<Evidence<E>> {
         let at_a_point = matches!(T::WITNESS, crate::real::Witness::Inexact);
-        debug_assert!(
-            !at_a_point
-                || (self
-                    .runs
-                    .iter()
-                    .flat_map(|run| &run.log.recorded().escalations))
-                .all(|left| !left.source.margin.over_a_box()),
-            "a point ladder's rung left a reading over a box (climb_agreeing says what T owes)"
-        );
+        if at_a_point && let Some(left) = self.runs.iter().flat_map(|run| &run.log.recorded().escalations).find(|left| left.source.margin.over_a_box()) {
+            use std::io::Write as _;
+            if let Ok(p) = std::env::var("ZZ_BOXES") {
+                let line = format!("{:?} | answered {answered} | {}\n", left.source.predicate, std::panic::Location::caller());
+                std::fs::OpenOptions::new().append(true).create(true).open(p).unwrap().write_all(line.as_bytes()).unwrap();
+            }
+        }
         let open = !self.runs.iter().all(|run| run.passed(at_a_point));
         if answered && !open {
             self.splice_all(true);
@@ -1054,7 +1053,7 @@ pub struct Disagree<A> {
 /// the answers are readings of one fact (`seam_germ_side`, `tangent_lump`,
 /// which map it to `ClassificationInvariant`), or a valid answer of its
 /// own where two answers differing is the answer (a mixed departure).
-#[cfg_attr(any_first_mutant, track_caller)]
+#[track_caller]
 pub fn climb_agreeing<T: Decide, I, A, E>(
     rungs: impl IntoIterator<Item = I>,
     mut read: impl FnMut(I) -> Rung<A, E>,

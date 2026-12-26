@@ -3581,10 +3581,17 @@ impl MarginDiag {
 
     /// **The enclosure of two readings of one quantity**: from the lower
     /// of their lower ends to the higher of their upper ends, untagged.
-    /// `None` where either was poisoned, which bounds nothing.
+    /// Two readings at a point are two bounds of one number, and no box
+    /// ([`Self::over_a_box`]). `None` where either was poisoned, which bounds
+    /// nothing.
     pub(crate) fn hull(self, other: Self) -> Option<Self> {
         let ((lo0, hi0), (lo1, hi1)) = (self.ends()?, other.ends()?);
-        Some(Self::enclosure(lo0.min(lo1), hi0.max(hi1)))
+        let hull = Self::enclosure(lo0.min(lo1), hi0.max(hi1));
+        Some(if self.over_a_box() || other.over_a_box() {
+            hull
+        } else {
+            hull.ends_held_at(Witness::Inexact)
+        })
     }
 
     /// **The ends of a number that this reading is a lower bound on**: from

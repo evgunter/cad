@@ -556,7 +556,7 @@ fn bystander(
 /// The section loop a ball (`centre`, radius `big`) cuts the
 /// radius-0.5 cylinder about `z` in, carried, and the cylinder's
 /// frame.
-fn carried_loop(centre: Point3<f64>, big: f64) -> (geom_brep::CarriedComponent<f64>, CylFrame) {
+pub(super) fn carried_loop(centre: Point3<f64>, big: f64) -> (geom_brep::CarriedComponent<f64>, CylFrame) {
     let frame = CylFrame::canonical(0.5);
     let geom_brep::SectionRead::Built(section) = geom_brep::pair_section(
         &frame.surface(geom_core::Tol::witness()),

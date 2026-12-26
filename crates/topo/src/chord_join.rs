@@ -4791,6 +4791,10 @@ impl<T: Decide> IslandReading<T> {
             references,
             |w| {
                 let read = paths_rung(self.carrier.paths((w, self.q), band), &mut read);
+                if std::env::var("ZZ_PATHS").is_ok() && matches!(read, Rung::InBand(_) | Rung::Blocked(_) | Rung::Unsettled(_)) {
+                    let arcs: Vec<_> = self.arcs.iter().map(|a| match a { LoopArc::Spline(s) => format!("spline {:?}..{:?}", s.zz().0, s.zz().1), LoopArc::Line { .. } => "line".into(), LoopArc::Conic(_) => "conic".into(), _ => "other".into() }).collect();
+                    eprintln!("ZZT w {w:?} q {:?} arcs {arcs:?} surface {:?}", self.q, self.surface.kind());
+                }
                 passed |= matches!(read, Rung::Passes);
                 read
             },
@@ -7075,6 +7079,8 @@ mod sibling_escalation_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod sphere_island_rows;
+#[cfg(test)]
+mod agreeing_paths_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_wall_ring_rows;
