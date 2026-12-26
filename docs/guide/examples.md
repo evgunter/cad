@@ -41,6 +41,8 @@ through the journey of the guide's section 2 (`run_body`).
 | build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs` |
 | mirror half a part | `clevis.rs` |
 | study tolerances | `tolerance.rs`, `mcplate.rs` |
+| ask how far a dimension may move | `tolerance.rs` (`spacing_range`) |
+| ask whether a pin clears its bore | `chain.rs` (`joint`) |
 | assemble parts | `docs/guide/assembly.md`, `assembly.rs` |
 | work in Python | `crates/pncad-py/examples/bracket.py`, guide §2.8 |
 
@@ -97,6 +99,7 @@ does, you can do. `demos/README.md` says more of each scene.
 | `checks.rs` | the advisory checks, and how to read their report |
 | `tolerance.rs`, `mcplate.rs` | one plate's tolerances: what can be proved, and what a sample shows |
 | `chaintol.rs`, `mcchain.rs` | the same two for a four-link chain |
+| `chain.rs` | that chain's document, and the fit of one joint: a clearance claimed and proved over the shop's tolerances |
 
 Some scenes also try something that the kernel refuses, and check that
 it still does (`walls.rs`).

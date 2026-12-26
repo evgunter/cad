@@ -2,13 +2,16 @@
 
 mod tests {
     use demo_tour::chain::{
-        BORE_RADIUS, JOINT_SIGMA, PIN_RADIUS, RADIUS_TOLERANCE, RUNNING_CLEARANCE, bent, census,
+        BORE_RADIUS, JOINT_SIGMA, Joint, PIN_RADIUS, RADIUS_TOLERANCE, RUNNING_CLEARANCE, bent, census,
         joint, study,
+    };
+    use pncad::analysis::{
+        AssertionVerdict, BoxAxis, ParamBox, SymbolicDials, assertion_at,
     };
     use pncad::analysis::{
         ClearanceEvidence, ClearanceMemo, ClearanceOutcome, clearances_at_nominal,
     };
-    use pncad::document::{DocEdit, FreeValue, Stop, apply};
+    use pncad::document::{DocEdit, FreeValue, Speaker, Stop, apply};
     use pncad::geom_core::Tol;
 
     /// **The `⊔` census tells a bent joint from a straight one**: two
@@ -96,5 +99,52 @@ mod tests {
                 "{what}: the closest pair is the gap apart, {gap:e} m: {pair:?}"
             );
         }
+    }
+
+    /// **Over a box of sizes the claim is read over the box, and not as
+    /// drawn.** Over the sizes with the bore on its small side and the
+    /// pin on its large one, the gap runs from the tightest up to 0.04 mm.
+    /// A claim halfway from there to the drawn gap holds as drawn and is
+    /// violated here, by a pair that far apart at the box's middle.
+    ///
+    /// The box lies wholly on one side of the claim. Over one that
+    /// straddles it the engine spends its whole pair budget, more than a
+    /// minute, and refuses
+    /// (`work/clear/a-lower-bounds-box-dependent-refusal-gives-the-drive-no-cue.md`).
+    #[test]
+    fn a_claim_that_holds_only_as_drawn_is_violated_over_the_tight_sizes() {
+        let tol = Tol::witness();
+        let drawn = BORE_RADIUS - PIN_RADIUS;
+        let half = 0.5 * RADIUS_TOLERANCE;
+        let (widest, middle) = (drawn - 2.0 * half, drawn - 3.0 * half);
+        let Joint { doc, assertion } = joint(0.5 * (drawn + widest), tol);
+        let as_drawn =
+            clearances_at_nominal(&doc, &mut ClearanceMemo::new(), None, &Stop::default(), tol)
+                .expect("nothing stops the run");
+        assert_eq!(as_drawn[0].answer, ClearanceOutcome::Holds, "as drawn");
+        let tight = [("bore_r", (-RADIUS_TOLERANCE, -half)), ("pin_r", (half, RADIUS_TOLERANCE))]
+            .map(|(name, (lo, hi))| {
+                (doc.var_named(name).expect("declared"), BoxAxis::Varying { lo, hi })
+            });
+        let over = assertion_at(
+            &doc,
+            assertion,
+            &ParamBox::from_axes(tight.into_iter().collect()),
+            SymbolicDials::default(),
+            &Stop::default(),
+            tol,
+        )
+        .expect("nothing stops the run");
+        let Some(AssertionVerdict::Clearance(report)) = &over else {
+            panic!("the claim is a clearance: {over:?}");
+        };
+        let answer = ClearanceOutcome::of(report.verdict(), Speaker::of(&doc));
+        let ClearanceOutcome::Violated(ClearanceEvidence::Pair(pair)) = &answer else {
+            panic!("the box violates the claim by a pair: {answer:?}");
+        };
+        assert!(
+            (pair.distance - middle).abs() < tol.eps(),
+            "the pair stands at the box's middle, {middle:e} m apart: {pair:?}"
+        );
     }
 }

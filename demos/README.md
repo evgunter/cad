@@ -25,8 +25,9 @@ certified cells take minutes, where a scene takes seconds, so they have
 their own command. They ask what a designer asks of a part: whether a
 requirement holds over every size the shop may cut (`plate` and
 `chain`), how far a dimension may move before the part stops being the
-part (`plate`), and whether a pin clears its bore by at least so much
-(`chain`). The header of each example says what it asks and how.
+part (`plate`), and whether a pin has at least so much radial play in
+its bore (`chain`, with the two drawn on one axis: a pin in service
+leans to one side and touches). The header of each example says what it asks and how.
 None of these renders a 3-D picture.
 
 Each body is checked at tiers 1 to 3, and a boolean's result at tier 3′
@@ -363,7 +364,7 @@ sampled one covers the whole distribution, and proves nothing.
 
 - **`plate-density.svg`**: a plate with two holes. The sheet shows
   where the walls may stand over the widest box that certifies whole,
-  0.625 of the study, beside a cloud that runs past it. A wider box
+  0.625 of each tolerance, beside a cloud that runs past it. A wider box
   has a corner where the web is under its asserted floor.
 - **`chain-density.svg`**: four bars joined end to end, with an error in
   the angle at each joint. The error grows along the chain. The sheet

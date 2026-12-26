@@ -21,13 +21,13 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 - **The clearance** is `chain::joint` (`demos/tour/src/chain.rs`), run by
   `demo-tour certified`. The row was wrong that `chain` has holes: its pins
   stand inside solid bars. So the joint is drawn as it is made, a link plate
-  with two bores and a pin, and claims that the pin clears its bore by at
-  least 0.03 mm, as drawn and over every pair of radii within tolerance.
+  with two bores and a pin through one, and claims at least 0.03 mm of
+  radial play, as drawn and over every pair of radii within tolerance.
   `the_joint_holds_its_whole_gap_and_no_more` (`demos/tour/tests/chain.rs`)
   holds the claim to the difference of the radii, and shows that one past it
   is violated by a pair that far apart.
 - **The range** is `tolerance::spacing_range`, over the plate with its holes
-  cut. It costs 22 replays, some 40 s. Inward it stops at the web's floor
+  cut (`RANGE_REPLAYS` says what it costs). Inward it stops at the web's floor
   (0.05 mm), before the web closes (0.3 mm), and outward at the plate's end
   (1.2 mm). Each side is proven to within a twentieth of its limit.
 
