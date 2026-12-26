@@ -1376,8 +1376,8 @@ type GcdKey = (u128, u128, usize, u64);
 struct SettledGcd {
     /// The gcd, or that none was found.
     g: Option<Poly>,
-    /// Whether it ran out of work, or the ring's bound stopped it.
-    lost: Lost,
+    /// What finding it came to.
+    since: Since,
 }
 
 std::thread_local! {
@@ -1411,7 +1411,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let SettledGcd { g, lost } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+    let SettledGcd { g, since } = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
         Some(hit) => hit,
         None => {
             let mut work = gcd_work(budget);
@@ -1419,12 +1419,16 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             let g = gcd::gcd(num, k, &mut work);
             // A gcd found is the gcd at every bound: what the bound
             // stopped on the way to it cost nothing.
-            let stopped = g.is_none() && before.lost().stopped;
+            let Since { lost, spent } = before.since();
+            let stopped = g.is_none() && lost.stopped;
             NOTED.set(before);
             let short = work.exhausted();
             let entry = SettledGcd {
                 g,
-                lost: Lost { short, stopped },
+                since: Since {
+                    lost: Lost { short, stopped },
+                    spent,
+                },
             };
             SETTLE_GCDS.with(|m| {
                 let mut m = m.borrow_mut();
@@ -1436,7 +1440,7 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             entry
         }
     };
-    lost.note();
+    since.note();
     g
 }
 
@@ -1624,7 +1628,7 @@ pub(super) fn take_refusal() -> Option<Refusal> {
 /// it answered saying so. Counted on the thread as it happens
 /// ([`fell_short`], [`ring_stopped`]) and read over a stretch by [`Mark`]. A
 /// memo keeps it beside its answer and notes it again on a hit
-/// ([`Lost::note`]), and the walk carries it to every node built over it.
+/// ([`Since::note`]), and the walk carries it to every node built over it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Lost {
     /// The session's budget cost a form something ([`fell_short`]): a
@@ -1637,16 +1641,6 @@ pub(super) struct Lost {
 }
 
 impl Lost {
-    /// Notes it again, as the work it was read over noted it.
-    pub(super) fn note(self) {
-        if self.short {
-            fell_short();
-        }
-        if self.stopped {
-            ring_stopped();
-        }
-    }
-
     /// What either gave up.
     pub(super) fn or(self, other: Self) -> Self {
         Self {
@@ -1656,16 +1650,46 @@ impl Lost {
     }
 }
 
-/// How often each half of [`Lost`] was noted on this thread, at a moment:
-/// the start of a stretch that [`Mark::lost`] reads the end of.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// **What a stretch came to**: what it gave up, and what it cost at a wider
+/// ring ([`spend`]). A memo's answer comes to what the work it stands for
+/// came to, so neither turns on whether some earlier ask, on this thread or
+/// in this session, has filled the memo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Since {
+    pub(super) lost: Lost,
+    pub(super) spent: u64,
+}
+
+impl Since {
+    /// Notes it again, as the work it was read over noted it.
+    pub(super) fn note(self) {
+        if self.lost.short {
+            fell_short();
+        }
+        if self.lost.stopped {
+            ring_stopped();
+        }
+        spend(self.spent);
+    }
+}
+
+/// What was noted on this thread up to a moment: the start of a stretch that
+/// [`Mark::since`] reads the end of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Mark {
     short: u64,
     stopped: u64,
+    spent: u64,
 }
 
 std::thread_local! {
-    static NOTED: Cell<Mark> = const { Cell::new(Mark { short: 0, stopped: 0 }) };
+    static NOTED: Cell<Mark> = const {
+        Cell::new(Mark {
+            short: 0,
+            stopped: 0,
+            spent: 0,
+        })
+    };
 }
 
 impl Mark {
@@ -1673,13 +1697,30 @@ impl Mark {
         NOTED.get()
     }
 
+    /// What the stretch since came to.
+    pub(super) fn since(self) -> Since {
+        let now = Self::now();
+        Since {
+            lost: Lost {
+                short: now.short != self.short,
+                stopped: now.stopped != self.stopped,
+            },
+            spent: now.spent.wrapping_sub(self.spent),
+        }
+    }
+
     /// What was given up since.
     pub(super) fn lost(self) -> Lost {
-        let now = Self::now();
-        Lost {
-            short: now.short != self.short,
-            stopped: now.stopped != self.stopped,
-        }
+        self.since().lost
+    }
+}
+
+/// Counts `units` of coefficient work done at a wider ring.
+pub(super) fn spend(units: u64) {
+    if units > 0 {
+        let mut noted = NOTED.get();
+        noted.spent = noted.spent.wrapping_add(units);
+        NOTED.set(noted);
     }
 }
 

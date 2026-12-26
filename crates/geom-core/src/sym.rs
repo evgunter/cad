@@ -3221,8 +3221,8 @@ struct Reduction {
     /// The ring bound it ran at, which the attempt's budget goes with
     /// (`attempt_budget`).
     bits: u64,
-    /// What the reduction gave up, noted again on a hit.
-    lost: form::Lost,
+    /// What the reduction came to, noted again on a hit.
+    since: form::Since,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -4487,7 +4487,7 @@ fn form_in(
         // bit. Past this attempt's own terms it is built here instead, as
         // any other: whole, it would freeze what stands over it, where
         // frozen itself it is one indeterminate wherever it stands.
-        if pass == Pass::Wider
+        if let Pass::Wider(_) = pass
             && !sess.lost_at(kind, id).stopped
             && let Some(f) = sess.first_form(kind, id)
             && within(sess.budget, &f)
@@ -4571,6 +4571,13 @@ fn form_in(
             }
             memo.insert(id, f);
             continue;
+        }
+        if let Pass::Wider(start) = pass
+            && start.since().spent > RING_WORK
+        {
+            let f = frozen(sess, root);
+            memo.insert(root, Arc::clone(&f));
+            return f;
         }
         let empty = Form::zero();
         let fa = if arity >= 1 {
@@ -4801,7 +4808,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             {
                 sess.reduction_hits += 1;
             }
-            bucket[at].lost.note();
+            bucket[at].since.note();
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
@@ -4819,7 +4826,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         &mut twins,
     )
     .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
-    let lost = before.lost();
+    let since = before.since();
     // Rule B's `cos` twins are recorded here, where the form that
     // carries them is kept: every atom id in a memoized form is in the
     // atom table, so no later read of the table depends on whether
@@ -4835,7 +4842,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             input: Arc::clone(f),
             rules: session_rules,
             bits,
-            lost,
+            since,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4924,17 +4931,18 @@ enum Pass {
     /// form anew.
     Anew,
     /// A retry under the first attempt's rules at a wider ring: it takes
-    /// the first attempt's form of each node that the bound did not stop.
-    Wider,
+    /// the first attempt's form of each node that the bound did not stop, and
+    /// gives its root up past [`RING_WORK`], counted from the mark it holds.
+    Wider(form::Mark),
 }
 
 impl Pass {
-    /// The pass of a retry at the ring bound `bits`. Only the ring's own
-    /// attempt is at a wider one, under the first attempt's rules
-    /// ([`SymRetry::attempts`]).
+    /// The pass of a retry's walk that starts now at the ring bound `bits`.
+    /// Only the ring's own attempt is at a wider one, under the first
+    /// attempt's rules ([`SymRetry::attempts`]).
     fn retry_at(bits: u64) -> Self {
         if bits > rational::COEFF_BITS {
-            Self::Wider
+            Self::Wider(form::Mark::now())
         } else {
             Self::Anew
         }
@@ -5072,6 +5080,8 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
         ..budget
     }
 }
+
+const RING_WORK: u64 = 1 << 20;
 
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
@@ -5486,7 +5496,7 @@ fn rungs(
     // stopped that rung's work on the first attempt.** Its rules are the
     // first attempt's, so where nothing was stopped it would build the
     // same forms again.
-    let wider = attempt > 0 && Pass::retry_at(bits) == Pass::Wider;
+    let wider = attempt > 0 && bits > rational::COEFF_BITS;
     let asks = |lost: form::Lost| !wider || lost.stopped;
     if rules.early
         && asks(sess.lost_at(WalkKind::Early, id))
@@ -8735,7 +8745,7 @@ mod tests {
             let (mut sess, _, f) = sqrt_session();
             ask(&mut sess, &f);
             for entry in sess.reductions.get_mut(&f.digest()).unwrap() {
-                entry.lost.stopped = stopped;
+                entry.since.lost.stopped = stopped;
             }
             let before = form::Mark::now();
             assert!(ask(&mut sess, &f).1, "the entry answers");
@@ -8758,7 +8768,7 @@ mod tests {
                 input: Arc::new(Form::poly(Poly::indet(s))),
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
-                lost: form::Lost::default(),
+                since: form::Since::default(),
                 absent: Box::new([]),
                 out: None,
             });

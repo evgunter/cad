@@ -359,8 +359,8 @@ pub(super) struct Held {
     rules: super::SymRules,
     bits: u64,
     forms: Option<Rc<Closed>>,
-    /// What the build gave up, noted again on a hit.
-    lost: super::form::Lost,
+    /// What the build came to, noted again on a hit.
+    since: super::form::Since,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
@@ -374,7 +374,7 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         .get(&key)
         .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
     {
-        held.lost.note();
+        held.since.note();
         return held.forms.clone();
     }
     let before = super::form::Mark::now();
@@ -383,7 +383,7 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         rules,
         bits,
         forms: built.clone(),
-        lost: before.lost(),
+        since: before.since(),
     });
     built
 }
