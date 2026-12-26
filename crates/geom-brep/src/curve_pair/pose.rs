@@ -913,34 +913,45 @@
 //! of the other span far from every root, and the spans change sides at a root
 //! that the end does not stand at.
 //!
-//! **A root is at another place of the pair where it stands within the zero of
-//! the flatter conic's tangent there**: a chord too shallow to be told from a
-//! touch. A chord `c` of a circle stands `c²/2r` off the tangent at its end, and
-//! on the first circle `c² = 2r₁²(1 − cos Δ)`, `Δ` the angle between. (The
-//! rounder circle leaves its tangent sooner, and by that alone a sliver within
-//! the zero would be two crossings in one order of the pair and a touch in the
-//! other.)
+//! **At it is a distance between two points.** A meeting accounts for the root
+//! nearest it, unless that is decided to be past the band of it. The meeting's own
+//! rise off a curve says nothing here: a corner may stand off its arc by up to the
+//! zero, and a line through it at an angle `φ` then crosses the arc `ε/φ` away.
+//! One function reads this for every kind of pair ([`not_at_the_found`]).
+//!
+//! *Not yet*: a corner is stored to the last digit, and that over the angle can
+//! put its own root past the band at a fine tolerance. A sound corner is then not
+//! its meeting alone
+//! (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
+//!
+//! **Where an extreme is within the zero the two roots can be one touch.** They are
+//! where they stand within the zero of the flatter conic's tangent at the extreme:
+//! a chord too shallow to be told from a touch. A chord `c` of a circle stands
+//! `c²/2r` off the tangent at its end, and on the first circle
+//! `c² = 2r₁²(1 − cos Δ)`, `Δ` the angle between. (The rounder circle leaves its
+//! tangent sooner, and by that alone a sliver within the zero would be two crossings
+//! in one order of the pair and a touch in the other.) So a leg along the tangent of
+//! a corner that stands inside its arc touches there, though it comes out of the arc
+//! farther on.
 //!
 //! **What is offered beside the found meetings:**
 //!
 //! - **where the curves have no root but their rounding's**, by how far they pass
 //!   each other at the extreme that comes nearest ([`Range::rootless`]):
 //!   nothing. A cusp drawn on two circles that touch is this, and its roots can
-//!   stand micrometres off, by the last digit of a radius. The residual runs one way from a found meeting to that
-//!   extreme, so where the extreme is within the zero the meeting's stretch
-//!   takes it in;
+//!   stand micrometres off, by the last digit of a radius. The residual runs one
+//!   way from a found meeting to that extreme, so where the extreme is within the
+//!   zero the meeting's stretch takes it in;
 //! - **where the roots are at an extreme within the zero**, a touch by the
 //!   above: the extreme. A leg folded back over its neighbour is this where the
 //!   lens between them is shallow, its far crossing one with the touch, and the
 //!   touch then stands away from the joint;
-//! - **else** every root that is at no found meeting. Where a meeting is at one,
-//!   the other is its reflection.
+//! - **else** every root that is at no found meeting.
 //!
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
-//! subdivision offers every root, whatever the ends found. Each found meeting
-//! then takes away the root nearest it, where that is at it
-//! ([`beside_the_found`]), and a touch whose crossings are not at it is offered
-//! as those ([`cut_deep`]).
+//! subdivision offers every root, whatever the ends found, and those at no found
+//! meeting are left. A touch whose crossings are not at it is offered as those
+//! ([`cut_deep`]).
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
 //! joins it to that, the meeting says that its stretch took the place in
@@ -949,8 +960,9 @@
 //! whose arcs only touch, or whose crossing is behind its joint, is one meeting.
 //!
 //! **Over a box the roots are as wide as the rounding over the angle they cross
-//! at**, and one that cannot be told from the found meeting is offered: the pair
-//! refuses (`MeetRead::PairGap`) where its middle would answer.
+//! at.** The one nearest a found meeting is that meeting's where it cannot be told
+//! from it, as a corner known only to a box is on both curves. Where neither is
+//! nearest both are offered, and the pair refuses (`MeetRead::PairGap`).
 //!
 //! **A pair read as in one plane ([`Coplanarity::Read`]) is offered no touch.**
 //! Its readers take a meeting as a point, and excuse none.
@@ -2967,17 +2979,26 @@ fn line_beside_conic<T: geom::StoresFoot>(
         return Ok(Pose::Generic(Vec::new()));
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
-        Owed::Across => return Ok(Pose::Generic(Vec::new())),
+        Owed::Across if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
         Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
             return Ok(Pose::Generic(Vec::new()));
         }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
-        Owed::Other(j) if reflected(k, &range, j, e, band) => {
+        Owed::Other(j) if planes == Coplanarity::Read && reflected(k, &range, j, e, band) => {
             (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
         }
         // Ringing drops the one within the band of the found meeting's point.
-        Owed::Other(_) => (Harmonic::Cross(range.roots().to_vec()), Root::Unread),
+        Owed::Other(_) if planes == Coplanarity::Read => {
+            (Harmonic::Cross(range.roots().to_vec()), Root::Unread)
+        }
+        Owed::Other(_) | Owed::Across => {
+            let mut roots = Vec::with_capacity(2);
+            for theta in range.roots() {
+                roots.extend(place(theta, Root::Unread)?);
+            }
+            return Ok(Pose::Generic(not_at_the_found(roots, known, band)));
+        }
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
@@ -3602,7 +3623,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
             let found = coplanar_ellipses(a, (ka, kb), planes, &place, band)?;
             Ok(match (planes, found) {
                 (Coplanarity::Given, Pose::Generic(roots)) => {
-                    Pose::Generic(beside_the_found((ka, kb), roots, known, band))
+                    Pose::Generic(not_at_the_found(roots, known, band))
                 }
                 (_, pose) => pose,
             })
@@ -3900,8 +3921,8 @@ fn coplanar_circles<T: Decide>(
     )
     .principal_as(EdgePairPose::Branch, Band::least());
     let range = past(T::zero(), toward);
-    // How far a root stands from the flatter circle's tangent at another place,
-    // from the chord between them on the first (module docs, "A root at a found
+    // How far a root stands from the flatter circle's tangent at an extreme, from
+    // the chord between them on the first (module docs, "A root at a found
     // meeting").
     let flatter = ra.max(rb);
     let one_with = |at: T, root: T| {
@@ -3912,12 +3933,7 @@ fn coplanar_circles<T: Decide>(
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
-            && (range.rootless(ra + rb) || one_with(at, ahead))
-    };
-    let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
-    let left = || -> Vec<T> {
-        let roots = [ahead, behind].into_iter();
-        roots.filter(|&root| at(root).is_none()).collect()
+            && (planes == Coplanarity::Read || range.rootless(ra + rb) || one_with(at, ahead))
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
         Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(ra + rb) => {
@@ -3925,12 +3941,14 @@ fn coplanar_circles<T: Decide>(
         }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
-        Owed::Other(_) => {
-            let other = at(ahead).or_else(|| at(behind));
-            let roots = other.map_or_else(left, |j| vec![range.mirror(j.ta)]);
-            (Harmonic::Cross(roots), Root::Unread)
+        Owed::Across if planes == Coplanarity::Read => return Ok(Pose::Generic(Vec::new())),
+        Owed::Other(j) if planes == Coplanarity::Read => {
+            (Harmonic::Cross(vec![range.mirror(j.ta)]), Root::Unread)
         }
-        Owed::Across => (Harmonic::Cross(left()), Root::Unread),
+        Owed::Other(_) | Owed::Across => {
+            let roots = [ahead, behind].map(|root| place(root, Root::Unread));
+            return Ok(Pose::Generic(not_at_the_found(roots.into(), known, band)));
+        }
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
@@ -4073,13 +4091,11 @@ fn cut_deep<T: Decide>(
         .then(|| cut.map(|(_, at)| place(at, Root::Unread)))
 }
 
-/// **The roots that no found meeting accounts for**: each accounts for the
-/// root nearest it, where that is at it ([`rise`] within the zero). Solved for
-/// again where the conics cross at a shallow angle, that root lies off the
-/// found place by its own rounding over the angle, and would read as another.
-/// A nearest that is not decided is none.
-fn beside_the_found<T: Decide>(
-    conics: (&dyn Conic<T>, &dyn Conic<T>),
+/// **The roots that no found meeting accounts for**, of a pair given in one plane
+/// (module docs, "A root at a found meeting"): a meeting accounts for the root
+/// nearest it, unless that is decided to be past the band of it as a point. A
+/// nearest that is not decided is none, and a touch is no root.
+fn not_at_the_found<T: Decide>(
     mut roots: Vec<Candidate<T>>,
     known: &[Candidate<T>],
     band: Band,
@@ -4094,11 +4110,12 @@ fn beside_the_found<T: Decide>(
             })
         };
         let nearest = (0..roots.len()).find(|&k| {
-            matches!(roots[k].root, Root::Crossing)
+            !matches!(roots[k].root, Root::Contact(_))
                 && (0..roots.len()).all(|l| l == k || nearer(k, l))
-                && in_zero(rise(conics, found, &roots[k]), band)
         });
-        if let Some(k) = nearest {
+        if let Some(k) = nearest
+            && super::ringed_by([found.point], roots[k].point, band).ringed
+        {
             roots.remove(k);
         }
     }

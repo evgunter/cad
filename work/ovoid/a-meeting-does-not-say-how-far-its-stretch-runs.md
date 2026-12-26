@@ -4,7 +4,7 @@ kind: issue
 title: A meeting does not say how far it runs where no end of either span is in its stretch
 status: open
 opened: 2026-12-24
-priority: P0
+priority: P2
 cost: H
 ---
 
@@ -81,8 +81,8 @@ the line cuts the circle 1.07e-9 m deep, just past ε, at a place that is on nei
 segment. So its refusal is of the carriers and not of the sliver.
 
 Nothing gets laxer while lines and circles are read by `seg`. It matters when they
-move onto the instance, so this blocks
-`profile-validation-reads-its-pairs-through-the-plane-instance`, which has to say
+move onto the instance, and
+`profile-validation-reads-its-pairs-through-the-plane-instance` has to say then
 whether a sliver passes. `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
 (`crates/profile/src/plane_differential.rs`) holds that nothing excused crosses but
 as above.

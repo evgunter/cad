@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance, a-meeting-does-not-say-how-far-its-stretch-runs]
+blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
 ---
 
 
@@ -127,3 +127,7 @@ judged.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 - 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+
+Moving lines and circles onto the reader would accept slivers that `seg` refuses: 2,200
+of 22,287 drawn joints whose legs stay within ε for a while and part without crossing
+([`a-meeting-does-not-say-how-far-its-stretch-runs`](a-meeting-does-not-say-how-far-its-stretch-runs.md)).

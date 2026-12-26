@@ -1355,25 +1355,29 @@ fn only_vertices<T: Decide>(
         .is_ok_and(|m| m.shared.is_none() && m.joined.is_empty() && m.points.iter().all(shared))
 }
 
+/// [`only_vertices`] of `pair` in both orders, at `f64` and at `Interval`.
+fn lanes_excuse(pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> [(&'static str, bool); 4] {
+    let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+    let said = |pair, vertices: &[_]| {
+        let got = edges(Place::Flat, pair);
+        let got = got.in_one_plane().sharing(vertices, band()).meet(band());
+        let over = boxed(Place::Flat, pair);
+        let over = over.in_one_plane().sharing(vertices, band()).meet(band());
+        [
+            ("f64", only_vertices(&got, vertices)),
+            ("Interval", only_vertices(&over, vertices)),
+        ]
+    };
+    let ([a, b], [c, d]) = (said(pair, vertices), said([pair[1], pair[0]], &swapped));
+    [a, b, c, d]
+}
+
 /// [`only_vertices`] of `pair` on a record, in both orders and at `f64` and
 /// `Interval`: what they all say.
 fn excused(label: &str, pair: [Flat; 2], vertices: &[(SpanEnd, SpanEnd)]) -> bool {
-    let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
-    let said: Vec<bool> = [(pair, vertices), ([pair[1], pair[0]], &swapped)]
-        .into_iter()
-        .flat_map(|(pair, vertices)| {
-            let got = edges(Place::Flat, pair);
-            let got = got.in_one_plane().sharing(vertices, band()).meet(band());
-            let over = boxed(Place::Flat, pair);
-            let over = over.in_one_plane().sharing(vertices, band()).meet(band());
-            [
-                only_vertices(&got, vertices),
-                only_vertices(&over, vertices),
-            ]
-        })
-        .collect();
-    assert!(said.iter().all(|&s| s == said[0]), "{label}: {said:?}");
-    said[0]
+    let said = lanes_excuse(pair, vertices);
+    assert!(said.iter().all(|s| s.1 == said[0].1), "{label}: {said:?}");
+    said[0].1
 }
 
 /// The unit circle's or ellipse's arc to `at`, and back from there along one
@@ -1473,8 +1477,13 @@ fn leg_through(
 fn off_the_host((big, small): (f64, f64), leg: Flat, share: f64) -> f64 {
     let (carrier, (t0, t1)) = leg.placed(&Place::Flat.frame());
     let p = carrier.eval(t0 + (t1 - t0) * share);
-    let level = (p.x / big).powi(2) + (p.y / small).powi(2) - 1.0;
-    level / (2.0 * (p.x / big.powi(2)).hypot(p.y / small.powi(2)))
+    level_off((big, small), [p.x, p.y])
+}
+
+/// [`off_the_host`] of the point `(x, y)`.
+fn level_off((big, small): (f64, f64), [x, y]: [f64; 2]) -> f64 {
+    let level = (x / big).powi(2) + (y / small).powi(2) - 1.0;
+    level / (2.0 * (x / big.powi(2)).hypot(y / small.powi(2)))
 }
 
 /// **A leg folded back over its neighbour is not one meeting at their joint**,
@@ -1535,7 +1544,19 @@ fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
                     // open, and refuses.
                     let round = host == "circle" && leg != "ellipse";
                     let open = !round && leg != "line" && met.is_err();
-                    assert!(excused || open, "{} {met:?}", of(away));
+                    // At a shallow angle the last digit of the host puts the
+                    // joint's own crossing past the band of it, and it is
+                    // named: the two have no width between them there
+                    // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
+                    let own = met.as_ref().is_ok_and(|m| {
+                        m.points.len() == 1
+                            && m.joined.iter().all(|(_, m)| {
+                                let half =
+                                    [0, 1].map(|k| (on(tj)[k] + [m.point.x, m.point.y][k]) / 2.0);
+                                level_off(axes, half).abs() < 1e-15
+                            })
+                    });
+                    assert!(excused || own || open, "{} {met:?}", of(away));
                 }
             }
             let least = test_utils::fuzz::scaled(200);
@@ -1582,6 +1603,88 @@ fn a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away() {
             assert_eq!(excused(&label, [host, leg], &joint), sound, "{label}");
         }
     }
+}
+
+/// **A corner that stands off an arc by less than the zero accounts for no root
+/// that is past the band of it.** The host ends at the corner, `off` along its
+/// outward normal, and a leg goes back from there, turned by `turn` toward the
+/// normal. Turned in from outside it crosses the host about `off/turn` on, a
+/// thousand zeros and more, and runs hundreds of zeros deep. From inside, turned
+/// in, it does not meet the host again. Along the tangent the two are a touch at
+/// the corner, from up to the zero inside or outside.
+///
+/// Red where the corner is taken for the root on its side, or for one that is
+/// within the zero of the tangent there.
+#[test]
+fn a_corner_off_its_arc_does_not_account_for_a_crossing_past_its_band() {
+    let hosts = [
+        (1.5, Flat::Arc([0.0, 0.0], 1.5, 0.5, 1.2)),
+        (1.0, Flat::Ellipse([0.0, 0.0], (2.0, 1.0), 0.4, (0.5, 1.7))),
+    ];
+    let shallow = 30.0 * Z.sqrt();
+    for (size, host) in hosts {
+        let (carrier, (_, t1)) = host.placed(&Place::Flat.frame());
+        let (at, run) = (carrier.eval(t1), carrier.deriv(t1).normalize());
+        let out = [run.y, -run.x];
+        for (off, turn, crosses) in [
+            (0.9, shallow, true),
+            (0.1, shallow, true),
+            (0.9, 10.0 * shallow, true),
+            (-0.9, shallow, false),
+            (0.0, 0.0, false),
+            (0.9, 0.0, false),
+            (-0.9, 0.0, false),
+        ] {
+            let v = [at.x + out[0] * off * Z, at.y + out[1] * off * Z];
+            let (sin, cos) = f64::sin_cos(turn);
+            let back = [-run.x * cos - out[0] * sin, -run.y * cos - out[1] * sin];
+            // Turned in, short of where it comes out of the host again.
+            let long = if turn == 0.0 { 0.3 } else { size * turn };
+            // One that bends with the host, less than it does, and ends at the
+            // corner.
+            let bent = |p: f64, q: f64| {
+                let c = [v[0] + back[1] * p, v[1] - back[0] * p];
+                let from = (v[1] - c[1]).atan2(v[0] - c[0]);
+                if p == q {
+                    Flat::Arc(c, p, from - long / p, long / p)
+                } else {
+                    Flat::Ellipse(c, (p, q), from, (-long / q, 0.0))
+                }
+            };
+            let line = Flat::Line(v, [v[0] + long * back[0], v[1] + long * back[1]]);
+            for (leg, there) in [
+                (line, SpanEnd::Start),
+                (bent(8.0, 8.0), SpanEnd::Stop),
+                (bent(8.0, 8.1), SpanEnd::Stop),
+            ] {
+                let label = format!("{host:?} by {leg:?}, {off} zeros off, turned {turn:e}");
+                let round = matches!((host, leg), (Flat::Arc(..), Flat::Line(..) | Flat::Arc(..)));
+                for (lane, alone) in lanes_excuse([host, leg], &[(SpanEnd::Stop, there)]) {
+                    if crosses {
+                        assert!(!alone, "{lane}: {label}");
+                    } else {
+                        // An ellipse's shallow corner may be left open, and any
+                        // over a box.
+                        assert!(alone || !round || lane == "Interval", "{lane}: {label}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A line that comes in to a corner off the arc that leaves there** crosses the
+/// arc before it, 8,000 zeros from the corner, though the corner is within the
+/// zero of the circle.
+#[test]
+fn a_line_that_crosses_the_next_arc_before_their_corner_is_not_the_corner_alone() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let joint = [(SpanEnd::Stop, SpanEnd::Start)];
+    let line = Flat::Line([1.0, -1e-4], [0.0, 0.0]);
+    let arc = Flat::Arc([0.0, 10.0 - 0.8e-9], 10.0, -PI / 2.0, 0.5);
+    let met = edges(Place::Flat, [line, arc]);
+    let met = met.in_one_plane().sharing(&joint, band).meet(band);
+    assert!(!only_vertices(&met, &joint), "{met:?}");
 }
 
 /// **A smooth joint of two ellipse arcs is the joint alone**: two halves with
@@ -1650,19 +1753,28 @@ fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
         (SpanEnd::Stop, SpanEnd::Stop),
         (SpanEnd::Start, SpanEnd::Start),
     ];
-    let (d, g) = (1e8 * Z, 50.0 * Z);
-    // The circles are `d(1 − cos θ) − g` apart at `θ`.
-    let at = |off: f64| (1.0 - (g + off * Z) / d).acos();
-    for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
-        let t = at(off);
-        // The first leg's ends, seen from the second's centre.
-        let u = t.sin().atan2(t.cos() - d);
-        let legs = [
-            Flat::Arc([0.0, 0.0], 1.0, -t, 2.0 * t),
-            Flat::Arc([d, 0.0], 1.0 - d + g, -u, 2.0 * u),
-        ];
-        let label = format!("ends {off}ε past the crossings");
-        assert_eq!(excused(&label, legs, &vertices), sound, "{label}");
+    // Where the centres are nearest, the circles cross at so shallow an angle
+    // that their last digit puts a crossing past the band of a vertex at it, and
+    // the sound loops are named too
+    // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
+    for (d, all) in [(1e8 * Z, false), (1e11 * Z, true)] {
+        // The two cross at this angle on the first, and the second's radius
+        // follows.
+        let cross = 1e-3_f64;
+        let radius = (cross.cos() - d).hypot(cross.sin());
+        for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
+            let t = cross + off * Z * radius / (d * cross.sin());
+            // The first leg's ends, seen from the second's centre.
+            let u = t.sin().atan2(t.cos() - d);
+            let legs = [
+                Flat::Arc([0.0, 0.0], 1.0, -t, 2.0 * t),
+                Flat::Arc([d, 0.0], radius, -u, 2.0 * u),
+            ];
+            let label = format!("centres {d:e} apart, ends {off}ε past the crossings");
+            let said = lanes_excuse(legs, &vertices);
+            let right = said.iter().all(|s| s.1 == sound);
+            assert!(right || (sound && !all), "{label}: {said:?}");
+        }
     }
 }
 
