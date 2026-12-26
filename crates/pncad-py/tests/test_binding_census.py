@@ -4274,6 +4274,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

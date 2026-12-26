@@ -917,7 +917,18 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::LuneWidthStraddle
             | R::Parting
             | R::PartingStraddle
-            | R::Normal => return None,
+            | R::Normal
+            | R::IntoCornerRise
+            | R::IntoCornerBend
+            | R::IntoCornerBendStraddle
+            | R::IntoCornerOff
+            | R::IntoCornerAfterLeaving
+            | R::IntoCornerBeforeArriving
+            | R::IntoCornerTurn
+            | R::IntoCornerStraight
+            | R::IntoCornerStraddle
+            | R::IntoCornerWedgeBend
+            | R::IntoCornerWedgeBendStraddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

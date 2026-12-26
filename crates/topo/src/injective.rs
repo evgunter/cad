@@ -1397,6 +1397,10 @@ pub(crate) struct Facts {
     /// a presentation fixture holds one (`Boundary::with_tie`); what
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
+    /// **Each vertex of the face where tier 3 kept an edge leaving it
+    /// tangent into a face's corner** ([`crate::IntoCorner`]), of this
+    /// face or another, with the side it bends to ([`into_corner_apart`]).
+    into_corners: BTreeMap<VertexKey, Vec<crate::IntoCorner>>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
     /// plane over its span, at every member, with the residual the check
@@ -1508,6 +1512,11 @@ impl Facts {
                         .collect();
                     (v, ties)
                 })
+                .collect(),
+            into_corners: vertices
+                .keys()
+                .filter(|&&v| !kept.into_corners(v).is_empty())
+                .map(|&v| (v, kept.into_corners(v).to_vec()))
                 .collect(),
             on_plane: kept
                 .on_plane(face)

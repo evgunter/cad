@@ -2843,7 +2843,8 @@ impl ValidationError {
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. }
-            | Self::TiedVertexUnread { .. } => F::Dihedral,
+            | Self::TiedVertexUnread { .. }
+            | Self::EdgeIntoCornerUnparted { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
@@ -3639,6 +3640,10 @@ pub(crate) mod standing_tests {
         (
             "TiedVertexUnread/Narrow(Zero)",
             "two sides within the zero of each other: no act reads a lune that narrow yet",
+        ),
+        (
+            "EdgeIntoCornerUnparted/Narrow(Zero)",
+            "an edge within the zero of a face it leaves into: no act reads a gap that narrow yet",
         ),
         (
             "LoopSelfMeetingUndecided/Tied/CurveAlike",

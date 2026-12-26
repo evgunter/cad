@@ -2444,6 +2444,27 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
+    for (name, cause) in [
+        ("Cross", crate::IntoCornerRefused::Cross(face)),
+        (
+            "Narrow(Zero)",
+            crate::IntoCornerRefused::Narrow(crate::TieGap::Zero),
+        ),
+        (
+            "Narrow(InBand)",
+            crate::IntoCornerRefused::Narrow(crate::TieGap::InBand(diag())),
+        ),
+    ] {
+        s.push((
+            format!("EdgeIntoCornerUnparted/{name}"),
+            ValidationError::EdgeIntoCornerUnparted {
+                vertex,
+                edge,
+                face,
+                cause,
+            },
+        ));
+    }
     s.push((
         "LoopSelfMeetingUndecided/Unsided".to_string(),
         ValidationError::LoopSelfMeetingUndecided {
