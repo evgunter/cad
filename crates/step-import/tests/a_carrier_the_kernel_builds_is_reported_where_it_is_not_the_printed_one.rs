@@ -2,10 +2,10 @@
 //! one** (`[import]`, D7 step 2; `crates/step-import/src/build.rs`): an
 //! edge's carrier is constructed from its description, and the ledger's
 //! `CarrierBuilt` names every edge whose built carrier differs from the
-//! printed one as a value, with the printed carrier's farthest sample
-//! from it. A printed line standing off the two planes it is the meeting
-//! of, within the file's band, is the row: the built line is the planes'
-//! own, and the move is the stand-off.
+//! printed one as a value, with a certified bound on how far the printed
+//! carrier stands off it. A printed line standing off the two planes it is
+//! the meeting of, within the file's band, is the row: the built line is
+//! the planes' own, and the move is the stand-off.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

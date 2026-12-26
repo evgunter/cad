@@ -35,6 +35,7 @@ fn disc(doc: ProfileDoc, cx: f64, cy: f64, r: f64, h: f64) -> (ProfileDoc, Recip
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -85,6 +86,7 @@ fn raised_box(doc: ProfileDoc, root: RecipeNodeId) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: block.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::slid(doc, root, block, [0.0, 0.0, 0.5])
@@ -184,6 +186,7 @@ fn a_plate_holes_two_rims_fillet_in_one_node() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, fillet) = fillet_both(doc, block, 0.0, 1.0);
@@ -246,6 +249,7 @@ fn a_band_crossing_a_wall_seams_piece_cites_the_seams_line() {
         Node::Extrude {
             profile: notch.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let (doc, notch) = fixture::slid(doc, drill, notch, [0.0, 0.0, 1.4]);

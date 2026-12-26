@@ -563,12 +563,13 @@ impl Default for DriveConfig {
 /// NOT dropped: a leaf where the measurement could not be taken is not
 /// the witness build, and that difference stays in the comparison.
 ///
-/// No row this returns carries [`crate::resolve::RunStatus::Absent`].
+/// No row this returns carries [`crate::resolve::RunStatus::Absent`], nor
+/// [`crate::resolve::RunStatus::NotAsked`]: [`drive`] asks for whole runs.
 /// [`drive`] refuses [`DriveRefusal::Stopped`] for any run of its that
 /// stopped short, and [`DriveRefusal::WitnessDoesNotBuild`] unless every
 /// node it keeps of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
-/// [`VerdictVector::of`] over some other evaluation can see `Absent`.
+/// [`VerdictVector::of`] over some other evaluation can see either.
 ///
 /// # Errors
 ///
@@ -804,6 +805,10 @@ pub enum RefusalReason {
         /// replaying it, which decided nothing.
         stopped_on: Option<Deciding>,
     },
+    /// The box could not be bisected: on every variable the deciding
+    /// node reads the midpoint lands on an endpoint, so the `f64` grid
+    /// itself is the bound. A floor and no budget: no setting changes it.
+    Resolution(Deciding),
     /// The leaf's deciding node reads no variable of the box, so both
     /// halves of any split replay it on the inputs it had here. Not a
     /// budget: no setting changes it.
@@ -846,12 +851,13 @@ impl RefusalReason {
             Self::Bifurcation(_) => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
             Self::Budget { .. } => ReasonClass::Budget,
+            Self::Resolution(_) => ReasonClass::Resolution,
             Self::ReadsNoVariable(_) => ReasonClass::ReadsNoVariable,
         }
     }
 }
 
-/// Which bound stopped the refinement.
+/// Which budget stopped the refinement, each the caller's to widen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetKind {
     /// Every variable the deciding node reads that the `f64` grid can
@@ -869,12 +875,6 @@ pub enum BudgetKind {
         /// The bound.
         max_leaves: usize,
     },
-    /// The box could not be bisected: on every variable the deciding
-    /// node reads the midpoint lands on an endpoint, so the `f64` grid
-    /// itself is the bound.
-    /// A work bound like the other two, and typed separately because
-    /// widening a budget does not move it.
-    Resolution,
 }
 
 /// The reasons a mass column can be attributed to.
@@ -892,6 +892,8 @@ pub enum ReasonClass {
     Infeasible,
     /// [`RefusalReason::Budget`].
     Budget,
+    /// [`RefusalReason::Resolution`].
+    Resolution,
     /// [`RefusalReason::ReadsNoVariable`].
     ReadsNoVariable,
 }
@@ -906,6 +908,7 @@ impl ReasonClass {
             Self::Bifurcation => "bifurcation",
             Self::Infeasible => "infeasible",
             Self::Budget => "budget",
+            Self::Resolution => "resolution",
             Self::ReadsNoVariable => "reads_no_variable",
         }
     }
@@ -1852,8 +1855,9 @@ pub(crate) fn drive_scheduled(
                 // "how many leaves one drive may produce" has to be
                 // the number it says.
                 //
-                // A deciding node that reads nothing of the box is asked
-                // first: no budget is why that leaf stops.
+                // A deciding node that reads nothing of the box, and one
+                // the grid cannot halve, are asked first: no budget is
+                // why that leaf stops.
                 LeafVerdict::Bisect(deciding) => {
                     let pending = level - i - 1;
                     let committed = certified.len() + refused.len() + pending + next.len();
@@ -1870,7 +1874,7 @@ pub(crate) fn drive_scheduled(
                         config.max_depth,
                     );
                     let unsplit = match split {
-                        Err(Unsplit::Unread) => Unsplit::Unread,
+                        Err(floor @ (Unsplit::Unread | Unsplit::Grid)) => floor,
                         _ if committed + 2 > config.max_leaves => {
                             Unsplit::Budget(BudgetKind::Leaves {
                                 max_leaves: config.max_leaves,
@@ -2174,6 +2178,7 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };
@@ -2342,6 +2347,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             Err(
                 NodeStanding::Poisoned { .. }
                 | NodeStanding::NotInDocument { .. }
+                | NodeStanding::NotAsked { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
         };
@@ -2568,8 +2574,10 @@ fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
 pub(crate) enum Unsplit {
     /// The deciding node reads no variable of the box.
     Unread,
-    /// Every variable it reads is at a bound, or the split would not
-    /// fit the leaf budget.
+    /// No variable it reads has a midpoint on the `f64` grid.
+    Grid,
+    /// Every variable it reads that the grid can still split is at the
+    /// depth bound, or the split would not fit the leaf budget.
     Budget(BudgetKind),
 }
 
@@ -2580,6 +2588,7 @@ impl Unsplit {
     pub(crate) fn refusal(self, deciding: Deciding) -> RefusalReason {
         match self {
             Self::Unread => RefusalReason::ReadsNoVariable(deciding),
+            Self::Grid => RefusalReason::Resolution(deciding),
             Self::Budget(kind) => RefusalReason::Budget {
                 kind,
                 stopped_on: Some(deciding),
@@ -2597,8 +2606,8 @@ impl Unsplit {
 /// # Errors
 ///
 /// [`Unsplit::Unread`] when the box varies in nothing the node reads;
-/// otherwise the budget that stopped it: the per-axis depth bound where
-/// it holds any variable the grid could still split, else the grid.
+/// [`Unsplit::Grid`] when the grid can split no variable it reads; else
+/// the per-axis depth bound.
 fn bisect(
     b: &Box_,
     root: &ParamBox,
@@ -2624,11 +2633,11 @@ fn bisect(
         .and_then(|axis| Some((axis, halves.remove(&axis)??)))
     else {
         let at_depth = halves.values().any(Option::is_some);
-        return Err(Unsplit::Budget(if at_depth {
-            BudgetKind::Depth { max_depth }
+        return Err(if at_depth {
+            Unsplit::Budget(BudgetKind::Depth { max_depth })
         } else {
-            BudgetKind::Resolution
-        }));
+            Unsplit::Grid
+        });
     };
     let mut depths = b.depths.clone();
     depths.insert(axis, depth(axis) + 1);
@@ -2870,12 +2879,14 @@ fn render_reason(r: &RefusalReason) -> String {
             let kind = match kind {
                 BudgetKind::Depth { max_depth } => format!("depth={max_depth}"),
                 BudgetKind::Leaves { max_leaves } => format!("leaves={max_leaves}"),
-                BudgetKind::Resolution => "resolution".to_owned(),
             };
             match stopped_on {
                 Some(deciding) => format!("budget {kind} {}", render_deciding(deciding)),
                 None => format!("budget {kind}"),
             }
+        }
+        RefusalReason::Resolution(deciding) => {
+            format!("resolution {}", render_deciding(deciding))
         }
         RefusalReason::ReadsNoVariable(deciding) => {
             format!("reads_no_variable {}", render_deciding(deciding))
@@ -3028,7 +3039,7 @@ mod tests {
                 pair: SurfacePair::new(k1, k2),
                 witness: carrier.eval(lift(0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -4001,6 +4012,86 @@ mod tests {
         assert!(walled(pair(Stands, Clear), vec![]), "both runs answered");
     }
 
+    /// **An agreeing ladder left open over a box is split**
+    /// ([`geom_core::ladder::climb_agreeing`]), whatever stands ahead of the
+    /// rung that leaves it open: one in band throughout, or nothing. The rung
+    /// is open on a margin across the band's edge, or on no margin at all.
+    /// The leaf holds the box's record, the witness its middle member's.
+    ///
+    /// Red with the rung in band throughout left final on the record (the leaf
+    /// is refused as a terminal sliver), and with the limit left unnamed or
+    /// said as a verdict (it is refused as parted).
+    #[test]
+    fn an_agreeing_ladder_left_open_over_a_box_is_split() {
+        use geom_core::ladder::{Climb, Rung, climb_agreeing};
+        use geom_core::{Decide, Interval, Margin};
+        #[derive(Clone, Copy)]
+        enum Read {
+            At(f64, f64),
+            /// A limit over a box, which a point reads.
+            LimitOver,
+            /// A limit at a point too, which answers past it.
+            Limit,
+        }
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("a band");
+        let (eps, k) = (tol.eps(), tol.k());
+        // The record of the ladder over `rungs`, and whether it answers.
+        fn ladder<T: Decide>(
+            rungs: &[Read],
+            band: geom_core::Band,
+            at: impl Fn(f64, f64) -> T,
+        ) -> (geom_core::k_stats::Recorded, bool) {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let climbed = climb_agreeing::<T, _, _, _>(
+                rungs,
+                |rung| {
+                    let (lo, hi) = match *rung {
+                        Read::At(lo, hi) => (lo, hi),
+                        Read::LimitOver if T::WITNESS == geom_core::Witness::Exact => {
+                            return Rung::Blocked(None);
+                        }
+                        Read::Limit => return Rung::Blocked(None),
+                        Read::LimitOver => (1.0, 1.0),
+                    };
+                    let read = geom_core::test_support::StandIn::Reading;
+                    Rung::asked(read, Margin::of(at(lo, hi)), band, |d| Some(d.sign)).map_kept(Some)
+                },
+                |a, b| a == b,
+            );
+            let answered = matches!(climbed, Ok(Climb::Answered { .. }));
+            (bracket.finish(), answered)
+        }
+        let throughout = Read::At(0.4 * k * eps, 0.6 * k * eps);
+        let across = Read::At(0.8 * k * eps, 1.4 * k * eps);
+        let far = Read::At(1.0, 1.0);
+        for rungs in [
+            vec![throughout, far, across],
+            vec![across, far],
+            vec![far, Read::LimitOver],
+            vec![far, Read::Limit],
+            vec![Read::Limit, far],
+            vec![throughout, Read::LimitOver, far],
+        ] {
+            let (over, open) = ladder(&rungs, band, Interval::from_bounds);
+            let (point, answers) = ladder(&rungs, band, f64::midpoint);
+            assert!(!open && answers, "the box is open and its middle answers");
+            let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+            for (ev, read) in [(&mut witness, point), (&mut leaf, over)] {
+                let record = block_record(ev, slab.block);
+                record.verdicts = Arc::new(read.verdicts);
+                record.marks = Arc::new(read.marks);
+                record.escalations = Arc::new(read.escalations);
+            }
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            assert!(
+                matches!(&verdict, LeafVerdict::Bisect(at) if at.node == slab.block),
+                "{}",
+                printed(&verdict)
+            );
+        }
+    }
+
     /// Plants candidate `pair` of a search ahead of `record`'s own entries,
     /// answered `read`, with one verdict of its own where it is named.
     fn plant_candidate(
@@ -4070,9 +4161,18 @@ mod tests {
     fn a_candidate_the_leaf_leaves_unread_is_split_and_one_it_answers_turns() {
         use geom_core::k_stats::CandidateRead::{self, Clear, Stands, Undecided, Unread};
         const ALL: [CandidateRead; 4] = [Clear, Stands, Unread, Undecided];
+        // The two runs are built once and their block's record put back, but for
+        // a leaf that a planted failure replaces.
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let built = block_record(&mut witness, slab.block).clone();
+        let over = block_record(&mut leaf, slab.block).clone();
         for (at_witness, over_leaf) in ALL.into_iter().flat_map(|w| ALL.map(|l| (w, l))) {
             for fails in [false, true] {
-                let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+                *block_record(&mut witness, slab.block) = built.clone();
+                if leaf.value(slab.block).is_none() {
+                    leaf = slab_and_a_leaf().3;
+                }
+                *block_record(&mut leaf, slab.block) = over.clone();
                 plant_candidate(block_record(&mut witness, slab.block), at_witness, [1, 2]);
                 plant_candidate(block_record(&mut leaf, slab.block), over_leaf, [1, 2]);
                 if fails {

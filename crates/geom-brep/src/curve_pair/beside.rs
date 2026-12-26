@@ -79,8 +79,9 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// end on `a` and on `b`. `false` where that is not shown: an end that is
 /// not shared or a stretch away from every shared end not read past the
 /// escalation, a stretch from one shared end to another, one whose side is
-/// not kept, or a walk past its budget. The spans lie in one plane, of
-/// normal `normal`.
+/// not kept, or a walk past its budget. Spans that share an end lie in one
+/// plane, of normal `normal`. Of two that share none it is only a direction
+/// that the slabs between their pieces stand along, any of which is sound.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,

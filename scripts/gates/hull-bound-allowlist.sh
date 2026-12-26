@@ -3,8 +3,8 @@
 # (`Margin::hull_bound`, `Levered::first_hull_bound`) at the registered
 # sites only, their calls counted per file.
 #
-# WHY. The mark gives up two things: at `Sym` a zero is not asked for a
-# proof, and the contradiction instrument does not ask about a definite
+# WHY. The mark gives up two things: at `Sym` the identity test is not
+# asked of the margin, and the contradiction instrument does not ask about a definite
 # sign (`geom_core::sym::contradiction`, `Report::hull_bounds`). It is
 # right only for an end of a hull that no point of the stretch passes, on
 # the side the verdict uses, which no type can check. So the sites are a

@@ -7,7 +7,6 @@
 
 use geom_core::Interval;
 use geom_core::Tol;
-use geom_core::test_support::RawEnds as _;
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
@@ -27,10 +26,7 @@ fn halves() -> (Body<Interval>, Body<Interval>) {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: iv(H),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(H), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -66,8 +62,16 @@ fn interval_lane_quadrature_brackets_the_closed_form() {
         )
         .unwrap_or_else(|e| panic!("{label}: interval quadrature computes: {e:?}"));
         let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .lo(),
+            m.enclosure
+                .enclosure()
+                .volume
+                .expect("a certified volume")
+                .hi(),
         );
         assert!(
             lo <= half_exact && half_exact <= hi,

@@ -20,7 +20,9 @@ fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId
             format!("refused {:?}", e.kind)
         }
         Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
-        Err(NodeStanding::NotInDocument { .. }) => "absent".to_owned(),
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            "absent".to_owned()
+        }
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
     }
 }

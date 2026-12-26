@@ -35,7 +35,8 @@
 //! unresolved face of the boundary pass where the section touches or
 //! runs along a side, or through a corner, that nothing handed in covers)
 //! is a pinch named by its decision; an escalation is the value's
-//! escalation; and any other refusal, the pass's incapacity
+//! escalation; a cap that ran out is that cap ([`SectionError::Spent`]);
+//! and any other refusal, the pass's incapacity
 //! ([`crate::ssi::PairBoundaryCause`]) and an accounting that did not
 //! close among them, is [`SectionError::Unaccounted`], carrying its
 //! cause. A row the caller hands in that is no row on a side of each
@@ -50,21 +51,20 @@ use super::{
     SectionComponent, SsiLaneOf,
 };
 use crate::ExtentBall;
-use crate::Pcurve;
+use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
 
 /// **A row the caller hands in as known**: each wall's image of one
-/// curve over one parameter span, the first wall's then the second's, in
-/// the order the pose is asked of ([`crate::ssi::PairRow`], which admits
-/// only a row on a side of each chart).
+/// curve over one parameter span, certified on that wall against that
+/// curve, the first wall's then the second's, in the order the pose is
+/// asked of ([`crate::ssi::PairRow`], which admits only a row on a side of
+/// each chart).
 #[derive(Clone, Debug)]
 pub struct KnownRow<T: Real> {
     /// The first wall's image, then the second's.
-    pub images: [Pcurve<T>; 2],
-    /// The span both images are stated over.
-    pub span: (T, T),
+    pub images: [PcurveCache<T>; 2],
 }
 
 /// **What a caller hands a spline pair's reading as known**: the rows and
@@ -227,8 +227,8 @@ fn section_read(
         .rows
         .iter()
         .map(|r| {
-            let [ia, ib] = r.images.clone();
-            PairRow::new((na, ia), (nb, ib), r.span).map_err(|e| SectionError::Unaccounted {
+            let [ia, ib] = &r.images;
+            PairRow::new((na, ia), (nb, ib)).map_err(|e| SectionError::Unaccounted {
                 cause: e.to_string(),
             })
         })

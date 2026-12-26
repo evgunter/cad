@@ -2,8 +2,9 @@
 id: readers-of-the-stated-image-lever-match-escalated-alone
 kind: issue
 title: Readers of a stated image's lever match Escalated{StatedImage} and may miss StatedImageUnsettled, its second error shape
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-25
 priority: P3
 cost: E
 ---
@@ -36,3 +37,13 @@ with no miss located" ends two ways:
 
 The doc defends the split, because the composite subdivides and gives up only at its
 round limit. Weigh both spellings together when this row is worked.
+
+## Closed by PR 10933 (2026-12-25)
+
+The two shapes are one. `CertifyError::StatedImageUnsettled` is gone: a
+closed-form envelope past the band with no miss located is
+`CertifyError::Escalated { check: CertCheck::StatedImage }`, over the bound's
+two ends, so a reader that matches `Escalated` misses none. The sibling
+spelling went with it: a composite's sup that does not clear the band is
+undecided at `StatedImage` too, and `NoGeneralLane { Envelope }` is left to a
+carrier with no one sheet of its wall to be imaged on.

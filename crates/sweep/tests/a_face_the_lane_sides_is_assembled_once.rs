@@ -18,10 +18,7 @@ fn whole_and_cut(tol: Tol) -> (Body<f64>, Body<f64>) {
     let profile = Profile::new(SketchPlane::xy(), vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: 2.5,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.5, ExtrudeSide::Along);
     let whole = extrude(&profile, depth, tol).unwrap().body;
     let whole = topo::test_support::finished("the cylinder", whole, tol);
     let tilt = 0.3_f64;
@@ -73,8 +70,13 @@ fn a_walls_side_and_volume_read_one_assembly() {
     let coarse = topo::test_support::resolution(1.0);
     // Raw door: tier 3 passes this body (above), and the measurement of it alone is the subject, against the one check 7 reads.
     let alone = topo::test_support::measure_unvalidated(&cut, tol, coarse).unwrap();
-    let ends = |e: topo::VolumeEnclosure<f64>| {
-        [e.volume_lo, e.volume_hi, e.surface_area].map(f64::to_bits)
+    let ends = |e: topo::VolumeEnclosure| {
+        [
+            e.volume.expect("a certified volume").lo(),
+            e.volume.expect("a certified volume").hi(),
+            e.surface_area,
+        ]
+        .map(f64::to_bits)
     };
     assert_eq!(ends(kept.enclosure()), ends(alone.enclosure.enclosure()));
 }

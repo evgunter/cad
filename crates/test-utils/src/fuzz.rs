@@ -96,7 +96,15 @@
 // the same posture the test suites take.
 #![allow(clippy::panic)]
 
+use std::cell::Cell;
 use std::sync::OnceLock;
+
+thread_local! {
+    /// The seed of the stream this thread opened last, `None` before any:
+    /// what [`replay`] names, since a pinned stream's seed is not
+    /// [`seed`]'s.
+    static OPENED: Cell<Option<u64>> = const { Cell::new(None) };
+}
 
 /// `xorshift64*` — one stream, no threads, bit-reproducible from its
 /// seed. The single copy FOR TESTS; the per-file duplicates it
@@ -238,6 +246,7 @@ pub fn scaled(n: usize) -> usize {
 /// the same test binary do not explore identical draws.
 pub fn start(label: &str) -> Rng {
     let s = seed();
+    OPENED.set(Some(s));
     println!(
         "[fuzz] {label}: seed=0x{s:016x} effort={} — replay with CAD_FUZZ_SEED=0x{s:016x}",
         effort()
@@ -262,6 +271,7 @@ fn label_mix(label: &str) -> u64 {
 pub fn pinned_sweep(label: &str, seed: u64) -> Rng {
     let overridden = std::env::var_os("CAD_FUZZ_SEED").is_some();
     let s = if overridden { self::seed() } else { seed };
+    OPENED.set(Some(s));
     println!(
         "[fuzz] {label}: seed=0x{s:016x} effort={} ({})",
         effort(),
@@ -293,6 +303,7 @@ pub fn pinned_sweep(label: &str, seed: u64) -> Rng {
 pub fn pinned(label: &str, seed: u64) -> Rng {
     let overridden = std::env::var_os("CAD_FUZZ_SEED").is_some();
     let s = if overridden { self::seed() } else { seed };
+    OPENED.set(Some(s));
     println!(
         "[fuzz] {label}: seed=0x{s:016x} effort={} ({})",
         effort(),
@@ -305,12 +316,14 @@ pub fn pinned(label: &str, seed: u64) -> Rng {
     Rng::from_seed(s)
 }
 
-/// The exact environment that reproduces this process's draws — put it
-/// in assertion messages.
+/// The exact environment that reproduces this row's draws — put it
+/// in assertion messages. The seed is that of the stream this thread
+/// opened last, a pinned one included ([`pinned`]'s own seed, which
+/// `CAD_FUZZ_SEED` then restates); [`seed`]'s where it opened none.
 pub fn replay() -> String {
     format!(
         "reproduce with CAD_FUZZ_SEED=0x{:016x} CAD_FUZZ_EFFORT={}",
-        seed(),
+        OPENED.get().unwrap_or_else(seed),
         effort()
     )
 }
@@ -346,6 +359,26 @@ mod tests {
             (0..4).map(|_| b.next_u64()).collect::<Vec<_>>(),
             "two sweeps in one process must not explore identical draws"
         );
+    }
+
+    /// The replay line names the seed the open stream ran at: a pinned
+    /// stream's own, and [`seed`]'s once a sweep opens after it.
+    #[test]
+    fn a_replay_names_the_seed_of_the_stream_that_ran() {
+        let names = |s: u64| replay().contains(&format!("CAD_FUZZ_SEED=0x{s:016x} "));
+        let ran = |pin: u64| {
+            if std::env::var_os("CAD_FUZZ_SEED").is_some() {
+                seed()
+            } else {
+                pin
+            }
+        };
+        let _ = pinned("replay_pinned", 0x1234);
+        assert!(names(ran(0x1234)), "{}", replay());
+        let _ = pinned_sweep("replay_pinned_sweep", 0x5678);
+        assert!(names(ran(0x5678)), "{}", replay());
+        let _ = start("replay_start");
+        assert!(names(seed()), "{}", replay());
     }
 
     #[test]
