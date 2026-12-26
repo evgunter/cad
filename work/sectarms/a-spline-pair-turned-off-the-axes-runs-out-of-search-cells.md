@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-26
 priority: P0
 cost: M
-refs: [two-crossing-lofts-refuse-every-boolean, the-nurbs-pair-all-exhausts-its-cell-budget-on-a-small-loop]
+refs: [two-crossing-lofts-refuse-every-boolean]
 ---
 
 A pair of spline walls whose section reads in a second or two square to the
