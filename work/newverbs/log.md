@@ -662,3 +662,15 @@ agree with those (in the review row). Its author goes on with two units:
 the STEP import that refuses the kernel's own file of a screw past a turn
 and a half (P1, found by a reviewer), and the mesh of a thread along its
 straight flank. One full review each.
+
+**2026-12-26, two reviews.**
+- **A wall beside a curved face (PR 11527): NOT-MERGEABLE-AS-IS**, with no
+  wrong body. A small draft of a holed wall refuses (up to 2 degrees with
+  the pivot at the hole's height), and so does a rim that slides past its
+  own half-width. The class: a step borrowed from the offset reads its
+  answer near where the edge used to be, which holds for a small parallel
+  move and not for a turn. Its author's fixtures all had angles and pivots
+  that moved the rim by enough and not too much.
+- **A profile of several regions (PR 10225)** is frozen at 1a346b82d74 for
+  its dual. The account's container limit refused both reviewers twice; I
+  told the other orchestrators.
