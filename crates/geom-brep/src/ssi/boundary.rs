@@ -689,6 +689,27 @@ impl<P: Partner> Pass<'_, P> {
         )
     }
 
+    /// `φ`'s slope across `side` over `strip`, where it is one-signed: read
+    /// whole, or in pieces along the side, up to `2^`[`STRIP_PIECES_LOG2`],
+    /// as the strip's covers are. A wall that turns far along its side turns
+    /// the slope's terms with it, and one box over the whole strip holds more
+    /// than the slope takes. The pieces tile the strip, so their hull holds
+    /// the slope all over it.
+    fn across(&self, side: ChartSide, strip: UvRect) -> Option<Interval> {
+        (0..=STRIP_PIECES_LOG2).find_map(|j| {
+            strip_pieces(side, strip, j)
+                .map(|piece| {
+                    let (pu, pv) = self.partials(piece);
+                    match side.fixed {
+                        ChartAxis::U => pu,
+                        ChartAxis::V => pv,
+                    }
+                })
+                .reduce(Interval::hull)
+                .filter(|slope| one_signed(*slope))
+        })
+    }
+
     /// `φ` at a corner, and the ceiling in metres its band decision
     /// reads: a clamped wall's corner is its net's corner control point,
     /// so this encloses it exactly.
@@ -806,14 +827,9 @@ impl<P: Partner> Pass<'_, P> {
         let mut apart = f64::INFINITY;
         for (radius, pad) in rungs {
             let strip = self.strip(side, pad);
-            let (pu, pv) = self.partials(strip);
-            let across = match side.fixed {
-                ChartAxis::U => pu,
-                ChartAxis::V => pv,
-            };
-            if !one_signed(across) {
+            let Some(across) = self.across(side, strip) else {
                 continue;
-            }
+            };
             let inf = super::enclose::zero_free_lower_bound(across);
             if !classified {
                 classified = true;
