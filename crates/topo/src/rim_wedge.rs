@@ -213,8 +213,9 @@ pub(crate) enum RimRouting {
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
-    /// A spline face whose normal the kernel cannot read along the rim:
-    /// no image of it on the face's chart ([`rim_image`]), a station off
+    /// A face the kernel cannot read along the rim: one of an analytic
+    /// kind whose curvature is not read ([`geom_brep::WedgeRung::Kind`]),
+    /// or a spline face whose normal is not: no image of it on the face's chart ([`rim_image`]), a station off
     /// a regular chart point ([`geom_brep::WedgeRung::Image`],
     /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
     /// on that the faces' normal bound does not carry across some span
@@ -1652,7 +1653,8 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// parameters on its own image of the rim (`images`, plus's first,
 /// [`rim_image`]), as check 4 reads one beside an edge; one given no
 /// image, or read off a regular chart point nowhere, is
-/// [`RimRouting::ChartUnread`].
+/// [`RimRouting::ChartUnread`], as is every limit of a face's reading
+/// ([`geom_brep::WedgeRung::is_chart_limit`]).
 ///
 /// The samples are the certification schedule's
 /// (`geom_brep::CERT_SAMPLES`), taken at uniform phase around the CLOSED
@@ -1692,16 +1694,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
         V::End { end, .. } => Ok(RimRouting::Cusp(end)),
         V::Lamina => Ok(RimRouting::Lamina),
         V::Mixed(stations) => Ok(RimRouting::Mixed(stations)),
-        V::InBand(escalation)
-            if matches!(
-                escalation.rung(),
-                geom_brep::WedgeRung::Image
-                    | geom_brep::WedgeRung::Normal
-                    | geom_brep::WedgeRung::Span
-            ) =>
-        {
-            Ok(RimRouting::ChartUnread)
-        }
+        V::InBand(escalation) if escalation.rung().is_chart_limit() => Ok(RimRouting::ChartUnread),
         V::InBand(escalation) => Err(escalation),
     }
 }
@@ -3256,6 +3249,54 @@ mod unplaced_rows {
                 ),
                 "the ringed top on the {side:?} side reads as the plain one: {got:?}, {bare:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod unbuilt_kind_rows {
+    use super::*;
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **A rim beside a spheroid is a face not read**, on either side: a
+    /// gap of the kernel's, as a spline face's is, and not a contact in
+    /// band. The plane through the equator crosses the sphere that holds
+    /// the same rim, so the pair is one the routing reads. Red where the
+    /// rungs that are a limit are listed here and not asked of the rung.
+    #[test]
+    fn a_rim_beside_a_spheroid_is_a_face_not_read() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let plane = geom::Surface::Plane { frame };
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let spheroid = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
+        };
+        let circle = geom::Circle::new(frame, geom_core::Size::fixture(1.0));
+        let route = |a, b| {
+            let side = |surface| geom_brep::SideFace {
+                surface,
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            classify_shared_rim(
+                side(a),
+                side(b),
+                rim_of(&geom::Curve3::Circle(circle)).expect("a circle is a rim"),
+                [None, None],
+                None::<geom_core::NoLane>,
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(2.0)),
+                Band::linear(tol).expect("a band"),
+            )
+        };
+        assert!(matches!(route(&sphere, &plane), Ok(RimRouting::Transverse)));
+        for (a, b) in [(&spheroid, &plane), (&plane, &spheroid)] {
+            let got = route(a, b);
+            assert!(matches!(got, Ok(RimRouting::ChartUnread)), "{got:?}");
         }
     }
 }
