@@ -37,7 +37,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar, read at
 /// [`options`]'s ε_in.
-pub(crate) const WILD_IMPORTS: [(&str, Settles); 14] = [
+pub(crate) const WILD_IMPORTS: [(&str, Settles); 15] = [
     ("adafruit/328_2500mAh_battery.step", AtTheSecondTrip),
     ("adafruit/1982_MPR121.step", AtTheSecondTrip),
     ("adafruit/805_slide_switch.step", AtTheSecondTrip),
@@ -65,6 +65,8 @@ pub(crate) const WILD_IMPORTS: [(&str, Settles); 14] = [
     ),
     // Five solids placed as an assembly, AP242.
     ("partcad/Arm.step", AtTheSecondTrip),
+    // A disc resting on a plate, wholly inside its outline.
+    ("foxtrot/abstract_pca.step", AtTheSecondTrip),
     // A seamless band with two holes through it, their edges marched
     // and their samples taken afresh at every trip
     // (`a-marched-hole-edges-samples-move-within-the-band-at-every-round-trip`).
@@ -116,7 +118,7 @@ use Class::{ByEps, Says};
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
-const WILD_REFUSALS: [(&str, Class); 12] = [
+const WILD_REFUSALS: [(&str, Class); 11] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -182,11 +184,6 @@ const WILD_REFUSALS: [(&str, Class); 12] = [
     (
         "cad_to_dagmc/extrude_rectangle.stp",
         Says("an assembly placement no component's placement chain reaches"),
-    ),
-    // `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.
-    (
-        "foxtrot/abstract_pca.step",
-        Says("is an unrecorded contact"),
     ),
     // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
     // whose parts declare different uncertainties, each read at its own. In
@@ -1001,9 +998,9 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// * INSIDE the window, this row does nothing but pin the corpus
 ///   count. All 26 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
-///   walks all 14 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 11 of
-///   the 12 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
+///   walks all 15 `WILD_IMPORTS` (census, three tiers, oracle volume)
+///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
+///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
 ///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
