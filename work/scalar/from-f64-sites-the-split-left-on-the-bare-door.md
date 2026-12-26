@@ -28,6 +28,7 @@ Constants of one of the four sources, not moved because the number reaches the s
 None of the four, and on no other row:
 
 - `geom_core::Real::scale_pow2`'s default (`self * Self::from_f64(k)`): a helper that enters whatever `f64` its caller hands it. Its callers pass a subdivision's `2^-r`; the signature admits any number.
+- `topo::census::ground::chart_arm` (`arm`): a bound, the certified arm of a spline chart that `ValueLanes::chart_arm` returns at `f64`, which weighs a direction's error at `T`.
 - `geom::curves::banded::solve` (`l`): a dropped term's signed zero, an `f64` read off the pivot on the value channel and re-entered so the product keeps its sign.
 
 Cost: M. No site here is a known wrong answer; each is a constant the list holds by a reviewer's word where a signature could.

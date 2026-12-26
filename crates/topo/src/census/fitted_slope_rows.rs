@@ -696,6 +696,10 @@ fn two_solids_on(net: bool) {
 /// rising into the other void they cross, whatever slope the keel's spline
 /// has at the point: true, or a tenth off either way.
 ///
+/// Beside a net the touch may be left open, for the net's normal at a point
+/// inside its edge, and no crossing passes. *Not yet* read there
+/// (`work/censusread/a-touch-inside-a-spline-faces-edge-is-unread.md`).
+///
 /// Red where the reading takes the spline's slope for the keel's direction:
 /// the keel then dives into the brick, or passes over its rising edge.
 #[test]
@@ -717,7 +721,16 @@ fn a_corner_inside_a_spline_edge_is_read_by_the_edges_faces() {
                 let right = if crosses {
                     found.iter().any(decided)
                 } else {
-                    found.is_empty()
+                    let unread = |e: &ValidationError| {
+                        matches!(
+                            e,
+                            ValidationError::BoundaryCrossesItselfUndecided {
+                                why: TouchUnread::Curved(CurvedUnread::Unreadable),
+                                ..
+                            }
+                        )
+                    };
+                    found.is_empty() || (net.is_some() && found.iter().all(unread))
                 };
                 if !right {
                     wrong.push((net, slope, crosses, found));
