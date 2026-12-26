@@ -176,9 +176,9 @@ pub(super) trait Walls {
 
 /// **The distance past which a cell is cleared**: the band's escalation,
 /// so that no cell a site can stand in is, and no less than twice the
-/// branch's limb-2 bound `hull_sup`. That bound holds the carrier within it of its
-/// image on each surface, so the two images stand within twice it of each
-/// other, and a cell holding a point of them is never cleared. Limb 2
+/// branch's limb-2 bound `hull_sup`. That bound holds the carrier within it
+/// of its image on each surface, so the two images stand within twice it of
+/// each other, and a cell holding a point of them is never cleared. Limb 2
 /// passes within the band's zero, so the second binds only in a band whose
 /// `K` is under two.
 fn clearing(hull_sup: f64, band: Band) -> f64 {
