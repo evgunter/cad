@@ -54,6 +54,14 @@ impl Said {
     }
 }
 
+/// The fixture's face holds `inner`: one that bounds the rest of its carrier
+/// would meet another nearly always.
+fn holds_inside(body: &Body<f64>, face: FaceKey, inner: Point3<f64>) {
+    let mut read = PairFindings::stand_in();
+    let at = placed(body, face, inner, band(), &mut read);
+    assert!(matches!(at, Some(Some(FaceContainment::In))), "{at:?}");
+}
+
 /// A signed distance about the band's edges, or clear of it.
 fn near(draw: &mut Draw) -> f64 {
     let by = [
@@ -94,9 +102,11 @@ fn a_place_found_on_a_cylinder_is_never_a_meeting_the_pieces_deny() {
             let (face, cyl) =
                 cyl_wall_sheet_tilted(&mut body, frame, key, (u0, u1), (v0, v1), tilt, tol);
             key = CylKey::Shared(cyl);
-            set_sheet_sense(&mut body, face, FaceSense::ALONG, tol);
+            set_sheet_sense(&mut body, face, FaceSense::AGAINST, tol);
             face
         });
+        let inner = CylFrame::canonical(1.0).at(0.5, 0.5);
+        holds_inside(&body, keys[0], inner);
         said.read(&body, keys, || format!("{one:?} {other:?}"));
     }
     said.hold("cylinder", 100);
@@ -164,7 +174,7 @@ fn arcs((one, two): &Patch) -> Option<[(Cap, (f64, f64)); 2]> {
 }
 
 /// `patch` as a face of `body`, on the unit sphere that `sphere` holds once one
-/// is there. The face it is cut from is the rest of the sphere.
+/// is there. The face cut from it is the rest of the sphere.
 fn add_patch(
     body: &mut Body<f64>,
     sphere: &mut Option<crate::geometry::SurfaceKey>,
@@ -173,16 +183,16 @@ fn add_patch(
     let tol = Tol::witness();
     let [first, second] = arcs(patch)?;
     let seed = body.mvfs(first.0.at(first.1.0), FaceSense::ALONG).unwrap();
-    let rest = FaceSense::AGAINST;
+    let sense = FaceSense::ALONG;
     let unit = sphere.map_or_else(
         || FaceSurface::New {
             surface: geom::Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, tol),
             },
-            sense: rest,
+            sense,
         },
-        |key| FaceSurface::Shared { key, sense: rest },
+        |key| FaceSurface::Shared { key, sense },
     );
     let sphere = *sphere.insert(body.set_face_surface(seed.face, unit).unwrap());
     let spec = |body: &mut Body<f64>, (cap, (from, to)): (Cap, (f64, f64))| {
@@ -212,17 +222,20 @@ fn add_patch(
         he1: strut.he_minus,
         he2: strut.he_plus,
     };
-    let made = body
-        .lifting_rechart_refusals_for_tests(|body| {
-            let along = FaceSurface::Shared {
-                key: sphere,
-                sense: FaceSense::ALONG,
-            };
-            body.mef(chords, back, along, tol)
-        })
-        .unwrap();
-    crate::pcurves::mint_pcurves(body, tol).unwrap();
-    Some(made.face)
+    body.lifting_rechart_refusals_for_tests(|body| {
+        let along = FaceSurface::Shared { key: sphere, sense };
+        body.mef(chords, back, along, tol)
+    })
+    .unwrap();
+    Some(seed.face)
+}
+
+/// A point inside `patch`, midway between its arcs.
+fn middle(patch: &Patch) -> Option<Point3<f64>> {
+    let [p, q] =
+        arcs(patch)?.map(|(cap, (from, to))| cap.at(f64::midpoint(from, to)) - Point3::origin());
+    let between = if patch.1.is_none() { patch.0.n } else { p + q };
+    Some(Point3::origin() + between.normalize())
 }
 
 /// A place on `patch`'s edge, and the way out of it there: an arc's middle, or
@@ -244,12 +257,12 @@ fn a_place_found_on_a_sphere_is_never_a_meeting_the_pieces_deny() {
     let mut patch = |draw: &mut Draw| -> Patch {
         let one = Cap {
             n: Vec3::unit_z(),
-            z: draw.pick(&[0.0, 0.3, 0.8, -0.4]),
+            z: draw.pick(&[-0.4, 0.3, 0.8, 0.95]),
         };
         let lean: f64 = draw.pick(&[0.5, 1.2, 1.9]);
         let two = Cap {
             n: Vec3::new(lean.sin(), 0.0, lean.cos()),
-            z: draw.pick(&[0.0, 0.2, 0.6]),
+            z: draw.pick(&[0.0, 0.5, 0.8]),
         };
         (one, draw.pick(&[None, Some(two), Some(two)]))
     };
@@ -281,6 +294,7 @@ fn a_place_found_on_a_sphere_is_never_a_meeting_the_pieces_deny() {
         let [Some(a), Some(b)] = keys else {
             continue;
         };
+        holds_inside(&body, a, middle(&one).unwrap());
         said.read(&body, [a, b], || format!("{one:?} {other:?}"));
     }
     said.hold("sphere", 60);
