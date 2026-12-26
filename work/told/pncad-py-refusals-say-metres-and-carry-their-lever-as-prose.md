@@ -60,3 +60,11 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+Whether the seven Pattern A lines are refusals: none of the crate's current matches is one. The unit is written in the `__repr__` of `Length`, `Angle`, `WrittenLength` and `WrittenAngle` (`crates/pncad-py/src/py/quantity.rs`) and of `SideChange` and `ClearancePair` (`crates/pncad-py/src/py/value.rs`). `MassProperties` and `MassMeasurement` write m^3 and m^2 in theirs. These are a Python object's own text, canonical by its form, so the number half of this row has nothing found to convert.
+
+Pattern B: the literals in `doc.rs` and `each.rs` stand, the one in `tests.rs` is a test's assertion, and `crates/pncad-py/src/py/path.rs`, `aimed`, has two more. Each is raised to a Python caller and says what to write in the script (drop `name=`, ask for a node the document holds). No door in the viewer would offer these, so whether they need a lever as data is the open point.
+
+Next step: look for units the patterns cannot match. If none turn up, the crate's line in `scripts/gates/told-quantity-fields.uncovered` can likely go once its gate passes.

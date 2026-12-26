@@ -134,3 +134,29 @@ Another seed (2026-12-14, a reviewer's local `--profile ci -p mesh -p geom-brep`
   NEARPOINT's cylinder lane replayed it (`CAD_TOLERANCE_EPS=1e-12
   CAD_FUZZ_SEED=0x46487a4f73f7286f CAD_FUZZ_EFFORT=1`) on main `59a5012296`
   and on that PR's head, failing identically on both.
+
+## Read 2026-12-26 (nothing run)
+
+What the drawn poses share, and where a wrong answer can come from now:
+
+- `graze_point` (`conic_quadric/in_band_sweep.rs`) sets the direction from the
+  circle's centre to the graze point to `normal·cos b + (normal × tangent)·sin b`.
+  At `b` = π/2 or 3π/2 that is perpendicular to the wall's normal, so the
+  circle's plane is parallel to the wall's tangent plane. The recorded seeds all
+  have `b` near one of the two: the case is a circle lying nearly flat along
+  the wall.
+- `conic_quadric_roots` is now `#[cfg(test)]`, but both halves of it are the
+  kernel's: `pose::pose`, and `conic_quadric_method`, which
+  `curve_face/cross.rs` calls too. So a wrong answer in the row can still
+  reach a crossing the kernel reads.
+- A `Miss` can come from two places: the pose reading `Pose::Apart`, or the
+  method finding no root. On a wall the method is either the first-harmonic
+  door or, for `Formed::Ladder`, `conic_distance::walk`; the half-angle ladder
+  is no longer what `conic_quadric_method` calls there.
+- Next step: replay one `Miss` seed and one "2 certified, 4 true" seed on
+  today's main, and print the pose each reads. The short count cannot be
+  `Pose::Apart`, so it is the method's.
+- The method on a wall changed after the last replay recorded here: at main
+  `59a5012296` (2026-12-19) `conic_quadric.rs` still called
+  `half_angle_roots_past` and held no `conic_distance`. So no seed in this row
+  is known to be red or green against the present walk.
