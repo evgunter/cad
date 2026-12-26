@@ -103,26 +103,9 @@ there. An ellipse for the leg in
 `a_corner_off_its_arc_is_not_the_corner_alone_by_an_arc_with_a_boxed_centre` was tried,
 and does not show it.
 
-**First to try: the depth, and not the distance.** `seg` settles such a corner in
-`end_in_stretch` (`crates/profile/src/seg.rs`), and its doc gives the proof (PR 11655).
-Where the corner is within ε of both curves and nearer to a root than to every other,
-the distance between the curves only falls from the corner to that root. So what lies
-between is no deeper than the corner is off the curves, at every member, however far
-along the root is: ε beside a line, and up to 2 ε between two arcs, since the corner may
-stand ε off each, on either side. The reader could take an undecided root for the
-corner's own by that, and it needs no angle.
-
-It is another rule than this reader's today, by which a root more than 10 ε from the
-corner is a place of its own at any depth. So it comes with a choice of which holds, and
-with it change C5's sentence on what cannot be told from a meeting, the judge
-`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`, and the rows of corners
-off their arc in `in_one_plane_rows.rs`.
-
-**Else the crossing angle.** The corner is within a known `h` of both curves. Where they
-cross at an angle of `φ` or more all along the stretch about it, at every member, a root
-stands within about `h/φ` of it. Where that is under the escalation, that root is the
-corner's, and only the other is offered. It needs the bound derived with the curves'
-bends. Neither way is built, or measured for how many it wins back.
+The depth of the lobe beside a corner would win back most of what is left. It changes C5,
+so it has a row of its own:
+[`a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe`](a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md).
 
 **Lines and arcs do not move onto this reader before that is built, or measured to be not
 worth it.**
@@ -130,7 +113,7 @@ worth it.**
 ## Owed
 
 A carrier reading left in the band is read again from the two segments, as `seg` does,
-before the pair refuses; and one of the two ways above, or the measurement against both.
+before the pair refuses.
 
 **Closes when** the reader answers the clear pairs, and each corner that it still refuses
 is one that ought to be, by a judge that is neither reader.
