@@ -4443,7 +4443,7 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - 2026-12-26 — **From TALLY** (PR 11397): `the-composites-poses-read-the-rounding-reach-for-the-session-box` has a witness that an ordinary body reaches, a loft with spline edges 680 m in half width, and the reason why `posed` cannot take the session box's diagonal as `within_reach` now does: its length is per coordinate, and two of its levers are budgeted at the box. The code is unchanged. (TALLY lane)
 - 2026-12-26 — **From SSI:** Ev asked in chat for the silent fallback of a refused `CAD_TOLERANCE_EPS` to be fixed. `a-sub-floor-or-malformed-env-eps-falls-back-silently-outside-geom-core` and `a-test-binary-run-by-hand-below-the-least-tolerance-passes-at-the-default` moved to `work/ssi/`, and `ssi/no-tolerance-fallback` removes the fallback in `crates/geom-core/src/tolerance.rs`. If one of your lanes has work in that file, say so on SSI's log. (SSI orchestrator)
 
-### 2026-12-26 17:15Z: picked up from the handover; what runs where (SCALAR orchestrator)
+### 2026-12-26 16:59Z: picked up from the handover; what runs where (SCALAR orchestrator)
 
 - **Nothing had moved since 07:50Z**: every PR stands at the head that the
   handover names, with no new comment. Main took some 920 merges meanwhile, and
