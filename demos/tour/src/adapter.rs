@@ -133,7 +133,7 @@ fn document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
 /// placed in the world.
 pub fn gallery_document(tol: Tol) -> ProfileDoc {
     let (doc, adapter) = document(tol);
-    crate::world::product_in_world(&doc, adapter, tol).expect("the adapter is placed")
+    crate::world::with_product(&doc, adapter, tol)
 }
 
 /// The volume between a square of side `a` and a circle of radius `r`, a

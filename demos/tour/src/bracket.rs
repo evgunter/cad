@@ -64,7 +64,7 @@ use pncad::prelude::{
 use pncad::profile::ClosedLoop;
 use pncad::topo::{Body, mass_properties};
 
-use crate::world::{body_of, evaluated, prism, product_in_world, turn};
+use crate::world::{body_of, evaluated, prism, turn, with_product};
 use crate::{SceneBody, TourStop, View};
 
 /// The fillet's radius at the inner corner.
@@ -109,24 +109,25 @@ fn outline(tol: Tol) -> ClosedLoop<f64> {
 }
 
 /// The bracket's recipe and its extrude node.
-fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
-    let written = || -> Result<_, Box<dyn Error>> {
-        let empty = Doc::empty_derived("bracket", tol);
-        let mut rec = Recording::start(&empty, tol);
-        let outline = LoopProgram::from_recorded(&outline(tol).program)?;
-        let body = prism(&mut rec, vec![outline], len(DEPTH))?;
-        Ok((rec.finish()?.doc, body))
-    };
-    written().expect("the bracket is written")
+fn scene_doc(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    build_doc(tol).unwrap_or_else(|err| panic!("the bracket's document is refused: {err}"))
+}
+
+fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Error>> {
+    let empty = Doc::empty_derived("bracket", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let outline = LoopProgram::from_recorded(&outline(tol).program)?;
+    let body = prism(&mut rec, [outline], len(DEPTH))?;
+    Ok((rec.finish()?.doc, body))
 }
 
 /// This scene's recipe, as a document the GUI can open: the bracket,
 /// trimmed flush at `x + y = CUT`, its corner piece's four cap chords
 /// chamfered by name, placed in the world.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let (doc, body) = document(tol);
-    let trimmed = trimmed_and_broken(&doc, body, tol).expect("the trim is written");
-    product_in_world(&trimmed.doc, trimmed.chamfer, tol).expect("the bracket is placed")
+    let (doc, body) = scene_doc(tol);
+    let trimmed = trimmed_and_broken(&doc, body, tol);
+    with_product(&trimmed.doc, trimmed.chamfer, tol)
 }
 
 /// The trim and the break, as nodes over the bracket's extrude.
@@ -160,7 +161,11 @@ fn half_read(doc: &Doc<ProfileProgram>, split: RecipeNodeId, half: SplitHalf) ->
 
 /// [`Node::Split`] along `x + y = CUT`, and [`Node::Chamfer`] on the
 /// corner piece's four cap chords.
-fn trimmed_and_broken(
+fn trimmed_and_broken(doc: &Doc<ProfileProgram>, body: RecipeNodeId, tol: Tol) -> Trimmed {
+    build_trim(doc, body, tol).unwrap_or_else(|err| panic!("the bracket's trim is refused: {err}"))
+}
+
+fn build_trim(
     doc: &Doc<ProfileProgram>,
     body: RecipeNodeId,
     tol: Tol,
@@ -231,7 +236,7 @@ fn assert_volume(what: &str, got: f64, want: f64) {
 /// the tour renders.
 #[cfg(feature = "probe")]
 pub(crate) fn probe_body(tol: Tol) -> Body<pncad::geom_core::k_stats::Probe> {
-    let (doc, body) = document(tol);
+    let (doc, body) = scene_doc(tol);
     let ev = pncad::document::evaluate::<pncad::geom_core::k_stats::Probe>(
         &doc,
         None,
@@ -380,14 +385,14 @@ struct Broken {
 /// The bracket's stop: the document's corner piece, both section faces'
 /// whole rims chamfered.
 pub fn stop(tol: Tol) -> TourStop {
-    let (doc, node) = document(tol);
+    let (doc, node) = scene_doc(tol);
     let ev = evaluated(&doc, tol);
     assert_volume(
         "the bracket",
         volume(&body_of(&ev, node, tol), tol),
         DEPTH * (5.0 + R * R * (1.0 - PI / 4.0)),
     );
-    let trimmed = trimmed_and_broken(&doc, node, tol).expect("the trim is written");
+    let trimmed = trimmed_and_broken(&doc, node, tol);
     let Broken { note, doc, rims } = split_and_break(&trimmed, node, tol);
     let ev = evaluated(&doc, tol);
     let body = body_of(&ev, rims, tol);

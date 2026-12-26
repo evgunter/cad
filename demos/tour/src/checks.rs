@@ -28,14 +28,13 @@
 use std::error::Error;
 
 use pncad::document::{
-    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocumentId, Evaluation, Formula,
-    LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
-    enforce_checks, run_checks,
+    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocumentId, Formula, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Recording, enforce_checks, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::topo::BooleanOp;
 
-use crate::world::{evaluated, make_product, prism, slides};
+use crate::world::{evaluated, prism, product_in_world, seat, slides};
 
 /// An extruded square: half-width `h` centered at `(cx, 0)` on its
 /// own `xy`, extruded `dz` up.
@@ -45,28 +44,26 @@ fn slab(
 ) -> Result<RecipeNodeId, Box<dyn Error>> {
     let square = LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h)?;
     let height = Formula::literal(dz, Dimension::Length)?;
-    Ok(prism(rec, vec![square], height)?)
+    Ok(prism(rec, [square], height)?)
 }
 
-/// Builds and evaluates a one-boolean document with the boolean placed
-/// in the world; returns the document and the evaluation. `a` and `b`
-/// are [`slab`]'s numbers, and `rise` is how far `b` stands above `a`.
-fn boolean_doc(
+/// A one-boolean document with the boolean placed in the world. `a` and
+/// `b` are [`slab`]'s numbers, and `rise` is how far `b` stands above
+/// `a`.
+fn build_doc(
     label: &str,
     op: BooleanOp,
     a: (f64, f64, f64),
     (rise, b): (f64, (f64, f64, f64)),
     tol: Tol,
-) -> Result<(ProfileDoc, Evaluation<f64>), Box<dyn Error>> {
+) -> Result<ProfileDoc, Box<dyn Error>> {
     let empty = ProfileDoc::empty(DocumentId::derive(label), tol);
     let mut rec = Recording::start(&empty, tol);
     // Each slab is drawn on its own `xy`; the second is placed `rise` up
     // in the first's space, so the boolean reads one space.
     let a = slab(&mut rec, a)?;
     let b = slab(&mut rec, b)?;
-    let on_a = Operand::Var(rec.doc().node_space(a).ok_or("the slab's space")?);
-    let up = Placed::unmated(slides([0.0, 0.0, rise]));
-    let b = rec.insert(Node::place(b, on_a, up.bundle()))?;
+    let b = seat(&mut rec, b, a, slides([0.0, 0.0, rise]))?.copy;
     let boolean = rec.insert(match op {
         BooleanOp::Union => Node::Union {
             members: Bodies::spelled(vec![a.into(), b.into()]),
@@ -79,41 +76,51 @@ fn boolean_doc(
             tool: b.into(),
         },
     })?;
-    make_product(&mut rec, boolean)?;
-    let doc = rec.finish()?.doc;
-    let ev = evaluated(&doc, tol);
-    Ok((doc, ev))
+    product_in_world(&mut rec, boolean)?;
+    Ok(rec.finish()?.doc)
+}
+
+/// The two-cube DISJOINT union: two unit cubes three units apart, united
+/// into one body.
+fn two_cubes(tol: Tol) -> ProfileDoc {
+    build_doc(
+        "pncad-demo-checks-disjoint",
+        BooleanOp::Union,
+        (0.0, 0.5, 1.0),
+        (0.0, (3.0, 0.5, 1.0)),
+        tol,
+    )
+    .unwrap_or_else(|err| panic!("the two cubes' document is refused: {err}"))
+}
+
+/// The voided block: a cube with a smaller one subtracted from strictly
+/// inside it.
+fn voided_block(tol: Tol) -> ProfileDoc {
+    build_doc(
+        "pncad-demo-checks-voided",
+        BooleanOp::Subtract,
+        (0.0, 1.5, 3.0),
+        (1.0, (0.0, 0.5, 1.0)),
+        tol,
+    )
+    .unwrap_or_else(|err| panic!("the voided block's document is refused: {err}"))
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube
 /// DISJOINT union the narration checks first.
 ///
-/// The same `boolean_doc` the narration walks — a reader who opens
+/// The same document the narration walks — a reader who opens
 /// this in the viewer is looking at the document the connectedness
 /// finding was raised against.
 pub fn gallery_document(tol: Tol) -> ProfileDoc {
-    boolean_doc(
-        "pncad-demo-checks-disjoint",
-        BooleanOp::Union,
-        (0.0, 0.5, 1.0),
-        (0.0, (3.0, 0.5, 1.0)),
-        tol,
-    )
-    .expect("the two cubes are written")
-    .0
+    two_cubes(tol)
 }
 
 pub fn narration(tol: Tol) {
     // (a) Two unit cubes three units apart, deliberately united into
     // one body: nothing in the document says two pieces were meant.
-    let (doc, ev) = boolean_doc(
-        "pncad-demo-checks-disjoint",
-        BooleanOp::Union,
-        (0.0, 0.5, 1.0),
-        (0.0, (3.0, 0.5, 1.0)),
-        tol,
-    )
-    .expect("the two cubes are written");
+    let doc = two_cubes(tol);
+    let ev = evaluated(&doc, tol);
     let cfg = ChecksConfig::default();
     let report =
         run_checks(&doc, &ev, &cfg, &pncad::document::Stop::default(), tol).expect("checks run");
@@ -140,14 +147,8 @@ pub fn narration(tol: Tol) {
 
     // (c) The void birth: A ∖ B with B strictly inside. Two shells,
     // ONE piece — a cavity is boundary, not a piece.
-    let (doc, ev) = boolean_doc(
-        "pncad-demo-checks-voided",
-        BooleanOp::Subtract,
-        (0.0, 1.5, 3.0),
-        (1.0, (0.0, 0.5, 1.0)),
-        tol,
-    )
-    .expect("the voided block is written");
+    let doc = voided_block(tol);
+    let ev = evaluated(&doc, tol);
     let report = run_checks(
         &doc,
         &ev,

@@ -36,15 +36,15 @@ use std::error::Error;
 
 use pncad::document::{
     AssertionRelation, Claim, Dimension, Distribution, DocumentId, EditError, Formula, FreeVar,
-    LoopProgram, MeasurePrimitive, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Recording, SitedRef, VarDecl, VarId, VarName, stand,
+    LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SitedRef, VarDecl, VarId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::select::{
     EntityKind, GeomPred, NamePat, SegPat, SegTag, Selector, SurfaceKindSet, select_where,
 };
 
-use crate::world::{evaluated, make_product, prism};
+use crate::world::{evaluated, prism, product_in_world, seat};
 
 /// The plate's length along the line of the holes, in metres (8 mm).
 pub const PLATE_LENGTH: f64 = 8.0e-3;
@@ -133,7 +133,7 @@ pub fn gallery_document(tol: Tol) -> ProfileDoc {
 /// The study's document: the blank and the two hole extrudes, the web
 /// read off the holes' own walls.
 pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    author(spacing_half_width, radius_sigma, bound, false, tol).expect("the plate is written")
+    scene_doc(spacing_half_width, radius_sigma, bound, false, tol)
 }
 
 /// **The plate with its holes cut**, one of its two natural spellings
@@ -147,10 +147,16 @@ pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -
 /// web measure reading that part does not keep it out of the product
 /// (pinned in [`crate::gallery`]).
 pub fn cut_plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {
-    author(spacing_half_width, radius_sigma, bound, true, tol).expect("the cut plate is written")
+    scene_doc(spacing_half_width, radius_sigma, bound, true, tol)
 }
 
-fn author(
+/// The document [`build_doc`] writes.
+fn scene_doc(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol: Tol) -> Plate {
+    build_doc(spacing_half_width, radius_sigma, bound, cut, tol)
+        .unwrap_or_else(|err| panic!("the plate's document is refused: {err}"))
+}
+
+fn build_doc(
     spacing_half_width: f64,
     radius_sigma: f64,
     bound: f64,
@@ -184,7 +190,7 @@ fn author(
     // holes, and a parameter nothing measures would be noise in the
     // stackup's per-parameter table.
     let outline = LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3)?;
-    let blank = prism(&mut rec, vec![outline], len(THICKNESS))?;
+    let blank = prism(&mut rec, [outline], len(THICKNESS))?;
 
     // Each hole is its own construction, drawn about its own origin;
     // its copy placed on the blank's own frame is the hole in the
@@ -197,9 +203,8 @@ fn author(
         radius_a.clone(),
     )?;
     let drawn_b = hole(&mut rec, half_spacing, radius_b.clone())?;
-    let on_blank = Operand::Var(rec.doc().node_space(blank).ok_or("the blank's space")?);
-    let mut placed = |hole| rec.insert(Node::place(hole, on_blank.clone(), stand().bundle()));
-    let (hole_a, hole_b) = (placed(drawn_a)?, placed(drawn_b)?);
+    let hole_a = seat(&mut rec, drawn_a, blank, Vec::new())?.copy;
+    let hole_b = seat(&mut rec, drawn_b, blank, Vec::new())?.copy;
 
     // Where each bore wall is read, and the name that picks it there.
     // The holes run the plate's full depth, so each hole's caps lie
@@ -229,7 +234,7 @@ fn author(
     } else {
         (blank, [(hole_a, face()), (hole_b, face())])
     };
-    make_product(&mut rec, part)?;
+    product_in_world(&mut rec, part)?;
 
     // The wall names come from the SELECTION door, the way a user gets
     // them: evaluate what is built so far, then ask for each hole's
@@ -288,5 +293,5 @@ fn hole(
         centre: [centre, Formula::zero(Dimension::Length)],
         radius,
     };
-    prism(rec, vec![circle], len(THICKNESS))
+    prism(rec, [circle], len(THICKNESS))
 }

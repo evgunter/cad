@@ -34,8 +34,14 @@ In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the m
 
 ## Done in the first part (2026-12-26)
 
-`impeller`, `heatsink` and `diefillet` are written through `Recording`, and so are the helpers they share in `demos/tour/src/world.rs`: `on_axis` takes a `&mut Recording`, `prism` and `product_in_world` are new. The result reads better, and what is still awkward is on the pydoor row.
+`impeller`, `heatsink` and `diefillet` are written through `Recording`, and so are the helpers they share in `demos/tour/src/world.rs`, each of which takes a `&mut Recording`: `prism` (an outline and its holes, swept), `seat` (a body placed on another), `on_axis` and `product_in_world` (the copy in the world, set as the product). `with_product` is `product_in_world` for a document already finished, which is what a gallery document has. `soapdish` uses the same helpers. The result reads better, and what is still awkward is on the pydoor row.
 
-What the reading above had wrong or left out: a scene can hand its own part-way evaluation the one before it as a prior, so `served_from` is not missed; and `against` needs no `Recording` form, since `rec.insert(Node::place(body, space, bundle))` says it, and a scene that repeats the placed body needs the space by name anyway.
+A document scene has a `build_doc` that answers a `Result`, and one function beside it that panics with the refusal's own words.
 
-Left: `bracket`, `checks`, `ring`, `tubewall`, `chain`, `assembly`, `plate` (with its assertion read-back), `teapot` and `clevis`. The helpers of `world.rs` that answer a new document (`place_in_world`, `in_world_by`, `against`, `set_product`, `replace_product`) go when their last caller has moved. Their galleries' `place_in_world` and `set_product` pair is `product_in_world`, in `soapdish` too, whose own `prism` is a copy of the shared one.
+What the reading above had wrong or left out: a scene can hand its own part-way evaluation the one before it as a prior, so `served_from` is not missed. `against` does need a `Recording` form, which is `seat`: three scenes wrote its three statements out, and `plate`, `checks`, `clevis` and `teapot` would. It answers the space beside the copy, for a scene that repeats the copy in it.
+
+## Done in the second part (2026-12-26)
+
+`bracket`, `checks`, `ring`, `tubewall` and `plate` are written through `Recording`, and the galleries of `adapter` and `skinned` end on `with_product`. `plate` declares its web as a variable of its own, `web`, and the assertion reads that, so nothing is read back out of the document; its `faces.remove(0)` is a pattern that says how many walls a hole has.
+
+Left: `chain`, `assembly`, `teapot` and `clevis`. The helpers of `world.rs` that answer a new document (`place_in_world`, `in_world_by`, `against`, `set_product`, `replace_product`) go when the last of these has moved. `set_product` with several bodies (`chain`, `teapot`) has no `Recording` form yet: the first of the two to move gives it one.

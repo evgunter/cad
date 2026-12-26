@@ -93,7 +93,7 @@ use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
 use pncad::topo::Body;
 
-use crate::world::{body_of, evaluated, product_in_world};
+use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 
 // **This scene is authored in MILLIMETRES**, and its document says so.
@@ -139,7 +139,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 ///
 /// `stops` asserts its body against the plain door's (finding 1).
 fn through_the_document(tol: Tol) -> Body<f64> {
-    let (doc, revolved) = document(tol).expect("the ring is written");
+    let (doc, revolved) = scene_doc(tol);
     body_of(&evaluated(&doc, tol), revolved, tol)
 }
 
@@ -149,12 +149,16 @@ fn through_the_document(tol: Tol) -> Body<f64> {
 /// The same document `through_the_document` evaluates — the gallery
 /// hands a reader exactly the recipe this scene's claim rests on.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let (doc, revolved) = document(tol).expect("the ring is written");
-    product_in_world(&doc, Operand::output(revolved, 0), tol).expect("the ring is placed")
+    let (doc, revolved) = scene_doc(tol);
+    with_product(&doc, Operand::output(revolved, 0), tol)
 }
 
 /// The ring's recipe and its revolve node.
-fn document(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Error>> {
+fn scene_doc(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    build_doc(tol).unwrap_or_else(|err| panic!("the ring's document is refused: {err}"))
+}
+
+fn build_doc(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), Box<dyn Error>> {
     // Written in millimetres: the value crosses in canonical metres,
     // and the literal keeps the notation it was authored in.
     let mm = |v: f64| Formula::length_in(v, MM).expect("a length in millimetres");

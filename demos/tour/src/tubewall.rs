@@ -352,7 +352,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     assert_eq!((ve, ee, fe), (8, 12, 6), "elbow census");
 
     // ---- the same elbow through the recipe: `Node::HollowTube` ----
-    let twin = recipe_elbow(tol).expect("the elbow is written");
+    let twin =
+        recipe_elbow(tol).unwrap_or_else(|err| panic!("the elbow's document is refused: {err}"));
     assert_intent_stored_bit_exact(&twin, "the recipe elbow");
     assert_eq!(
         (

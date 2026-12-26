@@ -65,7 +65,7 @@ use std::error::Error;
 
 use pncad::document::{
     AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Dimension, Doc, DocEdit, EvalOptions,
-    Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, Operand, Placed,
+    Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, Operand,
     ProfileProgram, RecipeNodeId, Recording, SlotId, Spell, TargetAxis, ValuePayload, VarDecl,
     VarId, VarName, apply, evaluate, parse_formula,
 };
@@ -97,7 +97,7 @@ fn deg(degrees: f64) -> Formula {
     pe(&format!("{degrees} deg"))
 }
 
-use crate::world::{body_of, prism, product_in_world, slides};
+use crate::world::{body_of, prism, seat, slides, with_product};
 use crate::{SceneBody, TourStop, View};
 use pncad::geom_core::Tol;
 
@@ -169,7 +169,12 @@ fn at_count(doc: &Doc<ProfileProgram>, n: usize, tol: Tol) -> Doc<ProfileProgram
 
 /// The scene's own document: fins sunk.
 pub fn scene_doc(tol: Tol) -> Recipe {
-    build_doc(tol, Seat::Sunk).expect("the heat sink is written")
+    doc_with(tol, Seat::Sunk)
+}
+
+/// The document whose fins meet the base as `seat` says.
+fn doc_with(tol: Tol, seat: Seat) -> Recipe {
+    build_doc(tol, seat).unwrap_or_else(|err| panic!("the heat sink's document is refused: {err}"))
 }
 
 /// The face `extrude`'s sweep ends on, as `body` carries it.
@@ -185,7 +190,7 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
 /// Builds the heat sink at five fins. Where a stored selection is
 /// needed — the fin's walls, the fillet's edges — it is taken
 /// from an evaluation of the document so far: evaluate, select, store.
-fn build_doc(tol: Tol, seat: Seat) -> Result<Recipe, Box<dyn Error>> {
+fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
     let empty = Doc::empty_derived("heatsink", tol);
     let mut rec = Recording::start(&empty, tol);
     let fins = rec.declare(
@@ -194,27 +199,26 @@ fn build_doc(tol: Tol, seat: Seat) -> Result<Recipe, Box<dyn Error>> {
     )?;
 
     let plate = LoopProgram::rectangle(BASE[0] / 2.0, BASE[1] / 2.0, BASE[0], BASE[1])?;
-    let base = prism(&mut rec, vec![plate], mm(BASE[2]))?;
+    let base = prism(&mut rec, [plate], mm(BASE[2]))?;
 
-    let sink = match seat {
+    let sink = match meets {
         Seat::Sunk => SINK,
         Seat::Flush => 0.0,
     };
     let foot = LoopProgram::rectangle(FIRST[0], FIRST[1], FIN[0], FIN[1])?;
-    let drawn = prism(&mut rec, vec![foot], mm(FIN[2] + sink))?;
+    let drawn = prism(&mut rec, [foot], mm(FIN[2] + sink))?;
     // The fin is drawn on its own `xy`, and seated in the base's space.
-    let on_base = Operand::Var(rec.doc().node_space(base).ok_or("the base's space")?);
-    let up = Placed::unmated(slides([0.0, 0.0, BASE[2] - sink]));
-    let seated = rec.insert(Node::place(drawn, on_base.clone(), up.bundle()))?;
+    let up = slides([0.0, 0.0, BASE[2] - sink]);
+    let seated = seat(&mut rec, drawn, base, up)?;
 
     // The draft: the walls that stand parallel to the way the fin is
     // pulled, which is the way its tip faces, each leaned about the line
     // it meets the plate's top face in.
     let ev = eval(rec.doc(), None, tol);
-    let tip = top_of(&ev, seated, drawn);
+    let tip = top_of(&ev, seated.copy, drawn);
     let walls = select_where(
         &ev,
-        seated,
+        seated.copy,
         &Selector::of(NamePat::of_kind(EntityKind::Face)),
         &[GeomPred::FaceLean {
             pull: tip.clone(),
@@ -231,7 +235,13 @@ fn build_doc(tol: Tol, seat: Seat) -> Result<Recipe, Box<dyn Error>> {
         face: Operand::select(base, vec![top_of(&ev, base, base)]),
     }));
     let pull = RoleRead::through(deck.clone(), PoseRole::Normal);
-    let fin = rec.insert(Node::draft(seated, walls.clone(), deck, pull, deg(DRAFT)))?;
+    let fin = rec.insert(Node::draft(
+        seated.copy,
+        walls.clone(),
+        deck,
+        pull,
+        deg(DRAFT),
+    ))?;
 
     // The least draft, asserted of the fin: a wall stands a quarter turn
     // from the tip, less its lean, so the wall furthest round from the
@@ -258,12 +268,16 @@ fn build_doc(tol: Tol, seat: Seat) -> Result<Recipe, Box<dyn Error>> {
 
     // One fin per value of `k = index(fins)`, fin `k` slid
     // `scalar(k)·PITCH` along the base's x.
+    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+    // a declared variable has to be told its dimension to be read.
     let fins = Formula::var(fins, Dimension::Count);
+    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+    // a first index has to name a type for the index it does not come after.
     let k = rec.declare(VarName::from_static("k"), index_def(fins, None::<&VarId>))?;
     let group = rec.insert(linear_pattern(
         &k,
         BodyRead::plain(Operand::Node(fin)),
-        on_base,
+        seated.space,
         &[(RowDirection::Axis(TargetAxis::X), mm(PITCH))],
         None,
     )?)?;
@@ -447,12 +461,12 @@ pub(crate) fn probe_solids(tol: Tol) -> Vec<pncad::topo::Body<Probe>> {
 /// about this one.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
     let r = scene_doc(tol);
-    product_in_world(&r.doc, r.solid, tol).expect("the heat sink is placed")
+    with_product(&r.doc, r.solid, tol)
 }
 
 /// The flush document at five fins, and edited to seven.
 fn flush_fins(tol: Tol) {
-    let flush = build_doc(tol, Seat::Flush).expect("the flush heat sink is written");
+    let flush = doc_with(tol, Seat::Flush);
     let ev5 = eval(&flush.doc, None, tol);
     solidify(&flush, &ev5, 5, tol);
     claims_hold(&flush, &ev5);

@@ -599,7 +599,7 @@ fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
 /// in the world.
 pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
     let (doc, duct) = s_duct_document(tol);
-    crate::world::product_in_world(&doc, duct, tol).expect("the S-duct is placed")
+    crate::world::with_product(&doc, duct, tol)
 }
 
 /// **The S-duct's stop, held to Pappus.** The path is planar and carries
