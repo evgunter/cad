@@ -440,10 +440,7 @@ fn l_bracket() -> Body<f64> {
         .expect("an L is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("an L-bracket extrudes")
@@ -454,8 +451,8 @@ fn l_bracket() -> Body<f64> {
 /// **A plane–cylinder rim's refusals speak as the chamfer.** The
 /// chamfer's frustum reaches the closed-rim walks' own refusals, whose
 /// recourses the fillet's rims share: a post's top requested in part
-/// stops at a smooth seam vertex, and a boss's foot and top asked in one
-/// call share the boss's wall. Neither may speak as the fillet.
+/// stops at a smooth seam vertex, and the foot and top of a boss too low
+/// for both meet on its wall. Neither may speak as the fillet.
 #[test]
 fn a_plane_cylinder_rims_refusals_speak_as_the_chamfer() {
     let t = Tol::witness();
@@ -466,9 +463,9 @@ fn a_plane_cylinder_rims_refusals_speak_as_the_chamfer() {
         .expect_err("half a rim stops at a smooth vertex");
     assert_speaks_as_the_chamfer(&err, "partial rim");
 
-    let boss = sweep::test_support::keyed::boss_of_arcs(2, 2.0, 0.4, 1.0, 2.0, t);
+    let boss = sweep::test_support::keyed::boss_of_arcs(2, 2.0, 0.4, 1.0, 1.0 + 1.5 * D, t);
     let rims = [boss.foot(), boss.top()].concat();
     let err = chamfer_edges(&sweep::test_support::at_rest(&boss, t), &rims, D, t)
-        .expect_err("a boss's foot and top share its wall");
+        .expect_err("a boss's foot and top meet on its wall");
     assert_speaks_as_the_chamfer(&err, "foot and top in one call");
 }

@@ -57,11 +57,11 @@
 //! (a drum wall's section loop, which goes all the way round) or not,
 //! separates it. Which side of it is the region a curve bounds is the
 //! curve's to say only where it does not wind: there it bounds a disc.
-//! So a parity read as membership of a cylinder face's region (the ring
-//! re-homing's) rests on the face being a disc of the chart, no loop of
-//! it winding round the axis, as on a cone and a torus; a run that
-//! winds (a seamless band's) bounds no disc, and its side would be read
-//! off its orientation, which the parity does not see. On a cone, the paths run on the punctured nappe, an annulus, and
+//! Where it winds (a seamless band's run), its orientation says, which a
+//! path that arrives on the curve reads and a parity between two points
+//! does not see. The ring re-homing reads by arrival
+//! (`chord_join`'s `path_ring_side`), so on a cylinder it needs a curve
+//! that separates and no disc. On a cone, the paths run on the punctured nappe, an annulus, and
 //! the curve bounds a disc of it: it lies on one face, and no loop of the
 //! face winds round the axis, so no curve on it winds round the apex. On
 //! a torus, the paths run anywhere on it and the curve bounds a disc: it
@@ -70,8 +70,13 @@
 //! lifts closed. A loop that does not wind is one whose chart walk closes
 //! on its start, its deck elements composed to the identity
 //! (`pcurves::loop_windings`' `zero`); nothing about how far the loop
-//! spans the chart enters, and the at-rest pass does not yet refuse a
-//! loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
+//! spans the chart enters. The face merge makes no loop that winds: on a
+//! carrier with a period it leaves the run unmerged where a shared edge
+//! that does not dangle may be the cut that keeps the period open
+//! (`merge_faces`' `Doubled::PeriodCut`), and where no loop of the merged
+//! face closes in the chart as its outline (`curved_outline_ring`), each
+//! `MergeCoplanarError::PeriodClosure`. The at-rest pass does not yet
+//! refuse a loop that winds (`work/pcert/a-seamless-band-mints-and-passes-tier-3-though-loopwraps-says-no-constructor-makes-one.md`). The parity of a path
 //! across a curve that bounds is its ends' sides of the disc, whichever
 //! way round the tube or the axis it goes.
 //!
@@ -153,6 +158,12 @@ geom_core::decisions! {
         SameCircle,
         /// An edge in the path's plane stands off it.
         CoplanarApart,
+        /// Two edges of a loop run along one curve.
+        OneCurve,
+        /// A loop runs back along itself, within the band.
+        RunsBack,
+        /// A ring stands farther from a piece's edges than the piece is wide.
+        ClearOfThePiece,
     }
 }
 
@@ -175,7 +186,7 @@ pub(crate) enum Quadric<T: Real> {
     /// `axis` from the apex.
     Cone {
         axis: geom::Line<T>,
-        half_angle: T,
+        slope: geom::ConeSlope<T>,
     },
     /// `axis` from the centre.
     Torus {
@@ -201,9 +212,9 @@ impl<T: Decide> Quadric<T> {
                     arm: geom_brep::uniform_curvature_arm(surface),
                 })
             }
-            geom::Surface::Cone { half_angle, .. } => Some(Self::Cone {
+            geom::Surface::Cone { slope, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                half_angle: half_angle.get(),
+                slope,
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -240,10 +251,10 @@ impl<T: Decide> Quadric<T> {
             Self::Sphere { centre, radius, .. } => (p - centre) / radius,
             Self::Cone {
                 axis: line @ geom::Line { dir: axis, .. },
-                half_angle,
+                slope,
             } => {
                 let (h, w) = line.param_and_offset(p);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 w.normalize() * c - axis.get() * h.select_le_zero(-s, s)
             }
             Self::Torus { axis, major, .. } => {
@@ -607,8 +618,7 @@ impl<T: Real> Path<T> {
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`RingPathRead::Span`), and `a`, one end's direction from the
 /// centre: the frame they state about the axis held as the unit it was
-/// squared to, kept as the held door keeps an axis, which reads one past
-/// the keep over its length ([`geom_core::UnitVec3::held`],
+/// squared to ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the path's own, so
 /// nothing is decided again here.
@@ -662,9 +672,7 @@ fn parallel<T: Decide>(
     let normal = axis * phi.select_le_zero(-T::one(), T::one());
     Ok(CircleArc {
         circle: geom::Circle::new(
-            // The caller's unit axis, turned by an exact sign, held: kept
-            // as the held door keeps an axis (read over its length where
-            // the frame about it falls past the keep).
+            // The caller's unit axis, turned by an exact sign, held.
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
                 geom_core::UnitVec3::held(normal),
@@ -1052,7 +1060,7 @@ impl<T: Real> ConicArc<T> {
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's data, as the carrier holds it.
     spiric: crate::spiric_oval::SpiricOval<T>,
-    /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
+    /// Its plane's frame: the axis the spiric's `u_ref`, to rounding.
     plane: geom::Frame<T>,
     span: (T, T),
     /// The side of its plane's two loops the oval's own lies on; `None`
@@ -2642,7 +2650,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         _ => Refused::Escalated(diag),
     };
     match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")
@@ -2650,6 +2658,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         CrossWhy::Pose(refusal @ PoseRefusal::Unbuilt(_)) => {
             unreachable!("a circle against a plane raised {refusal:?}, a kernel fault")
         }
+        CrossWhy::End { diag, .. } => Refused::Escalated(diag),
         CrossWhy::Method { fault, .. } => match fault {
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => Refused::Escalated(diag),
             // A touch or a run read in the zero band.
@@ -2657,6 +2666,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
             MeetFault::Unsettled(
                 Unsettled::Meter { .. }
                 | Unsettled::Exhausted
+                | Unsettled::Spent(_)
                 | Unsettled::Floor
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }

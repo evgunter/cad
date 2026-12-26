@@ -479,7 +479,7 @@ fn adopt_edges(
         }
         let attempt = EdgeCurveSpec {
             description,
-            carrier: edge.carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(edge.carrier.clone()),
             param_start: edge.t0,
             param_end: edge.t1,
         };

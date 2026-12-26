@@ -36,11 +36,14 @@
 
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, decide_measured, read_in_turn};
 use geom_core::spline::basis::basis_funs_in;
 use geom_core::spline::{Built, SpanLocate, SplineError};
-use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point3, Real, Sign};
+use geom_core::{
+    Band, COINCIDENCE_RECOURSE, Decide, Held, Indeterminate, Margin, Point3, Real, Sign,
+};
 
+use crate::chart_cover::MEASURED_PARTS;
 use crate::ssi::ChartAxis;
 
 geom_core::decisions! {
@@ -48,6 +51,8 @@ geom_core::decisions! {
     pub enum IsoRow {
         /// The row is an end of the domain.
         AtDomainEnd,
+        /// Which end the row is: `Negative` the first, `Positive` the last.
+        WhichEnd,
     }
 }
 
@@ -241,8 +246,8 @@ pub fn interior_iso_u<T: SpanLocate>(
 /// a row.
 #[derive(Clone, Debug)]
 pub enum IsoRowError<T: Real> {
-    /// The fixed parameter is not either end of the surface's own
-    /// domain along its axis, so there is no domain-end float to
+    /// The fixed parameter is neither end of the surface's own domain
+    /// along its axis, inside it or past it, so there is no domain-end float to
     /// re-state the description at ([`iso_boundary_row`]'s contract;
     /// the `u` collapse itself is [`interior_iso_u`]).
     Interior {
@@ -286,8 +291,8 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
                 };
                 write!(
                     f,
-                    "iso_boundary_row: {name} = {at} is interior to the chart's {name} domain \
-                     [{lo}, {hi}] — only a boundary row has a domain-end float to re-state the \
+                    "iso_boundary_row: {name} = {at} is at neither end of the chart's {name} \
+                     domain [{lo}, {hi}] — only a boundary row has a domain-end float to re-state the \
                      description at",
                     at = geom_core::prose::computed(at, geom_core::Dimension::Dimensionless),
                     lo = geom_core::Readable(domain.0),
@@ -331,14 +336,29 @@ impl<T: Real> std::error::Error for IsoRowError<T> {}
 /// The coincidence `at = a₀` / `at = a₁` is a named margined decide
 /// (`IsoRow::AtDomainEnd`), not an equality: a stored parameter and a
 /// held end knot are two values, and asking whether they name the same
-/// chart line is a question with a band. The parameter gap is metered at
-/// the chart's sup stretch along the axis ([`NurbsSurface::stretch_sup`]),
-/// so the band reads metres on the surface, not knot units.
+/// chart line is a question with a band. It is asked of the distance
+/// between the chart's rows at the two, held from both sides in one
+/// decision ([`geom_core::k_stats::decide_measured`]): the gap metered at
+/// the chart's sup stretch along the axis ([`crate::stretch_ends`]) shows
+/// the rows within the band, and two points of the rows at one parameter
+/// show them apart. The stretch alone shows nothing past the band, where the
+/// chart is slow beside that end. A parameter past an end names no row of
+/// the chart: the end cell's polynomials, carried on, stand in for one, and
+/// it is refused wherever the stretch does not show it at the end.
+///
+/// **Both ends are asked before either refuses**, in turn
+/// ([`read_in_turn`], under `IsoRow::WhichEnd`). On a net closed along the
+/// axis the rows at its two ends are one curve, so at the last end's
+/// parameter the first is open: far off by the stretch, and no distance
+/// away by the points. That says nothing of the last, which answers, and
+/// nothing left open at the first stays on the record beside its answer.
+/// Where both ends are shown, as on an axis collapsed under the band, the
+/// first answers.
 ///
 /// # Errors
 ///
-/// [`IsoRowError`] — an interior parameter, an escalated coincidence,
-/// or a row the spline layer refuses.
+/// [`IsoRowError`] — a parameter shown at neither end, one shown at none
+/// with either open, or a row the spline layer refuses.
 pub fn iso_boundary_row<T: Decide>(
     fit: &NurbsSurface<T>,
     axis: ChartAxis,
@@ -357,31 +377,62 @@ pub fn iso_boundary_row<T: Decide>(
     // is metered at the chart's certified sup stretch along that axis
     // (D4 (iii)), so a Zero puts the two rows within the band of each
     // other on the surface.
-    let (stretch_u, stretch_v) = fit.stretch_sup();
+    let (stretch_u, stretch_v) = crate::stretch_ends(fit);
     let stretch = match axis {
         ChartAxis::U => stretch_u,
         ChartAxis::V => stretch_v,
     };
-    let is_end = |end: T| -> Result<bool, IsoRowError<T>> {
-        // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
-        // arc and reads as the domain's end soundly
-        let margin = Margin::metered_sup(at - end, stretch);
-        let sign =
-            decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| IsoRowError::Escalated {
-                source: source.erased(),
-            })?;
-        Ok(sign == Sign::Zero)
+    // The points of the row at `x`, at even parameters across it.
+    let across = match axis {
+        ChartAxis::U => fit.knot_values_v().domain(),
+        ChartAxis::V => fit.knot_values_u().domain(),
     };
-    let end = if is_end(h0)? {
-        (false, h0)
-    } else if is_end(h1)? {
-        (true, h1)
-    } else {
-        return Err(IsoRowError::Interior {
-            axis,
-            at,
-            domain: (a0, a1),
-        });
+    let on_row = |x: T, k: u32| {
+        let y = across.0 + (across.1 - across.0) * (T::integer(k) / T::integer(MEASURED_PARTS));
+        match axis {
+            ChartAxis::U => fit.eval(x, y),
+            ChartAxis::V => fit.eval(y, x),
+        }
+    };
+    let is_end = |end: T| {
+        let within = Held::read((at - end).abs()) * Held::bound(stretch.greatest().get());
+        decide_measured(
+            IsoRow::AtDomainEnd,
+            Margin::held(within).upper_bound(),
+            || {
+                (0..=MEASURED_PARTS)
+                    .map(|k| on_row(at, k).distance(on_row(end, k)))
+                    .fold(T::zero(), |apart, d| apart.max(d))
+                    .without_tangent()
+            },
+            band,
+        )
+        .map(|decided| decided.sign == Sign::Zero)
+    };
+    let ends = [(h0, Sign::Negative), (h1, Sign::Positive)];
+    let read = read_in_turn(IsoRow::WhichEnd, ends, |(end, which)| {
+        let ended = |ending| Err(Ended { ending, report: () });
+        Ok::<_, core::convert::Infallible>(match is_end(end) {
+            Ok(true) => Ok(which),
+            Ok(false) => ended(AttemptEnd::Unread),
+            Err(open) => ended(open.into()),
+        })
+    });
+    let end = match read {
+        Ok(Ok(Sign::Negative)) => (false, h0),
+        Ok(Ok(Sign::Positive)) => (true, h1),
+        Ok(Ok(Sign::Zero)) => unreachable!("an attempt answers the end it asked"),
+        Ok(Err(Unanswered::Escalated { escalation, .. })) => {
+            return Err(IsoRowError::Escalated { source: escalation });
+        }
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            return Err(IsoRowError::Interior {
+                axis,
+                at,
+                domain: (a0, a1),
+            });
+        }
+        Err(never) => match never {},
     };
     let row = match axis {
         ChartAxis::U => boundary_iso_u(fit, end.0),
@@ -679,6 +730,151 @@ mod tests {
             ),
             "{e}"
         );
+    }
+
+    /// A parameter that is on the row for one member of a box and off it
+    /// for another is undecided over the box, and no interior parameter.
+    #[test]
+    fn a_boundary_row_whose_members_part_is_undecided_over_their_box() {
+        fn at<T: Decide>(w: T) -> Result<bool, IsoRowError<T>> {
+            let k = || {
+                geom_core::spline::Knots::from(KnotVector::unit_segment(
+                    core::num::NonZeroUsize::MIN,
+                ))
+                .fixture_at(T::from_f64)
+            };
+            let (z, o) = (T::zero(), T::one());
+            // `w` metres along `u`.
+            let control = [(z, z), (z, o), (w, z), (w, o)].map(|(x, y)| Point3::new(x, y, z));
+            let net = NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap();
+            let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+            match iso_boundary_row(&net, ChartAxis::U, T::from_f64(0.5e-9), band) {
+                Ok(_) => Ok(true),
+                Err(IsoRowError::Interior { .. }) => Ok(false),
+                Err(e) => Err(e),
+            }
+        }
+        assert!(at(1.0).unwrap());
+        assert!(!at(100.0).unwrap());
+        let boxed = at(geom_core::Interval::from_bounds(1.0, 100.0));
+        assert!(
+            matches!(&boxed, Err(IsoRowError::Escalated { source }) if !source.terminal_sliver),
+            "{:?}",
+            boxed.err()
+        );
+    }
+
+    /// **A row the stretch puts past the band and the chart does not is
+    /// open.** The chart's rows stand at `x = 0, 0.01, 1`, so beside `u = 0`
+    /// it is a hundredth as fast as its sup: at `u = 2e-8`, inside the end
+    /// and past it, the row is `4e-10` m from the boundary row. A row
+    /// `20ε` off is at neither end.
+    #[test]
+    fn a_row_near_a_slow_side_is_not_called_off_it() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let control = [0.0, 0.01, 1.0]
+            .into_iter()
+            .flat_map(|x| [0.0, 1.0].map(|z| Point3::new(x, 0.0, z)))
+            .collect();
+        let net = NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let read = |u: f64| iso_boundary_row(&net, ChartAxis::U, u, band).map(|(_, end)| end);
+        assert!(matches!(read(1e-10), Ok(end) if end == 0.0));
+        for u in [2e-8, -2e-8] {
+            assert!(net.eval(u, 0.5).distance(net.eval(0.0, 0.5)) < 0.5 * band.zero());
+            let got = read(u);
+            assert!(
+                matches!(got, Err(IsoRowError::Escalated { .. })),
+                "u = {u:e}: {got:?}"
+            );
+        }
+        for u in [1e-6, -1e-6] {
+            let got = read(u);
+            assert!(
+                matches!(got, Err(IsoRowError::Interior { .. })),
+                "u = {u:e}: {got:?}"
+            );
+        }
+    }
+
+    /// **Each end of a net closed along the axis is read**, and leaves no
+    /// escalation. The rows at its two ends are one curve, so at the last
+    /// end's parameter the first is open: past the band by the stretch, and
+    /// no distance off by the points. Half-way round, where the loop stands
+    /// off its start, the parameter is at neither end. Both ways round, at
+    /// `f64` and at `Interval`.
+    #[test]
+    fn each_end_of_a_closed_net_is_read() {
+        fn read<T: Decide>() {
+            let loop_knots =
+                || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let segment = || KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+            let held = |k: KnotVector| geom_core::spline::Knots::from(k).fixture_at(T::from_f64);
+            let ring = [(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)];
+            let at = |(x, y): (f64, f64), z: f64| Point3::new(x, y, z).map(T::from_f64);
+            let around_u = ring
+                .iter()
+                .flat_map(|&p| [at(p, 0.0), at(p, 1.0)])
+                .collect();
+            let around_v = [0.0, 1.0]
+                .into_iter()
+                .flat_map(|z| ring.map(|p| at(p, z)))
+                .collect();
+            let nets = [
+                (ChartAxis::U, held(loop_knots()), held(segment()), around_u),
+                (ChartAxis::V, held(segment()), held(loop_knots()), around_v),
+            ];
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            for (axis, ku, kv, control) in nets {
+                let net = NurbsSurface::new(ku, kv, control, vec![T::one(); 8]).unwrap();
+                for (end, last) in [(T::zero(), false), (T::one(), true)] {
+                    let scope = geom_core::k_stats::Bracket::open();
+                    let got = iso_boundary_row(&net, axis, end, band);
+                    let recorded = scope.finish();
+                    let (row, fixed) = got.unwrap_or_else(|e| panic!("{axis:?} {last}: {e}"));
+                    let same = |a: T, b: T| a.structure_ends() == b.structure_ends();
+                    assert!(same(fixed, end), "{axis:?} {last}: {fixed:?}");
+                    let want = match axis {
+                        ChartAxis::U => boundary_iso_u(&net, last),
+                        ChartAxis::V => boundary_iso_v(&net, last),
+                    }
+                    .unwrap();
+                    assert!(
+                        (row.control().iter().zip(want.control()))
+                            .all(|(a, b)| same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z))
+                    );
+                    assert!(recorded.escalations.is_empty(), "{axis:?} {last}");
+                }
+                let half = iso_boundary_row(&net, axis, T::from_f64(0.5), band);
+                assert!(
+                    matches!(half, Err(IsoRowError::Interior { .. })),
+                    "{axis:?}: {half:?}"
+                );
+            }
+        }
+        read::<f64>();
+        read::<geom_core::Interval>();
+    }
+
+    /// **Two ends whose rows stand near each other are both asked, whatever
+    /// the net's closing reads**: here the last row is five zeros off the
+    /// first, which is in band and called neither closed nor open.
+    #[test]
+    fn the_last_end_of_a_nearly_closed_net_is_read() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let control = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (5e-9, 0.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let net = NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap();
+        assert!(!crate::spline_net_closes(&net, ChartAxis::U, band));
+        for u in [0.0, 1.0] {
+            let got = iso_boundary_row(&net, ChartAxis::U, u, band).map(|(_, end)| end);
+            assert!(matches!(got, Ok(end) if end == u), "u = {u}: {got:?}");
+        }
     }
 
     /// The boundary-row coincidence escalating, raised for real at

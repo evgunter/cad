@@ -21,22 +21,20 @@
 //!   ([`SectionError::Escalated`] — an ill-conditioned operand pair at
 //!   this ε), whose Display composes the shared two-tolerance recourse
 //!   through [`geom_core::Indeterminate`]'s own Display.
-//! - **A division by a cone's aperture is decided first.** Every arm
-//!   that divides by `sin α` or `cos α` — or by a product carrying one
-//!   — decides that clause of the cone's convention `α ∈ (0, π/2)` as
-//!   a named trilean metered at the arm's `extent` before the lane that
-//!   divides runs, and refuses [`SectionError::DegenerateOperand`] when
-//!   it is not definitely positive (`SectionPoseRead`'s `PlaneConeSin`,
-//!   `PlaneConeCos`, `ConeCylinderSin` and `ConeCylinderCos`).
+//! - **A division by a cone's aperture is decided first**, by the crate's
+//!   one home of that question (`aperture`): every arm that divides by
+//!   `sin α` or `cos α`, or by a product carrying one, takes the two
+//!   from it, decided positive across the arm's lever under the arm's
+//!   own two decisions (`SectionPoseRead`'s `PlaneConeSin`,
+//!   `PlaneConeCos` and their kin). A clause decided zero refuses
+//!   [`SectionError::ConeAtTheBand`], and one in band or poisoned
+//!   escalates.
 //!   This is the file's BAND posture on an operand convention — the one
 //!   `geom::RadiusMint::TorusTube` takes on the torus — and it is a posture, not a
-//!   numerical necessity: `sin α` of a stored `α` is relatively exact,
+//!   numerical necessity: `sin α` of a stored slope is relatively exact,
 //!   and a quotient by it is the correctly rounded value for the datum
-//!   as stored. A cone holds the convention exactly from its mint
-//!   (`geom::HalfAngle`, strictly inside `(0, π/2)`), so a cone the
-//!   kernel holds can be refused here, and the trilean can read `sin α`
-//!   or `cos α` Zero or undecided, never Negative. Whether the
-//!   convention's band belongs where the cone is minted is open
+//!   as stored. Whether the convention's band belongs where the cone is
+//!   minted is open
 //!   (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`),
 //!   and these trileans follow the band side until that is ruled.
 //! - **The M2 pairs enter unchanged**: plane×plane stays the existing
@@ -113,6 +111,7 @@
 //! PR 9 builds those; consumers here must refuse to construct from
 //! them (the split/boolean lanes do, typed).
 
+use crate::pair_section::SectionChoice;
 use crate::pair_section::cylinders::CcDecision;
 pub use conic_arc::ConicArcRead;
 use geom::Surface;
@@ -123,10 +122,11 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::decide_across_reported;
+use geom_core::k_stats::{Pick, decide_across_reported};
 use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
+use crate::aperture::{ApertureRefusal, decided_open};
 use crate::dihedral::{decide, decide_magnitude, decide_reported};
 use crate::extent::{LeverBounds, Reach};
 use geom_core::Decide;
@@ -134,9 +134,7 @@ use geom_core::Decide;
 mod conic_arc;
 mod section_bounds;
 use conic_arc::ConeTilt;
-pub use conic_arc::{
-    ConicArcError, ConicBranch, OpenConic, OpenConicSection, SPAN_WEIGHT_MAX, WindowEnd,
-};
+pub use conic_arc::{ConicArcError, ConicBranch, OpenConic, OpenConicSection, WindowEnd};
 use geom_core::k_stats::Magnitude;
 pub use section_bounds::{SectionBounds, Unstated, tube_bounds};
 
@@ -588,7 +586,9 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 ///   routes to an arm that has not retired, so `implemented` is
 ///   `false` and `note` is the arm's own grounds;
 /// - an in-band trilean ⇒ [`SectionError::Escalated`], returned: the
-///   pose cannot be told from its neighbour at this ε.
+///   pose cannot be told from its neighbour at this ε;
+/// - a ruling sweep or a torus gap's out of cells ⇒ [`SectionError::Spent`],
+///   returned: the pose is not classified, and no band is why.
 ///
 /// **Only ROUTING is read, and only a CLASSIFIED pose is served.** An
 /// arm that classifies the pose and then refuses its mint — a locus
@@ -596,7 +596,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// declines — has still said the pose is its own, and `implemented`
 /// stands; what it would not mint is that arm's refusal to give, not
 /// this question's. An arm that refuses BEFORE its pose trileans run —
-/// an operand guard ([`SectionError::DegenerateOperand`]) — has
+/// a cone's aperture guard ([`SectionError::ConeAtTheBand`]), or a
+/// spline's operand ([`SectionError::DegenerateOperand`]) — has
 /// classified nothing, and the pose is not served: a gate must not
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
@@ -657,7 +658,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// # Errors
 ///
 /// [`SectionError::Escalated`] — a pose trilean (or an operand guard)
-/// in the band. [`SectionError::WrongLane`] only if this dispatch
+/// in the band. [`SectionError::Spent`] — a ruling sweep that read
+/// all the cells it may. [`SectionError::WrongLane`] only if this dispatch
 /// itself is wrong — it names each arm's seats in the arm's order — so
 /// it is a kernel bug, returned typed rather than read as a verdict.
 /// Nothing else is returned.
@@ -754,6 +756,7 @@ pub fn route_pose<T: Decide>(
         Err(
             e @ (SectionError::Escalated(_)
             | SectionError::ApexStandOff(_)
+            | SectionError::Spent(_)
             | SectionError::WrongLane { .. }
             | SectionError::NoMarch { .. }
             | SectionError::NoRegion { .. }),
@@ -776,6 +779,62 @@ fn torus_pose<P>(decided: Option<Result<P, crate::TorusPoseRefusal>>) -> Result<
 // Errors
 // ---------------------------------------------------------------------
 
+/// **What a section left undecided** ([`SectionError::Escalated`]): the
+/// reading, and which of a consumer's questions it answers. Only this
+/// crate builds one, from the refusal of a reading its section doors make.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SectionMargin {
+    reading: Indeterminate,
+    about: SectionQuestion,
+}
+
+/// What an undecided section reading is about, for a consumer that asks
+/// its own question of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionQuestion {
+    /// Whether two cylinders' axes are parallel ([`CcDecision::Parallel`]).
+    AxesParallel,
+    /// Anything else of how the two surfaces meet.
+    Pose,
+}
+
+impl SectionMargin {
+    /// The undecided reading.
+    #[must_use]
+    pub const fn reading(&self) -> Indeterminate {
+        self.reading
+    }
+
+    /// What it is about.
+    #[must_use]
+    pub const fn about(&self) -> SectionQuestion {
+        self.about
+    }
+
+    pub(crate) const fn pose(reading: Indeterminate) -> Self {
+        Self {
+            reading,
+            about: SectionQuestion::Pose,
+        }
+    }
+
+    /// A margin a row states.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub const fn fixture(reading: Indeterminate, about: SectionQuestion) -> Self {
+        Self { reading, about }
+    }
+}
+
+/// Reads as the reading it holds.
+impl core::ops::Deref for SectionMargin {
+    type Target = Indeterminate;
+
+    fn deref(&self) -> &Indeterminate {
+        &self.reading
+    }
+}
+
 /// Typed refusal of a section function — D4 ¶3: actionable, closed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SectionError {
@@ -787,7 +846,7 @@ pub enum SectionError {
     },
     /// A within-pair degeneracy trilean landed in the ambiguity band
     /// or poisoned (F6): the operand pair is ill-conditioned at this ε.
-    Escalated(Indeterminate),
+    Escalated(SectionMargin),
     /// **How far a plane's section of a cone starts or reaches from the
     /// apex is in band** (`SectionPoseRead::PlaneConeApexPoint`, `SectionPoseRead::PlaneConeApexPair`,
     /// `SectionPoseRead::PlaneConeApexTangent`): the plane through the apex lane stands
@@ -812,26 +871,20 @@ pub enum SectionError {
         /// The pair, for the message.
         pair: &'static str,
     },
-    /// An operand violates the surface convention its arm is written
-    /// against. Asked per QUESTION rather than through a relation
-    /// between two quantities: a relation-only guard admits `r = 0` and
-    /// `r = R = 0` and mints a radius-zero locus from them. `what`
-    /// carries the whole finding — which clause failed and what it was
-    /// measured on — because the clauses are not all about radii.
+    /// An operand of a spline's section is not one its form reads.
+    /// `what` carries the whole finding.
     ///
-    /// Mixed, so it aborts ([`Self::refusal`]): a guard decided negative
-    /// (row 1(a)) beside a poisoned height and a partner the form does
-    /// not read.
+    /// Mixed, so it aborts ([`Self::refusal`]): a poisoned height beside
+    /// a partner the form does not read.
     DegenerateOperand {
-        /// Which clause of the convention failed, and on what.
+        /// What is wrong with the operand.
         what: &'static str,
     },
-    /// A cone's aperture or seam guard decided `Zero`: at this band the
-    /// cone stands on its convention's edge (a half-angle at zero or a
-    /// right angle, a seam on its axis), where a tighter band may part
-    /// it, so it stands in band. Its decided-negative sibling is
-    /// [`Self::DegenerateOperand`]. It renders its in-band lever: a
-    /// cone moved clearly inside its convention, or a smaller tolerance.
+    /// A cone's aperture guard decided `Zero`: at this band the cone
+    /// stands on its convention's edge (a half-angle at zero or a right
+    /// angle), where a tighter band may part it, so it stands in band.
+    /// It renders its in-band lever: a cone moved clearly inside its
+    /// convention, or a smaller tolerance.
     ConeAtTheBand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
@@ -882,6 +935,15 @@ pub enum SectionError {
         /// The scalar.
         scalar: &'static str,
     },
+    /// A cap of the kernel's was reached with the section still being
+    /// read, and no margin stands in the band: the sweep along a ruled
+    /// operand's rulings, or of a torus's turn for the gap to its partner
+    /// ([`crate::TorusPoseRefusal::Spent`]), read all the cells it may with
+    /// one no test settled and which it could still split (a sweep that
+    /// could split no further is [`Self::Escalated`]); a whole reading's
+    /// search spent its cells; or its image of an arc on a spline wall ran
+    /// out of its work ([`crate::WallImageStop::Spent`]).
+    Spent(geom_core::work::RanOut),
     /// A spline section's whole reading (C3's `all()`) refused for a
     /// cause other than a tangency or a graze: its accounting did not
     /// close, or a branch did not certify.
@@ -889,6 +951,37 @@ pub enum SectionError {
         /// The reading's refusal, rendered.
         cause: String,
     },
+}
+
+impl SectionError {
+    /// An undecided reading of how the two surfaces meet.
+    pub(crate) fn undecided<D: geom_core::decision::Decision>(why: Escalation<D>) -> Self {
+        Self::undecided_on(why.erased())
+    }
+
+    /// [`Self::undecided`], for a door below that answers with the reading
+    /// alone.
+    pub(crate) const fn undecided_on(reading: Indeterminate) -> Self {
+        Self::Escalated(SectionMargin::pose(reading))
+    }
+
+    /// The axes of two cylinders, undecided for parallel
+    /// ([`cylinder_axes_parallel_reported`]).
+    pub(crate) const fn axes_undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(SectionMargin {
+            reading,
+            about: SectionQuestion::AxesParallel,
+        })
+    }
+}
+
+impl<D: geom_core::decision::Decision> From<ApertureRefusal<D>> for SectionError {
+    fn from(refusal: ApertureRefusal<D>) -> Self {
+        match refusal {
+            ApertureRefusal::AtTheBand { what } => Self::ConeAtTheBand { what },
+            ApertureRefusal::Undecided(why) => Self::undecided(why),
+        }
+    }
 }
 
 impl From<EllipseInvalid> for SectionError {
@@ -923,9 +1016,8 @@ impl SectionError {
     ///
     /// **A cause that mixes classes stands as an abort**, since a ladder
     /// must never read past what may be a fault or an in-band
-    /// coincidence: [`Self::DegenerateOperand`] (a guard decided
-    /// negative beside a radius decided `Zero`, a poisoned height, a
-    /// partner the form does not read), [`Self::Pinched`] (a tangency decided `Zero`
+    /// coincidence: [`Self::DegenerateOperand`] (a poisoned height beside
+    /// a partner the form does not read), [`Self::Pinched`] (a tangency decided `Zero`
     /// beside readings that drop an undecided margin) and
     /// [`Self::Unaccounted`] (an accounting that did not close beside a
     /// branch that did not certify).
@@ -937,9 +1029,10 @@ impl SectionError {
     pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
-            Self::Escalated(diag)
-            | Self::ApexStandOff(diag)
-            | Self::Spiric(SpiricInvalid::Escalated(diag)) => Ok(Refusal::Margin(*diag)),
+            Self::Escalated(margin) => Ok(Refusal::Margin(margin.reading)),
+            Self::ApexStandOff(diag) | Self::Spiric(SpiricInvalid::Escalated(diag)) => {
+                Ok(Refusal::Margin(*diag))
+            }
             // A constructor's frame whose length the band left undecided
             // is a margin, as the sizes' are ([`Self::escalation`]).
             Self::Carrier(EllipseInvalid::Frame(geom_core::OrthonormalizeError {
@@ -958,6 +1051,10 @@ impl SectionError {
             // until row 2 is typed (`Refusal::Unbuilt`,
             // `work/standing/row-2-is-a-typed-standing-in-code.md`).
             Self::RoutesToGeneralRung { .. } | Self::NoMarch { .. } => Ok(Refusal::Limit),
+            // The kernel's own cap, which no call hands a factor
+            // ([`geom_core::work::Allowed::fixed`]), so it is no
+            // [`Refusal::Capped`].
+            Self::Spent(_) => Ok(Refusal::Unsettled),
             // A section curve past what the representation carries (row
             // 1(b), no margin): unbounded, or a quotient of two overflows.
             Self::Size {
@@ -999,9 +1096,10 @@ impl SectionError {
             ),
             // The Indeterminate Display carries the shared two-tolerance
             // recourse (S6) exactly once.
-            Self::Escalated(diag) => write!(
+            Self::Escalated(margin) => write!(
                 f,
-                "the two surfaces' configuration is ill-conditioned at this tolerance: {diag}"
+                "the two surfaces' configuration is ill-conditioned at this tolerance: {}",
+                margin.reading
             ),
             Self::ApexStandOff(diag) => write!(
                 f,
@@ -1022,8 +1120,8 @@ impl SectionError {
                 f,
                 "a section's cone stands on the edge of its convention at this \
                  tolerance: {what}. Recourse: open the cone clearly off its axis and \
-                 clearly short of a right angle, with its seam clearly off its axis, or \
-                 run the operation at a smaller tolerance"
+                 clearly short of a right angle, or run the operation at a smaller \
+                 tolerance"
             ),
             // Raised by the cylinder×cylinder and sphere×sphere tables
             // only. The chord join reads plane-inclusive pairs and never
@@ -1060,6 +1158,11 @@ impl SectionError {
                 f,
                 "the section of a plane and a spline surface is read by marching it, which \
                  the `{scalar}` scalar does not do. Recourse: run the operation at `f64`"
+            ),
+            Self::Spent(cap) => write!(
+                f,
+                "the section was not read whole: {cap} with the reading unfinished. {}",
+                geom_core::KERNEL_LIMIT_RECOURSE
             ),
             Self::Unaccounted { cause } => write!(
                 f,
@@ -1259,7 +1362,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
 ) -> Result<(PlaneCylinderSection<T>, Decided, Option<DecidingRow>), SectionError> {
     let (pc, cylinder_frame) = plane_cylinder_data(plane, cylinder)?;
     let (parallel, ruled) =
-        plane_cylinder_ruled_read(&pc, reach, band).map_err(SectionError::Escalated)?;
+        plane_cylinder_ruled_read(&pc, reach, band).map_err(SectionError::undecided_on)?;
     if let Some(ruled) = ruled {
         let (section, tangent) = match ruled {
             RuledSection::ParallelLines { l1, l2, .. } => {
@@ -1286,7 +1389,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
         Margin::levered(sin_norm, crate::uniform_curvature_arm(cylinder)),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
+    .map_err(SectionError::undecided)?
     {
         // The cylinder's own frame at the rim's centre: held, so nothing
         // is decided or re-squared.
@@ -1701,7 +1804,7 @@ pub fn plane_plane_section<T: Decide>(
         arm,
         band,
     )
-    .map_err(|why| SectionError::Escalated(why.erased()))?
+    .map_err(SectionError::undecided)?
     {
         return Ok(PlanePlaneSection::Parallel);
     }
@@ -1796,7 +1899,7 @@ pub fn plane_sphere_section_read<T: Decide>(
         Margin::of(r.get() - s.abs()),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     let section = match gap.sign {
         Sign::Positive => {
             // Both factors are positive under the gap's verdict, the
@@ -1813,7 +1916,7 @@ pub fn plane_sphere_section_read<T: Decide>(
                 crate::uniform_curvature_arm(sphere),
                 band,
             )
-            .map_err(|e| SectionError::Escalated(e.erased()))?;
+            .map_err(SectionError::undecided)?;
             PlaneSphereSection::Circle(section_circle(foot, (n, u_ref), radius))
         }
         Sign::Zero => PlaneSphereSection::TangentPoint(foot),
@@ -1956,7 +2059,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
         Margin::of(pair.identity()),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
+    .map_err(SectionError::undecided)?
     {
         Sign::Zero | Sign::Negative => Err(SectionError::CoincidentSurfaces),
         Sign::Positive => {
@@ -1965,7 +2068,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
                 Margin::of(pair.external()),
                 band,
             )
-            .map_err(|e| SectionError::Escalated(e.erased()))?;
+            .map_err(SectionError::undecided)?;
             match external.sign {
                 Sign::Positive => Ok((
                     SphereSphereSection::Empty,
@@ -1988,7 +2091,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
                         Margin::of(pair.internal()),
                         band,
                     )
-                    .map_err(|e| SectionError::Escalated(e.erased()))?;
+                    .map_err(SectionError::undecided)?;
                     let row = (SectionPoseRead::SpheresInternal.erased(), internal);
                     match internal.sign {
                         Sign::Negative => Ok((SphereSphereSection::Empty, row)),
@@ -2016,7 +2119,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
                                 crate::uniform_curvature_arm(a),
                                 band,
                             )
-                            .map_err(|e| SectionError::Escalated(e.erased()))?;
+                            .map_err(SectionError::undecided)?;
                             // The secant's two rows make each factor of
                             // the half-chord's square positive.
                             let radius = section_size(pair.half_chord(), "circle's radius")?;
@@ -2512,9 +2615,9 @@ struct ApexFan<T: Real> {
 
 impl<T: Real> ApexFan<T> {
     /// The fan of `cone`'s rulings on the nappe of its axis.
-    fn of(frame: &Frame<T>, half_angle: T) -> Self {
+    fn of(frame: &Frame<T>, slope: geom::ConeSlope<T>) -> Self {
         let (a, u) = (frame.axis(), frame.u_ref());
-        let (sin_a, cos_a) = half_angle.sin_cos();
+        let (sin_a, cos_a) = slope.sin_cos();
         Self {
             a,
             u,
@@ -2565,10 +2668,10 @@ pub fn plane_cone_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone { half_angle, .. } = cone else {
+    let &Surface::Cone { slope, .. } = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, half_angle.get());
+    let fan = ApexFan::of(&cone.frame()?, slope);
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2659,7 +2762,7 @@ impl<T: Real> ApartAxes<T> {
 }
 
 /// **How far a ruling `d` misses two cones through one apex**, each an
-/// axis (unit to its rounding) and a half-angle, read with error-free
+/// axis (unit to its rounding) and a slope, read with error-free
 /// products and sums so the reading does not degrade as the axes close:
 /// `[‖d‖ − 1, d·s − (cos α₁‖a₁‖ + cos α₂‖a₂‖), (d·δ − (cos α₁‖a₁‖ −
 /// cos α₂‖a₂‖))/‖δ‖]`, `s = a₁ + a₂`, `δ = a₁ − a₂`. The last fixes the
@@ -2670,8 +2773,8 @@ impl<T: Real> ApartAxes<T> {
 #[must_use]
 pub fn apex_ruling_miss(
     d: Vec3<f64>,
-    (a1, alpha1): (Vec3<f64>, f64),
-    (a2, alpha2): (Vec3<f64>, f64),
+    (a1, k1): (Vec3<f64>, geom::ConeSlope<f64>),
+    (a2, k2): (Vec3<f64>, geom::ConeSlope<f64>),
 ) -> [f64; 3] {
     // `Dot2` (Ogita–Rump–Oishi): `f64`'s `difference_dot` from the origin.
     fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
@@ -2679,13 +2782,11 @@ pub fn apex_ruling_miss(
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());
-    let (sin, cos) = (<f64 as Real>::sin, <f64 as Real>::cos);
-    let cos_diff = 2.0 * sin((alpha1 + alpha2) / 2.0) * sin((alpha2 - alpha1) / 2.0);
     let norms_diff = exact_dot(sum, diff) / (n1 + n2);
-    let on_diff = cos_diff * n1 + cos(alpha2) * norms_diff;
+    let on_diff = k1.cosine_less(k2) * n1 + k2.cos() * norms_diff;
     [
         d.norm() - 1.0,
-        exact_dot(d, sum) - (cos(alpha1) * n1 + cos(alpha2) * n2),
+        exact_dot(d, sum) - (k1.cos() * n1 + k2.cos() * n2),
         (exact_dot(d, diff) - on_diff) / diff.norm(),
     ]
 }
@@ -2710,7 +2811,7 @@ impl<T: Real> ApartAxes<T> {
 
 /// **Where two cones' fans of rulings meet at a shared apex**, each fan
 /// its axis turned toward the nappe it holds ([`ApartAxes`]) and its
-/// half-angle: a
+/// slope, `tan αᵢ`: a
 /// ruling of both is a unit `d` with `d·aᵢ = cos αᵢ·‖aᵢ‖`, the cone
 /// about the direction its stored axis states, two planes meeting the
 /// unit sphere at most twice. The line of the two planes is
@@ -2726,8 +2827,8 @@ impl<T: Real> ApartAxes<T> {
 /// which is `‖a₁‖² − ‖a₂‖²`, so the axes' norms enter where the planes
 /// do and the system stays exact for axes a rounding off unit; `a₁ × a₂`
 /// as `δ × a₁` or `a₁ × s`, whichever factor is the shorter, so no
-/// product of unit size cancels; and `cos α₁ − cos α₂` as
-/// `2·sin((α₁ + α₂)/2)·sin((α₂ − α₁)/2)`. So the rulings carry no
+/// product of unit size cancels; and `cos α₁ − cos α₂` off the slopes'
+/// difference ([`geom::ConeSlope::cosine_less`]). So the rulings carry no
 /// quotient of a rounding by `‖a₁ × a₂‖`, and the formula is exact at
 /// `f64` wherever its pose is decided.
 ///
@@ -2739,14 +2840,13 @@ impl<T: Real> ApartAxes<T> {
 #[must_use]
 pub fn cone_cone_apex_meeting<T: Real>(
     ApartAxes { a1, a2 }: ApartAxes<T>,
-    (alpha1, alpha2): (T, T),
+    (k1, k2): (geom::ConeSlope<T>, geom::ConeSlope<T>),
 ) -> ApexFansMeeting<T> {
-    let two = T::from_f64(2.0);
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (sum2, diff2, apart) = (sum.dot(sum), diff.dot(diff), sum.dot(diff));
     let (n1, n2) = (a1.norm(), a2.norm());
-    let (c1, c2) = (alpha1.cos(), alpha2.cos());
-    let cos_diff = two * ((alpha1 + alpha2) / two).sin() * ((alpha2 - alpha1) / two).sin();
+    let (c1, c2) = (k1.cos(), k2.cos());
+    let cos_diff = k1.cosine_less(k2);
     let on_sum = c1 * n1 + c2 * n2;
     let on_diff = cos_diff * n1 + c2 * apart / (n1 + n2);
     let det = sum2 * diff2 - apart.powi(2);
@@ -2806,7 +2906,7 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    `α ∈ (0, π/2)`, on the file's band posture (module docs), at the
 ///    two lanes below that DIVIDE by them (the apex lane by
 ///    `sin α·‖a×n‖`, the axis-normal lane by `cos α`); either failing
-///    refuses [`SectionError::DegenerateOperand`] before any pose is
+///    refuses [`SectionError::ConeAtTheBand`] before any pose is
 ///    classified.
 /// 1. `SectionPoseRead::PlaneConeApex` — margin the apex's stand-off `δ` from the
 ///    plane ([`PlaneSite::offset`], meters): Zero ⇒
@@ -2927,7 +3027,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     let (
         &Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         },
         Some(frame),
@@ -2941,41 +3041,14 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     let (a, cone_u) = (frame.axis(), frame.u_ref());
 
     let extent = reach.lever_from(apex);
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    // The aperture guards (the module's band posture on the cone's
-    // convention): the apex lane divides by `sin α·‖a×n‖` and the
-    // axis-normal lane by `cos α`, so each clause is decided before
-    // either lane runs. They run BEFORE the pose trileans, so a refusal
-    // here has classified no pose — `route_pose` reads it as unserved.
-    // Each clause's words for a margin decided `Zero` (at the
-    // convention's edge) and decided negative (outside it).
-    for (name, margin, at_edge, outside) in [
-        (
-            SectionPoseRead::PlaneConeSin,
-            sin_a,
-            "the cone's half-angle is zero within the tolerance, so the apex lane's \
-             division by sin α is not decided",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
-            SectionPoseRead::PlaneConeCos,
-            cos_a,
-            "the cone's half-angle is a right angle within the tolerance, so the \
-             axis-normal circle's division by cos α is not decided",
-            "the cone's half-angle is past a right angle, outside its convention \
-             0 < α < π/2",
-        ),
-    ] {
-        match decide(name, Margin::levered(margin, extent), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
-            Sign::Positive => {}
-            // Decided `Zero`, a tighter band may part the cone from its
-            // convention's edge; decided negative, it is outside it.
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
+    // Before the pose trileans, so a refusal here has classified no pose:
+    // `route_pose` reads it as unserved.
+    let (sin_a, cos_a) = decided_open(
+        [SectionPoseRead::PlaneConeSin, SectionPoseRead::PlaneConeCos],
+        slope,
+        extent,
+        band,
+    )?;
     let c = a.dot(n);
     let s_vec = a.cross(n);
     let s = s_vec.norm();
@@ -2985,7 +3058,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 
     let apex_gap = site.offset(apex);
     let on_plane = decide_reported(SectionPoseRead::PlaneConeApex, Margin::of(apex_gap), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?;
+        .map_err(SectionError::undecided)?;
     if on_plane.sign == Sign::Zero {
         // Apex lane: generators g(u) = a·cosα + radial(u)·sinα with
         // g·n = 0 ⇔ cos(u − φ) = −cosα·c / (sinα·s). The datum is
@@ -3007,7 +3080,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
             apex_gap,
             band,
         )
-        .map_err(|e| SectionError::Escalated(e.erased()))?;
+        .map_err(SectionError::undecided)?;
         // Where the real plane's section starts or reaches from the apex
         // (step 2's doc): the apex outcome stands in for it only within
         // the zero band.
@@ -3018,7 +3091,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 SectionPoseRead::PlaneConeApexPair,
                 pair_bound(
                     reach,
-                    (apex, frame.axis_unit(), half_angle.get()),
+                    (apex, frame.axis_unit(), slope),
                     (discr, steep, s),
                     (apex_gap, c),
                 ),
@@ -3116,7 +3189,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     // The circle is built where the axis meets the plane, at
     // `t = −δ/c` from the apex (`c` is ±1 within the band here).
     let t = (T::zero() - apex_gap) / c;
-    let rim_r = t.abs() * (sin_a / cos_a);
+    let rim_r = t.abs() * slope.get();
     // A circle with no cover (the plane along the axis puts it at no
     // finite point) is no candidate section, and adds no reach.
     let arm = geom::cover::Cover::circle(geom::cover::Core {
@@ -3134,7 +3207,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         Margin::levered(s, arm),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?
+    .map_err(SectionError::undecided)?
     {
         // The cone's own frame at the circle's centre: held, so nothing
         // is decided or re-squared. The radius `|δ/c|·tan α` is never
@@ -3162,7 +3235,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 Margin::levered(discr, extent),
                 band,
             )
-            .map_err(|e| SectionError::Escalated(e.erased()))?
+            .map_err(SectionError::undecided)?
             {
                 Sign::Negative => {
                     let major = tilt.half_axis(apex_gap.abs());
@@ -3284,21 +3357,22 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    charged `u` and its seam a tilt `τ = 6u`, the value `Frame::square`
 ///    charged on the frame it re-squared. It bounds neither reading now:
 ///    read as its rotation the stored seam is square (tilt 0), read as
-///    stored it stands up to `16u` off (the mint invariant, 8 u per
+///    stored it stands up to `8u` off (the mint invariant, 4 u per
 ///    column); the difference is uncharged rounding of the stored frame,
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
-///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off; `acos` turns
-///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
-///    the normal's two components across the axis, each `3u` off and
-///    together `s` long, is `5u/s` off, and the frame's lean off the
-///    stored axis turns it by `(u + τ)·|c|/s` more; the sum and its sine
-///    and cosine add `12u`. A line turned `Δ` in azimuth moves `sin α·Δ`
-///    per unit of its distance from the apex; its direction leans
-///    `τ·sin α` with the seam and `u·cos α` with the axis, and its own
-///    sum adds `3u`: so `u·((4·cos α + 5·sin α + 6s·sin α)/σ +
-///    (6 + τ/u)·sin α/s + (12 + τ/u)·sin α + 4)` per unit of the
-///    farthest consumed point's distance from the apex, `max(|lo|,
+///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off (the sine
+///    and the cosine are each within `u`, so their quotient is `3u`
+///    off); `acos` turns that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`,
+///    the `atan2` of the normal's two components across the axis, each `3u`
+///    off and together `s` long, is `5u/s` off, and the frame's lean off the
+///    stored axis turns it by `(u + τ)·|c|/s` more; the sum and its sine and
+///    cosine add `12u`. A line turned `Δ` in azimuth moves `sin α·Δ` per
+///    unit of its distance from the apex; its direction leans `τ·sin α` with
+///    the seam and `u·cos α` with the axis, and its own sum adds `3u`: so
+///    `u·((4·cos α + 5·sin α + 6s·sin α)/σ + (6 + τ/u)·sin α/s + (12 +
+///    τ/u)·sin α + 4)` per unit of the farthest consumed point's distance
+///    from the apex, `max(|lo|,
 ///    |hi|)/cos α` over the window.
 /// 6. *The window's own rounding* is not charged. Each `(x − apex)·a`
 ///    is plain arithmetic, as is a caller's `below`/`above`, and is off
@@ -3320,7 +3394,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 #[allow(clippy::many_single_char_names)] // the derivation's own symbols
 fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
-    (apex, a, half_angle): (Point3<T>, UnitVec3<T>, T),
+    (apex, a, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
     (d, m, s): (T, T, T),
     (gap, c): (T, T),
 ) -> Margin<T> {
@@ -3338,7 +3412,7 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
             // The cone's frame axis, its witness.
             dir: a,
         },
-        half_angle,
+        slope,
     );
     let rho = lo.max(zero - hi).max(zero) / cos_a;
     // `δ·c < 0` puts the near start on `+a` (step 4).
@@ -3542,7 +3616,7 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
             Margin::levered(a.dot(n), extent),
             band,
         )
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+        .map_err(SectionError::undecided)?
         .is_some()
     {
         return Ok(None);
@@ -3631,7 +3705,7 @@ fn plane_torus_read<T: Decide>(
     let tilt = Margin::levered(a.dot(n), extent);
     match class
         .shown(SectionPoseRead::PlaneTorusAxisIn, tilt, band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+        .map_err(SectionError::undecided)?
     {
         Some(in_plane) => {
             // The axis direction lies in the plane: containing vs
@@ -3651,7 +3725,7 @@ fn plane_torus_read<T: Decide>(
                 r * a.dot(n),
                 band,
             )
-            .map_err(|e| SectionError::Escalated(e.erased()))?
+            .map_err(SectionError::undecided)?
             {
                 (Sign::Zero, contained) => {
                     // The plane contains the axis: the two meridian
@@ -3675,7 +3749,7 @@ fn plane_torus_read<T: Decide>(
                     // Off the axis: the spiric's regime, read with the
                     // tilt that moves the minted ovals' plane beside it.
                     match geom::spiric_regime(ring, d, tilt.value(), PT_SPIRIC_REGIME, band)
-                        .map_err(|why| SectionError::Escalated(why.erased()))?
+                        .map_err(SectionError::undecided)?
                     {
                         geom::SpiricRegime::TwoOvals => {}
                         geom::SpiricRegime::PastInnerEquator => {
@@ -3703,7 +3777,7 @@ fn plane_torus_read<T: Decide>(
                         Curve3::spiric(c, a, u, ring, offset, band)
                             .map(|oval| resting_on(&oval, in_plane))
                             .map_err(|e| match e.escalation() {
-                                Some(diag) => SectionError::Escalated(diag),
+                                Some(diag) => SectionError::undecided_on(diag),
                                 None => SectionError::Spiric(e),
                             })
                     };
@@ -3756,7 +3830,7 @@ fn axis_normal_reported<T: Decide>(
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
     let Some(square) = class
         .shown(SectionPoseRead::PlaneTorusNormal, tilt, band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+        .map_err(SectionError::undecided)?
     else {
         return Ok(None);
     };
@@ -3785,7 +3859,7 @@ fn axis_normal_reported<T: Decide>(
         tilt.value(),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     Ok(Some((
         match cap {
             Sign::Positive => {
@@ -3882,7 +3956,7 @@ pub fn cone_sphere_section<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Sphere {
             frame: sphere_frame,
@@ -3897,7 +3971,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, half_angle.get()),
+        (frame, slope),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -3936,7 +4010,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Sphere {
             frame: sphere_frame,
@@ -3950,7 +4024,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
         });
     };
     coaxial_cone_sphere(
-        (frame, half_angle.get()),
+        (frame, slope),
         (sphere_frame.origin(), radius.get()),
         lever.into().below(),
         band,
@@ -3958,40 +4032,25 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
 }
 
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
-/// apex, half-angle and frame (its own, which each circle is placed
+/// apex, slope and frame (its own, which each circle is placed
 /// on), the sphere by its centre and
 /// radius, `below` the lever's lower bound.
 fn coaxial_cone_sphere<T: Decide>(
-    (frame, half_angle): (Frame<T>, T),
+    (frame, slope): (Frame<T>, geom::ConeSlope<T>),
     (center, radius): (Point3<T>, T),
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (apex, a) = (frame.origin(), frame.axis());
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    for (name, margin, at_edge, outside) in [
-        (
+    let (sin_a, cos_a) = decided_open(
+        [
             SectionPoseRead::ConeSphereSin,
-            sin_a,
-            "the cone's half-angle is zero within the tolerance",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
             SectionPoseRead::ConeSphereCos,
-            cos_a,
-            "the cone's half-angle is a right angle within the tolerance",
-            "the cone's half-angle is past a right angle, outside its convention \
-             0 < α < π/2",
-        ),
-    ] {
-        match decide(name, Margin::levered(margin, below), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
-            Sign::Positive => {}
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
+        ],
+        slope,
+        below,
+        band,
+    )?;
     let axis = geom::Line {
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
@@ -4003,7 +4062,7 @@ fn coaxial_cone_sphere<T: Decide>(
         Margin::of(axis.distance(center)),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     match coaxial.sign {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -4018,15 +4077,15 @@ fn coaxial_cone_sphere<T: Decide>(
     // The cone's own frame at each circle's centre: held. The radius is
     // the station's magnitude times the aperture rows' decided tangent.
     let circle = |h: T| {
-        let radius = section_size(h.abs() * (sin_a / cos_a), "circle's radius")?;
+        let radius = section_size(h.abs() * slope.get(), "circle's radius")?;
         let circle = Curve3::Circle(geom::Circle::new(frame.with_origin(apex + a * h), radius));
         Ok::<_, SectionError>(resting_on(&circle, coaxial.margin))
     };
-    let cos2 = cos_a.powi(2);
+    let (_, cos2) = slope.squares();
     let reach = radius - c.abs() * sin_a;
     let mut rows = CoaxialConeRows::default();
     let reached = decide_reported(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?;
+        .map_err(SectionError::undecided)?;
     let section = match reached.sign {
         Sign::Positive => {
             let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
@@ -4037,7 +4096,7 @@ fn coaxial_cone_sphere<T: Decide>(
                     Margin::of(h.abs()),
                     band,
                 )
-                .map_err(|e| SectionError::Escalated(e.erased()))?;
+                .map_err(SectionError::undecided)?;
                 match station.sign {
                     Sign::Positive => circles.push(circle(h)?),
                     Sign::Zero => rows.apex = Some(station.margin),
@@ -4104,7 +4163,7 @@ pub fn cone_torus_section<T: Decide>(
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
@@ -4119,7 +4178,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, half_angle.get()),
+        (frame, slope),
         (center, axis, ring),
         lever.into().below(),
         band,
@@ -4141,7 +4200,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
@@ -4155,7 +4214,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
         });
     };
     coaxial_cone_torus(
-        (frame, half_angle.get()),
+        (frame, slope),
         (torus_frame.origin(), torus_frame.axis(), ring),
         lever.into().below(),
         band,
@@ -4163,41 +4222,23 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
-/// half-angle and frame (its own, which each circle is placed on), the
+/// slope and frame (its own, which each circle is placed on), the
 /// torus by its centre, axis and ring,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(
-    (frame, half_angle): (Frame<T>, T),
+    (frame, slope): (Frame<T>, geom::ConeSlope<T>),
     (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (apex, a) = (frame.origin(), frame.axis());
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    for (name, margin, at_edge, outside) in [
-        (
-            SectionPoseRead::ConeTorusSin,
-            sin_a,
-            "the cone's half-angle is zero within the tolerance",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
-            SectionPoseRead::ConeTorusCos,
-            cos_a,
-            "the cone's half-angle is a right angle within the tolerance",
-            "the cone's half-angle is past a right angle, outside its convention \
-             0 < α < π/2",
-        ),
-    ] {
-        match decide(name, Margin::levered(margin, below), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
-            Sign::Positive => {}
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
+    let (sin_a, cos_a) = decided_open(
+        [SectionPoseRead::ConeTorusSin, SectionPoseRead::ConeTorusCos],
+        slope,
+        below,
+        band,
+    )?;
     let cone_axis = geom::Line {
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
@@ -4218,8 +4259,8 @@ fn coaxial_cone_torus<T: Decide>(
     ];
     let [on, along] = off_axis;
     let (on, along) = (
-        on.map_err(|e| SectionError::Escalated(e.erased()))?,
-        along.map_err(|e| SectionError::Escalated(e.erased()))?,
+        on.map_err(SectionError::undecided)?,
+        along.map_err(SectionError::undecided)?,
     );
     for reading in [on, along] {
         match reading.sign {
@@ -4258,7 +4299,7 @@ fn coaxial_cone_torus<T: Decide>(
             // question-mark: not-a-search — the nappe of each circle; the section needs all.
             let station =
                 decide_reported(SectionPoseRead::ConeTorusStation, Margin::of(lambda), band)
-                    .map_err(|e| SectionError::Escalated(e.erased()))?;
+                    .map_err(SectionError::undecided)?;
             if station.sign == Sign::Zero {
                 rows.apex = Some(station.margin);
             }
@@ -4266,7 +4307,7 @@ fn coaxial_cone_torus<T: Decide>(
         };
         // question-mark: not-a-search — the reach on each nappe; the section needs both.
         let reached = decide_reported(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?;
+            .map_err(SectionError::undecided)?;
         match reached.sign {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
@@ -4330,8 +4371,8 @@ pub enum ConeCylinderSection<T: Real> {
 ///    `α ∈ (0, π/2)`, asked as separate questions. **Neither is the admission
 ///    criterion**: `sin α` is decided because the station DIVIDES by
 ///    it, and `cos α` because `cot α`'s sign is what puts each circle on
-///    the nappe its place in the list says. Both refuse
-///    [`SectionError::DegenerateOperand`].
+///    the nappe its place in the list says. Either decided zero refuses
+///    [`SectionError::ConeAtTheBand`].
 /// 2. `SectionPoseRead::ConeCylinderParallel` — margin `‖a×b‖·extent` (the axes' angle
 ///    off parallel, metered at the operand extent): definite ⇒ the
 ///    general-rung refusal, a tilted cylinder cutting a quartic. Zero
@@ -4382,7 +4423,7 @@ pub fn cone_cylinder_section<T: Decide>(
     let (
         &Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         },
         Some(frame),
@@ -4405,51 +4446,25 @@ pub fn cone_cylinder_section<T: Decide>(
     let (o, b) = (frame.origin(), frame.axis_unit());
     let extent = region.lever_from(apex);
 
-    let (sin_a, cos_a) = half_angle.sin_cos();
-    // **Neither of these two admits a circle**; its station does, below.
-    // `SectionPoseRead::ConeCylinderSin` exists because the station DIVIDES by
-    // `sin α` and a division needs its divisor decided; `SectionPoseRead::ConeCylinderCos`
-    // because a half-angle at or past a right angle turns `cot α`'s sign
-    // and with it which nappe each listed circle is on, so it is the cone
-    // convention's own clause rather than a conditioning question. Both
-    // meter through the operand extent, the lever every angular margin
-    // here takes.
-    // Each clause's words for a margin decided `Zero` (at the
-    // convention's edge) and decided negative (outside it).
-    for (name, margin, at_edge, outside) in [
-        (
+    // The station divides by the sine, and the cosine's sign is which
+    // nappe each circle is on. Neither admits a circle; its station does,
+    // below.
+    decided_open(
+        [
             SectionPoseRead::ConeCylinderSin,
-            sin_a,
-            "the cone's half-angle is zero within the tolerance, so the station's \
-             division by sin α is not decided",
-            "the cone's half-angle is negative, outside its convention 0 < α < π/2",
-        ),
-        (
             SectionPoseRead::ConeCylinderCos,
-            cos_a,
-            "the cone's half-angle is a right angle within the tolerance, so cot α's \
-             sign — and with it which nappe each circle is on — is not decided",
-            "the cone's half-angle is past a right angle, outside its convention \
-             0 < α < π/2",
-        ),
-    ] {
-        match decide(name, Margin::levered(margin, extent), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
-            Sign::Positive => {}
-            // Decided `Zero`, a tighter band may part the cone from its
-            // convention's edge; decided negative, it is outside it.
-            Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
-            Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
-        }
-    }
+        ],
+        slope,
+        extent,
+        band,
+    )?;
 
     let parallel = decide_reported(
         SectionPoseRead::ConeCylinderParallel,
         Margin::levered(a.cross(b.get()).norm(), extent),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     match parallel.sign {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -4484,20 +4499,13 @@ pub fn cone_cylinder_section<T: Decide>(
     // the circle of radius `R` sits at `v = ±R/sin α`, i.e. at station
     // `±R·cot α` along the axis. `sin α` is definitely positive by the
     // guard above, so the division is decided.
-    let cot = cos_a / sin_a;
+    let cot = T::one() / slope.get();
     let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
     let spans = cot * band.zero_width().at::<T>();
     let clear = |s: T| {
         let reached = (hi - s).min(s - lo) + spans;
-        matches!(
-            // NO-DECISION: which circles to list; one kept past the region is on both surfaces.
-            reached.sign_within(band),
-            Ok(Decided {
-                sign: Sign::Negative,
-                ..
-            })
-        )
+        SectionChoice::CircleReach.by_length(reached, band) == Pick::Negative
     };
     let listed: Vec<T> = [station, T::zero() - station]
         .into_iter()
@@ -4519,7 +4527,7 @@ pub fn cone_cylinder_section<T: Decide>(
         swing,
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     match sign {
         // Coaxial: each circle on the cone's own frame at its station.
         Sign::Zero => Ok(ConeCylinderSection::CoaxialCircles(
@@ -4561,7 +4569,7 @@ mod apex_fan_rows {
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         }
     }
 
@@ -4582,6 +4590,11 @@ mod apex_fan_rows {
             assert!(d.dot(axis) <= hi.dot(axis) + 1e-15, "{k}°");
             assert!(d.dot(axis) >= lo.dot(axis) - 1e-15, "{k}°");
         }
+    }
+
+    /// The slope of the half-angle `alpha`.
+    fn slope(alpha: f64) -> geom::ConeSlope<f64> {
+        geom::ConeSlope::fixture_half_angle(alpha)
     }
 
     /// **Near-coaxial fans place their rulings to their own rounding, in
@@ -4608,11 +4621,13 @@ mod apex_fan_rows {
             let delta = a1.cross(a2).norm();
             let axes = ApartAxes::fixture(a1, a2);
             for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
-                let m = cone_cone_apex_meeting(axes, (h1, h2));
+                let slopes = (slope(h1), slope(h2));
+                let m = cone_cone_apex_meeting(axes, slopes);
                 assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
                 for d in m.rulings() {
                     let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
-                    let [unit, on_sum, on_diff] = apex_ruling_miss(d, (a1, h1), (a2, h2));
+                    let [unit, on_sum, on_diff] =
+                        apex_ruling_miss(d, (a1, slopes.0), (a2, slopes.1));
                     assert!(unit.abs() <= floor, "{what}: off unit by {unit:e}");
                     assert!(
                         on_sum.abs() <= floor,
@@ -4624,7 +4639,7 @@ mod apex_fan_rows {
                     );
                 }
             }
-            let wider = cone_cone_apex_meeting(axes, (0.6, 0.61));
+            let wider = cone_cone_apex_meeting(axes, (slope(0.6), slope(0.61)));
             assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
         }
     }
@@ -4653,10 +4668,14 @@ mod apex_fan_rows {
             let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
             let delta = a1.cross(a2).norm();
             for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
-                let point = cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (h1, h2));
+                let point =
+                    cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (slope(h1), slope(h2)));
                 let lane = cone_cone_apex_meeting(
                     ApartAxes::fixture(lift(a1), lift(a2)),
-                    (Interval::from_f64(h1), Interval::from_f64(h2)),
+                    (
+                        geom::ConeSlope::fixture_half_angle_at(h1),
+                        geom::ConeSlope::fixture_half_angle_at(h2),
+                    ),
                 );
                 for (d, e) in point.rulings().into_iter().zip(lane.rulings()) {
                     for (x, y) in [(d.x, e.x), (d.y, e.y), (d.z, e.z)] {
@@ -4681,7 +4700,7 @@ mod apex_fan_rows {
         let tilt = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let (h1, h2) = (0.5f64, 0.3f64);
         // Crossing: axes 0.6 apart, under h1 + h2 = 0.8.
-        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (h1, h2));
+        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (slope(h1), slope(h2)));
         assert!(m.disc > 0.0, "{m:?}");
         for d in m.rulings() {
             assert!((d.norm() - 1.0).abs() < 1e-14, "{d:?}");
@@ -4692,9 +4711,13 @@ mod apex_fan_rows {
             );
         }
         // Apart: axes 1.0 apart, past 0.8.
-        assert!(cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (h1, h2)).disc < 0.0);
+        assert!(
+            cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (slope(h1), slope(h2))).disc
+                < 0.0
+        );
         // Touching: axes exactly 0.8 apart.
-        let touch = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (h1, h2));
+        let touch =
+            cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (slope(h1), slope(h2)));
         assert!(touch.disc.abs() < 1e-14, "{touch:?}");
     }
 }
@@ -4724,7 +4747,7 @@ mod section_error_standing_rows {
         )
         .map_err(geom_core::Escalation::erased)
         .expect_err("a margin between the band's edges is undecided");
-        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 21] = [
+        let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
                 SectionError::WrongLane { expected: "a pair" },
@@ -4732,7 +4755,7 @@ mod section_error_standing_rows {
             ),
             (
                 "escalated",
-                SectionError::Escalated(diag),
+                SectionError::undecided_on(diag),
                 Ok(Refusal::Margin(diag)),
             ),
             (
@@ -4817,6 +4840,20 @@ mod section_error_standing_rows {
                 "no march",
                 SectionError::NoMarch { scalar: "s" },
                 Ok(Refusal::Limit),
+            ),
+            (
+                "sweep out of cells",
+                SectionError::Spent(
+                    geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                        &geom_core::work::Counted {
+                            name: "a_rows_cells",
+                            unit: "cells",
+                        },
+                        8,
+                    ))
+                    .ran_out(8),
+                ),
+                Ok(Refusal::Unsettled),
             ),
             (
                 "unaccounted, mixed",

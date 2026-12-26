@@ -91,12 +91,15 @@
 //! two cells that meet read the one place there, and coarse cells are read
 //! before fine ones, so that a tangency is found before the cells beside it
 //! are cut. A cell neither clear nor tangent is halved, down to a floor
-//! where its half spans a quarter of the zero band of the core, or until the
-//! cell budget is spent: there it escalates ([`Sweep::refusal`]). A tangency
-//! found anywhere outranks an escalation held from a floor cell; the cell
-//! that spends the budget escalates at once, on the held escalation if there
-//! is one. Where there is none no cell came to the floor, and it escalates
-//! under the pair's `budget` row: the budget is why the sweep stopped.
+//! where its half spans a quarter of the zero band of the core or its
+//! middle is no place of its own ([`GAP_FINEST`]): there it escalates
+//! ([`Sweep::refusal`]), and the escalation is held, since a tangency found
+//! anywhere outranks it.
+//!
+//! The cells one sweep reads are capped ([`GAP_CELLS`]). The cell that
+//! spends the cap is asked for its floor first, then ends the walk: on the
+//! held escalation where any cell came to the floor, and otherwise on the
+//! cap ([`GapRefusal::Spent`]), since then no reading is why it stopped.
 //!
 //! # What is trusted
 //!
@@ -115,6 +118,7 @@ use geom::Conic as _;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_breadth_within};
 use geom_core::decision::{Escalation, Names};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, prove, straddle};
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SizedPass, Vec3,
 };
@@ -123,12 +127,25 @@ use crate::piece::{Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The halvings of the turn the first cut makes: 32 cells.
+// work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const GAP_START: u32 = 5;
-/// The halvings of the turn past which a cell's middle is not a place of
-/// its own at `f64`.
+/// The halvings of the turn past which the sweep cuts no cell: its middle is
+/// then a few ulps of the angle from its ends. A core so large that this
+/// many halvings leave its cells wider than the band comes here first.
+// work-bound: construction — of two tori the other order is swept in its place, and its margin is the one told; everywhere else it refuses
 const GAP_FINEST: u32 = 50;
-/// The most cells one sweep reads before it escalates.
-const GAP_CELLS: usize = 1 << 14;
+/// The most cells one sweep reads before it refuses an open cell it could
+/// still halve. Of two tori the other order is swept where one stops, at
+/// this or at its floor (`torus_gap`), so a tangency that both
+/// orders can read is told at the margin of the first that does.
+// work-bound: construction — of two tori the other order is swept in its place, and its margin is the one told; everywhere else it refuses
+const GAP_CELLS: Cap = Cap::new(
+    &Counted {
+        name: "gap_cells",
+        unit: "cells of the torus's turn",
+    },
+    1 << 14,
+);
 
 geom_core::decisions! {
     /// What the critical gap's sweep reads of its derivative.
@@ -491,12 +508,14 @@ enum Cell<T: Real> {
     Open(Apart<T>),
 }
 
-/// Why the sweep cuts a cell no further: it is as small as one is read, or
-/// the cells are spent. A refusal names which.
-#[derive(Clone, Copy, Debug)]
-enum Stopped {
-    Floor,
-    Budget,
+/// **Why a sweep decided no gap.** Where it met both, the floor is said.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum GapRefusal {
+    /// The first cell no test settled at the sweep's floor.
+    Undecided(Indeterminate),
+    /// The cells it may read are spent ([`GAP_CELLS`]), one still open that
+    /// it could halve, and none at the floor.
+    Spent(RanOut),
 }
 
 impl<N: Names, T: Decide> Sweep<'_, N, T> {
@@ -696,15 +715,12 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
     }
 
     /// **The escalation of a cell no test settled**, on the bounds that did
-    /// not clear it, for why the sweep `stopped` on it. Bounds that straddle
+    /// not clear it, where the sweep's floor stopped it. Bounds that straddle
     /// the band escalate as one straddle. Otherwise the least gap is `Zero`,
     /// a tangency no reading reached, and a `Zero` the gap cannot pass: it
     /// is never `Positive`, being the number the cell was tested on.
-    fn refusal(&self, apart: &Apart<T>, stopped: Stopped) -> Indeterminate {
-        let (gap, across) = match stopped {
-            Stopped::Floor => (self.rows.gap(), self.rows.straddle()),
-            Stopped::Budget => (self.rows.budget(), self.rows.budget()),
-        };
+    fn refusal(&self, apart: &Apart<T>) -> Indeterminate {
+        let (gap, across) = (self.rows.gap(), self.rows.straddle());
         let bound = |m: T| decide_reported(gap, Margin::of(m), self.band);
         match (bound(apart.least), bound(apart.most)) {
             (Err(e), _) | (_, Err(e)) => N::erase(e),
@@ -717,22 +733,21 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
         }
     }
 
-    /// The sweep itself (module docs).
-    fn run(&self) -> Result<Gap, Indeterminate> {
+    /// The sweep itself (module docs), over the cells `allowed`.
+    fn run(&self, allowed: Allowed) -> Result<Gap, GapRefusal> {
         let branches: &[bool] = match self.spine {
             Spine::Circle { .. } | Spine::Cone { .. } => &[false, true],
             Spine::Line(_) => &[false],
         };
-        let mut spent = 0;
+        let mut cells = Counter::new(allowed);
         let mut held: Option<Indeterminate> = None;
-        // `GAP_CELLS` is a wall in cells read, but it stays in the visit
-        // (`spent`) rather than being the walk's `Budget`: its refusal
-        // carries the cell's own reading (`refusal(..)`), which an
-        // `Exhausted` cannot. The walk halves only while it has cells left,
-        // so the reads that implies never bind first.
-        let mut reads = Budget::implied_by_halvings(1 << GAP_START, GAP_CELLS);
+        // The cap is counted in the visit rather than being the walk's
+        // `Budget`, so that the cell that spends it is asked for its floor.
+        // The walk halves only while it has cells left, so the reads that
+        // implies never bind first.
+        let mut reads = Budget::implied_by_halvings(1 << GAP_START, allowed.limit());
         let walked = bisect_breadth_within(Arc::first(), &mut reads, |arc| {
-            spent += 1;
+            cells.spend(1);
             // The cell's branches, a ladder ([`climb`]) whose answer is the
             // first tangent branch (`Answering::First`); a branch the cell
             // leaves open is kept, and halves the cell where none is
@@ -748,11 +763,6 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
                 Climb::Passed => return Step::Settled,
                 Climb::Undecided(apart) => apart,
             };
-            if spent >= GAP_CELLS {
-                return Step::Stop(Err(
-                    held.unwrap_or_else(|| self.refusal(&apart, Stopped::Budget))
-                ));
-            }
             let floored = arc.depth >= GAP_FINEST
                 || self.reads(
                     self.rows.floor(),
@@ -760,7 +770,20 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
                     Sign::Zero,
                 );
             if floored {
-                held.get_or_insert_with(|| self.refusal(&apart, Stopped::Floor));
+                held.get_or_insert_with(|| self.refusal(&apart));
+            }
+            if !cells.admits(1) {
+                // A gap that is no number, as of a torus placed at none, is
+                // read no better in more cells: it keeps its margin.
+                let held = held.or_else(|| {
+                    let unread = self.refusal(&apart);
+                    unread.margin.is_invalid().then_some(unread)
+                });
+                return Step::Stop(Err(
+                    held.map_or(GapRefusal::Spent(cells.ran_out()), GapRefusal::Undecided)
+                ));
+            }
+            if floored {
                 return Step::Settled;
             }
             Step::Halve(arc.halves())
@@ -770,7 +793,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
             Ok(None) => {}
             Err(Exhausted) => unreachable!("a gap's walk spends its cells before its reads"),
         }
-        held.map_or(Ok(Gap::Transverse), Err)
+        held.map_or(Ok(Gap::Transverse), |diag| Err(GapRefusal::Undecided(diag)))
     }
 }
 
@@ -779,8 +802,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] of the first cell the sweep could not settle
-/// at its floor or its budget, where no cell decided a tangency.
+/// [`GapRefusal`], where no cell decided a tangency.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, whole: the cells' recording is spliced whole where the sweep refuses; an answer is recorded once (k_stats::answered)"
@@ -791,7 +813,7 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
     [ra, rb]: [T; 2],
     rows: &GapRows<N>,
     band: Band,
-) -> Result<Gap, Indeterminate> {
+) -> Result<Gap, GapRefusal> {
     let (core, spine) = about_the_anchor(core, spine);
     let sweep = Sweep {
         core,
@@ -800,16 +822,19 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
         rows,
         band,
     };
-    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run());
-    match answer {
-        Ok(gap) => geom_core::k_stats::answered(
+    let answer = geom_core::k_stats::sealed(|| sweep.run(Allowed::fixed(GAP_CELLS)));
+    if answer.look().is_err() {
+        return answer.splice();
+    }
+    let answer = answer.dropped_under("F85");
+    if let Ok(gap) = &answer {
+        geom_core::k_stats::answered(
             rows.gap(),
             match gap {
                 Gap::Tangent { .. } => Sign::Zero,
                 Gap::Transverse => Sign::Positive,
             },
-        ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        );
     }
     answer
 }
@@ -1008,7 +1033,7 @@ mod tests {
                         match sweep.cell(far, arc) {
                             Cell::Clear => read[0] += 1,
                             Cell::Open(apart) => {
-                                let refused = sweep.refusal(&apart, Stopped::Floor);
+                                let refused = sweep.refusal(&apart);
                                 assert!(refused.predicate.is_some(), "{refused:?}");
                                 read[1] += 1;
                             }
@@ -1022,6 +1047,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A sweep that met its floor says so, whatever its cells; one that
+    /// spent them first says the cap.** Every cell of this gap stands in the
+    /// band's gap. The first cut's 32 cells are wider than the floor and
+    /// each of their halves is at it, so the cap falls before the floor at 32
+    /// cells and on the cell that comes to it at 33. Mutant: the cap asked
+    /// first (the third row says the cap).
+    #[test]
+    fn a_sweep_that_met_its_floor_and_its_cap_says_the_floor() {
+        const fn cells(size: usize) -> Allowed {
+            Allowed::fixed(Cap::new(
+                &Counted {
+                    name: "a_rows_cells",
+                    unit: "cells",
+                },
+                size,
+            ))
+        }
+        let sweep = Sweep {
+            levels: [6.0; 2],
+            band: Band::new(0.5, 10.0).unwrap(),
+            ..sweep(spines()[0])
+        };
+        let at_the_floor = |got: Result<Gap, GapRefusal>, what: &str| {
+            let Err(GapRefusal::Undecided(diag)) = got else {
+                panic!("{what}: {got:?}")
+            };
+            assert_eq!(diag.predicate, Some(sweep.rows.gap().erased()), "{what}");
+        };
+        at_the_floor(sweep.run(Allowed::fixed(GAP_CELLS)), "the floor alone");
+        match sweep.run(cells(32)) {
+            Err(GapRefusal::Spent(cap)) => assert_eq!((cap.allowed(), cap.spent()), (32, 32)),
+            got => panic!("the cap alone: {got:?}"),
+        }
+        at_the_floor(sweep.run(cells(33)), "both, on one cell");
+        at_the_floor(sweep.run(cells(40)), "both, the floor some cells before");
     }
 
     /// **A pose within rounding of a fold reads tangent or escalates**: a

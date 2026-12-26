@@ -65,10 +65,10 @@ impl<T: Real> Wall<T> {
                 axis: frame.axis_line(),
                 radius: radius.get(),
             }),
-            Surface::Cone { frame, half_angle } => Some(Self::Cone {
+            Surface::Cone { frame, slope } => Some(Self::Cone {
                 apex: frame.origin(),
                 axis: frame.axis(),
-                sin_cos: half_angle.sin_cos(),
+                sin_cos: slope.sin_cos(),
             }),
             _ => None,
         }
@@ -294,7 +294,7 @@ fn longest<T: Real>(of: [Vec3<T>; 3]) -> Vec3<T> {
 mod tests {
     use super::*;
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_4};
-    use geom::{Frame, HalfAngle, Radius};
+    use geom::{ConeSlope, Frame, Radius};
     use geom_core::{RigidMotion, Tol};
 
     fn band() -> Band {
@@ -327,7 +327,7 @@ mod tests {
         }
         Surface::Cone {
             frame: frame(at - axis * (at.x / axis.x), axis),
-            half_angle: HalfAngle::fixture(axis.x.abs().atan2(axis.z.abs())),
+            slope: ConeSlope::fixture_half_angle(axis.x.abs().atan2(axis.z.abs())),
         }
     }
 
@@ -401,7 +401,7 @@ mod tests {
     fn the_point_chooses_between_two_shared_rulings() {
         let cone = |axis| Surface::Cone {
             frame: frame(v(0.0, 0.0, 0.0), axis),
-            half_angle: HalfAngle::fixture(FRAC_PI_4),
+            slope: ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let (a, b) = (cone(Vec3::unit_x()), cone(Vec3::unit_z()));
         for side in [1.0, -1.0] {
@@ -431,9 +431,9 @@ mod tests {
             let placed =
                 |f: Frame<f64>| frame(turned(f.origin() - Point3::origin()), turned(f.axis()));
             match s {
-                Surface::Cone { frame, half_angle } => Surface::Cone {
+                Surface::Cone { frame, slope } => Surface::Cone {
                     frame: placed(frame),
-                    half_angle,
+                    slope,
                 },
                 Surface::Cylinder { frame, radius } => Surface::Cylinder {
                     frame: placed(frame),
@@ -464,7 +464,7 @@ mod tests {
                 };
                 Surface::Cone {
                     frame,
-                    half_angle: HalfAngle::fixture(0.7),
+                    slope: ConeSlope::fixture_half_angle(0.7),
                 }
             }),
             ("a cylinder and a plane", rod(), flat(0.0, 0.0)),
@@ -493,14 +493,14 @@ mod tests {
                 }
             }),
             ("a cone moved", {
-                let Surface::Cone { frame, half_angle } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
+                let Surface::Cone { frame, slope } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
                 else {
                     panic!("a cone")
                 };
                 let origin = frame.origin() + Vec3::unit_x() * e;
                 Surface::Cone {
                     frame: frame.with_origin(origin),
-                    half_angle,
+                    slope,
                 }
             }),
         ] {
@@ -536,11 +536,11 @@ mod tests {
         };
         let next = Surface::Cone {
             frame: frame(apex, Vec3::unit_z()),
-            half_angle: HalfAngle::fixture(0.3),
+            slope: ConeSlope::fixture_half_angle(0.3),
         };
         let aside = Surface::Cone {
             frame: frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
-            half_angle: HalfAngle::fixture(0.3),
+            slope: ConeSlope::fixture_half_angle(0.3),
         };
         let e = 3.0 * band().zero();
         for (name, other, want) in [

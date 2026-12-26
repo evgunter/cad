@@ -498,6 +498,7 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
         Node::Extrude {
             profile,
             distance: common::len(BLOCK[2]),
+            slide: pncad::document::straight(),
         },
     );
     let mut session = common::inline_without_door(doc, tol);

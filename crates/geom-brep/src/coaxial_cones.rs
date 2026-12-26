@@ -5,7 +5,7 @@
 //! The section value ([`crate::pair_section()`]) marches such a pair of two
 //! apertures. The circle is closed form for any two.
 
-use geom::{Circle, Curve3, Frame, HalfAngle, Surface};
+use geom::{Circle, ConeSlope, Curve3, Frame, Surface};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Size};
 
 use crate::dihedral::decide;
@@ -23,9 +23,9 @@ geom_core::decisions! {
     }
 }
 
-fn cone<T: Real>(s: &Surface<T>) -> Option<(Frame<T>, HalfAngle<T>)> {
+fn cone<T: Real>(s: &Surface<T>) -> Option<(Frame<T>, ConeSlope<T>)> {
     match *s {
-        Surface::Cone { frame, half_angle } => Some((frame, half_angle)),
+        Surface::Cone { frame, slope } => Some((frame, slope)),
         _ => None,
     }
 }
@@ -49,7 +49,7 @@ pub fn coaxial_cones_circle<T: Decide>(
     reach: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Curve3<T>>, Indeterminate> {
-    let (Some((frame, half_angle)), Some((next, next_angle))) = (cone(a), cone(b)) else {
+    let (Some((frame, slope)), Some((next, next_slope))) = (cone(a), cone(b)) else {
         return Ok(None);
     };
     let read =
@@ -61,16 +61,12 @@ pub fn coaxial_cones_circle<T: Decide>(
     if read(CoaxialConesRead::Axes, miss)? != Sign::Zero {
         return Ok(None);
     }
-    let tan = |(sin, cos): (T, T)| sin / cos;
     // Each cone's radius grows along the axis by its own slope, signed by
     // the nappe: `h·m₁ = (h − c)·m₂` at the circle.
     let one = T::one();
-    let slope = |along: T, t: T| along.select_le_zero(-one, one) * t;
+    let run = |along: T, slope: ConeSlope<T>| along.select_le_zero(-one, one) * slope.get();
     let (h, c) = ((at - apex).dot(axis), (next.origin() - apex).dot(axis));
-    let (m1, m2) = (
-        slope(h, tan(half_angle.sin_cos())),
-        slope(h - c, tan(next_angle.sin_cos())),
-    );
+    let (m1, m2) = (run(h, slope), run(h - c, next_slope));
     let parting = (m2 - m1).abs() * reach.lever_from(apex).length();
     if read(CoaxialConesRead::MeridiansPart, parting)? != Sign::Positive {
         return Ok(None);
@@ -104,7 +100,7 @@ mod tests {
                 axis,
                 axis.orthonormal_basis().0,
             )),
-            half_angle: HalfAngle::fixture(slope.atan()),
+            slope: ConeSlope::fixture(slope),
         }
     }
 
