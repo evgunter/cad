@@ -137,3 +137,20 @@ line × arc and arc × arc arms, which do not take the shared ends
 **2026-12-24, tracker clean-up.** Raised from P2 to P1, as PR 7264's review asked above: `line_line` takes the shared vertex by construction and `line_arc` and `arc_arc` still recompute it, which is two recognisers of one fact. The box half of the merged row closes with the same change; `eval9`'s box scaling stays, since it also keeps its boxes exact by bits.
 
 **Parked (2026-12-24, tracker clean-up)** on OVOID's `profile-validation-reads-its-pairs-through-the-plane-instance` (P0). It deletes `pair_contacts`, `line_arc`, `arc_arc` and `contact_at_shared_vertex`, which this fix would rewrite, and it says it closes this row. Open it again if that unit is dropped.
+
+## Three documents that wait on it (2026-12-25, BOXFINISH)
+
+A 3 m square, its corner `(3, 3)` an arc typed by a bulge, extruded 1 m, one
+length moving by ± 1e-3 m; ε 1e-9, with the 1024-bit ring of PR 11227 (8dea99871d).
+Each builds at `f64` at the box's ends and middle and certifies in one leaf at
+± 1e-6 m.
+
+| bulge | ends of the arc | open at ± 1e-3 |
+|---|---|---|
+| -tan(π/8) | `(3, 2-s)`, `(2-s, 3)` | `Gate::ArcSpan`, ± 2.0e-5 m |
+| -tan(π/8) | `(3+s, 2)`, `(2, 3)` | `Gate::LineSpan`, two |
+| 0.3 | `(3+s, 2)`, `(2, 3)` | `Gate::LineSpan`, two |
+
+The arc typed by its centre waits on it too, once its radius is signed
+(`work/boxfinish/a-radius-typed-with-a-tolerance-refuses-its-arc-over-a-millimetre.md`):
+`Gate::ArcSpan`, ± 1.3e-5 m.
