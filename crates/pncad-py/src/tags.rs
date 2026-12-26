@@ -140,8 +140,8 @@ use pncad::select::{
     ResolveIndeterminate, RimShare, SeamSidesShape, SeamVertexShape, UnionNameShape, WayShape,
 };
 use pncad::step_import::{
-    NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
-    StepImportError,
+    NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+    SnapRelation, StepImportError,
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
@@ -2645,6 +2645,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::PlacementsCrossed { .. } => "placements_crossed",
+        StepImportError::UsesUnplaced { .. } => "uses_unplaced",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
@@ -2761,6 +2762,17 @@ pub fn promoted_curve_kind_tag(kind: &PromotedCurveKind) -> &'static str {
     match kind {
         PromotedCurveKind::Circle => "circle",
         PromotedCurveKind::Line => "line",
+    }
+}
+
+/// The stable tag for why a record that the import passed over changes
+/// nothing in the shape returned (`PassedOver::why`).
+pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
+    match why {
+        PassedOverWhy::Restated => "restated",
+        PassedOverWhy::NoMaterial => "no_material",
+        PassedOverWhy::NotThePartsShape => "not_the_parts_shape",
+        PassedOverWhy::StatesNoPlace => "states_no_place",
     }
 }
 

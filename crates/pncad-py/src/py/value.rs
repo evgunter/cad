@@ -32,7 +32,7 @@ use crate::py::{
     typed_err,
 };
 use crate::tags::{
-    export_error_tag, node_error_tag, node_inner_kind_tag, normalization_kind_tag,
+    export_error_tag, node_error_tag, node_inner_kind_tag, normalization_kind_tag, passed_over_tag,
     promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, snap_relation_tag,
     step_import_error_tag,
 };
@@ -3139,6 +3139,49 @@ impl PlacedInstance {
     }
 }
 
+/// **One thing that a STEP file states and the import did not read**,
+/// whose absence changes nothing in the body returned. What would change
+/// it refuses instead.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct PassedOver(pncad::step_import::PassedOver);
+
+#[pymethods]
+impl PassedOver {
+    /// The record passed over.
+    #[getter]
+    fn id(&self) -> u64 {
+        self.0.id
+    }
+
+    /// Its type, as the file spells it.
+    #[getter]
+    fn keyword(&self) -> &str {
+        &self.0.keyword
+    }
+
+    /// The representation that holds it, for an item of one.
+    #[getter]
+    fn representation(&self) -> Option<u64> {
+        self.0.representation
+    }
+
+    /// Why nothing is wrong without it, as a stable word.
+    #[getter]
+    fn why(&self) -> &'static str {
+        passed_over_tag(self.0.why)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "PassedOver(id={}, keyword={}, why={})",
+            self.0.id,
+            self.0.keyword,
+            passed_over_tag(self.0.why)
+        )
+    }
+}
+
 fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
     FaceCensus {
         faces: c.faces,
@@ -3159,11 +3202,12 @@ fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
 /// `report.body.mass_properties(question)` gates the body again and runs
 /// its certified quadrature from round 0.
 ///
-/// The three record lists are the adoption's own report, "as data,
+/// The four record lists are the adoption's own report, "as data,
 /// never silently": `normalizations` is every boundary graph the
 /// kernel re-minted, `promotions` every NURBS curve carrier adopted as
-/// an analytic one, and `instances` the assembly record — one row per
-/// solid, kept whether or not the file states an assembly.
+/// an analytic one, `instances` the assembly record — one row per
+/// solid, kept whether or not the file states an assembly — and
+/// `passed_over` what the file states beside its shape that was not read.
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct ImportReport {
     /// The adopted body — Euler-built, certified, and tier-valid at
@@ -3183,6 +3227,7 @@ pub(crate) struct ImportReport {
     normalizations: Vec<StructureNormalization>,
     promotions: Vec<CurvePromotion>,
     instances: Vec<PlacedInstance>,
+    passed_over: Vec<PassedOver>,
 }
 
 #[pymethods]
@@ -3222,6 +3267,14 @@ impl ImportReport {
     #[getter]
     fn instances(&self) -> Vec<PlacedInstance> {
         self.instances.clone()
+    }
+
+    /// What the file states beside its shape that the import did not
+    /// read, and that changes nothing in `body`: empty where it was all
+    /// read.
+    #[getter]
+    fn passed_over(&self) -> Vec<PassedOver> {
+        self.passed_over.clone()
     }
 
     fn __repr__(&self) -> String {
@@ -3317,6 +3370,7 @@ pub(crate) fn import_step(
             // The rows the body's records cite: the import's own
             // decisions, which no document reads through this door.
             coincidences: _,
+            passed_over,
         }) => Ok(ImportReport {
             body: Body::plain(Body::host(pncad::document::Held::Finished(Arc::new(
                 body.clone(),
@@ -3329,6 +3383,7 @@ pub(crate) fn import_step(
                 .collect(),
             promotions: curve_promotions.into_iter().map(CurvePromotion).collect(),
             instances: instances.into_iter().map(PlacedInstance).collect(),
+            passed_over: passed_over.into_iter().map(PassedOver).collect(),
         }),
         // Not a refusal variant: the import SUCCEEDED and produced
         // the other arm of `StepImport`, which this door does not
@@ -3809,6 +3864,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
     m.add_class::<StructureNormalization>()?;
+    m.add_class::<PassedOver>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;
     m.add_class::<FaceCensus>()?;

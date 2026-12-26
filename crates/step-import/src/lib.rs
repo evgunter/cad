@@ -233,7 +233,11 @@
 //!   two representations list the other way round
 //!   ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
-//!   ([`StepImportError::AssemblySpent`]).
+//!   ([`StepImportError::AssemblySpent`]), and one that uses a part more
+//!   often than it places it ([`StepImportError::UsesUnplaced`]).
+//! - **What is not read is said**: a surface, a tessellated body or one more
+//!   copy of a part, stated beside the shapes that are read, refuses. What
+//!   changes nothing in the shape returned is reported ([`PassedOver`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -880,6 +884,37 @@ impl WireframeCurve {
     }
 }
 
+/// **One thing that a file states and the import did not read**, whose
+/// absence changes nothing in the shape returned. What would change it
+/// refuses instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassedOver {
+    /// The record passed over.
+    pub id: u64,
+    /// Its type, as the file spells it.
+    pub keyword: String,
+    /// The representation that holds it, for an item of one.
+    pub representation: Option<u64>,
+    /// Why nothing is wrong without it.
+    pub why: PassedOverWhy,
+}
+
+/// Why a [`PassedOver`] record changes nothing in the shape returned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassedOverWhy {
+    /// It states over again a shape that was read: a face of a solid, a
+    /// tessellation linked to one, or the part mapped onto itself.
+    Restated,
+    /// It bounds no material: a curve, a point or an annotation.
+    NoMaterial,
+    /// The representation that holds it is of something other than the
+    /// part's shape: construction geometry, a drawing, a mechanism.
+    NotThePartsShape,
+    /// The one use that an assembly makes of a part, with no placement
+    /// stated: the part is returned where its own representation has it.
+    StatesNoPlace,
+}
+
 /// Per-call import options (D7's ε_in override door).
 #[derive(Clone, Debug, Default)]
 pub struct ImportOptions {
@@ -966,6 +1001,10 @@ pub enum StepImport {
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
+        /// What the file states beside its shape that this import did not
+        /// read ([`PassedOver`]), and that changes nothing in what is
+        /// returned: in the file's order, and empty where it was all read.
+        passed_over: Vec<PassedOver>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -995,6 +1034,8 @@ pub enum StepImport {
         /// (#327), by ascending curve entity id, and the placements
         /// their frames were built from where the build moved them.
         normalizations: Vec<StructureNormalization>,
+        /// As [`StepImport::Solid::passed_over`].
+        passed_over: Vec<PassedOver>,
     },
 }
 
@@ -1308,6 +1349,7 @@ fn import_bytes(
                 normalizations,
                 instances: record,
                 coincidences,
+                passed_over: model.passed_over,
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
@@ -1318,6 +1360,7 @@ fn import_bytes(
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
+            passed_over: model.passed_over.clone(),
         }),
     }
 }

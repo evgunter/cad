@@ -687,7 +687,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`, `placements_crossed`, `assembly_spent`,
+    `build_spent`, `placements_crossed`, `uses_unplaced`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -6512,6 +6512,29 @@ class PlacedInstance:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
 
+@final
+class PassedOver:
+    """One thing that a STEP file states and the import did not read,
+    whose absence changes nothing in the body returned. What would
+    change it refuses instead."""
+
+    @property
+    def id(self) -> int:
+        """The record passed over."""
+    @property
+    def keyword(self) -> str:
+        """Its type, as the file spells it."""
+    @property
+    def representation(self) -> int | None:
+        """The representation that holds it, for an item of one."""
+    @property
+    def why(self) -> str:
+        """`restated` (a shape that was read, stated over again),
+        `no_material` (a curve, a point or an annotation),
+        `not_the_parts_shape` (its representation is of something else),
+        or `states_no_place` (the one use of a part, with no placement
+        stated)."""
+
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
     certificate of it, and the record of what the adoption changed.
@@ -6523,10 +6546,11 @@ class ImportReport:
     again from round 0. The import itself measures nothing: it has no
     purpose to state.
 
-    The three record lists are the adoption's own report, as data
+    The four record lists are the adoption's own report, as data
     rather than prose: every boundary graph re-minted, every NURBS
-    curve carrier adopted as an analytic one, and one assembly row per
-    solid — kept whether or not the file states an assembly."""
+    curve carrier adopted as an analytic one, one assembly row per
+    solid — kept whether or not the file states an assembly — and what
+    the file states beside its shape that was not read."""
 
     @property
     def body(self) -> Body: ...
@@ -6546,6 +6570,10 @@ class ImportReport:
     def promotions(self) -> list[CurvePromotion]: ...
     @property
     def instances(self) -> list[PlacedInstance]: ...
+    @property
+    def passed_over(self) -> list[PassedOver]:
+        """What the file states beside its shape that the import did not
+        read, and that changes nothing in `body`."""
 
 class Mesh:
     """A tessellated body: one shared position buffer, and one
