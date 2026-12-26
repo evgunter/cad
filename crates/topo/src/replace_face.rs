@@ -6521,8 +6521,9 @@ fn read_over_itself<T: Decide + geom::StoresFoot>(
 }
 
 /// Whether the section `asked` for, read over `reach`, the edge it became,
-/// is the curve the edge is on: the pair is served there, and the edge's
-/// ends and its middle are on the curve they meet in.
+/// is the curve the edge is on: the pair is served there, and the curve
+/// they meet in is the only one there can be, or the edge's ends and its
+/// middle are on it.
 fn meets_there<T: Decide + geom::StoresFoot>(
     plan: &EdgePlan<T>,
     asked: &Asked<T>,
@@ -6544,6 +6545,14 @@ fn meets_there<T: Decide + geom::StoresFoot>(
     let section = crate::offset_derive::section_closed(a, b, old, reach, asked.extent, band)
         .map_err(esc)?
         .map_err(|_| elsewhere())?;
+    // A plane meets a round surface in one closed conic at most, worked out
+    // from the two surfaces alone, so one of the same kind is the same one.
+    let carrier = &plan.spec.carrier;
+    let conic = matches!(section, Curve3::Circle(_) | Curve3::Ellipse(_));
+    let flat = [a, b].map(|s| s.kind() == geom::SurfaceKind::Plane);
+    if conic && flat[0] != flat[1] && section.kind() == carrier.kind() {
+        return Ok(());
+    }
     let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
     for t in [t0, geom::mid_param(t0, t1), t1] {
         let p = plan.spec.carrier.eval(t);

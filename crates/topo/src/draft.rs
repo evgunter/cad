@@ -2140,6 +2140,14 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         })
     }
 
+    /// Whether every section planned on `curved` is one that its wall still
+    /// makes.
+    fn crosses(&self, curved: FaceKey) -> bool {
+        self.plans.iter().all(|plan| {
+            plan.refused.is_none() || !crate::edge_faces(self.body, plan.edge).contains(&curved)
+        })
+    }
+
     /// Whether `wall` met `neighbour` at less than the angle it turns by,
     /// along an edge that the two share.
     fn met_shallowly(&self, wall: FaceKey, neighbour: FaceKey) -> bool {
@@ -2198,10 +2206,10 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 ),
             },
             E::CornerSection { verdict, .. } => match verdict {
-                // A corner that is on a seam alone leaves the seam, where the
-                // wall still crosses the face.
+                // A corner leaves a seam alone where the wall still crosses
+                // the face.
                 V::NoRoot | V::Graze { .. } => match cell {
-                    Cell::Edge(edge) if is_seam(self.body, edge) => {
+                    Cell::Edge(edge) if is_seam(self.body, edge) && self.crosses(neighbour) => {
                         self.unserved(cell, L::AcrossSeam)
                     }
                     _ => leaves,
