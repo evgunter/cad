@@ -76,6 +76,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+mod a_block_whose_side_holds_part_of_a_lofts_rim;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]

@@ -91,8 +91,10 @@
 //! loop no other null edge holds open — every loop of it,
 //! whatever it missed, once no null edge is left on it. Those
 //! loops leave complete, or the face rowless where the
-//! closed-form lane cannot mint it. A certified edge's face on a
-//! spline chart is left as found, for the tier-3 pass.
+//! closed-form lane cannot mint it. A certified edge's halves on
+//! a face on a spline chart lose their rows, unless the door is one that
+//! restates the stored carrier and interval, and every other row
+//! of that face is kept.
 
 #![allow(clippy::expect_used)]
 

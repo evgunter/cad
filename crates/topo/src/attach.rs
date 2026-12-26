@@ -1237,8 +1237,8 @@ impl<T: Decide> Body<T> {
     // re-derives the rows it found. A NULL edge's first description is where its halves' rows can
     // first be derived. On a face the halves are on whose only gaps a null edge holds open, every
     // loop no other null edge holds open is re-minted before the door mutates, and on one no null
-    // edge is left on, every loop is. A HALF-MINTED face, and a certified edge's face on a spline
-    // chart, keep the rows they store, for the pass to re-certify
+    // edge is left on, every loop is. A HALF-MINTED face keeps the rows it stores, for the pass
+    // to re-certify, and on a spline chart, which no description mints, the halves lose theirs
     // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
     // postcondition directly (a curve swap can orphan a key), on `set_face_surface`'s terms
     pub(crate) fn set_edge_curve(
@@ -1256,7 +1256,7 @@ impl<T: Decide> Body<T> {
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
     /// documented there.
     // pcurve-posture: Completes — `describe_at_rest`'s write: `set_edge_curve` with the edge's own
-    // carrier and interval put back verbatim
+    // carrier and interval put back verbatim, so the halves' rows on a spline chart stand
     // tier1: survives — a setter declaring the tier-1 postcondition: writes through
     // `set_edge_curve`'s certifying path (the same body, asserting) with the edge's own stored
     // carrier and interval and only the DESCRIPTION the caller's; the curve swap and pcurve rows
@@ -1300,7 +1300,7 @@ impl<T: Decide> Body<T> {
     /// documented there.
     // pcurve-posture: Completes — `set_edge_curve` with the edge's own carrier and interval put
     // back verbatim, which re-mints the faces the edge's halves are on as any certified description
-    // does
+    // does, and keeps the halves' rows on a spline chart
     // tier1: survives — a setter declaring the tier-1 postcondition: reads the edge's own certified
     // curve and writes it back through `set_edge_curve` (asserting) with only the DESCRIPTION
     // changed — carrier, interval and endpoints verbatim
@@ -1509,8 +1509,9 @@ impl<T: Decide> Body<T> {
     /// the curve the door installs, and on each loop no null edge runs
     /// through after the door mints what is missing, those halves' rows
     /// among it. A face it finds half-minted is left as found, and so is
-    /// one on a spline chart: a null edge holds it open, and a certified
-    /// edge's face is left where the closed-form lane does not reach.
+    /// one on a spline chart: a null edge holds it open, and on a certified
+    /// edge's the closed-form lane does not reach, so the described halves
+    /// lose their rows instead ([`Body::describe_edge_curve`]).
     ///
     /// # Errors
     ///
@@ -1610,9 +1611,36 @@ impl<T: Decide> Body<T> {
         view.surface().map_or(true, |s| s.spline_chart().is_some())
     }
 
+    /// The mutation half of every door that is handed an existing edge's
+    /// curve ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve),
+    /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s re-described members):
+    /// [`Body::replace_edge_curve`], and the edge's halves on a spline
+    /// face lose their rows, which state the curve the edge leaves and
+    /// which no description derives there ([`Body::description_remints`]).
+    /// The finish completes them, or refuses by type.
+    ///
+    /// They go whatever numbers the curve has, as
+    /// [`Redescription::TakesCurve`]'s do: a door that keeps the stored
+    /// carrier and interval says so by being a restatement
+    /// ([`Body::restatement`]), and its rows stand.
+    pub(crate) fn describe_edge_curve(
+        &mut self,
+        edge: EdgeKey,
+        certified: EdgeCurve<T>,
+    ) -> CurveKey {
+        let data = proven(&self.edges, edge, EntityId::Edge);
+        let stale: Vec<HalfEdgeKey> = [data.he_plus, data.he_minus]
+            .into_iter()
+            .filter(|&he| self.face_on_spline_chart(crate::pcurves::half_edge_face(self, he).key()))
+            .collect();
+        self.drop_rows(stale);
+        self.replace_edge_curve(edge, certified)
+    }
+
     /// The mutation half of every door that re-describes an existing
-    /// edge ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and its lane twin,
-    /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s re-described members): insert the
+    /// edge on its own carrier and interval, whose rows stand
+    /// ([`Body::restate_stored_edge`], and the doors that move an edge
+    /// between faces), and of [`Body::describe_edge_curve`]: insert the
     /// certified curve, point `edge` at it, and reap the curve it
     /// replaced iff orphaned. Returns the new key.
     ///
@@ -1736,8 +1764,8 @@ pub(crate) fn require_description_adjacent<T: Real>(
 /// `false` of any two ([`Real::same_value`]), and the rows a re-chart
 /// keeps would differ between them.
 ///
-/// `set_edge_curve` and `kev_describing` do not make this distinction
-/// (`work/topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md`).
+/// `set_edge_curve` and `kev_describing` take a curve, and
+/// `restate_stored_edge` and `describe_at_rest` keep it.
 #[derive(Clone, Debug)]
 pub enum Redescription<T: Real> {
     /// The edge keeps its stored carrier and interval, under this
@@ -5256,5 +5284,99 @@ mod tests {
             !body.stored_description_adjacent(edge),
             "a non-wrap chart on a one-face edge is incoherent at rest"
         );
+    }
+
+    /// The domed cube, with one of the dome's edges, that edge's half on
+    /// the dome, and the edge's stored curve.
+    fn dome_edge() -> (Body<f64>, EdgeKey, HalfEdgeKey, geom_brep::EdgeCurve<f64>) {
+        let (body, top) = crate::test_support_fixtures::domed_cube();
+        let on_dome = crate::pcurves::loop_rows(&body, body.get_face(top).unwrap().outer)[0];
+        let edge = body.get_half_edge(on_dome).unwrap().edge;
+        let held = body.proven_edge(edge).certified().unwrap().clone();
+        (body, edge, on_dome, held)
+    }
+
+    /// `edge` described anew in the chart of its side plane, on `carrier`
+    /// over `span`.
+    fn on_its_side(
+        body: &mut Body<f64>,
+        (edge, on_dome): (EdgeKey, HalfEdgeKey),
+        carrier: geom::Curve3<f64>,
+        (param_start, param_end): (f64, f64),
+    ) {
+        let data = body.get_edge(edge).unwrap();
+        let on_side = if data.he_plus == on_dome {
+            data.he_minus
+        } else {
+            data.he_plus
+        };
+        let side = surf(body, crate::pcurves::half_edge_face(body, on_side).key());
+        let curve = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart(side),
+            carrier,
+            param_start,
+            param_end,
+        };
+        body.set_edge_curve(edge, curve, tol()).unwrap();
+    }
+
+    /// **An edge described over another interval loses its row on a spline
+    /// face alone**, every other row of that face standing, and the finish
+    /// completes it. A restatement keeps it. Red where the description keeps
+    /// the row: the finish refuses it for its interval.
+    #[test]
+    fn a_description_drops_the_edges_row_on_a_spline_face() {
+        let (mut body, edge, on_dome, held) = dome_edge();
+        let face = crate::pcurves::half_edge_face(&body, on_dome).key();
+        body.describe_at_rest(edge, tol()).unwrap();
+        let missing = |body: &Body<f64>| -> Vec<HalfEdgeKey> {
+            let halves = crate::pcurves::loop_rows(body, body.get_face(face).unwrap().outer);
+            halves
+                .into_iter()
+                .filter(|&he| body.pcurve(he).is_none())
+                .collect()
+        };
+        assert_eq!(missing(&body), []);
+
+        let (t0, t1) = held.params();
+        let geom::Curve3::Line(line) = held.carrier() else {
+            panic!("the dome's edges are straight");
+        };
+        let from = geom::Curve3::line(line.at(t0 - 1.0), line.dir);
+        on_its_side(&mut body, (edge, on_dome), from, (1.0, 1.0 + t1 - t0));
+        assert_eq!(missing(&body), [on_dome]);
+        assert_eq!(
+            crate::finish::complete_in_place(&mut body, tol()).unwrap(),
+            []
+        );
+        assert_eq!(missing(&body), []);
+        assert_eq!(validate_geometric(&body, tol()), Ok(()));
+    }
+
+    /// **A row that the finish cannot derive refuses by type**: the edge is
+    /// described along an arc of its side plane, which leaves the dome.
+    #[test]
+    fn a_dropped_row_that_cannot_be_completed_refuses() {
+        let (mut body, edge, on_dome, held) = dome_edge();
+        let (t0, t1) = held.params();
+        let [p, q] = [t0, t1].map(|t| held.carrier().eval(t));
+        let mid = p + (q - p) * 0.5;
+        // A half circle on the edge, rising over it.
+        let axis = (p - mid).cross(Vec3::unit_z());
+        let arc = geom::Curve3::circle(
+            mid,
+            axis.normalize(),
+            geom_core::Size::fixture(0.5),
+            (p - mid).normalize(),
+        );
+        on_its_side(
+            &mut body,
+            (edge, on_dome),
+            arc,
+            (0.0, core::f64::consts::PI),
+        );
+        assert!(body.pcurve(on_dome).is_none());
+        let refused = crate::finish::complete_in_place(&mut body, tol()).unwrap();
+        panic!("TP {refused:?}");
     }
 }

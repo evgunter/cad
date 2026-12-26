@@ -817,7 +817,7 @@ impl<T: Decide> Body<T> {
     // NULL member's description is its first, and a CERTIFIED member's end moves with its carrier,
     // so each such face is re-minted through `set_edge_curve`'s planner as the kill leaves it (the
     // killed halves gone), every listed member's halves under the curve the kill installs, a
-    // certified member's face on a spline chart left as found; and `kev` with a band, minting what
+    // certified member's halves on a spline chart losing their rows; and `kev` with a band, minting what
     // a loop a killed null edge releases misses on every other face it is on
     // (`Body::plan_released_rows`)
     pub(crate) fn kev_describing(
@@ -860,7 +860,7 @@ impl<T: Decide> Body<T> {
         // the killed edge (`kev_plan` proves it), so each one survives
         // the kill to be written.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.describe_edge_curve(edge, curve);
         }
         crate::pcurves::apply_site_rows(self, rows, None);
         #[cfg(debug_assertions)]
