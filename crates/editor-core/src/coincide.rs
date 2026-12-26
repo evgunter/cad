@@ -1740,7 +1740,7 @@ fn leaves_along_a_trace(
     written: &crate::WrittenAt,
     piece: &crate::names::ProfileEdgeRef,
 ) -> Option<usize> {
-    use crate::{LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
+    use crate::{LoopEntry, LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
     let crate::names::ProfileEdgeRef::Piece {
         step,
         role: profile::PieceRole::Leg,
@@ -1755,8 +1755,8 @@ fn leaves_along_a_trace(
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
     // A block's steps are its body's, drawn once per member alike.
-    let lp = program.loops.get(loop_)?;
-    let LoopProgram::Chain(steps) = lp.block().map_or(lp, |(_, body)| body) else {
+    let (LoopEntry::Drawn(lp) | LoopEntry::Each { body: lp, .. }) = program.loops.get(loop_)?;
+    let LoopProgram::Chain(steps) = lp else {
         return None;
     };
     // Its step and the two drawn before it, read where the kernel draws them
@@ -1800,7 +1800,9 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
     match step {
         S::Line(_) => true,
         S::LineTo(target) => match target {
-            // A length along the heading ([`crate::trace`]).
+            // A length along the heading: to a trace's crossing
+            // ([`crate::trace`]), or to a coordinate
+            // ([`profile::Step::LineToCoordinate`]).
             T::OnTrace { .. } | T::AtX(_) | T::AtY(_) => true,
             T::Point(_) | T::Start | T::StartArriving => false,
         },
@@ -1820,7 +1822,8 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
         | S::ArcFilletArc { .. }
         | S::FarEndTo(_)
         | S::CloseTo => false,
-        S::At(_)
+        S::Start(_)
+        | S::At(_)
         | S::Angle(_)
         | S::Toward { .. }
         | S::Tangent

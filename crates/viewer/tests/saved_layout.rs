@@ -532,7 +532,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     let (mut session, path) = authored(&bench, "profile", tol);
     let profile = session
         .perform(SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         })
         .made
         .expect("a profile");

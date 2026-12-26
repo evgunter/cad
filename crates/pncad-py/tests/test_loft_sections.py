@@ -19,6 +19,8 @@ import unittest
 
 import pncad
 from pncad import (
+    Bulge,
+    CapEnd,
     Doc,
     DocEdit,
     EditError,
@@ -28,7 +30,7 @@ from pncad import (
     LoftStrutEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Piece,
     Role,
     SegPat,
@@ -48,7 +50,7 @@ from measuring import pinned
 def square(half):
     h = half * m
     return (
-        Open.at((-h, -h))
+        start((-h, -h))
         .line_to((h, -h))
         .line_to((h, h))
         .line_to((-h, h))
@@ -58,6 +60,41 @@ def square(half):
 
 def up(z):
     return [StationMove.slide("z", Formula.length_in(z, m))]
+
+
+class TestALoftsPieces(unittest.TestCase):
+    def test_a_pattern_of_the_wall_selects_the_pieces_the_loft_cut(self):
+        # Broken by a builder that holds a pattern to the name's exact
+        # length. Four half discs, their bulges a rounding apart, so that
+        # no one row holds them all exactly at a low degree and the half
+        # turn's wall is cut in two at the joint of its sub-arcs.
+        doc = Doc()
+        discs = [
+            doc.insert(
+                Node.profile(
+                    start((r * m, 0 * m))
+                    .arc_to(Bulge((-r * m, 0 * m), 1.0 + k * 1e-14))
+                    .line_to(Start)
+                )
+            )
+            for k, r in enumerate((1.0, 0.9, 1.1, 0.8))
+        ]
+        then = [(p, up(float(z))) for z, p in enumerate(discs[1:], 1)]
+        loft = doc.insert(Node.loft(discs[0], then, LoftMatch.in_order(), Formula.count(2)))
+        run = evaluate(doc)
+
+        def count(kind, *path):
+            return len(run.select(loft, Selector.of(NamePat.of_kind(kind).path(list(path)))))
+
+        wall, joint = SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.SubArcJoint)
+        rim = SegPat.tag(SegTag.RimEdge).side(CapEnd.Start)
+        self.assertEqual(count(EntityKind.Face, wall), 3, "the arc's two and the diameter's")
+        self.assertEqual(count(EntityKind.Face, wall, SegPat.tag(SegTag.SubArc)), 2)
+        self.assertEqual(count(EntityKind.Edge, rim), 3)
+        self.assertEqual(count(EntityKind.Edge, wall), 0, "the joint seam is no wall")
+        self.assertEqual(count(EntityKind.Edge, wall, joint), 1)
+        walls = Selector.of(NamePat.of_kind(EntityKind.Face).seg(wall))
+        self.assertEqual(len(run.select(loft, walls)), 3, "`seg` is a path of one")
 
 
 class TestSetLoftSections(unittest.TestCase):
@@ -183,9 +220,9 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
     def ring(v):
         """The walls' points at `v`, in order round the loft."""
         steps, points = 50, []
-        for a, b, start, stop in corners:
-            half = math.radians((stop - start) / 2)
-            angles = [math.radians(t) for t in (start, (start + stop) / 2, stop)]
+        for a, b, first, last in corners:
+            half = math.radians((last - first) / 2)
+            angles = [math.radians(t) for t in (first, (first + last) / 2, last)]
             for i in range(steps):
                 u = i / steps
                 basis = ((1 - u) ** 2, 2 * u * (1 - u), u * u)

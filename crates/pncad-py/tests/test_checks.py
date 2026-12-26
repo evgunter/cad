@@ -63,7 +63,7 @@ from pncad import (
     MateValue,
     MeasurePrimitive,
     Node,
-    Open,
+    start,
     Severity,
     Start,
     VarName,
@@ -857,7 +857,7 @@ class TestAProfileJunctionTheDoorDecides(unittest.TestCase):
         phi = math.sqrt(1e-9)
         cx, cy = 1.0 - math.sin(phi), math.cos(phi)
         loop = (
-            Open.at((0 * m, 0 * m))
+            start((0 * m, 0 * m))
             .line_to((1 * m, 0 * m))
             .arc_to(Center((cx * m, cy * m), ArcSweep.Ccw, (cx * m, (cy + 1.0) * m)))
             .line_to(Start)
@@ -872,7 +872,7 @@ class TestAProfileJunctionTheDoorDecides(unittest.TestCase):
         # A 1 mm leg rising 1e-10 m off a 10 m line: its turn levered by
         # the 1 mm arm is 0.1 eps, Zero, so the undeclared tangent
         # junction refuses at the verb that authored it.
-        tip = Open.at((0 * m, 0 * m)).line_to((10 * m, 0 * m))
+        tip = start((0 * m, 0 * m)).line_to((10 * m, 0 * m))
         with self.assertRaises(pncad.PathError) as caught:
             tip.line_to((10.001 * m, 1e-10 * m))
         self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")

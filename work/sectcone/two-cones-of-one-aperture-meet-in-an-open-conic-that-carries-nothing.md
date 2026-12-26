@@ -39,3 +39,14 @@ carries this one, the plane computed.
 
 Two overlapping countersinks of one tool build every op in either order,
 in place and moved, held to an oracle at ε 1e-6, 1e-9 and 1e-12.
+
+- 2026-12-24 — from `shell/open-conic` (SHELL): plane × cone's is
+  carried, and by the same arc this one can be. `door_value.rs`
+  `parallel` already holds the `OpenConicSection`; it lists each branch
+  by its vertex where plane × cone's builder (`pair_section/plane_cone.rs`)
+  asks `arcs_over(region, band)` and wraps each answer in `open_arc`. Two
+  things to settle before doing the same: the plane here is computed and
+  carries a charged rounding, which the arc's incidence on the second cone
+  inherits, and its section's bounds (`intersect::tube_bounds`) are stated
+  for a plane and a cone, so the pair of cones owes the tube or a reading
+  of its own.
