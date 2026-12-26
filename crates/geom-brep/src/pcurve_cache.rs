@@ -12205,6 +12205,32 @@ fn iso_arc_envelope<T: Decide>(
         + Held::read(slack_span))
 }
 
+/// **The joints of `m` even sub-arcs, laid on a row's breakpoints**, which
+/// are at `places` along the arc, sub-arc `k` running from `k` to `k + 1`:
+/// each joint is the breakpoint nearest it, and that place is written as the
+/// joint's own. The row's two ends are the arc's. Answers the farthest that
+/// one was off, in sub-arcs.
+pub(crate) fn lay_joints<T: Decide>(places: &mut [T], m: usize) -> T {
+    let mut off = T::zero();
+    for joint in (0..=m).map(T::integer) {
+        let away = |place: T| (place - joint).abs().middle().unwrap_or(f64::INFINITY);
+        let nearest = places
+            .iter_mut()
+            .min_by(|a, b| away(**a).total_cmp(&away(**b)));
+        let Some(place) = nearest else { continue };
+        off = off.max((*place - joint).abs());
+        *place = joint;
+    }
+    off
+}
+
+/// Which of an arc's `m` even sub-arcs the place `at` along it lies in,
+/// sub-arc `k` running from `k` to `k + 1`.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn sub_arc_of<T: Decide>(at: T, m: usize) -> usize {
+    (at.middle().unwrap_or(0.0).max(0.0) as usize).min(m - 1)
+}
+
 /// **The arc rim on a row over a weight of its own** (degree above 2):
 /// the bound on `sup |B(g(t)) − C(t)|`, and what the image's placement and
 /// the row's knots add to it, for an arc of `m` equal sub-arcs that starts
@@ -12280,22 +12306,7 @@ fn weighted_arc_row<T: Decide>(
         .chain(row.ends.last().map(|e| e.1))
         .collect();
     let mut places: Vec<T> = breaks.iter().map(|&u| at(u)).collect();
-    // The row's two ends are the arc's, and each joint is the breakpoint
-    // nearest it.
-    let mut knot_dev = T::zero();
-    for k in 0..=m {
-        let joint = T::integer(k);
-        let nearest = (0..places.len()).min_by(|&i, &j| {
-            let off = |i: usize| {
-                let away = (places[i] - joint).abs().middle();
-                away.unwrap_or(f64::INFINITY)
-            };
-            off(i).total_cmp(&off(j))
-        });
-        let Some(i) = nearest else { continue };
-        knot_dev = knot_dev.max((places[i] - joint).abs() / steps * (cu1 - cu0));
-        places[i] = joint;
-    }
+    let knot_dev = lay_joints(&mut places, m) / steps * (cu1 - cu0);
     match decide(
         IsoImageRead::Boundary,
         Margin::metered_sup_between(knot_dev, stretch_u),
@@ -12332,8 +12343,7 @@ fn weighted_arc_row<T: Decide>(
     // its own polynomials run on.
     let hull = row.distance(|i| {
         let (a, b) = (places[i], places[i + 1]);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let k = (((a + b) * half).middle().unwrap_or(0.0).max(0.0) as usize).min(m - 1);
+        let k = sub_arc_of((a + b) * half, m);
         let within = |x: T| x - T::integer(k);
         own(k).quadratic_over(within(a), within(b))
     });

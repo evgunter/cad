@@ -3110,8 +3110,8 @@ impl<T: Decide> EdgeOnRow<T> {
 enum Run<T> {
     /// At a constant rate.
     Line,
-    /// An arc rim's ([`crate::Pcurve::IsoArc`]): the row's knot span `j` is
-    /// the sub-arc `j` of an arc that starts at `start`.
+    /// An arc rim's ([`crate::Pcurve::IsoArc`]): each of the row's knot
+    /// spans lies in one sub-arc of an arc that starts at `start`.
     Arc {
         start: T,
         /// The sweep of each sub-arc.
@@ -3119,7 +3119,36 @@ enum Run<T> {
         /// Each sub-arc's skew ([`crate::pcurve_cache::iso_arc_skew`]);
         /// empty where the row's end weights are one.
         skews: Vec<T>,
+        /// Where in its sub-arc each of the row's knot spans lies.
+        spans: Vec<InSubArc<T>>,
     },
+}
+
+/// **A knot span of an arc rim's row, in the sub-arc that it lies in.** A
+/// joint of the arc's sub-arcs is a knot of the row, and a knot that is no
+/// joint is there for another section of the wall.
+#[derive(Clone, Copy)]
+struct InSubArc<T> {
+    arc: usize,
+    /// Its ends, in the sub-arc's own `[0, 1]`, `None` at the sub-arc's own
+    /// end.
+    ends: [Option<T>; 2],
+}
+
+impl<T: Decide> InSubArc<T> {
+    /// The span between two of the row's breakpoints, at `places` along the
+    /// arc, sub-arc `k` running from `k` to `k + 1` (of `count`).
+    fn of(places: [T; 2], count: usize) -> Self {
+        let middle = geom::mid_param(places[0], places[1]);
+        let arc = crate::pcurve_cache::sub_arc_of(middle, count);
+        let own = [arc, arc + 1].map(T::integer);
+        Self {
+            arc,
+            ends: core::array::from_fn(|end| {
+                (!one_place(places[end], own[end])).then_some(places[end] - own[0])
+            }),
+        }
+    }
 }
 
 /// Where an edge's parameter lies in one knot span of a wall's row
@@ -3255,18 +3284,45 @@ impl<T: Decide> PosedRow<T> {
                 ends,
                 ..
             } => {
-                // The image's certificate holds the row to one knot span a
-                // sub-arc, evenly run, and its end weights to `ends`.
+                // The image's certificate holds each joint of the sub-arcs to
+                // a knot of the row, evenly run, and its end weights to
+                // `ends`.
                 let count = iso_arc_spans(breaks);
-                if count == 0 || knots.breakpoints().count() != count + 1 {
+                let (u0, u1) = knots.domain();
+                let steps = T::integer(count);
+                let mut places: Vec<T> = knots
+                    .breakpoints()
+                    .map(|u| (u - u0) / (u1 - u0) * steps)
+                    .collect();
+                if count == 0 || places.len() < count + 1 {
                     return None;
                 }
-                let sweep = *angle / T::integer(count);
-                let on_edge = (0..=count).map(|j| *t0 + T::integer(j) * sweep).collect();
+                crate::pcurve_cache::lay_joints(&mut places, count);
+                let spans: Vec<_> = places
+                    .windows(2)
+                    .map(|w| InSubArc::of([w[0], w[1]], count))
+                    .collect();
+                let sweep = *angle / steps;
+                let skews: Vec<T> = ends.windows(2).map(|w| iso_arc_skew(w[0], w[1])).collect();
+                let on_edge = core::iter::once(*t0)
+                    .chain(spans.iter().map(
+                        |&InSubArc {
+                             arc,
+                             ends: [_, end],
+                         }| {
+                            let Some(at) = end else {
+                                return *t0 + T::integer(arc + 1) * sweep;
+                            };
+                            let middle = *t0 + (T::integer(arc) + T::from_f64(0.5)) * sweep;
+                            middle + sub_arc_angle(at, sweep, skews.get(arc).copied())
+                        },
+                    ))
+                    .collect();
                 let run = Run::Arc {
                     start: *t0,
                     sweep,
-                    skews: ends.windows(2).map(|w| iso_arc_skew(w[0], w[1])).collect(),
+                    skews,
+                    spans,
                 };
                 (run, on_edge)
             }
@@ -3296,6 +3352,7 @@ impl<T: Decide> PosedRow<T> {
             start,
             sweep,
             skews,
+            spans,
         } = &self.run
         else {
             return Place {
@@ -3304,11 +3361,17 @@ impl<T: Decide> PosedRow<T> {
             };
         };
         let half = T::from_f64(0.5);
-        let phi = t - (*start + (T::integer(j) + half) * *sweep);
+        let InSubArc { arc, ends } = spans[j];
+        let phi = t - (*start + (T::integer(arc) + half) * *sweep);
         let tan_q = crate::edge_nurbs::sub_arc_tan_quarter(*sweep);
-        let (at, under) = crate::pcurve_cache::sub_arc_place(phi, tan_q, skews.get(j).copied());
+        let (at, under) = crate::pcurve_cache::sub_arc_place(phi, tan_q, skews.get(arc).copied());
         Place {
-            at,
+            at: if ends.iter().all(Option::is_none) {
+                at
+            } else {
+                let [from, to] = [ends[0].unwrap_or(T::zero()), ends[1].unwrap_or(T::one())];
+                (at - from) / (to - from)
+            },
             bend: Some((phi * half).cos() * under),
         }
     }
@@ -3318,10 +3381,21 @@ impl<T: Decide> PosedRow<T> {
     /// where the map is affine, as a line's is, and as an arc rim's at one
     /// end weight is over a whole sub-arc.
     fn bend(&self, j: usize, at: [Option<T>; 2]) -> Option<Bend<T>> {
-        let Run::Arc { sweep, skews, .. } = &self.run else {
+        let Run::Arc {
+            sweep,
+            skews,
+            spans,
+            ..
+        } = &self.run
+        else {
             return None;
         };
-        let skew = skews.get(j).copied();
+        let InSubArc { arc, ends: within } = spans[j];
+        let skew = skews.get(arc).copied();
+        // The span's own breakpoint, where it is no end of its sub-arc.
+        let at: [Option<T>; 2] = core::array::from_fn(|end| {
+            at[end].or_else(|| within[end].is_some().then(|| self.breaks[j + end]))
+        });
         if at.iter().all(Option::is_none) {
             return skew.map(|skew| Bend([T::one(), skew]));
         }
@@ -3333,6 +3407,14 @@ impl<T: Decide> PosedRow<T> {
                 .unwrap_or(ends[end])
         })))
     }
+}
+
+/// The angle from the middle of a sub-arc of sweep `sweep` to its place `at`
+/// in the row's own `[0, 1]` over it: [`crate::pcurve_cache::sub_arc_place`]
+/// the other way.
+fn sub_arc_angle<T: Real>(at: T, sweep: T, skew: Option<T>) -> T {
+    let s = skew.map_or(at, |skew| at / (at + skew * (T::one() - at)));
+    crate::edge_nurbs::sub_arc_angle_at_fraction(s, crate::edge_nurbs::sub_arc_tan_quarter(sweep))
 }
 
 /// Where `t` lies between breakpoint `j` of `breaks` and the next.
@@ -3755,9 +3837,7 @@ impl<T: Decide> Stretch<T> {
 /// every pairing, and stands where one of the two reads as the stretches on
 /// either side do ([`settle_open`]): the pairings where the surface goes on
 /// through its knots, and the laid spans where the walls climb there
-/// together. No arc rim has a run inside the edge: its joints are evenly
-/// spaced, so where two lie within the band every one is gathered with them,
-/// up to the edge's ends.
+/// together.
 ///
 /// # Errors
 ///

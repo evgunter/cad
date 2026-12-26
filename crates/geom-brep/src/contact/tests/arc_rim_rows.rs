@@ -345,11 +345,14 @@ fn a_touch_along_an_arc_is_proved_over_a_wide_box() {
 }
 
 /// **An arc rim's place is the one its image states, and its forms are the
-/// wall's own along the edge**: over parts of each sub-arc of a row in end
+/// wall's own along the edge**: over parts of each knot span of a row in end
 /// weights of its own, the place of the edge's parameter is
 /// [`crate::pcurve_cache::iso_arc_g`]'s, and a wall's direction read from
-/// its scaled form is the chart's derivative there. Red where either
-/// spelling of the map moves alone, or the scaling is off by a power.
+/// its scaled form is the chart's derivative there. So too where the row has
+/// more knots than its arc has joints, as a loft's has beside a section of
+/// more pieces: each knot is a breakpoint, at its own place on the arc. Red
+/// where either spelling of the map moves alone, where the scaling is off by
+/// a power, or where a row with a knot inside a sub-arc is not read.
 #[test]
 fn an_arc_rims_forms_run_with_the_edge() {
     let angle = 2.4;
@@ -360,23 +363,46 @@ fn an_arc_rims_forms_run_with_the_edge() {
     }
     wall.far = vec![1.0, 1.3, 0.8, 1.0, 1.6, 0.7, 1.0];
     let carrier = unit(1.0);
-    for pose in [POSES[0], POSES[1]] {
+    for (pose, inside) in [
+        (POSES[0], &[][..]),
+        (POSES[1], &[]),
+        (POSES[0], &[0.1, 0.4, 0.45, 0.9]),
+        (POSES[1], &[0.1, 0.4, 0.45, 0.9]),
+    ] {
         wall.pose = pose;
         let surface = wall.surface::<f64>(1.0);
-        let chart = surface.spline_chart().unwrap();
         let held = image(&wall, &surface, &carrier, (0.0, angle)).expect("held");
-        let row = PosedRow::of(chart, held.pcurve(), (0.0, angle), band())
+        let chart = inside.iter().fold(
+            surface.spline_chart().unwrap().clone(),
+            |chart, &u: &f64| {
+                let u = if pose[0] { -u } else { u };
+                chart.insert_knot_u(u, 1).unwrap()
+            },
+        );
+        let row = PosedRow::of(&chart, held.pcurve(), (0.0, angle), band())
             .unwrap()
             .unwrap();
-        for j in 0..3 {
-            let joint = |k: usize| angle * k as f64 / 3.0;
+        // How far along the row, from its start on the edge, the image has
+        // the edge's parameter.
+        let from = held.pcurve().eval(0.0).x;
+        let along = |t: f64| (held.pcurve().eval(t).x - from).abs();
+        let mut knots: Vec<f64> = (0..=3).map(|k| k as f64 / 3.0).collect();
+        knots.extend(inside);
+        knots.sort_by(f64::total_cmp);
+        assert_eq!(row.breaks.len(), knots.len());
+        for (t, u) in row.breaks.iter().zip(&knots) {
+            assert!((along(*t) - u).abs() < 1e-12, "a breakpoint at {t}, {u}");
+        }
+        for j in 0..knots.len() - 1 {
+            let (start, end) = (row.breaks[j], row.breaks[j + 1]);
+            let inner = |x: f64| Some(start + x * (end - start));
             for at in [
                 [None, None],
-                [Some(joint(j) + 0.2), None],
-                [None, Some(joint(j) + 0.5)],
-                [Some(joint(j) + 0.1), Some(joint(j) + 0.7)],
+                [inner(0.25), None],
+                [None, inner(0.6)],
+                [inner(0.1), inner(0.9)],
             ] {
-                let (a, b) = (at[0].unwrap_or(joint(j)), at[1].unwrap_or(joint(j + 1)));
+                let (a, b) = (at[0].unwrap_or(start), at[1].unwrap_or(end));
                 let stretch = Stretch {
                     ends: (a, b),
                     parts: vec![Part {
@@ -392,8 +418,9 @@ fn an_arc_rims_forms_run_with_the_edge() {
                 for x in [0.0, 0.2, 0.5, 0.9, 1.0] {
                     let t = map.at(x);
                     let image = held.pcurve().eval(t);
+                    let want = (along(t) - knots[j]) / (knots[j + 1] - knots[j]);
                     assert!(
-                        (row.place(j, t).at - (image.x.abs() * 3.0 - j as f64)).abs() < 1e-12,
+                        (row.place(j, t).at - want).abs() < 1e-11,
                         "the place at {t}"
                     );
                     let [dx, dy, dz] = leaves.clone().map(|f| f.split_at(x).1.0[0]);
