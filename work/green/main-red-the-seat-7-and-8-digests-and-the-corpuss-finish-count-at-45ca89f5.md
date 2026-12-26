@@ -82,6 +82,5 @@ their reasons in `corpus_finish_count.rs`, at 360. Counted per document on each 
   two splits, an extrude, a combine and a revolve.
 
 **The kite moat** is not this row's any more: PERF PR 10961 re-pinned it after PR 10682, and it
-has moved again since. Main `9e4c0fc6a0e` reads `10052852383807966776` against that pin, and
-`the_kite_moats_cuts_name_alike_placed_and_moved` is red beside it (4 cut faces, 2 wanted).
-`main-red-the-kite-moats-digest-since-its-pin-of-12-24` holds both, with these readings added.
+has moved again since. `main-red-the-kite-moats-digest-since-its-pin-of-12-24` holds it, and is
+closed in PR 11304 with its re-cut.
