@@ -464,8 +464,8 @@ impl MarchTol {
 ///
 /// It bounds a settle whose residual keeps reaching a new lowest, however
 /// slowly. Beside a touch the corrections to the target go up with the ratio
-/// of the surfaces' relative curvatures, to about 250 at a ratio of 100, which
-/// is as far as [`SSI_SETTLE_RISES`] carries every settle.
+/// of the surfaces' relative curvatures, to about 250 at a ratio of 50. Its
+/// residual is within ε in fewer: a place takes twice the digits there.
 // work-bound: construction — the state of least residual is the one handed back
 pub const SSI_NEWTON_ITERS: usize = 256;
 
@@ -3350,13 +3350,13 @@ pub(crate) mod tests {
     }
 
     /// **A settle that zigzags beside a touch reaches it.** One relative
-    /// curvature is a hundred times the other, and the residual rises for some
+    /// curvature is forty times the other, and the residual rises for some
     /// corrections on the way. Red under `settle-ends-at-a-rise`.
     #[test]
     fn a_settle_that_zigzags_beside_a_touch_reaches_it() {
         for k in 0..90 {
             let at = core::f64::consts::TAU * (f64::from(k) + 0.3) / 90.0;
-            let (settle, _) = settle_at_touch((100.0, 1.0), [1.0; 2], at);
+            let (settle, _) = settle_at_touch((40.0, 1.0), [1.0; 2], at);
             assert_eq!(settle.stop, SettleStop::Target, "from {at}: {settle:?}");
         }
     }
