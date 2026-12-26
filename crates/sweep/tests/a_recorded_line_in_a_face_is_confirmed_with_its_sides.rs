@@ -537,9 +537,9 @@ fn read_at<T: Decide + topo::AtRestPolicy>(
     (read.is_ok(), frame.finish())
 }
 
-/// Whether the box `lo` to `hi` of a pose finishes with nothing open, and
-/// whether its decisions are then the middle's too, as a certified leaf's are.
-/// One of its ends refuses.
+/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
+/// finishes with nothing open, and whether its decisions are then the middle's
+/// too, as a certified leaf's are. It finishes, or it would hide no member.
 macro_rules! box_hides_a_refusal {
     ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
         use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
@@ -558,9 +558,15 @@ macro_rules! box_hides_a_refusal {
             read_at($pose(v), contact)
         };
         let (rests, record) = with_session_rules(budget, SymRules::shipped(), over).0;
-        let ends = [lo, hi].map(|v| read_at($pose::<f64>(v), contact).0);
+        let ends = [lo, hi].map(|v| {
+            let (rests, own) = read_at($pose::<f64>(v), contact);
+            // A number has no other member for a reading to part.
+            assert!(!rests || own.escalations.is_empty(), "{v}: {own:?}");
+            rests
+        });
         assert!(!(ends[0] && ends[1]), "a member of the box refuses");
-        let clean = rests && record.escalations.is_empty();
+        assert!(rests, "the box finishes");
+        let clean = record.escalations.is_empty();
         let middle = read_at($pose::<f64>(f64::midpoint(lo, hi)), contact);
         (
             clean,
@@ -640,7 +646,7 @@ fn a_box_from_the_bands_zero_into_its_gap_leaves_the_wall_undecided() {
 #[test]
 fn a_box_too_wide_to_read_how_a_wall_turns_back_leaves_it_undecided() {
     let at = (0.3_f64, (1.0 - 0.09_f64).sqrt());
-    let wide = 4e3 * Band::linear(tol()).unwrap().zero();
+    let wide = 2e4 * Band::linear(tol()).unwrap().zero();
     let (clean, _) = box_hides_a_refusal!(round_chord, at, 0.3, 0.3 - wide, 0.3 + wide);
     assert!(!clean, "nothing open");
 }

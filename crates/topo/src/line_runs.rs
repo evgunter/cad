@@ -428,4 +428,46 @@ mod rows {
         );
         assert_eq!(read, Err(vec![true]), "refused on its boundary");
     }
+
+    /// **A run left unread beside one that answers is handed on**: a line along
+    /// a plate, inside it at first, and then out of it past the apex of a tooth in
+    /// the band's gap below the line. The first run answers; each side of the
+    /// tooth leaves its own window of the line undecided, whose middle is well off
+    /// the plate. Red where a run that answers drops what the others were not
+    /// read for.
+    #[test]
+    fn a_run_left_unread_beside_one_that_answers_is_handed_on() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let profile = [
+            (0.0, -1.0),
+            (3.0, -1.0),
+            (3.0, -0.5),
+            (2.1, -0.5),
+            (2.0, -5.0 * tol.eps()),
+            (1.9, -0.5),
+            (1.0, -0.5),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let plate = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let line = Curve3::line(Point3::new(0.0, 0.0, 1.0), geom_core::UnitVec3::exact_x());
+        let handed = std::cell::Cell::new(0);
+        let read = super::line_runs_in_face(
+            (&plate.body, plate.top_face),
+            &line,
+            (0.2, 2.8),
+            (band, false),
+            |_, why, _: &mut Vec<()>| {
+                handed
+                    .set(handed.get() + usize::from(matches!(why, super::FaceUnread::Boundary(_))));
+            },
+        );
+        let runs = read.unwrap();
+        assert!(
+            matches!(runs[..], [(a, b)] if a == 0.2 && (b - 1.0).abs() < 1e-9),
+            "{runs:?}"
+        );
+        assert!(handed.get() > 0, "nothing handed on");
+    }
 }
