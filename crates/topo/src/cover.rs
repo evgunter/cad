@@ -960,6 +960,9 @@ impl<T: Real> Crest<T> {
 /// where no smooth crest is on the sheet; on an apple, whose apexes are
 /// dimples, it is for `e` about `−a`, beside the smooth crest. Both are
 /// named for every `e`, since either is a point of the sheet.
+///
+/// `None` for a surface whose crests are not read: a spline, an approximated
+/// surface and a spheroid. This is the one list of them.
 fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<Vec<Crest<T>>> {
     let revolved = |frame: &geom::Frame<T>, major: T, minor: T, e: Vec3<T>| {
         let axis = frame.axis();
@@ -1034,11 +1037,11 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
 /// outline ([`outer_bounds`]) is compact, and a linear function's greatest
 /// value on it is at a boundary point or at an interior local maximum of
 /// the carrier, so the bound holds the face. It is the face's own extreme,
-/// to rounding, where the extreme is a crest or on a line or circle edge;
-/// on an ellipse, spiric or spline edge the edge's cover is a superset
-/// (an ellipse's held points, a tube met with its rectangle, a control
-/// net), so the bound can stand past the face, which a reader that
-/// proves a support from it reads as a support not proven.
+/// to rounding, where the extreme is a crest or on an edge whose cover reads
+/// it exactly ([`geom_brep::extent::cover_is_exact`]). Elsewhere the edge's
+/// cover is a superset (a tube met with its rectangle, a control net), so
+/// the bound can stand past the face, which a reader that proves a support
+/// from it reads as a support not proven.
 ///
 /// `None` where it is not read: a face with no outline
 /// ([`crate::NoOutline`]: it can reach past its boundary without bound), crests not read (a spline), a placeholder
@@ -1069,39 +1072,13 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     geom_core::is_finite_length(reach).then_some(reach)
 }
 
-/// **A lower bound on `(x − from)·e` over `face`**, `e` unit: the greatest over
-/// points of its boundary, each edge's at the quarters of its span, so the
-/// face reaches at least so far. [`face_support_along`]'s bound from the
-/// other side. `None` for a face with no certified boundary edge.
-pub(crate) fn boundary_support_below<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    from: Point3<T>,
-    e: Vec3<T>,
-) -> Option<T> {
-    body.face(face)?
-        .boundary()
-        .filter_map(|member| match member {
-            BoundaryMember::Edge { edge, .. } => edge.certified(),
-            BoundaryMember::Isolated { .. } => None,
-        })
-        .flat_map(|curve| {
-            let (t0, t1) = curve.params();
-            [0_u32, 1, 2, 3, 4].map(|k| {
-                let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
-                (at - from).dot(e)
-            })
-        })
-        .reduce(T::max)
-}
-
 /// How many equal pieces of its parameter an edge is sampled at the ends of
 /// for how far it reaches ([`edge_support_below`]).
 // work-bound: unspendable — every point is read, and how close the bound comes turns on how many
 const SUPPORT_PIECES: u32 = 16;
 
 /// **A lower bound on `(x − from)·e` over `edge`**, `e` unit: the edge's own
-/// greatest, to rounding, on a line and a conic, whose cover reads it
+/// greatest, to rounding, where its cover reads it
 /// ([`geom_brep::extent::cover_is_exact`]), and else the greatest over its
 /// vertices and points along it. `None` for an edge with no certified curve
 /// or no cover.
@@ -1135,8 +1112,9 @@ pub(crate) fn edge_support_below<T: Decide>(
 /// part and never claim it.
 ///
 /// It is the face's own greatest, to rounding, where
-/// [`face_support_along`] is and the crests are placed. On a spline face,
-/// whose crests are not read, it is the boundary's.
+/// [`face_support_along`] is and the crests are placed. On a surface whose
+/// crests are not read ([`carrier_crests`]) it is the boundary's, so it falls
+/// short by as much as the face bulges past its edges.
 ///
 /// # Panics
 ///

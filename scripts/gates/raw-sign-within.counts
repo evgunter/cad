@@ -3,3 +3,6 @@
 # no predicate for the K recorder and logs no verdict. A read, one that
 # only picks between sound candidates included, goes through a named
 # k_stats door, or is entered here with why it cannot yet.
+# A debug assertion that two bounds on one length do not cross: it answers
+# nothing, so there is no verdict to log.
+crates/topo/src/plane_offsets.rs 1

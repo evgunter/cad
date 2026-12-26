@@ -51,19 +51,22 @@ const SIZED: EndingKind = EndingKind::Sized(COINCIDENCE_RECOURSE);
 /// parameter): the coincidence lever alone.
 const LEVER: EndingKind = EndingKind::Lever(COINCIDENCE_RECOURSE);
 
-/// A lean that its two bounds do not settle: no size of the user's, and
-/// no box to subdivide. What helps is to leave the face to the user.
-const LOOSE_LEAN: EndingKind = EndingKind::Lever(
-    "the bounds on how far this face runs sideways are loose here, so its lean may well not be in \
-     doubt; put a surface kind ahead of the lean, which leaves this face out of the answer, or name \
-     the face by itself",
-);
-
-/// An offset that its two bounds do not settle, as [`LOOSE_LEAN`].
-const LOOSE_OFFSET: EndingKind = EndingKind::Lever(
-    "the bounds on how far its points are offset are loose here, so it may well not be in doubt; \
-     put a kind ahead of the offset, which leaves this out of the answer, or name it by itself",
-);
+/// The lever of a measure that its two bounds do not settle, by the
+/// measure's noun: no size of the user's, and no box to subdivide. What
+/// helps is to leave the candidate to the user.
+macro_rules! loose {
+    ($noun:literal) => {
+        EndingKind::Lever(concat!(
+            "the bounds on its ",
+            $noun,
+            " are loose here, so it may well not be in doubt; put a kind ahead of the ",
+            $noun,
+            ", which leaves this out of the answer, or name it by itself"
+        ))
+    };
+}
+const LOOSE_LEAN: EndingKind = loose!("lean");
+const LOOSE_OFFSET: EndingKind = loose!("offset");
 
 /// Declares [`Decision`] from one table, so each decision's name and
 /// kind are written once, side by side, and [`Decision::ALL`] holds

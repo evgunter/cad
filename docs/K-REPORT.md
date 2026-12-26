@@ -529,8 +529,9 @@ Six ways a name escapes the old pattern, all live today:
 3. **A named `const &str` rather than a literal at the site.** Six,
    not the three originally recorded: `sector_shape.rs`'s
    module-private `SECTOR_{ARM,REFLEX,STRAIGHT}`, plus
-   `SEL_PLANE_DISTANCE` (`sel_plane_distance` — since SEAT-2 a `pub`
-   const in `topo/src/query.rs`, re-exported by `editor-core`),
+   the selection's plane distance (since retired with the atom that it
+   decided: a selection's decisions are keyed by `editor-core`'s
+   `SelectionRead`),
    and the direction-length pair —
    `POSE_UNIT_NORM` (`pose_unit_norm`, a `pub` const in
    `topo/src/query.rs`) and `EVAL_DIRECTION_NORM`

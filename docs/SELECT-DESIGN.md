@@ -19,10 +19,11 @@ from that and from the rule that a numeric decision has a margin.
   and is given none. Geometry a recipe spelled as a spline is a spline
   to a selector.
 - **Decided**: how far an entity's points are offset from a plane,
-  compared with a stated length (below). It is a `k_stats::decide` site like the kernel's own,
-  named `sel_*`, in the K census (GS-Q1), and it reads within, above or
-  below: never a float equality. So is which way a face leans against a
-  pull direction (below).
+  compared with a stated length (below). It is a `k_stats::decide` site
+  like the kernel's own, in the K census under a key of the selection's
+  own (`SelectionRead`, GS-Q1), and it reads within, above or below: never
+  a float equality. So is which way a face leans against a pull direction
+  (below).
 
 **Position is measured from the body's own geometry (GS-Q6)**, a planar
 face of the body selected from, never from the world's axes. The rule
@@ -47,10 +48,14 @@ Where a measure of that name has no one number to give, it refuses. A
 selection is asked yes or no, and has an answer there: a wall that runs
 from the floor to the top does not lie half way between them. It refuses
 only where an end that decides the answer is in the band, or is bounded
-too loosely to tell. *Not yet:* two bounds that meet at an extreme that a
-spline, or a torus's plane section, has away from its ends
-(`work/refs/an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`),
-so a length near it refuses.
+too loosely to tell. *Not yet:* two bounds that meet on every
+entity (`work/refs/an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`).
+A face on a spline is bounded from one side by its edges alone, so where it
+bulges past them towards the reference, every length across the bulge
+refuses, and not only one near its extreme: a vase cut lengthwise, measured
+from the cut, refuses 120 of 480 lengths over its width. An edge that is a
+spline or a torus's plane section refuses near an extreme away from its
+ends.
 
 **A direction is read from the body too (GS-Q6).** A pull is the way one
 of the body's own planar faces faces, its outward normal, and never a

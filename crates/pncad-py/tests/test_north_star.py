@@ -25,7 +25,6 @@ from pncad import (
     AssertionRelation,
     Bulge,
     Center,
-    Cmp,
     CurveKind,
     Doc,
     DocEdit,

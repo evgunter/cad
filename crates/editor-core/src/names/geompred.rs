@@ -35,11 +35,11 @@
 //!   #256's intended semantics, not a defect (the recipe said spline,
 //!   the selector believes the recipe).
 //! - **DECIDED** — [`GeomPred::Offset`] is a real numeric
-//!   comparison and therefore a `k_stats::decide` site with a named
-//!   `sel_*` predicate, an honest [`geom_core::Margin`] door,
+//!   comparison and therefore a `k_stats::decide` site keyed by
+//!   [`SelectionRead`], an honest [`geom_core::Margin`] door,
 //!   and a typed refusal on an in-band candidate. It participates in
-//!   the K census exactly like a kernel site (GS-Q1 ruled (a): the
-//!   naming convention does the separating, not a second funnel).
+//!   the K census exactly like a kernel site (GS-Q1 ruled (a): the key
+//!   does the separating, not a second funnel).
 //!   [`GeomPred::FaceLean`] is the other. Each decides a length that the
 //!   kernel measures over the whole entity and bounds from both sides
 //!   ([`topo::query::offsets`], [`topo::query::face_lean`]).

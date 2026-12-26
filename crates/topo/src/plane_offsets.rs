@@ -12,9 +12,11 @@
 //! a face's met with the support of its boundary and of its surface's
 //! crests ([`face_support_along`]). **The bound from inside** is a point
 //! of the entity: of its boundary, or a crest decided to lie on the face
-//! ([`face_support_below`]). The two agree to rounding on a vertex, a line,
-//! a circle and an ellipse, and on a face bounded by those on any surface
-//! but a spline.
+//! ([`face_support_below`]). The two agree to rounding on a vertex, on an
+//! edge whose cover reads it exactly
+//! ([`geom_brep::extent::cover_is_exact`]), and on a face bounded by such
+//! edges whose surface's crests are read (`carrier_crests`, `cover.rs`).
+//! Elsewhere they part, by as much as the face bulges past its edges.
 
 use geom_core::{Band, Point3, UnitVec3, Vec3};
 
@@ -106,7 +108,7 @@ pub fn offsets<T: geom_brep::ScalarLanes>(
                 crate::readback::vertex_point(body, v).map_err(|_| OffsetUnread::Unresolved)?;
             [up, -up].map(|e| exactly((at - on).dot(e)))
         }
-        OffsetOf::Edge(e) => edge_reach(body, e, on, [up, -up])?,
+        OffsetOf::Edge(e) => edge_reach(body, e, on, [up, -up], band)?,
         OffsetOf::Face(f) => face_reach(body, f, on, [up, -up], band)?,
         OffsetOf::Body => body
             .faces()
@@ -141,7 +143,20 @@ fn farther<T: geom_core::Real>(a: OffsetEnd<T>, b: OffsetEnd<T>) -> OffsetEnd<T>
 
 /// The two bounds as an end's. Two roundings of one length may cross, and
 /// an entity reaches no less than a point of it does.
-fn between<T: geom_core::Real>(below: T, above: T) -> OffsetEnd<T> {
+///
+/// # Panics
+///
+/// In a debug build, where they cross by a length that `band` calls
+/// definite: rounding, and a vertex that stands off its curve by what its
+/// certificate allows, are both within ε, so one of the bounds is no bound.
+fn between<T: geom_core::Decide>(below: T, above: T, band: Band) -> OffsetEnd<T> {
+    debug_assert!(
+        !matches!(
+            (below - above).sign_within(band),
+            Ok(crossed) if crossed.sign == geom_core::Sign::Positive
+        ),
+        "an entity's point stands past the bound on it: {below:?} past {above:?}"
+    );
     OffsetEnd {
         below,
         above: above.max(below),
@@ -154,6 +169,7 @@ fn edge_reach<T: geom_brep::ScalarLanes>(
     e: EdgeKey,
     on: Point3<T>,
     ways: [Vec3<T>; 2],
+    band: Band,
 ) -> Result<[OffsetEnd<T>; 2], OffsetUnread> {
     let edge = body.edge(e).ok_or(OffsetUnread::Unresolved)?;
     // cover-reader: refuses — the edge's cover bounds its reach from above,
@@ -166,7 +182,7 @@ fn edge_reach<T: geom_brep::ScalarLanes>(
         let Some(below) = below else {
             unreachable!("an edge with a cover has a certified curve")
         };
-        between(below, above)
+        between(below, above, band)
     }))
 }
 
@@ -189,7 +205,7 @@ fn face_reach<T: geom_brep::ScalarLanes>(
             face_support_along(body, f, on, way, band).map_or(region, |own| region.min(own));
         // cover-reader: namesake — a bound from below, at points of the face
         let below = face_support_below(body, f, on, way, band);
-        between(below, above)
+        between(below, above, band)
     }))
 }
 
@@ -381,5 +397,23 @@ mod tests {
             let got = read(&body, of, [0.0; 3], [0.0, 0.0, 1.0]);
             assert_eq!(got.err(), Some(OffsetUnread::Unresolved), "{of:?}");
         }
+    }
+
+    /// Two bounds that cross by a rounding are one length, and by more they
+    /// are no bounds of one.
+    #[test]
+    fn a_crossing_by_a_rounding_is_one_length() {
+        let end = between(1.0 + 1e-15, 1.0, band());
+        assert_eq!((end.below, end.above), (1.0 + 1e-15, 1.0 + 1e-15));
+    }
+
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "stands past the bound on it")
+    )]
+    fn bounds_that_cross_by_a_definite_length_are_a_kernel_bug() {
+        let far = 2.0 * band().escalate();
+        let _ = between(1.0 + far, 1.0, band());
     }
 }

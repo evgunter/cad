@@ -83,7 +83,7 @@ fn extruded(loop_: LoopProgram<Formula>, by: f64) -> (ProfileDoc, RecipeNodeId, 
 
 fn profile(loop_: LoopProgram<Formula>) -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![loop_],
+        loops: vec![loop_.into()],
         ids: Vec::new(),
         on: None,
     })
