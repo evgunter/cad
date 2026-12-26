@@ -26,6 +26,9 @@ joint (a seam crossed whole) keeps its gap of a whole `u` range.
 `spline_gap_closes` then decides that gap a definite
 `PinMiss::Discontinuity`, i.e. `PcurveMintError::LoopDiscontinuity`,
 where the honest answer is an escalation: the net may close.
+The joint's step is measured on the chart it is given
+(`decision::JointStep`), so the step from the last `u` to the first of
+such a net runs round the whole sheet and reads as the body's gap.
 
 **The `v` channel too (PCERT unit C).** `chart_u_period` and
 `chart_v_period` now share one closure rule, `net_closes`

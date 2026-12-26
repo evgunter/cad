@@ -500,3 +500,5 @@ mod singular_set_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod slow_side_joint_rows;
+#[cfg(test)]
+mod rv2_rows;

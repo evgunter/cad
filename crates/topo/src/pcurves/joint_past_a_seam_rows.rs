@@ -49,7 +49,7 @@ fn a_gap_in_band_past_the_seam_is_undecided_as_it_is_inside() {
             band,
         );
         assert!(
-            matches!(got, Err(PinMiss::Escalated(_))),
+            matches!(got, Err(PinMiss::Escalated(..))),
             "from {exit} to {entry}: {got:?}"
         );
     }
@@ -67,7 +67,6 @@ fn a_body_whose_images_part_in_band_past_the_seam_is_not_called_torn() {
         got.map(|_| "a body")
     );
 }
-
 /// The section certificate refuses a spline face before it walks its loops,
 /// so no spline joint's refusal reaches a Boolean's reading of a torn face.
 #[test]

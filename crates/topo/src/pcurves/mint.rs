@@ -184,6 +184,8 @@ pub enum PcurveMintError {
         half_edge: HalfEdgeKey,
         /// The classifier's diagnostic.
         cause: Indeterminate,
+        /// What the decision passes on, which its recourse follows.
+        asks: UndecidedPcurve,
     },
     /// The joint into a half-edge lies on a spline net closed in `v`
     /// whose whole `v` sweep moves a point neither definitely past the
@@ -220,7 +222,78 @@ pub enum PcurveMintError {
     },
 }
 
+/// **What an undecided reading of a pcurve asks**
+/// ([`PcurveMintError::Escalated`]): what the decision passes on, which is
+/// what its refusal can offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UndecidedPcurve {
+    /// Whether a spline joint's gap is zero. It passes on that alone, so a
+    /// smaller tolerance closes none.
+    Gap,
+    /// On which side of a mark, or whether on a singular point or a chart's
+    /// side, an image stands. It passes on either answer, so a tolerance
+    /// that tells the two apart decides it.
+    Side,
+    /// Whether the row's interval ends where its edge's vertices are. It
+    /// passes on a zero alone. Every writer of a row copies its edge's
+    /// interval or restricts it, so an end off its vertex is the edge's own.
+    /// A row stated by hand a hair off a sound edge's interval reads so too,
+    /// and no builder writes one.
+    Interval,
+}
+
+impl UndecidedPcurve {
+    fn write(
+        self,
+        f: &mut core::fmt::Formatter<'_>,
+        half_edge: HalfEdgeKey,
+        cause: &Indeterminate,
+    ) -> core::fmt::Result {
+        let (subject, ending) = match self {
+            Self::Gap => (
+                format!("whether the pcurve of half-edge {half_edge} meets the one before it"),
+                cause.lever_ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Side => (
+                format!("how the pcurve of half-edge {half_edge} lies on its face's chart"),
+                cause.ending(geom_core::COINCIDENCE_RECOURSE),
+            ),
+            Self::Interval => (
+                format!(
+                    "whether the curve of half-edge {half_edge}'s edge ends at the edge's vertices"
+                ),
+                cause.lever_ending("move the edge's vertices onto the ends of its curve"),
+            ),
+        };
+        write!(f, "{}", cause.undecided(subject, ending))
+    }
+}
+
 impl PcurveMintError {
+    /// The face of `body` whose images this refuses; `None` where it names
+    /// no place on one, or a half-edge that does not resolve.
+    pub(crate) fn on_face<T: Real>(&self, body: &Body<T>) -> Option<FaceKey> {
+        match *self {
+            Self::NoCarrier { half_edge }
+            | Self::Certify { half_edge, .. }
+            | Self::LoopDiscontinuity { half_edge }
+            | Self::FitGap { half_edge }
+            | Self::MissingCache { half_edge }
+            | Self::RowInterval { half_edge }
+            | Self::Escalated { half_edge, .. }
+            | Self::NetStretchUndecided { half_edge, .. }
+            | Self::SingularTurn { half_edge, .. } => {
+                let on = body.get_half_edge(half_edge)?.parent_loop;
+                Some(body.get_loop(on)?.face)
+            }
+            Self::LoopNotClosed { face }
+            | Self::JointWithoutRoom { face, .. }
+            | Self::Unminted { face }
+            | Self::PendingChart { face } => Some(face),
+            Self::Stale { .. } | Self::Band(_) => None,
+        }
+    }
+
     /// **The ending this refusal gives at `at`**, for a door that reports
     /// it under its own sentence: a nested
     /// certification refusal's decision's ([`PcurveCertifyError::ending`]);
@@ -350,15 +423,11 @@ impl PcurveMintError {
                      body, and report the op that returned it"
                 )
             ),
-            // Each decision here passes on a zero alone, or picks a branch,
-            // so no smaller tolerance is its recourse.
-            Self::Escalated { half_edge, cause } => {
-                let subject = format_args!(
-                    "whether the pcurve of half-edge {half_edge} fits its edge and its loop"
-                );
-                let ending = cause.lever_ending(geom_core::COINCIDENCE_RECOURSE);
-                write!(f, "{}", cause.undecided(subject, ending))
-            }
+            Self::Escalated {
+                half_edge,
+                cause,
+                asks,
+            } => asks.write(f, *half_edge, cause),
             Self::NetStretchUndecided { half_edge, cause } => write!(
                 f,
                 "the joint into half-edge {half_edge} lies on a spline net closed in v whose \
@@ -800,6 +869,7 @@ pub(super) fn row_interval<T: Decide>(
         Some(Err(cause)) => Err(PcurveMintError::Escalated {
             half_edge: he,
             cause: cause.erased(),
+            asks: UndecidedPcurve::Interval,
         }),
     }
 }
@@ -1566,11 +1636,12 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 5] = [
+    pub(super) const SITES: [&str; 6] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
         "joint-step-unmeasured",
+        "joint-exit-held",
         "open-gap-skips-the-fits",
     ];
 
@@ -1603,6 +1674,14 @@ pub(super) mod mutants {
     /// `slow_side_joint_rows`').
     pub(in crate::pcurves) fn joint_step_unmeasured() -> bool {
         on("joint-step-unmeasured")
+    }
+
+    /// A spline joint's exit held to the chart's domain on a channel the
+    /// net closes in too, so that one past a seam is measured from the seam
+    /// (`decision::JointStep::reach`; its rows are `slow_side_joint_rows`' and
+    /// `joint_past_a_seam_rows`').
+    pub(in crate::pcurves) fn joint_exit_held() -> bool {
+        on("joint-exit-held")
     }
 
     /// The fits' question asked of a definite gap alone, an open one

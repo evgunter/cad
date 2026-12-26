@@ -157,7 +157,7 @@ fn a_joint_whose_members_part_is_undecided_over_their_box() {
         ) {
             Ok(_) => "closes",
             Err(PinMiss::Discontinuity) => "a gap",
-            Err(PinMiss::Escalated(cause)) if !cause.terminal_sliver => "undecided",
+            Err(PinMiss::Escalated(cause, _)) if !cause.terminal_sliver => "undecided",
             Err(_) => "another refusal",
         }
     }
@@ -348,7 +348,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
     let read = |out: Result<JointElement, super::PinMiss>| match out {
         Ok(element) => format!("{element:?}"),
         Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-        Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+        Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
         Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
         Err(super::PinMiss::FitGap) => "FitGap".into(),
@@ -519,7 +519,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             }
             Ok(other) => format!("{other:?}"),
             Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-            Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+            Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
             Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
             Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
             Err(super::PinMiss::FitGap) => "FitGap".into(),

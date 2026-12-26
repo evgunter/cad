@@ -2,8 +2,10 @@
 id: a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread
 kind: issue
 title: check 6's cover census leaves a sphere's seam region unread where a face holds a wrap tip import minted: an over-cover there is never named
-status: dispatched
+status: closed
 opened: 2026-11-25
+closed: 2026-12-26
+pr: 11279
 priority: P2
 cost: M
 branch: boxfinish/a-seam-region-reads-its-members-as-chart-images
@@ -68,3 +70,19 @@ What a fix owes besides: read a member's loop as its chart image, and keep the t
 A die with pips has such regions. Before the read refuses, the symbolic tier tries to prove that the wrap edge lies on
 itself (`SphereFaceRead::LoopCusp`, four asks, none proven). By one measurement that is about 3.2 s of the 3.9 s that one
 leaf of the die takes over a box. BOXFINISH takes the row from MEASUREDOOR, which has no orchestrator.
+
+## Closed
+
+`topo::props::seam_region` reads each member's loop as its chart image.
+The pinned row passes at every ε, and its pin is gone.
+
+**The tips are not kept**, which "what a fix owes besides" above asked for.
+Nobody would read them: check 6 asks the region's side only for a member
+whose own loops encode none, and the face that holds a tip puts that pole
+off every other member's loop, so each of those encodes a side alone.
+`geom_brep::props::sphere_region_material_sign` says so.
+
+It cost time too, which is how it was found again. Over a box the spur's
+turn is a zero that no attempt of the symbolic tier proves, so the whole
+retry ladder ran on it: 3.2 s of the 3.9 s that a leaf of `die_pips` takes
+(release).
