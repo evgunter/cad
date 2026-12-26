@@ -237,3 +237,11 @@
   (fixes), PR 11130 (waits for BORDERS' PR 11316).
 - **The gate holds every row over 0.25 s in a test file that the diff edits**
   to the slow set, not only the rows that the diff wrote.
+
+## 2026-12-26, 10:52Z: PR 11130 is stacked on PR 11316; what 11316 refuses was never built
+
+- PR 11316 is pushed (29df93616f) and lands after a short review. Our lane
+  merges it into PR 11130 now.
+- Of the 205 outputs that panicked on main since PR 11074, 74 build there and
+  131 refuse. BORDERS read each before PR 11074: none of the 131 built, 108
+  refused as a kernel bug and 23 with today's words. So no loss.
