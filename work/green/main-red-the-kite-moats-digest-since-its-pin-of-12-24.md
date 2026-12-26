@@ -19,3 +19,11 @@ cause is not traced. The branch reads the same value as its base.
 **Bracket.** It passes on main at `3335d8fe489` (PR 10779's merge, 2026-12-24
 21:41Z), and `badbd17afa` is red. What moved it merged between those two.
 (REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)
+
+## 2026-12-26: moved again, with a second row (GREEN, lane C)
+
+PERF PR 10961 re-pinned the digest at `0x0797_f90f_b242_e5c3` for its own move. On main
+`9e4c0fc6a0e` (default ε, local) it reads `10052852383807966776`, and
+`split_pinch_keeps::the_kite_moats_cuts_name_alike_placed_and_moved` (`split_pinch_keeps.rs:1693`)
+is red beside it: the pocket's cut and the moat's name 4 faces, two each of nodes 120 and 122,
+where it wants 2. Not bisected.

@@ -475,18 +475,18 @@ class TestTheRefusalsShape(unittest.TestCase):
         """The claim the sequence exists for: ONE raise, several arms,
         each named.
 
-        A cylinder resting on a slab, gathered by `product`, is the
-        smallest scene that reaches two: the flat seat under the
-        cylinder is an unrecorded contact, as one patch and as the
-        vertices of its rim, which the wall stands on. The curved face
-        within reach of the slab's is a candidate the census can neither
-        examine nor definitely clear, refused as undecidable rather
+        A cylinder standing half over a slab's edge, gathered by
+        `product`, reaches two: the flat seat under the cylinder is an
+        unrecorded contact, as one patch. The slab's side meets the
+        cylinder's wall at the two points where the rim crosses the
+        edge, a pair that the census can neither examine nor
+        definitely clear, refused as undecidable rather
         than silently not looked at. Before this the two differed only
         in prose.
         """
         doc = Doc()
         seat = slab(doc, (0 * m, 2 * m), (0 * m, 2 * m), 1 * m)
-        post = cylinder(doc, (1 * m, 1 * m), 0.4 * m, 0.5 * m)
+        post = cylinder(doc, (2 * m, 1 * m), 0.4 * m, 0.5 * m)
         doc.place(seat, doc.world)
         placed(doc, post, lift(1 * m))
         assemble_world_copies(doc)
@@ -505,10 +505,10 @@ class TestTheRefusalsShape(unittest.TestCase):
                 for f in refusal.findings
                 if f.variant == "unrecorded_contact"
             },
-            {"conformal_patch", "vertex_on_face"},
+            {"conformal_patch"},
         )
         # The payload rides only where the arm carries one. The pair left
-        # undecided is the two walls near each other, or the two parts.
+        # undecided is the wall and the slab's side, or the two parts.
         undecided = {("face", "face"), ("solid", "solid")}
         for finding in refusal.findings:
             with self.subTest(variant=finding.variant):

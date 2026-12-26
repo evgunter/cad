@@ -318,7 +318,7 @@ fn check(
                             .filter(|row| {
                                 row.operand == op
                                     && row.vertex == v
-                                    && row.edge == e
+                                    && row.edge(&r.naming).of() == Some(e)
                                     && row.starts == starts
                             })
                             .map(|row| row.class)

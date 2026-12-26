@@ -1213,7 +1213,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Stopped(_)
         | Refusal::StrandedPick { .. }
         | Refusal::InTheProduct { .. }
-        | Refusal::UsedUp { .. }
+        | Refusal::UsedUp(_)
         | Refusal::NotInTheProduct { .. }
         | Refusal::PieceRead { .. }
         | Refusal::GroupApart { .. }

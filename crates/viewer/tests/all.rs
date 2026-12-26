@@ -62,6 +62,8 @@ mod common;
 mod corpus;
 mod fixture;
 
+#[path = "a_drag_is_drawn.rs"]
+mod a_drag_is_drawn;
 #[path = "assembly_display.rs"]
 mod assembly_display;
 #[path = "assembly_walk.rs"]

@@ -9,6 +9,7 @@ use super::{Glue, GluedPairs, glue, verify_glued_contacts};
 use crate::AtRestBody;
 use crate::boolean::fan::FanRead;
 use crate::contact::GlueClass;
+use crate::face_boxes::Indexed;
 use crate::face_normal::face_carrier_desc;
 use crate::test_support::finished;
 use crate::test_support_fixtures::{
@@ -25,11 +26,16 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
+/// `body` as the door reads it.
+fn indexed(body: &crate::Body<f64>) -> Indexed<'_, f64> {
+    Indexed::fresh(body, band())
+}
+
 /// The glue door over `a` and `b`, as a boolean runs it: the pairs it
 /// decided, and the index the consuming sites read them through.
 fn door(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> (Glue<f64>, GluedPairs<f64>) {
     let none = Glue::none();
-    let decls = glue::decided_glue(a, b, &none, band())
+    let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
         .unwrap()
         .into_owned();
     let verified = verify_glued_contacts(a, b, &decls, band()).unwrap();
@@ -403,7 +409,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
     let x = 1.0 + 0.3 * band().zero();
     let b = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol());
     let none = Glue::none();
-    let decls = glue::decided_glue(&a, &b, &none, band())
+    let decls = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band())
         .unwrap()
         .into_owned();
     let tangent: Vec<_> = decls
@@ -496,7 +502,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
         tol(),
     );
     let none = Glue::none();
-    let decls = glue::decided_glue(&lower, &upper, &none, band())
+    let decls = glue::decided_glue(&indexed(&lower), &indexed(&upper), &none, band())
         .unwrap()
         .into_owned();
     let rest: Vec<_> = decls
@@ -654,7 +660,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     ));
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
-        let decls = glue::decided_glue(a, b, &none, band())
+        let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
             .unwrap()
             .into_owned();
         let tangent: Vec<_> = decls
@@ -715,7 +721,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
 fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
     let (brick, face, wall, [w1, w2]) = brick_against_a_wall_on_one_record();
     let b = &wall;
-    let decls = glue::decided_glue(&brick, b, &Glue::none(), band())
+    let decls = glue::decided_glue(&indexed(&brick), &indexed(b), &Glue::none(), band())
         .unwrap()
         .into_owned();
     let decided = decls.one_carrier_faces();
