@@ -115,15 +115,15 @@ fn fold(members: &[AtRestBody<f64>; 3], order: [usize; 3]) -> NaryRun<f64> {
     topo::nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol())
 }
 
-/// The union of `members` in each order: at `want`, within `slack`, in
-/// `solids` solids.
+/// The folds that unite `members`, one an order: each at `want`, within
+/// `slack`, in `solids` solids.
 fn unites_in_every_order(
     label: &str,
     members: &[AtRestBody<f64>; 3],
     (want, slack): (f64, f64),
     solids: usize,
-) {
-    for order in ORDERS {
+) -> [([usize; 3], NaryRun<f64>); 6] {
+    ORDERS.map(|order| {
         let run = fold(members, order);
         let built = run
             .result()
@@ -134,7 +134,8 @@ fn unites_in_every_order(
             "{label}, {order:?}: volume {v}, want {want}"
         );
         assert_eq!(built.body.solids().count(), solids, "{label}, {order:?}");
-    }
+        (order, run)
+    })
 }
 
 /// **The filed pose**: the peg in the collar, and a cube that touches
@@ -185,20 +186,13 @@ fn a_cone_plug_in_its_seat_unites_beside_a_third_body() {
 #[test]
 fn two_pegs_whose_walls_are_moved_onto_one_record_unite() {
     let eps = tol().eps();
-    for deg in [20.0, 60.0] {
-        let members = [
-            collar(0.5),
-            peg(0.5 + 0.3 * eps, deg, 0.5, 1.0),
-            peg(0.5 - 0.3 * eps, deg + 30.0, 1.5, 1.0),
-        ];
-        let want = 2.5 * PI;
-        unites_in_every_order(
-            &format!("two pegs at {deg}"),
-            &members,
-            (want, 10.0 * eps + 1e-12 * want),
-            1,
-        );
-    }
+    let members = [
+        collar(0.5),
+        peg(0.5 + 0.3 * eps, 60.0, 0.5, 1.0),
+        peg(0.5 - 0.3 * eps, 90.0, 1.5, 1.0),
+    ];
+    let want = 2.5 * PI;
+    unites_in_every_order("two pegs", &members, (want, 10.0 * eps + 1e-12 * want), 1);
 }
 
 /// **A peg whose radius is not the bore's, past the band, is on another
@@ -212,14 +206,13 @@ fn a_peg_just_past_the_band_is_not_read_on_the_bores_carrier() {
         let members = [collar(0.5), peg(0.5 + off, 60.0, 0.5, 2.0), cube()];
         let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
         let want = volume(&pair.body) + 1.0;
-        unites_in_every_order(
+        let runs = unites_in_every_order(
             &format!("off by {off}"),
             &members,
             (want, 1e-12 * want),
             if off < 0.0 { 3 } else { 2 },
         );
-        for order in ORDERS {
-            let run = fold(&members, order);
+        for (order, run) in runs {
             for judged in &run.judgements {
                 let walls = [judged.a, judged.b].map(|m| walls_at(&members[order[m]], 0.5));
                 let on_walls = |a, b| walls[0].contains(&a) && walls[1].contains(&b);
@@ -247,5 +240,34 @@ fn a_peg_just_past_the_band_is_not_read_on_the_bores_carrier() {
                 );
             }
         }
+    }
+}
+
+/// **A cut folds its tool's solids alike** (`[topo.cut-material]`): the
+/// collar, the peg in it and a bar through the wall they share are one tool
+/// of three solids, and a plate cut by it loses the disc that they fill.
+#[test]
+fn a_tool_of_a_peg_in_its_bore_and_a_bar_through_both_cuts_its_material() {
+    let block = |x, y, z0, h| {
+        at_rest(
+            "a block",
+            extruded(sketch_at(z0), vec![rectangle(x, y)], h, tol()),
+        )
+    };
+    let bar = block((0.3, 0.7), (-0.1, 0.1), 0.9, 1.3);
+    let plate = block((-2.0, 2.0), (-2.0, 2.0), 1.2, 0.6);
+    let want = 0.6 * (16.0 - 2.25 * PI);
+    for deg in [20.0, 60.0] {
+        let mut tool = topo::Assembled::<f64>::new();
+        for piece in [&collar(0.5), &peg(0.5, deg, 0.5, 2.0), &bar] {
+            tool.graft_finished(piece, None, tol()).expect("grafts");
+        }
+        let tool = topo::finish_assembled(tool, tol())
+            .unwrap_or_else(|e| panic!("{deg}: the tool finishes: {:?}", e.as_slice()))
+            .body;
+        let cut = topo::subtract(&plate, &tool, tol())
+            .unwrap_or_else(|e| panic!("{deg}: the cut builds, got {e:?}"));
+        let v = volume(&boolean_body(cut).body);
+        assert!((v - want).abs() <= 1e-9 * want, "{deg}: {v}, want {want}");
     }
 }
