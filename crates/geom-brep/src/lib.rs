@@ -396,7 +396,6 @@ pub use props::{
     FaceContribution, LoopEdge, PropsError, curved_face, planar_face, require_iso_rectangle,
     require_one_chart_branch,
 };
-pub use reach::ReachRead;
 pub use reach::{
     Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, TangentFree,
     ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,

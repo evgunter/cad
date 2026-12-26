@@ -3739,8 +3739,9 @@ Notes (verified honest, kept for the design conversation):
 
 - **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
   taken in its place: a magnitude whose identity is proved
-  (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
-  bound reads instead (`contact_over`), a shorter road that does not answer
+  (`geom-brep/src/contact.rs` `bound_or_identity`), a touch that is not
+  decided at its arm and is read at its cover (`touch`), a contact that the
+  turn bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
   conics that is parted or not in one plane (`conic_conic`), and a gap that
   refutes nothing (`locus.rs` `definite_over_in_band`).

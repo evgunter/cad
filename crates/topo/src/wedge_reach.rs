@@ -615,10 +615,9 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
         }
     }
 
-    /// The bound from above, read now under the reader's band
-    /// ([`ReachBounds::above`]).
+    /// The bound from above, read now ([`ReachBounds::above`]).
     pub(crate) fn above_now(&self) -> Option<geom_core::Lever<T>> {
-        self.bounds().above(self.reader.band)
+        self.bounds().above()
     }
 }
 
@@ -761,7 +760,7 @@ mod wedge_reach_rows {
             };
             read += 1;
             assert!(
-                reach.bounds().above(band()).is_none(),
+                reach.bounds().above().is_none(),
                 "{edge:?}: a pending face's edge reads a bound from above"
             );
         }
@@ -832,7 +831,7 @@ mod wedge_reach_rows {
         let edge = described_edge(&mut body, face, cyl);
         let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
         assert!(
-            reach.bounds().above(band()).is_some(),
+            reach.bounds().above().is_some(),
             "the wall's cover holds its vertices"
         );
         let slot = body.faces[crate::edge_faces(&body, edge)[1]].surface;
@@ -849,7 +848,7 @@ mod wedge_reach_rows {
         }
         let reach = super::edge_wedge_reach(&body, edge, band()).unwrap();
         assert!(
-            reach.bounds().above(band()).is_none(),
+            reach.bounds().above().is_none(),
             "a wall its vertices are off bounds nothing from above"
         );
         let (mut cap, face) = crate::test_support_fixtures::sphere_cap(-0.5, tol);
@@ -963,7 +962,7 @@ mod wedge_reach_rows {
         let reach = super::edge_wedge_reach(&body, ruling, band()).unwrap();
         let (below, above) = (
             reach.below().length(),
-            reach.bounds().above(band()).unwrap().length(),
+            reach.bounds().above().unwrap().length(),
         );
         assert!(
             theta * below < band().zero() && theta * above > band().escalate(),
@@ -1013,7 +1012,7 @@ mod wedge_reach_rows {
                             crate::edge_wedge_reach(&body, e, band)
                                 .unwrap()
                                 .bounds()
-                                .above(band)
+                                .above()
                                 .is_some()
                         })
                         .count()
