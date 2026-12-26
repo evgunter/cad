@@ -788,7 +788,8 @@ fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
         );
         let ev = run(&doc, union);
         let names = names(&ev, union);
-        assert_eq!(count(&names, EntityKind::Face), 16, "{order:?}");
+        // Two caps, three bands in two halves each, and the post's six.
+        assert_eq!(count(&names, EntityKind::Face), 14, "{order:?}");
         match &held {
             Some(held) => assert_eq!(&names, held, "{order:?}"),
             None => held = Some(names),
