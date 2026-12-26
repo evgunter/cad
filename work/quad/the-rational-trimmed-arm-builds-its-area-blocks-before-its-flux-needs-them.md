@@ -25,3 +25,13 @@ Build the blocks where the area is taken, and let only the area refuse.
 Or state that a face whose area cannot be read has no flux worth
 reporting, since the extent gate reads the area. Then this is a
 decision to write down, not a defect.
+
+## The reason to write down is another one (2026-12-26)
+
+No caller asks a trimmed face's extent gate now. The area is read by the
+resolution question (a pad per measured area) and by the walk's climb, which
+asks for an area at each round and refuses the face without one. So moving
+the build changes no answer by itself: the face would refuse a step later.
+Either a face's bounds say that the area was refused, and the caller that
+asks an absolute question reads the flux alone, or the decision is written on
+`Quotient::of`.
