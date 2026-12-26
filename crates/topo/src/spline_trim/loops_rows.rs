@@ -239,11 +239,10 @@ fn a_side_by_side_gap_is_read_in_metres() {
     assert_eq!(slant(0.5, 0.01), near, "narrow, half an ε");
 }
 
-/// Two arcs a hundred-thousandth apart, or 30 ε, over their whole length: bowed the
-/// same way, so no straight strip holds them apart until they are cut.
-#[test]
-fn arcs_that_run_side_by_side_clear() {
-    let gap = 1e-5_f64.max(30.0 * eps());
+/// Two loops whose nearest sides are arcs `gap` apart along `v` over their
+/// whole length: bowed the same way, so no straight strip holds them apart
+/// until they are cut.
+fn bowed(gap: f64) -> [Vec<Piece<f64>>; 2] {
     let arc = |d: f64| curve(&[[0.2, 0.3 + d], [0.5, 0.7 + d], [0.8, 0.3 + d]]);
     let outer = vec![
         arc(0.0),
@@ -251,25 +250,40 @@ fn arcs_that_run_side_by_side_clear() {
         curve(&[[0.8, 0.9], [0.2, 0.9]]),
         curve(&[[0.2, 0.9], [0.2, 0.3]]),
     ];
-    let inner = |d: f64| {
-        // A narrower piece of the same bow.
-        let (left, right) = arc(d).halves();
-        let (_, a) = left.halves();
-        let (b, _) = right.halves();
-        let (from, to) = (a.first(), b.last());
-        let ring = vec![
-            a,
-            b,
-            Piece::segment(to, Piece::vertex([0.5, 0.8])),
-            Piece::segment(Piece::vertex([0.5, 0.8]), from),
-        ];
-        ring.into_iter().rev().map(Piece::reversed).collect()
-    };
-    assert_eq!(read(METRE, &[outer.clone(), inner(gap)]), Ok(()));
-    assert_eq!(
-        read(METRE, &[outer, inner(0.0)]),
-        Err(LoopsUnread::Near([0, 1]))
-    );
+    // A narrower piece of the same bow.
+    let (left, right) = arc(gap).halves();
+    let (_, a) = left.halves();
+    let (b, _) = right.halves();
+    let (from, to) = (a.first(), b.last());
+    let ring = vec![
+        a,
+        b,
+        Piece::segment(to, Piece::vertex([0.5, 0.8])),
+        Piece::segment(Piece::vertex([0.5, 0.8]), from),
+    ];
+    [outer, ring.into_iter().rev().map(Piece::reversed).collect()]
+}
+
+#[test]
+fn arcs_that_run_side_by_side_clear() {
+    let gap = 1e-5_f64.max(30.0 * eps());
+    assert_eq!(read(METRE, &bowed(gap)), Ok(()));
+    assert_eq!(read(METRE, &bowed(0.0)), Err(LoopsUnread::Near([0, 1])));
+}
+
+/// **Windows read early take nothing from the halvings that clear a pair
+/// without them**: arcs side by side at gaps that take most of
+/// [`PAIR_VISITS`], on an even chart, where a window reads no more than the
+/// whole chart does.
+///
+/// *Breaks if* early windows are charged to the pair's readings and nothing
+/// else caps them.
+#[test]
+fn arcs_at_gaps_of_a_few_bands_clear() {
+    for gap in [25.0, 30.0, 50.0, 100.0, 200.0] {
+        let read = read(METRE, &bowed(gap * 1e-9_f64.max(eps())));
+        assert_eq!(read, Ok(()), "{gap}");
+    }
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -280,6 +294,169 @@ fn a_chart_with_a_stalled_side_is_read_on_windows() {
     let loops = |ring| [outline(), hole(square([0.6, 0.5], ring))];
     assert_eq!(read(x, &loops(0.2)), Ok(()));
     assert_eq!(read(x, &loops(0.31)), Err(LoopsUnread::Near([0, 1])));
+}
+
+/// The flat chart, quadratic both ways, whose control grid is `x` by `y`.
+fn grid(x: [f64; 3], y: [f64; 3]) -> NurbsSurface<f64> {
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (x.iter())
+        .flat_map(|&x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
+        .collect();
+    NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap()
+}
+
+/// **A gap past the band is shown past it where the chart is fast, however
+/// slow the chart is elsewhere**: a ring 100 ε inside each side of the
+/// outline, and one 100 ε from another ring, on a sheet whose speeds vary
+/// from 4 to 20 along one axis and 18 to 6 along the other, on one where
+/// they vary sixty times, and on an even one. The even sheet's whole chart
+/// shows its gaps at once, and takes no more readings than the sides ask.
+/// Beside the first sheet's fast side a gap of 20 ε clears too.
+///
+/// *Breaks if* a pair is read on its own window only once it is halved to its
+/// gap's size.
+#[test]
+fn a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed() {
+    let gap = 100.0 * eps();
+    let uneven = (grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]), 1 << 10);
+    let even = (grid([-6.0, 0.0, 6.0], [-6.0, 0.0, 6.0]), 1 << 3);
+    let steep = (grid([-6.0, -5.8, 6.0], [-6.0, 5.8, 6.0]), 1 << 12);
+    let near = 0.8 - 20.0 * eps() / uneven.0.ders(0.9, 0.5).du.norm();
+    let close = [outline(), hole(square([near, 0.5], 0.1))];
+    assert_eq!(read_on(uneven.0.clone(), &close), Ok(()), "20 ε");
+    for (chart, visits) in [uneven, steep, even] {
+        let across = |at: P| {
+            let d = chart.ders(at[0], at[1]);
+            [gap / d.du.norm(), gap / d.dv.norm()]
+        };
+        let ring = |c: P| hole(square(c, 0.1));
+        let beside = |c: P| vec![outline(), ring(c)];
+        let poses = [
+            beside([0.8 - across([0.9, 0.5])[0], 0.5]),
+            beside([0.2 + across([0.1, 0.5])[0], 0.5]),
+            beside([0.5, 0.8 - across([0.5, 0.9])[1]]),
+            beside([0.5, 0.2 + across([0.5, 0.1])[1]]),
+            vec![
+                outline(),
+                ring([0.7, 0.5]),
+                ring([0.5 - across([0.6, 0.5])[0], 0.5]),
+            ],
+        ];
+        for (k, loops) in poses.iter().enumerate() {
+            assert_eq!(read_on(chart.clone(), loops), Ok(()), "pose {k}");
+            let (trim, cells, trees) = trimmed_on(chart.clone(), loops);
+            let apart = LoopsApart {
+                trim: &trim,
+                cells: &cells,
+                band: band(),
+                whole: trim.domain_arms(&cells, band()),
+            };
+            let [.., a, b] = &trees[..] else {
+                panic!("two loops");
+            };
+            let read = apart.clear(band().escalate(), a, b, visits);
+            assert!(read.is_some(), "pose {k} takes more than {visits} readings");
+        }
+    }
+}
+
+/// **A gap is called in the band only where it is shown in it**: 5 ε off
+/// each side of the outline is in the band on the uneven sheet and the even
+/// one, and 12 and 20 ε off are not, whether or not they are shown
+/// clear. On the uneven one's slow side the lower bound on 20 ε is in the
+/// band.
+///
+/// *Breaks if* a lower bound in the band is read as the gap, or an upper
+/// bound past its end as one within it.
+#[test]
+fn a_gap_is_in_the_band_only_where_both_its_bounds_are() {
+    let sheets = [
+        grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]),
+        grid([-6.0, 0.0, 6.0], [-6.0, 0.0, 6.0]),
+    ];
+    let off = |chart: &NurbsSurface<f64>, gap: f64, side: usize| {
+        let at = [[0.9, 0.5], [0.1, 0.5], [0.5, 0.9], [0.5, 0.1]][side];
+        let d = chart.ders(at[0], at[1]);
+        let (u, v) = (gap * eps() / d.du.norm(), gap * eps() / d.dv.norm());
+        let c = [
+            [0.8 - u, 0.5],
+            [0.2 + u, 0.5],
+            [0.5, 0.8 - v],
+            [0.5, 0.2 + v],
+        ][side];
+        read_on(chart.clone(), &[outline(), hole(square(c, 0.1))])
+    };
+    for (k, chart) in sheets.iter().enumerate() {
+        for side in 0..4 {
+            let read = off(chart, 5.0, side);
+            let in_band = matches!(read, Err(LoopsUnread::InBand(..)));
+            assert!(in_band, "sheet {k}, side {side}: {read:?}");
+            for gap in [12.0, 20.0] {
+                let read = off(chart, gap, side);
+                let in_band = matches!(read, Err(LoopsUnread::InBand(..)));
+                assert!(!in_band, "sheet {k}, side {side}, {gap} ε: {read:?}");
+            }
+        }
+    }
+}
+
+/// **The upper bound on a way holds, and is near it**: between points a
+/// thousandth of the sheet apart, in eight directions about places over the
+/// uneven sheet raised in the middle, it is no less than their distance in
+/// space and at most a fifth more.
+///
+/// *Breaks if* the skew is left out.
+#[test]
+fn an_upper_bound_on_a_way_is_no_less_than_the_chord() {
+    let raised = grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0])
+        .map_points_indexed(|k, p| Point3::new(p.x, p.y, if k == 4 { 8.0 } else { 0.0 }));
+    let (trim, cells, _) = trimmed_on(raised.clone(), &[outline()]);
+    for i in 0..25u32 {
+        let at = [i % 5, i / 5].map(|k| 0.1 + 0.2 * f64::from(k));
+        for turn in 0..8 {
+            let (s, c) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
+            let to = [at[0] + 1e-3 * c, at[1] + 1e-3 * s];
+            let about = Rect::point(at[0], at[1]).hull(Rect::point(to[0], to[1]));
+            let most = trim.way_at_most(&cells, about).unwrap();
+            let chord = raised
+                .eval(at[0], at[1])
+                .distance(raised.eval(to[0], to[1]));
+            assert!(chord <= most, "{at:?} to {to:?}: {chord} past {most}");
+            // The box holds both of its diagonals, and the longer is bounded.
+            let other = raised
+                .eval(at[0], to[1])
+                .distance(raised.eval(to[0], at[1]));
+            let longer = chord.max(other);
+            assert!(
+                most <= 1.2 * longer,
+                "{at:?} to {to:?}: {most} for {longer}"
+            );
+        }
+    }
+}
+
+/// **The upper bound on a way is by the fastest cell that its window
+/// holds**: on a tube whose first side is slow and the sides about it ten
+/// times as fast, for ways beside the knot between two sides and ways that
+/// cross the seam, wherever on the cover they lie.
+///
+/// *Breaks if* the bound is by the slowest cell, by the first one, or by
+/// the cells on one side of the seam.
+#[test]
+fn an_upper_bound_on_a_way_reads_every_cell_of_its_window() {
+    let chart = tube(0.1, 0.0);
+    let (trim, cells, _) = trimmed_on(chart.clone(), &[outline()]);
+    for (from, to) in [(0.2494, 0.2499), (0.2501, 0.2506), (-9e-4, 1e-4)] {
+        for lap in [-1.0, 0.0, 1.0] {
+            let about = Rect::point(from + lap, 0.5).hull(Rect::point(to + lap, 0.5));
+            let most = trim.way_at_most(&cells, about).unwrap();
+            let at = |u: f64| chart.eval(u.rem_euclid(1.0), 0.5);
+            let chord = at(from).distance(at(to));
+            // A place a lap on is rounded there.
+            let most = most + 1e-15;
+            assert!(chord <= most, "{from} to {to}, {lap}: {chord} past {most}");
+        }
+    }
 }
 
 /// **A pair of loops that touch at a corner is halved to the end of its
@@ -353,7 +530,14 @@ fn a_diagonal_gap_is_read_as_the_crow_flies() {
 
 /// The chart's trim of `loops`' first, its cells and each loop's tree.
 fn trimmed(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
-    let chart = chart(x);
+    trimmed_on(chart(x), loops)
+}
+
+/// [`trimmed`] on any chart.
+fn trimmed_on(
+    chart: NurbsSurface<f64>,
+    loops: &[Vec<Piece<f64>>],
+) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
     let cells = bezier_cells(&chart).unwrap();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band()).unwrap();

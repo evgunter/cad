@@ -2239,7 +2239,7 @@ pub enum ValidationError {
     /// **Tier 3, one region per face, on a spline chart**: two loops of the
     /// face were not shown to stand apart along it. They cross, touch, or
     /// come closer than the reading tells from that, and it does not say
-    /// which.
+    /// which. On a wall whose speeds vary much that may be many times ε.
     LoopsNotShownApart {
         /// The face.
         face: FaceKey,

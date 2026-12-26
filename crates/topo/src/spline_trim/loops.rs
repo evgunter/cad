@@ -23,7 +23,7 @@ use geom_core::{Band, Decide, Margin, Real};
 use super::side::{Loop, Net, Row};
 use super::{
     Chain, Channel, CurvedSideWhy, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
-    bezier_cells, gap, lifted, loops_side,
+    bezier_cells, gap, lifted, loops_side, window_surfaces,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
@@ -43,6 +43,25 @@ const PAIR_VISITS: usize = 1 << 16;
 // work-bound: unspendable — no loop: a price on `PAIR_VISITS`
 const WINDOW_VISITS: usize = 1 << 6;
 
+/// How many windows [`LoopsApart::way`] may read early, for one pair of
+/// loops: on pairs of pieces not yet halved to their way's own size, which
+/// a chart whose speeds vary leaves far short. They are not charged to
+/// [`PAIR_VISITS`], so they only ever spare it halvings: loops that clear
+/// without them clear with them.
+// work-bound: cap — pairs are halved to their way's size before a window is read, and what `PAIR_VISITS` then cannot clear is not shown apart
+const EARLY_WINDOWS: usize = 1 << 8;
+
+/// How many of the nearest pairs [`LoopsApart::within`] keeps at each
+/// halving.
+// work-bound: cap — the loops' nearest places may go unread, and a gap in the band refuses as `ValidationError::LoopsNotShownApart`
+const NEAREST: usize = 32;
+
+/// The share of the way asked for that [`LoopsApart::within`] halves its
+/// pairs to, in the whole chart's arms, where a pair reads as smaller than
+/// it is by as much as the chart's speeds vary. A price: pairs left larger
+/// show a gap in the band less often.
+const FINE: f64 = 1024.0;
+
 /// Why a face's loops were not shown to bound one region. A loop is named
 /// by its place among the face's, `0` the outer one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,9 +76,11 @@ pub(crate) enum LoopsUnread {
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer
-    /// than the reading tells from that.
+    /// than the reading tells from that, or their gap is shown past the
+    /// band's zero and neither past the band nor in it.
     Near([usize; 2]),
-    /// The gap between two loops is in the band.
+    /// The gap between two loops is in the band, a lower bound on it past
+    /// the band's zero and an upper one within its end.
     InBand([usize; 2], geom_core::Indeterminate),
     /// The ring `.0` lies inside the ring `.1`.
     Nested(usize, usize),
@@ -215,10 +236,7 @@ impl Tree {
         let halves = [Self::over(a)?, Self::over(b)?];
         let [ra, rb] = [halves[0].rect, halves[1].rect];
         Some(Self {
-            rect: Rect {
-                u: (ra.u.0.min(rb.u.0), ra.u.1.max(rb.u.1)),
-                v: (ra.v.0.min(rb.v.0), ra.v.1.max(rb.v.1)),
-            },
+            rect: ra.hull(rb),
             under: Under::Halves(Rc::new(halves)),
         })
     }
@@ -381,6 +399,44 @@ impl<S: Decide<Value = S>> Trim<S> {
             Some(Meter { arms, exit })
         })
     }
+
+    /// **An upper bound on the way along the chart between two of its
+    /// points**, `about` a box that holds both: no more than the length of
+    /// the straight chart segment between them, whose steps `du` and `dv`
+    /// are the box's sides at most. Its square is at most
+    /// `|S_u|²·du² + |S_v|²·dv² + 2·|S_u·S_v|·du·dv`, of the greatest speeds
+    /// over a window that holds the segment, and
+    /// `(S_u·S_v)² = |S_u|²·|S_v|² − |S_u × S_v|²`. The window is the
+    /// narrowest of [`Trim::windows`], over which the speeds turn least.
+    /// `None` where it is not read. A crossing of a closed channel's seam is
+    /// not charged for its gap, as in [`Trim::arms_over`].
+    fn way_at_most(&self, cells: &[Patch<S>], about: Rect) -> Option<f64> {
+        let long = |(lo, hi): (f64, f64)| point(certified_hi(point(hi) - point(lo)));
+        let (su, sv) = (long(about.u), long(about.v));
+        let (du, dv) = self.domain.size();
+        let room = (du / WINDOW_SHARE, dv / WINDOW_SHARE);
+        let window = self.windows(self.principal(about), room).next_back()??;
+        let ends = |x: S| x.structure_ends().map(geom_core::Ends::pair);
+        let mut most: Option<f64> = None;
+        for moved in self.laps_of(window) {
+            for surface in window_surfaces(cells, moved) {
+                let read = geom_brep::chart_stretch_inf(&surface?);
+                let (u, v) = (point(ends(read.sup_u)?.1), point(ends(read.sup_v)?.1));
+                let area = point(ends(read.area_inf)?.0);
+                let dot = ((u * v).powi(2) - area.powi(2))
+                    .max(Interval::zero())
+                    .sqrt();
+                let (u, v) = (u * su, v * sv);
+                let across = dot * su * sv * point(2.0);
+                let way = certified_hi((u.powi(2) + v.powi(2) + across).sqrt());
+                if !way.is_finite() {
+                    return None;
+                }
+                most = Some(most.map_or(way, |most| most.max(way)));
+            }
+        }
+        most
+    }
 }
 
 /// **Whether two loops stay clear of each other along the wall**: every
@@ -388,7 +444,8 @@ impl<S: Decide<Value = S>> Trim<S> {
 /// pair that has not halved until it has. Boxes part the runs, and a strip
 /// in any direction ([`Meter::strip`]) the pieces, so two loops that run
 /// side by side take as many pieces as their gap's square root asks and
-/// not as many as the gap.
+/// not as many as the gap. Loops not shown clear are in the band only where
+/// two of their places are shown within it ([`Self::within`]).
 struct LoopsApart<'a, S: Real> {
     trim: &'a Trim<S>,
     cells: &'a [Patch<S>],
@@ -400,12 +457,15 @@ struct LoopsApart<'a, S: Real> {
 impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// The verdict, decided once on the least way read between the loops.
     /// Loops not clear of each other by all of the band are asked again
-    /// for a way past its zero end: found, their gap is in the band, and
-    /// not found, they are not shown apart at all.
+    /// for a way past its zero end. Found, their gap is in the band where two
+    /// of their places are also shown within its end ([`Self::within`]).
+    /// Otherwise they are not shown apart: a lower bound in the band says
+    /// nothing of how wide the gap is.
     ///
     /// # Errors
     ///
-    /// The escalation of a gap in band, or `None` where no gap was shown.
+    /// The escalation of a gap in band, or `None` where the gap was shown
+    /// neither past the band nor in it.
     fn decided<T: Decide>(
         &self,
         a: &Tree,
@@ -414,7 +474,8 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     ) -> Result<(), Option<geom_core::Indeterminate>> {
         let shown = [charged.escalate(), charged.zero()]
             .into_iter()
-            .find_map(|need| self.clear(need, a, b, PAIR_VISITS));
+            .find_map(|need| self.clear(need, a, b, PAIR_VISITS))
+            .filter(|&least| least > charged.escalate() || self.within(charged.escalate(), a, b));
         let Some(least) = shown else {
             // Refused on the record, with no margin.
             unread::<T>(self.band).map_err(|_| None)?;
@@ -429,11 +490,12 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// one was not found. The pairs wait on a list of their own: loops that
     /// touch halve as deep as their coordinates resolve.
     fn clear(&self, need: f64, a: &Tree, b: &Tree, mut visits: usize) -> Option<f64> {
+        let mut early = EARLY_WINDOWS;
         let mut least = f64::MAX;
         let mut pairs = vec![(a.clone(), b.clone())];
         while let Some((a, b)) = pairs.pop() {
             visits = visits.checked_sub(1)?;
-            let way = self.way(need, &a, &b, &mut visits);
+            let way = self.way(need, &a, &b, (&mut visits, &mut early));
             if way > need {
                 least = least.min(way);
                 continue;
@@ -459,10 +521,65 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         Some(least)
     }
 
+    /// Whether a point of `a` and one of `b` are shown no further than
+    /// `reach` apart along the wall. The pairs nearest each other on the
+    /// whole chart's meter are halved together, and at a small share of
+    /// `reach` the ends of each are read ([`Trim::way_at_most`]). `false`
+    /// says nothing: the nearest places may have been passed over. A chart
+    /// with no arms over its whole is metered by the shares of its domain.
+    fn within(&self, reach: f64, a: &Tree, b: &Tree) -> bool {
+        let (du, dv) = self.trim.domain.size();
+        let meter = Meter {
+            arms: self.whole.map_or([1.0 / du, 1.0 / dv], |m| m.arms),
+            exit: f64::INFINITY,
+        };
+        let mut pairs = vec![(0.0, a.clone(), b.clone())];
+        loop {
+            let mut halved = false;
+            let mut next = Vec::new();
+            for (_, a, b) in &pairs {
+                let mut parts = |t: &Tree| {
+                    let fine =
+                        matches!(t.under, Under::Piece(_)) && meter.size(t.rect) * FINE <= reach;
+                    let halves = (!fine).then(|| t.halves()).flatten();
+                    halved |= halves.is_some();
+                    halves.map_or_else(|| vec![t.clone()], Vec::from)
+                };
+                let (of_a, of_b) = (parts(a), parts(b));
+                for x in &of_a {
+                    next.extend(of_b.iter().map(|y| {
+                        let way = meter.between(x.rect, y.rect);
+                        (way, x.clone(), y.clone())
+                    }));
+                }
+            }
+            next.sort_by(|(x, ..), (y, ..)| x.total_cmp(y));
+            next.truncate(NEAREST);
+            pairs = next;
+            if !halved {
+                break;
+            }
+        }
+        let ends = |t: &Tree| match &t.under {
+            Under::Piece(piece) => [piece.start_box(), piece.end_box()],
+            Under::Halves(_) => [None, None],
+        };
+        pairs.iter().any(|(_, a, b)| {
+            let (of_a, of_b) = (ends(a), ends(b));
+            of_a.iter().flatten().any(|p| {
+                of_b.iter().flatten().any(|q| {
+                    let way = self.trim.way_at_most(self.cells, p.hull(*q));
+                    way.is_some_and(|way| way <= reach)
+                })
+            })
+        })
+    }
+
     /// A lower bound on the way between `a` and `b`: read on the whole
     /// chart's meter, and where that finds none past `need`, on a
-    /// window's.
-    fn way(&self, need: f64, a: &Tree, b: &Tree, visits: &mut usize) -> f64 {
+    /// window's, charged to `visits` or, where it is read early, to
+    /// `early` ([`EARLY_WINDOWS`]).
+    fn way(&self, need: f64, a: &Tree, b: &Tree, (visits, early): (&mut usize, &mut usize)) -> f64 {
         let pieces = match (&a.under, &b.under) {
             (Under::Piece(x), Under::Piece(y)) => Some((x, y)),
             _ => None,
@@ -475,16 +592,22 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             }
         };
         let way = self.whole.map_or(0.0, on);
-        // The whole chart's arms are its least anywhere: a pair that they
-        // leave close for its size, or that they do not read, is read on
-        // its own window's.
-        let near = self.whole.is_none_or(|m| {
-            pieces.is_some() && way > 0.0 && way >= m.size(a.rect).max(m.size(b.rect))
-        });
-        if way > need || !near {
+        if way > need {
             return way;
         }
-        *visits = visits.saturating_sub(WINDOW_VISITS);
+        // The whole chart's arms are its least anywhere: a pair that they
+        // leave close for its size, or that they do not read, is read on
+        // its own window's, and so, early, is a larger one. Pieces that
+        // touch have no way, and ask for none.
+        let parted = pieces.is_some() && way > 0.0;
+        let halved = |m: Meter| parted && way >= m.size(a.rect).max(m.size(b.rect));
+        if self.whole.is_none_or(halved) {
+            *visits = visits.saturating_sub(WINDOW_VISITS);
+        } else if parted && *early > 0 {
+            *early -= 1;
+        } else {
+            return way;
+        }
         let window = self.trim.meter_about(self.cells, a.rect, self.band);
         way.max(window.map_or(0.0, on))
     }
