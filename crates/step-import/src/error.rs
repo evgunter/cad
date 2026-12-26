@@ -569,7 +569,7 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// A placed assembly instance refused to graft into the result
-    /// body at the kernel's own [`topo::graft_disjoint`] door — the
+    /// body at the kernel's own [`topo::graft_disjoint_all_keyed`] door — the
     /// transplant found the placed component ill-formed. That is a
     /// kernel-side refusal about a body this reader had already built
     /// and gated, and it is not silently absorbed.
@@ -1227,7 +1227,7 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: None,
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 },
             },
