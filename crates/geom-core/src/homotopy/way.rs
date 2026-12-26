@@ -60,11 +60,6 @@ const SPENT: f64 = 0.6;
 // again at half its length
 const NEWTON: usize = 16;
 
-/// How often a step of Newton's may be no smaller than half the one before
-/// it, short of rounding, before the start is given up as too far off.
-// work-bound: construction — as for `NEWTON`
-const SLIPS: usize = 4;
-
 /// How often the size of a piece's box is corrected to what the operator
 /// asked for.
 // work-bound: construction — the piece is tried again at half its length
@@ -133,7 +128,7 @@ struct Way<'a> {
 type Matrix = Vec<Vec<f64>>;
 type Rows<N> = Vec<Vec<(usize, N)>>;
 
-fn inverse(mut m: Matrix) -> Option<Matrix> {
+pub(super) fn inverse(mut m: Matrix) -> Option<Matrix> {
     let mut inv = vec![vec![0.0; m.len()]; m.len()];
     invert(&mut m, &mut inv).then_some(inv)
 }
@@ -331,7 +326,6 @@ impl Way<'_> {
     fn newton(&self, tape: &Tape, x: &[f64], share: f64) -> Option<Vec<f64>> {
         let mut x = x.to_vec();
         let mut last = vec![f64::INFINITY; x.len()];
-        let mut slips = 0;
         for _ in 0..NEWTON {
             let v = self.rounded(tape, &x, share);
             let h: Vec<f64> = tape.roots.iter().map(|r| v[r.slot]).collect();
@@ -347,20 +341,9 @@ impl Way<'_> {
             if !x.iter().all(|x| x.is_finite()) {
                 return None;
             }
-            if step.iter().all(|d| *d == 0.0) {
+            let still = |noise: Vec<f64>| step.iter().zip(noise).all(|(d, n)| d.abs() <= n);
+            if step.iter().all(|d| *d == 0.0) || noise.is_some_and(still) {
                 return Some(x);
-            }
-            if let Some(noise) = noise {
-                let above = |i: &usize| step[*i].abs() > noise[*i];
-                if !(0..x.len()).any(|i| above(&i)) {
-                    return Some(x);
-                }
-                if (0..x.len()).any(|i| above(&i) && slow((&step[i], &last[i]))) {
-                    slips += 1;
-                }
-            }
-            if slips > SLIPS {
-                return None;
             }
             last = step.iter().map(|d| d.abs()).collect();
         }
@@ -585,14 +568,14 @@ impl Way<'_> {
         }
     }
 
-    /// The inverse of the Jacobian of the equations as they were stated, at
-    /// `share` with every unknown at `x`, and the Jacobian; and the largest
-    /// derivative of a root or a quotient in each equation.
-    fn stated(&self, share: f64, x: &[f64]) -> (Option<Matrix>, Matrix, Vec<Vec<f64>>) {
+    /// The Jacobian of the equations as they were stated, at `share` with
+    /// every unknown at `x`; and in each equation, the derivative of each
+    /// root and quotient.
+    fn stated(&self, share: f64, x: &[f64]) -> (Matrix, Vec<Vec<f64>>) {
         let tape = &self.equations.stated;
         let v = self.rounded(tape, x, share);
         let slopes = dense(&jacobian(tape, &Near, &v), x.len(), 0.0);
-        (inverse(slopes.clone()), slopes, tape.steep(&v))
+        (slopes, tape.steep(&v))
     }
 }
 
@@ -816,10 +799,10 @@ fn stopped(
     let piece = pieces.iter().rev().find(|p| p.from <= back).unwrap_or(last);
     let cause = way
         .newton(&equations.left, &piece.at(back), back)
-        .and_then(|x| {
-            let (before, _, gentle) = way.stated(back, &way.placed(back, &x));
+        .map(|x| {
+            let (before, gentle) = way.stated(back, &way.placed(back, &x));
             let at: Vec<f64> = reached.unknowns.iter().map(|f| f.value).collect();
-            let (now, slopes, steep) = way.stated(share, &at);
+            let (now, steep) = way.stated(share, &at);
             let losing = |k: &usize| {
                 gentle[*k]
                     .iter()
@@ -827,7 +810,7 @@ fn stopped(
                     .any(|(a, b)| grown(*a, *b))
             };
             let lost: Vec<usize> = (0..steep.len()).filter(losing).collect();
-            Some(cause(lost, &slopes, &before?, &now?))
+            cause(lost, before, now)
         })
         .unwrap_or(super::Cause::Unclear);
     Refusal::Stopped { reached, cause }
@@ -1233,12 +1216,40 @@ mod tests {
         }
     }
 
+    /// The proposed end need not lie on the chord to its last digit, and
+    /// the exit is measured from the end. The way itself is exact here.
+    #[test]
+    fn an_exit_is_measured_from_the_proposed_end() {
+        let system = line();
+        let to = [1.0, 1.0].map(|v| Interval::from_bounds(v, v));
+        let none = [Interval::from_bounds(0.0, 0.0)];
+        let way = Way::new(&system.equations, &[0.0, 1.0], &to, &none);
+        for eighths in 1..8 {
+            for ulps in -8..9 {
+                let share = f64::from(eighths) / 8.0;
+                let end = share + f64::from(ulps) * share * f64::EPSILON;
+                let piece = Piece {
+                    from: 0.0,
+                    to: share,
+                    start: vec![0.0],
+                    end: vec![end],
+                };
+                let exit = way.carry(&piece, &[0.0]).unwrap().exit[0];
+                let off = exact(share).add(&exact(-end)).unwrap();
+                assert!(
+                    at_most(&off, &exact(exit)) && at_most(&exact(-exit), &off),
+                    "{end} for {share}: within {exit}"
+                );
+            }
+        }
+    }
+
     /// Every share of a piece is within its reach of its middle.
     #[test]
     fn a_piece_is_reached_from_its_middle() {
         let mut rng = test_utils::fuzz::start("homotopy_span");
         for _ in 0..test_utils::fuzz::scaled(500) {
-            let from = rng.unit();
+            let from = rng.log_uniform(1e-9, 1.0);
             let to = from + (1.0 - from) * rng.log_uniform(1e-15, 1.0);
             let ends = (vec![0.0], vec![0.0]);
             let (middle, reach) = Piece {
@@ -1253,6 +1264,42 @@ mod tests {
                 at_most(&sum(-1.0), &exact(from)) && at_most(&exact(to), &sum(1.0)),
                 "{from} to {to}"
             );
+        }
+    }
+
+    /// An iteration is carried on until it is done, or says that it is not.
+    /// On `x³ = 1` its steps shrink by a third from far above, which is no
+    /// sign of an end, and from near 0 it is first thrown far away.
+    #[test]
+    fn newton_ends_at_a_solution_or_says_that_it_did_not() {
+        let cube = System::new(1, 1, |s| {
+            let x = s.unknowns()[0];
+            vec![x.square() * x - s.values()[0]]
+        })
+        .unwrap();
+        let to = [Interval::from_bounds(1.0, 1.0)];
+        let none = [Interval::from_bounds(0.0, 0.0)];
+        let way = Way::new(&cube.equations, &[1.0], &to, &none);
+        let mut ended = [0, 0];
+        for k in 0..60 {
+            let from = libm::exp2(f64::from(k - 30) / 6.0);
+            match way.newton(&cube.equations.stated, &[from], 1.0) {
+                Some(x) => {
+                    assert!((x[0] - 1.0).abs() <= f64::EPSILON, "{from}: {x:?}");
+                    ended[0] += 1;
+                }
+                None => ended[1] += 1,
+            }
+        }
+        assert!(ended[0] > 5 && ended[1] > 5, "{ended:?}");
+    }
+
+    /// What holds nothing that is known is no bound.
+    #[test]
+    fn what_is_not_enclosed_has_no_bound() {
+        for held in [(f64::NAN, 1.0), (f64::NEG_INFINITY, f64::INFINITY)] {
+            let held = Interval::from_bounds(held.0, held.1);
+            assert_eq!(super::found(&[1.0], &[held])[0].within, f64::INFINITY);
         }
     }
 

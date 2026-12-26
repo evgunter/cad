@@ -14,6 +14,7 @@
 //! ([`singular`]).
 
 use super::Cause;
+use super::way::inverse;
 
 type Matrix = Vec<Vec<f64>>;
 
@@ -28,19 +29,40 @@ pub(super) fn grown(before: f64, now: f64) -> bool {
     now.abs() > GROWN * before.abs()
 }
 
-/// What to say of a place from the inverses of the stated equations'
-/// Jacobian `jacobian`, `now` there and `before` it, and from the
-/// equations that are losing their value. An inverse has a row for each
-/// unknown and a column for each equation. An equation that is losing its
-/// value takes the unknowns that it reads along, which says nothing more
-/// of the others that read them.
-pub(super) fn cause(lost: Vec<usize>, jacobian: &Matrix, before: &Matrix, now: &Matrix) -> Cause {
+/// What to say of a place from the stated equations' Jacobian `now` there
+/// and `before` it, and from the equations that are losing their value. An
+/// equation that is losing its value takes the unknowns that it reads
+/// along, which says nothing more of the others that read them.
+pub(super) fn cause(lost: Vec<usize>, before: Matrix, now: Matrix) -> Cause {
+    let dependent = grown_together(&lost, before, now).unwrap_or_default();
+    if lost.is_empty() && dependent.is_empty() {
+        Cause::Unclear
+    } else {
+        Cause::Found { lost, dependent }
+    }
+}
+
+/// The sets of equations whose entries in the inverse grow. An inverse has
+/// a row for each unknown and a column for each equation.
+fn grown_together(lost: &[usize], mut before: Matrix, mut now: Matrix) -> Option<Vec<Vec<usize>>> {
     let n = now.len();
-    // About what rounding leaves in each entry of the inverse, by entry.
+    // Each equation in a unit of its own, the same at both places, so that
+    // the inversion mixes none in at a size that is only its unit's.
+    for (before, now) in before.iter_mut().zip(&mut now) {
+        let most = now.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        before.iter_mut().chain(now).for_each(|x| *x /= most);
+    }
+    let jacobian = now.clone();
+    let (before, now) = (inverse(before)?, inverse(now)?);
+    // About what rounding leaves in an entry of the inverse. Pivoting by
+    // columns mixes no more of a row into another than the column's largest
+    // entry.
+    let size = |j: usize| jacobian.iter().fold(0.0f64, |m, row| m.max(row[j].abs()));
+    let sizes: Vec<f64> = (0..n).map(size).collect();
     let doubt = |i: usize, k: usize| {
-        let row = |j: usize| (0..n).fold(0.0, |s, l| s + (now[i][l] * jacobian[l][j]).abs());
-        let sum = (0..n).fold(0.0, |s, j| s + row(j) * now[j][k].abs());
-        n as f64 * 4.0 * f64::EPSILON * sum
+        let row = now[i].iter().fold(0.0, |s, x| s + x.abs());
+        let column = (0..n).fold(0.0, |s, j| s + sizes[j] * now[j][k].abs());
+        n as f64 * f64::EPSILON * row * column
     };
     // The equations that one unknown's entries grow for are one set, and so
     // are sets that share an equation.
@@ -67,11 +89,7 @@ pub(super) fn cause(lost: Vec<usize>, jacobian: &Matrix, before: &Matrix, now: &
         dependent.push(set);
     }
     dependent.sort_unstable();
-    if lost.is_empty() && dependent.is_empty() {
-        Cause::Unclear
-    } else {
-        Cause::Found { lost, dependent }
-    }
+    Some(dependent)
 }
 
 /// An entry and a bound on how far it is off.
@@ -189,7 +207,8 @@ pub(super) fn loosened(jacobian: &Matrix, row: &[f64], off: &[f64]) -> Vec<usize
 
 #[cfg(test)]
 mod tests {
-    use super::{loosened, singular};
+    use super::super::Cause;
+    use super::{cause, loosened, singular};
 
     /// Two rows that say one thing, in units far apart, and a third that is
     /// small and depends on nothing.
@@ -205,9 +224,19 @@ mod tests {
         assert_eq!(singular(known(twice)), [vec![0, 2]]);
         let small = [[1.0, 1.0, 0.0], [0.0, 0.0, 1e-200], [-2e90, -2.1e90, 0.0]];
         assert!(singular(known(small)).is_empty());
+        // Three times the first is the second as far as an `f64` holds it.
+        let rounded = [[0.1, 0.7, 0.0], [0.3, 2.1, 0.0], [0.0, 0.0, 1.0]];
+        assert_eq!(singular(known(rounded)), [vec![0, 1]]);
         // Twice over, each its own set.
         let none = [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 0.0, 0.0]];
         assert_eq!(singular(known(none)), [vec![0, 1], vec![2]]);
+    }
+
+    /// Nothing is named where nothing grows.
+    #[test]
+    fn what_stays_as_it_is_is_not_named() {
+        let j = vec![vec![2.0, 1.0], vec![0.0, 4.0]];
+        assert_eq!(cause(Vec::new(), j.clone(), j), Cause::Unclear);
     }
 
     /// Of three equations in a row, the two that nearly repeat each other

@@ -637,6 +637,31 @@ fn a_loose_answer_says_how_loose_it_is() {
             }
         }
     }
+    // What two loose numbers add up to can be known to the last digit:
+    // `c = a + b`, `c² = v₀`, `a·v₁ + b = v₂`.
+    let sum = System::new(3, 3, |s| {
+        let ([c, a, b], v) = (s.unknowns(), s.values()) else {
+            panic!()
+        };
+        vec![*c - *a - *b, c.square() - v[0], *a * v[1] + *b - v[2]]
+    })
+    .unwrap();
+    let near = 1.0 + 0.7e-4;
+    let start = Start {
+        unknowns: &[2.0, 1.0, 1.0],
+        values: &[4.0, near, 1.0 + near],
+    };
+    let solution = sum
+        .solve(&start, &[5.0, near, 1.2 * near + 5f64.sqrt() - 1.2], ONE)
+        .unwrap();
+    let [c, a, _] = solution.unknowns() else {
+        panic!()
+    };
+    assert!(
+        c.within < 1e-15 && (c.value - 5f64.sqrt()).abs() < 1e-15,
+        "{c:?}"
+    );
+    assert!(a.within > 1e-13 && a.within < 1e-10, "{a:?}");
     // Tenths that say it twice as they are written, and not as an `f64`
     // holds them.
     let tenths = System::new(2, 2, |s| {
@@ -672,7 +697,7 @@ fn a_loose_answer_says_how_loose_it_is() {
 #[test]
 fn a_small_coefficient_costs_no_digit_and_no_piece() {
     for k in [1.0f64, 1e-3, 1e-6, 1e-9, 1e-12] {
-        for unit in [1.0, 1024.0, 1.0 / 1024.0] {
+        for unit in [1.0, 2f64.powi(30), 2f64.powi(-30)] {
             for flip in [false, true] {
                 let system = System::new(2, 1, |s| {
                     let (mut x, mut y) = (s.unknowns()[0], s.unknowns()[1]);
@@ -788,6 +813,19 @@ fn a_refusal_names_what_goes_wrong_and_no_bystander() {
             assert_eq!(named, depends(&[&[0, 1]]), "lever {lever}, unit {unit}");
         }
     }
+    // A triangle flattens beside `1/v`, which moves a long way over the
+    // whole way and quickly at its end, and before a point that hangs from
+    // the apex.
+    let hangs = System::new(4, 2, |s| {
+        let (x, v, c) = (s.unknowns(), s.values(), |c| s.constant(c));
+        let [a, b] = flattening(s, x[0], x[1], v[0]);
+        let from_apex = x[0] * c(1000.0) + x[1] * c(777.0) - x[3].square() * x[3];
+        vec![x[2] * v[1] - c(1.0), a, from_apex, b]
+    });
+    let p = (34.0 * 1000.0 + OVER_50[1] * 777.0).cbrt();
+    let from = [34.0, OVER_50[1], 1.0, p];
+    let named = cause(hangs, &from, &[50.0, 1.0], &[95.0, -0.1]);
+    assert_eq!(named, depends(&[&[1, 3]]));
     // Two triangles flatten at once, and each is a set of its own.
     let twice = System::new(4, 1, |s| {
         let (x, w) = (s.unknowns(), s.values()[0]);
