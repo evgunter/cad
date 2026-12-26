@@ -1,0 +1,121 @@
+diff --git a/crates/sweep/src/blend/reach.rs b/crates/sweep/src/blend/reach.rs
+index e3208b80f..5b5d39a24 100644
+--- a/crates/sweep/src/blend/reach.rs
++++ b/crates/sweep/src/blend/reach.rs
+@@ -4681,8 +4681,9 @@ pub(crate) fn covered<T: Real>(
+         .filter(|n| n.solid == solid)
+         .find(of_own)
+     {
++        _ if std::env::var("MUT").as_deref()==Ok("say-twice") => neighbours.push(sure),
+         Some(held) if held.overlaps => {}
+-        Some(held) => *held = sure,
++        Some(held) => if std::env::var("MUT").as_deref() != Ok("keep-undecided") { *held = sure },
+         None => neighbours.push(sure),
+     }
+ }
+diff --git a/crates/sweep/src/blend/strips.rs b/crates/sweep/src/blend/strips.rs
+index 532cc106a..cb69918de 100644
+--- a/crates/sweep/src/blend/strips.rs
++++ b/crates/sweep/src/blend/strips.rs
+@@ -52,7 +52,7 @@ impl<T: Decide> Strips<T> {
+ 
+     /// A carve of `body` begins: what is a face now is no strip of it.
+     pub(super) fn begin(&mut self, body: &Body<T>) {
+-        if self.wanted {
++        if self.wanted && !(std::env::var("MUT").as_deref()==Ok("begin-once") && !self.before.is_empty()) {
+             self.before = body.faces().map(|(face, _)| face).collect();
+         }
+     }
+@@ -70,6 +70,7 @@ impl<T: Decide> Strips<T> {
+         let spans = rec.spans.get(self.spans..).unwrap_or_default();
+         let spans = spans.iter().filter(|(s, _)| body.get_edge(*s).is_some());
+         let mut members: Vec<Cell> = spans.map(|&(span, _)| Cell::Edge(span)).collect();
++        if std::env::var("MUT").as_deref()==Ok("no-spans") { members.clear(); }
+         self.spans = rec.spans.len();
+         let on = |face: FaceKey| body.get_face(face).map(|f| f.surface);
+         for (strip, _) in body.faces().filter(|(f, _)| !self.before.contains(f)) {
+@@ -84,7 +85,8 @@ impl<T: Decide> Strips<T> {
+                 continue;
+             };
+             let crease = edges.iter().find(|e| self.convex(**e).is_some());
+-            if crease.is_none() && !self.cut_off(body, &edges) {
++            if std::env::var("TRACE").is_ok() { println!("HOLD strip {strip:?} of {support:?} edges {} crease {crease:?} cut_off {}", edges.len(), self.cut_off(body, &edges)); }
++            if crease.is_none() && (std::env::var("MUT").as_deref()==Ok("cap-never") || !self.cut_off(body, &edges)) {
+                 continue;
+             }
+             rec.strips.push((strip, support));
+@@ -109,6 +111,7 @@ impl<T: Decide> Strips<T> {
+         let of_face: BTreeSet<_> = edges.iter().filter_map(|&e| ends(e)).flatten().collect();
+         let there = |e: EdgeKey| ends(e).is_some_and(|at| at.iter().any(|v| of_face.contains(v)));
+         let mut ending = self.requested.iter().filter(|(e, _)| there(*e)).peekable();
++        if std::env::var("MUT").as_deref()==Ok("cap-always") { return true; }
+         ending.peek().is_some() && ending.all(|(_, convex)| *convex)
+     }
+ 
+@@ -120,6 +123,7 @@ impl<T: Decide> Strips<T> {
+     where
+         T: topo::AtRestPolicy,
+     {
++        if std::env::var("MUT").as_deref()==Ok("no-shape") { return; }
+         for (kept, members) in &mut self.cut {
+             let mut cut = kept.begin_surgery();
+             for &trim in trims {
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 310b4b5e7..0b687e59c 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -1245,7 +1245,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
+         })?;
+     // What touches a strip that a band's added material covers is in that
+     // material there, whatever the reach read of it.
+-    if strips.any_covered() {
++    if strips.any_covered() && std::env::var("MUT").as_deref() != Ok("never-covered") {
+         let records = topo::FinishedBody::records(operand);
+         for (record, strip) in records.on_removed(&rec.lineage(), &cut_in, band, T::region_lane()) {
+             if let Some(crease) = strips.covered(strip) {
+diff --git a/crates/topo/src/boolean/records.rs b/crates/topo/src/boolean/records.rs
+index 4c051cb03..47d6edee6 100644
+--- a/crates/topo/src/boolean/records.rs
++++ b/crates/topo/src/boolean/records.rs
+@@ -763,6 +763,7 @@ impl ContactRecords {
+                     let members = division.removed.iter().filter(|m| here.contains(m));
+                     let mut held = vec![cell];
+                     for &c in pieces.chain(members) {
++                        if std::env::var("MUT").as_deref()==Ok("other-alone") { continue; }
+                         if !held.contains(&c) {
+                             held.push(c);
+                         }
+@@ -950,6 +951,8 @@ fn on_one_surface<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
+     let [Cell::Face(a), Cell::Face(b)] = at else {
+         return false;
+     };
++    if std::env::var("MUT").as_deref()==Ok("any-touch-is-a-rest") { return true; }
++    if std::env::var("MUT").as_deref()==Ok("only-stored") { return body.get_face(a).map(|x| x.surface) == body.get_face(b).map(|x| x.surface); }
+     let stored = |f: FaceKey| body.get_face(f).map(|face| face.surface);
+     let plane = |f: FaceKey| matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. }));
+     stored(a) == stored(b) || (plane(a) && plane(b))
+@@ -1043,7 +1046,7 @@ impl<T: Real> RemovedIn<'_, T> {
+     /// Whether the removed cell `member` is read here.
+     fn holds(&self, member: Cell) -> bool {
+         match &self.members {
+-            Some(members) => members.contains(&member),
++            Some(members) => members.contains(&member) || (std::env::var("MUT").as_deref()==Ok("any-body") && member.held_by(self.body)),
+             None => member.held_by(self.body),
+         }
+     }
+@@ -1495,12 +1498,12 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
+         let bound_of_a_rest = |l: &Landing<T>| {
+             (0..2).any(|i| {
+                 minted[i].contains(&l.at[i])
+-                    && !minted[1 - i].contains(&l.at[1 - i])
++                    && (std::env::var("MUT").as_deref()==Ok("both-minted") || !minted[1 - i].contains(&l.at[1 - i]))
+                     && lands.iter().any(|&(side, at)| {
+-                        side == l.side
++                        (std::env::var("MUT").as_deref()==Ok("any-side") || side == l.side)
+                             && at[1 - i] == l.at[1 - i]
+                             && on_one_surface(sides[side], at)
+-                            && bounds(sides[side], l.at[i], at[i])
++                            && (std::env::var("MUT").as_deref()==Ok("no-bounds") || bounds(sides[side], l.at[i], at[i]))
+                     })
+             })
+         };
