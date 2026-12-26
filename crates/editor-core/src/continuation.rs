@@ -20,10 +20,10 @@
 //! it as its one operand, so its readers still read one body. A
 //! selection, a source and a body seat (a split's or a mirror's body, a
 //! cut's target) are handed it too, each spelling a member. What reads a
-//! body whole — a measure's or a clearance's seat, the product slot —
-//! has no member read, so a member that would land there refuses typed
-//! ([`SpliceFault`]), and nothing is deleted. A cut no one reads hands
-//! nothing and refuses nothing.
+//! body or a family whole — a measure's or a clearance's seat, a list that
+//! is one family, the product slot — has no member read, so a member that
+//! would land there refuses typed ([`SpliceFault`]), and nothing is
+//! deleted. A cut no one reads hands nothing and refuses nothing.
 //!
 //! **A member handed to a list that shows its family less that member
 //! rejoins the family** ([`rejoin`]): `[…xs less xs[k], r]`, `r` deleted
@@ -63,7 +63,7 @@ use crate::edit::{DocEdit, EditError, Recording};
 use crate::names::{Carries, RoleSeg, StableName};
 use crate::node::{Node, RecipeNodeId, SlotId};
 use crate::operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead};
-use crate::var::{VarDef, VarId};
+use crate::var::{VarDef, VarId, VarKind};
 use crate::{Doc, Formula};
 
 /// **The one body a list of operands continues**: its one operand where
@@ -270,7 +270,8 @@ struct Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpliceFault {
     /// `reader` would be handed one member of a family at `seat`, which
-    /// reads a body whole (a measure's or a clearance's).
+    /// reads a body or a family whole (a measure's or a clearance's
+    /// seat, a list that is one family).
     MemberAtSeat {
         /// The reader.
         reader: RecipeNodeId,
@@ -717,7 +718,8 @@ struct Handed {
 /// [`Handed`] for `n`, which reads some deleted operation. A body seat
 /// is handed what its read stands for ([`live`]): a member of a deleted
 /// family-valued node is the same member of what it continues, and a
-/// whole read of a node that continues a member is that member.
+/// whole read of a node that continues a member is that member, refused
+/// where the seat reads a family whole ([`SpliceFault::MemberAtSeat`]).
 fn hand<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
@@ -759,6 +761,9 @@ fn hand<P: crate::program::ProfilePayload>(
                         return Err(SpliceFault::MemberOfAMember {
                             node: doc.operation_of(read.read).unwrap_or(n),
                         });
+                    }
+                    if now.is_member() && seat.kind() != crate::SlotKind::Is(VarKind::Body) {
+                        return Err(SpliceFault::MemberAtSeat { reader: n, seat });
                     }
                     Some(Seat {
                         read: Operand::Var(now.read),

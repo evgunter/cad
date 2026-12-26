@@ -160,37 +160,72 @@ fn a_delete_hands_over_a_pose_with_the_role_it_is_read_through() {
     }
 }
 
-/// **A member the deleted node continues is handed to a body seat with
-/// its index**: a mirror's body and a split's, on a fillet of one member.
+/// **A body seat is handed the member that the deleted node continues**,
+/// at its index: a mirror's body and a split's, on a fillet of one member,
+/// and on one member of a fillet of each.
 ///
 /// Red if the gesture refuses, or hands over the family whole.
 #[test]
 fn a_delete_hands_a_body_seat_the_member_its_node_continues() {
     let (doc, family) = family("member_handed_over");
     let strut = fixture::prism_edges(&doc, family, 4)[2].clone();
+    let k = doc.var_named("k").expect("the family's index");
+    let own = BodyRead::indexed(family, vec![Formula::var(k, Dimension::Count)]);
     let member = || BodyRead::member(family, &[1]);
-    let (doc, fillet) = fixture::insert(doc, Node::fillet(member(), len(0.25), vec![strut]));
-    let plane = |body: BodyRead<Formula>| fixture::plane(Operand::select(body, vec![cap(family)]));
-    let mirror = |body: BodyRead<Formula>| -> AuthoredNode {
-        Node::Mirror {
-            plane: plane(body.clone()).into(),
-            body,
-        }
+    let fillet = |of, doc: &ProfileDoc| {
+        fixture::insert(
+            doc.clone(),
+            Node::fillet(of, len(0.25), vec![strut.clone()]),
+        )
     };
-    let (held, image) = fixture::insert(doc.clone(), mirror(read(fillet).into()));
-    let after = deleted(&held, fillet);
-    let (direct, twin) = fixture::insert(doc, mirror(member()));
-    assert_eq!(
-        seated(&after, image, OperandSlot::Body),
-        seated(&direct, twin, OperandSlot::Body),
-    );
-    assert_eq!(seated(&after, image, OperandSlot::Body).2, 1, "one index");
-    let ev = eval::<f64>(&after);
-    assert!(
-        fixture::own_failure(&ev, image).is_none(),
-        "{:?}",
-        ev.node_error(image)
-    );
+    let (one, of_one) = fillet(member(), &doc);
+    let (each, of_each) = fillet(own, &doc);
+    let each = fixture::yielded(each, of_each);
+    let top =
+        |body: &BodyRead<Formula>| fixture::plane(Operand::select(body.clone(), vec![cap(family)]));
+    let mirror = |body: BodyRead<Formula>| -> AuthoredNode {
+        let plane = top(&body).into();
+        Node::Mirror { body, plane }
+    };
+    let split = |target: BodyRead<Formula>| -> AuthoredNode {
+        let tool = Operand::Pose(Box::new(PoseDef::Slide {
+            pose: top(&target).into(),
+            along: RoleRead::through(top(&target), PoseRole::Normal),
+            by: len(-1.0),
+        }));
+        let tool = tool.into();
+        Node::Split { target, tool }
+    };
+    for (what, held, fillet, body) in [
+        ("a fillet of one", one, of_one, read(of_one).into()),
+        (
+            "one fillet of each",
+            each,
+            of_each,
+            BodyRead::member(of_each, &[1]),
+        ),
+    ] {
+        for (seat, on_fillet, on_member) in [
+            (OperandSlot::Body, mirror(body.clone()), mirror(member())),
+            (OperandSlot::Target, split(body.clone()), split(member())),
+        ] {
+            let (held, reader) = fixture::insert(held.clone(), on_fillet);
+            let after = deleted(&held, fillet);
+            let (direct, twin) = fixture::insert(doc.clone(), on_member);
+            assert_eq!(
+                seated(&after, reader, seat),
+                seated(&direct, twin, seat),
+                "{what}, {seat:?}"
+            );
+            assert_eq!(seated(&after, reader, seat).2, 1, "{what}: one index");
+            let ev = eval::<f64>(&after);
+            assert!(
+                fixture::own_failure(&ev, reader).is_none(),
+                "{what}, {seat:?}: {:?}",
+                ev.node_error(reader)
+            );
+        }
+    }
 }
 
 /// `read` written at operand `seat` of `node`.

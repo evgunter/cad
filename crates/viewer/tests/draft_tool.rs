@@ -624,13 +624,9 @@ fn a_draft_from_another_bodys_face_runs_along_its_normal() {
         );
     };
     opens(&session);
-    let datum = session_insert(
-        &mut session,
-        SessionOp::AddDatum {
-            space: pncad::document::VarId::WORLD,
-            seat: None,
-        },
-    );
+    let space = (session.committed_doc().node_space(made)).expect("the draft's space");
+    let datum = SessionOp::AddDatum { space, seat: None };
+    let datum = session_insert(&mut session, datum);
 
     let as_read = |session: &DocSession, tools: &Tools| {
         let tool = tools.repick().expect("open");
