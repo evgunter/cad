@@ -5365,42 +5365,48 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     let wall = body.get_surface(held).unwrap_or_else(|miss| {
         unreachable!("{held:?} is a face's described surface, read off a live face: {miss}")
     });
-    // The seed runs the way the line goes, with the old corner at its middle.
+    // The section is traced from the middle of a seed that runs the way the
+    // line goes.
     let seed = Curve3::Line(geom::Line {
         origin: corner,
         dir: geom_core::UnitVec3::squared(line.shift),
     });
-    let half = line.shift.norm();
     // cover-reader: refuses — the old edge's cover is the region a section is read over where its arm reads one; this pair is a plane and a spline wall, whose section reads none, so no size of it moves an answer; no cover refuses the edge typed
     let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
-    let path = match section_near(
-        rooting.lane,
-        (&line.through, wall),
-        (&seed, (-half, half)),
-        &region,
-        arm,
-        band,
-    )
-    .map_err(esc)?
-    {
-        Ok(path) => path,
-        Err(why) => {
-            return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) })));
-        }
+    let traced = |over: (T, T)| -> Result<Option<Result<_, CornerVerdict<T>>>, _> {
+        let pair = (&line.through, wall);
+        let read = section_near(rooting.lane, pair, (&seed, over), &region, arm, band);
+        let path = match read.map_err(esc)? {
+            Ok(path) => path,
+            Err(why) => return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) }))),
+        };
+        let Some(span) = clamped_span(&path) else {
+            return Ok(None);
+        };
+        // The section is new, and may have more than one component: the walk
+        // is on the one that holds the old corner.
+        let (from, off) = passes_nearest(&path, span, corner, band);
+        let apart = gaps_apart(&[off], rooting.tol, band).map_err(esc)?;
+        Ok(Some(match apart {
+            None => Ok((path, span, from)),
+            Some(_) => Err(CornerVerdict::PathUnread {
+                why: Box::new(crate::offset_derive::SectionVerdict::NoBranch),
+            }),
+        }))
     };
-    let Some(span) = clamped_span(&path) else {
-        return Ok(None);
+    // From the old corner, which the wall holds; and where no curve is read
+    // from there, from its place on the new line. A wall cut to its face has
+    // its own corner at the old one, where a trace has no room to start.
+    let far = line.shift.norm();
+    let read = match traced((T::zero() - far, far))? {
+        Some(Err(first)) => traced((T::zero(), far + far))?.map(|again| again.map_err(|_| first)),
+        read => read,
     };
-    // The section is new, and may have more than one component: the walk is on
-    // the one that holds the old corner.
-    let (from, off) = passes_nearest(&path, span, corner, band);
-    if gaps_apart(&[off], rooting.tol, band)
-        .map_err(esc)?
-        .is_some()
-    {
-        let why = Box::new(crate::offset_derive::SectionVerdict::NoBranch);
-        return Ok(Some(Err(CornerVerdict::PathUnread { why })));
-    }
+    let (path, span, from) = match read {
+        Some(Ok(read)) => read,
+        Some(Err(verdict)) => return Ok(Some(Err(verdict))),
+        None => return Ok(None),
+    };
     let place = (group[0], inc.edge, Made::Derived, a.d);
     let rooted = rooting.travelled(
         (&path, span),
