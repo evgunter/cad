@@ -1001,8 +1001,9 @@ fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
     }
 }
 
-/// A spline wall in the pair: the plane × wall or wall × wall section,
-/// selected at the file's band and built at the run's, as an analytic
+/// A spline wall in the pair: against a round surface
+/// [`round_against_wall`]'s, and otherwise the plane × wall or wall × wall
+/// section, selected at the file's band and built at the run's, as an analytic
 /// pair's is ([`analytic_pair`]). A cap's rim that is the wall's own
 /// boundary row is that row ([`iso_of_wall`], taken before this).
 fn spline_pair(
@@ -1019,16 +1020,7 @@ fn spline_pair(
     let plane = matches!(sa, Surface::Plane { .. }) || matches!(sb, Surface::Plane { .. });
     let both_spline = sa.spline_chart().is_some() && sb.spline_chart().is_some();
     if !plane && !both_spline {
-        return Err(unbuilt(
-            file,
-            id,
-            format!(
-                "an edge between {}, whose section the kernel builds only against a plane or a \
-                 second spline wall",
-                pair_names(sa, sb)
-            ),
-            SECTION_LANE,
-        ));
+        return round_against_wall(spec, (sa, sb), extent, eps_band, unread);
     }
     // **A cap's rational rim is the wall's own row**: a rational
     // boundary row the cap plane holds is the native body's chart image of
@@ -1112,6 +1104,88 @@ fn spline_pair(
         between_ends,
         ..Chosen::built(Description::Intersection, carrier).standing(off)
     })
+}
+
+/// **An edge between a spline wall and a cylinder, a cone, a sphere or a
+/// torus** is the one branch of their section through the printed middle
+/// ([`geom_brep::ImplicitSection::read_about`]), certified on the wall's
+/// chart at the file's band and then built at the run's. The branch's chart
+/// tube holds the middle's own state on the section, so no other branch is
+/// taken for it however near it runs, and none of the others is read.
+fn round_against_wall(
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    extent: geom_brep::LeverBounds<f64>,
+    eps_band: geom_core::Band,
+    unread: &mut Unread,
+) -> Result<Chosen, StepImportError> {
+    let (id, file) = (unread.id, unread.file);
+    let what = || format!("the section of {}", pair_names(sa, sb));
+    let (side, wall, round) = match (sa, sb) {
+        (Surface::Nurbs(wall), round) => (Side::Plus, wall, round),
+        (round, Surface::Nurbs(wall)) => (Side::Minus, wall, round),
+        _ => return Err(unbuilt(file, id, what(), SECTION_LANE)),
+    };
+    // The section of a surface that holds a side of the wall runs along that
+    // side, where the wall ends and no branch is traced: the ring between two
+    // spans of a loft, one of them read as a cone.
+    if let Some(chosen) = side_piece(spec, &[(side, wall.as_ref())], unread)? {
+        return Ok(chosen);
+    }
+    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+    // The wall's rectangle bounds the search; the slab is only checked. It
+    // is the ball about the middle that holds the wall's net.
+    let reach = wall.control().iter().map(|p| p.distance(mid));
+    let domain = geom_brep::SsiDomain {
+        center: mid,
+        half_extent: reach.fold(0.0, max_bound),
+        extent: extent.below().length(),
+        floor_scale: 1.0,
+    };
+    let read = |band| {
+        let wall = (wall.as_ref(), geom_brep::ChartedNurbs::mint);
+        geom_brep::ImplicitSection::read_about(round, wall, domain, band, mid).flatten()
+    };
+    let refused = |e: geom_brep::SsiError, at_file: bool| match e {
+        geom_brep::SsiError::Escalated { cause, .. } if at_file => ambiguous(id, &cause, file),
+        e => march_refused(file, id, what(), e),
+    };
+    if file.band() != eps_band {
+        read(file.band()).map_err(|e| refused(e, true))?;
+    }
+    match read(eps_band).map_err(|e| refused(e, false))? {
+        geom_brep::SectionAt::Branch(branch) => {
+            on_component(id, spec, branch.carrier().clone(), file)
+        }
+        geom_brep::SectionAt::Region(_) => Err(unbuilt(
+            file,
+            id,
+            format!(
+                "{}, which runs within the band of the wall's own side",
+                what()
+            ),
+            SECTION_LANE,
+        )),
+    }
+}
+
+/// The refusal of edge `id` whose section `what` was not traced: the
+/// build's escalation, a cap reached as itself, and every other cause as
+/// the section's own lane.
+fn march_refused(file: FileBand, id: u64, what: String, e: geom_brep::SsiError) -> StepImportError {
+    match (e.ran_out(), e) {
+        (_, geom_brep::SsiError::Escalated { decision, cause }) => escalated_at(
+            file,
+            (BuiltEntity::Edge, id),
+            match decision {
+                geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
+                _ => BuildQuestion::Meeting,
+            },
+            cause,
+        ),
+        (Some(out), _) => spent(file, id, format!("the march of {what}"), out),
+        (None, e) => unbuilt(file, id, format!("{what}: {e}"), SECTION_LANE),
+    }
 }
 
 /// **A plane × wall section that is the wall's own iso** is stated as
@@ -1505,16 +1579,8 @@ fn served_pair(
         }
         return Err(match carried {
             Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::Escalated { decision, cause },
-            ))) => escalated_at(
-                file,
-                (BuiltEntity::Edge, id),
-                match decision {
-                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
-                    _ => BuildQuestion::Meeting,
-                },
-                cause,
-            ),
+                e @ geom_brep::SsiError::Escalated { .. },
+            ))) => march_refused(file, id, String::new(), e),
             Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
             Err(e) => match e.ran_out() {
                 Some(out) => spent(
@@ -1571,8 +1637,19 @@ fn served_pair(
             }
         });
     };
-    // A marched loop is periodic; its edge is an arc of the loop, read on
-    // a clamped spline of one turn.
+    on_component(id, spec, component, file)
+}
+
+/// **The edge on the component of its pair's section that it runs on**, in
+/// the printed curve's sense, which is proved to lie on it
+/// ([`on_description`]). A marched loop is periodic; its edge is an arc of
+/// the loop, read on a clamped spline of one turn.
+fn on_component(
+    id: u64,
+    spec: &EdgeSpec,
+    component: Curve3<f64>,
+    file: FileBand,
+) -> Result<Chosen, StepImportError> {
     let carrier = match running_with(id, component, spec, file)? {
         Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(
             id,
@@ -2489,8 +2566,8 @@ fn iso_of_wall(
             }
         }
     }
-    if let (&[one, other], false) = (walls.as_slice(), one_record) {
-        return side_piece(spec, [one, other], unread);
+    if walls.len() == 2 && !one_record {
+        return side_piece(spec, &walls, unread);
     }
     Ok(None)
 }
@@ -2529,7 +2606,8 @@ impl WallSide {
     }
 }
 
-/// **An edge that is a piece of a side two spline walls share**: the sides
+/// **An edge that is a piece of a side its spline walls hold**, two walls or
+/// the one beside a round surface: the sides
 /// of a loft's wall end at its corners, and an edge on one ends also where
 /// the two walls turn from convex to concave. The printed carrier lies on a
 /// side of each wall over its trim, read at the file's band
@@ -2537,7 +2615,7 @@ impl WallSide {
 /// carried on the whole of it, as an edge that spans the side is: on its
 /// line where the side reads as the straight map, else on the side itself.
 ///
-/// **Both walls hold the edge on a side, or it is the section's.** One
+/// **Every spline wall holds the edge on a side, or it is the section's.** One
 /// wall's side that runs through the inside of the other is a crossing of
 /// the two or a touch, which the section reads. A side that closes on
 /// itself is withheld: lying on it does not say which way round the edge
@@ -2547,14 +2625,15 @@ impl WallSide {
 /// file's band, as an iso can off the plane that holds it ([`level_iso`]).
 /// The description says only that it is the first wall's iso. How far it is
 /// from the second wall is stated by that wall's certificate, which is held
-/// at ε, so an edge further off than that refuses.
+/// at ε, so an edge further off than that refuses. A round surface beside the
+/// one wall is held the same way.
 fn side_piece(
     spec: &EdgeSpec,
-    walls: [(Side, &geom::NurbsSurface<f64>); 2],
+    walls: &[(Side, &geom::NurbsSurface<f64>)],
     unread: &mut Unread,
 ) -> Result<Option<Chosen>, StepImportError> {
     let id = unread.id;
-    let [first, second] = walls.map(|(wall, net)| -> Result<_, StepImportError> {
+    let held = walls.iter().map(|&(wall, net)| {
         for (column, end) in [(true, false), (true, true), (false, false), (false, true)] {
             let side = WallSide::of(net, column, end)
                 .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
@@ -2570,7 +2649,9 @@ fn side_piece(
         }
         Ok(None)
     });
-    let (Some((wall, side, off)), Some(_)) = (first?, second?) else {
+    let held = held.collect::<Result<Vec<_>, StepImportError>>()?;
+    let held: Option<Vec<_>> = held.into_iter().collect();
+    let Some((wall, side, off)) = held.and_then(|held| held.into_iter().next()) else {
         return Ok(None);
     };
     let WallSide {
@@ -4250,6 +4331,116 @@ mod tests {
             !e.to_string().contains(geom_core::KERNEL_LIMIT_RECOURSE),
             "the bare text ends at its payload: {e}"
         );
+    }
+
+    /// **An edge between a spline wall and a round surface is the branch its
+    /// printed middle is on**, for a cylinder, a cone, a sphere and a torus
+    /// whose two loops are on the wall at once. The printed curves are arcs of
+    /// the section read whole, each loop's own; one moved off the section by
+    /// 100 ε refuses.
+    ///
+    /// Mutants: the branch read about a point other than the printed middle;
+    /// the printed curve not held to the branch.
+    #[test]
+    fn an_edge_on_a_spline_wall_is_the_branch_its_printed_middle_is_on() {
+        let eps_band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let file = FileBand::test(eps_band.zero());
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let bulge = [[0.0, 0.1, 0.05], [0.2, 0.9, 0.1], [0.0, 0.15, 0.0]];
+        let control = (0..9).map(|i| {
+            let (i, j) = (i / 3, i % 3);
+            Point3::new(i as f64 - 1.0, j as f64 - 1.0, bulge[i][j])
+        });
+        let wall = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(k(), k(), control.collect(), vec![1.0; 9]).unwrap(),
+        ));
+        let about =
+            |z| geom::Frame::new(Point3::new(0.05, 0.02, z), Vec3::unit_z(), Vec3::unit_x());
+        let tol = Tol::witness();
+        let radius = |r| geom::Radius::fixture(r, tol);
+        let rounds = [
+            (
+                Surface::Cylinder {
+                    frame: about(0.0),
+                    radius: radius(0.4),
+                },
+                1,
+            ),
+            (
+                Surface::Cone {
+                    frame: about(-0.6),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
+                },
+                1,
+            ),
+            (
+                Surface::Sphere {
+                    frame: about(0.2),
+                    radius: radius(0.5),
+                },
+                1,
+            ),
+            (
+                Surface::Torus {
+                    frame: about(0.2),
+                    ring: geom::RingTorus::fixture(0.5, 0.25, tol),
+                },
+                2,
+            ),
+        ];
+        let lane = Some(geom_brep::SsiLane::marched());
+        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), 2.0);
+        for (round, loops) in rounds {
+            let read = geom_brep::pair_section(&wall, &round, Some(ball), lane, eps_band).unwrap();
+            let geom_brep::SectionRead::Built(section) = read else {
+                panic!("a wall's section is the section value's")
+            };
+            let section = section.read_whole(lane, eps_band).unwrap();
+            let carried = section.carry(lane, eps_band).unwrap();
+            assert_eq!(carried.components().len(), loops, "{round:?}");
+            for component in carried.components() {
+                let Curve3::Periodic(turn) = component.carrier().curve() else {
+                    panic!("a loop inside the wall")
+                };
+                let turn = turn.base_opening();
+                let (t0, t1) = turn.domain();
+                let printed = |off: f64| EdgeSpec {
+                    start: 1,
+                    end: 2,
+                    carrier: {
+                        let control = turn.control().iter();
+                        let moved = control.map(|&p| p + Vec3::unit_z() * off).collect();
+                        let weights = turn.weights().to_vec();
+                        let knots = turn.knots_f64_interim().clone();
+                        let moved = geom::NurbsCurve3::new(knots, moved, weights).unwrap();
+                        Curve3::Nurbs(std::sync::Arc::new(moved))
+                    },
+                    t0: t0 + 0.1 * (t1 - t0),
+                    t1: t0 + 0.7 * (t1 - t0),
+                    reversed: false,
+                    curve: None,
+                };
+                let extent = geom_brep::LeverBounds::Exact(geom_core::Lever::curvature_radius(1.0));
+                let read = |spec: &EdgeSpec, pair| {
+                    round_against_wall(spec, pair, extent, eps_band, &mut Unread::of(7, file))
+                };
+                let spec = printed(0.0);
+                for pair in [(&wall, &round), (&round, &wall)] {
+                    let chosen = read(&spec, pair).unwrap_or_else(|e| panic!("{e:?}"));
+                    assert!(matches!(chosen.description, Description::Intersection));
+                    let built = chosen.carrier.unwrap();
+                    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+                    let off = distance_to(&built, mid, file).upper;
+                    assert!(off < 10.0 * eps_band.zero(), "{off:e} off its own loop");
+                }
+                let missed = read(&printed(100.0 * eps_band.zero()), (&wall, &round));
+                assert!(
+                    matches!(missed, Err(StepImportError::Interpretation { .. })),
+                    "{:?}",
+                    missed.map(|c| c.carrier)
+                );
+            }
+        }
     }
 
     /// **A section circle takes only the edge that lies on it**: where the

@@ -4,7 +4,7 @@ kind: issue
 title: An imported edge between two surfaces whose section the C5 table does not build refuses not-yet-supported
 status: open
 opened: 2026-11-18
-priority: P0
+priority: P2
 cost: H
 ---
 
@@ -43,15 +43,16 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 - `20sffactory/community_robot_arm` @ `6c2f57390f01`, `CAD Files/toolheads_stl/28byj_cover_by_woutervanschaik/Cap.stp` (Autodesk Inventor 2019; CC-BY-4.0; sha256 `2e391e6e7740`)
 - `svalinn/parastell` @ `de7d2978ff31`, `tests/files_for_tests/magnet_geom.step` (; MIT; sha256 `71c68f8f9f00`)
 
-## A hole in a lofted or swept wall (2026-12-26)
+## A hole in a lofted or swept wall is read (2026-12-26)
 
-The STEP round-trip survey met the pair of a spline wall with a quadric on 14
-of its bodies at ε 1e-9: a spline wall against a cylinder 9 times, a cone twice
-and a torus twice, and the tour's teapot vessel, a sphere against a spline
-wall. The kernel cuts each natively. The survey's are lofts and
-sweeps less a drill (a straight, countersunk or rounded one) that enters by a
-spline wall. A hole in a lofted wall is ordinary, so the band is P0. A plane against a spline wall, and
-two spline walls, come back.
+An edge between a spline wall and a cylinder, a cone, a sphere or a torus is
+the one branch of their section through the printed middle
+(`round_against_wall`, `crates/step-import/src/build.rs`), or the wall's own
+side where it runs along one. Held by
+`crates/step-import/tests/a_drilled_spline_wall_reads_back.rs`.
+
+A hole whose vertex only a spline wall fixes still refuses, at the vertex:
+`a-vertex-only-a-spline-wall-fixes-refuses-not-yet-supported`.
 
 The circle between two bands of one cylinder, which names this row too, asks
 for no section and has a row of its own:
