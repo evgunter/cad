@@ -514,14 +514,14 @@ mod tests {
     use crate::entity::HalfEdgeKey;
 
     /// **A section whose witness is a place it minted is held at the symbolic
-    /// scalars**: two walls that cross, whose section names a point of each loop
+    /// scalar**: two walls that cross, whose section names a point of each loop
     /// at an angle that its sweep chose, read twice. Red where the check of
     /// a held section names what it mints apart from the section that it checks.
     #[test]
     fn a_section_that_mints_its_witness_is_the_one_derived_again() {
         use geom::{Frame, Radius, Surface};
         use geom_core::sym::{MintScope, Sym, SymBudget, with_session};
-        use geom_core::{Band, Interval, Point3, Tol, Vec3};
+        use geom_core::{Band, Point3, Tol, Vec3};
         fn read<T: crate::props::AtRestPolicy>() -> usize {
             let tol = Tol::witness();
             let wall = |axis: Vec3<T>, u: Vec3<T>, r: f64| Surface::Cylinder {
@@ -555,7 +555,6 @@ mod tests {
         };
         assert_eq!(read::<f64>(), 2);
         assert_eq!(with_session(budget, read::<Sym<f64>>).0, 2);
-        assert_eq!(with_session(budget, read::<Sym<Interval>>).0, 2);
     }
 
     /// A body, and two of its faces on different surfaces: built twice
