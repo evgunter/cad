@@ -105,7 +105,7 @@ The split at the midpoint in each face's own chart, each half held to that lane'
 
 Stage 1 measures what the list above names, on the lanes' own certificates and with the chart midpoint, over the `mesh` suite at the three ε, and stops if any half refuses on a body that meshes today. Stage 2 builds it.
 
-Neighbouring rows: `a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles` (main's unsplit bore: closed by the chord floor here); `a-walked-sides-reach-exclusion-is-read-only-by-the-walk` (moot once the walk's rule retires); `work/tesslie/the-shared-side-rule-on-the-spline-arm-has-no-witness.md` (the lens above is a candidate witness); `work/vigil/the-admesh-gate-cannot-see-an-edge-of-four-triangles.md`; unit 6 (`rectangle-faces-move-to-the-chart-lane`).
+Neighbouring rows: `a-strip-against-a-neighbour-holding-both-rims-makes-an-edge-of-four-triangles` (main's unsplit bore: closed by the chord floor here); `a-walked-sides-reach-exclusion-is-read-only-by-the-walk` (moot once the walk's rule retires); `work/tesslane/the-shared-side-rule-on-the-spline-arm-has-no-witness.md` (the lens above is a candidate witness); `work/vigil/the-admesh-gate-cannot-see-an-edge-of-four-triangles.md`; unit 6 (`rectangle-faces-move-to-the-chart-lane`).
 
 ## Closed (2026-12-05, PR 7573)
 

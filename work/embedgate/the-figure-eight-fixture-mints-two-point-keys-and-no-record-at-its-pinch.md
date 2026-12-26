@@ -39,3 +39,15 @@ fixture must:
 The row then waits on `the-gate-reads-a-confirmed-contact-record-as-a-tie`
 like every other recorded slit. A fixture that cannot state its own
 contact should not be what a test reads as a valid body.
+
+## Read 2026-12-26 (nothing run)
+
+Half of this is done on main. `figure_eight_plate`
+(`crates/topo/tests/a_figure_eight_hole_cut_through_its_pinch.rs`) now finishes with
+`Built::of(body).recording(records)`, and its `pinch` lists three touches: the two vertices at the top end,
+the two at the bottom end, and the two coincident drop edges, edge-edge. So "no record" in the title no
+longer holds. The other half stands: `drill_hole` (`crates/topo/src/test_support_fixtures.rs`) still makes
+each drop by its own `mev_line`, and `pinch` still looks for two vertices at each end and passes them as a
+vertex-vertex touch, so each end likely keeps two point keys. The next step is to decide whether the
+vertex-vertex record is enough for the gate, or the fixture must also share the key
+(`Body::share_point`, `crates/topo/src/body.rs`, is `pub(crate)`).

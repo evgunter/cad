@@ -2,8 +2,9 @@
 id: two-parts-of-one-lost-region-that-stand-apart-are-one-divider
 kind: issue
 title: Where a region was lost from merged tops, two members' parts of it that stand apart are still read as one divider
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -51,3 +52,16 @@ taken for a touch wherever the regions share area, whoever's area it is
 region that would always hold, so the cure needs the question answered: a point of one
 part's outline read against the face that holds the other, which the fold has at the
 step and the end pass does not.
+
+## Closed (2026-12-26)
+
+Each member's part of a lost region is an obstacle of its own, joined to another where
+their outlines meet or where one holds a point of the other (`HeldPart::touches`), which
+answers both causes. A part carries the region and the member's face that hold it, so
+the end pass reads a point against them, and the guess by shared area is gone.
+
+Both shapes above, and the second with `b` and `k` as one L, are right in every order run
+(60 each), and the L is pinned:
+`two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles`. One member's part that
+is in two pieces is still one obstacle
+(`one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider`).

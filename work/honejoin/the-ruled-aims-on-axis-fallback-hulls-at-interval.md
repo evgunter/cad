@@ -28,3 +28,14 @@ ruling
 (`an-aimed-rays-start-past-a-sections-whole-ellipse-loses-its-wall-roots-and-reads-the-wrong-side`).
 
 Moved from SIDETIES to HONEJOIN on 2026-11-20, by `git mv`, when SIDETIES merged into HONEJOIN: SIDETIES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Read 2026-12-26 (nothing run)
+
+Still so, and the box is wider than a hull of two directions.
+`RuledFaceRegion::aim` (`crates/topo/src/ruled_region.rs`) forms
+`radial / rho.select_le_zero(1, rho) + u_ref * on_axis`. Where `rho`
+is not decided off zero the divisor is the hull of 1 and `rho`
+(`Interval::select_le_zero`), whose low end is `rho`'s own, zero for a norm
+whose box reaches zero. So the quotient is likely unbounded there, and not a
+box between two unit directions. The numerator is not guarded either: only
+the divisor and the `u_ref` term go through the select.
