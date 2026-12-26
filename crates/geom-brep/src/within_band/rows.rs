@@ -619,7 +619,7 @@ fn a_measured_miss_states_one_decision_at_both_scalars() {
             // At a point the floor is asked whether it shows a miss, and one in
             // the gap that shows none escalates on itself: its answer and its
             // escalation. An enclosure is asked for one sign.
-            let short = *scalar == "f64" && ending == "gap";
+            let short = scalar == "f64" && ending == "gap";
             let want: &[_] = if short { &[value, value] } else { &[value] };
             assert_eq!(asked, want, "{tag}");
             if ending == "gap" {
