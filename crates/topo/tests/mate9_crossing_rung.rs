@@ -50,7 +50,7 @@
 //!
 //! ε posture (issue-1356 discipline): every coincidence is a shared
 //! f64 literal and every fixture here is AXIS-ALIGNED, so the margins
-//! the crossing point (`topo::CensusRead::EdgesGap`/`_span`), the region
+//! the crossing (`topo::CensusRead::EdgesCross`'s readings), the region
 //! decisions (`topo::CensusRead::ConfinedCarrier`, `contfp`'s rows, the
 //! chart-region rows behind `declared_overlap`), the dihedral gate
 //! and the side test (`geom_brep::WedgeRead::Wedge`, `geom_brep::WedgeRead::MaterialSide`)
@@ -369,27 +369,15 @@ fn a_perpendicular_pair_holding_the_point_names_nothing() {
 /// measured red counts are recorded in the PR.
 #[test]
 fn an_unverified_point_holding_pair_backs_no_crossing() {
-    let post: common::Prism<f64> = common::prism_z(
-        &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-        0.0,
-        0.5,
-        Tol::witness(),
-    );
-    let shelf: common::Prism<f64> = common::prism_z(
-        &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-        0.5,
-        0.54,
-        Tol::witness(),
-    );
+    let seat = common::straddle_seat(Tol::witness());
     let block: common::Prism<f64> = common::prism_z(
         &[(0.10, 0.30), (0.30, 0.30), (0.30, 0.50), (0.10, 0.50)],
         0.5,
         0.54,
         Tol::witness(),
     );
-    let post_top = post.top_face;
-    let mut body = post.body;
-    let _ = topo::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+    let post_top = seat.post_top;
+    let mut body = seat.body;
     let bkeys = topo::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
     let block_bottom = bkeys.face(block.bottom_face).unwrap();
 

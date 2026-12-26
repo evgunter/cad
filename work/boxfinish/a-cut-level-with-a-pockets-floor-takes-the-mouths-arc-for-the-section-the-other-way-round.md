@@ -47,6 +47,6 @@ a pocket's floor.
 
 The join asks the row's question: an arc in the plane stands in for the chord
 only where it leaves its crossing the way the pairing's section does
-(`runs_as_paired`, `crates/topo/src/chord_join.rs`). The 12 answer, and so do
+(`edge_is_paired_section`, `crates/topo/src/chord_join.rs`). The 12 answer, and so do
 the three combs and drum 4, each both ways up. An arc cannot simply never stand
 in: a plane through the edge two walls meet in has that edge for its section.

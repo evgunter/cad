@@ -37,11 +37,10 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, eval, failures};
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, VarName, persist,
+    Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    SlotId, StepArg, VarName, persist,
 };
 use fixture::digest::digest;
 use fixture::{ang, insert, len, revolve_about, scl, square, step, tol};
@@ -227,7 +226,7 @@ fn both_sweeps_evaluate_in_one_document() {
 /// - `boss_union`: judged, but for its move at PR 8072, pinned unjudged on
 ///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// - `cut_cylinder`: pinned, unjudged, on that row and on
-///   `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
+///   `work/curve/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
 ///   and
 ///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`;
 /// - `kitchen_sink`: judged against its closed forms by
@@ -235,12 +234,21 @@ fn both_sweeps_evaluate_in_one_document() {
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0x9b81_fcb6_7c94_3cfc),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so its tables spell and order them otherwise; no body moved.
+        ("die", 0xb881_47d5_ef2f_9e41),
         ("corner_table", 0x2847_8ba2_a879_13af),
         // This and the one below: pinned unjudged, on the rows the doc lists.
-        ("cut_cylinder", 0xc719_d5fa_b17f_e4a7),
+        // Re-cut at PR 10682 (a split pairs its crossings face by face): the
+        // section's chords take the section as the pairing read it, so its
+        // edges read the cutting plane from its other side. No vertex, face or
+        // count moved; only the section curves' statements and the plane
+        // record they cite (on cut_cylinder the ellipse is stated the other
+        // way round, its ends' bits unchanged).
+        ("cut_cylinder", 0xfc48_5fec_e19b_6611),
         ("boss_union", 0x126a_c1bf_f1c5_50b5),
-        ("kitchen_sink", 0xa19a_725f_8f6c_5499),
+        // Re-cut at PR 10682, as cut_cylinder above.
+        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -502,17 +510,6 @@ fn a_revolve_over_an_on_axis_edge_mints_no_wall_for_it() {
     );
 }
 
-/// One evaluation, optionally served from a prior one.
-fn memo_eval(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol(),
-    )
-}
-
 /// **The memo never serves a sweep under a spelling the document no
 /// longer holds.**
 ///
@@ -528,7 +525,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
     let doc = doc_with_r("seat7-memo");
     let (doc, profile_a, a) = extruded(doc, vec![circle_loop(param("r"))]);
     let (doc, _, b) = extruded(doc, vec![circle_loop(param("r"))]);
-    let ev1 = memo_eval(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
 
     // A's carrier radius becomes the LITERAL of the same value.
@@ -545,7 +542,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = memo_eval(&doc, Some(&ev1));
+    let ev2 = fixture::run_after(&doc, Some(&ev1), &EvalOptions::default());
     assert!(failures(&ev2).is_empty(), "{:?}", failures(&ev2));
     assert!(
         ev2.reused > 0,
@@ -567,7 +564,7 @@ fn the_memo_never_serves_a_sweep_a_stale_spelling() {
             fresh: Vec::new(),
         },
     );
-    let ev3 = memo_eval(&doc, Some(&ev2));
+    let ev3 = fixture::run_after(&doc, Some(&ev2), &EvalOptions::default());
     assert!(failures(&ev3).is_empty(), "{:?}", failures(&ev3));
     let ra = cylinder_walls(&(body_of(&ev3, a)))[0].1;
     let rb = cylinder_walls(&(body_of(&ev3, b)))[0].1;
@@ -671,7 +668,7 @@ fn a_chain_arcs_radius_spelling_moves_the_profiles_key() {
     let doc = doc_with_r("seat7-chain-arc");
     let (doc, profile_a, a) = extruded(doc, vec![one_arc_chain(param("r"))]);
     let (doc, _, peg) = extruded(doc, vec![circle_loop(param("r"))]);
-    let ev1 = memo_eval(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(failures(&ev1).is_empty(), "{:?}", failures(&ev1));
     let walls = cylinder_walls(&(body_of(&ev1, a)));
     assert_eq!(
@@ -695,7 +692,7 @@ fn a_chain_arcs_radius_spelling_moves_the_profiles_key() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = memo_eval(&doc, Some(&ev1));
+    let ev2 = fixture::run_after(&doc, Some(&ev1), &EvalOptions::default());
     assert!(failures(&ev2).is_empty(), "{:?}", failures(&ev2));
     assert_ne!(
         key_of(&ev1, profile_a),

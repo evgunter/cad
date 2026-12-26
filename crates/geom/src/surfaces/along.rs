@@ -117,9 +117,9 @@ impl Surface<Interval> {
                     dvv: zero,
                 }
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (r, t, z) = legs(frame)?;
-                let (s_a, c_a) = half_angle.sin_cos();
+                let (s_a, c_a) = slope.sin_cos();
                 JetAlong {
                     du: t * (v * s_a),
                     dv: z * c_a + r * s_a,
@@ -129,6 +129,18 @@ impl Surface<Interval> {
                 }
             }
             Surface::Sphere { frame, radius } => revolved(frame, zero, radius.get())?,
+            Surface::Spheroid { frame, radii } => {
+                let (r, t, z) = legs(frame)?;
+                let (s_v, c_v) = v.sin_cos();
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                JetAlong {
+                    du: t * (a * c_v),
+                    dv: z * (c * c_v) - r * (a * s_v),
+                    duu: -(r * (a * c_v)),
+                    duv: -(t * (a * s_v)),
+                    dvv: -(r * (a * c_v) + z * (c * s_v)),
+                }
+            }
             Surface::Torus { frame, ring } => {
                 revolved(frame, ring.major_radius(), ring.minor_radius())?
             }
@@ -154,7 +166,7 @@ mod tests {
     use geom_core::{Interval, Point3, Real, Tol, Vec3};
     use test_utils::fuzz::{self, Rng};
 
-    use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+    use crate::{ConeSlope, Frame, Radius, RingTorus, SpindleSheet, Surface};
 
     test_utils::gated_to![
         "crates/geom/src/curves/boxes.rs",
@@ -197,7 +209,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame,
-                    half_angle: HalfAngle::fixture(0.4),
+                    slope: ConeSlope::fixture_half_angle(0.4),
                 },
                 (0.0, 2.0),
             ),
@@ -214,6 +226,13 @@ mod tests {
                     ring: RingTorus::fixture(1.3, 0.4, tol),
                 },
                 (0.0, TAU),
+            ),
+            (
+                Surface::Spheroid {
+                    frame,
+                    radii: crate::SpheroidRadii::fixture(0.8, 1.7, tol),
+                },
+                (-1.5, 1.5),
             ),
             (
                 Surface::Spindle {
@@ -319,7 +338,7 @@ mod tests {
         let cone = geom_core::scalar_map::MapScalar::walked(
             &Surface::Cone {
                 frame: Frame::new(Point3::new(0.0, 2.5e-8, 0.0), axis, u_ref),
-                half_angle: HalfAngle::fixture(alpha),
+                slope: ConeSlope::fixture_half_angle(alpha),
             },
             &geom_core::lift::Stated(&iv),
         );

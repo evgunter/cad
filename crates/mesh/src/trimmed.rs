@@ -5370,17 +5370,14 @@ pub(super) mod tests {
             let routes = crate::tessellate::Routes::witness(&body);
             for (fk, face) in body.faces() {
                 let surface = body.face_surface(fk).unwrap();
-                let geom::Surface::Cone {
-                    frame, half_angle, ..
-                } = *surface
-                else {
+                let geom::Surface::Cone { frame, slope, .. } = *surface else {
                     continue;
                 };
                 let (apex, axis) = (frame.origin(), frame.axis());
                 if routes.lane(fk).unwrap().is_none() {
                     continue;
                 }
-                let window = crate::sizing::cone_face_rho_max(&body, fk, half_angle.get()).unwrap();
+                let window = crate::sizing::cone_face_rho_max(&body, fk, slope).unwrap();
                 let (mut widest, mut rim) = (0.0f64, 0.0f64);
                 for (_, ek, _) in crate::boundary::loop_half_edges(&body, face.outer, fk).unwrap() {
                     let curve = body
@@ -5951,10 +5948,10 @@ pub(super) mod tests {
                 (
                     Surface::Cone {
                         frame: geom::Frame::new(far, axis, u_ref),
-                        half_angle: geom::HalfAngle::fixture(0.5),
+                        slope: geom::ConeSlope::fixture_half_angle(0.5),
                     },
                     Analytic::Cone {
-                        half_angle: 0.5,
+                        slope: geom::ConeSlope::fixture_half_angle(0.5),
                         rho_max: scale,
                     },
                 ),
@@ -7816,7 +7813,7 @@ pub(super) mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             }
         }
 

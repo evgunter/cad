@@ -4,6 +4,8 @@ kind: issue
 title: a cone face reaching its apex by two struts reports an `internal:` message, which a file can reach
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

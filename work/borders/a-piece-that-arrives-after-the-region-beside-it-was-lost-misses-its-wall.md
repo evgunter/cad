@@ -2,8 +2,9 @@
 id: a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall
 kind: issue
 title: A piece whose edge lies along one operand's rim misses the wall there where the region lost across it was the other operand's, in some member orders or in every one
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -71,6 +72,14 @@ table judged by hand and not at the commonest one, which is wrong with the slant
 in 60 of the 80 that build at 0. Do not pin the leaning variants to the table read
 off the regions, since the tilt makes that one wrong in places.
 
+**What an edge already holds** (BOXFINISH): its carrier is a
+`geom_brep::StatedCurve`, which knows whether two edges are pieces of one stated
+curve. That is no answer to the question here. A section edge laid along a rim
+that copies the rim's edge does share its statement (`chord_join`'s
+`along_edge_spec`), but one read off the two surfaces does not, a line's chord
+states a line of its own, and nothing in it names the rim's edge. So the row
+above is still to be built, beside it.
+
 ## The record it builds on (2026-12-24, PR 10872)
 
 A lost region stands in its operand's clone (`topo::LostRegion::body`). Its dead
@@ -110,7 +119,21 @@ the second piece should cite `p`'s wall `x = 6` as well.
 - `b` = `[1,9]×[4,5]×[2,4]` and `c` = `[2,5]×[1,4]×[1,3]`.
 
 The piece of the top at `z = 2` that holds the origin should cite `c`'s walls
-`x = 2` and `y = 1` and `p`'s `x = 1` and `y = 4`. It misses `x = 1`, along which
-`b`'s bottom is lost over the notch.
+`x = 2` and `y = 1` and `p`'s `x = 1` and `y = 4`. It misses both of `p`'s, along
+which `b`'s bottom is lost over the notch.
 
 The three shapes are to be pinned with the two above.
+
+## Closed (2026-12-25)
+
+The kernel publishes three rows that it had read already: which operand edges a germ
+runs along on both sides (`BooleanNaming::shared_rims`), which section edges were
+minted along an operand's edge (`rim_chords`), and the zip's pairs (`zipped_edges`).
+A finished edge borders a lost region where both run along one line by those rows and
+overlap over a length. No edge is compared by value. Of a region lost from tops that
+had merged, only the part that the piece's own members hold is asked
+(`NaryStep::parts`).
+
+Every shape above is right in every order that builds, the second fault in shape 6
+too, and all are pinned in `emit_union_borders`. On a curved edge the fault is still
+there (`a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side`).

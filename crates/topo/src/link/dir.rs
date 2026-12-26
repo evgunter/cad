@@ -44,6 +44,12 @@ pub(crate) struct Dir<T: Real> {
     /// Where its rays leave: the cone's point, but for a corner standing
     /// off it ([`Dir::leaving`]) and what is drawn from its rays.
     leaves: Leaves<T>,
+    /// **How far its face runs along it**, a ray of a sector: what a sheet
+    /// is there over ([`super::Sector::runs_along`]). Its extent, but for a
+    /// corner's divider, which is read over a length its corner's edges give
+    /// and which says nothing of the face's width: the face's own there, or
+    /// `None` where that is not known ([`crate::bound_side`]).
+    run: Option<geom_brep::LeverBounds<T>>,
 }
 
 /// **Where a direction's rays leave**: the cone's point, a corner's own,
@@ -143,6 +149,7 @@ impl<T: Decide> Dir<T> {
             extent: reach,
             far: None,
             leaves: Leaves::Cone,
+            run: Some(reach),
         }
     }
 
@@ -174,7 +181,11 @@ impl<T: Decide> Dir<T> {
     /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        Self::at(self.unit(), self.extent.widened((from - at).norm()))
+        let moved = (from - at).norm();
+        Self {
+            run: self.run.map(|run| run.widened(moved)),
+            ..Self::at(self.unit(), self.extent.widened(moved))
+        }
     }
 
     /// **This direction's extent, used by one leaving where `x` does**:
@@ -187,6 +198,24 @@ impl<T: Decide> Dir<T> {
         } else {
             self.extent.widened(self.apart(x))
         }
+    }
+
+    /// **How far this ray's face runs along it** ([`Dir::run`]), used by a
+    /// direction leaving where `x` does, widened as [`Dir::extent_at`]
+    /// widens an extent.
+    pub(super) fn run_at(self, x: Self) -> Option<geom_brep::LeverBounds<T>> {
+        let run = self.run?;
+        Some(if self.leaves.same(x.leaves) {
+            run
+        } else {
+            run.widened(self.apart(x))
+        })
+    }
+
+    /// **This ray over its face's run** ([`Dir::run`]), and as it stands where
+    /// that is not known: what a reference on the face is drawn from.
+    pub(super) fn on_its_face(self) -> Self {
+        self.run.map_or(self, |run| self.at_extent(run))
     }
 
     /// **This direction at another extent**, leaving where it leaves: a
@@ -213,27 +242,28 @@ impl<T: Decide> Dir<T> {
 
     /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
     /// support stands behind it (`boolean::sectors::BoolSector`): a line
-    /// edge's chord at its exact reach, its far vertex held, its unit the
-    /// chord's own (`dir` is the chord's direction, read off the same two
-    /// points); a curved edge's tangent at its reach from the vertex, from
-    /// below and from above; a divider over the extent the walk drew it
-    /// in (`star::walk::Divider`). Refuses with why for a divider that has
-    /// none ([`crate::bound_side::NoReach`]).
+    /// edge at its exact reach, its far vertex held; a curved edge at its
+    /// reach from the vertex, from below and from above; a divider over the
+    /// extent the walk drew it in (`star::walk::Divider`). Refuses with why
+    /// for a divider that has none ([`crate::bound_side::NoReach`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,
     ) -> Result<Self, crate::bound_side::NoReach> {
         use crate::bound_side::BoundSupport;
         Ok(match support {
-            BoundSupport::Chord { base, far } => Self {
+            BoundSupport::Chord { far, .. } => Self {
                 far: Some(far),
                 ..Self::at(
-                    UnitVec3::chord(far - base).0,
+                    UnitVec3::held(dir),
                     geom_brep::LeverBounds::Exact(support.lever()),
                 )
             },
             BoundSupport::Conic { reach, .. } => Self::at(UnitVec3::squared(dir), reach),
-            BoundSupport::Bisector { reach, .. } => Self::at(UnitVec3::squared(dir), reach.over()?),
+            BoundSupport::Bisector { reach, run, .. } => Self {
+                run,
+                ..Self::at(UnitVec3::squared(dir), reach.over()?)
+            },
             BoundSupport::Extent(l) => {
                 Self::at(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
             }
@@ -249,6 +279,7 @@ impl<T: Decide> Dir<T> {
     pub(crate) fn opposite(self) -> Self {
         Self {
             leaves: self.leaves,
+            run: self.run,
             ..Self::at(self.unit().reversed(), self.extent)
         }
     }
@@ -292,6 +323,7 @@ impl<T: Decide> Dir<T> {
             extent,
             far: None,
             leaves: a.leaves.between(b.leaves),
+            run: Some(extent),
         })
     }
 
@@ -333,7 +365,11 @@ impl<T: Decide> Dir<T> {
     /// caller's to state. `None` where the chord has no reach.
     pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
         use crate::bound_side::BoundSupport;
-        Self::of_bound(far - base, BoundSupport::Chord { base, far }).ok()
+        Self::of_bound(
+            UnitVec3::chord(far - base).0.get(),
+            BoundSupport::Chord { base, far },
+        )
+        .ok()
     }
 
     /// **This ray as a line edge runs along it to its vertex `far`**: an

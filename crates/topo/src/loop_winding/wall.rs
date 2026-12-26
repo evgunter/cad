@@ -76,6 +76,7 @@ use crate::props::AtRestPolicy;
 /// piece is loose by its bend squared, and this many hold the whole of a
 /// section to a thousandth of its length, at 32 square roots an edge
 /// (`wall_rows::a_sections_area_and_length_are_its_own`).
+// work-bound: unspendable — every piece is read, and how loose the length is turns on how many
 const LENGTH_PIECES: usize = 32;
 
 /// **A plane section of a cylinder, unrolled**: `x` linear in `t`, and `y`

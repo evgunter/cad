@@ -136,6 +136,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
+use super::cells;
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
@@ -187,8 +188,7 @@ geom_core::decisions! {
 }
 
 #[cfg(test)]
-mod carry_rows;
-mod cells;
+pub(super) mod carry_rows;
 mod curved;
 mod faces;
 #[cfg(test)]
@@ -667,9 +667,9 @@ impl Pivot {
 /// step, and its form, the stored surface's certified sign deciding it
 /// ([`ImplicitForm::plus_lift`]).
 #[derive(Clone, Copy)]
-struct Bracketed<'a> {
-    surface: &'a Surface<f64>,
-    form: &'a ImplicitForm,
+pub(super) struct Bracketed<'a> {
+    pub(super) surface: &'a Surface<f64>,
+    pub(super) form: &'a ImplicitForm,
 }
 
 impl Bracketed<'_> {
@@ -709,7 +709,7 @@ fn witness(
 /// The point [`witness`] brackets from, `P(mid)`, and the window of the
 /// branch's certified chart tube, laid as the certificate records, that
 /// holds it.
-fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
+pub(super) fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
@@ -736,7 +736,7 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
 /// The most doublings [`bracket`] takes. It is not what ends a search:
 /// each doubling's ends are checked inside the window and the wall's
 /// rectangle first, and a segment that leaves either is no bracket, so
-/// the doublings stop once the segment outgrows the window. The cap
+/// the doublings stop once the segment outgrows the window. This
 /// only bounds the loop should a step stay finite and inside forever.
 // work-bound: unspendable — the segment leaves the window first
 const BRACKET_DOUBLINGS: u32 = 64;
@@ -944,7 +944,8 @@ fn section_read(
             return Err(SectionError::undecided_on(why));
         }
         sweep::Sweep::Declined(declined) => {
-            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
+            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))
+                .inspect_err(|_| declined.rests())?;
             never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
@@ -1070,7 +1071,8 @@ fn never_empty_in_band(
     if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
-    if let sweep::Declined::Floor(_, Some(why)) = declined {
+    if let sweep::Declined::Floor(_, Some((why, _))) = declined {
+        declined.rests();
         return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)
@@ -1356,11 +1358,11 @@ fn listed(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: if f.wall_above {
+            above: Some(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()
-            },
+            }),
         })
         .collect();
     // Each node's arc ends: the component, whether it is the start, and
@@ -1451,7 +1453,7 @@ fn listed(
     }
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
-    let mut arcs: Vec<cells::Listed<'_>> = read
+    let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
         .iter()
         .map(|(b, _, minted)| match minted {
             Ok(ends) => cells::Listed::arc(cells::Enclosure::first_on(
@@ -1468,15 +1470,7 @@ fn listed(
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, (pose.net(), pose.grid), partner);
-        let carrier = match (arc, meet) {
-            (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
-            (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
-                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
-            }
-            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
-                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
-            )),
-        };
+        let carrier = arc.carrier(meet, |cells| cells.carried(b, *shape, pose.partner_first));
         let winds = match &carrier {
             ClassCarrier::Fitted(carried) => carried
                 .as_ref()
@@ -1590,7 +1584,7 @@ fn ray_at(
 ///
 /// [`SectionError::Unaccounted`] where the arc's tube does not end in
 /// the node's box, or holds no box of its own before it.
-fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
+pub(super) fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };

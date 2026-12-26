@@ -562,6 +562,14 @@ impl<T: Decide> Period<T> {
     /// outside the log (`docs/predicate-dimension-audit.md` row F31, a
     /// renaming between copies equal modulo a period).
     ///
+    /// **Over an enclosure the answer is a name, and not every member's own
+    /// copy.** One `k` renames the whole box, so where the box is astride the
+    /// mark, part of it lies more than half a period from `reference`: the
+    /// bound above holds of a point, and of a box clear of the marks. A run
+    /// or a length read off the difference is then one that a member may not
+    /// have. Where the shorter way round is what is asked, it ends at
+    /// [`Period::beside`].
+    ///
     /// **A span's middle as the reference** (the argument the sites that
     /// rename a parameter onto a span and read it only against the span's
     /// ends cite). A parameter inside the span lies within half the span
@@ -722,6 +730,43 @@ impl<T: Decide> Period<T> {
         }
     }
 
+    /// **Where the shorter way round from `from` to `t` ends**: the far end
+    /// of a step between two places, which a member may take either way, so
+    /// `beside − from` is a run where a difference of two names is not one.
+    ///
+    /// Short of half a turn, and at a tie decided on it, this is
+    /// [`Period::near`]'s copy, bit for bit; at `f64` that is every value.
+    /// Where an enclosure does not say which side of half a turn the run is,
+    /// it is all from half a turn before `from` to half a turn past it, which
+    /// holds the end of every member's run, both ways round. The run is read
+    /// off the two enclosures alone, so two that move together by nearly half
+    /// a turn read both ways too.
+    ///
+    /// **A place that is only named takes [`Period::near`]**: this is no safer
+    /// a name. What it gives over an enclosure is a whole turn wide, and no
+    /// reference to name by: `near` ties about it, and takes one copy.
+    ///
+    /// **`t` is named once**, here: a copy that [`Period::near`] has already
+    /// named about `from` is not handed on to be named again. At half a turn
+    /// that copy rounds to either side of the mark, and a second naming takes
+    /// it a whole turn back.
+    ///
+    /// [`Period::run_from`] is the run one way round, cut at `from`, where
+    /// this is cut half a turn away. Neither reads the other's cut narrow.
+    #[must_use]
+    pub fn beside(self, t: T, from: T) -> T {
+        use crate::k_stats::{Pick, respell};
+        let at = self.near(t, from);
+        let half = self.length() / T::from_f64(2.0);
+        let short = half - (at - from).abs();
+        match respell(PeriodRow::StepShort, Margin::of(short), "F31") {
+            Pick::Positive => at,
+            // The tie decided, or no copy at all.
+            _ if short.point_value().is_some() || short.is_poison() => at,
+            Pick::Negative | Pick::Tie => (from - half).enclosure_hull(from + half),
+        }
+    }
+
     /// The copy of `t` in the window of one period from `a`, closed at
     /// `closed`: `t`'s copy near `a`, lifted a period where it lies on
     /// the side of `a` the window excludes. A copy an ulp or so under `a`
@@ -795,17 +840,13 @@ impl<T: Decide> Period<T> {
         rate: R,
         band: Band,
     ) -> Result<bool, TurnUndecided<N::Escalation>> {
-        let (turn, recording) = crate::k_stats::detached(|| self.turn(rows, extent, rate, band));
-        match turn {
-            Err(undecided) if undecided.not_over_at_sup() => {
-                crate::k_stats::splice_superseded(recording);
-                Ok(true)
-            }
-            turn => {
-                crate::k_stats::splice(recording);
-                turn.map(|turn| !matches!(turn, Turn::Over(_)))
-            }
+        let settled = |turn: &Result<_, TurnUndecided<N::Escalation>>| matches!(turn, Err(undecided) if undecided.not_over_at_sup());
+        let turn = crate::k_stats::sealed(|| self.turn(rows, extent, rate, band))
+            .splice_where(|turn| !settled(turn));
+        if settled(&turn) {
+            return Ok(true);
         }
+        turn.map(|turn| !matches!(turn, Turn::Over(_)))
     }
 
     /// **"Strictly partial"** (module docs): whether `extent` is
@@ -862,6 +903,12 @@ pub enum NotForward<E = Indeterminate> {
 }
 
 impl<T: Real> Extent<T> {
+    /// The extent on the value channel, where its sign was decided.
+    #[must_use]
+    pub fn without_tangent(self) -> Extent<T::Value> {
+        Extent(self.0.without_tangent())
+    }
+
     /// The width of the hull of `values`: their greatest less their
     /// least, folded here so that no caller hands in a pair in the wrong
     /// order. `None` for no values. Poison propagates
@@ -1076,6 +1123,8 @@ crate::decisions! {
         NearMark,
         /// [`Period::run_from`]'s choice of the run ahead or behind.
         RunBehind,
+        /// Whether the run of [`Period::beside`] is short of half a turn.
+        StepShort,
         /// Which side of a window's start a copy lies.
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
@@ -1687,6 +1736,87 @@ mod period_rows {
             (0.0, 0.0),
             "a point on the start runs nothing"
         );
+    }
+
+    /// **`beside` holds the end of every point's run.** Astride half a turn,
+    /// points a little short run forward and points a little past run back,
+    /// and the box holds both. Red where the box takes `near`'s one copy.
+    #[test]
+    fn beside_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
+        use crate::test_support::RawEnds as _;
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
+        let period = Period::new(Interval::tau());
+        let about = |mid: f64, w: f64| Interval::from_bounds(mid - w, mid + w);
+        // How wide the end and the reference are, and how far apart.
+        for (to, from) in [(0.01, 0.0), (0.0, 0.01), (0.01, 0.01), (0.0, 0.0)] {
+            let astride = period.beside(about(1.0 + pi, to), about(1.0, from));
+            for way in [-0.5, 0.5] {
+                let start = 1.0 - way * from;
+                let own = point.beside(1.0 + pi + way * to, start);
+                assert!(
+                    astride.lo() <= own && own <= astride.hi(),
+                    "±{to} about ±{from}: a member's run ends at {own}, the box's {astride:?}"
+                );
+            }
+            let short = period.beside(about(3.0, to), about(1.0, from));
+            let width = short.hi() - short.lo();
+            assert!(width < 0.021, "narrow short of it: {short:?}");
+        }
+        // A point a hair past half a turn, whose tie the box leaves open: the
+        // run back that its one member takes is held as well.
+        let past = pi.next_up();
+        let own = point.beside(past, 0.0);
+        let boxed = period.beside(Interval::from_f64(past), Interval::from_f64(0.0));
+        assert!(
+            boxed.lo() <= own && own <= boxed.hi(),
+            "{own} is in {boxed:?}"
+        );
+    }
+
+    /// **Two ends that move together read by their boxes alone**: each member
+    /// runs one way by one length, and both ways are held where that length is
+    /// within the boxes' width of half a turn.
+    #[test]
+    fn beside_holds_the_run_of_two_ends_that_move_together() {
+        use crate::test_support::RawEnds as _;
+        let pi = core::f64::consts::PI;
+        let (point, period) = (Period::new(f64::tau()), Period::new(Interval::tau()));
+        let from = Interval::from_bounds(0.9, 1.1);
+        for (run, narrow) in [(1.0, true), (pi - 0.05, false), (pi + 0.05, false)] {
+            let boxed = period.beside(from + Interval::from_f64(run), from);
+            for start in [0.9, 1.0, 1.1] {
+                let own = point.beside(start + run, start);
+                assert!(
+                    boxed.lo() <= own && own <= boxed.hi(),
+                    "{run} from {start}: {own} is in {boxed:?}"
+                );
+            }
+            assert_eq!(boxed.hi() - boxed.lo() < 0.21, narrow, "{run}: {boxed:?}");
+        }
+    }
+
+    /// **At a point `beside` is `near` bit for bit**, on exact half turns and
+    /// a few ulps to either side of them, whole turns off as well. Red where
+    /// `near`'s own answer is named again.
+    #[test]
+    fn beside_at_a_point_is_near_on_half_turns_too() {
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a1f);
+        for _ in 0..20_000 {
+            let from = rng.range(-7.0, 7.0);
+            let way = if rng.below(2) == 0 { pi } else { -pi };
+            let turns = [0.0, 1.0, 2.0][rng.below(3)] * f64::tau();
+            let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
+            let mark = from + way + turns;
+            let t = f64::from_bits(mark.to_bits().wrapping_add_signed(ulps));
+            assert_eq!(
+                point.beside(t, from).to_bits(),
+                point.near(t, from).to_bits(),
+                "{t} about {from}"
+            );
+        }
     }
 
     /// **A `t` that has no copy reads NaN**, rather than answering.

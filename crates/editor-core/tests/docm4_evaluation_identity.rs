@@ -81,16 +81,8 @@ fn pinned_at(
     fixture::pin(doc, placement, pose, o)
 }
 
-fn run(
-    doc: &editor_core::ProfileDoc,
-    prior: Option<&Evaluation<f64>>,
-    opts: &EvalOptions,
-) -> Evaluation<f64> {
-    evaluate::<f64>(doc, prior, &CancelToken::new(), opts, Tol::witness())
-}
-
 fn plain(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    run(doc, prior, &EvalOptions::default())
+    fixture::run_after(doc, prior, &EvalOptions::default())
 }
 
 fn volume_bits(body: &topo::Body<f64>) -> u64 {
@@ -377,7 +369,7 @@ fn the_at_rest_check_refuses_an_evaluation_of_another_document() {
     let opts = with_resolver(store);
     let (a, _) = assembly_of(DocumentId::derive("docm4-a3-asm-a"), part_ref, &opts);
     let (b, _) = assembly_of(DocumentId::derive("docm4-a3-asm-b"), part_ref, &opts);
-    let ev_a = run(&a, None, &opts);
+    let ev_a = fixture::run_after(&a, None, &opts);
 
     match crate::fixture::at_rest(&b, &ev_a).expect_err("refuses") {
         editor_core::ChecksError::EvaluationOfAnotherDocument { expected, found } => {
@@ -440,8 +432,8 @@ fn a_matched_pair_gathers_bit_identically() {
     let part_ref = store.insert(part("docm4-a3-match-part", 1.0), Tol::witness());
     let opts = with_resolver(store);
     let (asm, _) = assembly_of(DocumentId::derive("docm4-a3-match-asm"), part_ref, &opts);
-    let cold = run(&asm, None, &opts);
-    let warm = run(&asm, Some(&cold), &opts);
+    let cold = fixture::run_after(&asm, None, &opts);
+    let warm = fixture::run_after(&asm, Some(&cold), &opts);
     let p1 = product(&asm, &cold, Tol::witness()).expect("gathers");
     let p2 = product(&asm, &warm, Tol::witness()).expect("gathers");
     assert_eq!(
@@ -490,14 +482,14 @@ fn refused_for_its_options(
     opts: &EvalOptions,
     what: &str,
 ) -> Evaluation<f64> {
-    let prior = run(doc, None, prior_opts);
-    let fresh = run(doc, None, opts);
+    let prior = fixture::run_after(doc, None, prior_opts);
+    let fresh = fixture::run_after(doc, None, opts);
     assert_ne!(
         results(&prior),
         results(&fresh),
         "{what}: the two runs differ, or the row sees nothing"
     );
-    let served = run(doc, Some(&prior), opts);
+    let served = fixture::run_after(doc, Some(&prior), opts);
     assert_eq!(
         results(&served),
         results(&fresh),
@@ -526,27 +518,34 @@ fn a_prior_built_in_another_computing_frame_is_refused() {
         ..EvalOptions::default()
     };
     refused_for_its_options(&doc, &EvalOptions::default(), &twisted, "a second frame");
-    let again = run(&doc, Some(&run(&doc, None, &twisted)), &twisted);
+    let again = fixture::run_after(
+        &doc,
+        Some(&fixture::run_after(&doc, None, &twisted)),
+        &twisted,
+    );
     assert_eq!(again.prior_refused, None, "a prior in this run's frame");
     assert_eq!(again.reused, doc.len(), "and it is all memo");
 }
 
 /// **A prior whose booleans ran the other candidate generation is
-/// refused** (`EvalOptions::boolean_sweep`): the bodies are the same
-/// bits and the keys the same, by design, while a boolean's verdict log
-/// is the predicates its strategy ran. Red if the memo's door compares
-/// no strategy: the subtract is then served with the pruned run's log
-/// in a brute-force run.
+/// refused** (`EvalOptions::boolean_sweep`): the keys are the same, by
+/// design, and so are the results, but for a pair the tree prunes that the
+/// brute force meets in band. Here one block's bottom stands within the
+/// band of the other's top, five away from it: the brute force refuses
+/// that side test, which the pruned run never asks. Red if the memo's door
+/// compares no strategy: the subtract is then served built in a run whose
+/// strategy refuses it.
 #[test]
 fn a_prior_whose_booleans_ran_the_other_sweep_is_refused() {
     let (doc, cube) = crate::eval6_placers_over_instances::cube_doc("docm4-options-sweep");
-    let (doc, _, xs) = fixture::linear(doc, cube, [1.0, 0.0, 0.0], 2.0, 2);
-    let member = |i| editor_core::BodyRead::indexed(xs, vec![editor_core::Formula::count(i)]);
+    let (doc, other) = crate::m4_pr4_resolve::block(doc, (5.0, 6.0), (0.0, 1.0), 1.0);
+    let graze = 1.0 + 3.0 * Tol::witness().eps();
+    let (doc, other) = fixture::slid(doc, cube, other, [0.0, 0.0, graze]);
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
-            from: member(1),
-            tool: member(0).into(),
+            from: other.into(),
+            tool: cube.into(),
         },
     );
     let ideal = EvalOptions {
@@ -554,14 +553,9 @@ fn a_prior_whose_booleans_ran_the_other_sweep_is_refused() {
         ..EvalOptions::default()
     };
     let served = refused_for_its_options(&doc, &EvalOptions::default(), &ideal, "brute force");
-    let pruned = run(&doc, None, &EvalOptions::default());
-    let log = |ev: &Evaluation<f64>| ev.value(cut).expect("the subtract builds").verdicts.len();
-    assert!(
-        log(&served) > log(&pruned),
-        "the brute-force sweep decides pairs the tree pruned: {} against {}",
-        log(&served),
-        log(&pruned)
-    );
+    let pruned = fixture::run_after(&doc, None, &EvalOptions::default());
+    assert!(pruned.value(cut).is_some(), "the pruned run builds the cut");
+    assert!(served.value(cut).is_none(), "the brute force refuses it");
 }
 
 /// **A prior's part rows are its run's** (`eval::parts`): a part is
@@ -584,7 +578,7 @@ fn a_prior_under_other_options_carries_no_part_row() {
     let served = refused_for_its_options(&asm, &opts, &twisted, "a part under a second frame");
     assert_eq!(
         served.part_evaluations,
-        run(&asm, None, &twisted).part_evaluations,
+        fixture::run_after(&asm, None, &twisted).part_evaluations,
         "the part is evaluated in this run's frame"
     );
     assert!(served.part_evaluations > 0, "and it is evaluated");
@@ -596,12 +590,12 @@ fn a_prior_under_other_options_carries_no_part_row() {
 /// run evaluates it. The two runs differ in the one option the caller
 /// varies.
 fn carries_no_part_row(asm: &ProfileDoc, prior_opts: &EvalOptions, opts: &EvalOptions, what: &str) {
-    let prior = run(asm, None, prior_opts);
+    let prior = fixture::run_after(asm, None, prior_opts);
     assert!(
         prior.part_evaluations > 0,
         "{what}: the prior built the part"
     );
-    let served = run(asm, Some(&prior), opts);
+    let served = fixture::run_after(asm, Some(&prior), opts);
     assert_eq!(
         served.prior_refused,
         Some(editor_core::PriorRefusal::Options),
@@ -610,7 +604,7 @@ fn carries_no_part_row(asm: &ProfileDoc, prior_opts: &EvalOptions, opts: &EvalOp
     assert_eq!(served.reused, 0, "{what}: nothing is served");
     assert_eq!(
         served.part_evaluations,
-        run(asm, None, opts).part_evaluations,
+        fixture::run_after(asm, None, opts).part_evaluations,
         "{what}: the part is evaluated in this run"
     );
     assert!(served.part_evaluations > 0, "{what}: and it is evaluated");
@@ -697,9 +691,9 @@ fn the_memo_still_serves_a_same_document_re_evaluation() {
     let opts = with_resolver(store);
     let (asm, ids) = assembly_of(DocumentId::derive("docm4-a4-asm"), part_ref, &opts);
 
-    let cold = run(&asm, None, &opts);
+    let cold = fixture::run_after(&asm, None, &opts);
     assert_eq!(cold.reused, 0, "a cold run has nothing to reuse");
-    let warm = run(&asm, Some(&cold), &opts);
+    let warm = fixture::run_after(&asm, Some(&cold), &opts);
     assert_eq!(warm.reused, asm.len(), "an unedited document is all memo");
     assert_eq!(warm.recomputed, 0);
     assert_eq!(warm.part_evaluations, 0, "a memo hit crosses no seam");
@@ -711,7 +705,7 @@ fn the_memo_still_serves_a_same_document_re_evaluation() {
         &Frame::translation([9.0, 0.0, 0.0]),
         &opts,
     );
-    let after = run(&moved, Some(&warm), &opts);
+    let after = fixture::run_after(&moved, Some(&warm), &opts);
     assert_eq!(
         after.recomputed, 2,
         "the moved instance re-keys: it is its own placement, and the product's `⊔` reads it"

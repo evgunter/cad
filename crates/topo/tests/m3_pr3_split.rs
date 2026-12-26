@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use crate::m3_pr2_reduce::{MIRRORED, NOTCHED};
 use geom_core::test_support::RawEnds as _;
 use topo::construction::Construct;
 
@@ -30,34 +31,6 @@ fn plane_y<T: geom_core::Decide>(c: f64) -> SplitPlane<T> {
         geom_core::Tol::witness(),
     )
 }
-
-/// Fig. 14.2 analogue (PR 2's fixture, restated): flat notch floor ON
-/// the plane + V-notch tip ON the plane; Above = three disconnected
-/// prisms.
-const NOTCHED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (7.0, 1.0),
-    (6.0, 1.0),
-    (5.0, 2.0),
-    (4.0, 1.0),
-    (3.0, 2.0),
-    (0.0, 2.0),
-];
-
-/// The BOB mirror (touching-wedge) fixture.
-const MIRRORED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (3.0, 0.0),
-    (4.0, 1.0),
-    (5.0, 0.0),
-    (6.0, 1.0),
-    (7.0, 1.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (0.0, 2.0),
-];
 
 /// Tier 3 directly at rest (D6, M3 PR 6a): split results carry honest
 /// `Intersection` descriptions natively — no upgrade pass exists.
@@ -853,7 +826,7 @@ fn one_sided_tangency_classifies_with_its_material() {
 /// check (pinched pieces land on the correct SIDE for this call's
 /// normal).
 #[test]
-fn bob_mirror_pinch_refuses_typed() {
+fn bob_mirror_pinch_splits_in_both_presentations() {
     // MIRRORED under +n: pinched floor pieces are BELOW.
     let fx = prism::<f64>(MIRRORED, 1.0, Tol::witness());
     let operand = topo::test_support::finished("the fixture", fx.body.clone(), Tol::witness());

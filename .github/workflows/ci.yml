@@ -227,9 +227,12 @@ jobs:
             # The filter's selftest reads the script, the slow-set parser it
             # imports, and the member graph (a manifest edit is TIER=all).
             flag filter_selftest "touched '^scripts/(ci-filter|slow_set)\.py$'"
-            # k-lint's predicate roster reads its MINT_SOURCES as text, so an
-            # edit there is the roster's own subject too.
-            flag tools "touched '^(tools/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # k-lint's stated-resolutions row reads the kernel's sources as
+            # text, and the measurement lanes and doors are where its subject
+            # would appear. The committed sweeps
+            # under docs/ are read the same way, by tess-lint's baseline
+            # census and k-lint's threshold provenance.
+            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
             # What a font reader's bytes and its answers are made from. The
             # root's own files are here for the interpreter that they pin, which
             # native-check pins again, and for its toolchain and its lints.
@@ -301,6 +304,7 @@ jobs:
         run: |
           python3 scripts/slow_set.py --selftest
           python3 scripts/check-slow-set-names.py --selftest
+          python3 scripts/leave-tests-out.py --selftest
       - name: fast-set time check self-test
         run: |
           python3 scripts/check-fast-set-times.py --selftest
@@ -659,7 +663,9 @@ jobs:
   # (SLOW_SCOPE) and the test targets holding them
   # (SLOW_TARGETS): this job builds those targets alone, no example, no
   # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
-  # The test job checks that every slow-set name exists.
+  # What those targets hold beside the selection, thousands of tests to run a
+  # few dozen, is left out of the build (scripts/leave-tests-out.py): the test
+  # job builds it. The test job checks that every slow-set name exists.
   slow:
     name: slow set (the tests this diff adds or edits)
     runs-on: ubuntu-latest
@@ -698,6 +704,10 @@ jobs:
       # After rust-cache too, which hashes the manifests this edits.
       - name: a crate's unit-test harness does not wait for its own library
         run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:

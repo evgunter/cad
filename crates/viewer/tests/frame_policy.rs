@@ -1864,13 +1864,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1878,11 +1878,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1922,10 +1922,10 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
 }
 
 /// The checks badge is a BUTTON, and that is a decision rather than
-/// an accident (`crates/viewer/README.md`'s badge paragraph; no
-/// GUI-DESIGN clause rules it): a tooltip is the wrong home for text a reader needs to
-/// keep open while they act on it, because it is gone the moment the
-/// pointer moves toward the feature it names. A uniformity pass over
+/// an accident (`frame::Affordance::Opens` argues it; no GUI-DESIGN
+/// clause rules it): a tooltip is the wrong home for text a reader
+/// needs to keep open while they act on it, because it is gone the
+/// moment the pointer moves toward the feature it names. A uniformity pass over
 /// the family must not flatten it, so the value says so.
 #[test]
 fn the_checks_badge_is_a_control_and_the_rest_are_labels() {

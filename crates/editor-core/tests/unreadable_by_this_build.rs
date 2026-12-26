@@ -27,7 +27,10 @@
 
 use crate::fixture;
 
-use editor_core::{Node, PersistError, ProfileDoc, REGENERATE_RECOURSE, load, save};
+use editor_core::{
+    LoopProgram, Node, PersistError, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
+    ProgramTarget, REGENERATE_RECOURSE, load, save,
+};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 
@@ -56,7 +59,7 @@ fn small() -> String {
 /// Splits a save into its header line and its body as a JSON value,
 /// so a mutation lands on the STRUCTURE and not on a byte offset.
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
@@ -121,6 +124,77 @@ fn a_step_named_tangent_arc_to_refuses_naming_it() {
         }
         other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
     }
+}
+
+/// **`ContinueTo` is no step**: a document that names it, for the leg
+/// `Tangent` and then `LineTo` draws, refuses by that name.
+#[test]
+fn a_step_named_continue_to_refuses_naming_it() {
+    let renamed = small().replacen("\"LineTo\":", "\"ContinueTo\":", 1);
+    assert_ne!(renamed, small(), "the square has a straight side");
+    match load(&renamed, Tol::witness()) {
+        Err(err @ PersistError::Unreadable { .. }) => {
+            let msg = err.to_string();
+            assert!(msg.contains("unknown variant `ContinueTo`"), "{msg}");
+            assert_eq!(msg.matches(REGENERATE_RECOURSE).count(), 1, "{msg}");
+        }
+        other => panic!("a step this build lacks must refuse unreadable, got {other:?}"),
+    }
+}
+
+/// **A stored `Line` straight off a leg's end loads, and its evaluation
+/// refuses at that step.** Every word of the document is one this build
+/// knows, and the load door judges no order of steps, as the edit doors
+/// judge none, so the document opens and its profile says what to write.
+///
+/// The bytes are a saved chain whose `Tangent` step is taken out, and
+/// the chain as saved replays.
+#[test]
+fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
+    let doc = ProfileDoc::empty_derived("a-stored-line-off-a-leg-end", Tol::witness());
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            ids: Vec::new(),
+            on: None,
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+        }),
+    );
+    let text = save(&doc, Tol::witness()).expect("saves");
+    let replayed = |text: &str| {
+        let doc = load(text, Tol::witness()).expect("loads");
+        let Some(Node::Profile(program)) = doc.node(id) else {
+            panic!("{id} is the profile")
+        };
+        program
+            .pieces(&doc.var_env::<f64>(), Tol::witness())
+            .map(|_| ())
+    };
+    assert_eq!(replayed(&text), Ok(()), "the declared run replays");
+    let (header, mut v) = split(&text);
+    let profile = v["snapshot"]["nodes"]
+        .as_object_mut()
+        .and_then(|nodes| nodes.values_mut().find_map(|n| n.get_mut("Profile")))
+        .expect("the profile is an object");
+    let chain = profile["loops"][0]["Chain"].as_array_mut().unwrap();
+    assert_eq!(chain.remove(2), "Tangent");
+    profile["ids"][0].as_array_mut().unwrap().remove(2);
+    assert_eq!(
+        replayed(&join(&header, &v)),
+        Err(ProgramRefusal::Transition {
+            loop_: 0,
+            step: 2,
+            state: profile::TipState::DirectedPoint,
+            verb: Some(profile::Verb::Line),
+        })
+    );
 }
 
 /// A snapshot of the wrong JSON type: the refusal names the type the

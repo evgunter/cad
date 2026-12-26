@@ -17,7 +17,7 @@ go red at the default ε. Each loft refuses `NotFinished` with
 `Invalid`):
 
 - `a_full_turns_pinned_vertex_builds`
-- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
+- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds`,
   first at tilt 0, turn 0.1, d 3e-7
 - `a_circle_elbows_pinched_wall_is_embedded`, because none of
   its 21 elbows builds
@@ -59,4 +59,18 @@ own doc measured, to -0.048 near the axis. The other spellings after the
 first were not run. It passed on PR 10577's branch over main at
 `0dacb05a92`, so what moved it is between the two.
 
-If every spelling refuses alike, the row's `fine` condition goes.
+Every spelling refuses alike at 1e-9 and at the least eps. At 1e-6 the turn
+is still undecided and every spelling builds, so the row's `fine` condition
+stays, and now reads eps ≤ 1e-9.
+
+## Read 2026-12-26 (nothing run)
+
+Do the rows still expect what is said above? Not the elbows. In
+`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`, `an_elbow_reads_alike_from_every_spelling` now
+says every spelling builds, and the pose turned 0.4 about the axis at 1.001 (sine -0.048) is one of three
+whose rim is parted where the sine changes sign. `a_circle_elbows_pinched_wall_is_embedded` now asks all 36
+elbows and says every one builds. So the 2026-12-25 section's `MixedDihedral` refusal, and the "21 elbows"
+above, describe the rows as they were before the rims were parted. The door's comment on
+`a_tilted_circle_elbow_just_clear_of_its_tangent_builds` still says that in-band or unsettled readings near
+the touch "decide nothing", so an elbow with an unread rim likely still stands unmarked, and the four rows
+need asking again with the refusal patch before any elbow is diagnosed.

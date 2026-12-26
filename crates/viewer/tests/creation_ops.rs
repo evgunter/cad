@@ -862,10 +862,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
 }
 
 /// A NewDocument under a held pick: a reconciling consumer hears the
-/// drop, typed. (A consumer that SKIPS reconcile is not reliably
-/// caught — fresh inserts re-mint the same small ids and the stale
-/// pick aliases the new node; the module docs state the hazard and
-/// issue #1384 tracks the class.)
+/// drop, typed: the new document does not hold the picked node.
 #[test]
 fn reconcile_drops_the_pick_across_a_new_document() {
     let tol = Tol::witness();
@@ -1469,7 +1466,14 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(
+        first,
+        &then,
+        Some(0.02),
+        pncad::document::LoftMatch::InOrder,
+        Notation::CANONICAL,
+    )
+    .expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1562,6 +1566,7 @@ fn a_lofts_step_is_read_off_its_sections() {
         node(1),
         &[node(2), node(3), node(4)],
         Some(0.0028),
+        pncad::document::LoftMatch::InOrder,
         Notation::DEFAULT,
     );
     let Ok(SessionOp::AddLoft { then, .. }) = op else {
@@ -1648,7 +1653,7 @@ fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
 /// tool takes a face of a second body, or the shell is not selected.
 #[test]
 fn a_shell_opens_its_picked_faces_in_pick_order() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1694,7 +1699,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::OtherTarget { .. })]
+            [ToolNotice::Shell(FaceListEvent::OtherTarget { .. })]
         ),
         "a face on another body is refused, typed: {notices:?}"
     );
@@ -1704,10 +1709,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         "and the held faces stand"
     );
 
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("a body is held");
     assert!(
         tools.commits_open_tool(&op),
@@ -1747,7 +1749,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
 /// survivors are reordered.
 #[test]
 fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1779,7 +1781,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     session.pump();
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
     match &notices[..] {
-        [ToolNotice::Shell(ShellEvent::FacesLost { names, kept, .. })] => {
+        [ToolNotice::Shell(FaceListEvent::FacesLost { names, kept, .. })] => {
             assert_eq!(names, &[stranded.name], "the stranded face, named");
             assert_eq!(*kept, 2, "two faces kept");
         }
@@ -1799,7 +1801,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::FacesHeld { picked, .. })] if *picked == block
+            [ToolNotice::Shell(FaceListEvent::FacesHeld { picked, .. })] if *picked == block
         ),
         "a graph pick with faces held is refused, typed: {notices:?}"
     );
@@ -1825,10 +1827,7 @@ fn a_tree_pick_shells_the_body_sealed() {
     let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.02]);
     let mut tools = Tools::new();
     tools.open(ToolKind::Shell);
-    let none = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001));
+    let none = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001));
     assert!(
         matches!(
             &none,
@@ -1848,14 +1847,11 @@ fn a_tree_pick_shells_the_body_sealed() {
         &[SessionOp::Select(Selection::Node(block))],
     );
     assert!(notices.is_empty(), "{notices:?}");
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     assert_eq!(
         tools.shell().expect("the shell tool is open").target(),
-        Some(viewer::shelltool::Shelled::Whole(block)),
+        Some(viewer::facelist::FacesOn::Whole(block)),
         "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
@@ -1879,7 +1875,7 @@ fn a_tree_pick_shells_the_body_sealed() {
 /// deleted body is carried to the commit, or dropped silently.
 #[test]
 fn a_deleted_shelled_body_leaves_the_tool_loudly() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1898,7 +1894,10 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::TargetLost { faces: 1, .. })]
+            [ToolNotice::Shell(FaceListEvent::TargetLost {
+                faces: 1,
+                ..
+            })]
         ),
         "the body and its one face dropped, said: {notices:?}"
     );
@@ -1938,10 +1937,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
         &[SessionOp::Select(Selection::Face(top))],
     );
     assert!(held.is_empty(), "{held:?}");
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     let shell = session_insert(&mut session, op);
     tools.close();

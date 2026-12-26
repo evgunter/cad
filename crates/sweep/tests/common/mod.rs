@@ -28,6 +28,8 @@
 //! - [`operands`] — the plain named bodies a boolean row puts
 //!   something else against: the shared boxes and the conic corpus's
 //!   rounded plate (body authoring, same routing);
+//! - [`beside`] — what a blend says of the solids beside the one it
+//!   blends: a check of what a door hands back, beside [`census`];
 //! - [`approx`] — the `Surface::Approx` surgery vocabulary (body
 //!   authoring, so it routes to this module rather than to a suite);
 //! - [`cavity`] — the vented-cavity fixture vocabulary (body
@@ -172,10 +174,15 @@ pub mod census;
 /// corpus cuts against. Body authoring, so it routes here.
 pub mod operands;
 
+/// Two bars at rest across each other whose seat holds an arc, and the
+/// prism they are made of. Body authoring, so it routes here.
+pub mod arc_seats;
+
 /// The `Surface::Approx` surgery vocabulary — the pulled-back base,
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
 pub mod approx;
+pub mod beside;
 
 /// The vented-cavity fixture vocabulary the concave blend suites
 /// carve — brick, rod, prism, the vented cavity itself and the

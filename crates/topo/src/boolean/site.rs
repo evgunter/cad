@@ -12,7 +12,7 @@
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
 //!
-//! A subtract whose tool's solids rest on each other cuts against the
+//! A subtract whose tool's solids rest on each other or overlap cuts against the
 //! tool's fused material (`nary::cut_by_material`); a refusal it raises
 //! has its `B` side read back to the tool's keys
 //! ([`BooleanError::read_back_b`]), so the operand is still the one the
@@ -24,7 +24,8 @@
 //! cannot name it rather than naming one of the cells it holds.
 
 use super::{
-    BooleanDecision, BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead,
+    AskedReading, BooleanError, CarryRefusal, Cell, EndAtFace, NaryRefusal, Operand, RefusedRow,
+    SectorRead,
 };
 use super::{CarveStep, EdgeInBand, SharedStarts};
 use crate::carve::CarveError;
@@ -90,6 +91,29 @@ impl<S: PartialEq> Site<S> {
     }
 }
 
+/// The end of an edge a question is asked of, shared or to read back: the
+/// one entity an [`AskedReading`] cites.
+trait CitedEnd {
+    /// The end, as borrowed.
+    type End;
+    /// It, where the question names one.
+    fn end(self) -> Option<Self::End>;
+}
+
+impl<'a> CitedEnd for &'a AskedReading {
+    type End = &'a EndAtFace;
+    fn end(self) -> Option<&'a EndAtFace> {
+        self.edge_end()
+    }
+}
+
+impl<'a> CitedEnd for &'a mut AskedReading {
+    type End = &'a mut EndAtFace;
+    fn end(self) -> Option<&'a mut EndAtFace> {
+        self.edge_end_mut()
+    }
+}
+
 /// **Every key a [`BooleanError`] cites, with its side**: one table, read
 /// by [`BooleanError::site`] over `&BooleanError` and by
 /// [`BooleanError::read_back_b`] over `&mut BooleanError`, so the two
@@ -145,20 +169,19 @@ macro_rules! each_cited {
                 operand,
                 face,
                 edge,
-                decision,
-                ..
+                asked,
             } => {
                 $c!(*operand, Edge, *edge);
                 $c!(operand.other(), Face, *face);
-                if let BooleanDecision::EdgeEnd(end) = decision {
+                if let Some(end) = CitedEnd::end(asked) {
                     $c!(end.operand, Vertex, end.vertex);
                     $c!(end.operand.other(), Face, end.face);
                 }
             }
             // Of the decisions, an edge's end alone names what it is about
             // in an operand.
-            BooleanError::Escalated { decision, .. } => {
-                if let BooleanDecision::EdgeEnd(end) = decision {
+            BooleanError::Escalated(asked) => {
+                if let Some(end) = CitedEnd::end(asked) {
                     $c!(end.operand, Vertex, end.vertex);
                     $c!(end.operand.other(), Face, end.face);
                 }
@@ -209,6 +232,11 @@ macro_rules! each_cited {
                 ..
             }
             | BooleanError::TouchesItself {
+                operand,
+                faces: [f, g],
+                ..
+            }
+            | BooleanError::JoinedRestUnread {
                 operand,
                 faces: [f, g],
                 ..
@@ -322,6 +350,13 @@ macro_rules! each_cited {
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
             }
+            BooleanError::SolidsOverlap {
+                operand, solids, ..
+            } => {
+                for solid in solids {
+                    $c!(*operand, Solid, *solid);
+                }
+            }
             BooleanError::ToolSeatUnread { cells: [c, d], .. } => {
                 $c!(Operand::B, Cell, *c);
                 $c!(Operand::B, Cell, *d);
@@ -419,6 +454,7 @@ macro_rules! each_cited {
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::SeamUnspanned { .. }
+            | BooleanError::SeamKindUnbuilt { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied

@@ -156,6 +156,14 @@ pub const THIS_DOCUMENT: &str = "this document";
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
+    /// **The node has no result yet**, and has been waited for long enough
+    /// to say so ([`crate::session::DocSession::mark_awaited`]).
+    Underway {
+        /// Why it has none.
+        owed: pncad::document::Owed,
+        /// What it waits for, in words ([`owed_said`]).
+        said: Option<Sentence>,
+    },
     /// The node's own operation failed: the failure as one value, the
     /// refusals it carries, and where it stands.
     Failed {
@@ -217,6 +225,11 @@ impl RowStatus {
     pub fn badge(&self) -> &'static str {
         match self {
             Self::Ok => "ok",
+            Self::Underway { owed, .. } => match owed {
+                pncad::document::Owed::Running => "being worked out",
+                pncad::document::Owed::Waiting { .. } | pncad::document::Owed::Queued => "waiting",
+                pncad::document::Owed::Stopped => "not worked out",
+            },
             Self::Failed { .. } => "FAILED",
             Self::Unfinished { .. } => "unfinished",
             Self::Poisoned { .. } => "POISONED",
@@ -246,6 +259,7 @@ impl RowStatus {
     pub fn tone(&self) -> Tone {
         match self {
             Self::Ok
+            | Self::Underway { .. }
             | Self::Unfinished { .. }
             | Self::Unevaluated
             | Self::NoResult
@@ -305,6 +319,93 @@ pub struct NodeRow {
     /// on one that failed for want of its part's file, whose failure says
     /// so.
     pub standing: Option<crate::parts::Standing>,
+}
+
+/// **An answer, and what it waits for**: a control draws it either way,
+/// live only where it waits for nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settled<V> {
+    /// The answer: this moment's, or the last there was.
+    pub answer: V,
+    /// What this moment's answer waits for; `None` where `answer` is it.
+    pub waits: Option<Waits>,
+}
+
+/// **What an answer read off a run waits for.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waits {
+    /// The run: the one landed is of an earlier document.
+    Run,
+    /// A result that the document's run does not have yet, of those that
+    /// the answer reads.
+    Node {
+        /// The node whose result it is.
+        node: RecipeNodeId,
+        /// Why there is none.
+        owed: pncad::document::Owed,
+    },
+    /// The trial of the act, which is running or queued.
+    Trial,
+}
+
+impl Waits {
+    /// The words for [`Self::Run`].
+    pub const RUN: &'static str = "the last change has not been evaluated yet";
+    /// The words for [`Self::Trial`].
+    pub const TRIAL: &'static str = "checking what this would do";
+
+    /// **The words a greyed control says it in**, naming the node of `doc`
+    /// that is worked out now, or that was not.
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> String {
+        said_in(
+            doc,
+            &pncad::document::Said(&self, Speaker::of(doc)).sentence(),
+        )
+    }
+}
+
+/// The node waited for, named.
+impl pncad::document::Say for Waits {
+    fn say(&self, f: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        use pncad::document::Owed;
+        let (node, owed) = match *self {
+            Self::Run => return f.write_str(Self::RUN),
+            Self::Trial => return f.write_str(Self::TRIAL),
+            Self::Node { node, owed } => (node, owed),
+        };
+        let (node, rest) = match owed {
+            Owed::Stopped => (node, "was not worked out: the evaluation was stopped"),
+            Owed::Waiting { on } => (on, "is still being worked out"),
+            Owed::Running => (node, "is still being worked out"),
+            Owed::Queued => (node, "is still to be worked out"),
+        };
+        pncad::document::say!(f, by.node(node), " ", rest)
+    }
+}
+
+/// Its words where no document is to hand.
+impl core::fmt::Display for Waits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints
+        display_said(self, Speaker::TAG, f)
+    }
+}
+
+/// **What a node with no result yet waits for**, where it waits for
+/// another: a clause after "waiting", or after what is drawn meanwhile.
+#[must_use]
+pub fn owed_said(doc: &Doc<ProfileProgram>, owed: pncad::document::Owed) -> Option<Sentence> {
+    match owed {
+        pncad::document::Owed::Waiting { on } => Some(pncad::document::sentence!(
+            "until ",
+            Speaker::of(doc).node(on),
+            " is worked out"
+        )),
+        pncad::document::Owed::Running
+        | pncad::document::Owed::Queued
+        | pncad::document::Owed::Stopped => None,
+    }
 }
 
 /// **One constraint of a placement**: its address and what it is.
@@ -505,9 +606,10 @@ impl Requirement<'_> {
                 judged,
                 kind: match &cleared.answer {
                     Certified::Answered(answer) => Some(core::mem::discriminant(answer)),
-                    Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => {
-                        None
-                    }
+                    Certified::Certifying
+                    | Certified::Stopped
+                    | Certified::NotRun
+                    | Certified::OutOfBudget { .. } => None,
                 },
                 measured: cleared.pair().map(|pair| pair.distance.to_bits()),
                 members: None,
@@ -568,6 +670,22 @@ pub enum Readout {
 }
 
 impl Readout {
+    /// This requirement with its answer still to come; `None` for the
+    /// readout of anything else.
+    pub(crate) fn pending(self) -> Option<Self> {
+        match self {
+            Self::Asserted(asserted) => Some(Self::Asserted(Asserted {
+                owed: true,
+                ..asserted
+            })),
+            Self::Clearance(cleared) => Some(Self::Clearance(Cleared {
+                answer: Certified::Certifying,
+                ..cleared
+            })),
+            Self::Value(_) | Self::Empty(_) => None,
+        }
+    }
+
     /// The requirement this readout answers, where it is one's.
     fn requirement(&self) -> Option<Requirement<'_>> {
         match self {
@@ -667,6 +785,10 @@ pub struct Asserted {
     /// Where it is asked of each member of a pattern, how many of them
     /// stand where [`Self::verdict`], the worst member's, does.
     pub members: Option<Members>,
+    /// Whether [`Self::verdict`] is the run before's, and this one's is
+    /// still to come: the requirement is then pending, and says nothing of
+    /// what was found.
+    pub owed: bool,
 }
 
 /// **How many of a pattern's members stand where the worst does.**
@@ -685,6 +807,9 @@ impl Eq for Asserted {}
 impl Asserted {
     /// Where the requirement stands.
     pub fn judged(&self) -> Judged {
+        if self.owed {
+            return Judged::Pending;
+        }
         judged_of(&self.verdict)
     }
 
@@ -706,6 +831,9 @@ impl Asserted {
     /// is broken the number is the one farthest off: `measured 5 mm at
     /// worst, broken on 2 of 3 members`.
     pub fn found(&self, notation: Notation) -> Option<String> {
+        if self.owed {
+            return None;
+        }
         let Some(Members { count, of }) = self.members else {
             return self.measured(notation);
         };
@@ -743,6 +871,9 @@ impl Asserted {
 
     /// Why there is no verdict, with the recourse.
     fn why(&self) -> Option<Sentence> {
+        if self.owed {
+            return None;
+        }
         match &self.verdict {
             AssertionVerdict::Unevaluated { reason } => {
                 // reads-at: at_rest — an assertion's measurement is read at rest
@@ -825,6 +956,9 @@ pub enum Certified {
     /// nothing certifies this landing: it is certified again when a
     /// landing answers, which a cancelled request never does.
     Stopped,
+    /// The landing is of an evaluation that was stopped, and nothing
+    /// certifies it.
+    NotRun,
     /// The certify job ran out of its member budget before it answered:
     /// `sentence` says so, with the recourse.
     OutOfBudget {
@@ -841,6 +975,11 @@ pub enum Certified {
 pub const CERTIFY_STOPPED: &str = "pending until the next evaluation lands: a newer one was asked \
      for before this requirement was certified. Recourse: Re-evaluate if that evaluation was \
      cancelled";
+
+/// What a row says under it that nothing certifies, because the evaluation
+/// it is of was stopped.
+pub const CERTIFY_NOT_RUN: &str = "not certified: the evaluation was stopped. Recourse: \
+     Re-evaluate";
 
 /// **The pair a clearance answer drew on**, where it has one: the pair
 /// that proves an upper bound (`Within`) or violates a lower one
@@ -878,7 +1017,7 @@ impl Cleared {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
             Certified::Certifying | Certified::Stopped => Judged::Pending,
-            Certified::OutOfBudget { .. } => Judged::Undecided,
+            Certified::NotRun | Certified::OutOfBudget { .. } => Judged::Undecided,
             Certified::Answered(answer) => match answer {
                 O::Holds | O::Within(_) => Judged::Holds,
                 O::Violated(_) | O::Crosses(_) | O::Exceeded => Judged::Broken,
@@ -924,6 +1063,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds | O::Refused { .. } | O::OverMembers { .. } | O::Unanswered { .. },
@@ -943,6 +1083,7 @@ impl Cleared {
                 | O::Unanswered { sentence },
             ) => Some(sentence.clone()),
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
+            Certified::NotRun => Some(CERTIFY_NOT_RUN.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(
@@ -974,6 +1115,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds
@@ -990,7 +1132,10 @@ impl Cleared {
     pub fn pair(&self) -> Option<&pncad::analysis::PairOfPoints> {
         match &self.answer {
             Certified::Answered(answer) => witness_pair(answer),
-            Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => None,
+            Certified::Certifying
+            | Certified::Stopped
+            | Certified::NotRun
+            | Certified::OutOfBudget { .. } => None,
         }
     }
 }
@@ -1265,12 +1410,14 @@ pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::docu
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
-/// split's by its half, any other as the node ([`called`]).
+/// split's by its half, whichever member's it is, any other as the node
+/// ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
     let name = name_of(doc, node);
-    match SplitHalf::of_output_body(body) {
-        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
-        _ => name,
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_of(SplitHalf::of_member_body(body).1, &name)
+    } else {
+        name
     }
 }
 
@@ -1344,7 +1491,8 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 }
 
 /// **[`said`] over the document on screen**: each node it mentions by
-/// [`called`], as a drawn sentence says it.
+/// [`called`] and each variable as [`mention_in`] says it, which is how
+/// a drawn sentence says them.
 pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
     said_by(sentence, &|mention| mention_in(doc, mention))
 }
@@ -1432,11 +1580,18 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
 }
 
 /// [`mention_text`] over the document on screen: a node by [`called`]
-/// where the mention is of that document.
+/// where the mention is of that document, and an unnamed variable `doc`
+/// holds by its reader ([`crate::props::variable_label`], VR2), as the
+/// button that offers it says it.
 pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
     match mention.mentioned() {
         pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
             called(doc, node)
+        }
+        pncad::document::Mentioned::Var(var)
+            if var.name().is_none() && doc.var(var.id()).is_some() =>
+        {
+            crate::props::variable_label(doc, var.id())
         }
         _ => mention_text(mention),
     }
@@ -1908,6 +2063,7 @@ pub(crate) fn row(
         ),
         RowStatus::Poisoned { .. }
         | RowStatus::Unfinished { .. }
+        | RowStatus::Underway { .. }
         | RowStatus::Unevaluated
         | RowStatus::NoResult => (None, None),
     };
@@ -2296,6 +2452,7 @@ fn asserted(
         },
         measure: measures.first().map(|(measure, _)| doc.spoken(*measure)),
         members,
+        owed: false,
     }
 }
 
@@ -3044,7 +3201,7 @@ pub fn has_faults(rows: &[NodeRow]) -> bool {
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
-        RowStatus::Unevaluated | RowStatus::NoResult => false,
+        RowStatus::Underway { .. } | RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok | RowStatus::Unfinished { .. } => false,
     })
 }
@@ -3144,7 +3301,7 @@ mod picked_name {
                 said(&cap(CapEnd::End), boss, 0),
                 said(&cap(CapEnd::End), boss, 1),
                 said(&carried(union), union, 0),
-                said(&carried(subtract), subtract, 0),
+                said(&cap(CapEnd::End), subtract, 0),
             ],
             [
                 format!("the start cap of Extrude {b}, on Place {p}"),
@@ -3264,6 +3421,7 @@ mod written_bounds {
     #[test]
     fn a_requirements_bound_reads_as_its_author_wrote_it() {
         let asserted = |bound| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Holds {
                 measured: length(0.0125),
@@ -3308,6 +3466,7 @@ mod written_bounds {
     #[test]
     fn a_requirement_broken_past_the_digits_shown_says_by_how_much() {
         let broken = |measured: f64| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Violated {
                 measured: length(measured),

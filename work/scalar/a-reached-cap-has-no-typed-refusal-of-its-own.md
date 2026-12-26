@@ -143,6 +143,55 @@ reached, since a larger cap would not help it.
    - *When:* after unit 2, whose runs show how far the questions stay
      from their caps. Until then unit 1 hands the allowance down as one
      opaque value, so that a pool changes what is in it and no signature.
+   - *Weighed 2026-12-25* by three designers, who agree: a cap for each
+     question, shared by its parts and by no other question. Asked on `[ev]`
+     PR 11000. What the weighing gives the units under either answer is below
+     ("What the weighing of a shared cap gives the units").
+
+## What the weighing of a shared cap gives the units (2026-12-25)
+
+From the second reports of the three designers (`briefs/fork-pool/` on
+`scalar/briefs`). None of it waits on PR 11000's answer. The reasoning about
+kept answers was read off the code and shown by no run, since no factor
+reaches a memoized reading today.
+
+- **What is stored, compared or keyed holds the factor.** `WorkAllowance` is
+  only handed down by value, and loses `PartialEq`, `Eq` and `Hash`, so that
+  the compiler keeps the way open for it to borrow a stop, or a shared count.
+  `RanOut` then cannot hold an `Allowed`. The sites: `Replay::gate`
+  (`finish.rs`), `injective.rs`, `bound_side.rs`, `solid_contain.rs`.
+- **A kept answer keeps its need**, and is served only where the allowance
+  covers it. Otherwise a run at 4 leaves an answer in a thread's memo
+  (`geom_brep::memo`) that a run at 1 gets on that thread and is refused on
+  another, against `[determinism]`.
+- **A kept refusal keeps its factor**, and is served at that factor alone.
+- **A hit costs the question what a miss would**, as a decision replayed from
+  a memo is counted already. Otherwise what a question spends, and so whether
+  it is refused, follows what was kept.
+- **A depth is a floor only where a finer reading could not narrow the
+  question.** Any other depth is a cap in disguise, and becomes the count that
+  it implies: halvings that keep one piece add up, and halvings that keep both
+  do not (`PAIR_BOUNDARY_DEPTH`, `patch_halvings`, `ROW_DEPTH`). To call one a
+  floor would tell the caller that more work cannot help, which is false.
+- **Where a step asks searches of its own, the outer cap counts what they
+  spend.** Otherwise a factor of 2 doubles both counts, and the worst case
+  grows fourfold. The case met is on `embedgate/gate`
+  (`the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver`), whose
+  answer is `Budgets::max_decisions`.
+- **A refusal within one question names what is undecided**, and says what
+  spent the cap where that is another part. It does not name the first part on
+  the list (`a-budget-spent-before-the-walk-names-the-first-pair-not-the-one-that-spent-it`).
+- **The docs of `work_factor` say that a run at 2 may take far more than twice
+  as long.** The twisted loft was refused in 2 s at 1, and built in 400 s at 2.
+- **Order:** the ruling sweep goes first. The roughly 750 signatures under the
+  wall's image wait until a caller is shown to meet those caps, or until a stop
+  inside an operation has been weighed: doubling every cap gained very few
+  answers in the runs above, so the stop may be the better reason to thread
+  them at all.
+- **A stop inside an operation** is
+  `work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`.
+  Its P2 rests on nobody being known to need it. If PR 11000 says that the wait
+  is the caller's to end, the rule rests on it, and its band is looked at again.
 
 ## Unit 1 (built 2026-12-23)
 
@@ -335,7 +384,7 @@ The largest share that one question spent, over the fast rows and the slow
 rows, rows that hand a loop a small budget of their own included. 118 of the
 177 are measured. 82 were reached:
 
-`clearance::coincidence`; `compose/patch::frank_wolfe`; `editor-core/range::STALL_LEVELS`; `geom-brep/carrier_image::CROSSING_HALVINGS`; `geom-brep/carrier_image::IMAGE_KNOTS`; `geom-brep/carrier_image::IMAGE_ROUNDS`; `geom-brep/chart_singularity::WALK_BUDGET`; `geom-brep/contact::DEPTH`; `geom-brep/contact::READS`; `geom-brep/curve_face/composite/walk::BISECTIONS`; `geom-brep/curve_face/composite/walk::DOUBLINGS`; `geom-brep/curve_face/cross::EACH_SCALARS`; `geom-brep/curve_face/end_root::HALVINGS()`; `geom-brep/curve_face/line_patch::CELL_DEPTH`; `geom-brep/curve_face/line_patch::CELL_VISITS`; `geom-brep/curve_face/line_patch::ROW_DEPTH`; `geom-brep/curve_face::MAX_TURNS_READ`; `geom-brep/edge_wedge::SPAN_HALVINGS`; `geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP`; `geom-brep/offset_fit::OFFSET_FIT_WORK`; `geom-brep/pair_section/gap::GAP_CELLS`; `geom-brep/pair_section/gap::GAP_FINEST`; `geom-brep/pair_section/ruling::BUDGET`; `geom-brep/pair_section/ruling::COVERAGE_DEPTH`; `geom-brep/pair_section/ruling::SETTLE`; `geom-brep/pair_section/spline_implicit/cells::FIRST_CUTS`; `geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS`; `geom-brep/pcurve_cache/projected::MAX_REFINE`; `geom-brep/pcurve_cache/speed::HALVING_DEPTH`; `geom-brep/pcurve_cache/speed::PART_RESTRICTIONS`; `geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()`; `geom-brep/pcurve_cache/spline_incidence::STEPS@575`; `geom-brep/pcurve_cache/trig::MAX_WINDING`; `geom-brep/pcurve_cache::DEPTH@5474`; `geom-brep/ssi/boundary::STRIP_PIECES_LOG2`; `geom-brep/ssi/certify::ESCAPE_ROUNDS`; `geom-brep/ssi/certify::SSI_HULL_WORK`; `geom-brep/ssi/certify::SSI_TUBE_RUNGS`; `geom-brep/ssi/ends::NODE_GRADE_LEVELS`; `geom-brep/ssi/exhaust::SSI_MAX_CELLS`; `geom-brep/ssi/four::ROW_DEPTH`; `geom-brep/ssi/march::SSI_NEWTON_ITERS`; `geom-brep/ssi/node::KRAWCZYK_ROUNDS`; `geom-brep/ssi/one_arc::EXIT_DEPTH`; `geom-brep/ssi/one_arc::EXIT_PIECES()`; `geom-brep/ssi/one_arc::NARROWINGS`; `geom-core/bisect::PIECE_BUDGET`; `geom-core/sym/signed::ENCLOSE_DEPTH`; `geom-core/sym/trig::MAX_HALVINGS`; `geom-core/sym::EARLY_AB_TERMS`; `geom/curves/conic/polynomial/norm::MOST_HALVINGS`; `geom/curves/one_foot::BRACKET_TRIES`; `geom/curves/one_foot::REFINE_STEPS`; `geom/curves/one_foot::SEARCH_STEPS`; `geom/curves/one_foot::STEP_HALVINGS`; `line_incidence::bisect`; `sweep/blend/build::HALVINGS`; `sweep/blend/reach::CELL_BUDGET`; `sweep/blend/reach::EDGE_PIECES`; `topo/boolean/insert::CHOICE_PAIRS`; `topo/boolean/trace::TAKEN_HALVINGS`; `topo/cell_region::NEAR_CUTS`; `topo/census::MINTING_PASSES`; `topo/chain_parity::PIECE_DEPTH`; `topo/chart_region::WITNESS_CELL_CAP`; `topo/chart_region::WITNESS_SEGMENT_CAP`; `topo/clearance/part_distance::FIRST_LOOK`; `topo/clearance/part_distance::FOOT_PIECES`; `topo/clearance/part_distance::FOOT_STEPS`; `topo/clearance/part_distance::LOOKS`; `topo/clearance::CUSP_DEPTH`; `topo/clearance::DEFAULT_MAX_CELL_DEPTH`; `topo/clearance::SEARCH_ROUNDS`; `topo/injective::DEPTH@26693`; `topo/injective::END_READINGS`; `topo/injective::LEAVES`; `topo/injective::NARROW`; `topo/pcurves_rings::HALVINGS`; `topo/pcurves_rings::SHIFTS`; `topo/spline_region::CELL_DEPTH`; `topo/spline_trim::AREA_PIECES`; `topo/spline_trim::TILE_READS`.
+`clearance::coincidence`; `compose/patch::frank_wolfe`; `editor-core/range::STALL_LEVELS`; `geom-brep/carrier_image::CROSSING_HALVINGS`; `geom-brep/carrier_image::IMAGE_KNOTS`; `geom-brep/carrier_image::IMAGE_ROUNDS`; `geom-brep/chart_singularity::WALK_BUDGET`; `geom-brep/contact::DEPTH`; `geom-brep/contact::READS`; `geom-brep/curve_face/composite/walk::BISECTIONS`; `geom-brep/curve_face/composite/walk::DOUBLINGS`; `geom-brep/curve_face/cross::EACH_SCALARS`; `geom-brep/curve_face/end_root::HALVINGS()`; `geom-brep/curve_face/line_patch::CELL_DEPTH`; `geom-brep/curve_face/line_patch::CELL_VISITS`; `geom-brep/curve_face/line_patch::ROW_DEPTH`; `geom-brep/curve_face::MAX_TURNS_READ`; `geom-brep/edge_wedge::SPAN_HALVINGS`; `geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP`; `geom-brep/offset_fit::OFFSET_FIT_WORK`; `geom-brep/pair_section/gap::GAP_CELLS`; `geom-brep/pair_section/gap::GAP_FINEST`; `geom-brep/pair_section/ruling::BUDGET`; `geom-brep/pair_section/ruling::COVERAGE_DEPTH`; `geom-brep/pair_section/ruling::SETTLE`; `geom-brep/pair_section/cells::FIRST_CUTS`; `geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS`; `geom-brep/pcurve_cache/projected::MAX_REFINE`; `geom-brep/pcurve_cache/speed::HALVING_DEPTH`; `geom-brep/pcurve_cache/speed::PART_RESTRICTIONS`; `geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()`; `geom-brep/pcurve_cache/spline_incidence::STEPS@575`; `geom-brep/pcurve_cache/trig::MAX_WINDING`; `geom-brep/pcurve_cache::DEPTH@5474`; `geom-brep/ssi/boundary::STRIP_PIECES_LOG2`; `geom-brep/ssi/certify::ESCAPE_ROUNDS`; `geom-brep/ssi/certify::SSI_HULL_WORK`; `geom-brep/ssi/certify::SSI_TUBE_RUNGS`; `geom-brep/ssi/ends::NODE_GRADE_LEVELS`; `geom-brep/ssi/exhaust::SSI_MAX_CELLS`; `geom-brep/ssi/four::ROW_DEPTH`; `geom-brep/ssi/march::SSI_NEWTON_ITERS`; `geom-brep/ssi/node::KRAWCZYK_ROUNDS`; `geom-brep/ssi/one_arc::EXIT_DEPTH`; `geom-brep/ssi/one_arc::EXIT_PIECES()`; `geom-brep/ssi/one_arc::NARROWINGS`; `geom-core/bisect::PIECE_BUDGET`; `geom-core/sym/signed::ENCLOSE_DEPTH`; `geom-core/sym/trig::MAX_HALVINGS`; `geom-core/sym::EARLY_AB_TERMS`; `geom/curves/conic/polynomial/norm::MOST_HALVINGS`; `geom/curves/one_foot::BRACKET_TRIES`; `geom/curves/one_foot::REFINE_STEPS`; `geom/curves/one_foot::SEARCH_STEPS`; `geom/curves/one_foot::STEP_HALVINGS`; `line_incidence::bisect`; `sweep/blend/build::HALVINGS`; `sweep/blend/reach::CELL_BUDGET`; `sweep/blend/reach::EDGE_PIECES`; `topo/boolean/insert::CHOICE_PAIRS`; `topo/boolean/trace::TAKEN_HALVINGS`; `topo/cell_region::NEAR_CUTS`; `topo/census::MINTING_PASSES`; `topo/chain_parity::PIECE_DEPTH`; `topo/chart_region::WITNESS_CELL_CAP`; `topo/chart_region::WITNESS_SEGMENT_CAP`; `topo/clearance/part_distance::FIRST_LOOK`; `topo/clearance/part_distance::FOOT_PIECES`; `topo/clearance/part_distance::FOOT_STEPS`; `topo/clearance/part_distance::LOOKS`; `topo/clearance::CUSP_DEPTH`; `topo/clearance::DEFAULT_MAX_CELL_DEPTH`; `topo/clearance::SEARCH_ROUNDS`; `topo/injective::DEPTH@26693`; `topo/injective::END_READINGS`; `topo/injective::LEAVES`; `topo/injective::NARROW`; `topo/pcurves_rings::HALVINGS`; `topo/pcurves_rings::SHIFTS`; `topo/spline_region::CELL_DEPTH`; `topo/spline_trim::AREA_PIECES`; `topo/spline_trim::TILE_READS`.
 
 (2026-12-24: the last two are gone, and `CHART_RUNGS` with them. What
 replaced them is `topo/spline_trim/side::PIECES`, a counted cap whose
@@ -818,15 +867,44 @@ header what it cannot see.
 - **The subject is the constant and not the loop.** Most bounds reach their loop
   as an argument: of the 282 rows of the list in the five crates that name an
   integer constant or a `Cap`, a search for loops sees 177.
-- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, and `geom-brep`,
-  210 ("`geom-brep`", below). `topo` is next. There, the phrase "**Part of the construction, and no
-  cap**" still stands in the docs, and nothing checks it. It stands in two docs
-  of the covered crates as well, on numbers that the gate does not see:
-  `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
+- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, `geom-brep`, 210
+  ("`geom-brep`", below), and `topo`, 97. The phrase "**Part of the construction,
+  and no cap**" still stands in two of their docs, on numbers that the gate does
+  not see: `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
 - **A `Cap` takes a marker as well**, since some of them pick a construction
   (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`).
 - **A site that is `unsettled` names this row**, and the gate reds when the row
   closes: whoever closes it settles them, or gives them a row of their own.
+- **`topo` (2026-12-25)**, 98 constants, four of which name a loop's bare number:
+  36 `cap` (all still a bare integer but `spline_trim/side.rs` `PIECES`, a
+  `Cap`), 29 `unspendable`, 24 `construction`, 7 `unsettled` and 2 `floor`
+  (`MOST_PIECES`, `HALVED`).
+  - *The search for a point off a spline face's loops* (`clear_point.rs`
+    `LOOKED`, `LEVELS`, `MOVED`; `side.rs` `FOOT_STEPS`) is construction, as the
+    module says: another number is another search. No refusal names one of them.
+  - *One route of two:* `PIECE_DEPTH`, `SHIFTS`, `PIECE_VISITS` and `HALVINGS`
+    refuse for a ring. For a point on a spline face another cell answers, and the
+    chart point handed back is that cell's, so they are construction.
+  - *Taken for caps at first, and not:* `lean.rs` `BALLS`, `loop_winding/turn.rs`
+    `LOOKED`, `GROWN_ON` and `CLIMBS`, and `clearance.rs` `DEFAULT_MAX_CELL_DEPTH`.
+    The three of the turn's search say where it looks, as `clear_point.rs`'s do: a
+    lobe not looked from is not seen. The depth picks the violation that is
+    reported. More `BALLS` can lower the bound: a 3° cone, radius 0.05 to 1, with
+    the pull 3.4e-9 rad past the half-angle, at ε 1e-9, is told to lean at 8 and
+    left in the band at 16. If the best bound seen were kept, and not the one at
+    the farthest advance, it would be a cap, for a reading of the bound at each
+    ball.
+  - `FOOT_PIECES` hands back the nearest foot found by then, as its doc says. The
+    list says that it drops it.
+  - *`unsettled`, refused where it is spent and taken for something else further
+    on:* `CELL_DEPTH`, `CELL_VISITS` and `MAX_DEPTH` (two faces not shown apart
+    are glued), on `work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded.md`;
+    `WITNESS_SEGMENT_CAP` and `WITNESS_CELL_CAP` (how a rest is recorded, and a
+    wrong body built from it), on
+    `work/scalar/a-rest-whose-area-is-not-read-finishes-with-no-finding.md`.
+  - *`unsettled`, a cover left looser:* `STRETCHES` and `TURN_HALVINGS`, on
+    `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`,
+    since the one-carrier reading levers a tilt at the cover.
 - **What is left to move onto `Cap`** is each `cap` that is still a bare integer.
   The gate's green line counts them by crate.
 - **Classed by reading here, and not on the list:** `NEAREST_MAX_PIECES`
@@ -898,3 +976,7 @@ and `needed_work_factor()` in Python.
 
 For unit 8: if a cap is shared, a question's spend no longer says the least
 factor that answers it by itself. The need is then the pool's to state.
+
+- 2026-12-25 — `projected::MAX_REFINE` can be reached by a carrier that
+  clears the pole by 100 ε, and its words say that it meets the pole
+  ([row](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md)).

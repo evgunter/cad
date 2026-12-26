@@ -47,7 +47,7 @@ fn small() -> String {
 }
 
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
@@ -322,15 +322,14 @@ fn only_the_stale_document_arms_carry_the_recourse_and_carry_it_once() {
         format!("id: {}\n{body}\n", "0".repeat(32)),
     ];
     for text in cases {
-        if let Err(err) = load(&text, Tol::witness()) {
-            let msg = err.to_string();
-            let count = msg.matches(REGENERATE_RECOURSE).count();
-            match err {
-                PersistError::Unreadable { .. } | PersistError::HeaderId { .. } => {
-                    assert_eq!(count, 1, "{msg}");
-                }
-                _ => assert_eq!(count, 0, "{msg}"),
+        let err = load(&text, Tol::witness()).expect_err("no case is a document");
+        let msg = err.to_string();
+        let count = msg.matches(REGENERATE_RECOURSE).count();
+        match err {
+            PersistError::Unreadable { .. } | PersistError::HeaderId { .. } => {
+                assert_eq!(count, 1, "{msg}");
             }
+            _ => assert_eq!(count, 0, "{msg}"),
         }
     }
 }

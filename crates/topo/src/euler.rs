@@ -6297,7 +6297,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(s_seed, s_plus),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(chord)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(chord))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -6440,7 +6440,7 @@ mod tests {
             .position(|e| {
                 matches!(
                     e,
-                    crate::ValidationError::SplineSideUnread { .. }
+                    crate::ValidationError::CurvedSideUnread { .. }
                         | crate::ValidationError::Pcurve { .. }
                 )
             })
@@ -6464,15 +6464,9 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
-        // The two vertices stand on one point key, and the plane face's
-        // boundary passes both: a pinch whose corner has the M7-8 edge, a
-        // NURBS curve, for a side, which tier 3's loop arm does not read.
-        expected.push(crate::ValidationError::LoopSelfMeetingUndecided {
-            face: plane_face,
-            r#loop: body.get_face(plane_face).unwrap().outer,
-            parts: [created.vertex, start].map(crate::Cell::Vertex),
-            why: crate::SelfMeetingUnread::Unsided,
-        });
+        // The two vertices stand on one point key, a pinch of the plane
+        // face's boundary. The pillow's own two edges along one line leave
+        // that loop undecided already, and it reports one finding.
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a

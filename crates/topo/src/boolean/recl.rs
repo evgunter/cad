@@ -44,13 +44,13 @@
 
 use geom_core::{Band, Decide, Sign, Vec3};
 
-use super::refusal_routes::RAY_COLLINEAR;
+use super::refusal_routes::{AskedReading, Flanks, RAY_COLLINEAR};
 use super::sectors::{
     BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
     parallel_same_as,
 };
 use super::tables::{eq15_3_lump, surviving_copy};
-use super::{BooleanError, BooleanOp, Coincide, DeclarationRead, Operand, SideCode, SlitLineGap};
+use super::{BooleanError, BooleanOp, Coincide, Operand, SideCode, SlitLineGap};
 use crate::body::Body;
 use crate::entity::EntityId;
 use crate::live::{Proven, proven};
@@ -187,11 +187,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // reach where they meet only on it or the door kept none. No
         // Eq. 15.3 lump: nothing here is a coincident-sector identity.
         // Neighbours take each shared bound's own code below.
-        let read = declared.read(
-            &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let pair = (super::Operand::A, sa.face, super::Operand::B, sb.face);
+        let class = declared.class_of(pair.0, pair.1, pair.2, pair.3);
+        let read = declared.read(&[pair], Coincide::TangentSide, &[]);
         // Declared-`Junction` (two faces ending on one rim, their
         // interiors meeting nowhere near it): the all-on reading is the
         // rim's shared tangent plane, and each bound reads the junction's
@@ -199,8 +197,8 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // the rim stays `On`, every other lies outside the other operand.
         // Nothing curves here: a junction claims no touch.
         use crate::contact::GlueClass;
-        let codes = match read {
-            DeclarationRead::Spent(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
+        let codes = match class {
+            Some(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
                 let p = a_body.half_edge_start_point(sa.he).ok_or(
                     BooleanError::ClassificationInvariant {
                         what: "v-v site lost its point",
@@ -249,7 +247,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 } else {
                     let rim = declared
                         .junction(super::Operand::A, sa.face, super::Operand::B, sb.face)
-                        .and_then(|glued| glued.rim);
+                        .and_then(super::JunctionCert::rim);
                     // Each bound with the edge behind it, which a bound
                     // rides the rim only by being.
                     let side = |body: &Body<T>, operand, face, bound, other| {
@@ -295,9 +293,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                     ))
                 }
             }
-            DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation)
-            | DeclarationRead::Settles(_)
-            | DeclarationRead::Moot => None,
+            Some(GlueClass::Rest | GlueClass::Continuation) | None => None,
         };
         if let Some((ca, cb)) = codes {
             // Per-bound propagation, the Rest loop's shape with the
@@ -530,7 +526,7 @@ fn flank_read<T: geom_brep::ScalarLanes>(
     idx: usize,
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
-    touch: Option<super::sectors::GluedBeside<T>>,
+    touch: Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
     let which = if key_from_start {
@@ -608,14 +604,13 @@ impl FlankKey {
 /// (`the_stadium_answers_every_op`). The rule reads geometry alone: a
 /// declared tangency does not enable it. It only levers a tied bound's
 /// second order, where a flanker's face is glued `Tangent` to the
-/// reference's (`touch` of the flanker's face), at the faces' shared run; and
-/// where the two are glued a junction, it reads the side the glue holds
+/// reference's (`touch` of the flanker's face), at the faces' shared run
 /// ([`super::sectors::side_read`]).
 fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
-    touch: impl Fn(crate::entity::FaceKey) -> Option<super::sectors::GluedBeside<T>>,
+    touch: impl Fn(crate::entity::FaceKey) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
 ) -> Result<[FlankKey; 2], BooleanError> {
     let reads = [
@@ -1087,7 +1082,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     records,
                     a_sectors,
                     b_sectors,
-                    |o1, f1, o2, f2| declared.beside(o1, f1, o2, f2),
+                    |o1, f1, o2, f2| declared.touch(o1, f1, o2, f2),
                     band,
                     am.map(|m| m.start_holder),
                     bm.map(|m| m.start_holder),
@@ -1363,11 +1358,11 @@ fn place_germ(
 type Rep<T> = (Vec3<T>, BoundSupport<T>);
 
 /// A wedge's two flankers with their representatives.
-type Flanks<T> = [(usize, Rep<T>); 2];
+type FlankPair<T> = [(usize, Rep<T>); 2];
 
 /// A boundary of a solid's about a line that crosses the other solid's
 /// material: its two flankers, and which of them lie in it.
-type Crossing<T> = (Flanks<T>, [bool; 2]);
+type Crossing<T> = (FlankPair<T>, [bool; 2]);
 
 /// **A face of one solid's through a vertex pair's point**: the face
 /// the other solid's vertex there touches (`vtxfac`'s pierce read
@@ -1656,7 +1651,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     let operand_of = |slot: usize| Operand::BOTH[slot];
     let wedges = [aw, bw];
     // A wedge's two flanks: each flanker's bound off the line.
-    let flanks = |secs: &[BoolSector<T>], w: Wedge| -> Flanks<T> {
+    let flanks = |secs: &[BoolSector<T>], w: Wedge| -> FlankPair<T> {
         let [f_s, f_e] = w.flankers;
         [
             (f_s, (secs[f_s].end, secs[f_s].end_reach)),
@@ -1779,6 +1774,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // descent — which side the OWN sector's carrier curves to
         // relative to the other face's material — not carrier identity
         // (whose Same± question is ill-posed across distinct carriers).
+        let class = declared.class_of(own_op, own_sec.face, other_op, other_sec.face);
         let read = declared.read(
             &[(own_op, own_sec.face, other_op, other_sec.face)],
             Coincide::TangentSide,
@@ -1791,14 +1787,14 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 },
             )
         };
-        let lump = if read == DeclarationRead::Spent(crate::contact::GlueClass::Junction) {
+        let lump = if class == Some(crate::contact::GlueClass::Junction) {
             // A junction lumps on its certificate: outside the other
             // operand wherever the site is on the rim
             // ([`super::sectors::junction_lump`]).
             super::sectors::junction_lump(
                 declared
                     .junction(own_op, own_sec.face, other_op, other_sec.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 site()?,
                 (other_body, other_sec.face),
                 own_op,
@@ -1807,7 +1803,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 read,
                 band,
             )?
-        } else if read == DeclarationRead::Spent(crate::contact::GlueClass::Tangent) {
+        } else if class == Some(crate::contact::GlueClass::Tangent) {
             let s_own = own_body
                 .proven_face(own_sec.face)
                 .expect_described()
@@ -1852,7 +1848,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // conformal, and its screen refuses `Tangent` there, while `Rest`
     // changes nothing here; a curved flank goes on, on either sense, to a
     // face pair the Boolean cannot yet meet.
-    let flank_sense = |own: usize, own_idx: usize, oi: usize, diag| {
+    let flanks_of = |own: usize, own_idx: usize, oi: usize| {
         let other = 1 - own;
         let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
         let planar = [(body_of(own), own_face), (body_of(other), other_face)]
@@ -1861,17 +1857,17 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 FaceShape::of_kind(body.proven_face(face).expect_described().kind())
                     == FaceShape::Plane
             });
-        let which = if planar {
-            Coincide::FlankSense
+        let flanks = if planar {
+            Flanks::Plane
         } else {
-            Coincide::CurvedFlankSense
+            Flanks::Curved
         };
         let read = declared.read(
             &[(operand_of(own), own_face, operand_of(other), other_face)],
-            which,
+            flanks.sense(),
             &[],
         );
-        BooleanError::coincidence(which, read, diag)
+        (flanks, read)
     };
     // Membership of one flanker's representative in the other solid's
     // material, read through its line cone.
@@ -1902,7 +1898,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                     // The one rule past first order, across a glued
                     // touch where there is one
                     // ([`super::sectors::touch_or_departure`]).
-                    let touch = declared.beside(
+                    let touch = declared.touch(
                         operand_of(own),
                         own_sec.face,
                         operand_of(other),
@@ -1961,7 +1957,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // The cone left the representative on, or in band of, a sheet
         // whose glued touch abstained: that touch does not decide the
         // bound, and no cell beside it did.
-        let abstained_on = |k: usize, diag: Option<geom_core::Indeterminate>| {
+        let abstained_on = |k: usize, cause: Option<&crate::link::Unread<T::Value>>| {
             let Sheet::Sector(oi) = from[k] else {
                 unreachable!("only a sheet of the other solid's sectors abstains")
             };
@@ -1971,8 +1967,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Coincide::TangentSide,
                 &[],
             );
-            match diag {
-                Some(diag) => BooleanError::coincidence(Coincide::TangentSide, read, diag),
+            match cause.and_then(|cause| AskedReading::of_abstained(cause, band, read)) {
+                Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
                     what: "a line cone read a representative on a sheet whose glued touch does \
                            not decide it, and no cell beside it decided it",
@@ -1982,25 +1978,22 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
             if let Some(k) = cause.sector().filter(|k| abstained.contains(k)) {
-                return abstained_on(k, cause.escalation_as(band));
+                return abstained_on(k, Some(&cause));
             }
             let sheet = cause.sector().map(|k| from[k]);
-            let escalation = cause.escalation_as(band);
-            if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
+            if let Some(why) = line_unread_of(&cause, cause.in_band()) {
                 return unread(why);
             }
-            match (cause, sheet, escalation) {
-                (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
-                    flank_sense(own, own_idx, oi, diag)
+            let flanks = match (&cause, sheet) {
+                (Unread::Place { .. }, Some(Sheet::Sector(oi))) => {
+                    Some(flanks_of(own, own_idx, oi))
                 }
-                (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-                }
-                (_, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                }
-                (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
-            }
+                _ => None,
+            };
+            // A zero the gate lets pass on a second reading names no margin:
+            // the crossing is unplaced, as `line_unread_of` has it.
+            AskedReading::of_line_cone(&cause, band, flanks)
+                .map_or_else(|| unread(super::LineUnread::Unplaced), AskedReading::raise)
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),
@@ -2046,7 +2039,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // A held face bounds none of it that the other crosses: the other's
     // vertex only touches it, so its flanks lie on one side of the face.
     let crossings = |own_is_a: bool,
-                     fl: Flanks<T>,
+                     fl: FlankPair<T>,
                      inside: [bool; 2]|
      -> Result<Vec<Crossing<T>>, BooleanError> {
         let mut crossing = Vec::new();
@@ -2232,7 +2225,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         own_secs,
         (f_s, f_e),
         ref_sector,
-        |face| declared.beside(own_op, face, ref_op, ref_sector.face),
+        |face| declared.touch(own_op, face, ref_op, ref_sector.face),
         band,
     )?;
     let comparison = if a_side { Operand::A } else { Operand::B };
@@ -2254,7 +2247,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             super::sectors::junction_lump(
                 declared
                     .junction(own_op, own_sec.face, ref_op, ref_sector.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 site_point(own_sec)?,
                 (ref_body, ref_sector.face),
                 own_op,
@@ -2338,7 +2331,12 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     let (sa, sb) = pair_codes(
         &a_sectors[a],
         &b_sectors[b],
-        declared.glued_faces(a_sectors[a].face, b_sectors[b].face),
+        declared.touch(
+            super::Operand::A,
+            a_sectors[a].face,
+            super::Operand::B,
+            b_sectors[b].face,
+        ),
         band,
     )?;
     Ok(Some(EdgeGerm::Folded(PairRecord {
@@ -2363,7 +2361,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         crate::entity::FaceKey,
         super::Operand,
         crate::entity::FaceKey,
-    ) -> Option<super::sectors::GluedBeside<T>>,
+    ) -> Option<super::sectors::TangentTouch<T>>,
     band: Band,
     a_holder: Option<usize>,
     b_holder: Option<usize>,
@@ -2450,7 +2448,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::boolean::BooleanSiteRead;
+    use crate::boolean::{BooleanSiteRead, DeclarationRead};
     use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
     use crate::link::LinkRead;
@@ -2857,7 +2855,7 @@ mod tests {
         got: &Result<(EdgeEdge, FlankRead), BooleanError>,
     ) -> Option<geom_core::Predicate> {
         match got {
-            Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+            Err(BooleanError::Escalated(diag)) => diag.predicate,
             _ => None,
         }
     }
@@ -2905,10 +2903,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -2963,10 +2958,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3001,6 +2993,7 @@ mod tests {
                         above: lever(2e-3),
                     }),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(Vec3::new(0.0, 40.0, 0.0), z * 40.0)
             },
@@ -3022,10 +3015,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated {
-                    decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
-                    diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3051,6 +3041,7 @@ mod tests {
                     arm: geom_core::test_support::fixture_lever(40.0),
                     reach: DividerReach::Without(NoReach::CutWithoutFarSide),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(z * 40.0, Vec3::new(-40.0, 0.0, 0.0))
             },
@@ -3347,10 +3338,8 @@ mod tests {
             Some(0),
         );
         let log = bracket.finish();
-        let Err(BooleanError::Escalated {
-            decision: crate::boolean::BooleanDecision::BisectorSide,
-            diag,
-        }) = got
+        let Some((crate::boolean::BooleanDecision::BisectorSide, diag)) =
+            got.as_ref().err().and_then(BooleanError::escalated)
         else {
             panic!(
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
@@ -3650,8 +3639,8 @@ mod tests {
         );
         assert!(
             !crate::boolean::glue::decided_glue(
-                &pa.body,
-                &pb.body,
+                &crate::face_boxes::Indexed::fresh(&pa.body, band),
+                &crate::face_boxes::Indexed::fresh(&pb.body, band),
                 &crate::boolean::Glue::none(),
                 band
             )
@@ -3673,11 +3662,11 @@ mod tests {
                 let err =
                     run((&pa.body, fa), (&pb.body, fb), arm, class).expect_err("the tie refuses");
                 let log = bracket.finish();
-                let BooleanError::Escalated { decision, diag } = &err else {
+                let Some((decision, diag)) = err.escalated() else {
                     panic!("{label}, {class:?}: an escalation: {err:?}");
                 };
                 assert_eq!(
-                    *decision,
+                    decision,
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
@@ -3731,7 +3720,10 @@ mod tests {
         // reads no carrier verdict over them, glues nothing, and leaves
         // the pair to the stage that meets it.
         let none = crate::boolean::Glue::none();
-        let glued = crate::boolean::glue::decided_glue(&ca, &cb, &none, band)
+        let (ia, ib) = [&ca, &cb]
+            .map(|body| crate::face_boxes::Indexed::fresh(body, band))
+            .into();
+        let glued = crate::boolean::glue::decided_glue(&ia, &ib, &none, band)
             .expect("an uncovered pair is left unread, not refused");
         assert!(
             glued.pairs.is_empty(),
@@ -3739,11 +3731,11 @@ mod tests {
         );
         for (arm, label) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
-            let BooleanError::Escalated { decision, .. } = &err else {
+            let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");
             };
             assert_eq!(
-                *decision,
+                decision,
                 BooleanDecision::Coincidence(Coincide::CurvedFlankSense, DeclarationRead::Moot),
                 "{label}"
             );
@@ -3820,11 +3812,11 @@ mod tests {
             &Default::default(),
         )
         .expect_err("the sense at an in-band arm refuses");
-        let BooleanError::Escalated { decision, diag } = &err else {
+        let Some((decision, diag)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::DirectionSense,
             "{err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)
@@ -3978,7 +3970,8 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to a parity arc read in band. Dipped
+    /// material, and the pass goes on to the parity arcs, which read nothing:
+    /// halfway along either sheet the two are one within the band. Dipped
     /// `1.2·zero` at one point, in band, the reading hands no side and the
     /// cone reads the flank in band of A's face: its side. With the tie
     /// `0.9·zero`, the band decides the dip and the tie as slack does
@@ -4001,36 +3994,43 @@ mod tests {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
-        let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
-        let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start,
-            end,
-            start_reach: BoundSupport::Chord {
-                base,
-                far: base + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base,
-                far: base + end,
-            },
-            face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.cross(end).normalize(),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
+        // A under the plane `y = 0` and B over it, each with a face on it.
+        let block = |y: [f64; 2]| {
+            let corners = [(0.0, y[0]), (1.0, y[0]), (1.0, y[1]), (0.0, y[1])];
+            crate::test_support::prism_z::<f64>(&corners, 0.0, 1.0, tol)
         };
-        let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
+        let (pa, pb) = (block([-1.0, 0.0]), block([0.0, 1.0]));
+        let (fa, fb) = (pa.side_faces[2], pb.side_faces[0]);
+        let (pa, pb) = (pa.body, pb.body);
+        let sector =
+            |body: &crate::Body<f64>, base: Point3<f64>, start: Vec3<f64>, end, face| BoolSector {
+                carried: None,
+                he: body.half_edges.keys().next().unwrap(),
+                start,
+                end,
+                start_reach: BoundSupport::Chord {
+                    base,
+                    far: base + start,
+                },
+                end_reach: BoundSupport::Chord {
+                    base,
+                    far: base + end,
+                },
+                face,
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    start.cross(end).normalize(),
+                    geom_brep::FaceSense::ALONG,
+                )),
+                arm: geom_core::test_support::fixture_lever(1.0),
+                bend: crate::bound_side::FaceBend::Plane,
+            };
+        let sa = [sector(&pa, o, z, x, fa), sector(&pa, o, -y, z, fa)];
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
-            let sb = [sector(at, z, -x, fb), sector(at, flank, z, fb)];
-            match resolve_edge_edge(
+            let sb = [sector(&pb, at, z, -x, fb), sector(&pb, at, flank, z, fb)];
+            resolve_edge_edge(
                 &sa,
                 &sb,
                 &pa,
@@ -4043,15 +4043,20 @@ mod tests {
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
-            ) {
-                Err(BooleanError::Escalated { decision, diag }) => (decision, diag),
-                other => panic!("a typed escalation: {other:?}"),
-            }
+            )
+            .expect_err("a typed refusal")
         };
         // The corner's own reading: its predicate, and the sign it rejected.
-        let corner = |(d, diag): &(BooleanDecision, geom_core::Indeterminate)| {
-            matches!(d, BooleanDecision::Coincidence(Coincide::CornerBound, _))
+        let corner = |read: &BooleanError| match read {
+            BooleanError::Escalated(asked) => {
+                let diag = asked.reading();
+                matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::CornerBound, _)
+                )
                 .then(|| (diag.predicate, diag.margin.rejected_sign()))
+            }
+            _ => None,
         };
         let flush = run(0.0, 0.0);
         assert_eq!(
@@ -4067,8 +4072,11 @@ mod tests {
         let in_band = run(0.0, 1.2 * zero);
         assert!(
             matches!(
-                in_band.0,
-                BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                &in_band,
+                BooleanError::Escalated(asked) if matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                )
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
@@ -4092,9 +4100,12 @@ mod tests {
         // way: the flank dips under A's face, `d = −1.5·zero` as the side
         // is read, so `[d − s, d + s] = [−2.4·zero, −0.6·zero]`, whose upper end
         // the band reads Zero.
-        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
-            slack.1.margin.diagnostic_f64_for_error_text()
-        else {
+        let geom_core::ErrorTextReading::Enclosure { lo, hi } = (match &slack {
+            BooleanError::Escalated(asked) => {
+                asked.reading().margin.diagnostic_f64_for_error_text()
+            }
+            other => panic!("an escalation: {other:?}"),
+        }) else {
             panic!("an enclosure: {slack:?}");
         };
         assert!(
@@ -4187,10 +4198,11 @@ mod tests {
                 Wedge::in_sector(0),
                 None,
             ) {
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(which, _),
-                    ..
-                }) => which,
+                Err(BooleanError::Escalated(asked))
+                    if let BooleanDecision::Coincidence(which, _) = asked.decision() =>
+                {
+                    which
+                }
                 other => panic!("a coincidence: {other:?}"),
             }
         };
@@ -4640,11 +4652,11 @@ mod tests {
             Some(face(Vec3::new(0.0, (1.0 - mid * mid).sqrt(), mid))),
         )
         .expect_err("a line within the band of the face refuses");
-        let BooleanError::Escalated { decision, .. } = &err else {
+        let Some((decision, _)) = err.escalated() else {
             panic!("an escalation: {err:?}");
         };
         assert_eq!(
-            *decision,
+            decision,
             BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
             "{err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)

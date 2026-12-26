@@ -50,3 +50,14 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Read 2026-12-26 (nothing run)
+
+The table above is out of date. `SectionError::escalation()` (`intersect.rs`) now reads the margin off `refusal()`, and says it is the one read a caller routing an escalation takes. Against that:
+
+- **Moved:** `offset_axial.rs` `rim_section_refused` (the spiric section) asks `error.escalation()` first.
+- **Still by hand, matching `SectionError::Escalated` alone:** `offset_axial.rs` `cone_cap_section`; `offset_derive.rs` `section_closed` and two sibling arms (the rest become `SectionVerdict::Closed`); in `replace_face.rs`, the plane×cone read that ends in `SectionVerdict::Closed(e)`; `boolean/ops/interior_cuts.rs`; and arms in `boolean/mod.rs`, `boolean/ops.rs`, `chord_join.rs`. The last four files are not in the table.
+- `join.rs` `section_refusal` is gone. Its successor takes `Uncarried::Section(SectionError::Escalated(_))` to a reading and every other section refusal to `GermSectionUnbuilt`, no longer to a desync.
+- What those hand arms can miss today is what `refusal()` calls `Margin` besides `Escalated`: `ApexStandOff`, `Spiric(Escalated)`, and a `Carrier` or `Spiric` frame whose length escalated. `cone_cap_section` sends `ApexStandOff` to `TogetherAxialEdge`, an abort. Whether each section door can return each of these was not traced.
+- `DegenerateTorus`, `MinorNotPositive` and `torus_convention.rs` are not in `SectionError` or `geom-brep/src` any more, so those two bullets of "Also here" need restating or dropping.
+- Next step: replace each `Escalated(margin)` arm with `escalation()`, `ApexStandOff` at `cone_cap_section` first.
