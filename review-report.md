@@ -59,7 +59,7 @@ The body and row F95 say the opposite of the code: "What a carried piece leaves 
 | `rests()` at the cap dropped | green | not run |
 | `rests()` after a refused half dropped | green | not run |
 
-**The draw**: 32 boxes, 19 clean. 14 of the 19 cross a halved span at every member, but only **6 halve differently from some member**, all of them ends across the knot. Those 6 are the ones that test the claim. It does see a member that refuses: `Tally::holds` asserts `refused == 0`. The 13 others refuse, 12 of them beside the first refusal, and a box that refuses is read no further.
+**The draw**, on one seed, with the cure in: 32 boxes, 19 clean (20 on the bare head, another seed). 14 of the 19 cross a halved span at every member, but only **6 halve differently from some member**, all of them ends across the knot. Those 6 are the ones that test the claim. It does see a member that refuses: `Tally::holds` asserts `refused == 0`. The 13 others refuse, 12 of them beside the first refusal, and a box that refuses is read no further.
 
 ## The body's claims
 
