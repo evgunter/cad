@@ -7477,3 +7477,12 @@ answers at `f64` at the least tolerance, against main.
 - **The fate cut's touching end (P0):** one cause for 208 of 2,000 drawn lumps. The cut takes a kept edge as one chord or one held edge, where it runs along the division over a part or over several. Decided: the edge is walked as stretches, and the division's edge is split on the one side. It is built on the ring stack.
 - **The ring stack against main, merged tree:** 0 operations lost of 11,913 in the documents drawn, 147 gained; the named list of lost ones (holes 139, 195, 210, 759, tilt 1067, eight of wlong) goes into the body.
 - **The margin of a press fit is read in the read door**, by a third method there, and by no second reading at the site: it feeds no rule, and ERROR-DESIGN E12's text covers it.
+
+## 2026-12-26 18:40Z — Four more read, and the press fit's first half
+
+- **Read, right, and under one full review each:** PR 11685 (an edge's end near a parting rim is asked whether it is on the rim, of both parents) and PR 11693 (a Boolean's face is named for the operand faces that it holds, also where a merged face was parted; P0). **To merge on their own CI:** PR 11235 (two lines over a short overlap), PR 11694 (the far conic, our main red from PR 11260) and PR 11697 (a flat ring stands from its bore's axis by the bore's radius: the first half of the press fit).
+- **Main's geom-brep tests did not compile** from 17:50Z to 18:18Z (PR 11656, ours, met CIW's PR 11617 in a signature). Mended by PR 11691. *Two green heads can meet in a signature: the merged tree is compiled when main moved in the same crates.*
+- **An extruded bore is likely a second blocker of the switch's deletion** (`a-bores-rim-of-two-half-circles-is-not-seen-to-stand-at-its-radius`, P1 now): its rim is two half circles, which tie at the crest. A document first, on main and on the deletion.
+- **Two lines tilted over an overlap of about the escalation:** the pose refuses unless one of the three conditions is false at every member. The distance between the overlap's two ends is tried before a charge for the tilt, and what f64 loses is counted first.
+- **The touch is one question now** (the bound first, then the form's identity), in `contact.rs::touch` alone. A fold's own weighing near its points is a row of its own.
+- **DESIGN `[verdicts.apart]`** (Ev, PR 11431) was told to the lanes of the separating gap and of the faces that stand clear, which read distances.
