@@ -115,3 +115,5 @@ PR 10328: u3 reported 16:44Z, 2ab25225ea, APPROVE-WITH-FIXES 0/4/4. All TAKEN, 1
 
 PR 10651: letter H, tier **dual**, decided 18:25Z before any draw: it now holds the change to the reader (a joint's other root, `joined`) beside the differential, and a wrong silence there passes a wrong profile. It was to be a single review while it held the differential alone.
 PR 10743 (the nearly round leg): single, FULL, M; reviewer g8 from 17:43Z. No draw, no row.
+
+PR 10651: byte 196, 2026-12-26T08:45Z, arm OO (R2 a second Opus). Frozen head 929b0f5a22. R1 lane j4, R2 lane s9. Protocol 1a8bbd3642.
