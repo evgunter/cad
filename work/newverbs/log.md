@@ -738,3 +738,8 @@ is left has rows of its own.
 **2026-12-26, a document writes a thread** (PR 10708, on main). A person
 writes a screw sweep in a document and in Python. Its author runs the reds of
 its gate down after the merge, then lands the row edits.
+
+**2026-12-26, the line unit's second read** (PR 10761 at fc2cbe621dd): merge,
+no crossing lost, doubled or put on the wrong side. One cost came back with a
+fix: a refused line visits eight times as many regions as before it. The
+author mends that if it is plainly sound, or files it, and then the PR lands.
