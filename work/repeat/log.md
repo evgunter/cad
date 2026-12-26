@@ -74,3 +74,8 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
   - The fork on a joint's arm is with two designers, on a neutral statement of the problem. Only the last cut waits on it.
   - The new fillet verb and the retirement of the four old ones are two units and one landing, since Rust cannot overload `fillet`. The alternative was a working name on main between the two, which every surface would have had to spell.
   - The track is over the default budget. It is not split: its repetition half is blocked on its walk half, so a second track would have nothing to dispatch. The budget is set to 60 with that reason.
+- 2026-12-26: the fork on a joint's arm is `[ev]` PR 11353: the lesser of the two pieces' arms in the walk and in validation, read by the chain off the two drawn pieces. The two designers agreed after one round. Only `the-tip-is-five-shapes-and-the-walk-holds-nothing-else` waits on it.
+  - Filed on PROFILE: `two-lines-share-a-carrier-is-read-over-the-leaving-line`. Evidence added to its row on a long line after a short leg.
+  - `Open.arc_fillet` and `Open.arc_fillet_arc` stay until `the-four-fillet-verbs-and-their-arrival-states-retire`, which rewrites every use of them. The cut had missed them.
+  - `Line::along`'s point has no say in which corner a fillet takes, as PATHS section 2 says. The one-fillet lane measures what that moves, and whether any corner is left out of reach. If so, it goes to Ev before the landing.
+  - Ev, in chat: combine cloud sessions where that is easy. The later units reuse the two lane sessions, and reviews run as agents here.

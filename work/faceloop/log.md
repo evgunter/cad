@@ -27,3 +27,18 @@ plan's questions 1–3. The filleted box builds and reads at `f64`,
 width, where its finish escalates a blend face's volume: filed on
 BOXFINISH as `a-filleted-box-does-not-finish-over-a-box-of-width`.
 (cross-program sitting)
+
+## 2026-12-26 — picked up; U2's unknowns dispatched
+
+The track is `active`. U2 is the one dispatchable row. Its spec had gone
+stale in three places (the elbow's two kernel refusals are closed, an
+ellipse edge has a profile spelling, and the naming rule for a divided
+edge moved on PR 10510); the row says what holds now. Dispatched at once:
+
+- a probe of first checks 1 and 2 on `faceloop/probe-rim-and-lanes`;
+- two designers on the plan's questions 1 to 3, as one problem, since
+  what a face loop stores decides what can answer for its pieces without
+  the body.
+
+U2's tier, set before any draw: **dual, letter H**, for a persisted form
+and a persisted name variant. (FACELOOP orchestrator)
