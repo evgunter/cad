@@ -539,10 +539,36 @@ fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
     }
 }
 
+/// Every face of `a op b` leads back to a face that `a` or `b` holds, on a
+/// carrier of one kind with it: what a name is read by.
+fn faces_lead_to_operands(what: &str, op: BooleanOp, a: &Solid, b: &Solid) {
+    let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+    let Ok(BooleanResult::Body(out)) = made else {
+        panic!("{what}: builds");
+    };
+    let grafted = &out.naming.graft_faces;
+    for (face, held) in out.body.faces() {
+        let (operand, origin) = match grafted.iter().find(|&&(_, made)| made == face) {
+            Some(&(from, _)) => (b, out.naming.face_fragments_b.root(from)),
+            None => (a, out.naming.face_fragments_a.root(face)),
+        };
+        let kind = |body: &topo::Body<f64>, surface| {
+            body.get_surface(surface).expect("a face's surface").kind()
+        };
+        let origin = operand.get_face(origin).expect("a face of the operand");
+        assert_eq!(
+            kind(&out.body, held.surface),
+            kind(operand, origin.surface),
+            "{what}: {face}"
+        );
+    }
+}
+
 /// **A bracket's slot round a wedge's far face leaves one face behind**: the cut
 /// runs from the slot to itself, so one of its two pieces lies inside a hole of
-/// the other, and closing it takes that one. *Breaks if* the piece with the hole
-/// is taken, whose own outline then has nowhere to go.
+/// the other, and closing it takes that one, whichever key the ball held: each
+/// face of the result still leads back to an operand's. *Breaks if* the piece
+/// with the hole is taken, whose own outline then has nowhere to go.
 #[test]
 fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
     for rising in [true, false] {
@@ -558,6 +584,7 @@ fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
             ]
             .map(|(op, a, b)| {
                 let what = format!("open towards rising {rising}, {op:?}, turned {from}");
+                faces_lead_to_operands(&what, op, a, b);
                 volume(&what, op, a, b)
             })
         };

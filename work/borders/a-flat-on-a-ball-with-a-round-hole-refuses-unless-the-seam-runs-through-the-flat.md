@@ -1,7 +1,7 @@
 ---
 id: a-flat-on-a-ball-with-a-round-hole-refuses-unless-the-seam-runs-through-the-flat
 kind: issue
-title: A flat milled on a ball that has a round hole anywhere refuses, unless the ball's seam runs through the flat
+title: A flat milled on a ball that has a round hole off its centre refuses, unless the ball's seam runs through the flat
 status: open
 opened: 2026-12-26
 priority: P0
@@ -12,13 +12,14 @@ cost: M
 
 ## What a user meets
 
-A ball drilled with a round hole, less a flat milled anywhere clear of the hole.
-It refuses unless the ball's seam happens to run through the flat:
+A ball drilled with a round hole whose axis misses the ball's centre, less a flat
+milled anywhere clear of the hole. It refuses unless the ball's seam happens to run through the flat:
 
 > the Boolean cannot be sure whether one lies inside the other (a boundary edge
 > of the sphere face is not a circle)
 
-A square hole in the same place builds.
+A square hole in the same place builds, and so does a round one aimed at the
+centre.
 
 P0 for being an everyday cut on an everyday part, and with no way round it that a
 user would know of.
@@ -30,6 +31,13 @@ By the review of PR 11398 (`roundhole` of
 `doors/lists-keep-their-entries-review`), on main and on that PR alike.
 `f64`, the default ε: a ball of radius 1, a radial peg of radius 0.05 at height
 0.2, 100 degrees round from the flat, and a flat 0.95 from the centre.
+
+Every op answers alike, on that PR (azimuth of the flat from the seam):
+
+| Peg | 0, 5, 15 | 40, 60, 180, 300 |
+|---|---|---|
+| radius 0.05 or 0.2, axis 0.2 above the centre | builds | refuses |
+| radius 0.05 or 0.2, axis through the centre | builds | builds |
 
 ## The cause
 
