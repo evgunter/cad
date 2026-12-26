@@ -2,10 +2,12 @@
 id: a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it
 kind: issue
 title: A face's cone at a point is read from one of its cells there, so a corner on another of the face's own edges can read as no shared area
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11369
 ---
 
 `census::face_cone` (`crates/topo/src/census.rs`) says what a face holds about
