@@ -212,6 +212,34 @@ fn partner(d: &mut Draw, l: &Loft, kind: usize, tol: Tol) -> Partner {
             let b = revolved(vec![((big + r, 0.0), 1.0), ((big - r, 0.0), 1.0)], at, ax, spin, tol);
             Partner { body: b, holds: Box::new(move |p| { let (y, q) = axis_cyl(p, at, ax); (q - big).hypot(y) < r }), text: format!("torus shared {shared} at {at:?} ax {ax:?} R {big} r {r}") }
         }
+        6 => {
+            // A loft whose top section is this one's foot, side for side, over
+            // another outline of the same family: every rim is shared.
+            let fam: usize = std::env::var("RV_FAM").unwrap().parse().unwrap();
+            let h = d.of(0.6, 1.4);
+            let o = loft(d, fam);
+            let foot = o.sides[1][0].clone();
+            let same = foot.len() == l.sides[0][0].len();
+            let o = Loft { sides: vec![vec![if same { foot } else { l.sides[0][0].clone() }], vec![l.sides[0][0].clone()]], zs: vec![-h, 0.0], deg: 1, text: String::new() };
+            // Where the two walls' slopes out of each shared rim cross: a turn.
+            for j in 0..l.sides[0][0].len() {
+                let gap = |u: f64| {
+                    let (e, at) = (1e-6, |s: &Side, u: f64| s.at(u));
+                    let (rim, up, down) = (l.sides[0][0][j], l.sides[1][0][j], o.sides[0][0][j]);
+                    let (a, b) = (at(&rim, u - e), at(&rim, u + e));
+                    let (tx, ty) = (b.0 - a.0, b.1 - a.1);
+                    let n = (ty / tx.hypot(ty), -tx / tx.hypot(ty));
+                    let (p, q, r) = (at(&rim, u), at(&up, u), at(&down, u));
+                    ((q.0 - p.0) * n.0 + (q.1 - p.1) * n.1) / (l.zs[1] - l.zs[0]) - ((p.0 - r.0) * n.0 + (p.1 - r.1) * n.1) / h
+                };
+                let v: Vec<f64> = (0..=400).map(|i| gap(1e-5 + (1.0 - 2e-5) * i as f64 / 400.0)).collect();
+                let turns: Vec<f64> = (0..400).filter(|&i| v[i] * v[i + 1] < 0.0).map(|i| (i as f64 + v[i] / (v[i] - v[i + 1])) / 400.0).collect();
+                let most = v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                println!("  SHOULD side {j} {} turns {turns:.4?} ends {:.2e} {:.2e} most {most:.2e}", if matches!(l.sides[0][0][j], Side::Arc { .. }) { "arc" } else { "line" }, v[0], v[400]);
+            }
+            let b = o.build(tol).expect("the foot builds").body.into_body();
+            Partner { body: b, holds: Box::new(move |p| p.z > -h && p.z < 0.0 && inside(&o.slice(&[0.0, 1.0], p.z, 0, 48), p.x, p.y)), text: format!("the outline's own foot, h {h}") }
+        }
         _ => {
             // Another loft: round, leaning, standing under this one's foot or across it.
             let r1 = d.of(0.6, 1.2);
@@ -323,7 +351,7 @@ fn boolean(seed: u64, tol: Tol) {
         let ms = t.elapsed().as_millis();
         let line = match r {
             Err(e) => { got.push(None); format!("PANIC {:.200}", e.downcast_ref::<String>().cloned().unwrap_or_default()) }
-            Ok(Err(e)) => { got.push(None); format!("ERR {:.230}", format!("{e:?}").replace('\n', " ")) }
+            Ok(Err(e)) => { got.push(None); format!("ERR {:.700}", format!("{e:?}").replace('\n', " ")) }
             Ok(Ok(r)) => match r.body() {
                 None => { got.push(Some((0.0, 0.0))); "EMPTY".to_owned() }
                 Some(o) => {
@@ -355,6 +383,29 @@ fn net(seed: u64, tol: Tol) {
         let sweeps: Vec<f64> = l.zs.iter().map(|_| [1e-3, 1e-5, 0.02, PI - 1e-9, PI, PI + 0.1, 5.0, 6.1][d.pick(8)]).collect();
         l.sides = sweeps.iter().map(|&s| vec![vec![Side::Arc { c: (0.0, 0.0), r: 1.0 / (s / 2.0).sin().abs().max(0.05), t0: -s / 2.0, s }, { let r = 1.0 / (s / 2.0).sin().abs().max(0.05); Side::Line((r * (s / 2.0).cos(), r * (s / 2.0).sin()), (r * (s / 2.0).cos(), -r * (s / 2.0).sin())) }]]).collect();
         l.text = format!("dee sweeps {sweeps:?} deg {}", l.deg);
+    }
+    if let Ok(by) = std::env::var("RV_NEAR") {
+        // Sections of a few angles, each nudged so that its arc's crown moves
+        // by up to `by`·ε: past the limit unless the nudges are forgiven.
+        let by: f64 = by.parse().unwrap();
+        let n = 4 + d.pick(5);
+        let few = [d.of(0.3, 1.6), d.of(1.7, 3.0), d.of(-0.9, -0.3)];
+        let few = if d.pick(3) == 0 { [few[0], few[0] * 0.7, few[2]] } else { few };
+        let chain = d.pick(4) == 0;
+        l.zs = vec![0.0]; for _ in 1..n { let z = l.zs.last().unwrap() + d.of(0.3, 1.5); l.zs.push(z) }
+        l.deg = 2 + d.pick(2);
+        let mut run = 0.0;
+        l.sides = (0..n).map(|k| {
+            let r = d.of(0.5, 1.6);
+            let q = [(-r, -r), (r, -r * d.of(0.5, 1.0)), (r * d.of(0.9, 1.3), r), (-r, r)];
+            let a = few[d.pick(3)];
+            let chord = (q[2].0 - q[1].0).hypot(q[2].1 - q[1].1);
+            // The crown stands chord/2·tan(a/4) off the chord.
+            let nudge = d.of(-1.0, 1.0) * by * tol.eps() * 8.0 / chord * (a / 4.0).cos().powi(2);
+            run += nudge.abs();
+            vec![ring(&q, &[0.0, if chain { few[0] + run } else { a + nudge }, 0.0, 0.0])]
+        }).collect();
+        l.text = format!("near {by} chain {chain} n {n} deg {} few {few:?}", l.deg);
     }
     let made = match l.build(tol) { Ok(b) => b, Err(e) => return println!("{{\"seed\":{seed},\"text\":\"{}\",\"err\":\"{:.160}\"}}", l.text, format!("{e:?}").replace(['"', '\\', '\n'], "'")) };
     let sides: Vec<String> = l.sides.iter().map(|s| format!("[{}]", s.iter().map(|lp| format!("[{}]", lp.iter().map(|s| match s {
@@ -491,10 +542,20 @@ fn balls(tol: Tol) {
     } } }
 }
 
+/// A side whose arc passes the width at which it is written in two pieces.
+fn pieces(tol: Tol) {
+    for low in [0.0, 60.0, 170.0] { for by in [-1e-7, 1e-7] {
+        let sec = |deg: f64| vec![ring(&[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)], &[0.0, deg.to_radians(), 0.0, 0.0])];
+        let a = Loft { sides: vec![sec(low), sec(95.625 + by)], zs: vec![0.0, 1.0], deg: 1, text: String::new() }.build(tol);
+        println!("PIECES {low} under 95.625{by:+e}: {:?}", a.map(|a| volume(&a.body, tol)).map_err(|e| format!("{e:.90?}")));
+    } }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "pieces" { return pieces(tol) }
     if a[0] == "balls" { return balls(tol) }
     if a[0] == "verbs" { return verbs(tol) }
     if a[0] == "rings" { return rings(tol) }

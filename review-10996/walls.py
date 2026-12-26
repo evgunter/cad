@@ -69,4 +69,5 @@ for line in open(sys.argv[1]):
 worst.sort(reverse=True)
 print(dict(stats))
 for w in worst[:12]: print(w)
+for deg in sorted({w[3] for w in worst}): print('degree', deg, 'count', sum(w[3] == deg for w in worst), 'farthest', max(w[0] for w in worst if w[3] == deg))
 ok = [w for w in worst if w[0] < 1e-12]; print(len(ok), 'of', len(worst), 'within 1e-12; greatest of them', ok[0][0] if ok else None)
