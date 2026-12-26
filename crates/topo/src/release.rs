@@ -17,7 +17,7 @@
 //! another, measured square to the pull. Call a line *doubled* that enters
 //! twice. The body releases, at the band, where every doubled line is
 //! within ε of one that is not. It is no question of the angle that a face
-//! leans by, which is [`crate::least_draft`]'s.
+//! leans by, which is [`crate::least_draft()`]'s.
 //!
 //! The lean sorts the faces and position decides: a level slot in a box
 //! has no normal that the box lacks. So two arguments answer, one each

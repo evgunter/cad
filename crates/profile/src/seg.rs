@@ -2322,7 +2322,7 @@ impl PairRefusal {
     /// The predicate that escalated; `None` where nothing was read.
     fn predicate(&self) -> Option<geom_core::Predicate> {
         match self {
-            Self::Escalated(source) => source.source().predicate,
+            Self::Escalated(source) => Some(source.source().predicate),
             Self::EllipseUnbuilt => None,
         }
     }
@@ -3793,8 +3793,7 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                let read = arcs_lie_along(a, b, band).map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4122,7 +4121,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
+            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -4435,7 +4434,7 @@ mod pair_contact_tests {
         match line_arc(line, arc, g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -4446,7 +4445,7 @@ mod pair_contact_tests {
         match arc_arc(s1, g1, s2, g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 

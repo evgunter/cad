@@ -849,12 +849,12 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }),
         (
             band,
-            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            pncad::geom_core::test_support::StandIn::Reading.erased(),
             "enclosure"
         )
     );
@@ -862,7 +862,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(2e-9, 5e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: true,
         })
         .2,
@@ -872,7 +872,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::value(1e-12),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -882,7 +882,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -1095,7 +1095,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
+) -> (Band, pncad::geom_core::Predicate, &'static str) {
     let Indeterminate {
         margin,
         band,

@@ -53,7 +53,7 @@ pub(super) fn cut_net<T: SpanLocate>(wall: &NurbsSurface<T>) -> Option<Cover<T>>
     let net: Vec<Control<T>> = wall
         .control()
         .iter()
-        .zip(wall.weights())
+        .zip(wall.held_weights())
         .map(|(p, &w)| [p.x * w, p.y * w, p.z * w, w])
         .collect();
     let at = cuts(kv);
