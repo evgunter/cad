@@ -8,7 +8,7 @@
 use crate::common;
 
 use common::{chain, circle_h, lift, profile, rect, tol};
-use geom_core::Interval;
+use geom_core::{Interval, Point2};
 use profile::{
     ContactKind, Decision, ProfileError, ProfileLoop, RegionLoops, StructureRefusal,
     StructureRefusalKind, ValidatedProfile,
@@ -294,4 +294,87 @@ fn crossing_loops_refuse() {
         let err = profile(loops).validate(tol()).unwrap_err();
         assert!(matches!(err, ProfileError::NonSimple { .. }), "{err:?}");
     }
+}
+
+/// Rings one in another, seven deep: the even-odd rule holds at every
+/// depth, in every rotation of the written order.
+#[test]
+fn rings_nest_to_any_depth() {
+    let ring = |d: usize| {
+        let at = d as f64;
+        rect(at, at, 20.0 - 2.0 * at, 20.0 - 2.0 * at)
+    };
+    for turn in 0..7 {
+        let mut depths: Vec<usize> = (0..7).collect();
+        depths.rotate_left(turn);
+        let vp = profile(depths.iter().map(|&d| ring(d)).collect())
+            .validate_recording(tol())
+            .unwrap();
+        let written = |d: usize| depths.iter().position(|&at| at == d).unwrap();
+        let mut want: Vec<RegionLoops> = [0, 2, 4, 6]
+            .map(|d| RegionLoops {
+                outer: written(d),
+                holes: (d < 6).then(|| written(d + 1)).into_iter().collect(),
+            })
+            .to_vec();
+        want.sort_by_key(|r| r.outer);
+        assert_eq!(vp.1.regions(), Ok(want), "written from depth {turn}");
+    }
+}
+
+/// **A loop's containers are a chain at every depth**: a loop inside two
+/// that are not inside each other is refused where it would be a hole's
+/// island as where it would be a hole.
+#[test]
+fn containers_that_are_no_chain_refuse_at_either_parity() {
+    let (_, record) = profile(
+        (0..5)
+            .map(|k| rect(3.0 * f64::from(k), 0.0, 1.0, 1.0))
+            .collect(),
+    )
+    .validate_recording(tol())
+    .unwrap();
+    for (inside, stray) in [
+        // Even depth: inside two loops that stand side by side.
+        (vec![vec![], vec![], vec![0, 1], vec![], vec![]], 2),
+        // Even depth, one of the two at the depth above, but inside a
+        // third loop that does not hold this one.
+        (vec![vec![], vec![], vec![0], vec![1, 2], vec![]], 3),
+        // Odd depth: the loop just outside is inside one that does not
+        // hold this one.
+        (vec![vec![], vec![0], vec![], vec![], vec![1, 0, 2]], 4),
+        (vec![vec![], vec![], vec![0], vec![2, 1, 0], vec![]], 3),
+    ] {
+        let mut broken = record.clone();
+        for (l, inside) in broken.loops.iter_mut().zip(inside) {
+            l.inside = inside;
+        }
+        assert_eq!(broken.regions(), Err(stray));
+    }
+}
+
+/// **A refusal of some of a profile's loops names them by their places
+/// in the whole profile**.
+#[test]
+fn loops_wrong_among_others_are_named_by_their_places() {
+    let square = |x: f64, w: f64| {
+        let square = profile::Step::Rectangle {
+            centre: Point2::new(x, x),
+            width: w,
+            height: w,
+        };
+        profile::replay(&[square], tol()).unwrap()
+    };
+    // The third runs across the first, and the second stands apart.
+    let loops = vec![square(0.0, 2.0), square(9.0, 1.0), square(1.0, 2.0)];
+    let crossing = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops);
+    let wrong = |at: &[usize]| match crossing.wrong_among(at, tol()) {
+        Some(ProfileError::NonSimple { first, second, .. }) => {
+            [first.loop_index, second.loop_index]
+        }
+        other => panic!("the first and the third cross: {other:?}"),
+    };
+    let own = wrong(&[0, 1, 2]);
+    assert_eq!(own, [0, 2]);
+    assert_eq!(wrong(&[3, 5, 8]), [3, 8]);
 }

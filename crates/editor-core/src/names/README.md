@@ -251,14 +251,19 @@ would rename everything after an insertion.
   (`RegionRef`). A tube's section is one region, `Section`. A cap holds
   its region even where the profile has only one, because NS3 lets no
   name read how many siblings there are. So:
-  - Drawing another region, or a hole or an island in this one, renames
-    no cap. Nor does writing the loops in another order, or a value edit
-    that moves a region past another.
-  - The cap goes when what names it goes. If another step comes to open
-    the loop, because the first was replaced or one was inserted before
-    it, the cap is named by the new step. If a new loop is drawn round
-    the region, its loop bounds a hole and the cap is the new loop's. The
-    old name resolves `Vanished` each time, and nothing else takes it.
+  - **A cap is there while its loop opens a region**, which is while an
+    even number of the profile's other loops contain it. Any edit that
+    makes that number odd takes the cap, a value edit included: a loop
+    drawn or moved round this one, this one moved into another, or the
+    hole that an island stands in deleted. The loop bounds a hole then.
+    The old name resolves `Vanished`, and nothing else takes it. An edit
+    that makes the number even again brings the cap back by the same name.
+  - The cap is named by the step that opens its loop. If another step comes
+    to open it, because the first was replaced or one was inserted before
+    it, the cap is named by the new step and the old name vanishes.
+  - No other edit renames it. Drawing another region, or a hole or an
+    island in this one, does not, nor does writing the loops in another
+    order, nor moving a region past another.
 - **Loft walls.** A wall holds a (section id, locator) pair for each
   section it spans, and so do the seams between walls. A wall's locator
   is a piece, or the point where the wall comes to one there: a vertex,

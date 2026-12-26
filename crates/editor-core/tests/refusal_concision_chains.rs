@@ -4016,6 +4016,7 @@ fn drawn(n: u64) -> editor_core::ProfilePieces {
             .collect(),
         reversed: vec![false; edges.len()],
         regions: vec![editor_core::RegionRef::Section; edges.len()],
+        written: (0..edges.len()).collect(),
         edges,
     }
 }

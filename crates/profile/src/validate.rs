@@ -746,11 +746,10 @@ pub enum ProfileError {
         /// Index of the offending loop.
         loop_index: usize,
     },
-    /// The containment verdicts put a loop in a hole of no one region:
-    /// it reads inside an odd number of loops, and not exactly one of
-    /// them is one level out. Loops that neither meet nor touch nest,
-    /// so verdicts that say this contradict each other, and no region
-    /// is made from them.
+    /// The containment verdicts put a loop inside loops that do not nest
+    /// one in another, two that are apart from each other for one. Loops
+    /// that neither meet nor touch nest, so verdicts that say this
+    /// contradict each other, and no region is made from them.
     NestingContradicted {
         /// Index of the offending loop.
         loop_index: usize,
@@ -1049,8 +1048,8 @@ impl fmt::Display for ProfileError {
             ),
             Self::NestingContradicted { loop_index } => write!(
                 f,
-                "loop {loop_index} reads as a hole, and the loops around it do not \
-                 nest, so it is a hole of no one region. \
+                "loop {loop_index} reads as inside loops that do not nest one in another, \
+                 so it bounds no one region. \
                  Recourse: draw it nearer the origin or larger"
             ),
             Self::RayCastingExhausted {
@@ -1464,7 +1463,8 @@ impl<T: Real> ValidatedLoop<T> {
 #[cfg(any(test, feature = "test-support"))]
 impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
-    /// [`Point2::map`], the segments in place, the joint sets carried. See [`ValidatedProfile::lift_onto`].
+    /// [`Point2::map`], the segments in place, the joint sets carried. See
+    /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedLoop<U> {
         ValidatedLoop {
             vertices: self
@@ -2383,8 +2383,10 @@ impl<T: Decide> ConstructedProfile<T> {
     /// become**, of a profile whose others are not finished:
     /// [`validate`](Self::validate)'s refusal, its loops numbered as the
     /// profile's (`at` the place there of each of these, in order), or
-    /// `None` where they pass. Every check reads a loop alone, or two
-    /// against each other, so no loop still to come settles a refusal.
+    /// `None` where they pass. A refusal is of a loop alone, of two
+    /// against each other, or of a loop and those around it whose
+    /// verdicts contradict. Loops still to come change none of those, so
+    /// none of them settles a refusal.
     #[must_use]
     pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
         (self.validate(tol).err()).map(|refused| refused.renumbered(|i| at[i]))

@@ -532,10 +532,7 @@ fn build<T: Decide + topo::AtRestPolicy>(
         );
     }
 
-    let regions = vec![profile::RegionLoops {
-        outer: 0,
-        holes: (1..loops.len()).collect(),
-    }];
+    let regions = vec![profile::RegionLoops::of_built_section(loops.len())];
     let out = if full {
         full::build_full(&sketch_frame, regions, &loops, &classes, theta, band, tol)
     } else {

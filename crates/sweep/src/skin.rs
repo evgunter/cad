@@ -269,9 +269,11 @@ pub enum ProfileRefusal {
     Invalid(ProfileError),
     /// A profile with no loops: the empty region, which sweeps nothing.
     Empty,
-    /// A profile of several regions, or an island in a hole. A skin
-    /// pairs its sections' loops by index, and nothing the sections say
-    /// tells which region of one goes with which of the next.
+    /// A profile of several regions, or an island in a hole: a skin
+    /// builds one region. Of a loft's sections, nothing says which region
+    /// of one goes with which of the next. A station sweep's one profile
+    /// leaves no such question, and there this is a limit
+    /// (`work/newverbs/a-station-sweep-builds-one-region-of-several.md`).
     SeveralRegions {
         /// How many regions the profile holds.
         regions: usize,
@@ -287,9 +289,8 @@ impl core::fmt::Display for ProfileRefusal {
             Self::Empty => f.write_str(crate::EMPTY_PROFILE),
             Self::SeveralRegions { regions } => write!(
                 f,
-                "the profile bounds {regions} separate regions, and a skinned body pairs its \
-                 sections loop by loop, with nothing to say which region of one goes with which \
-                 of the next. Recourse: skin each region from a profile of its own"
+                "the profile bounds {regions} separate regions, and a skinned body is built of \
+                 one region. Recourse: skin each region from a profile of its own"
             ),
             Self::Segment(e) => write!(f, "{e}"),
         }
@@ -584,6 +585,44 @@ const COINCIDENT_STATIONS_RECOURSE: &str = "change the station count so consecut
 /// The recourse a path sweep's undecided decision ends with.
 const PATH_UNDECIDED_RECOURSE: &str = "add stations, or smooth the path there";
 
+impl SkinError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**, as [`crate::ExtrudeError::renumbered`]. A wall is of one
+    /// loop of every section, and `at` gives that loop one number.
+    /// A match's refusal is left as it is: it says a loop of one
+    /// section, which its reader looks up in that section's own profile
+    /// ([`crate::MatchSite`]).
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::StrutsShareASlab { loop_index, .. }
+            | Self::CornerRimDegree { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::TooFewSections { .. }
+            | Self::Match(_)
+            | Self::PlacementCount { .. }
+            | Self::NotCompatible { .. }
+            | Self::Section { .. }
+            | Self::Profile(_)
+            | Self::DomainNotUnit { .. }
+            | Self::NoParameterStep { .. }
+            | Self::BadDegree { .. }
+            | Self::PathTangentVanishes { .. }
+            | Self::PathStationsCoincide { .. }
+            | Self::PathFoldsBack { .. }
+            | Self::PathRollAlongTangent { .. }
+            | Self::PathUndecided { .. }
+            | Self::StationNotFinite { .. }
+            | Self::Band(_)
+            | Self::RowMotionUndecided { .. }
+            | Self::ParametersInvalid { .. }
+            | Self::Fit(_)
+            | Self::KnotAlgebra(_)
+            | Self::Structure(_) => {}
+        }
+        self
+    }
+}
+
 impl core::fmt::Display for SkinError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -603,7 +642,7 @@ impl core::fmt::Display for SkinError {
                  Recourse: give the two struts different points on one of those sections, or \
                  write one strut in place of both",
                 geom_core::ordinal(*wall),
-                geom_core::ordinal(*loop_index),
+                loop_index,
                 crate::loft::SlabPair(*slab)
             ),
             Self::CornerRimDegree {
@@ -617,7 +656,7 @@ impl core::fmt::Display for SkinError {
                  Recourse: loft at v-degree 1",
                 geom_core::ordinal(*section),
                 geom_core::ordinal(*wall),
-                geom_core::ordinal(*loop_index)
+                loop_index
             ),
             Self::PlacementCount {
                 sections,

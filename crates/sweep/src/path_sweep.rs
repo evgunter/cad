@@ -312,6 +312,34 @@ pub enum PathSweepError {
 }
 
 impl PathSweepError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**: for a reader who counts the loops in another order, as a
+    /// document counts the ones it writes.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::Section { source } | Self::Line { source, .. } => {
+                *source = source.clone().renumbered(at);
+            }
+            Self::Turn { source, .. } => *source = source.clone().renumbered(at),
+            Self::TouchesAxis { loop_index, .. }
+            | Self::FullTurnLoop { loop_index }
+            | Self::JointUnstated { loop_index, .. }
+            | Self::SliverRim { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::Band(_)
+            | Self::EmptyProfile
+            | Self::NoLegs
+            | Self::TurnsBack { .. }
+            | Self::NotPlanar { .. }
+            | Self::PlanarUndecided { .. }
+            | Self::CoaxialUndecided { .. }
+            | Self::SmoothJoinRefuted { .. }
+            | Self::NotFinished { .. }
+            | Self::Op { .. } => {}
+        }
+        self
+    }
+
     /// The authored leg this refusal is about, where it is about one.
     #[must_use]
     pub fn leg(&self) -> Option<usize> {

@@ -3007,9 +3007,10 @@ impl RoleSeg {
     /// **The profile pieces this segment's own locators rest on**: the
     /// run a swept wall, rim, meridian or axis edge is built over, the
     /// piece that starts at a corner it sits at, the pieces a loft
-    /// pairs; none for a cap, which is a region's ([`RegionRef`]), and none for a segment that carries no locator. The cited
-    /// names a segment carries (a `From`'s, a `Merged` set's) are not
-    /// this segment's locators, and are not walked.
+    /// pairs; none for a cap, which is a region's ([`RegionRef`]), and
+    /// none for a segment that carries no locator. The cited names a
+    /// segment carries (a `From`'s, a `Merged` set's) are not this
+    /// segment's locators, and are not walked.
     #[must_use]
     pub fn pieces(&self) -> Vec<ProfileEdgeRef> {
         self.referents().iter().flat_map(Referent::pieces).collect()
@@ -3175,8 +3176,8 @@ pub(crate) use never_in_a_boolean_table;
 #[cfg(test)]
 mod tests {
     use super::{
-        EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RoleSeg,
-        SectionCircle, StableName, band, band_rim, carried, meridian_vertex,
+        CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RegionRef,
+        RoleSeg, SectionCircle, StableName, band, band_rim, carried, meridian_vertex,
     };
     use crate::node::{RecipeNodeId, StepId};
 
@@ -3366,6 +3367,25 @@ mod tests {
         assert_eq!(moved, wall(to), "an edge's member index moves");
         let Ok(moved) = corner(from).rewrite_path(&mut Shift);
         assert_eq!(moved, corner(to), "a vertex's member index moves");
+        let caps = |at| {
+            let region = || RegionRef::Drawn {
+                step: StepId::new(0, 3),
+                member: vec![(at, 4)],
+            };
+            [
+                RoleSeg::Cap(CapEnd::End, region()),
+                RoleSeg::RevolveCap(MeridianEnd::End, region()),
+            ]
+            .map(|seg| StableName {
+                kind: EntityKind::Face,
+                node: N,
+                path: vec![seg],
+            })
+        };
+        for (old, new) in caps(from).into_iter().zip(caps(to)) {
+            let Ok(moved) = old.rewrite_path(&mut Shift);
+            assert_eq!(moved, new, "a cap's member index moves");
+        }
     }
 
     /// **A piece prints its member only where it has one**, so a piece

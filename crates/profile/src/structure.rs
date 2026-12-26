@@ -786,6 +786,18 @@ pub struct RegionLoops {
 }
 
 impl RegionLoops {
+    /// **The one region of a section that the kernel builds itself**,
+    /// which has `count` loops, one or more, and lists its outline
+    /// first. A drawn profile's regions are its validation's to say
+    /// ([`crate::ValidatedProfile::region_loops`]).
+    #[must_use]
+    pub fn of_built_section(count: usize) -> Self {
+        Self {
+            outer: 0,
+            holes: (1..count).collect(),
+        }
+    }
+
     /// The outer loop, then the holes.
     pub fn loops(&self) -> impl Iterator<Item = usize> + '_ {
         core::iter::once(self.outer).chain(self.holes.iter().copied())
@@ -799,28 +811,34 @@ impl RegionLoops {
 ///
 /// # Errors
 ///
-/// The first loop of odd depth that not exactly one loop of the depth
-/// above contains: such an `inside` is no nesting.
+/// The first loop, of either parity, whose containers do not form a
+/// chain, each inside the next: such an `inside` is no nesting.
 pub(crate) fn nest(inside: &[Vec<usize>]) -> Result<Vec<RegionLoops>, usize> {
-    let depth = |i: usize| inside.get(i).map(Vec::len);
     let mut holes: Vec<Vec<usize>> = vec![Vec::new(); inside.len()];
     for (i, around) in inside.iter().enumerate() {
-        if role_at(around.len()) == LoopRole::Outer {
+        if around.is_empty() {
             continue;
         }
-        let mut next_out = around
-            .iter()
-            .filter(|&&j| depth(j) == Some(around.len() - 1));
-        match (next_out.next(), next_out.next()) {
-            (Some(&j), None) => holes[j].push(i),
-            _ => return Err(i),
+        // The loop just outside `i` is inside every other loop around
+        // `i`. Asked of each loop in turn, that makes the containers of
+        // every one a chain.
+        let next_out = around.iter().copied().find(|&j| {
+            inside.get(j).is_some_and(|further| {
+                further.len() + 1 == around.len() && further.iter().all(|k| around.contains(k))
+            })
+        });
+        match next_out {
+            None => return Err(i),
+            Some(j) if role_at(around.len()) == LoopRole::Hole => holes[j].push(i),
+            Some(_) => {}
         }
     }
     Ok(holes
         .into_iter()
+        .zip(inside)
         .enumerate()
-        .filter(|&(i, _)| depth(i).map(role_at) == Some(LoopRole::Outer))
-        .map(|(outer, holes)| RegionLoops { outer, holes })
+        .filter(|(_, (_, around))| role_at(around.len()) == LoopRole::Outer)
+        .map(|(outer, (holes, _))| RegionLoops { outer, holes })
         .collect())
 }
 
@@ -842,8 +860,8 @@ impl CanonicalStructure {
     ///
     /// # Errors
     ///
-    /// The input index of the first loop of odd depth that not exactly
-    /// one loop of the depth above contains. No validation records one
+    /// The input index of the first loop whose containers do not form a
+    /// chain, each inside the next. No validation records one
     /// ([`crate::ProfileError::NestingContradicted`]); a record made
     /// any other way may.
     pub fn regions(&self) -> Result<Vec<RegionLoops>, usize> {

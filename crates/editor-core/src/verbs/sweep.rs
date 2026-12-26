@@ -4,10 +4,11 @@
 //! # What is shared, and what is not
 //!
 //! `Node::Extrude` and `Node::Revolve` share their OPERAND and their
-//! shape downstream of the run: one validated profile in, one solid
-//! out, a birth record whose emitter mints a full table in canonical
-//! profile numbering, and the same per-edge parameter flow. Everything
-//! upstream of the run differs, and it differs in DOCUMENT semantics
+//! shape downstream of the run: one validated profile in, one body
+//! out with a solid for each of its regions, a birth record whose
+//! emitter mints a full table in canonical profile numbering, and the
+//! same per-edge parameter flow. Everything upstream of the run
+//! differs, and it differs in DOCUMENT semantics
 //! rather than in literals: an extrude reads its translation, while a revolve
 //! resolves an axis node, checks that
 //! the axis and the profile are written against the same frame, and

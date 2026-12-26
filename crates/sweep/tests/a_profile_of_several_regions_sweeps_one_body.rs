@@ -1,8 +1,8 @@
 //! **A profile of several regions sweeps to one body holding a solid per
 //! region**, under each sweep: letters side by side, an island standing
 //! in a hole, and, under a revolve, regions on the axis and in each
-//! other's axis gaps. A skin, which pairs its sections' loops, refuses
-//! such a profile typed.
+//! other's axis gaps. A skin, which builds one region, refuses such a
+//! profile typed.
 //!
 //! Every volume is against a closed form (boxes, and Pappus' theorem for
 //! the turns).
@@ -68,8 +68,8 @@ fn close(what: &str, got: f64, want: f64) {
     );
 }
 
-/// The body holds exactly these solids, each owning exactly the shells
-/// said, with every face of `faces` in its region's solid.
+/// The body holds exactly these solids, in this order, each owning
+/// exactly the shells said.
 fn assert_solids(what: &str, body: &Body<f64>, solids: &[(SolidKey, Vec<ShellKey>)]) {
     let held: Vec<SolidKey> = body.solids().map(|(k, _)| k).collect();
     let named: Vec<SolidKey> = solids.iter().map(|&(k, _)| k).collect();
@@ -402,9 +402,9 @@ fn regions_on_the_axis_revolve_beside_each_other() {
     }
 }
 
-/// **Two holes of an axis region, and one off it**: a wire region and a
-/// lamina region in one full turn, the first built into the body and the
-/// rest grafted beside it, whichever comes first.
+/// **A block on the axis, and a block with a hole off it**: a wire region
+/// and a lamina region in one full turn, the first built into the body
+/// and the other grafted beside it, whichever comes first.
 #[test]
 fn a_wire_region_and_a_lamina_region_revolve_in_either_order() {
     for flip in [false, true] {
@@ -529,5 +529,152 @@ fn a_skin_refuses_a_profile_of_several_regions() {
         Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::SeveralRegions { regions: 2 }))) => {
         }
         other => panic!("a swept profile of two regions: {other:?}"),
+    }
+}
+
+/// A plain block written before a frame: the one hole is the later
+/// region's. Areas 4 and 36 − 16, centroids at x = 2 and 8.
+fn block_then_frame() -> Vec<ProfileLoop<f64>> {
+    vec![
+        rect(1.0, 0.0, 2.0, 2.0),
+        rect(5.0, 0.0, 6.0, 6.0),
+        rect(6.0, 1.0, 4.0, 4.0),
+    ]
+}
+
+/// **A hole in a later region is that region's** under every sweep.
+#[test]
+fn a_hole_in_a_later_region_is_that_regions() {
+    let vp = validated(block_then_frame());
+    let (area, per_radian) = (4.0 + 20.0, 2.0 * 4.0 + 8.0 * 20.0);
+    let rings = |body: &Body<f64>, f| body.get_face(f).unwrap().rings.len();
+
+    let t = extrude(&vp, to_offset(2.0), Tol::witness()).unwrap();
+    assert_all_tiers(&t.body);
+    close("extruded", measured_volume(&t.body), 2.0 * area);
+    for (r, holes) in t.regions.iter().zip([0, 1]) {
+        assert_eq!([r.top, r.bottom].map(|f| rings(&t.body, f)), [holes; 2]);
+    }
+
+    let t = path_sweep(&vp, &[PathLeg::Line { length: 2.0 }], Tol::witness()).unwrap();
+    assert_all_tiers(&t.body);
+    close("path-swept", measured_volume(&t.body), 2.0 * area);
+    for (r, holes) in t.regions.iter().zip([0, 1]) {
+        let caps = [r.start_cap, r.end_cap];
+        assert_eq!(caps.map(|f| rings(&t.body, f)), [holes; 2]);
+    }
+
+    let t = revolve(&vp, axis_y(), Revolution::Partial(1.0), Tol::witness()).unwrap();
+    assert_all_tiers(&t.body);
+    close("wedge", measured_volume(&t.body), per_radian);
+    let RevolvedKind::Partial { caps, .. } = &t.kind else {
+        panic!("partial")
+    };
+    for (cap, holes) in caps.iter().zip([0, 1]) {
+        assert_eq!([cap.start, cap.end].map(|f| rings(&t.body, f)), [holes; 2]);
+    }
+
+    let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
+    assert_all_tiers(&t.body);
+    close("full", measured_volume(&t.body), 2.0 * PI * per_radian);
+    let [
+        Cavity {
+            origin: CavityOrigin::Hole { loop_index: 2 },
+            shell,
+        },
+    ] = t.cavities[..]
+    else {
+        panic!("the frame's hole is the one cavity: {:?}", t.cavities)
+    };
+    assert_solids(
+        "full",
+        &t.body,
+        &[
+            (t.regions[0].solid, vec![t.regions[0].shell]),
+            (t.regions[1].solid, vec![t.regions[1].shell, shell]),
+        ],
+    );
+}
+
+/// **A gap in a later region sweeps that region's pocket.**
+#[test]
+fn a_pocket_in_a_later_region_names_its_loop() {
+    let mut loops = c_and_block();
+    loops.swap(0, 1);
+    let t = revolve(
+        &validated(loops),
+        axis_y(),
+        Revolution::Full,
+        Tol::witness(),
+    )
+    .unwrap();
+    assert_all_tiers(&t.body);
+    let [Cavity { origin, shell }] = t.cavities[..] else {
+        panic!("the C's gap is the one cavity: {:?}", t.cavities)
+    };
+    assert_eq!(
+        origin,
+        CavityOrigin::Pocket {
+            loop_index: 1,
+            gap: 0
+        }
+    );
+    assert_eq!(
+        t.body.get_shell(shell).unwrap().solid,
+        t.regions[1].solid,
+        "the pocket is the C's"
+    );
+}
+
+/// **Each region's cap frames stand at its own section**: the block's
+/// centre and the frame's, turned with their caps.
+#[test]
+fn each_regions_cap_frames_stand_at_its_own_centre() {
+    let theta = 1.0_f64;
+    let vp = validated(block_then_frame());
+    let t = revolve(&vp, axis_y(), Revolution::Partial(theta), Tol::witness()).unwrap();
+    let frames = sweep::revolved_caps(&t).unwrap();
+    assert_eq!(frames.len(), 2);
+    for (frame, (x, y)) in frames.iter().zip([(2.0, 1.0), (8.0, 3.0)]) {
+        for (at, turned) in [(frame.start.origin, 0.0), (frame.end.origin, theta)] {
+            let want = [x * turned.cos(), y, -x * turned.sin()];
+            let off = [at.x - want[0], at.y - want[1], at.z - want[2]];
+            assert!(
+                off.iter().all(|d| d.abs() < 1e-12),
+                "{at:?} is not {want:?}"
+            );
+        }
+    }
+}
+
+/// **Each of a region's cavities is the hole that swept it**: two holes
+/// of different sizes, each shell at its own hole's corners.
+#[test]
+fn each_cavity_is_filed_under_its_own_hole() {
+    let t = revolve(
+        &validated(vec![
+            rect(1.0, 0.0, 10.0, 6.0),
+            rect(2.0, 1.0, 1.0, 2.0),
+            rect(6.0, 1.0, 3.0, 4.0),
+        ]),
+        axis_y(),
+        Revolution::Full,
+        Tol::witness(),
+    )
+    .unwrap();
+    assert_all_tiers(&t.body);
+    let of: Vec<_> = t.cavities.iter().map(|c| c.origin).collect();
+    assert_eq!(
+        of,
+        [1, 2].map(|loop_index| CavityOrigin::Hole { loop_index })
+    );
+    for (li, cavity) in (1..).zip(&t.cavities) {
+        for band in &t.bands[li] {
+            assert_eq!(
+                t.body.get_face(band.face).unwrap().shell,
+                cavity.shell,
+                "loop {li}"
+            );
+        }
     }
 }

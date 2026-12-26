@@ -56,11 +56,15 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 - **Each region of the profile sweeps a solid of its own**, all in one
   body, listed in the order the regions are written in. Regions are
   decided apart in the sketch, and a sweep keeps them apart: an extrude
-  and a path sweep because they carry the plane rigidly, a revolve
-  because the profile stands on one side of its axis. Nothing about one
-  region's solid depends on the others. An island in a hole is a solid
-  standing in the tunnel or the cavity that the hole sweeps
-  (DESIGN `[topology.conventions]`).
+  because it carries the plane rigidly, a revolve because the profile
+  stands on one side of its axis. A path sweep carries the plane rigidly
+  too, which keeps them apart at each station and not between two legs:
+  where a path comes back over itself, one region's solid can run through
+  another's, as it can through itself
+  ([nothing refuses it yet](../../work/lathe/self-overlapping-spines-build-and-validate.md)).
+  Nothing about one region's solid depends on the others. An island in a
+  hole is a solid standing in the tunnel or the cavity that the hole
+  sweeps (DESIGN `[topology.conventions]`).
 - **Where a hole goes follows from the sweep.** An extrude's holes, a
   path sweep's and a partial revolve's run from cap to cap, so they are
   tunnels in their region's one shell. A full revolve has no caps, so its
@@ -102,7 +106,9 @@ and a match that would build. Loops pair outer to outer and holes in
 written order, and different hole counts refuse. A section of several
 regions refuses (`ProfileRefusal::SeveralRegions`), since nothing says
 which region of one section goes with which of the next. The station
-sweep (`sweep_body`) is a loft of one profile and refuses it too.
+sweep (`sweep_body`) refuses one too. That is a limit and no ambiguity,
+since each region of its one profile goes with itself. *Not yet*:
+[a station sweep of several regions](../../work/newverbs/a-station-sweep-builds-one-region-of-several.md).
 
 Today's means are three matches.
 - `in_order`: strut k passes through vertex k of every loop, counted

@@ -1054,10 +1054,11 @@ pub(crate) fn name_revolve<T: topo::AtRestPolicy + Decide>(
             end_meridians,
             ..
         } => {
-            // A region's half-turn caps are one face where it meets the axis, its axis edges inside it
-            // and a meridian joined across a pole one edge in both
-            // chains (`sweep::RevolvedKind::Partial`): each is named once,
-            // by its start role.
+            // A region's half-turn caps are one face where it meets the
+            // axis, its axis edges inside it and a meridian joined across
+            // a pole one edge in both chains
+            // (`sweep::RevolvedKind::Partial`): each is named once, by its
+            // start role.
             for (r, cap) in built.regions.iter().zip(caps) {
                 let role = |end| RoleSeg::RevolveCap(end, region_at(pieces, r.loops.outer));
                 insert_face(&mut t, role(MeridianEnd::Start), cap.start)?;

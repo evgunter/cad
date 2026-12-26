@@ -546,6 +546,30 @@ pub enum ExtrudeError {
 }
 
 impl ExtrudeError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**: for a reader who counts the loops in another order, as a
+    /// document counts the ones it writes.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::EllipseUnbuilt { loop_index, .. }
+            | Self::CosurfaceEscalated { loop_index, .. }
+            | Self::SliverJoin { loop_index, .. }
+            | Self::SliverRim { loop_index, .. }
+            | Self::WallInvariant { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::Band(_)
+            | Self::NotFinished { .. }
+            | Self::EmptyProfile
+            | Self::DegenerateExtrusion
+            | Self::NegativeDepth { .. }
+            | Self::ObliqueExtrusion
+            | Self::ExtrusionEscalated { .. }
+            | Self::SmoothJoinRefuted { .. }
+            | Self::Op { .. } => {}
+        }
+        self
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -966,7 +990,7 @@ pub(crate) fn loop_runs<T: Decide>(
     reverse: bool,
     band: Band,
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
-    let mut runs = Vec::with_capacity(profile.loops().count());
+    let mut runs = Vec::new();
     for (li, lp) in profile.loops().enumerate() {
         let segs =
             wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {

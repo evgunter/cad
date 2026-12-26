@@ -2916,7 +2916,8 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
         }
     })?;
     let payload = (verb.build)(args);
-    let bundle = (verb.run)(&payload, &vp.validated, tol).map_err(verb_refused)?;
+    let bundle = (verb.run)(&payload, &vp.validated, tol)
+        .map_err(|e| sweep_refused(verb_refused(e), &vp.pieces))?;
     // Eager N4 emission, BEFORE the structural handoff is taken apart.
     let out = (verb.read)(id, bundle, &vp.pieces)?;
     let body = Arc::new(out.body);
@@ -3144,6 +3145,19 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         verbs::VerbError::Draft(_) => unreachable!(
             "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
         ),
+    }
+}
+
+/// **An extrude's or a revolve's refusal in the document's numbers**: a
+/// loop the kernel counts among its validated profile's is said as the
+/// loop the author wrote (`pieces`, the profile's). Any other refusal of
+/// theirs names no loop.
+fn sweep_refused(refusal: NodeErrorKind, pieces: &super::ProfilePieces) -> NodeErrorKind {
+    let at = |l| pieces.written_loop(l);
+    match refusal {
+        NodeErrorKind::Extrude(e) => NodeErrorKind::Extrude(e.renumbered(&at)),
+        NodeErrorKind::Revolve(e) => NodeErrorKind::Revolve(e.renumbered(&at)),
+        other => other,
     }
 }
 
@@ -7215,19 +7229,21 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built =
-        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
-            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-                error: Box::new(error),
-                sections: profiles
-                    .iter()
-                    .zip(&pieces)
-                    .map(|(&profile, pieces)| super::SkinSection {
-                        profile,
-                        pieces: pieces.clone(),
-                    })
-                    .collect(),
-            },
-            other => NodeErrorKind::Loft(other),
+        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| {
+            match e.renumbered(&|l| pieces[0].written_loop(l)) {
+                sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                    error: Box::new(error),
+                    sections: profiles
+                        .iter()
+                        .zip(&pieces)
+                        .map(|(&profile, pieces)| super::SkinSection {
+                            profile,
+                            pieces: pieces.clone(),
+                        })
+                        .collect(),
+                },
+                other => NodeErrorKind::Loft(other),
+            }
         })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
     // `k` lies between struts `k` and `k + 1`, so it is named by the piece
@@ -7486,6 +7502,7 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let (legs, places) =
         path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
+        let e = e.renumbered(&|l| section.pieces.written_loop(l));
         NodeErrorKind::PathSweep(path_refusal(e, &places, (&section.validated, &legs)))
     })?;
     // Eager N4 emission, before the body is handed to its frame.

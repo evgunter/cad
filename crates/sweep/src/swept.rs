@@ -1900,7 +1900,7 @@ pub(crate) struct Lamina<R> {
 /// ([`plant_hole_ring`]), grown as a chain whose closing face is a
 /// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
 /// Genus rises by one per hole. `regions` says which of `loops` bound
-/// each region and between them name every one; `place` places the
+/// each region, and between them they name every one; `place` places the
 /// chains and `points` are their swept positions placed.
 ///
 /// A one-segment loop (D1's full turn) has no chain: it is swept whole
@@ -2004,6 +2004,11 @@ where
             verts[li] = chain.verts;
         }
         sheets.push(Sheet { seed, start_face });
+    }
+    for (li, chain) in hes.iter().enumerate() {
+        if chain.is_empty() {
+            unreachable!("loop {li} bounds one of the regions");
+        }
     }
     Ok(Lamina {
         sheets,

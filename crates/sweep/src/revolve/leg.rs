@@ -101,7 +101,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         let r_max = reach.extent();
         let axial = axial_reach(profile, &frame)?;
         let reverse = partial_angle_reverses(theta, r_max, band)?;
-        let mut cols = Vec::with_capacity(profile.loops().count());
+        let mut cols = Vec::new();
         for (li, lp) in profile.loops().enumerate() {
             let segs = swept_segments(lp, false)
                 .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))?;

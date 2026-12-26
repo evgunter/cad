@@ -421,8 +421,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 are the glyphs' area times their depth, the section edges carry an EXACT \
                 ellipse, and each half's volume is a certified quadrature enclosure",
         ops: "extrude(disc); extrude(one profile of three glyphs, lines + arcs) -> \
-              subtract (three blind pockets); topo::split(tilted plane); exact Curve3::Ellipse section \
-              carriers; pcurve trim loops + certified quadrature",
+              subtract (three blind pockets); topo::split(tilted plane); exact \
+              Curve3::Ellipse section carriers; pcurve trim loops + certified quadrature",
         // The glyphs' inner arcs (radius 0.1 to 0.15) want 2e-3, and
         // both halves take it so they render alike: one body's delta
         // covers every face of it

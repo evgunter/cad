@@ -278,9 +278,9 @@ fn a_full_turn_of_a_zigzag_refuses_the_pinch() {
 
 /// **A refusal asked for without building is the build's**: three
 /// shapes, one with a hole, one with an island in it, and one beside a
-/// block on the axis below it, whose region comes first, about the line along their feet, one across
-/// them, and lines a hair off the feet to either side, by a quarter turn
-/// and a full one.
+/// block on the axis below it, whose region comes first, about the line
+/// along their feet, one across them, and lines a hair off the feet to
+/// either side, by a quarter turn and a full one.
 ///
 /// Along a line the profile has, or well across it, the two agree
 /// outright. A hair off the feet a yes is no promise: the walls there may

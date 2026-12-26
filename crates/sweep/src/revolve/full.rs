@@ -110,7 +110,7 @@ use geom_core::Tol;
 /// decided apart there, so the solids they revolve to are apart, by the
 /// distance argument above; an island in a hole, or a region standing in
 /// another's axis gap, is a solid inside that solid's cavity.
-#[allow(clippy::too_many_arguments)] // the profile's loops, their regions and classes, and the fixed context
+#[allow(clippy::too_many_arguments)] // the loops, regions and classes, and the fixed context
 pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
     regions: Vec<RegionLoops>,

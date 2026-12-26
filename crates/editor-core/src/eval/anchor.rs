@@ -142,6 +142,9 @@ pub struct ProfilePieces {
     /// Per canonical loop, the region it bounds where it bounds one from
     /// outside: what that region's caps are named by.
     pub regions: Vec<RegionRef>,
+    /// Per canonical loop, the written loop that draws it: the number
+    /// the document calls it by. A block's copies are one written loop.
+    pub written: Vec<usize>,
 }
 
 /// Where `of` is in `loops`, by loop and place along it.
@@ -180,6 +183,7 @@ impl ProfilePieces {
         let mut edges = Vec::with_capacity(naming.loops.len());
         let mut vertices = Vec::with_capacity(naming.loops.len());
         let mut regions = Vec::with_capacity(naming.loops.len());
+        let mut drawn_by = Vec::with_capacity(naming.loops.len());
         let reversed = naming.loops.iter().map(|a| a.reversed).collect();
         for anchor in &naming.loops {
             let kernel = anchor.kernel_loop;
@@ -209,6 +213,7 @@ impl ProfilePieces {
                     anchor.len
                 )
             }
+            drawn_by.push(at.loop_() as usize);
             // The loop's first step opens it, whatever piece it draws.
             regions.push(RegionRef::Drawn {
                 step: at.minted_step(steps, 0),
@@ -233,6 +238,7 @@ impl ProfilePieces {
             vertices,
             reversed,
             regions,
+            written: drawn_by,
         }
     }
 
@@ -280,6 +286,7 @@ impl ProfilePieces {
         Self {
             reversed: vec![false; edges.len()],
             regions: vec![RegionRef::Section; edges.len()],
+            written: (0..edges.len()).collect(),
             edges,
             vertices,
         }
@@ -326,6 +333,7 @@ impl ProfilePieces {
                     member: Vec::new(),
                 })
                 .collect(),
+            written: (0..counts.len()).collect(),
         }
     }
 
@@ -352,6 +360,27 @@ impl ProfilePieces {
                 .map(|&k| self.edge(l, k))
                 .collect::<Option<Vec<_>>>()?,
         )
+    }
+
+    /// **The number the document calls canonical loop `l` by**: the
+    /// written loop that draws it. A sweep counts the loops of its
+    /// validated profile, region by region, and every refusal of one is
+    /// told by this number, at the place it becomes the node's
+    /// ([`crate::NodeErrorKind::Extrude`] and its kin).
+    ///
+    /// # Panics
+    ///
+    /// Where the profile has no canonical loop `l`, which a refusal of
+    /// its own sweep never names.
+    #[must_use]
+    #[track_caller]
+    pub fn written_loop(&self, l: usize) -> usize {
+        *self.written.get(l).unwrap_or_else(|| {
+            unreachable!(
+                "a sweep named loop {l} of a profile of {}",
+                self.written.len()
+            )
+        })
     }
 
     /// The region canonical loop `l` bounds from outside.

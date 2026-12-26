@@ -44,8 +44,7 @@
 //!
 //! **The full form says two names alike only where they differ in a
 //! node it never says** (a split's, a copy's, a band cut's or a part's
-//! carry, which the wrap's words leave unsaid), or in the region of a cap
-//! whose feature its document does not hold. Every other difference
+//! carry, which the wrap's words leave unsaid). Every other difference
 //! between two names is in their words.
 //!
 //! **Which node's output holds the entity is not the name's to say**:
@@ -1015,22 +1014,20 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
 
 /// Which region of `feature`'s profile a cap is, after the cap's own
 /// words: ` over loop 1`, the loop that bounds it as the profile pane
-/// numbers it, with the profile as [`piece`] says it. Nothing where the
-/// profile is one written loop drawn once, or a kernel-built section,
-/// which is one region. Nothing either where the speaker's document does
-/// not hold the feature, as a host does not hold its part's: its profile
-/// may draw one region or many, and no reader could tell which loop is
-/// meant.
+/// numbers it, with the profile as [`piece`] says it, or by the step's
+/// tag where the speaker's document does not hold the step. Nothing
+/// where the profile can have one region only, so that the cap's own
+/// words are enough.
 fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
+    let one_region = || Sentence::from("");
     let RegionRef::Drawn { step, member } = r else {
-        return Sentence::from("");
+        // A tube's section, which the kernel builds as one region.
+        return one_region();
     };
-    if by.lacks(feature) {
-        return Sentence::from("");
-    }
     let at = by.step(*step);
     if member.is_empty() && at.is_some_and(crate::spoken::StepAt::in_the_sole_loop) {
-        return Sentence::from("");
+        // The profile writes one loop, and draws it once.
+        return one_region();
     }
     let lp = match at {
         Some(at) => {

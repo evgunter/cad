@@ -2838,9 +2838,10 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
-    /// The extrude op refused.
+    /// The extrude op refused. A loop it names is the profile's written
+    /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
-    /// The revolve op refused.
+    /// The revolve op refused, its loops as [`Self::Extrude`]'s.
     Revolve(RevolveError),
     /// A TUBE door refused — the solid door's or the hollow door's.
     ///
@@ -2932,9 +2933,12 @@ pub enum NodeErrorKind {
     },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
-    /// Euler assembly, pcurve mint, stacking orientation.
+    /// Euler assembly, pcurve mint, stacking orientation. A loop it
+    /// names is one of every section, and is numbered as the first
+    /// section's profile writes it.
     Loft(sweep::LoftError),
-    /// The path sweep refused ([`PathSweepRefusal`]).
+    /// The path sweep refused ([`PathSweepRefusal`]), its loops as
+    /// [`Self::Extrude`]'s.
     PathSweep(PathSweepRefusal),
     /// An input id names no live node (a dangling reference —
     /// unreachable through `apply`, refused typed anyway).
@@ -12645,6 +12649,54 @@ mod name_feed_tests {
             node: RecipeNodeId::new(0, node),
             path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         }
+    }
+
+    /// **Caps over two regions key apart**, by the step that opens each
+    /// and by its member. The key's other inputs are not enough to tell
+    /// two selections of one body apart: only the ids that the naming
+    /// key adds would, and an equal content key says equal content.
+    #[test]
+    fn a_caps_region_is_in_its_key() {
+        use crate::RegionRef::{Drawn, Section};
+        use crate::names::MeridianEnd;
+        use crate::node::StepId;
+        let step = |n| StepId::new(0, n);
+        let k = crate::VarId::new(1, 9);
+        let regions = [
+            Section,
+            Drawn {
+                step: step(3),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(4),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 0)],
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 1)],
+            },
+        ];
+        let keys: std::collections::BTreeSet<ContentKey> = regions
+            .iter()
+            .flat_map(|r| {
+                [
+                    RoleSeg::Cap(CapEnd::End, r.clone()),
+                    RoleSeg::RevolveCap(MeridianEnd::End, r.clone()),
+                ]
+            })
+            .map(|seg| {
+                key(&StableName {
+                    path: vec![seg],
+                    ..leaf(1)
+                })
+            })
+            .collect();
+        assert_eq!(keys.len(), 2 * regions.len());
     }
 
     /// `name` one level deeper, held in turn by each shape a segment

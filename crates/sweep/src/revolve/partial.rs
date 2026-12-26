@@ -31,11 +31,11 @@ use super::{RevolveError, Revolved, RevolvedKind, RevolvedRegion, SweptSeg, Wedg
 use crate::swept::{CapEnd, Placing, Sheet, cap_plane, face_surface_key, placed_segment_spec};
 use geom_core::Tol;
 
-/// Builds the wedge solids, one per region (file docs). `reverse` is the already-decided
-/// sign class of θ (`true` ⇔ θ definitely positive — module docs'
-/// winding convention); it selects the θ-signed rim-carrier axis
-/// structurally (no re-inspection of θ).
-#[allow(clippy::too_many_arguments)] // the profile's loops, their regions and classes, and the fixed context
+/// Builds the wedge solids, one per region (file docs). `reverse` is the
+/// already-decided sign class of θ (`true` ⇔ θ definitely positive —
+/// module docs' winding convention); it selects the θ-signed rim-carrier
+/// axis structurally (no re-inspection of θ).
+#[allow(clippy::too_many_arguments)] // the loops, regions and classes, and the fixed context
 pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
     regions: Vec<RegionLoops>,

@@ -477,8 +477,9 @@ pub struct WedgeCaps<T: Real> {
 /// `topo::Body::merge_coplanar_faces`, and where it acted the bundle
 /// reports it here ([`RevolvedKind::Partial`]'s `closing_merge`). A half
 /// turn's two caps, where an axis edge joins them, are one plane facing
-/// one way on one record, and the merge makes them one cap; walls the turn builds on one record from
-/// arcs of one circle are glued as the merge glues any run.
+/// one way on one record, and the merge makes them one cap; walls the
+/// turn builds on one record from arcs of one circle are glued as the
+/// merge glues any run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClosingMerge {
     /// Per region whose caps an axis edge joined smoothly (a half turn),
@@ -1238,6 +1239,50 @@ impl RevolveError {
 geom_brep::ended_by_write!(RevolveError);
 
 impl RevolveError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**: for a reader who counts the loops in another order, as a
+    /// document counts the ones it writes.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::EllipseUnbuilt { loop_index, .. }
+            | Self::VertexCrossesAxis { loop_index, .. }
+            | Self::SliverRadius { loop_index, .. }
+            | Self::WallInvariant { loop_index, .. }
+            | Self::WallRadius { loop_index, .. }
+            | Self::WallSlope { loop_index, .. }
+            | Self::ArcCrossesAxis { loop_index, .. }
+            | Self::SliverAxisClearance { loop_index, .. }
+            | Self::ApexEndOffSheet { loop_index, .. }
+            | Self::NonManifoldAxisContact { loop_index, .. }
+            | Self::AxisGapEscalated { loop_index, .. }
+            | Self::HoleTouchesAxis { loop_index }
+            | Self::VoidInsertion {
+                cavity: CavityOrigin::Hole { loop_index } | CavityOrigin::Pocket { loop_index, .. },
+                ..
+            }
+            | Self::CosurfaceEscalated { loop_index, .. }
+            | Self::SliverJoin { loop_index, .. }
+            | Self::SliverRim { loop_index, .. }
+            | Self::PinnedRunStation { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::Band(_)
+            | Self::NotFinished { .. }
+            | Self::EmptyProfile
+            | Self::NonFiniteAxis
+            | Self::UnderflowedAxis
+            | Self::DegenerateAxis
+            | Self::AxisEscalated { .. }
+            | Self::Turn(_)
+            | Self::DegenerateAngle
+            | Self::FullRangeAngle
+            | Self::AngleEscalated { .. }
+            | Self::SmoothJoinRefuted { .. }
+            | Self::MergeUndecided { .. }
+            | Self::Op { .. } => {}
+        }
+        self
+    }
+
     /// The refusal of an ellipse arc of loop `loop_index`.
     pub(crate) fn ellipse_unbuilt(
         loop_index: usize,
@@ -1470,7 +1515,7 @@ impl<T: Decide> Classified<T> {
         // material-left side is the hole's interior — the cavity solid's
         // own material, which is what each hole builds as before the door
         // reverses it.
-        let mut loops: Vec<Vec<SweptSeg<T>>> = Vec::with_capacity(profile.loops().count());
+        let mut loops: Vec<Vec<SweptSeg<T>>> = Vec::new();
         for region in profile.regions() {
             let outer = [(region.outer(), reverse)];
             let holes = region.holes().iter().map(|hole| (hole, reverse && !full));
