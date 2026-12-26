@@ -169,8 +169,8 @@ on a rational wall they cost far more than the triangles do. So
 `geom_brep::patch_bound::chart_sups` holds them for the process, keyed by
 the chart's own bits, and an edit pays only for the walls it changed.
 The same holds of an edge where two curved faces meet: the speeds of its
-image that the chord schedule asks for are held under the image's bits
-(`geom_brep::pcurve_cache::speed`).
+image that the chord schedule asks for are held under the numbers that
+they depend on (`geom_brep::pcurve_cache::speed`).
 
 ## Where a body touches itself
 

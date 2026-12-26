@@ -81,10 +81,11 @@ impl<K: Eq + Hash, V: Clone> Memo<K, V> {
     }
 
     /// Keeps `value` at `key`, clearing the memo first where it has no
-    /// room for it. A key held already is left as it is.
-    fn keep(&mut self, key: K, value: V) {
-        if self.map.contains_key(&key) {
-            return;
+    /// room for it, and answers what the memo then holds there: a key held
+    /// already is left as it is.
+    fn keep(&mut self, key: K, value: V) -> V {
+        if let Some(held) = self.map.get(&key) {
+            return held.clone();
         }
         let weight = (self.weigh)(&key, &value);
         if self.weight.saturating_add(weight) > self.room {
@@ -92,7 +93,8 @@ impl<K: Eq + Hash, V: Clone> Memo<K, V> {
             self.weight = 0;
         }
         self.weight = self.weight.saturating_add(weight);
-        self.map.insert(key, value);
+        self.map.insert(key, value.clone());
+        value
     }
 }
 
@@ -117,7 +119,7 @@ impl Words {
 
     /// What the key holds in memory.
     pub(crate) const fn bytes(&self) -> usize {
-        size_of::<Self>() + self.0.len() * size_of::<u64>()
+        size_of::<Self>() + self.0.capacity() * size_of::<u64>()
     }
 
     /// A count: a degree, a multiplicity, a list's length.
@@ -176,13 +178,12 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
         return hit;
     }
     let value = compute();
-    memo.with(|m| m.borrow_mut().keep(key, value.clone()));
-    value
+    memo.with(|m| m.borrow_mut().keep(key, value))
 }
 
 /// [`read`] of a memo that every thread shares. The lock is not held
 /// while `compute` runs, so two threads that miss one key at once each
-/// compute its value, and one of two equal values is kept.
+/// compute its value; the first to finish is kept, and both read it.
 pub(crate) fn read_shared<K: Eq + Hash, V: Clone>(
     memo: &Mutex<Memo<K, V>>,
     key: K,
@@ -196,8 +197,7 @@ pub(crate) fn read_shared<K: Eq + Hash, V: Clone>(
         return hit;
     }
     let value = compute();
-    lock().keep(key, value.clone());
-    value
+    lock().keep(key, value)
 }
 
 /// This thread's hits and misses of `memo` so far.
@@ -225,7 +225,9 @@ pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Memo, Words, counts, read};
+    use std::sync::{LazyLock, Mutex};
+
+    use super::{Memo, Words, counts, read, read_shared};
 
     /// **A memo holds no more than its room**: values of weight 4
     /// in a room of 10 are held two at a time, the third clearing them,
@@ -253,6 +255,19 @@ mod tests {
         assert_eq!(misses(&[(2, 4), (0, 4)]), 0, "and two are held again");
         assert_eq!(misses(&[(3, 11), (3, 11)]), 1, "a heavy one is held alone");
         assert_eq!(misses(&[(0, 4), (3, 11)]), 2, "until the next");
+    }
+
+    /// **Two that miss one key together read one value**: the first to
+    /// finish is held, and the other is handed it in place of its own. Red
+    /// where a reader keeps what it computed.
+    #[test]
+    fn two_that_miss_a_key_together_read_the_first_value() {
+        static MEMO: LazyLock<Mutex<Memo<u8, u8>>> = LazyLock::new(|| Mutex::new(Memo::new()));
+        let second = read_shared(&MEMO, 1, || {
+            assert_eq!(read_shared(&MEMO, 1, || 5), 5, "the first to finish");
+            6
+        });
+        assert_eq!(second, 5);
     }
 
     /// **A list's end is in its key**: one run of numbers cut into two

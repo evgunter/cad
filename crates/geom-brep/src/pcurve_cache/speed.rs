@@ -49,7 +49,6 @@
 //! The rows that pin each bound against the sampled image are
 //! `speed_rows`.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use geom_core::interval::Interval;
@@ -59,11 +58,11 @@ use geom_core::lift::HoldsBrackets as _;
 use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
 use geom_core::{Vec2, Vec3};
 
+use crate::memo::{Memo, Words, read_shared};
+
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
-use crate::memo::{Memo, Words, read_shared};
-
 use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
@@ -370,6 +369,8 @@ pub(super) fn projected_speeds(
             speed: line_speed(*dir)?,
             levers: line_levers(*point, *dir, params),
         },
+        // No net's image reads an end on a pole (`ProjectedImage::pole` is a
+        // conic's), so each of its channels is over its own lever.
         FramedCarrier::Net(net) => return net_speeds(image, net, params, read),
     };
     let u = if image.pole().is_some() && matches!(image.chart(), ProjectedChart::Sphere) {
@@ -448,10 +449,11 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// parts, the span cut at the image's own piece breaks. A chord schedule
 /// asks tens of spans of one image, and each holds most of its parts whole.
 struct NetTable {
-    /// Which table this is, one number to a table formed in this process:
-    /// what [`NET_ANSWERS`] names the image by.
-    id: u64,
     spans: Vec<NetSpan>,
+    /// The bounds read off it, each under the bits of its asked span's
+    /// ends: a tessellation of an edge that did not change asks its image
+    /// the same spans again.
+    answers: Mutex<Memo<(u64, u64), Speeds>>,
 }
 
 /// One nonempty knot span of a [`NetTable`].
@@ -466,15 +468,17 @@ struct NetSpan {
 
 type PartStretches = Result<Vec<Stretch>, NoSpeedBound>;
 
-/// The bytes [`NET_TABLES`] holds: over a thousand section edges, at some
-/// fifty kilobytes to a dense one.
+/// The bytes [`NET_TABLES`] holds: some eight hundred section edges, at
+/// about eighty kilobytes to a dense one and its answers.
 // work-bound: unspendable — no loop: the size of a memo, past which a table is formed again
 const TABLES_ROOM: usize = 64 << 20;
 
-/// The answers [`NET_ANSWERS`] holds, some fifty bytes each. A section
-/// edge's schedule asks about a hundred spans.
+/// The answers a table holds: seven eighths of 512, what a map of 512
+/// places takes. A section edge's schedule asks about a hundred spans.
 // work-bound: unspendable — no loop: the size of a memo, past which an answer is worked out again
-const ANSWERS_ROOM: usize = 1 << 17;
+const ANSWERS_ROOM: usize = 448;
+
+type Speeds = Result<(f64, f64), NoSpeedBound>;
 
 /// The tables of the images lately read, under their numbers
 /// ([`net_key`]), on [`crate::patch_bound::chart_sups`]' terms: an edit
@@ -486,34 +490,19 @@ static NET_TABLES: LazyLock<Mutex<Memo<Words, Arc<NetTable>>>> = LazyLock::new(|
     }))
 });
 
-/// An image and an asked span: [`NetTable::id`], and the span's ends' bits.
-type NetAsk = (u64, u64, u64);
-
-type Speeds = Result<(f64, f64), NoSpeedBound>;
-
-/// The bounds lately read off a table. A tessellation of an edge that did
-/// not change asks its image the same spans again.
-static NET_ANSWERS: LazyLock<Mutex<Memo<NetAsk, Speeds>>> =
-    LazyLock::new(|| Mutex::new(Memo::weighing(ANSWERS_ROOM, |_, _| 1)));
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static TABLES_FORMED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static SPANS_WORKED_OUT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
 
 /// How many tables this thread has formed and how many spans it has
-/// worked out, where it asked for what was not held ([`net_speeds`]).
+/// worked out, in that order, where it asked for what was not held
+/// ([`net_speeds`]).
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
 pub fn net_speeds_formed() -> (usize, usize) {
-    (FORMED.with(|c| c[0].get()), FORMED.with(|c| c[1].get()))
-}
-
-#[cfg(any(test, feature = "test-support"))]
-std::thread_local! {
-    static FORMED: [core::cell::Cell<usize>; 2] =
-        const { [const { core::cell::Cell::new(0) }; 2] };
-}
-
-/// Counts a table (`0`) or an answer (`1`) formed on this thread.
-#[cfg(any(test, feature = "test-support"))]
-fn count_formed(which: usize) {
-    FORMED.with(|c| c[which].set(c[which].get() + 1));
+    (TABLES_FORMED.get(), SPANS_WORKED_OUT.get())
 }
 
 /// Everything a net's table reads: the net's degree, knots, weights and
@@ -528,6 +517,7 @@ fn net_key(
     key.count(net.knot_values().degree());
     key.floats(net.knot_values().values());
     key.floats(net.weights());
+    key.count(net.control().len());
     for x in net.control().iter().flat_map(|p| [p.x, p.y, p.z]) {
         key.word(x.to_bits());
     }
@@ -547,8 +537,8 @@ fn net_key(
 
 /// [`projected_speeds`] of a net's image: the bound over each channel's
 /// lever, off the net's stretches over the asked span ([`net_stretches`]).
-/// The table they are read from and the answer are held ([`NET_TABLES`],
-/// [`NET_ANSWERS`]), so an image asked again answers a lookup.
+/// The table they are read from is held ([`NET_TABLES`]) and the answer
+/// with it, so an image asked again answers two lookups.
 fn net_speeds(
     image: &ProjectedImage<f64>,
     net: &geom::NurbsCurve3<f64>,
@@ -561,13 +551,12 @@ fn net_speeds(
     }
     let table = read_shared(&NET_TABLES, net_key(image, net, read), || {
         #[cfg(any(test, feature = "test-support"))]
-        count_formed(0);
+        TABLES_FORMED.set(TABLES_FORMED.get() + 1);
         Arc::new(NetTable::of(image, net, read))
     });
-    let ask = (table.id, t0.to_bits(), t1.to_bits());
-    read_shared(&NET_ANSWERS, ask, || {
+    read_shared(&table.answers, (t0.to_bits(), t1.to_bits()), || {
         #[cfg(any(test, feature = "test-support"))]
-        count_formed(1);
+        SPANS_WORKED_OUT.set(SPANS_WORKED_OUT.get() + 1);
         let stretches = net_stretches(&table, image, net, (t0, t1), read)?;
         Ok((channel(&stretches, read[0])?, channel(&stretches, read[1])?))
     })
@@ -579,7 +568,6 @@ impl NetTable {
         net: &geom::NurbsCurve3<f64>,
         read: [Option<Lever>; 2],
     ) -> Self {
-        static FORMED_SO_FAR: AtomicU64 = AtomicU64::new(0);
         let held = net.held_brackets();
         let inet = held.read();
         let breaks = image.breaks().knots();
@@ -617,21 +605,22 @@ impl NetTable {
             }
         });
         Self {
-            id: FORMED_SO_FAR.fetch_add(1, Ordering::Relaxed),
             spans,
+            answers: Mutex::new(Memo::weighing(ANSWERS_ROOM, |_, _| 1)),
         }
     }
 
-    /// What the table holds in memory.
+    /// What the table holds in memory, its answers at their full room: it
+    /// is weighed once, before it holds any.
     fn bytes(&self) -> usize {
+        let answers = (ANSWERS_ROOM + ANSWERS_ROOM / 7) * size_of::<((u64, u64), Speeds)>();
         let part = |(_, stretches): &((f64, f64), PartStretches)| {
             size_of::<((f64, f64), PartStretches)>()
                 + stretches.as_ref().map_or(0, |s| size_of_val(&s[..]))
         };
-        self.spans
-            .iter()
-            .map(|s| size_of::<NetSpan>() + s.parts.iter().map(part).sum::<usize>())
-            .sum()
+        let spans = self.spans.iter();
+        let spans = spans.map(|s| size_of::<NetSpan>() + s.parts.iter().map(part).sum::<usize>());
+        size_of::<Self>() + answers + spans.sum::<usize>()
     }
 }
 
@@ -1274,8 +1263,11 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
     }
 }
 
-/// `image`'s bound over `params` with every part read for this ask, none
-/// off a table: what a held one has to answer.
+/// `image`'s bound over `params` with every part read for this ask and
+/// none taken whole. It reads through the same [`NetTable::of`] and
+/// [`net_stretches`] as [`net_speeds`], so agreeing with it says that held
+/// parts and answers equal fresh ones, and nothing about whether either is
+/// the bound: `speed_net_search` holds that against the image.
 #[cfg(test)]
 pub(super) fn net_speeds_unheld(image: &ProjectedImage<f64>, params: (f64, f64)) -> Speeds {
     let FramedCarrier::Net(net) = image.carrier() else {
