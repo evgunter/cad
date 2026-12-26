@@ -1,0 +1,72 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index a5a4fd5a59..761f212a3f 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -2389,6 +2389,7 @@ fn chord_arc<T: Decide>(
+ /// [`JoinError::Escalated`] where the branch or an end is read in the
+ /// band; [`JoinError::OpenConicChord`] for the mint's other refusals, two
+ /// ends on two branches among them.
++pub(crate) fn mutant(n: &str) -> bool { std::env::var("RV_MUT").is_ok_and(|v| v == n) }
+ fn open_conic_arc<T: Decide>(
+     section: &geom_brep::OpenConicSection<T>,
+     face: FaceKey,
+@@ -2396,8 +2397,8 @@ fn open_conic_arc<T: Decide>(
+     band: Band,
+ ) -> Result<(StatedCurve<T>, T, T), JoinError> {
+     let carrier = section
+-        .branch_at(p1, band)
+-        .and_then(|branch| branch.arc(p1, p2, band))
++        .branch_at(if mutant("branch") { p1 + (section.vertices()[section.vertices().len() - 1] - section.vertices()[0]) * T::from_f64(3.0) } else { p1 }, band)
++        .and_then(|branch| if mutant("direction") { branch.arc(p2, p1, band) } else { branch.arc(p1, p2, band) })
+         .map_err(|e| open_conic_refusal(face, section, e))?;
+     let geom::Curve3::Nurbs(net) = &carrier else {
+         unreachable!("an open conic's arc is minted as a NURBS curve")
+@@ -2414,6 +2415,7 @@ pub(crate) fn open_conic_refusal<T: Real>(
+     source: geom_brep::ConicArcError,
+ ) -> JoinError {
+     match source {
++        _ if mutant("cause") => JoinError::OpenConicChord { face, conic: section.conic(), source: geom_brep::ConicArcError::EmptyWindow },
+         geom_brep::ConicArcError::Escalated(diag) => JoinError::Escalated { face, diag },
+         source => JoinError::OpenConicChord {
+             face,
+@@ -3046,7 +3048,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
+         )?),
+         // An open curve comes back to no point of it: a lone site, as on
+         // a ruling.
+-        SectionCase::Open(_) if u1 == u2 => return Ok(None),
++        SectionCase::Open(_) if u1 == u2 && !mutant("lone") => return Ok(None),
+         SectionCase::Open(section) => ChordSection::Open(section),
+     };
+     let p1 = body.resolve_vertex_point(u1, Proven);
+diff --git a/crates/topo/src/splitting/join.rs b/crates/topo/src/splitting/join.rs
+index 4b7e961081..e20c7e188c 100644
+--- a/crates/topo/src/splitting/join.rs
++++ b/crates/topo/src/splitting/join.rs
+@@ -1000,8 +1000,10 @@ fn open_conic_pairs<T: Decide>(
+         .branch_at(crossings[0].point, band)
+         .map_err(|e| crate::chord_join::open_conic_refusal(face, section, e))?;
+     let mut walk: Vec<T> = crossings.iter().map(|c| branch.height(c.point)).collect();
++    if crate::chord_join::mutant("abs") { for w in &mut walk { *w = w.abs(); } }
++    if crate::chord_join::mutant("neg") { for w in &mut walk { *w = T::zero() - *w; } }
+     let tangents: Vec<_> = walk.iter().map(|&eta| branch.tangent(eta)).collect();
+-    if !walks_forward(face, wall, crossings, &tangents, band)? {
++    if !walks_forward(face, wall, crossings, &tangents, band)? && !crate::chord_join::mutant("forward") {
+         for w in &mut walk {
+             *w = T::zero() - *w;
+         }
+@@ -1018,12 +1020,13 @@ fn open_conic_pairs<T: Decide>(
+             let inside = order.last().is_some_and(|&i| crossings[i].down);
+             let next = run
+                 .iter()
+-                .position(|&i| crossings[i].down != inside)
++                .position(|&i| crate::chord_join::mutant("runorder") || crossings[i].down != inside)
+                 .unwrap_or(0);
+             order.push(run.remove(next));
+         }
+     }
+-    let alternates = order
++    if crate::chord_join::mutant("parity") { order.rotate_left(1); }
++    let alternates = crate::chord_join::mutant("parity") || crate::chord_join::mutant("noalt") || order
+         .iter()
+         .enumerate()
+         .all(|(k, &i)| crossings[i].down == (k % 2 == 0));
