@@ -80,16 +80,22 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
     (e.volume, e.surface_area)
 }
 
-fn a_read_back_body_shells(pair: &Pair) {
-    let (label, tol) = (pair.label, Tol::witness());
-    let made = drawn(pair, 0.0);
-    let text = step_export::step_string(&made, &step_export::StepOptions::default(), tol)
+/// `body` written to STEP and read back.
+fn read_back(label: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{label}: it exports, got {e:?}"));
-    let back = match import_step(&text, &common::own_import_options(), tol) {
+    match import_step(&text, &common::own_import_options(), tol) {
         Ok(StepImport::Solid { body, .. }) => body,
         Ok(other) => panic!("{label}: no solid, {other:?}"),
         Err(e) => panic!("{label}: it reads back, got {}", e.render()),
-    };
+    }
+}
+
+fn a_read_back_body_shells(pair: &Pair) {
+    let (label, tol) = (pair.label, Tol::witness());
+    let made = drawn(pair, 0.0);
+    let back = read_back(label, &made);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
     let shell = |body| {
         topo::shell(body, pair.wall, tol, WorkAllowance::ONE)
@@ -151,11 +157,15 @@ fn a_read_back_seam_that_slides_past_another_shells() {
     });
 }
 
-/// **A seam leaves the loop**: the run's, 5.95 mm off the axis of a branch
-/// of 6 mm, and on the inset walls 5.65 mm off one of 5.5.
+/// **A seam that leaves the loop refuses on its join**: the run's, 5.95 mm
+/// off the axis of a branch of 6 mm, and on the inset walls 5.65 mm off one
+/// of 5.5. The seam comes off, and the two arcs that it parted are splines
+/// of their own in the file, which do not join
+/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
+/// The body as it was made shells.
 #[test]
-fn a_read_back_seam_that_leaves_the_loop_shells() {
-    a_read_back_body_shells(&Pair {
+fn a_read_back_seam_that_leaves_the_loop_refuses_its_join() {
+    let pair = Pair {
         label: "a tee off its loop",
         turn: 0.595_f64.asin(),
         spin: 0.3,
@@ -165,7 +175,25 @@ fn a_read_back_seam_that_leaves_the_loop_shells() {
         hole: false,
         half: HALF,
         wall: 0.0005,
-    });
+    };
+    let made = drawn(&pair, 0.0);
+    let shell = |body: &AtRestBody<f64>| {
+        topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
+    };
+    assert!(shell(&made).is_ok(), "the body as it was made shells");
+    let got = shell(&read_back(pair.label, &made));
+    let Err(topo::ShellError::Face { error, .. }) = got else {
+        panic!("a face of it refuses: {got:?}")
+    };
+    assert!(
+        matches!(
+            *error,
+            topo::ReplaceFaceError::Join {
+                refusal: topo::JoinRefusal::CarrierUnsupported { closed: false, .. },
+            }
+        ),
+        "{error:?}"
+    );
 }
 
 /// **Two seams pass each other on a thin slanted loop**, whose arc round

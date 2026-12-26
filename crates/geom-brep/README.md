@@ -1409,7 +1409,10 @@ returns the identity, and every reader reads the map (`topo/src/cuts.rs`,
 refuses (`CutNotLaid`), and one that the band cannot tell from a touch refuses
 as undecided. *Not yet*: a cut that touches a moved loop and does not cross
 it, away from a corner, which refuses
-(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`).
+(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+and a cut between two arcs that a file states on splines of their own, which
+do not join where it comes off
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
