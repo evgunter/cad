@@ -868,6 +868,15 @@ impl<T: Decide> Lift<T> {
             });
             elements.push(element);
         }
+        let sum: Vec<_> = if crate::review_mode() == 6 {
+            let members = elements
+                .iter()
+                .zip(&stored)
+                .filter(|(_, row)| row.is_some());
+            members.map(|(e, _)| *e).collect()
+        } else {
+            elements.clone()
+        };
         let rows = cycle
             .into_iter()
             .zip(stored)
@@ -890,7 +899,7 @@ impl<T: Decide> Lift<T> {
             .collect::<Result<Vec<_>, LiftGap>>()?;
         Ok(Self {
             rows,
-            winding: Some(Winding::of(elements)),
+            winding: Some(Winding::of(sum)),
         })
     }
 

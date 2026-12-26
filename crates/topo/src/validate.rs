@@ -8701,6 +8701,24 @@ impl NoSide {
         loops: &[&[geom_brep::props::LoopEdge<T>]],
         band: Band,
     ) -> Option<Self> {
+        if crate::review_mode() == 1
+            && let (
+                Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. },
+                [_, ..],
+            ) = (surface, loops)
+        {
+            let [one] = loops else { return None };
+            let mut times = [0; 2];
+            for edge in one.iter() {
+                let corner = edge.traversal_ends().1;
+                let v = || edge.lifted.map(|end| end.exit);
+                let at = crate::spline_trim::at_poles(surface, corner, v, band)?;
+                for (times, at) in times.iter_mut().zip(at) {
+                    *times += usize::from(at == Some(true));
+                }
+            }
+            return (times == [1; 2]).then_some(Self::BothPoles);
+        }
         match (surface, loops) {
             (Surface::Torus { .. }, _) => Some(Self::ClosedBothWays),
             (Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }, []) => {
@@ -10401,6 +10419,7 @@ pub(crate) fn tier3_local_checks_marked<
             }
             (None, None) => match crate::spline_trim::chart_side(body, face_key, band) {
                 Ok(side) => side,
+                Err(_) if crate::review_mode() == 99 => continue,
                 Err(unread) => {
                     sides_unread.extend(unread.refused().map(|why| (face_key, why)));
                     continue;

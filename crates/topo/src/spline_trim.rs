@@ -1426,6 +1426,10 @@ pub(crate) fn chart_side<T: Decide>(
         let on = surface.value_view();
         let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
+        if crate::review_mode() == 1 {
+            let both = base_passes_both_poles(view, surface, band);
+            return base_face_side(view, &sheet, on, chain, both, band);
+        }
         let poles = PolePasses::of(view, surface, band).filter(PolePasses::both);
         return face_side(view, &sheet, on, chain, poles, band);
     };
@@ -1433,6 +1437,74 @@ pub(crate) fn chart_side<T: Decide>(
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
+}
+
+fn base_passes_both_poles<T: Decide>(
+    view: crate::FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> bool {
+    let Ok(area) = view.area_loops() else {
+        return false;
+    };
+    let body = view.body();
+    let mut met = [false; 2];
+    for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
+        let Some(corner) = body.half_edge_start_point(half_edge) else {
+            continue;
+        };
+        let v = || {
+            let stored = body.pcurve(half_edge)?;
+            let (start, end) = stored.params();
+            let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+            let entry = if on.he_plus == half_edge { start } else { end };
+            Some(stored.pcurve().eval(entry).y)
+        };
+        let Some(at) = at_poles(surface, corner, v, band) else {
+            return false;
+        };
+        for (met, at) in met.iter_mut().zip(at) {
+            *met |= at != Some(false);
+        }
+    }
+    met == [true; 2]
+}
+fn base_face_side<T: Decide, C: side::Chart<T::Value>>(
+    view: crate::FaceView<'_, T>,
+    sheet: &TrimChart<T>,
+    on: impl Fn() -> C,
+    chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
+    both: bool,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let body = view.body();
+    let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
+    let mut read = Vec::new();
+    for (lp, _) in area.cycles() {
+        let lift = Lift::read(body, lp.key())
+            .map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+        let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
+        let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
+        read.push((wound, rows));
+    }
+    let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
+    let loops: Vec<_> = read
+        .iter()
+        .map(|(wound, rows)| side::Loop {
+            pieces: &wound.pieces,
+            rows,
+        })
+        .collect();
+    if both && loops.len() == 1 {
+        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    }
+    let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
+    if both {
+        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+    }
+    Ok(side)
 }
 
 /// **How the surface cycles of a face pass the two singular points of its
@@ -1450,6 +1522,8 @@ pub(crate) struct PolePasses {
     times: Vec<[i64; 2]>,
     /// Whether each point is inside the face.
     inside: [bool; 2],
+    /// Review probe: the face's corners at each point, ties' included.
+    wedges: Vec<[i64; 2]>,
     /// Whether every corner is told to be at a point or off it. One that is
     /// not counts as at it.
     told: bool,
@@ -1475,6 +1549,8 @@ impl PolePasses {
         let area = view.area_loops().ok()?;
         let (mut times, mut told) = (vec![[0; 2]; walks.len()], true);
         let mut met = [false; 2];
+        let mut wedges = vec![[0; 2]; walks.len()];
+        let mode = crate::review_mode();
         for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
             let corner = body.half_edge_start_point(half_edge)?;
             let v = || {
@@ -1488,16 +1564,27 @@ impl PolePasses {
             told &= !at.contains(&None);
             let at = at.map(|at| at != Some(false));
             let cycle = walks.iter().position(|w| w.members().contains(&half_edge));
+            let any = walks.iter().position(|w| w.entered.contains(&half_edge));
             for pole in 0..2 {
+                if (mode, pole) == (2, 0) || (mode, pole) == (3, 1) {
+                    continue;
+                }
                 met[pole] |= at[pole];
+                if let Some(any) = any {
+                    wedges[any][pole] += i64::from(at[pole]);
+                }
                 if let Some(cycle) = cycle {
                     times[cycle][pole] += i64::from(at[pole]);
                 }
             }
         }
+        if mode == 4 {
+            times = wedges.clone();
+        }
         let passed = |pole: usize| times.iter().any(|times| times[pole] > 0);
         Some(Self {
-            inside: [0, 1].map(|pole| met[pole] && !passed(pole)),
+            inside: [0, 1].map(|pole| met[pole] && !passed(pole) && mode != 5),
+            wedges,
             walks,
             times,
             told,
@@ -1513,15 +1600,20 @@ impl PolePasses {
     /// each told: neither side of the cycle holds a point, so it encodes no
     /// side.
     pub(crate) fn one_each(&self) -> bool {
-        self.told && self.times == [[1; 2]]
+        (self.told || crate::review_mode() == 10) && self.times == [[1; 2]]
     }
 
     /// By how many periods the face's other bit moves what the cycles wind,
     /// against what they should ([`Self::one_bit`]), at each point: one for
     /// each pass, and two for a point inside the face.
     fn turns(&self) -> [i64; 2] {
+        let of = if matches!(crate::review_mode(), 11 | 14) {
+            &self.wedges
+        } else {
+            &self.times
+        };
         [0, 1].map(|pole| {
-            let passes: i64 = self.times.iter().map(|times| times[pole]).sum();
+            let passes: i64 = of.iter().map(|times| times[pole]).sum();
             passes + 2 * i64::from(self.inside[pole])
         })
     }
@@ -1563,11 +1655,21 @@ impl PolePasses {
         } else {
             down - up
         };
-        if wound != owed {
+        let mode = crate::review_mode();
+        if wound != owed && mode != 7 {
             return Err(CurvedSideWhy::NoOneRegion);
         }
         let [up, down] = self.turns();
         if up != down {
+            return Ok(());
+        }
+        if mode == 15 && self.inside != [true; 2] {
+            let once = [0, 1].map(|p| self.times.iter().map(|t| t[p]).sum::<i64>()) == [1; 2];
+            if !once {
+                return Ok(());
+            }
+        }
+        if mode == 8 && self.inside != [true; 2] || mode == 9 && self.inside == [true; 2] {
             return Ok(());
         }
         if self.inside != [true; 2] {
@@ -1586,6 +1688,13 @@ impl PolePasses {
     /// than once each, but for two inside the face.
     fn untold(&self) -> bool {
         let [up, down] = self.turns();
+        let once = [0, 1].map(|p| self.times.iter().map(|t| t[p]).sum::<i64>()) == [1; 2];
+        if crate::review_mode() == 15 {
+            return self.times == [[1; 2]];
+        }
+        if matches!(crate::review_mode(), 11 | 14) {
+            return self.times == [[1; 2]] || (up == down && !once && self.inside != [true; 2]);
+        }
         self.times == [[1; 2]] || (up == down && up > 1 && self.inside != [true; 2])
     }
 }

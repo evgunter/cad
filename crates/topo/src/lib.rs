@@ -2284,3 +2284,22 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// Review probe: which mutant runs. Not for merge.
+#[doc(hidden)]
+pub static REVIEW_MODE: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(u32::MAX);
+/// Review probe: the mode, from `REVIEW_MODE` until one is set.
+#[doc(hidden)]
+pub fn review_mode() -> u32 {
+    let m = REVIEW_MODE.load(core::sync::atomic::Ordering::Relaxed);
+    if m != u32::MAX {
+        return m;
+    }
+    let m = std::env::var("REVIEW_MODE")
+        .ok()
+        .and_then(|m| m.parse().ok())
+        .unwrap_or(0);
+    REVIEW_MODE.store(m, core::sync::atomic::Ordering::Relaxed);
+    m
+}

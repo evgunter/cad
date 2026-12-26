@@ -1122,7 +1122,11 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
             // With no side read, each that they wind round once was tried.
             let read = side.map(|(s, _)| s);
             let once = |f: &&Found<Place>| f.winds.abs() != 1 || read.is_some();
-            for f in found.iter().filter(once) {
+            for f in found
+                .iter()
+                .filter(once)
+                .filter(|_| !matches!(crate::review_mode(), 12 | 14))
+            {
                 if f.winds != 0 && Some(f.winds) != read && shown(f)? {
                     return Err(SideUnread::NoOneRegion);
                 }

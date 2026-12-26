@@ -1019,3 +1019,136 @@ fn a_stretchs_box_holds_its_ends_to_the_last_bit() {
         }
     }
 }
+
+/// Review probe: the lune over the azimuths 0 to 2 with a three-cornered hole,
+/// one corner `off` radians short of the upper pole.
+fn hole_near_a_pole(off: f64) -> Option<Body<f64>> {
+    let tol = Tol::witness();
+    let on = &On::Sphere.surface();
+    let pole = core::f64::consts::FRAC_PI_2;
+    let sense = FaceSense::ALONG;
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let on_it = || FaceSurface::Shared { key, sense };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let down = meridian(on, key, 0.0, (pole, -pole));
+    let down = body.mev(lone, on.eval(0.0, -pole), down, tol).unwrap();
+    let ends = MefSite::Chords {
+        he1: down.he_minus,
+        he2: down.he_plus,
+    };
+    let up = meridian(on, key, 2.0, (-pole, pole));
+    body.mef(ends, up, on_it(), tol).unwrap();
+    let corners = [(0.8, 0.5), (1.0, pole - off), (1.2, 0.5)];
+    let great = |a: (f64, f64), b: (f64, f64)| {
+        let (p, q) = (
+            on.eval(a.0, a.1) - Point3::origin(),
+            on.eval(b.0, b.1) - Point3::origin(),
+        );
+        let n = p.cross(q).normalize();
+        let angle = p.cross(q).norm().atan2(p.dot(q));
+        arc(
+            Curve3::circle(Point3::origin(), n, Size::fixture(1.0), p.normalize()),
+            (0.0, angle),
+            key,
+        )
+    };
+    let at = |(u, v): (f64, f64)| on.eval(u, v);
+    let from = MevSite::Fan {
+        he1: down.he_plus,
+        he2: down.he_plus,
+    };
+    let bridge = meridian(on, key, 0.8, (pole, 0.5));
+    let bridge = body.mev(from, at(corners[0]), bridge, tol).ok()?;
+    let ring = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+    let a = body.mev(
+        MevSite::Lone { r#loop: ring },
+        at(corners[1]),
+        great(corners[0], corners[1]),
+        tol,
+    );
+    let a = match a {
+        Ok(a) => a,
+        Err(e) => {
+            println!("  mev a: {e:?}");
+            return None;
+        }
+    };
+    let b = body.mev(
+        MevSite::Fan {
+            he1: a.he_minus,
+            he2: a.he_minus,
+        },
+        at(corners[2]),
+        great(corners[1], corners[2]),
+        tol,
+    );
+    let b = match b {
+        Ok(b) => b,
+        Err(e) => {
+            println!("  mev b: {e:?}");
+            return None;
+        }
+    };
+    let ends = MefSite::Chords {
+        he1: b.he_minus,
+        he2: a.he_plus,
+    };
+    if let Err(e) = body.mef(ends, parallel(on, key, 0.5, (1.2, 0.8)), on_it(), tol) {
+        println!("  mef: {e:?}");
+        return None;
+    }
+    if let Err(e) = crate::pcurves::mint_pcurves(&mut body, tol) {
+        println!("  mint: {e:?}");
+        return None;
+    }
+    Some(body)
+}
+
+#[test]
+fn review_a_hole_with_a_corner_near_a_pole() {
+    let eps = Tol::witness().get().eps;
+    for off in [
+        0.5, 0.99, 1.01, 1.5, 2.5, 4.0, 6.0, 9.0, 11.0, 40.0, 1e3, 1e6,
+    ]
+    .map(|k| k * eps)
+    {
+        println!("off {off:e}");
+        let Some(body) = hole_near_a_pole(off) else {
+            println!("  not built");
+            continue;
+        };
+        let turned = body
+            .flipped_face_sense_for_tests(faces(&body)[0], Tol::witness())
+            .unwrap();
+        for (what, body) in [("built", &body), ("turned", &turned)] {
+            for mode in [0, 1, 8, 12] {
+                crate::REVIEW_MODE.store(mode, core::sync::atomic::Ordering::Relaxed);
+                let lune = faces(body)[0];
+                let named: Vec<_> = check_6(body).into_iter().filter(|e| matches!(e, ValidationError::CurvedSenseInverted { face } | ValidationError::CurvedSideUnread { face, .. } if *face == lune)).map(|e| format!("{e:?}").chars().take(90).collect::<String>()).collect();
+                println!(
+                    "  {what} mode {mode}: side {:?}, none {:?}, check 6 {named:?}",
+                    read(body)[0],
+                    encodes_none(body, lune)
+                );
+                if mode == 0 {
+                    let all: Vec<_> = crate::validate_geometric(body, Tol::witness())
+                        .err()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|e| format!("{e:?}").chars().take(110).collect::<String>())
+                        .collect();
+                    println!("    all: {all:#?}");
+                }
+            }
+        }
+        crate::REVIEW_MODE.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
+}
