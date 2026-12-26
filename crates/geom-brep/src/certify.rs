@@ -955,7 +955,8 @@ pub enum CertifyError {
 pub enum RowRefusal {
     /// The wall's certificate of its own row image refused definitely, at
     /// its check (`None` where the refusal was no check's): the row is not
-    /// the edge on that wall.
+    /// the edge on that wall. A carrier that the certificate reads off the
+    /// wall itself is [`CertifyError::Incidence`].
     Image(Option<crate::pcurve_cache::PcurveCheck>),
     /// The wall's certificate of its own row image escalated, at its
     /// check.
@@ -1087,21 +1088,15 @@ fn edge_contact<T: Decide>(
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,
-/// named as that wall's row check.
+/// named as that wall's row check. The carrier's incidence on the wall,
+/// which the certificate reads itself, ends as that read
+/// ([`CertifyError::Incidence`]).
 fn row_image_refusal(surface: SurfaceKey, refusal: PcurveCertifyError) -> CertifyError {
     let refusal = match refusal {
+        PcurveCertifyError::Incidence(read) => return CertifyError::Incidence(read),
         PcurveCertifyError::Escalated { check, cause, .. } => {
             RowRefusal::ImageEscalated { check, cause }
         }
-        // The carrier's incidence read in band ends the row's refusal in
-        // band too, never as a definite refusal.
-        PcurveCertifyError::Incidence(read) => match read.read() {
-            crate::IncidenceRead::Undecided(cause) => RowRefusal::ImageEscalated {
-                check: crate::pcurve_cache::PcurveCheck::ChartIncidence,
-                cause,
-            },
-            _ => RowRefusal::Image(Some(crate::pcurve_cache::PcurveCheck::ChartIncidence)),
-        },
         refused => RowRefusal::Image(refused.refused_check()),
     };
     CertifyError::Row { surface, refusal }
@@ -5949,6 +5944,79 @@ fn from_plane_nurbs(e: crate::edge_nurbs::PlaneNurbsRefusal) -> CertifyError {
     }
 }
 
+/// What a wall's refusal of its own row image shows of where the edge's
+/// carrier lies ([`crate::edge_nurbs::Places::of_image`]); in band, nothing.
+fn row_places(refused: &CertifyError) -> crate::edge_nurbs::Places {
+    use crate::edge_nurbs::Places;
+    match refused {
+        CertifyError::Incidence(_) => Places::Unshown,
+        CertifyError::Row { refusal, .. } => match refusal {
+            RowRefusal::ImageEscalated { check, .. } if check.incidence_limb().is_some() => {
+                Places::Unshown
+            }
+            RowRefusal::Image(check) => Places::of_image(*check),
+            _ => Places::Unasked,
+        },
+        _ => Places::Unasked,
+    }
+}
+
+/// **What a spline lane refused `carrier` with over `span`, once the
+/// carrier's incidence on the pair's spline walls is read** (D3): the one
+/// place every spline lane's refusal of an edge passes through, with what
+/// it `places` of the carrier.
+///
+/// A lane reads the carrier against a spline wall through an image of
+/// it, by upper bounds, so most of its refusals do not say that the
+/// carrier is off the wall where it is. A shared row's certificate reads
+/// each wall in turn, so its refusal on one says nothing of the other.
+/// [`crate::read_edge_incidence`] reads the distance from below and does
+/// say it. It is read only here, where a lane has refused: limbs that hold
+/// bound the carrier within the band of both surfaces.
+///
+/// - A wall the carrier is shown off ends the refusal
+///   ([`CertifyError::Incidence`]).
+/// - A read in band ends it too, in the read's lever, where the lane
+///   itself showed nothing of where the carrier lies
+///   ([`crate::edge_nurbs::Places::Unshown`]).
+/// - The lane's refusal stands otherwise.
+///
+/// The span is the edge's: a lane proves over the whole of a net the edge
+/// is a piece of, and a net off its wall past the edge's ends says nothing
+/// of the edge.
+fn spline_lane_refusal<T: Decide>(
+    (refused, places): (CertifyError, crate::edge_nurbs::Places),
+    pair: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> CertifyError {
+    use crate::edge_nurbs::Places;
+    if places == Places::Unasked {
+        return refused;
+    }
+    let mut in_band = None;
+    for wall in pair {
+        if wall.spline_chart().is_none() {
+            continue;
+        }
+        let Err(PcurveCertifyError::Incidence(refusal)) =
+            crate::read_edge_incidence(carrier, t0, t1, wall, band)
+        else {
+            continue;
+        };
+        match refusal.read() {
+            crate::IncidenceRead::Off(_) => return CertifyError::Incidence(refusal),
+            read if !read.is_definite() => in_band = in_band.or(Some(refusal)),
+            _ => {}
+        }
+    }
+    match in_band {
+        Some(refusal) if places == Places::Unshown => CertifyError::Incidence(refusal),
+        _ => refused,
+    }
+}
+
 /// **Check 1 and the description's resolution**: whether the
 /// carrier's class certifies under its description at all, and the
 /// description's surfaces resolved, in key order. Construction, at any
@@ -7392,6 +7460,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // The spline lanes lever their transversality at the edge's own
     // extent, beside the analytic arms' faces' `reach`.
     let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
+    // A spline lane's refusal, with what it shows of the carrier's place.
+    let placed = |e: crate::edge_nurbs::PlaneNurbsRefusal| {
+        let places = e.places();
+        (from_plane_nurbs(e), places)
+    };
     // ---- Intersection, a residual × NURBS pair (a plane, sphere,
     // cylinder, cone or torus beside a spline chart), over a carrier of
     // any kind: the whole declare-and-check certificate (C2's three
@@ -7416,9 +7489,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         .map(|[a, b]| {
             let (stated, pair) = ((stored.curve(), spec.carrier.curve()), [a, b]);
             LocusCertificate::of_spline_edge(kept, stated, (t0, t1), pair, extent, band, lane)
+                .map_err(|e| spline_lane_refusal(placed(e), pair, &spec.carrier, (t0, t1), band))
         })
-        .transpose()
-        .map_err(from_plane_nurbs)?;
+        .transpose()?;
     if let Some(limbs) = spline_locus.as_ref().and_then(LocusCertificate::limbs) {
         record_limb(limbs.on_locus_max);
         record_limb(limbs.hull_sup);
@@ -7443,7 +7516,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let stated = stated.filter(|s| s.surface == *wall_key).map(|s| &s.pcurve);
         let incidence = lane
             .incidence(&spec.carrier, (t0, t1), plane, wall, stated, band)
-            .map_err(from_plane_nurbs)?;
+            .map_err(|e| {
+                spline_lane_refusal(placed(e), [plane, wall], &spec.carrier, (t0, t1), band)
+            })?;
         record_limb(incidence.on_locus_max);
         record_limb(incidence.hull_sup);
     }
@@ -7474,7 +7549,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 wall,
                 band,
             )
-            .map_err(|e| row_image_refusal(*key, e))
+            .map_err(|e| {
+                let refused = row_image_refusal(*key, e);
+                let (places, pair) = (row_places(&refused), [&walls[0].1, &walls[1].1]);
+                spline_lane_refusal((refused, places), pair, &spec.carrier, (t0, t1), band)
+            })
         };
         let [first, second] = walls;
         let (held_a, held_b) = (held(first)?, held(second)?);

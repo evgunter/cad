@@ -96,6 +96,8 @@ mod a_thin_lemons_volume_keeps_its_digits;
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "a_touch_over_a_box_is_its_members_touches.rs"]
 mod a_touch_over_a_box_is_its_members_touches;
+#[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
+mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
