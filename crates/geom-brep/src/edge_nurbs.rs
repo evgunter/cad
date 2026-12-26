@@ -2945,19 +2945,6 @@ pub(crate) fn limb2<T: Decide>(
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
     let read = read.map_err(refused)?;
     let (floor, upper) = (read.floor(), read.upper());
-    if matches!(read.offset, Offset::Miss { .. }) {
-        let mut f = std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open("/tmp/claude-0/s/196687540365/scratchpad/edge-nurbs/miss.log")
-        writeln!(
-            f,
-            "{:?} {} {:?} floor {floor:e} upper {upper:e} band {:e}",
-            std::thread::current().name(),
-            core::any::type_name::<T>(),
-            kind,
-            band.zero()
-        )
     match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
