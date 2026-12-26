@@ -1469,7 +1469,7 @@ fn crossings<T: geom::StoresFoot>(
     let (met, open) = crate::census::meet_unlogged_past(
         &Span::new(carrier, params),
         &Span::new(&whole, Locus::<T>::period()),
-        Some((&[], rim.axis().get())),
+        Some((&[], Some(rim.axis().get()))),
         crate::census::MeetingAsked::Whole,
         band,
     );

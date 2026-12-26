@@ -66,7 +66,7 @@
 //!
 //! Two loops of one face meeting are check 9's ring arms'.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom::CurveKind;
 use geom_brep::curve_pair::{Hit, MeetUnread, Meeting, PartsUnread, Sense, Span, SpanEnd, walked};
@@ -75,7 +75,7 @@ use geom_core::{Band, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
 use crate::cell::Cell;
-use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
 use crate::rest_facts::SelfTouch;
@@ -113,6 +113,9 @@ pub enum SelfMeetingUnread {
     /// The two parts meet where the side of one is not read: a corner
     /// whose own two sides leave along one carrier.
     Unsided,
+    /// The two parts meet where the face's surface gives no normal to read
+    /// their sides about: a cone's apex, or a kind with no reading of one.
+    NoNormal,
 }
 
 /// What the arm found on one loop.
@@ -142,6 +145,9 @@ struct Read<'a, T: geom_core::Real> {
     straight: bool,
     /// Whether the loop runs the edge from its start to its stop.
     forward: bool,
+    /// Whether the face lies on both sides of the edge, which the loop then
+    /// runs twice: a seam.
+    within: bool,
     /// What stands at the span's start and stop.
     ends: [ReadEnd; 2],
 }
@@ -247,10 +253,19 @@ impl<T: geom_core::Real> Read<'_, T> {
 /// before it at its start ([`surface_boundary`]).
 type Kept = Vec<(HalfEdgeKey, HalfEdgeKey)>;
 
+/// The edges of a loop, parted by whether the face lies on both sides.
+struct Edges {
+    /// The face's surface boundary.
+    kept: Kept,
+    /// One half-edge of each edge that the face lies on both sides of.
+    within: Vec<HalfEdgeKey>,
+}
+
 /// **The face's surface boundary in `lp`**: each half-edge of the loop
 /// whose edge the face does not lie on both sides of, with the one that
-/// arrives at its start, past every dropped edge between them.
-fn surface_boundary<T: geom_core::Real>(lp: CycleLoop<'_, T>) -> Kept {
+/// arrives at its start, past every dropped edge between them; and each
+/// dropped edge, once.
+fn surface_boundary<T: geom_core::Real>(lp: CycleLoop<'_, T>) -> Edges {
     let body = lp.body();
     let face = lp.face();
     let mate = |he| {
@@ -258,9 +273,9 @@ fn surface_boundary<T: geom_core::Real>(lp: CycleLoop<'_, T>) -> Kept {
             .unwrap_or_else(|| unreachable!("a proven loop's half-edge {he:?} has a mate"))
     };
     let dropped = |he| body.face_of_half_edge(mate(he)) == Some(face);
-    lp.cycle()
+    let (within, kept): (Vec<_>, Vec<_>) = lp.cycle().into_iter().partition(|&he| dropped(he));
+    let kept = kept
         .into_iter()
-        .filter(|&he| !dropped(he))
         .map(|he| {
             let mut before = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
             // Back along a dropped edge to the same vertex: ends at a kept
@@ -271,7 +286,13 @@ fn surface_boundary<T: geom_core::Real>(lp: CycleLoop<'_, T>) -> Kept {
             }
             (he, before)
         })
-        .collect()
+        .collect();
+    let mut seen = BTreeSet::new();
+    let within = within
+        .into_iter()
+        .filter(|&he| seen.insert(proven(&body.half_edges, he, EntityId::HalfEdge).edge))
+        .collect();
+    Edges { kept, within }
 }
 
 /// What one meeting of two edges came to ([`Arm::meeting`]).
@@ -291,19 +312,24 @@ enum At {
 /// The arm on one loop: what it reads, and what it has found.
 struct Arm<'a, 'b, T: geom_core::Real> {
     body: &'a Body<T>,
+    face: FaceKey,
     ties: &'b TieReads<'a, T>,
-    normal: Vec3<T>,
+    /// The face's outward normal, where its surface is a plane.
+    plane: Option<Vec3<T>>,
     band: Band,
     /// The loop's corners at each point key.
     corners: BTreeMap<PointKey, Vec<Sector<T>>>,
+    /// The point keys that the face lies all round, where edges within it
+    /// alone end.
+    surrounded: BTreeSet<PointKey>,
     /// What each place at a vertex came to, for every pair that has it.
     read: BTreeMap<[Cell; 2], At>,
     touches: Vec<SelfTouch>,
     undecided: Option<SelfMeeting>,
 }
 
-/// **Whether loop `lp` of a planar face with outward normal `normal`
-/// crosses itself** (module docs), and each touch it makes. The first
+/// **Whether loop `lp` of a face crosses itself** (module docs), `plane` the
+/// face's outward normal where its surface is a plane, and each touch it makes. The first
 /// crossing found is reported over an undecided pair, and the first
 /// undecided pair only where no crossing is found. An edge in `refused`
 /// is one check 2 refused, whose carrier does not reach its vertices, and
@@ -317,16 +343,17 @@ struct Arm<'a, 'b, T: geom_core::Real> {
 // edges, as over a face's rings (argued beside topo::census in geom-core real.rs)
 pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
     lp: CycleLoop<'_, T>,
-    normal: Vec3<T>,
+    plane: Option<Vec3<T>>,
     ties: &TieReads<'_, T>,
     refused: &[EdgeKey],
     band: Band,
 ) -> (Option<SelfMeeting>, Vec<SelfTouch>) {
     let body = lp.body();
-    let kept = surface_boundary(lp);
+    let Edges { kept, within } = surface_boundary(lp);
     let mut reads: Vec<Read<'_, T>> = Vec::new();
     let mut unshown = Vec::new();
-    for &(he, _) in &kept {
+    let edges = kept.iter().map(|&(he, _)| (he, false));
+    for (he, within) in edges.chain(within.iter().map(|&he| (he, true))) {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         if refused.contains(&edge) {
             continue;
@@ -347,6 +374,7 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
             span,
             straight: curve.carrier().kind() == CurveKind::Line,
             forward: body.proven_edge(edge).record().he_plus == he,
+            within,
             ends,
         };
         // An edge not shown to be made of such parts is read whole against
@@ -362,12 +390,27 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
     let pad = crate::boxes::sweep_pad(band);
     let boxes: Vec<bvh::Aabb> = reads.iter().map(|r| r.boxed(body, pad)).collect();
     let tree = bvh::Bvh::build(&boxes);
+    let point = |v| proven(&body.vertices, v, EntityId::Vertex).point;
+    let bounded: BTreeSet<PointKey> = kept
+        .iter()
+        .map(|&(he, _)| point(proven(&body.half_edges, he, EntityId::HalfEdge).start))
+        .collect();
+    let surrounded = within
+        .iter()
+        .flat_map(|&he| {
+            let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+            <[_; 2]>::from(crate::query::edge_ends(body, edge)).map(point)
+        })
+        .filter(|key| !bounded.contains(key))
+        .collect();
     let mut arm = Arm {
         body,
+        face: lp.face(),
         ties,
-        normal,
+        plane,
         band,
         corners: corners(body, &kept),
+        surrounded,
         read: BTreeMap::new(),
         touches: Vec::new(),
         undecided: None,
@@ -453,7 +496,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         let (met, fault) = crate::census::meet_unlogged_past(
             &a.span,
             &b.span,
-            Some((&ends, self.normal)),
+            Some((&ends, self.plane)),
             crate::census::MeetingAsked::Whole,
             self.band,
         );
@@ -491,8 +534,8 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         });
         if let Some((sense, on_run)) = run {
             // The face's half-disc lies on one side of each run as the
-            // loop runs it.
-            if (a.forward == b.forward) == (sense == Sense::Same) {
+            // loop runs it, and on both sides of a seam.
+            if a.within || b.within || (a.forward == b.forward) == (sense == Sense::Same) {
                 let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
                 return (CandidateRead::Stands, Some(cells));
             }
@@ -568,17 +611,39 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         if let Some(&came) = self.read.get(&cells).filter(|_| shared) {
             return came;
         }
+        // The face lies all round the place on the one, so whatever part of
+        // the boundary the other is has the face on its other side too.
+        let round = |read: &Read<'_, T>, key: Option<PointKey>| {
+            key.map_or(read.within, |key| self.surrounded.contains(&key))
+        };
+        if round(a, kx) || round(b, ky) {
+            return At::Crosses(cells);
+        }
         let (mut s, mut t) = (a.span.at(m.on_a), b.span.at(m.on_b));
+        let mut normal = match self.normal_at((a, s), m.point) {
+            Ok(normal) => normal,
+            Err(why) => {
+                self.undecide(cells, why);
+                return At::Open;
+            }
+        };
         if walked(&a.span, &b.span) && kx.is_none() && ky.is_none() {
             // Beside a touch the walk names a pair where the two stand at an
             // angle; the sides are read where they run level.
             let spans = (&a.span, &b.span);
-            match geom_brep::curve_pair::beside_a_touch(spans, (s, t), self.normal, self.band) {
+            match geom_brep::curve_pair::beside_a_touch(spans, (s, t), normal, self.band) {
                 Ok(level) => (s, t) = level.unwrap_or((s, t)),
                 Err(diag) => {
                     self.undecide(cells, SelfMeetingUnread::Escalated(diag));
                     return At::Open;
                 }
+            }
+        }
+        match self.normal_at((a, s), a.span.carrier().eval(s)) {
+            Ok(there) => normal = there,
+            Err(why) => {
+                self.undecide(cells, why);
+                return At::Open;
             }
         }
         let sectors = |arm: &Self, read: &Read<'_, T>, t, key: Option<PointKey>| match key {
@@ -588,7 +653,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
                 .collect(),
         };
         let (xs, ys) = (sectors(self, a, s, kx), sectors(self, b, t, ky));
-        let came = match self.sectors_cross(&xs, &ys) {
+        let came = match self.sectors_cross(normal, &xs, &ys) {
             Ok(true) => At::Crosses(cells),
             Ok(false) => {
                 let contact = match cells {
@@ -618,6 +683,55 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         came
     }
 
+    /// **The face's outward normal at `p`**, the point of the edge `read` at
+    /// its parameter `t`: a plane's own, a spline's at that parameter's chart
+    /// point on the edge's image, and any other surface's at `p`.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not read.
+    fn normal_at(
+        &self,
+        (read, t): (&Read<'_, T>, T),
+        p: Point3<T>,
+    ) -> Result<Vec3<T>, SelfMeetingUnread> {
+        use crate::face_normal::{NormalAtError, SplineNormalError, face_outward_normal_at};
+        if let Some(normal) = self.plane {
+            return Ok(normal);
+        }
+        let surface = self.body.face(self.face).and_then(|f| f.surface().ok());
+        let found = if surface.is_some_and(|s| s.spline_chart().is_some()) {
+            let Some(image) = self.body.pcurve(read.he) else {
+                return Err(SelfMeetingUnread::NoNormal);
+            };
+            let uv = image.pcurve().eval(t);
+            let (body, face) = (self.body, self.face);
+            crate::face_normal::spline_outward_normal_on_image(
+                body,
+                face,
+                (uv.x, uv.y),
+                p,
+                self.band,
+            )
+            .map(Some)
+            .map_err(|why| match why {
+                SplineNormalError::At(why) => Some(why),
+                SplineNormalError::StaleFace
+                | SplineNormalError::NotSpline
+                | SplineNormalError::PendingChart => None,
+            })
+        } else {
+            face_outward_normal_at(self.body, self.face, p, self.band).map_err(Some)
+        };
+        match found {
+            Ok(Some(normal)) => Ok(normal.vec()),
+            Err(Some(NormalAtError::Escalated { diag, .. })) => {
+                Err(SelfMeetingUnread::Escalated(diag))
+            }
+            Ok(None) | Err(_) => Err(SelfMeetingUnread::NoNormal),
+        }
+    }
+
     /// **Whether the boundary crosses itself where one pass has the
     /// sectors `xs` beside it and the other `ys`**: some two of them cross
     /// ([`Self::two_cross`]).
@@ -628,6 +742,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// tie it needed.
     fn sectors_cross(
         &self,
+        normal: Vec3<T>,
         xs: &[Sector<T>],
         ys: &[Sector<T>],
     ) -> Result<bool, Option<SelfMeetingUnread>> {
@@ -636,7 +751,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         }
         any_true(
             xs.iter()
-                .flat_map(|x| ys.iter().map(move |y| self.two_cross(x, y))),
+                .flat_map(|x| ys.iter().map(move |y| self.two_cross(normal, x, y))),
         )
         .map_err(|why| match why {
             SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
@@ -658,16 +773,21 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// # Errors
     ///
     /// A reading neither answer stands without.
-    fn two_cross(&self, x: &Sector<T>, y: &Sector<T>) -> Result<bool, SectorUnread> {
+    fn two_cross(
+        &self,
+        normal: Vec3<T>,
+        x: &Sector<T>,
+        y: &Sector<T>,
+    ) -> Result<bool, SectorUnread> {
         for sector in [x, y] {
-            self.ties.sector_turns(self.normal, sector, self.band)?;
+            self.ties.sector_turns(normal, sector, self.band)?;
         }
         let overlap = |x: &Sector<T>, y: &Sector<T>| {
             any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
                 other
                     .sides
                     .iter()
-                    .map(|d| self.ties.sector_holds(self.normal, sector, d, self.band))
+                    .map(|d| self.ties.sector_holds(normal, sector, d, self.band))
             }))
         };
         match (overlap(x, y), overlap(&x.void(), &y.void())) {

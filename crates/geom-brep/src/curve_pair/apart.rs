@@ -12,11 +12,11 @@
 //! mix. A spiric has no rational form, and a value with no bracket has no
 //! net: neither is read ([`NotApart::Unread`]).
 //!
-//! **The plane** is where the spans lie, and it chooses which strips are
-//! asked: across a leg of a net, in the plane. The proof does not rest on
-//! it. A strip bounds the way between two pieces in space whatever its
-//! direction, so spans off the plane are shown apart or not shown, and
-//! never shown apart wrongly.
+//! **The plane**, where the caller names one, chooses more of the strips
+//! that are asked: across a leg of a net, in the plane. The proof does not
+//! rest on it. A strip bounds the way between two pieces in space whatever
+//! its direction, so spans on no one plane, or off the one named, are shown
+//! apart or not shown, and never shown apart wrongly.
 
 mod nets;
 mod parts;
@@ -47,7 +47,7 @@ pub(super) enum NotApart {
 }
 
 /// **The least way read between `a` and `b`**, in metres and past the
-/// band's escalation (module docs), `normal` their plane's.
+/// band's escalation (module docs), `normal` their plane's where they lie in one.
 ///
 /// # Errors
 ///
@@ -55,22 +55,26 @@ pub(super) enum NotApart {
 pub(super) fn least_way<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    normal: Vec3<T>,
+    normal: Option<Vec3<T>>,
     band: Band,
 ) -> Result<f64, NotApart> {
     let [a, b] = [pieces(a), pieces(b)].map(|run| run.ok_or(NotApart::Unread));
     let (a, b) = (a?, b?);
-    let [x, y, z] = [normal.x, normal.y, normal.z].map(|c| {
-        c.structure_ends()
-            .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
+    let normal = normal.map(|normal| {
+        [normal.x, normal.y, normal.z].map(|c| {
+            c.structure_ends()
+                .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
+        })
     });
     // Across `d` in the plane: `n × d`.
     let turned = |d: [f64; 3]| {
-        [
-            y * d[2] - z * d[1],
-            z * d[0] - x * d[2],
-            x * d[1] - y * d[0],
-        ]
+        normal.map(|[x, y, z]| {
+            [
+                y * d[2] - z * d[1],
+                z * d[0] - x * d[2],
+                x * d[1] - y * d[0],
+            ]
+        })
     };
     let need = band.escalate();
     let size = |b: &nets::Box<3>| {

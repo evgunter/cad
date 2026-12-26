@@ -275,6 +275,7 @@ pub(crate) fn note_cut_ins(made: [usize; 2]) {
 
 #[cfg(test)]
 pub(crate) mod cert_m3r1_probes;
+pub(crate) mod curved_probe;
 pub(crate) mod held;
 pub mod instance;
 #[cfg(test)]

@@ -3982,7 +3982,7 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
             Ok(Refusal::Limit),
         ),
         Why::Tied(cause) => cause.end(),
-        Why::Unsided => geom_brep::recourse::End::Text(
+        Why::Unsided | Why::NoNormal => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the two parts of the boundary clearly stand apart")
                 .into(),
             Ok(Refusal::Limit),
@@ -6333,7 +6333,7 @@ impl ValidationError {
                         " is not decided where two of its parts leave a point along one \
                          direction, by how they curve apart there"
                     ),
-                    crate::SelfMeetingUnread::Unsided =>
+                    crate::SelfMeetingUnread::Unsided | crate::SelfMeetingUnread::NoNormal =>
                         Cow::Borrowed(" could not be read where two of its parts meet"),
                 },
                 tail(&self_meeting_end(why).render(door))
@@ -9670,6 +9670,7 @@ pub(crate) fn tier3_local_checks_marked<
         Ok(band) => band,
         Err(error) => return (vec![ValidationError::Band { error }], None),
     };
+    let mut timed = crate::curved_probe::Timed::start::<T>();
     let mut errors = Vec::new();
     let mut certificate = None;
     // The faces check 6 enters to read their sides, which check 7 reads.
@@ -10932,10 +10933,8 @@ pub(crate) fn tier3_local_checks_marked<
             });
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
-        if let Some(plane) = plane {
-            let nrm = plane_outward_normal(face, plane.axis()).vec();
-            loop_crossing_errors(body, (face_key, nrm), facts, band, handed, &mut errors);
-        }
+        let nrm = plane.map(|plane| plane_outward_normal(face, plane.axis()).vec());
+        loop_crossing_errors(body, (face_key, nrm), facts, band, handed, &mut errors);
     }
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.
@@ -10955,6 +10954,7 @@ pub(crate) fn tier3_local_checks_marked<
     // the proof its volume rests on. On a plane the nesting arm above is
     // that statement's reading.
     // ------------------------------------------------------------------
+    crate::curved_probe::read(body, band, &mut timed);
     let inverted: Vec<FaceKey> = orientation_refused(&errors).collect();
     let region = crate::one_region::region_errors(body, band, &inverted, &errors);
     errors.extend(region);
@@ -11401,7 +11401,7 @@ fn pinch_corner_errors<T: geom::StoresFoot>(
 // edges (argued beside topo::census in geom-core real.rs)
 fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds>(
     body: &Body<T>,
-    (face_key, nrm): (FaceKey, geom_core::Vec3<T>),
+    (face_key, plane): (FaceKey, Option<geom_core::Vec3<T>>),
     facts: &crate::Tier3Facts<T>,
     band: Band,
     handed: &mut crate::rest_facts::Coincidences,
@@ -11422,7 +11422,7 @@ fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds>(
     for (lp, _) in body.proven_face(face_key).cycle_loops() {
         let r#loop = lp.key();
         let (meeting, touches) =
-            crate::loop_crossing::loop_self_meetings(lp, nrm, &ties, &refused, band);
+            crate::loop_crossing::loop_self_meetings(lp, plane, &ties, &refused, band);
         touches.into_iter().for_each(|t| handed.hand_on(t));
         found.extend(meeting.map(|meeting| match meeting {
             crate::loop_crossing::SelfMeeting::Crosses(parts) => {
@@ -12793,10 +12793,46 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
     outer_cycle: &[HalfEdgeKey],
     band: Band,
 ) -> RingOuterVerdict {
-    // With no plane, the recorded residue.
-    normal.map_or(RingOuterVerdict::Disjoint, |normal| {
-        segments_contact(body, normal, ring_cycle, outer_cycle, band)
-    })
+    match normal {
+        Some(normal) => segments_contact(body, normal, ring_cycle, outer_cycle, band),
+        None => spans_contact(body, ring_cycle, outer_cycle, band),
+    }
+}
+
+/// Arm 6 of [`ring_outer_meeting`]: an edge pair on no plane meeting, on
+/// every carrier.
+fn spans_contact<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ring_cycle: &[HalfEdgeKey],
+    outer_cycle: &[HalfEdgeKey],
+    band: Band,
+) -> RingOuterVerdict {
+    // A seam is in its loop twice.
+    let read = |cycle: &[HalfEdgeKey]| -> Vec<RingEdge<'_, T>> {
+        let mut seen = std::collections::BTreeSet::new();
+        let edge = |&he| RingEdge::on_any_carrier(body, he, band);
+        let mut edges: Vec<_> = cycle.iter().filter_map(edge).collect();
+        edges.retain(|read| seen.insert(read.edge));
+        edges
+    };
+    let (ring_edges, outer_edges) = (read(ring_cycle), read(outer_cycle));
+    let pairs = ring_edges
+        .iter()
+        .flat_map(|r| outer_edges.iter().map(move |o| (r, o)));
+    RingOuterVerdict::of_pairs(pairs.map(|(r, o)| {
+        // Two loops that share a point have been read to meet there.
+        let (met, open) = crate::census::meet_unlogged_past(
+            &r.span,
+            &o.span,
+            Some((&[], None)),
+            crate::census::MeetingAsked::Whether,
+            band,
+        );
+        match (met, open) {
+            (Err(_), None) => RingOuterVerdict::Disjoint,
+            (met, _) => met_contact(r, o, met),
+        }
+    }))
 }
 
 /// Arms 4 and 5 of [`ring_outer_meeting`]: an edge pair meeting at a
@@ -12861,12 +12897,18 @@ impl<'a, T: Decide> RingEdge<'a, T> {
     /// on a carrier check 9 does not read
     /// ([`reads_carrier`]).
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
+        let edge = body.half_edges.get(he)?.edge;
+        let curve = certified_carrier(body, edge)?;
+        reads_carrier(curve.carrier().kind())
+            .then(|| Self::on_any_carrier(body, he, band))
+            .flatten()
+    }
+
+    /// [`Self::of`], whatever the edge's carrier.
+    fn on_any_carrier(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
-        if !reads_carrier(curve.carrier().kind()) {
-            return None;
-        }
         let (from, to) = body.edge_vertices(edge)?;
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, vertex_point(body, from)?, band)
