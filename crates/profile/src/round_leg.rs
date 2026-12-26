@@ -204,15 +204,27 @@ pub(crate) fn as_circle<T: Decide>(
 ///
 /// **How far the vertex stands off the circle is added to it.** Each of
 /// those readers goes from the vertex, or an edge through it, to the
-/// carriers, so it meets the turn and that distance together, and the sum
-/// bounds what it makes of the two.
+/// carriers, so it meets the turn and that distance together.
 ///
-/// **And a sixteenth of the whole is left for the readers.** They hold the
-/// turn over an edge's whole length, by a certified bound that stands a
-/// little above it: a joint turned by `0.985 ε` between two circles' arcs is
-/// already past ε to `geom_brep`'s `ContactRead::Touch`, revolved. The share
-/// is measured and not derived. It leaves out what a reader's rounding adds,
-/// which grows with where the part stands.
+/// **And a sixteenth of the whole is left for the readers**, which hold the
+/// turn over an edge's whole length by a certified bound that stands above
+/// it. For the turn of a joint revolved about an axis well away from it,
+/// `geom_brep`'s `ContactRead::Touch` stands at most 1.0328651 times above:
+/// it bounds the sine's numerator and the faces' normals apart, piece by
+/// piece of the edge, and along a circle the numerator of two tori goes as
+/// `(1 + s²)⁷`, `s` the tangent of half the angle from a piece's middle. A
+/// whole turn is cut in eight and each eighth halved five times before the
+/// reads run out, so the outermost piece leaves
+/// `((1 + τ²)/(1 + (15τ/16)²))⁷`, `τ = tan(π/16)`. A line varies nothing,
+/// so an extruded edge needs none of it. The rest of the sixteenth is room
+/// for what that does not bound: a spline wall, and the miss beside the
+/// turn. A reader's rounding is not in it, which grows with where the part
+/// stands.
+///
+/// **A revolve's axis near the joint is a limit of this reading**: the
+/// contact there takes the vertex's distance off the circle over its
+/// distance to the axis, which no profile knows, so no share is enough as
+/// the axis nears, and the revolve refuses.
 ///
 /// What moves a wall afterwards by a distance of its own, an offset or a
 /// shell, takes the turn over that distance, which no profile knows.

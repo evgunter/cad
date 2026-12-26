@@ -304,8 +304,8 @@ included (DESIGN `[verdicts.consumers]`, a lane choice). The ellipse arc is
 exact at every ratio of its semi-axes, so what a leg cannot have as a
 circle's arc it has as itself, and refuses only as an ellipse arc does.
 
-**It stands in where everything read off the leg afterwards stays within ε
-of the drawing**, and not the leg's own points alone. The change of form
+**It stands in where what the profile can tell of the readers after it
+stays within ε of the drawing**, and not the leg's own points alone. The change of form
 turns the leg's tangent at its ends, by up to `g/r`, `g` the difference of
 the semi-axes and `r` their mean, and each reader takes that turn over a
 lever of its own.
@@ -323,19 +323,23 @@ lever of its own.
   zero. So two legs that both change form part by no more than ε there.
 - **And at its ends** (`Gate::EllipseRoundEnds`): the vertices' distances
   off the circle, the miss of its landing, and the turn at each smooth joint
-  with the arc in place. That turn is taken at the longer of two levers: the
-  radius, where a swept wall reads its wedge, and `r₁r₂/|r₁ − r₂|` beside
-  another arc that bends the same way, which is how far a turn moves the
-  point where the two carriers touch. The contact of the two legs and the
-  edge between their walls are read there. The vertex's distance off the
-  circle is added to it, since those readers meet the two together, and a
-  sixteenth of the sum is left for the certified bounds they read it by. Two
-  arcs of one circle are one carrier continuing, and have only the first
-  lever. An authored turn counts too, so a leg that is a circle to begin
-  with stays an ellipse arc beside a joint already turned that far. A
-  reader's rounding is not answered for: at a band of a few hundred units of
-  rounding of the part's size, an edge may refuse beside a circle's arc as
-  it does beside any other.
+  with the arc in place, taken over the lever that its readers have, with the
+  vertex's distance off the circle added and a share left for the readers'
+  certified bounds. `round_leg::turn_in_metres` has the levers and the
+  share, and what each is for. An authored turn counts too, so a leg that
+  is a circle to begin with stays an ellipse arc beside a joint already
+  turned that far. A reader's rounding is not answered for: at a band of a
+  few hundred units of rounding of the part's size, rounding takes most of ε
+  and the change of form can take the rest, so an edge may refuse beside a
+  circle's arc as it does beside any other.
+- **A revolve about an axis near a smooth joint may refuse there**, loudly
+  (`ContactRead::Touch`), where the leg drawn as a circle builds. Its reader
+  divides the vertex's distance off the circle by its distance to the axis,
+  which the profile does not know. A joint whose vertex is off its arc
+  within ε meets the same reader however it was drawn. In one measured case,
+  a leg of radius 1 with its vertex 0.21 ε off, it refuses with the axis
+  within about 0.12 of the joint, and builds from 0.19 on. *Not yet*:
+  [a round leg's joint near the axis](../../work/ovoid/a-round-legs-smooth-joint-near-the-axis-refuses-to-revolve.md).
 - **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
   of form could take its turn into the band, the ellipse arc stays.
 - **An offset or a shell takes a joint's turn over its own distance**, which
@@ -344,8 +348,8 @@ lever of its own.
   legs in form (`PlanarChain::legs_in_form`), by the same choice and one
   reader more, the rest of the path (`Gate::EllipseRoundPath`): a sweep lays
   each leg from the frame that the last one left. The arcs stand in where
-  every vertex after them, with the section on it, is swept to within ε of
-  where it was drawn, and together or not at all.
+  every vertex after them, and every point of the section on it, is swept to
+  within ε of where it was drawn, and together or not at all.
 - **The arc rests on the two semi-axes being one**, and says so to a proof
   and to a derivative. A coincidence proven through it names that Zero.
   Along a parameter that parts the semi-axes its slopes are unknown

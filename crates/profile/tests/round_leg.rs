@@ -225,11 +225,11 @@ fn a_turn_at_a_smooth_joint_keeps_the_ellipse() {
     }
 }
 
-/// The unit ellipse `gap` longer along x, from anomaly −0.6 to π/4, and
+/// The unit ellipse `gap` longer along x, from anomaly −0.6 to `to`, and
 /// smooth on into an arc of radius `rho` that bends the same way or, for a
 /// negative one, the other; then home through a point inside.
-fn into_an_arc(gap: f64, rho: f64) -> ProfileLoop<f64> {
-    let (from, to) = (-0.6, FRAC_PI_4);
+fn into_an_arc(gap: f64, to: f64, rho: f64) -> ProfileLoop<f64> {
+    let from = -0.6;
     let leg = Ellipse2 {
         centre: p(0.0, 0.0),
         principal: UnitVec2::exact_x(),
@@ -269,7 +269,7 @@ fn a_turn_beside_an_arc_is_read_where_their_carriers_touch() {
     let eps = tol().eps();
     let round = |gap: f64, rho: f64| {
         beside(
-            table(into_an_arc(gap * eps, rho)),
+            table(into_an_arc(gap * eps, FRAC_PI_4, rho)),
             &format!("gap {gap}, radius {rho}"),
         )
         .is_some()
@@ -292,8 +292,8 @@ fn a_turn_beside_an_arc_is_read_where_their_carriers_touch() {
 /// axis, where the circle is `0.4` of the gap off the vertex and turns by
 /// half of it. Each is within ε, and an edge there reads both.
 ///
-/// Red where the greater of the two is taken, and where nothing is left for
-/// the readers' own bounds.
+/// Red where the greater of the two is taken at either lever, and where the
+/// share left for the readers' own bounds is not a sixteenth.
 #[test]
 fn a_turn_and_a_miss_at_one_joint_add() {
     let eps = tol().eps();
@@ -303,9 +303,18 @@ fn a_turn_and_a_miss_at_one_joint_add() {
     };
     assert!(round(0.45, 0.4));
     assert!(round(0.0, 0.9));
-    // Within ε, and not by the sixteenth left for the readers' own bounds.
-    assert!(!round(0.0, 0.97));
+    // Within ε, and by less than the sixteenth left for the readers' own
+    // bounds, or by more: a thirty-second and an eighth answer otherwise.
+    assert!(!round(0.0, 0.95));
+    assert!(round(0.0, 0.93));
     assert!(!round(0.45, 0.58));
+    // Into an arc of radius 1.5, where the turn is read over three times the
+    // leg's radius: alone it is within ε at both gaps.
+    let on = |gap: f64| {
+        let lp = into_an_arc(gap * eps, 0.31, 1.5);
+        beside(table(lp), &format!("gap {gap}, into an arc")).is_some()
+    };
+    assert!(on(0.4) && !on(0.49));
     // Into a second round leg: 0.31 of a radian from both legs' axes, each
     // stands a fifth of an ε off the vertex and turns by a quarter.
     let two = |turn: f64| {
@@ -883,6 +892,70 @@ fn a_path_is_swept_where_it_was_drawn() {
     }
     for (run, reach) in [(1.0, 0.5), (1000.0, 0.5), (1.0, 1000.0)] {
         assert!(round(0.0, run, reach));
+    }
+}
+
+/// **A section's far corner is off by the path's end and the frame's turn
+/// together**: a quarter bend after a run carries both one way, so a
+/// section within ε by each alone is not by the two. And **the turns of two
+/// round legs compose**, each within ε over a reach where the two are not.
+///
+/// Red where the greater of the two is read, and where the last round leg's
+/// turn stands for them all.
+#[test]
+fn a_paths_strays_add() {
+    let (band, eps) = (geom_core::Band::linear(tol()).expect("a band"), tol().eps());
+    let is_round = |path: &profile::OpenPath<f64>, reach: f64| {
+        let legs = path.chain.legs_in_form(reach, band);
+        (legs.iter()).all(|l| !matches!(l.segment, profile::ConstructedSegment::Ellipse { .. }))
+    };
+    let start = || {
+        Open.at(p(0.0, 0.0))
+            .toward(1.0, 0.0, tol())
+            .and_then(|t| t.line(1.0, tol()))
+            .expect("the first run")
+    };
+    // An eighth of a turn from `from`, on the ellipse `gap` longer along the
+    // way in, and the way out.
+    let bend = |gap: f64, from: Point2<f64>, along: Vec2<f64>| {
+        let (s, c) = FRAC_PI_4.sin_cos();
+        let left = Vec2::new(-along.y, along.x);
+        let factor = 1.0 + gap * eps;
+        let end = from + along * (factor * s) + left * (1.0 - c);
+        let bend = Stretched {
+            c: from + left,
+            along,
+            factor,
+            winding: ArcSweep::Ccw,
+            p: end,
+        };
+        (bend, end, (along * (factor * c) + left * s).normalize())
+    };
+    for gap in [-0.45, 0.45] {
+        let (first, end, out) = bend(gap, p(1.0, 0.0), Vec2::new(1.0, 0.0));
+        let run = 2.0;
+        let quarter = end + out * run + (out + Vec2::new(-out.y, out.x)) * 0.6;
+        let turned = start()
+            .tangent()
+            .ellipse_to(first, tol())
+            .and_then(|t| t.tangent().line(run, tol()))
+            .and_then(|t| t.tangent().arc_to(profile::End { p: quarter }, tol()))
+            .and_then(|t| t.end(tol()))
+            .unwrap_or_else(|e| panic!("gap {gap}: {e}"));
+        assert!(is_round(&turned, 0.2), "gap {gap}");
+        assert!(!is_round(&turned, 3.5), "gap {gap}, a wide section");
+
+        let run = 0.5;
+        let (second, _, _) = bend(gap, end + out * run, out);
+        let twice = start()
+            .tangent()
+            .ellipse_to(first, tol())
+            .and_then(|t| t.tangent().line(run, tol()))
+            .and_then(|t| t.tangent().ellipse_to(second, tol()))
+            .and_then(|t| t.end(tol()))
+            .unwrap_or_else(|e| panic!("gap {gap}, twice: {e}"));
+        assert!(is_round(&twice, 0.2), "gap {gap}, twice");
+        assert!(!is_round(&twice, 0.7), "gap {gap}, twice, a wide section");
     }
 }
 

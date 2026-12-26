@@ -135,7 +135,7 @@
 //! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
 //! | `Gate::EllipseRound` | twice the difference g of an ellipse arc's semi-axes | direct |
-//! | `Gate::EllipseRoundEnds` | how far the circle at their mean would miss the arc's ends: the greatest of each vertex's distance off it, its arc's landing's from the end, and the turn at a smooth joint with it in place | direct; the turn at the mean radius, and at 1/\|κ₁ − κ₂\| between two carriers |
+//! | `Gate::EllipseRoundEnds` | how far the circle at their mean would miss the arc's ends: the greatest of each vertex's distance off it, its arc's landing's from the end, and 17/16 of the turn at a smooth joint with it in place and the vertex's distance off it, summed | direct; the turn at the mean radius, and at 1/\|κ₁ − κ₂\| between two carriers |
 //! | `Gate::EllipseRoundCorner` | the turn at a corner beside such an arc, less 3g | as `Gate::PathJunctionTurn` |
 //! | `Gate::EllipseEndsOnCarrier` | how far the farther of a and b is off the ellipse, from below ([`Ellipse2::off_carrier_at_least`]) and from above ([`Ellipse2::off_carrier`]) | direct |
 //! | `Gate::EllipseEndsStraddle` | that distance, nothing from below and something from above | direct |

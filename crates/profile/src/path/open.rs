@@ -318,8 +318,9 @@ impl<T: Decide> PlanarChain<T> {
 
     /// **How far a sweep along `formed` strays from the path as drawn**, in
     /// metres, `read` its legs as they were written: the greatest, over the
-    /// vertices, of how far the vertex is off and the sine of how far the
-    /// frame there is turned, over `reach`.
+    /// vertices, of how far the vertex is off with the sine of how far the
+    /// frame there is turned, over `reach`, added to it. A point of the
+    /// section meets both, and they run one way where a bend follows a run.
     ///
     /// Only an arc in an ellipse arc's place strays of itself. Every leg
     /// after it is laid as it was drawn, from a frame that has moved.
@@ -346,7 +347,7 @@ impl<T: Decide> PlanarChain<T> {
             }
             off = off + turn(swept, turned) - drawn;
             turned = turn(turned, by);
-            most = most.max(off.norm()).max(turned.y.abs() * reach);
+            most = most.max(off.norm() + turned.y.abs() * reach);
         }
         most
     }
