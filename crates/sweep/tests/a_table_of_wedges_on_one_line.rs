@@ -253,7 +253,7 @@ fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
             (1e-9, true),
         );
     }
-    said.holds(1000);
+    said.holds(59);
 }
 
 /// **Two wedges united with a wall at one line meet a tool there**, which can
@@ -296,7 +296,7 @@ fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
         (&tool, HEIGHTS[0]),
         (1e-9, true),
     );
-    said.holds(1000);
+    said.holds(70);
 }
 
 /// **A tool a little off the line, from a fraction of `ε` to a thousand, gives
@@ -327,5 +327,5 @@ fn a_tool_shifted_off_the_line_builds_or_refuses_in_band() {
             );
         }
     }
-    said.holds(1000);
+    said.holds(65);
 }

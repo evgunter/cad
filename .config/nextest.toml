@@ -4888,11 +4888,12 @@ failure-output = "immediate-final"
 #    0.90 s  sweep::all a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned
 #    0.74 s  sweep::all a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is
 #    0.54 s  sweep::all a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned
-#    0.74 s  sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_on_the_line_where_a_body_touches_its_own_wall_unites_and_cuts
-#    2.3 s   sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_post_on_a_slabs_wall_unites_in_either_order
 # Two rods that cross, one union of them and then five with their volumes (this box, dev, beside other runs):
 #    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
+# Ops on a line where a solid touches itself (this box, dev, beside other runs):
+#    0.7 to 3 s  sweep::all a_bodys_own_wall_is_read_at_both_ends_of_a_touch (two rows), ops_beside_a_blocks_own_seat (two)
+#    3 to 13 s   sweep::all a_table_of_wedges_on_one_line (three rows)
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_tool_on_the_line_where_a_body_touches_its_own_wall_unites_and_cuts) | test(=a_bodys_own_wall_is_read_at_both_ends_of_a_touch::a_post_on_a_slabs_wall_unites_in_either_order) | test(=ops_beside_a_blocks_own_seat::a_tool_on_the_edge_of_a_block_at_rest_builds_in_the_ops) | test(=ops_beside_a_blocks_own_seat::a_meet_of_two_wedges_with_two_records_their_touch) | test(=a_table_of_wedges_on_one_line::a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line) | test(=a_table_of_wedges_on_one_line::two_wedges_on_a_wall_meet_a_tool_on_their_line) | test(=a_table_of_wedges_on_one_line::a_tool_shifted_off_the_line_builds_or_refuses_in_band))) |
