@@ -2,10 +2,11 @@
 id: a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3
 kind: issue
 title: check 9 reads two loops of a planar face on lines, circles and ellipses only, so a solid whose hole runs out through its plate's side on a spline rim finishes
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-24
 refs: [the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges, check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges, a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3, tier3-never-checks-a-planar-loop-is-simple]
 ---
 
@@ -66,3 +67,16 @@ apart, in `geom_brep::curve_pair`, and the ring arm that asks it.
 RESTFRONT takes one loop against itself
 (`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`) on the
 same reader. (RESTFRONT orchestrator)
+
+## Closed: check 9 reads two loops on every carrier
+
+Arm 6 (`validate::spans_meet`) goes through RESTFRONT's door
+(`census::meet_unlogged_past`): a pair whose method is a walk is first
+asked whether it stands apart (`geom_brep::curve_pair::apart_past_ends`),
+and any other pair is asked that where its reading refused. The list of
+carriers (`validate::reads_carrier`) is gone.
+
+The bodies above refuse on a spline as on a circle
+(`a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`), and a plate
+six metres long with a tenth of a millimetre between two splines finishes
+(`a_thin_skin_between_two_splines_finishes`).

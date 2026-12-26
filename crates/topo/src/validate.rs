@@ -7781,9 +7781,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`);
 ///   - check 9's CONTACT half off a plane
 ///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`;
-///     a spline face's loops are shown apart by the region arm),
-///     and on a `Spiric`, NURBS or periodic edge
-///     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`):
+///     a spline face's loops are shown apart by the region arm):
 ///     a ring that meets its outer loop, or another ring, at a point no
 ///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
@@ -10756,19 +10754,16 @@ pub(crate) fn tier3_local_checks_marked<
     // in closed form and each tested against both edges' trims
     // (`window`: a line's span; an arc's distances to its ends and
     // apexes, never an angle, which compresses near an end). On a
-    // planar face a pair of edges with an `Ellipse` in it, which arms 2,
-    // 3 and 4 have no closed form for, is read by the reader of two
+    // planar face a pair of edges with any other carrier in it, which
+    // arms 2, 3 and 4 have no closed form for, is read by the reader of two
     // spans' meetings (arm 5, `spans_meet`), which finds every one of the
-    // shapes above, on the carriers `reads_carrier` names. Every
+    // shapes above, unless the two are shown to stand apart. Every
     // margin escalates typed rather than reading as "disjoint", and
     // only where no gate has already cleared the pair; a reading of arm
     // 5 that does not finish refuses as `RingContactUnread`.
     //
     // NOT matched, enumerated rather than gestured at:
     //
-    // - **`Spiric`, NURBS and periodic carriers**, which arm 5 does not
-    //   read. Arm 1 still covers their endpoints
-    //   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
     // - **A face on a non-planar surface** in arms 4 and 5. There is no
     //   plane to meet in, and arms 1-3 run there on `Line` and `Circle`
     //   edges alone
@@ -12448,8 +12443,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 /// This is asked of a body still being made, of the edges that moved, and
 /// its answer names the two that meet, for a refusal.
 ///
-/// It says nothing of an edge on a carrier [`reads_carrier`] leaves out,
-/// nor of a second meeting of a line and a curve that share a vertex.
+/// It says nothing of a second meeting of a line and a curve that share a
+/// vertex.
 pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     r#loop: LoopKey,
@@ -12779,8 +12774,6 @@ fn edge_trim<T: geom::StoresFoot>(
 /// - **Arm 5, every pair with another carrier in it**
 ///   ([`spans_meet`]): the two edges' spans read against each other,
 ///   their ends included, since arms 2 and 3 have no closed form there.
-///   A pair with a carrier [`reads_carrier`] leaves
-///   out is not read: check 9's recorded residue.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
 /// [`ring_outer_contact`]) and are silent without one, check 9's
@@ -12830,22 +12823,8 @@ fn segments_contact<T: geom::StoresFoot>(
             }),
             EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
         },
-        _ => spans_meet(r, o, band),
+        _ => spans_meet(r, o, normal, band),
     }))
-}
-
-/// **The carriers check 9's ring arms hand to
-/// [`geom_brep::curve_pair::meet`]**. An edge on another is not read
-/// against another loop's: its method is a walk, which gives out on two
-/// long edges close beside each other
-/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-/// One loop against itself reads every carrier ([`crate::loop_crossing`]).
-pub(crate) fn reads_carrier(kind: geom::CurveKind) -> bool {
-    use geom::CurveKind;
-    match kind {
-        CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse => true,
-        CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => false,
-    }
 }
 
 /// One edge of a loop as check 9's arms 4 and 5 read it.
@@ -12861,16 +12840,11 @@ struct RingEdge<'a, T: Real> {
 }
 
 impl<'a, T: Decide> RingEdge<'a, T> {
-    /// The edge under `he`; `None` on scaffolding, which is check 2's, and
-    /// on a carrier check 9 does not read
-    /// ([`reads_carrier`]).
+    /// The edge under `he`; `None` on scaffolding, which is check 2's.
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
-        if !reads_carrier(curve.carrier().kind()) {
-            return None;
-        }
         let (from, to) = body.edge_vertices(edge)?;
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, vertex_point(body, from)?, band)
@@ -12895,20 +12869,26 @@ impl<'a, T: Decide> RingEdge<'a, T> {
 }
 
 /// **Check 9's arm 5**: an edge `r` of the ring and an edge `o` of the
-/// outer loop, one of them on a carrier arm 4 has no meeting point for,
-/// read by the reader of two spans' meetings
-/// ([`geom_brep::curve_pair::meet`]). A meeting it decided before it
-/// refused is a contact all the same.
+/// outer loop, one of them on a carrier arm 4 has no meeting point for, in
+/// the plane with `normal`, read by the reader of two spans' meetings
+/// ([`geom_brep::curve_pair::meet`]). That reader gives out on long edges
+/// close beside each other, so two that are shown apart
+/// ([`geom_brep::curve_pair::apart_past_ends`]) are disjoint whatever it
+/// says. A meeting it decided before it refused is a contact all the same.
 fn spans_meet<T: geom::StoresFoot>(
     r: &RingEdge<'_, T>,
     o: &RingEdge<'_, T>,
+    normal: geom_core::Vec3<T>,
     band: Band,
 ) -> RingOuterVerdict {
-    met_contact(
-        r,
-        o,
-        crate::census::meet_unlogged(&r.span, &o.span, crate::census::MeetingAsked::Whether, band),
-    )
+    // The two share no end: a vertex of two loops is a contact itself, and
+    // `loop_own_contact` asks this of no pair that shares one.
+    let ends = Some((&[][..], normal));
+    let asked = crate::census::MeetingAsked::Whether;
+    match crate::census::meet_unlogged_past(&r.span, &o.span, ends, asked, band) {
+        (Err(_), None) => RingOuterVerdict::Disjoint,
+        (met, _) => met_contact(r, o, met),
+    }
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -13615,9 +13595,7 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
 /// either loop (arms 1 and 2, arm 2 in both directions, a lone-vertex
 /// ring's one vertex included), along a shared arc (arm 3), or at a
 /// point that is a vertex of neither (arm 4), and any of
-/// those on an `Ellipse` (arm 5). On a `Spiric`, NURBS or periodic edge
-/// the premise is assumed but for the vertices arm 1 reads (check 9's
-/// banner lists the residue). A lone vertex on such a carrier's
+/// those on any other carrier (arm 5). A lone vertex on such a carrier's
 /// edge alone reaches the walk, having no edge for arm 5 to read, and
 /// the walk's boundary pass reads it on that edge's own carrier and
 /// window.
@@ -21002,18 +20980,21 @@ mod tests {
     /// **A pair of edges the reader gives out on refuses its face, in tier
     /// 3's own words**, for a ring against its outer loop and against
     /// another ring. Each pair is two ellipse arcs that run close beside
-    /// each other, a few tens of the band's zero apart at their nearest:
-    /// one ellipse just inside a wider one, and two that cross by a hair.
-    /// The first body is honest
+    /// each other, twenty of the band's zeros apart at their nearest: one
+    /// ellipse just inside a wider one, and two that cross by a hair. The
+    /// arcs are long against that gap at every ε, a hundred metres and more
+    /// at 1e-6, since short ones are shown apart. The first body is honest
     /// (`work/restfront/two-ellipse-arcs-side-by-side-refuse-far-outside-the-band.md`),
     /// so a closer reader passes it and this row needs another pair.
     #[test]
     fn an_edge_pair_the_reader_gives_out_on_refuses_by_name() {
         let tol = Tol::witness();
-        let g = 20.0 * Band::linear(tol).unwrap().zero();
-        let corner = |x: f64, y: f64| (Point3::new(x, y, 0.0), None);
-        let wide = Conic::flat((0.0, 0.0), [4.0, 2.0]);
-        let inside = Conic::flat((0.0, 0.0), [4.0 - g, 2.0 - g]);
+        let zero = Band::linear(tol).unwrap().zero();
+        let g = 20.0 * zero;
+        let s = (1e8 * zero).max(1.0);
+        let corner = |x: f64, y: f64| (Point3::new(s * x, s * y, 0.0), None);
+        let wide = Conic::flat((0.0, 0.0), [4.0 * s, 2.0 * s]);
+        let inside = Conic::flat((0.0, 0.0), [4.0 * s - g, 2.0 * s - g]);
         let outer = vec![
             (wide.at(20.0), Some(wide)),
             (wide.at(160.0), None),
@@ -21050,8 +21031,8 @@ mod tests {
             corner(5.0, 5.0),
             corner(-5.0, 5.0),
         ];
-        let left = whole(Conic::flat((0.0, 0.0), [1.0, 0.6]), 60.0);
-        let right = whole(Conic::flat((1.7 - g, 0.0), [0.7, 0.5]), 0.0);
+        let left = whole(Conic::flat((0.0, 0.0), [s, 0.6 * s]), 60.0);
+        let right = whole(Conic::flat((1.7 * s - g, 0.0), [0.7 * s, 0.5 * s]), 0.0);
         let (body, face, loops) = conic_lamina(&[square, left, right], tol);
         let words = check_9_words(&body, tol);
         assert!(
@@ -21062,6 +21043,51 @@ mod tests {
             ),
             "two rings: {words:?}"
         );
+    }
+
+    /// **Two arcs that are shown apart are disjoint, though the reader of
+    /// their meetings gives out on them**: an ellipse arc of a ring twenty
+    /// of the band's zeros inside the outer loop's. The arcs are a
+    /// hundredth as long as the give-out row's, so they are shown apart at
+    /// every ε. Red where the reader's refusal is the answer.
+    #[test]
+    fn a_pair_the_reader_gives_out_on_is_disjoint_where_it_is_shown_apart() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let g = 20.0 * band.zero();
+        let s = 1e6 * band.zero();
+        let corner = |x: f64, y: f64| (Point3::new(s * x, s * y, 0.0), None);
+        let wide = Conic::flat((0.0, 0.0), [4.0 * s, 2.0 * s]);
+        let inside = Conic::flat((0.0, 0.0), [4.0 * s - g, 2.0 * s - g]);
+        let outer = vec![
+            (wide.at(20.0), Some(wide)),
+            (wide.at(160.0), None),
+            corner(-5.0, -3.0),
+            corner(5.0, -3.0),
+        ];
+        let ring = vec![
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            (inside.at(60.0), Some(inside)),
+            (inside.at(120.0), None),
+        ];
+        let (body, _, loops) = conic_lamina(&[outer, ring], tol);
+        let arcs = loops.iter().map(|&l| {
+            loop_cycle_of(&body, l)
+                .unwrap()
+                .into_iter()
+                .map(|he| RingEdge::of(&body, he, band).unwrap())
+                .find(|e| matches!(e.span.carrier(), geom::Curve3::Ellipse(_)))
+                .unwrap()
+        });
+        let [o, r] = arcs.collect::<Vec<_>>().try_into().ok().unwrap();
+        let read = geom_brep::curve_pair::meet(&r.span, &o.span, band);
+        assert!(
+            read.is_err(),
+            "the reader answers, so this row needs another pair"
+        );
+        let words = check_9_words(&body, tol);
+        assert!(words.is_empty(), "{words:?}");
     }
 
     /// **A meeting reading that refused is no "disjoint"**: with no

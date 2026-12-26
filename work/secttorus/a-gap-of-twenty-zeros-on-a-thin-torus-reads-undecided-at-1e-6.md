@@ -46,3 +46,13 @@ Question: which stop does the `None` stand for, and is the cone's seed the same 
 - The cone's seed is not that class: a cone is its own spine, and its levels are both the torus's `r` (module docs of `gap.rs`), so no small difference of radii enters. "One class" covers the three cylinder seeds only.
 
 Next step: print the refusal for one cylinder seed and for the cone's.
+
+## 2026-12-26 (from SECTARMS): two tori, on the other fuzz row
+
+`no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts`, in the same file,
+is red on `CAD_FUZZ_SEED=0x2775e13d279b3716 CAD_FUZZ_EFFORT=1`, drawn in a run
+over main `c870849d76b` and replayed at `CAD_TOLERANCE_EPS` 1e-9 and 1.37e-12.
+Pose 19 (kind 1, at ε 1e-6, 100 m out, tilt 4.8e-3) is two tori of tube radii
+0.0084033 and 0.0084153, so within 0.15% of each other, with a true gap of
+1.0886e-5. It reads `None`, where the row wants every gap past 1.01 of the
+band's outer edge decided. Which refusal the `None` stands for was not read.
