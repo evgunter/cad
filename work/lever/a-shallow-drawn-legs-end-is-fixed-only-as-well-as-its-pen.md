@@ -81,3 +81,72 @@ place, and their union is two solids, with no refusal.
 **Not cured by any of it:** the leg onto the flat side at y = 600. The step is
 exact from the stored numbers. The sketch's frame carries the last place of
 600 m (`a-sketch-frame-slid-back-from-600-m-keeps-its-rounding`).
+
+## Surveyed (2026-12-26)
+
+Stage 2 is built on `lever/pen-from-written` at ec2d1e5f5d0, with a heading
+held as one summed angle. **The pen half holds. The heading half is wrong at
+`f64`, and comes out**: a sum near π is rounded at π's size (up to 2.2e-16 rad
+at every turn), and a fall divides that by its slope. Turned ray by ray, as
+main has it, a heading keeps a small sine to its own last place.
+
+**The drawings.** A nearly level outline, folded back every 300 m by two turns
+of about 90° and a leg of 1 to 2 m down, in reaches of a tenth of the run
+between 10 and 100 m, each fall drawn at random within 30% of the nominal.
+Each corner, as stored, is read against the one that its written `f64` numbers
+fix, worked at 160 bits. All in ε at 1e-9, where the headroom `(K − 1)·ε` is
+9ε. The corners are the same numbers at all three ε, so at 1.37e-12 a figure
+is 730 times as many ε. No drawing was refused.
+
+**Worst corner by how the heading is held**, 1:10000, y near 600 m, 200
+drawings a cell (the first column's range is of 200 and of 400):
+
+| Drawing | main's pen and heading | pen and summed heading | pen only |
+|---|---|---|---|
+| every height written, headings by deflection, 1 km | 0.032 | 6.5 | 0.032 |
+| the same, 10 km | 0.97 | 188 | 0.97 |
+| a height at the start, closing on a height, 1 km | 4.5 | 1.8 | 0.025 |
+| the same, 10 km | 12.5 to 15.5 | 5.6 | 0.68 |
+| nothing written after the first point, 10 km | 0.0014 | 0.0008 | 0.0005 |
+
+With the pen only, no drawing measured passes the headroom at 1e-9: 1 and
+10 km at 1:200, 1:2000 and 1:10000, the worst 0.97ε. At 1.37e-12, 1 km at
+1:10000 passes it (23ε), and 1 km at 1:2000 does not (3.6ε).
+
+**What the sum buys at `Interval`**, the last corner's widest box, 60 drawings
+a cell:
+
+| Drawing | pen and summed heading | pen only |
+|---|---|---|
+| every height written, 1 km at 1:10000 | 36 | 2.7 |
+| the same, 10 km | 2990 | 1570 |
+| 40 corners of 0.4 to 1.2 rad, 10 m legs | 0.004 | 51 |
+| 80 such corners | 0.018 | 2e7 |
+
+On the drawings with real corners the two are level at `f64`, under 1e-12 m.
+A compensated sum in two parts is as good as the pen only at `f64`, and its
+boxes are far wider than either (1280ε in the first row).
+
+**The branch as built, summed heading**, 400 drawings a cell, y near 0 and at
+600 m alike to about two figures:
+
+| Start and run | 1:200 | 1:1000 | 1:2000 | 1:5000 | 1:10000 |
+|---|---|---|---|---|---|
+| every height, 0.1 km | 5e-5 | 4e-5 | 4e-5 | 4e-5 | 4e-5 |
+| every height, 1 km | 0.12 | 0.45 | 1.2 | 2.4 | 6.5 |
+| every height, 2 km | 0.34 | 1.8 | 3.6 | 8.6 | 17 |
+| every height, 10 km | 4.0 | 20 | 39 | 99 | 200 |
+| height at start and close, 1 km | 0.03 | 0.16 | 0.40 | 0.99 | 1.9 |
+| height at start and close, 10 km | 0.11 | 0.53 | 0.97 | 2.8 | 5.6 |
+
+Nothing written after the first point stays under 0.001, and so do heights
+with each heading typed afresh as a pair.
+
+**Ruled by the orchestrator:** stage 2 is the pen only, with the heading turned
+step by step. For `Interval`, one direction held as two readings, the ray
+turned and the ray read off the sum, whose boxes are met, is a row of its own
+to file. It is not built, and whether a scalar door for two readings of one
+number exists was not looked at. What `Sym` and `Dual` read there is open.
+
+**The question of stage 3** needs the whole grid drawn again once the heading
+is turned step by step: the pen-only column covers three falls and two runs.
