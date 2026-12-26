@@ -2,12 +2,11 @@
 id: a-document-claims-release-and-least-draft
 kind: unit
 title: A document claims that a body releases along a pull, and that faces have a least draft
-status: parked
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: a-mould-draft-cannot-be-applied
-blocked_on: [a-body-is-certified-to-release-along-a-pull-direction]
 ---
 
 

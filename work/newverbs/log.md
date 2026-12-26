@@ -718,3 +718,13 @@ section uses, and a meeting that it missed would be silent.
   STEP file). The alternative, reading a fitted wall's normal off its screw,
   mends the one refusal and keeps an approximation of a surface that we have
   exactly. A design note comes first, on the helix edge along such a wall.
+
+**2026-12-26, the release checks.** I read the fix pass of PR 11414 whole and
+found nothing wrong; it goes to its gate. Three things start from it:
+- **PR 11650**, a release decided by the outline of its shadows: full review,
+  letter H, one reviewer, since its bound rests on an argument on paper.
+- **A round part with both ends rounded** (a torus about the pull), stacked on
+  it, by the same author.
+- **The two claims of DR6 in a document**, Python and the viewer
+  (`newverbs/release-claims`), one full review, letter H. It is dispatched
+  before 11414 lands, since the doors' form is settled.
