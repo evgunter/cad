@@ -4,6 +4,8 @@ kind: issue
 title: main red at ε = 1e-6: two_cones_through_one_apex_build_across_the_pose_families escalates on a face's departure
 status: open
 opened: 2026-12-26
+priority: P2
+cost: M
 ---
 
 ## Finding
