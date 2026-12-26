@@ -767,3 +767,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, 03:55Z
 
 - **Merged: PR 11125**, the ladders' second group. Its slow set was red by two rows of main's alone; the flagged census's is filed for GREEN. PR 11268 is next in that line, on the merged main.
+
+2026-12-26, 04:39Z
+
+- **The box half of PR 11053's panic: nothing certifies wrongly.** Of 500 boxes at the rod's own loop 106 answer, 32 past a kept reference, and every one leaves a foot reading of the pair walk's open. So such a rod certifies over no box, and that is what holds the reader up: P2, `a-rod-crossed-by-a-pin-certifies-over-no-box-for-the-pair-walks-foot-readings`. Neither PR 11234 nor PR 10980 takes those readings off.
+- PR 10991 is frozen at 5bbd295756 and with its second reviewer since 04:31Z, for M1's change alone. PR 11268's fix pass is written and being checked.
