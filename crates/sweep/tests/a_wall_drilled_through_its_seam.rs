@@ -90,14 +90,16 @@ fn pin(degrees: f64, radius: f64) -> Solid {
 /// The volume of `a op b`, a sound body.
 fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
     let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
-    let body = match made {
-        Ok(BooleanResult::Body(out)) => out.body,
+    let out = match made {
+        Ok(BooleanResult::Body(out)) => out,
         Ok(BooleanResult::Empty) => panic!("{what}: empty"),
         Err(refused) => panic!("{what}: {refused}"),
     };
-    let found = topo::validate_geometric(&body, tol());
+    let found = topo::validate_geometric(&out.body, tol());
     assert!(found.is_ok(), "{what}: {found:?}");
-    topo::test_support::pinned_volume(what, &body, tol()).volume
+    let found = topo::validate_pseudomanifold(&out.body, out.contacts(), tol());
+    assert!(found.is_ok(), "{what}: {found:?}");
+    topo::test_support::pinned_volume(what, &out.body, tol()).volume
 }
 
 /// `wall` less `tool` has one volume with the seam in either opening and
