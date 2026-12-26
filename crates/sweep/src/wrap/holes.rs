@@ -1,5 +1,6 @@
 //! Whether two holes of a wrapped loft keep clear of each other.
 
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Wanting, one_sided, prove_one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec2};
@@ -220,9 +221,10 @@ fn parted<T: Decide>(low: &Pair<T>, high: &Pair<T>, band: Band) -> Result<Sign, 
         WrapRead::Plainly,
         Margin::of(plain - length * plainly_clear::<T>()),
         band,
-        "the gap itself is decided, here or over every direction",
+        "a proof: a member plainly clear here has its widest gap past the band too, and that is \
+         what is decided",
     );
-    if plainly.shows_positive() {
+    if plainly.prunes(SizedPass::Positive).is_some() {
         return read(plain);
     }
     let mut tried: Vec<T> = (low.normals.iter().chain(&high.normals))
@@ -235,9 +237,10 @@ fn parted<T: Decide>(low: &Pair<T>, high: &Pair<T>, band: Band) -> Result<Sign, 
         let shown = prove_one_sided(
             WrapRead::Length,
             Margin::of(length),
-            "any direction that parts the holes is proof, and one not read is rested on below",
+            "a proof: a member with a direction more has a gap no less, and holes that none parts \
+             rest on each not read",
         );
-        if shown.shows_positive() {
+        if shown.prunes(SizedPass::Positive).is_some() {
             return Some((unit, length));
         }
         skipped.note(&shown);
@@ -271,9 +274,9 @@ fn parted<T: Decide>(low: &Pair<T>, high: &Pair<T>, band: Band) -> Result<Sign, 
         WrapRead::HolesApart,
         Margin::of(widest),
         band,
-        "the gap is decided below, after what it rests on",
+        "a proof: the gap is decided on either road, first on what it rests on",
     );
-    if !clear.shows_positive() {
+    if clear.prunes(SizedPass::Positive).is_none() {
         // No direction read parts them, which rests on each not read.
         if let Some(source) = skipped.rests() {
             return Err(source);
