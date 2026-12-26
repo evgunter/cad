@@ -9,10 +9,10 @@ priority: P1
 cost: M
 ---
 
-**Closed** (2026-12-25). Where no path from the ring says its side and no
-segment is still to be joined to it, the new face is asked whether it holds
-the ring's points (`ring_in_face`, `crates/topo/src/chord_join.rs`, by
-`contain::placement_on_carrier`), which needs no point outside it. Ball 32 at
+**Closed** (2026-12-25). A path runs from the ring to the new face's own
+boundary, and the side it arrives from says which piece holds the ring
+(`path_ring_side`, `crates/topo/src/chord_join.rs`, PR 11206), which needs no
+point outside the new face. Ball 32 at
 three pairs of corners, `bored/8` and `bored/43` are rows, in every turn of
 the join's list both ways
 (`a_bored_prism_meets_a_round_body_in_every_order`). The other four tubes

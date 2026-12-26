@@ -2,13 +2,21 @@
 id: a-ring-on-a-round-face-has-two-readers-and-needs-one
 kind: issue
 title: A ring on a cylinder, cone, sphere or torus is placed by a path and then by the new face, and the second alone reads every ring that the first does
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-12-25
 priority: P2
 cost: M
 ---
 
-`ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) reads the side
+**Closed** (2026-12-26) the other way about: the path stays and the read
+through the point-in-face door goes. Since PR 11206 a path arrives on the new
+piece's own boundary and needs no point outside it, which was the door's one
+reason. It starts at the ring's vertices and then at the middles of its
+edges (`path_ring_side`), so a ring whose every vertex is on the run is read
+too, and a spline wall with it. The table below measured the path of before.
+
+**As filed.** `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) reads the side
 of a ring on a curved face by a path to the old face's outline
 (`path_ring_side`), and where no path says and no partner places it, by
 whether the new face holds its points (`ring_in_face`, through

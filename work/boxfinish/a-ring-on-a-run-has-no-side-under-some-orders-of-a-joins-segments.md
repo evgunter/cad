@@ -9,9 +9,9 @@ priority: P1
 cost: M
 ---
 
-**Closed** (2026-12-25). A ring with no point off the run goes to the face
-that holds the other halves of the segments still to be joined to it
-(`ChordJoiner::home_by_partners`, `crates/topo/src/chord_join.rs`). Chain
+**Closed** (2026-12-25). A ring with no point off the run goes with the rings
+that the segments still to be joined connect it to
+(`Together`, `crates/topo/src/chord_join.rs`). Chain
 1860's union with the slab is a row, in every turn of its list both ways
 (`a_ring_joined_along_its_face_goes_with_its_partner::a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it`).
 Chain 890 of the same generator refused with PR 11156 alone and builds too,

@@ -17,19 +17,15 @@ moved onto a face that owed a re-mint. Its fixture,
 `chord_join::sphere_island_rows::a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there`,
 reaches that arm with rows owed.
 
-The same PR gave four more sites of the same shape their band-taking
+The same PR gave four more sites (one is gone since) of the same shape their band-taking
 twins, with the run's `tol` threaded from their callers. These are
 **unpinned extensions**. Where nothing is owed the band door is the
 keys-only door: one `pcurves::site_walks` decides both, and the drop
 and the vouch do not read `tol` (PR 8653's review). But no fixture
-reaches any of the four with rows owed on the face it writes:
+reaches any of them with rows owed on the face it writes:
 
-- `chord_join::ChordJoiner::rehome_rings`, the `RingSide::Undecided`
-  arm: `ring_in_face` → `Some(true)` → `ring_move_minting`.
-- `chord_join::ChordJoiner::place_pending`: `ring_move_minting(ring, to,
-  tol)`, which places a pending pierce ring onto the face of the ring
-  its join meets. Callers: `boolean::join::bool_connect`,
-  `splitting::join::split_connect`.
+- `chord_join::ChordJoiner::rehome_rings`, where a ring goes with those it is
+  still to be joined to: `Together` → `ring_move_minting`.
 - `chord_join::ChordJoiner::promote_ring`: `mfkrh_piece_minting`, which
   promotes a null strut's ring to a face. Callers: `place_strut`,
   `join_lone_ring`.
