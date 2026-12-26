@@ -80,8 +80,8 @@ geom_core::decisions! {
         WallDirection,
         /// A section runs the way its edge ran.
         SectionSense,
-        /// Each surface faces, where a section passes nearest an old edge,
-        /// the way it did there.
+        /// Each surface faces, somewhere on a section's component, the way
+        /// it did at the old edge.
         SectionSide,
         /// How much nearer one branch is known to come than another.
         SectionBranch,
@@ -1469,13 +1469,13 @@ const SPAN_STEPS: u32 = 8;
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
 /// ([`SectionVerdict::BranchesPart`]). At each, a component is a
-/// candidate where both surfaces **face as they did**: their normals at
-/// its foot stand within a quarter turn of those at the old point. A
-/// crossing beside the edge, as the one on a wall's far side, has one of
-/// them turned about. The tangents are not compared: by the tip of a long
-/// thin loop the foot falls on the loop's flank, which runs across the tip
-/// or back along it. A component is run the way the old edge turns about
-/// the surfaces, the cross product of their normals. Of the candidates the
+/// candidate where both surfaces somewhere **face as they did** at the old
+/// point ([`faces_most`]): on the section's piece at a wall's far side
+/// that wall is turned about. It is asked of the whole component and not
+/// of its foot, since a thin loop can slide past itself, and the foot then
+/// falls on its flank, or on the side that runs back. A component is run
+/// the way the old edge turns about the surfaces, by the cross product of
+/// their normals, which an offset keeps. Of the candidates the
 /// one shown nearest over its whole run is taken ([`shown_nearest`]). None
 /// is [`SectionVerdict::NoBranch`]. How far one may stand is
 /// the bound of the edge's own ball: it is the old edge's, inflated by how
@@ -1594,7 +1594,7 @@ fn continuing<T: geom::StoresFoot>(
 /// the point and the tangent there, and whether it is run back to turn
 /// about the surfaces as the old edge does: the sign of its tangent on the
 /// cross product of the surfaces' normals, against the old edge's own
-/// ([`section_marched`] states the rule). The turn and the sides are read
+/// ([`section_marched`] states the rule). The turn is read
 /// at the least of its knot spans' feet ([`passes_nearest`]).
 pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
@@ -1635,15 +1635,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
             return Ok(Err(SectionVerdict::Tangent));
         };
         let back = its_back != old_back;
-        // Where either surface is not decided to face as it did, it is a
-        // crossing beside the old edge.
-        let faces = |s| {
-            along(
-                geom_brep::implicit_gradient(s, p),
-                geom_brep::implicit_gradient(s, q),
-            )
-        };
-        let least = faces(a).min(faces(b));
+        let least = faces_most(c, (a, b), p);
         // question-mark: not-a-search — every component's side is needed.
         if decide(OffsetDeriveRead::SectionSide, Margin::of(least), band)
             .map_err(Escalation::erased)?
@@ -1656,6 +1648,30 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
     }
     let best = shown_nearest(p, passing, band)?;
     Ok(best.map(|(_, picked)| picked))
+}
+
+/// **How nearly the surfaces face, somewhere on `component`, as they do at
+/// `p`**: over places all round it, the most of the lesser of the two
+/// cosines between a surface's normal there and at `p`. A loop round a
+/// hole has a place for every way the hole's wall faces, so it is the
+/// other wall that says which side of it the loop is on.
+fn faces_most<T: Decide>(
+    component: &geom_brep::CarriedComponent<T>,
+    (a, b): (&Surface<T>, &Surface<T>),
+    p: Point3<T>,
+) -> T {
+    /// The places a component is read at, the ends of its span among them.
+    // work-bound: unspendable — every place is read, and the most of them is what is decided
+    const PLACES: u32 = 32;
+    let (lo, hi) = component.span();
+    let normal = |s, at| geom_brep::implicit_gradient(s, at).normalize();
+    let (was_a, was_b) = (normal(a, p), normal(b, p));
+    let at = |k| {
+        let t = lo + (hi - lo) * T::share(geom_core::Share::of(k, PLACES));
+        let q = component.carrier().eval(t);
+        normal(a, q).dot(was_a).min(normal(b, q).dot(was_b))
+    };
+    (1..=PLACES).map(at).fold(at(0), T::max)
 }
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,
