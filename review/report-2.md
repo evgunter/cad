@@ -29,9 +29,9 @@ I read the fixes and not the whole again. `7efff1a4fb`, pushed since, adds one t
 
 The fast judge (80-bit) flagged 5 arcs of two poses. The 128-bit one clears them: the 80-bit distance failed there. On a twentieth of main's first family alone it finds over a hundred bad ends, so it does see them.
 
-**Can a return into the band be stepped over?** I aimed 80,000 draws at each of ε's two bands: a needle lying as a chord of a large conic, so that the way back is narrow beside the way to it. Few give a touch at all, since the pose refuses any extreme of the residual between ε and `e`. By inspection that is why the search is safe: the residual is a lower bound on the distance, so a dip into the band is either a candidate or a refusal. None of the 2,718 arcs that were read depended on the candidates.
+**Can a return into the band be stepped over?** I aimed 480,000 draws at it: a needle lying as a chord of a large conic, so that the way back is narrow beside the way to it. Few give a touch at all, since the pose refuses any extreme of the residual between ε and `e`. By inspection that is why the search is safe: the residual is a lower bound on the distance, so a dip into the band is either a candidate or a refusal. None of the 2,718 arcs that were read depended on the candidates.
 
-**The proved touch first.** The first report's five census poses that were newly wrong are not wrong now: `0#534` reads as sharing nothing, the other four refuse. Head and main give one answer on all 9,669 census pairs compared at ε 1e-9, and on 3,407 at 1e-6, with 10 wrong on each there. No reading of the `f64` sweeps came out `Undecided`, so the proof costs no touch that main had.
+**The proved touch first.** The first report's five census poses that were newly wrong are not wrong now: `0#534` reads as sharing nothing, the other four refuse. Head and main give one answer on all 9,669 census pairs compared at ε 1e-9, and on 3,407 at 1e-6, with 10 wrong on each there. No touch that main reads came out `Undecided` in 203,162 readings at `f64`, so the proof costs none.
 
 ### 2. Every end past `e` over the whole box: held
 
@@ -42,7 +42,7 @@ No end lies in the band on any curve of any box that I tried: 173,712 arcs, each
 - **A line beside a conic** (unchanged code): over 11,315 touches at `Interval` the least end is `1.35e` off, at the narrowest band.
 - **By inspection**, both bounds of `RunsBeside::parted` are right: the support line's identity, and `level_clearance ≥ d/φ`.
 
-A gap in what I ran: a box is judged on sampled members, not on all.
+Gaps in what I ran: a box is judged on sampled members, not on all, and two of the three runs with turned directions stopped early on a box of mine that holds no rotation.
 
 ### 3. The ATREST row: the old answer was wrong, and the row holds
 
@@ -59,7 +59,7 @@ The row still holds what it was for. With `parts` not asking for the point in bo
 
 ### 4. The verdicts that moved: right now, wrong before
 
-I did not have the lane's three draws, so I took my own: 32 touches moved in 203,162 readings, all by ellipses a few ε wide. In every one, the side that main gives is wrong for one of the two curves at both ends of its arc, and the side given here is right for both. One refusal also carries another escalation's record (`f4#673`, ε 1.37e-12). It is a refusal on both.
+I did not have the lane's three draws, so I took my own: 32 touches moved in 203,162 readings, all beside an ellipse whose shorter semi-axis is 0.7ε to 31ε (the body has its three under 6ε wide). In every one, the side that main gives is wrong for one of the two curves at both ends of its arc, and the side given here is right for both. One refusal also carries another escalation's record (`f4#673`, ε 1.37e-12). It is a refusal on both.
 
 ### 5. The body against the code
 
@@ -81,7 +81,7 @@ True as far as checked: the mutants for a candidate that ends the arc, the last 
 - the sign of `off`;
 - the `HAIR` (`:251`);
 - the step back past `least` (`:265`);
-- `rim`'s `max(0)` in `coplanar_circles` (`pose.rs:3795`), for which I also drew 4,524 pairs of tiny circles, one inside the other.
+- `rim`'s `max(0)` in `coplanar_circles` (`pose.rs:3795`), for which I also drew 4,602 pairs of tiny circles, one inside the other.
 
 The body lists two mutants with no red row, and these are not among them.
 
