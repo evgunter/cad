@@ -96,11 +96,15 @@ fn quantity(obj: &Bound<'_, PyAny>) -> PyResult<(f64, d::Dimension)> {
     ))
 }
 
-/// A count as the `value` a refusal reports, rounded where it is wider
-/// than a float carries exactly.
-#[allow(clippy::cast_precision_loss)]
-fn u64_value(n: u64) -> f64 {
-    n as f64
+/// A Python int as it crossed, or `None` for one wider than an `i128`:
+/// the caller refuses that typed, so PyO3's `OverflowError` never
+/// reaches Python. An argument that is not an int keeps its own error.
+fn wide_int(part: &Bound<'_, PyAny>) -> PyResult<Option<i128>> {
+    match part.extract::<i128>() {
+        Ok(n) => Ok(Some(n)),
+        Err(err) if err.is_instance_of::<pyo3::exceptions::PyOverflowError>(part.py()) => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 /// Raise `LiteralError` for a value the expression layer refused,
@@ -278,14 +282,7 @@ impl Formula {
     /// quotient, or the numerator where there is none.
     #[staticmethod]
     fn ratio(py: Python<'_>, num: &Bound<'_, PyAny>, den: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let wide = |part: &Bound<'_, PyAny>| -> PyResult<Option<i128>> {
-            match part.extract::<i128>() {
-                Ok(n) => Ok(Some(n)),
-                Err(err) if err.is_instance_of::<pyo3::exceptions::PyOverflowError>(py) => Ok(None),
-                Err(err) => Err(err),
-            }
-        };
-        let (n, q) = (wide(num)?, wide(den)?);
+        let (n, q) = (wide_int(num)?, wide_int(den)?);
         let out = || d::DimensionError::ConstantOutOfRange {
             text: format!("{num}/{den}"),
         };
@@ -321,13 +318,20 @@ impl Formula {
 
     /// The exact angle `turn / den` (`Formula::turn_over`): a right
     /// angle is `Formula.turn_over(4)`. `LiteralError` (`kind`
-    /// `"constant_out_of_range"`) for a zero denominator or one past
-    /// 2^53.
+    /// `"constant_out_of_range"`) for a denominator that is not positive
+    /// or is past 2^53 — any Python int, however wide; its `value` is
+    /// the denominator, or zero for one no float holds.
     #[staticmethod]
-    fn turn_over(py: Python<'_>, den: u64) -> PyResult<Self> {
-        d::Formula::turn_over(den)
-            .map(Self)
-            .map_err(|err| literal_err(py, u64_value(den), &err))
+    fn turn_over(py: Python<'_>, den: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let wide = wide_int(den)?;
+        let refused =
+            |err: d::DimensionError| literal_err(py, den.extract::<f64>().unwrap_or(0.0), &err);
+        let den = wide.and_then(|n| u64::try_from(n).ok()).ok_or_else(|| {
+            refused(d::DimensionError::ConstantOutOfRange {
+                text: format!("turn/{den}"),
+            })
+        })?;
+        d::Formula::turn_over(den).map(Self).map_err(refused)
     }
 
     /// The constant zero at `dimension` (`"length"`, `"angle"`,

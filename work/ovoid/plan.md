@@ -6,7 +6,7 @@ The build spec is each unit's own body; the ruling is the parent row's
 
 ## The planar reader that unit 4 waits on
 
-The build is `work/planar/plan.md`'s, and these four of its units are
+The build is `work/cpair/plan.md`'s, and these four of its units are
 here, with the touch kind:
 
 - **`a-pose-proves-two-spans-apart-from-their-covers`** (H, dual)
@@ -23,7 +23,7 @@ here, with the touch kind:
 
 ## The slate, in dependency order
 
-1. **`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`** (H, open):
+1. **`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`** (H, landed):
    the variant, its chart core and poles, every other arm refusing
    typed, nothing minting it. Settles the riskiest unknown first: which
    sphere readers compose with the stretch and which do not.

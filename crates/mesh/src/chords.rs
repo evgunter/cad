@@ -863,7 +863,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Chart lane's cone, sphere, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the
@@ -1252,7 +1252,7 @@ pub(crate) mod tests {
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
-        torus_grid_steps, turn_step,
+        spheroid_face_latitudes, spheroid_grid_steps, torus_grid_steps, turn_step,
     };
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -1546,6 +1546,11 @@ pub(crate) mod tests {
                     (Reads::ChartRows { .. }, geom::Surface::Sphere { radius, .. }) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
+                    }
+                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
+                        let latitudes =
+                            spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
+                        capped(spheroid_grid_steps(delta, *radii, latitudes))
                     }
                     (
                         Reads::ChartRows { .. },
@@ -1984,7 +1989,7 @@ pub(crate) mod tests {
     /// (its centre `0.05 + d` down a meridian turned 0.7 off the seam),
     /// unioned at `d` of `10⁻²` and `10⁻⁵`, δ `10⁻²` (at `10⁻⁶` the
     /// boolean's march trips its coverage check,
-    /// `work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
+    /// `work/ssi/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
     /// speed grows as `1/ρ` toward its apex as a sphere's does toward its
     /// pole, and the same halving closes in on it: the busiest edge's count
     /// at `10⁻⁵` is under twice its count at `10⁻²`, where a schedule
@@ -2047,7 +2052,7 @@ pub(crate) mod tests {
             assert!(
                 matches!(
                     &refused,
-                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { diag, .. })
+                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
                         if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
                 ),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",

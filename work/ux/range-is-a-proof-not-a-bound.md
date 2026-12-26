@@ -45,3 +45,19 @@ button is called and says: "builds from 0 to 6 mm (checked up to
 6 mm)" in the author's unit, with the "not decided" trace behind a
 `?`. Every value row already carries `range?`
 (`the-properties-pane-buries-the-selection`).
+
+## Read 2026-12-26 (nothing run)
+
+The units half: `crates/viewer/src/session/range.rs` now writes every number,
+the `Stalled` trace's width included, through `props::shown_text` in the
+field's own unit, so a field in mm reads "proven 1 mm…3 mm" (a test there
+pins it). The words are otherwise as quoted: "checked to", "not decided
+past", and the "halvings past a width of … decided nothing" trace is still
+in the line and not behind a `?`.
+
+Does the document have anywhere to hold an author's range? Something near it:
+`Distribution::Band` (`crates/editor-core/src/distribution.rs`), "worst-case
+limits with no shape claim", `[lo, hi]` that "bounds the parameter", which a
+free continuous variable can carry (`FreeVar::with_distribution`). It is the
+tolerance analysis's annotation, and whether a drag's limits are the same
+thing is for the design question to weigh. A count can carry none.

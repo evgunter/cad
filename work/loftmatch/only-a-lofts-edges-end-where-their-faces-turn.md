@@ -30,7 +30,8 @@ over stations are its only callers. What is left:
   about a thousand times ε past it, the last piece would be no crease that
   the finish decides, so the loft leaves the edge whole with its class open
   (`sweep`'s `a_turn_beside_a_walls_point_is_cut_or_left_open`; the rule is
-  in `crates/sweep/README.md`, "A seam that turns"). A fold there refuses.
+  in `crates/sweep/README.md`, "A seam that turns"). A fold there
+  refuses, unless it lasts no farther than ε along the edge.
 
 A dip that touches flat and returns to its own side is no change, and is
 `work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.
