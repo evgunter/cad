@@ -11,7 +11,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
-use crate::line_runs::{EndCell, FaceUnread, RunEnd, TouchEnds};
+use crate::line_runs::{Doubt, EndCell, FaceUnread, RunEnd, TouchEnds};
 use crate::validate::{ValidationError, decide};
 use crate::{Cell, Contact, ContactRecords};
 
@@ -62,9 +62,10 @@ impl<'b, T: crate::props::AtRestPolicy> EndsRead<'b, T> {
     /// ([`Beside::state`]). One where they state none is an unrecorded
     /// [`CensusContact::FaceFaceTangentEnd`].
     ///
-    /// Where a run of the locus is unread, the touch may run along it, and have
-    /// an end at either side. The records may state both, and nothing turns on
-    /// it; where they do not, what left it unread is the finding.
+    /// Where a run of the locus is unread, the touch may run along it, and end
+    /// at either side or at what may cross it between. The records may state
+    /// each ([`Beside::wherever`]), and nothing turns on it; where they do not,
+    /// what left it unread is the finding, and never a record.
     ///
     /// The two faces' own record is not asked: it is the touch whose ends these
     /// are.
@@ -78,25 +79,35 @@ impl<'b, T: crate::props::AtRestPolicy> EndsRead<'b, T> {
                 return;
             }
         };
-        let mut turns_on = vec![false; read.unread.len()];
+        let mut turns_on: Vec<bool> = (read.unread.iter())
+            .map(|run| run.doubts.iter().any(|doubt| !beside.wherever(doubt)))
+            .collect();
+        let mut undecided = |(i, why)| {
+            let mut held = Vec::new();
+            line_unread(a, b)(i, why, &mut held);
+            errors.extend(held);
+        };
+        let mut unrecorded = Vec::new();
         for end in read.ends {
-            match (beside.state(&end.cells), end.unread) {
-                (Ok(true), _) => {}
-                (Ok(false), Some(run)) => turns_on[run] = true,
-                (Ok(false), None) => errors.push(ValidationError::UnrecordedContact {
-                    contact: CensusContact::FaceFaceTangentEnd { a, b },
-                    witness: witness(end.point),
-                    margin: None,
-                }),
-                (Err((i, why)), _) => {
-                    let mut held = Vec::new();
-                    line_unread(a, b)(i, why, &mut held);
-                    errors.extend(held);
+            match (beside.state(&end.cells), end.near, end.unread) {
+                (Ok(true), ..) => {}
+                (_, _, Some(run)) => turns_on[run] = true,
+                (Err(why), ..) => undecided(why),
+                (Ok(false), Some((i, diag)), None) => {
+                    undecided((i, FaceUnread::Boundary(BoundaryRefusal::Escalated(diag))));
                 }
+                (Ok(false), None, None) => unrecorded.push(end.point),
             }
         }
-        for (held, _) in read.unread.into_iter().zip(turns_on).filter(|&(_, on)| on) {
-            errors.extend(held);
+        for at in unrecorded {
+            errors.push(ValidationError::UnrecordedContact {
+                contact: CensusContact::FaceFaceTangentEnd { a, b },
+                witness: witness(at),
+                margin: None,
+            });
+        }
+        for (run, _) in read.unread.into_iter().zip(turns_on).filter(|&(_, on)| on) {
+            errors.extend(run.held);
         }
     }
 
@@ -306,9 +317,10 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
     /// face the edge meets nothing, and what is on the far side is another
     /// meeting.
     ///
-    /// Where the edge runs in band of the face's boundary it is undecided
-    /// whether it leaves the face, and the end refuses with that. The records
-    /// state no cell at the end itself there, so nothing else bounds it.
+    /// Where the edge runs in band of the face's boundary, for longer than the
+    /// band is wide, it is undecided whether it leaves the face, and the end
+    /// refuses with that. The two edges are then in band of each other all that
+    /// way, which the census leaves undecided whatever ends the touch.
     ///
     /// The points of an edge read are its own two vertices, and each place
     /// where it meets the face's boundary at a cell it is recorded with. Each
@@ -330,19 +342,7 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
         };
         let course = crate::straight_edge::carrier_read(body, edge, curve);
         let (t0, t1) = course.params;
-        let runs = |end| match run_reading(surface, &course.curve, Run { root, end }, self.band) {
-            RunReading::On => {
-                let way = (root.min(end), root.max(end));
-                crate::line_runs::keeps_to_face((body, face), &course.curve, way, self.band)
-            }
-            RunReading::Off | RunReading::Unread => Ok(false),
-            RunReading::EndInGap(diag) => {
-                Err(FaceUnread::Boundary(BoundaryRefusal::Escalated(diag)))
-            }
-            RunReading::Uncertified(diag) => Err(FaceUnread::Boundary(BoundaryRefusal::of(
-                uncertified_fault(diag),
-            ))),
-        };
+        let runs = |end| self.keeps(surface, &course.curve, (root, end), face);
         // A closed edge reaches a point of it either way round.
         let turn = t1 - t0;
         let closed = first == last;
@@ -364,6 +364,59 @@ impl<T: crate::props::AtRestPolicy> Beside<'_, T> {
             .filter(|(_, at)| self.declared.states(body, self.geo, cell.cell, at.cell))
             .map(|(t, _)| t);
         any_reads(recorded.map(reached))
+    }
+
+    /// Whether `curve` from `root` to `end` is on `surface`, `face`'s, and in
+    /// the face ([`Self::reaches`]).
+    fn keeps(
+        &self,
+        surface: &geom::Surface<T>,
+        curve: &geom::Curve3<T>,
+        (root, end): (T, T),
+        face: FaceKey,
+    ) -> Result<bool, FaceUnread> {
+        match run_reading(surface, curve, Run { root, end }, self.band) {
+            RunReading::On => {
+                let way = (root.min(end), root.max(end));
+                crate::line_runs::keeps_to_face((self.body, face), curve, way, self.band)
+            }
+            RunReading::Off | RunReading::Unread => Ok(false),
+            RunReading::EndInGap(diag) => {
+                Err(FaceUnread::Boundary(BoundaryRefusal::Escalated(diag)))
+            }
+            RunReading::Uncertified(diag) => Err(FaceUnread::Boundary(BoundaryRefusal::of(
+                uncertified_fault(diag),
+            ))),
+        }
+    }
+
+    /// **Whether the records state the end of the touch wherever `doubt`, which
+    /// may end it, does**: a vertex recorded on the other face, or an edge that
+    /// reaches a recorded meeting from both ends of the part of it that may
+    /// ([`Self::reaches`]), and keeps to the other face between them.
+    fn wherever(&self, doubt: &Doubt<T>) -> bool {
+        let other = 1 - doubt.face;
+        let (edge, (from, to)) = match (doubt.cell, doubt.part) {
+            (EntityId::Edge(edge), Some(part)) => (edge, part),
+            (EntityId::Vertex(v), _) => return self.on(v, self.faces[other]),
+            _ => return false,
+        };
+        let at = |t| EndCell {
+            cell: doubt.cell,
+            on_edge: Some(t),
+        };
+        let (Some(curve), Ok(surface)) = (
+            (self.body.edge(edge)).and_then(crate::live::EdgeView::certified),
+            self.body.face_surface(self.faces[other]),
+        ) else {
+            return false;
+        };
+        let course = crate::straight_edge::carrier_read(self.body, edge, curve);
+        let between = self.keeps(surface, &course.curve, (from, to), self.faces[other]);
+        matches!(between, Ok(true))
+            && [from, to]
+                .into_iter()
+                .all(|t| matches!(self.reaches(&at(t), other), Ok(true)))
     }
 
     fn on(&self, v: VertexKey, face: FaceKey) -> bool {

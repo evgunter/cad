@@ -1049,43 +1049,47 @@ impl<'a, T: Decide> Span<'a, T> {
         )
     }
 
-    /// **Where on the span a meeting with `edge` can lie**:
-    /// [`Self::window_near`] of the part of `edge` that may stand within the
-    /// band's escalation of the span's line. An edge as long as the span may
-    /// come near it at one place only, and is no reason to leave the rest of
-    /// the span unread. On any other carrier, of the whole edge.
+    /// **The part of `edge` where a meeting with this span can lie**, as an
+    /// interval of the edge's parameters outside which no point of the edge
+    /// is both within the band's escalation of the span's line and beside the
+    /// span. An edge as long as the span may come near it at one place only,
+    /// and is no reason to leave the rest of the span unread. Against a span
+    /// on any other carrier, the whole edge.
     ///
-    /// The part is the hull of the near ones: from each end of `edge`, pieces
-    /// are cleared where they are proved past the escalation from the line
-    /// (a proof's inequality, on the piece's own cover), and halved down to
-    /// the escalation. A piece kept wider only widens the window.
-    pub fn window_beside(&self, edge: &Span<'_, T>, band: Band) -> (T, T) {
-        let over = |(lo, hi)| {
-            edge.carrier
-                .cover_over(geom::cover::ParamWindow::new(lo, hi))
+    /// From each end of `edge`, pieces are cleared where they are proved
+    /// past the escalation from the line, or past an end of the span (a proof's
+    /// inequality, on the piece's own cover), and halved down to a fraction of
+    /// the zero band. A piece kept wider only widens the part. The whole edge
+    /// where every piece clears.
+    pub fn part_beside(&self, edge: &Span<'_, T>, band: Band) -> (T, T) {
+        let Curve3::Line(line) = self.carrier else {
+            return edge.rising();
         };
-        let whole = edge.rising();
-        let part = match self.carrier {
-            Curve3::Line(line) => {
-                let near = |from| edge.nearest_part(line, from, band);
-                near(SpanEnd::Start)
-                    .zip(near(SpanEnd::Stop))
-                    .map_or(whole, |(a, b)| (a.0, b.1))
-            }
-            _ => whole,
-        };
-        self.window_near(over(part).ok().as_ref(), band)
+        let near = |from| edge.nearest_part((line, self.rising()), from, band);
+        near(SpanEnd::Start)
+            .zip(near(SpanEnd::Stop))
+            .map_or_else(|| edge.rising(), |(a, b)| (a.0, b.1))
     }
 
     /// The first piece of the span from its end `from` that is not proved past
-    /// the escalation from `line` ([`Self::window_beside`]); `None` where
-    /// every piece is.
-    fn nearest_part(&self, line: &geom::Line<T>, from: SpanEnd, band: Band) -> Option<(T, T)> {
+    /// the escalation from `line`, or past an end of the stretch `over` of it
+    /// ([`Self::part_beside`]); `None` where every piece is.
+    fn nearest_part(
+        &self,
+        (line, over): (&geom::Line<T>, (T, T)),
+        from: SpanEnd,
+        band: Band,
+    ) -> Option<(T, T)> {
         // Each halving leaves one piece more to read, so this many reads
-        // carry a span of the session's box down to its escalation.
+        // carry a span of the session's box down to its band.
         const MOST: usize = 256;
         let reach = band.escalate_width().at::<T>();
+        let fine = band.zero_width().at::<T>() * T::lit(geom_core::lit!(0.25));
         let (origin, dir) = (line.origin, line.dir.get());
+        let clears = |m: T| {
+            let read = k_stats::prove(SpanRead::WindowClear, Margin::of(m));
+            matches!(read, Ok(Sign::Positive))
+        };
         let mut left = vec![self.rising()];
         let mut reads = 0;
         while let Some((lo, hi)) = left.pop() {
@@ -1101,11 +1105,11 @@ impl<'a, T: Decide> Span<'a, T> {
             let to = self.carrier.eval(mid) - origin;
             let across = to - dir * (to.dot(dir) / dir.norm_squared());
             let (near, _) = cover.range_along(origin, across.normalize());
-            let clear = k_stats::prove(SpanRead::WindowClear, Margin::of(near - reach));
-            if matches!(clear, Ok(Sign::Positive)) {
+            let (first, last) = cover.range_along(origin, dir);
+            if clears(near - reach) || clears(first - over.1) || clears(over.0 - last) {
                 continue;
             }
-            if reads >= MOST || !halves(cover.ball().1, reach) {
+            if reads >= MOST || !halves(cover.ball().1, fine) {
                 return Some((lo, hi));
             }
             left.extend(match from {

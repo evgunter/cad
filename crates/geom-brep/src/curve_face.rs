@@ -341,11 +341,23 @@ pub struct Located<T: geom_core::Real> {
     reading: BoundaryReading<T>,
     /// The members not read, in the pass's order.
     undecided: Vec<Undecided<T>>,
+    /// Which member each of them is, in the same order.
+    unread: Vec<UnreadMember<T>>,
     /// The edges whose meetings with the span are not known to be all read,
     /// by index in the walk: those among them, and one that shares a run with
     /// the span with an end left undecided beside it
     /// ([`crate::curve_pair::Meetings::undecided`]).
     unsettled: Vec<usize>,
+}
+
+/// A member that the boundary pass did not read ([`Located::unread`]).
+#[derive(Clone, Copy, Debug)]
+pub enum UnreadMember<T: geom_core::Real> {
+    /// A vertex, as the pass names it.
+    Vertex(OnBoundary<T>),
+    /// The edge at this index in the walk, and the part of it that its window
+    /// is of, by its span's parameters.
+    Edge(usize, (T, T)),
 }
 
 /// The span against one edge of the boundary ([`Located::with_edge`]).
@@ -408,7 +420,7 @@ pub fn located<T: geom::StoresFoot>(
 }
 
 /// **[`located`], the window of an edge it cannot read no wider than the part
-/// of the edge near the span** ([`Span::window_beside`]): for a reader that
+/// of the edge near the span** ([`Span::part_beside`]): for a reader that
 /// turns on where the doubt is. The two decide the same members.
 pub fn located_closely<T: geom::StoresFoot>(
     span: &Span<'_, T>,
@@ -477,6 +489,12 @@ impl<T: Decide> Located<T> {
     #[must_use]
     pub fn undecided(&self) -> &[Undecided<T>] {
         &self.undecided
+    }
+
+    /// **Which member each of [`Self::undecided`] is**, in its order.
+    #[must_use]
+    pub fn unread(&self) -> &[UnreadMember<T>] {
+        &self.unread
     }
 
     /// **Where the span is cut**: each meeting's parameter strictly inside
@@ -729,6 +747,7 @@ fn pass<T: geom::StoresFoot>(
             shared: Vec::new(),
         },
         undecided: Vec::new(),
+        unread: Vec::new(),
         unsettled: Vec::new(),
     };
     let window = |cover: Option<geom::cover::Cover<T>>| span.window_near(cover.as_ref(), band);
@@ -743,10 +762,13 @@ fn pass<T: geom::StoresFoot>(
             stretch: None,
         }),
         Ok(None) => {}
-        Err(refusal) => pass.undecided.push(Undecided {
-            window: window(geom::cover::Cover::points(vec![point])),
-            why: carrier(refusal.refused()),
-        }),
+        Err(refusal) => {
+            pass.unread.push(UnreadMember::Vertex(on_boundary));
+            pass.undecided.push(Undecided {
+                window: window(geom::cover::Cover::points(vec![point])),
+                why: carrier(refusal.refused()),
+            });
+        }
     };
     let mut met_edges = Vec::with_capacity(edges.len());
     // The members in the pass's order: the lone vertices, then each
@@ -771,18 +793,16 @@ fn pass<T: geom::StoresFoot>(
                 Ok(met) => met_edges.push((i, met)),
                 Err(refusal) => {
                     pass.unsettled.push(i);
-                    let window = match past {
-                        Some(Windows::Near) => span.window_beside(edge, band),
-                        Some(Windows::Whole) | None => {
-                            let (e0, e1) = edge.params();
-                            let cover = edge
-                                .carrier()
-                                .cover_over(geom::cover::ParamWindow::new(e0, e1));
-                            window(cover.ok())
-                        }
+                    let part = match past {
+                        Some(Windows::Near) => span.part_beside(edge, band),
+                        Some(Windows::Whole) | None => edge.params(),
                     };
+                    let cover = edge
+                        .carrier()
+                        .cover_over(geom::cover::ParamWindow::new(part.0, part.1));
+                    pass.unread.push(UnreadMember::Edge(i, part));
                     pass.undecided.push(Undecided {
-                        window,
+                        window: window(cover.ok()),
                         why: BoundaryRefusal::of(refusal.fault),
                     });
                 }

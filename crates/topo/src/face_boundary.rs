@@ -62,6 +62,12 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
 }
 
 impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
+    /// The part of the edge beside `swept` ([`Span::part_beside`]), by its
+    /// course's parameters.
+    pub(crate) fn part_beside(&self, swept: &Span<'_, T>, band: Band) -> (T, T) {
+        swept.part_beside(&self.course.span(), band)
+    }
+
     /// Whether the edge meets `swept`; `None` where the pass does not read it.
     pub(crate) fn meets(&self, swept: &Span<'_, T>, band: Band) -> Option<bool> {
         let met = geom_brep::curve_pair::meet(swept, &self.course.span(), band).ok()?;

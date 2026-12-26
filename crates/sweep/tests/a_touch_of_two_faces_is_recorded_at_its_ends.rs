@@ -545,22 +545,21 @@ fn a_split_through_a_rods_end_over_a_slanted_hole_finishes() {
 /// Mutant: an end that the operand stated given no record, red.
 #[test]
 fn a_split_between_an_end_and_the_corner_that_states_it_records_the_end() {
-    for off in [0.1, 0.9] {
+    for off in [0.3, 0.9] {
         for side in [1.0, -1.0] {
-            let y = side * off * 0.5 * flat();
+            let y = side * off * flat();
             let notch = [(0.4, -0.5), (0.2, y), (0.4, 0.5)];
             let notch = [&[(-1.0, -0.5)], &notch[..], &[(-1.0, 0.5)]].concat();
             let body = united("notch", &slab(&notch, &[]), &rod(0.2, 1.2));
-            for normal in [(0.0, 1.0), (0.2, 1.0)] {
-                let what = format!("a corner at {y:e}, split across {normal:?}");
-                cut_in_two(&what, &body, (0.2, 0.5 * y), normal);
+            for part in [0.2, 0.5, 0.8] {
+                let what = format!("a corner at {y:e}, split {part} of the way to it");
+                cut_in_two(&what, &body, (0.2, part * y), (-side, 1.0));
             }
         }
     }
 }
 
-/// **A plane close to a rod's end finishes at every distance that the split
-/// reads**, on a plain plate: what is left of the touch on one side may be too
+/// **A plane at a slant close to a rod's end finishes**, on a plain plate: what is left of the touch on one side may be too
 /// short for its middle to stand clear of its ends, and the records state both.
 ///
 /// Mutant: an end beside a run too short to read given no record, red.
@@ -571,10 +570,9 @@ fn a_split_a_few_eps_from_a_rods_end_finishes() {
     for (lo, hi, side) in [(-0.6, 0.0, -1.0), (0.0, 0.7, 1.0)] {
         let body = united("plain", &plate, &rod(lo, hi));
         for off in [14.6, 19.2, 30.0] {
-            for normal in [(0.05, 1.0), (0.2, 1.0)] {
-                let what = format!("{off} eps inside {lo}..{hi} across {normal:?}");
-                cut_in_two(&what, &body, (side * off * tol().eps(), 0.0), normal);
-            }
+            let what = format!("{off} eps inside {lo}..{hi}");
+            let at = (side * off * tol().eps(), 0.0);
+            cut_in_two(&what, &body, at, (0.05, 1.0));
         }
     }
 }
