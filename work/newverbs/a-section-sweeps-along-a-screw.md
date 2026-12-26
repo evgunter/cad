@@ -2,8 +2,9 @@
 id: a-section-sweeps-along-a-screw
 kind: unit
 title: A section sweeps along a screw into a body whose walls know their screw
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 parent: a-thread-cannot-be-authored
 priority: P0
 cost: H
