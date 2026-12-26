@@ -4841,7 +4841,7 @@ pub fn split(
             Some((read, op)) => in_part(&doc.spelled_below(read, carrier.name()), Some(op))?,
             None => in_part(carrier.name(), None)?,
         };
-        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| false));
+        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| None));
         let to = match placed {
             Some((part, true)) if crossing.is_some() => part.marked(NameRef::new(to)),
             _ => to,
@@ -5682,7 +5682,7 @@ pub fn inline(
     // The instance in the part whose names its product holds bare, as it is
     // spliced.
     let inner_part = part
-        .placed_part(product, &|_| false)
+        .placed_part(product, &|_| None)
         .filter(|&(_, marked)| !marked)
         .and_then(|(inner, _)| {
             Some(crate::names::PlacedPart {

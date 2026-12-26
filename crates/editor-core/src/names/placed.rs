@@ -47,12 +47,7 @@ impl PlacedPart {
     pub(crate) fn unmarked(&self, name: &StableName) -> Option<StableName> {
         match name.path.split_first() {
             Some((RoleSeg::Copy(of), tail)) if name.node == self.instance => {
-                let mut bare = of.name().clone();
-                if tail.is_empty() {
-                    return Some(bare);
-                }
-                bare.path.extend(tail.iter().cloned());
-                Some(super::canonical::form(bare))
+                Some(of.name().pieced(tail))
             }
             _ => None,
         }

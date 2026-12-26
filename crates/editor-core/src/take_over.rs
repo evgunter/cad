@@ -373,7 +373,7 @@ fn rebinds_of(
             reads.iter().any(held)
         });
         let placed = from
-            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
+            .and_then(|from| doc.placed_part(passing[from].0, &|_| None))
             .and_then(|(part, marked)| (!marked).then_some(part));
         let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
             .iter()

@@ -6651,7 +6651,7 @@ impl crate::Say for ValuesDropped<'_> {
 
 /// **What an edit took from a name it stranded** ([`Maintenance::Strand`],
 /// [`Maintenance::StrandedAppearance`]), said in the row: the node that
-/// minted it (a delete), a profile step it names (a reshaping that
+/// minted it or made part of what it says (a delete), a profile step it names (a reshaping that
 /// dropped the step), or a piece, a run or a corner of kept steps a
 /// reshaping stopped drawing. Ordered as a reshaping ranks what it
 /// took from one name: a piece over its run, a run over its corner.
@@ -6659,6 +6659,9 @@ impl crate::Say for ValuesDropped<'_> {
 pub enum Took {
     /// The node that minted the name was deleted.
     Node,
+    /// The name spells a node that was deleted, below the one that minted
+    /// it: a body it was carried in from, or a wall or an end that tells it.
+    Within,
     /// A profile step the name names was dropped.
     Step,
     /// A step the name names was kept and no longer draws its piece.
@@ -6701,6 +6704,9 @@ impl Took {
                             ", which minted the name"
                         )
                     }
+                    Took::Within => {
+                        f.write_str("deleted a node that made part of what the name says")
+                    }
                     Took::Step => f.write_str("dropped a profile step it names"),
                     Took::Piece => {
                         f.write_str("kept a step it names but no longer draws that piece")
@@ -6735,6 +6741,7 @@ impl Took {
                 ", unless the part whose copy is read there now has something by the same name"
             }
             Self::Node
+            | Self::Within
             | Self::Step
             | Self::Piece
             | Self::Run
@@ -6961,9 +6968,10 @@ impl core::fmt::Display for Maintenance {
     }
 }
 
-/// **DM7's report**: every reference the document still holds whose
-/// minting node the `DeleteNode` just removed — one row per stranded
-/// name, by carrier.
+/// **DM7's report**: every reference the document still holds that
+/// spells the node the `DeleteNode` just removed, as its minter or
+/// anywhere below ([`names_node`]) — one row per stranded name, by
+/// carrier.
 ///
 /// The walk is [`Doc::name_carriers`], the document's one enumeration
 /// of which of its fields hold a `StableName`, so the clause's two
@@ -7015,49 +7023,65 @@ fn stranded_references<P: crate::program::ProfilePayload>(
 ) -> Vec<Maintenance> {
     let goes = selections_going(doc);
     doc.name_carriers()
-        .filter(|&carrier| {
-            names_node(before, carrier, deleted) || body_went(before, carrier, deleted)
+        .filter_map(|carrier| {
+            let named = names_node(before, carrier, deleted);
+            let took = named.or_else(|| body_went(before, carrier, deleted).then_some(Took::Body));
+            Some((carrier, took?))
         })
-        .filter(|carrier| !matches!(carrier, NameCarrier::Select { var, .. } if goes.contains(var)))
-        .map(|carrier| match carrier {
+        .filter(|(carrier, _)| {
+            !matches!(carrier, NameCarrier::Select { var, .. } if goes.contains(var))
+        })
+        .map(|(carrier, took)| match carrier {
             NameCarrier::Payload { node, name } => Maintenance::Strand {
                 node: before.spoken(node),
                 name: before.spoken_name(name),
-                took: Took::Node,
+                took,
             },
             NameCarrier::Select { var, name } => Maintenance::StrandedSelection {
                 var: before.spoken_var(var),
                 readers: selection_readers(before, doc, var),
                 name: before.spoken_name(name),
-                took: Took::Node,
+                // The delete took what the selection reads and its names
+                // with it, whichever node minted them.
+                took: match took {
+                    Took::Body => Took::Node,
+                    took => took,
+                },
             },
             NameCarrier::Store { body, name } => Maintenance::StrandedAppearance {
                 body: before.spoken_var(body),
                 name: before.spoken_name(name),
-                took: if names_node(before, carrier, deleted) {
-                    Took::Node
-                } else {
-                    Took::Body
-                },
+                took,
             },
         })
         .collect()
 }
 
-/// Whether `carrier`'s name was minted by the node `node` of `doc`: not
-/// where it is a part's, whose copy may spell it at the same id
-/// ([`crate::doc::ReadIn`]), nor where the body it is read in is gone:
-/// the delete that took the body reported it, and nothing says since
+/// **What the delete of `node` took of `carrier`'s name**: the node that
+/// minted it ([`Took::Node`]), or one that it spells below that
+/// ([`Took::Within`]), itself or by a read of its body. `None` where the name
+/// spells nothing of `node`: not where it is a part's, whose copy may spell
+/// the same id ([`crate::doc::ReadIn`]), nor where the body it is read in is
+/// gone: the delete that took the body reported it, and nothing says since
 /// whether that body was a part's copy.
 fn names_node<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     carrier: NameCarrier<'_>,
     node: RecipeNodeId,
-) -> bool {
+) -> Option<Took> {
     let name = carrier.name();
-    let bodiless = matches!(carrier, NameCarrier::Store { body, .. }
-        if doc.read_operation(body).is_none());
-    name.node == node && !bodiless && !doc.read_of(carrier).parts(name)
+    if matches!(carrier, NameCarrier::Store { body, .. } if doc.read_operation(body).is_none()) {
+        return None;
+    }
+    let spelled = doc.read_of(carrier).spells(name);
+    if !spelled.nodes.contains(&name.node) {
+        return None;
+    }
+    if name.node == node {
+        return Some(Took::Node);
+    }
+    let read = |&read: &VarId| doc.defined_by(read).is_some_and(|(at, _)| at == node);
+    (spelled.nodes.contains(&node) || spelled.reads.iter().any(read)).then_some(Took::Within)
 }
 
 /// Whether `carrier` is an appearance key or a selection whose body
@@ -11945,7 +11969,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
 /// the variable table. Nothing is refused: the answer is the report of
 /// what it stranded — each operand still reading one of its outputs
 /// ([`Maintenance::StrandedRead`], [`stranded_reads`]), then DM7's
-/// surviving names whose minting node just left
+/// surviving names that spell the node that just left
 /// ([`stranded_references`]). The mint log keeps the ids: they are
 /// never reused (D3). `before` is the document the door was handed.
 fn remove_node<P: crate::program::ProfilePayload>(

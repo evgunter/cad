@@ -2332,6 +2332,15 @@ pub(crate) trait SegRewrite {
         Ok(Some(walked))
     }
 
+    /// **What a name descended into becomes at one place that carries it**,
+    /// where that is not what it becomes everywhere: asked once it has been
+    /// walked, with the place (`level`) and what [`SegRewrite::descended`]
+    /// left (`now`). `None` leaves `now`.
+    fn at_place(&mut self, level: Level<'_>, now: &StableName) -> Option<StableName> {
+        let _ = (level, now);
+        None
+    }
+
     /// The read of a [`RoleSeg::From`] — a bare variable id, which is
     /// not a name and which a rewrite of the document's id space has to
     /// move too.
@@ -2446,7 +2455,10 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
-                (Some(answer), _) => Ok(answer.clone()),
+                (Some(answer), _) => {
+                    let now = answer.as_ref().unwrap_or(n);
+                    Ok(self.w.at_place(level, now).or_else(|| answer.clone()))
+                }
                 (None, Some(listed)) => {
                     listed.push(n);
                     Ok(None)

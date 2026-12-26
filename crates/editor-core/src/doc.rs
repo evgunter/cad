@@ -1212,25 +1212,14 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         }
     }
 
-    /// **`name` without the mark of the placed part it is of**, where the
-    /// body it is read in holds that part's names bare once the operations
-    /// `gone` are ([`Doc::placed_part`]). `None` where it stays as it is.
-    pub(crate) fn unmarked_without(
-        &self,
-        gone: &dyn Fn(RecipeNodeId) -> bool,
-        name: &StableName,
-    ) -> Option<StableName> {
-        let (part, marked) = self.placed(gone)?;
-        (!marked).then(|| part.unmarked(name)).flatten()
-    }
-
-    /// The placed part whose names are read here, and whether marked
-    /// ([`Doc::placed_part`]).
+    /// The placed part whose names are read here, and whether marked, once
+    /// each operation that `left` answers for is gone and leaves the body it
+    /// answers ([`Doc::placed_part`]).
     pub(crate) fn placed(
         &self,
-        gone: &dyn Fn(RecipeNodeId) -> bool,
+        left: &dyn Fn(RecipeNodeId) -> Option<VarId>,
     ) -> Option<(crate::names::PlacedPart, bool)> {
-        self.doc.placed_part(self.doc.output(self.site?, 0)?, gone)
+        self.doc.placed_part(self.doc.output(self.site?, 0)?, left)
     }
 
     /// The document's mint log.
@@ -1596,28 +1585,30 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let passed = self.passed_on(site);
         // A node this document minted after the instance is no part's
         // ([`PassedOn::spelled`]), wherever its name is read. No door
         // refuses a part that holds an older version of itself, and this
         // is wrong of one case of that: the part went on from the insert
         // of this very instance by this document's own edits, and the
         // instance's pin was then moved to it.
-        if let Some(instance) = passed.entered(minter)
-            && self.has_minted(minter)
-            && minter.0.ordinal() > instance.0.ordinal()
-        {
-            return Some(crate::names::Spelled::Here);
-        }
+        let spelled = |passed: &PassedOn| match passed.entered(minter) {
+            Some(instance)
+                if self.has_minted(minter) && minter.0.ordinal() > instance.0.ordinal() =>
+            {
+                Some(crate::names::Spelled::Here)
+            }
+            _ => passed.spelled(minter),
+        };
+        let passed = self.passed_on(site);
         if passed.reaches(minter) {
-            return passed.spelled(minter);
+            return spelled(&passed);
         }
         let mut read = self
             .upstream(site)
             .into_iter()
             .map(|input| self.passed_on(input))
             .filter(|passed| passed.reaches(minter))
-            .map(|passed| passed.spelled(minter));
+            .map(|passed| spelled(&passed));
         let first = read.next()?;
         read.all(|other| other == first).then_some(first)?
     }
@@ -1647,7 +1638,7 @@ impl<P> Doc<P> {
             // Past an operation that continues the body, a part's names hold
             // its instance's mark, and are this document's.
             instance: self
-                .part_at_the_end(own.iter().copied(), &|_| false)
+                .part_at_the_end(own.iter().copied())
                 .filter(|&(_, marked)| !marked)
                 .map(|(part, _)| part.instance),
             own,
@@ -1671,16 +1662,15 @@ impl<P> Doc<P> {
     }
 
     /// The placed part at the end of the way `ops`, and whether one of them
-    /// continued the body. `gone` are read as if they were not there.
+    /// continued the body.
     fn part_at_the_end(
         &self,
         ops: impl DoubleEndedIterator<Item = RecipeNodeId>,
-        gone: &dyn Fn(RecipeNodeId) -> bool,
     ) -> Option<(crate::names::PlacedPart, bool)> {
         let mut up = ops.rev();
         let instance = up.next()?;
         matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
-            let marked = up.any(|op| !gone(op) && self.continues(op));
+            let marked = up.any(|op| self.continues(op));
             (crate::names::PlacedPart { instance }, marked)
         })
     }
@@ -1689,12 +1679,26 @@ impl<P> Doc<P> {
     /// through**, `site` first, each with the operation that defines it:
     /// the one walk down the bodies whose names pass on.
     pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
+        self.passing_reads_past(site, &|_| None)
+    }
+
+    /// [`Self::passing_reads`], past each operation that `left` answers for,
+    /// which is gone and leaves the body it answers.
+    fn passing_reads_past(
+        &self,
+        site: VarId,
+        left: &dyn Fn(RecipeNodeId) -> Option<VarId>,
+    ) -> Vec<(VarId, RecipeNodeId)> {
         let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
         let mut at = Some(site);
         while let Some(read) = at.map(|read| self.through_sources(read).read)
             && let Some(op) = self.operation_of(read)
             && !out.iter().any(|&(_, seen)| seen == op)
         {
+            if let Some(body) = left(op) {
+                at = Some(body);
+                continue;
+            }
             out.push((read, op));
             at = self
                 .node(op)
@@ -1707,15 +1711,15 @@ impl<P> Doc<P> {
     /// **The placed part whose names a body holds**, at the end of
     /// [`Self::passing_reads`]' way down from `site`, and whether an
     /// operation on the way continued the body, so that they hold the
-    /// instance's mark ([`crate::names::PlacedPart`]). `gone` are
-    /// operations read as if they were not there.
+    /// instance's mark ([`crate::names::PlacedPart`]). An operation that
+    /// `left` answers for is gone, and leaves the body it answers.
     pub(crate) fn placed_part(
         &self,
         site: VarId,
-        gone: &dyn Fn(RecipeNodeId) -> bool,
+        left: &dyn Fn(RecipeNodeId) -> Option<VarId>,
     ) -> Option<(crate::names::PlacedPart, bool)> {
-        let way = self.passing_reads(site);
-        self.part_at_the_end(way.iter().map(|&(_, op)| op), gone)
+        let way = self.passing_reads_past(site, left);
+        self.part_at_the_end(way.iter().map(|&(_, op)| op))
     }
 
     /// **Whether `minter`'s names can come up to `site`** on the way
@@ -1746,7 +1750,7 @@ impl<P> Doc<P> {
         name: &'n crate::names::StableName,
     ) -> std::borrow::Cow<'n, crate::names::StableName> {
         use std::borrow::Cow;
-        self.placed_part(below, &|_| false)
+        self.placed_part(below, &|_| None)
             .filter(|&(_, marked)| !marked)
             .and_then(|(part, _)| part.unmarked(name))
             .map_or(Cow::Borrowed(name), Cow::Owned)

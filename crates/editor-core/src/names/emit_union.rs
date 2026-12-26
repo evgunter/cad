@@ -375,12 +375,10 @@ impl PassOn<'_> {
             Some((RoleSeg::From { read, of }, tail))
                 if name.node == self.node && *read == FOLD_KEPT =>
             {
-                let mut passed = match self.kept {
-                    Some(bare) => bare.passed(of).name().clone(),
-                    None => of.name().clone(),
-                };
-                passed.path.extend(tail.iter().cloned());
-                canonical::form(passed)
+                match self.kept {
+                    Some(bare) => bare.passed(of).name().pieced(tail),
+                    None => of.name().pieced(tail),
+                }
             }
             _ => name,
         }

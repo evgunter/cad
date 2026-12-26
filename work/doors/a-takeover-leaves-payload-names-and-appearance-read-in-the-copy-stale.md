@@ -18,7 +18,10 @@ Found by the takeover unit (`work/doors/a-mate-on-a-taken-over-copys-face-goes-s
 
 **Decide when dispatched:** whether `Rebind` gains a sited form for payload and store sites (the read the name is read in, as `SitedRef` is), or the takeover leaves these stale with their diagnosis. The first changes a ratified edit's shape.
 
-- 2026-12-26: the delete gesture has the same gap (read in the code, not
-  run). `continuation::rebinds` writes a sited `Rebind` for each selection
-  that holds a name the deleted node carried, and none for a payload name or
-  an appearance key that holds one, on a copy or on any body further on.
+- 2026-12-26: the delete gesture has the same gap (run, by the review of
+  PR 11560). A chamfered block is united with a boss, and a face of the union
+  is painted. Deleting the chamfer hands the union the block, and the paint's
+  key, which holds the chamfer's body, denotes nothing. `continuation::rebinds`
+  writes a sited `Rebind` for each selection that holds such a name, and none
+  for an appearance key or a payload name. The delete reports it
+  (`StrandedAppearance`).
