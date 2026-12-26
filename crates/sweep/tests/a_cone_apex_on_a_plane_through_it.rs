@@ -439,7 +439,7 @@ enum InBand {
     Through,
     /// How far it stands off the apex is in band.
     StandOff,
-    /// It is a hyperbola clear of the apex, a chord no lane cuts yet.
+    /// It is a hyperbola clear of the apex.
     Clear,
 }
 
@@ -452,8 +452,10 @@ enum InBand {
 /// `k = ½` and stands off it in band at 0.9, where both lanes refuse on the
 /// pose's one reading, the split before it walks the apex and the Boolean
 /// at its germ. A milliradian past tangent it is hundreds of ε: the split
-/// reads the apex off the plane, and both lanes stop at the hyperbola they
-/// cut no chord of, not at a walk and a section that disagree.
+/// reads the apex off the plane, and stops at a hyperbola it cuts no chord
+/// of yet; the Boolean, which cuts one, refuses at the apex, which the
+/// hyperbola passes within the band of. Neither ends as a walk and a section
+/// that disagree.
 #[test]
 fn a_plane_within_the_band_of_the_apex_reads_one_pose_in_the_split_and_every_op() {
     use topo::splitting::{SplitError, SplitReduceError};
@@ -540,13 +542,16 @@ fn a_plane_within_the_band_of_the_apex_reads_one_pose_in_the_split_and_every_op(
                         let split = stand_off.expect("the split read the stand-off");
                         assert_eq!(diag.predicate, split.predicate, "{what}: one decision");
                     }
-                    (
-                        Err(BooleanError::GermSectionOpenConic {
-                            conic: geom_brep::OpenConic::Hyperbola,
-                            ..
-                        }),
-                        InBand::Clear,
-                    ) => {}
+                    // The plane's hyperbola passes the apex within the band:
+                    // whether a germ at the apex is on it is in band.
+                    (Err(e), InBand::Clear)
+                        if matches!(
+                            e.escalated(),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::Section, _),
+                                _
+                            ))
+                        ) => {}
                     (got, _) => panic!("{what}: {got:?}"),
                 }
             }
