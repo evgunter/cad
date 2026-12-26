@@ -238,11 +238,8 @@ fn a_rotated_top_traversal_decides_identically() {
     }
 }
 
-/// **Sections with different vertex counts never reach the fold.** The
-/// fold's own guard is `next.len() != base.len()` →
-/// `SectionStructure`; this row records which door actually answers a
-/// triangle stacked under a square, so a reader knows whether that
-/// guard is reachable through the public surface at all.
+/// **Sections with different vertex counts refuse.** The loft's match
+/// does not join them, so no wall is made of the two.
 #[test]
 fn a_triangle_under_a_square_is_refused_before_the_fold() {
     let tri = vec![sweep::ProfileLoop::polygon(

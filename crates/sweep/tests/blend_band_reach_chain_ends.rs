@@ -106,7 +106,7 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        let e = band_reach(&req, band()).expect_err("the back face cuts L1's band");
+        let e = band_reach(&req, (band(), tol())).expect_err("the back face cuts L1's band");
         let BlendError::FaceClearance {
             at: EntityId::Face(f),
             bounded: true,
@@ -139,7 +139,7 @@ fn a_cut_off_face_at_another_links_end_is_metered_against_the_link() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
-    if let Err(e) = band_reach(&req, band()) {
+    if let Err(e) = band_reach(&req, (band(), tol())) {
         panic!("w = 0.6: clear at the meter: {e:?}");
     }
     let f = fillet_edges(
@@ -202,7 +202,7 @@ fn an_l_shaped_end_plates_arm_over_the_band_is_metered_and_refused() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
-    let e = band_reach(&req, band()).expect_err("the arm stands in the band");
+    let e = band_reach(&req, (band(), tol())).expect_err("the arm stands in the band");
     let BlendError::FaceClearance {
         at: EntityId::Face(f),
         bounded: false,
@@ -300,7 +300,7 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
                 meets: sweep::blend::Meet::edges(fe),
                 size: geom_core::Size::fixture(0.5),
             },
-            band(),
+            (band(), tol()),
         ));
         let at_interval = verdict(band_reach(
             &BlendRequest {
@@ -309,7 +309,7 @@ fn the_trapezoids_back_face_reads_alike_at_interval() {
                 meets: sweep::blend::Meet::edges(ie),
                 size: geom_core::Size::fixture(iv(0.5)),
             },
-            band(),
+            (band(), tol()),
         ));
         assert_eq!(at_f64, want, "w = {w}: f64");
         assert_eq!(at_interval, want, "w = {w}: Interval");
@@ -368,7 +368,7 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(r),
     };
-    let e = band_reach(&req, band()).expect_err("the end face cuts the near link's band");
+    let e = band_reach(&req, (band(), tol())).expect_err("the end face cuts the near link's band");
     let BlendError::FaceClearance {
         at: EntityId::Face(f),
         bounded: true,
@@ -393,7 +393,7 @@ fn a_jointed_chains_far_end_face_is_metered_against_the_near_link() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        if let Err(e) = band_reach(&req, band()) {
+        if let Err(e) = band_reach(&req, (band(), tol())) {
             panic!("{station:?}: clear at the meter: {e:?}");
         }
         if station.is_some() {
@@ -436,7 +436,7 @@ fn a_curved_end_face_fails_loud_at_the_meter() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(0.5),
     };
-    let e = band_reach(&req, band()).expect_err("a curved end face bounds no window");
+    let e = band_reach(&req, (band(), tol())).expect_err("a curved end face bounds no window");
     assert!(
         matches!(
             e,
@@ -494,7 +494,7 @@ fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
-        let meter = band_reach(&req, band());
+        let meter = band_reach(&req, (band(), tol()));
         let door = fillet_edges(
             &sweep::test_support::at_rest(&body, tol()),
             &edges,
@@ -573,7 +573,7 @@ fn a_far_end_face_just_clear_of_the_band_builds() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
-        if let Err(e) = band_reach(&req, band()) {
+        if let Err(e) = band_reach(&req, (band(), tol())) {
             panic!("{what}: clear at the meter: {e:?}");
         }
         let f = fillet_edges(
@@ -612,7 +612,7 @@ fn a_chain_into_a_corner_patch_builds() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.5),
         };
-        if let Err(e) = band_reach(&req, band()) {
+        if let Err(e) = band_reach(&req, (band(), tol())) {
             panic!("wx = {wx}: clear at the meter: {e:?}");
         }
         let f = fillet_edges(
