@@ -530,6 +530,21 @@ way the Boolean has to serve that band against that feature, and may
 refuse. A feature born with the edge has no reorder, and the sentence
 says so.
 
+**At a corner each band's own reach ends square to its edge, at the edge's
+end**, and, where two straight bands mitre at a corner that points out, in
+the mitre's plane too, so between two mitres the bands across a short side
+meet only where the face closes. *Not yet* at an overrun, where the walls
+lean unequally: a band's window runs on there past the corner, and a drafted
+plate with a clipped corner refuses far under that size
+(`work/band/a-drafted-plate-with-a-clipped-corner-refuses-at-a-third-of-the-size-that-fits.md`).
+At a corner that points in, solid stands past both ends. What
+the two bands take there is one region: past both ends, under the shared
+face, short of both trims, outside both bands, and no farther from the
+vertex than their seam goes (`reach::turn_reach`, which says why nothing
+else goes). Beside a round rim the other wall bounds a band only near the
+vertex of a corner that points out (`reach::walls_near`), since its carrier
+runs on past the wall, with material on either side.
+
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).

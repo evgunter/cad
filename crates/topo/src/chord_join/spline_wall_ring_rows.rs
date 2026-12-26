@@ -226,7 +226,7 @@ fn island(
     cfg: Cfg,
     corners: [(f64, f64); 4],
     points: &[(f64, f64)],
-) -> (Result<Sign, Indeterminate>, Vec<bool>) {
+) -> (Result<Sign, crate::chord_join::WindingMargin>, Vec<bool>) {
     let (mut body, face) = sheet(cfg);
     let wall = body.get_face(face).unwrap().surface;
     // A null edge holds the sheet open, as a boolean's wall is held

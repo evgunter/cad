@@ -5,6 +5,7 @@ title: The page's walk reads a joint over the leaving leg's arm and validation o
 status: open
 opened: 2026-12-24
 priority: P1
+cost: M
 design: true
 ---
 

@@ -2,10 +2,11 @@
 id: a-path-sweep-drops-the-tilt-of-a-checked-tangent-joint
 kind: issue
 title: A path sweep takes a joint checked tangent as exactly tangent, so a short leg puts the rest of the sweep off its path
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: pydoor/sweep-tilt
 ---
 
 `path_legs` (`crates/editor-core/src/eval/wire.rs:7047`) emits nothing at a
