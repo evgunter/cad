@@ -137,6 +137,17 @@ pub fn screw_stand<T: Decide>(
     })
 }
 
+/// **The farthest that a screw's wall reaches from its axis**, in metres, as
+/// its net holds it. `None` where `wall` is no screw's wall that reads as one.
+#[must_use]
+pub fn screw_reach<T: Decide>(wall: &Surface<T>) -> Option<T> {
+    let approx = wall.approx()?;
+    approx.screw()?;
+    // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a certified
+    // bound on the whole wall, a length
+    Some(T::from_f64(approx.screw_net()?.radii()?.far))
+}
+
 /// **The rows of a screw's wall that a point may stand within the band
 /// of**, as a run of the chart's `v`, which may run past its ends: the rows
 /// at the point's height, within twice the band's escalation and what the

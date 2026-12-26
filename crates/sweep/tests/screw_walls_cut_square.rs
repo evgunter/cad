@@ -20,10 +20,10 @@ use super::sections_swept_along_a_screw::{
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
 pub(super) struct Pose {
-    o: Point3<f64>,
-    u: Vec3<f64>,
-    v: Vec3<f64>,
-    w: Vec3<f64>,
+    pub(super) o: Point3<f64>,
+    pub(super) u: Vec3<f64>,
+    pub(super) v: Vec3<f64>,
+    pub(super) w: Vec3<f64>,
 }
 
 impl Pose {
