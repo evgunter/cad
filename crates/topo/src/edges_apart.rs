@@ -107,7 +107,7 @@ impl<T: geom_brep::ScalarLanes> Reach<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EdgesStand {
     /// No two meet but at a corner they share.
-    Apart,
+    Clear,
     /// These two of this face do.
     Meet(FaceKey, [EdgeKey; 2]),
 }
@@ -115,7 +115,7 @@ enum EdgesStand {
 impl Answer for EdgesStand {
     fn says(self) -> Says {
         match self {
-            Self::Apart => Sign::Negative,
+            Self::Clear => Sign::Negative,
             Self::Meet(..) => Sign::Positive,
         }
         .says()
@@ -143,7 +143,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     let answer = ask_of_several(
         AtRestRead::LoopsMeet,
         || match whether_two_meet(body, faces, moved, band) {
-            Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Apart)),
+            Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Clear)),
             Err(EdgesMeet {
                 face,
                 edges,
@@ -165,7 +165,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
         },
     );
     match answer?.answer {
-        EdgesStand::Apart => Ok(()),
+        EdgesStand::Clear => Ok(()),
         EdgesStand::Meet(face, edges) => Err(EdgesMeet {
             face,
             edges,
