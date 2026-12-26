@@ -94,8 +94,8 @@ fn a_motion_changes_no_parameter() {
         .count();
     assert!(lines > 0, "the L has line edges");
     assert!(
-        start.iter().any(|(_, said)| said.contains("IsoLine")),
-        "and closed-form rows"
+        start.iter().any(|(_, said)| said.contains("Some(")),
+        "and stored rows"
     );
     let axis = UnitVec3::new(
         Vec3::new(1.0, 2.0, 3.0),

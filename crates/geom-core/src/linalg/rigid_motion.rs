@@ -4305,8 +4305,8 @@ mod motion_rows {
         let at_sym =
             RigidMotion::admitted_for_a_suite(&turn.map(Sym::<Interval>::from_f64), band())
                 .expect("a point map is rigid at Sym");
-        for axis in [at_sym.u(), at_sym.v(), at_sym.w()] {
-            let a = axis.get();
+        let columns = at_sym.linear();
+        for a in [columns.c0, columns.c1, columns.c2] {
             for c in [a.x, a.y, a.z] {
                 assert!(c.plain_constant().is_some(), "an axis at Sym is a literal");
             }
@@ -4668,17 +4668,15 @@ mod motion_rows {
     }
 
     /// **The action on a direction is the linear part on its vector**,
-    /// and a witness comes back.
+    /// read along the image.
     #[test]
     fn a_motion_turns_a_direction_into_a_direction() {
         let m = RigidMotion::rotation(unit(Vec3::new(1.0, 2.0, -0.5)), 0.8).unwrap();
-        let d = unit(Vec3::new(-0.2, 0.4, 1.0));
-        let turned = m.turn(d).get();
-        let by_hand = m.to_affine().transform_vec(d.get());
-        assert_eq!(
-            [turned.x, turned.y, turned.z].map(f64::to_bits),
-            [by_hand.x, by_hand.y, by_hand.z].map(f64::to_bits)
-        );
+        let v = Vec3::new(-0.2, 0.4, 1.0);
+        let turned = m.turn(UnitVec3::along(v));
+        let by_hand = UnitVec3::along(m.linear() * v);
+        assert!(turned.is_exactly(by_hand));
+        assert!((turned.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON);
     }
 }
 
@@ -6885,11 +6883,14 @@ mod mint_rows {
             } else {
                 corrected += 1;
             }
-            let Some((b, again)) = Axes::stated(a.w, a.u) else {
+            let Some((b, again)) = Axes::stated(a.columns().c2, a.columns().c0) else {
                 panic!("a stored frame names itself; {}", fuzz::replay());
             };
             assert!(
-                again == 0 && same_bits(a.u, b.u) && same_bits(a.v, b.v) && same_bits(a.w, b.w),
+                again == 0
+                    && same_bits(a.columns().c0, b.columns().c0)
+                    && same_bits(a.columns().c1, b.columns().c1)
+                    && same_bits(a.columns().c2, b.columns().c2),
                 "{w:?}, {u:?}: {a:?} read again is {b:?}; {}",
                 fuzz::replay()
             );

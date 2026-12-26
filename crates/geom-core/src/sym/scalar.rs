@@ -1258,11 +1258,6 @@ pub(super) mod readings {
         a + b * c(4.0) + d * c(9.0)
     }
 
-    pub(in crate::sym) fn plain_unit_along<T: Real>(x: T, y: T) -> T {
-        let [a, b, d] = crate::real::plain_unit_along(long(x, y));
-        a + b * c(4.0) + d * c(9.0)
-    }
-
     /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.
     pub(in crate::sym) fn tau<T: Real>(x: T, _: T) -> T {
         T::tau() * x

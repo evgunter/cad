@@ -3559,9 +3559,15 @@ impl Real for f64 {
         v.map(|x| x / n)
     }
 
-    /// The plain quotient.
+    /// The plain quotient, poison whole where one entry is: an infinite
+    /// entry leaves the finite ones at zero.
     fn unit_along(v: [Self; 3]) -> [Self; 3] {
-        plain_unit_along(v)
+        let u = plain_unit_along(v);
+        if (u[0] + u[1] + u[2]).is_nan() {
+            [f64::NAN; 3]
+        } else {
+            u
+        }
     }
 
     /// The double-double reading where it already holds the belly

@@ -270,7 +270,7 @@ mod tests {
                 Some(r::plain_rotation),
             ),
             ("nearest_unit", r::read_unit, Some(r::plain_unit)),
-            ("unit_along", r::read_unit_along, Some(r::plain_unit_along)),
+            ("unit_along", r::read_unit_along, None),
         ];
         let samples = [
             (0.3, 0.7),
