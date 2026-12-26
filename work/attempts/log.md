@@ -738,3 +738,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11303, the cure of PR 11053's panic, was red and its first cure wrong**: marking `straddle`'s joined bounds as no box misreads `ssi/certify.rs`, which hands it the two ends of a true box as numbers. The lane caught it; the orchestrator had read it as right. For now the assertion fires on a reading in band throughout its box alone, and a P2 row has `straddle` told its scalar, so that the assertion gets its width back.
 - **PR 11280 is mended and read** (c3ffdafc9a), and merges on a green run.
 - **The tour's cut plate broke with PR 10961**, which lets a cut pass names on, as meant; the demo's pattern was the old one. PR 11309 mends the demo and closes GREEN's row.
+
+2026-12-26, 02:18Z
+
+- **Merged: PR 11303** (d2db6237f09), the debug panic of PR 11053, before the nightly; **and PR 11280** (0e87fda91f7), the cure of PR 10525's two reds. The box half of the panic's caller is still to be drawn.
+- **PR 11310, a wall that may come back**, is out for its one short review, frozen at 177037d2d6, on the orchestrator's machine: a cloud session was refused a start again.
+- The bar's red on `step-import`'s dipping rim row is filed for GREEN.
