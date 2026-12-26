@@ -7614,3 +7614,26 @@ answers at `f64` at the least tolerance, against main.
   (the early form's enclosure), which goes in as a small PR.
 - **OVOID's PR 10651** is on main: a drawn row of PR 11671 and the plane
   instance of PR 11301 are checked against it.
+
+## 2026-12-26 (21:59Z)
+
+- **Merged**: PR 11737, with a row of PR 11724 moved to the new answer. Git
+  saw no conflict there, and main would not have compiled.
+- **Its second half** (no leaf certifies over a question that its replay left
+  open, and a witness that leaves one refuses the drive once) is read and
+  under a single full review, by an agent on this box, since the account's
+  session limit refused a new session again.
+- **PR 11730** (a touch is one question) is reviewed. The kernel change held
+  in all that was driven. One drawn row asserts a floor over a seed that
+  varies, and goes. Its follow-up row becomes P1: a 45° turn filleted at a
+  radius longer than its flats parts its records at every width, main too,
+  by two readings and not by one.
+- **The extruded press fit**: the cause named in the last entry was read off
+  another document's trace. The document and its 16 open readings stand, and
+  the cause is being traced again.
+- **Lofts that hold gigabytes** (PR 11731's second part): a walk begun at a
+  foot whose brackets' middles lie on the sample can never show it off, so
+  it is not taken. No answer moved in 3,501 drawn reads on bilinear walls.
+- **PR 11726** files a P1 on ATTEMPTS with a document: a half bell on a
+  notched rod certified at ± 1e-6 before PR 10991, and is refused for good
+  since, by a reference that is read in band though the next one answers.
