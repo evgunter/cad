@@ -7,7 +7,6 @@
 //! there the same way.
 
 use super::*;
-use geom_core::spline::ParamRange;
 
 /// A clamped cubic vector with a double and a triple interior knot.
 fn knots() -> KnotVector {

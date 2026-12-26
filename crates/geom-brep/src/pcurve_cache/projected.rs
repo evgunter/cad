@@ -3925,7 +3925,10 @@ fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
     };
     let near_axis = |(a, b): (f64, f64)| {
         ParamRange::new(a, b).is_some_and(|part| {
-            let q = piece_controls(twin_net, part);
+            // A part with no net has no floor that clears the axis.
+            let Some(q) = piece_controls(twin_net, part) else {
+                return true;
+            };
             let (boxed, support, ..) = part_floors(&q);
             let off = |c: Vec3<T>| (c.x.powi(2) + c.y.powi(2)).sqrt();
             let ends = off(q[0].0).min(off(q[q.len() - 1].0));
