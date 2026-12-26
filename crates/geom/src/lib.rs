@@ -141,6 +141,7 @@
 //! enclosure-containment test axes rely on exactly that.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+mod arc_cut;
 mod azimuth;
 pub mod carrier_speed;
 mod chart_point;
@@ -167,6 +168,7 @@ pub mod surfaces;
 )]
 pub mod test_support;
 
+pub use arc_cut::cut_arc;
 pub use azimuth::{
     ANGLE_WINDOW_START, Azimuth, AzimuthCut, LATITUDE_WINDOW_START, Quarter, Window,
     radial_of_legs, separation,
