@@ -2183,10 +2183,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// The wall's first-order jet at a chart point, in the world's frame.
     fn first_jet_at(&self, (u, v): (f64, f64)) -> Option<geom::SurfaceJet<Interval>> {
         let w = UvWindow::new(u, u, v, v)?;
-        match self.seat {
-            None => self.jet(w, JetOrder::First),
-            Some(_) => Self::reading(self.surface, self.grid).jet(w, JetOrder::First),
-        }
+        Self::reading(self.surface, self.grid).jet(w, JetOrder::First)
     }
 
     /// The partials of `jet` over the whole chart ([`Self::runs_at`]).

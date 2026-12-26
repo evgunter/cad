@@ -2,8 +2,9 @@
 id: a-spline-pair-turned-off-the-axes-runs-out-of-search-cells
 kind: issue
 title: Two spline walls turned off the axes run out of section cells where the same pair square to them reads
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 cost: M
 refs: [two-crossing-lofts-refuse-every-boolean]
@@ -51,3 +52,23 @@ in cells of that size. A pair read in a frame of its own (its mean normal,
 or the first wall's chart directions), as it is already read about a point
 of its own, would not turn on how the bodies are placed. Nor would an
 exclusion that reads the walls' difference along their common normal.
+
+## Closed (2026-12-26)
+
+Two spline walls are held apart along each wall's own normal and tangent, the
+first wall's and then the second's, at 4 stations a side of its chart, and
+the world's axes are not read (`crates/geom-brep/src/ssi/own_frames.rs`).
+The search's cells, the walk of the pair's faces and a carried arc's cells
+all ask that one reader. The same table at 1e-9, `Section::all`:
+
+| placed | poses | read | out of cells |
+|---|---|---|---|
+| as drawn | 93 | 80 | 5 |
+| 45° about `y` | 93 | 78 | 5 |
+| 0.7 rad, no axis kept | 93 | 78 | 5 |
+
+The five are the same poses in every placement, and no pose read before is
+lost. One frame for the pair, on the first wall's normal and tangent at its
+middle, left 7, 7 and 6 out of cells, not the same poses. What still turns
+on the placement is the arc's certificate:
+`a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned`.
