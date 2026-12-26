@@ -30,3 +30,11 @@ The refusal looks true; the sentence is too wide. DEMONSTRATED.
 **NOTE 2.** No hosted tests ran on this head. Its one check, `merge ref`, failed
 because the branch conflicts with main (`build.rs`, `tangent`: main renamed how a
 section's escalation is read). The gate is still to run on the merged head.
+
+## Again at the merged head `f13404a1cc`
+
+**Still fixed**, against its merge base `cfe2003885`. The PR is merged since, at
+`ba7a676705`. The same 342 and 2,640 files import on both, 253, 188 and 162 of the
+first at ε 1e-9, 1.37e-12 and 1e-6, with equal volumes and edges, and no answer
+changed from `a84e36951e`. The balls answer as before. The PR's bar and pipe tests
+pass at the three ε (11 and 14). Nothing new.
