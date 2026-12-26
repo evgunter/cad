@@ -1956,8 +1956,12 @@ pub(crate) fn quarter_tan_about<T: Real>(
     radius: T,
     sgn: T,
 ) -> T {
-    let (across, along) = centre_split(a, b, centre, sgn);
-    split_half_tan(across, along, radius)
+    // The chord rooted over the radius's square: one that is a multiple of
+    // the radius leaves no magnitude.
+    let (chord, r_sq) = (b - a, radius.powi(2));
+    let len = (chord.norm_squared() / r_sq).sqrt();
+    let offset = (centre - a.mid(b)).dot(Vec2::new(-chord.y, chord.x)) / r_sq / len;
+    split_half_tan(sgn * (len * T::from_f64(0.5)), sgn * offset, T::one())
 }
 
 #[cfg(test)]
