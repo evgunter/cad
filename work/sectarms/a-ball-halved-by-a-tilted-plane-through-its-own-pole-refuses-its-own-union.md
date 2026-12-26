@@ -28,8 +28,10 @@ edge aslant. The same answers come at `(0, 1, 0)` with the poles on `y`.
 
 The four unions at a pole (two orders, two poles) refused
 `SectionLoopUndecided` until the join could decide a chord along the other
-half's rim. `OneRecordUncertified` reads to a user as a kernel defect,
-where this is a limit.
+half's rim. They now refuse as a limit
+(`EulerOpError::past_the_class_reading`; pinned by
+`a_ball_halved_aslant_through_its_own_pole_is_not_built_yet`,
+`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
 
 ## Where
 

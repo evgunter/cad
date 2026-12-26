@@ -1291,6 +1291,12 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
     ///   rounding the class's residual does not hold. It is a limit in
     ///   band, and a defect past it, which no rounding reaches;
+    /// - a chart image the gate has no lane to derive
+    ///   (`geom_brep::CertifyError::NoGeneralLane`: none written for the
+    ///   pair, or none that images this pose, as a circle through a
+    ///   sphere's pole), or whose derivation reads in band
+    ///   (`geom_brep::CertCheck::GeneralLane`): the class's residual asks
+    ///   for no image;
     /// - an edge left between two faces of one spline record: no image is
     ///   derived on a spline chart, so it is certified by the image it had
     ///   on the record it leaves, where that lies on the kept one, or
@@ -1659,17 +1665,18 @@ impl EulerOpError {
     /// does not take** ([`Body::one_record`] lists them), so the two do not
     /// disagree and the refusal is the kernel's limit: how the edge's two
     /// surfaces meet ([`geom_brep::CertifyError::of_the_pair`]), a chart
-    /// image that rounding tips into the band, and an edge that outlives a
-    /// merge. Any other refusal of the act is a defect.
+    /// image that rounding tips into the band, a chart image the gate has no
+    /// lane to derive or reads in band, and an edge that outlives a merge. Any other refusal of the act is a defect.
     pub(crate) fn past_the_class_reading(&self) -> bool {
         match self {
             Self::OutlivesMerge { .. } => true,
             Self::DescriptionUncertified { error, .. } => {
                 error.of_the_pair()
+                    || matches!(error, geom_brep::CertifyError::NoGeneralLane { .. })
                     || matches!(
                         error.decision(),
                         Some((
-                            geom_brep::CertCheck::ChartResidual,
+                            geom_brep::CertCheck::ChartResidual | geom_brep::CertCheck::GeneralLane,
                             geom_brep::recourse::RefusedArm::Undecided(_)
                         ))
                     )

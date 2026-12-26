@@ -737,3 +737,34 @@ fn a_half_ball_and_a_ball_less_a_cap_on_its_rim_unite() {
         assert_body(op, out, want);
     }
 }
+
+/// **A ball halved by a tilted plane through its own pole does not unite
+/// again yet**, and says so as a limit: the rim runs through the pole,
+/// where the sphere's chart gives it no azimuth, and the kernel derives no
+/// image of it there
+/// (`work/sectarms/a-ball-halved-by-a-tilted-plane-through-its-own-pole-refuses-its-own-union.md`).
+///
+/// Red where that is typed as a defect of the kernel, and where the halves
+/// unite.
+#[test]
+fn a_ball_halved_aslant_through_its_own_pole_is_not_built_yet() {
+    for (pole, turn) in [(X, 0.5), (Y, 0.5 - PI / 2.0)] {
+        let ball = ball_at(1.0, 0.0, pole);
+        let far = rest("a half space", placed(&above_y(0.0), (Z, turn), pole));
+        let a = made(topo::subtract(&ball, &far, tol()));
+        let b = made(topo::intersect(&ball, &far, tol()));
+        for (order, out) in [
+            ("near ∪ far", topo::union(&a, &b, tol())),
+            ("far ∪ near", topo::union(&b, &a, tol())),
+        ] {
+            let Err(refused @ BooleanError::OneRecordUncertified { .. }) = out else {
+                panic!("{order}, poled {pole:?}: {out:?}");
+            };
+            let said = refused.to_string();
+            assert!(
+                said.ends_with(geom_core::NOT_YET_ENDING),
+                "{order}, poled {pole:?}: {said}"
+            );
+        }
+    }
+}
