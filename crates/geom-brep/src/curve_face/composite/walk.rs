@@ -271,13 +271,14 @@ fn read<T: crate::ScalarLanes>(
             "the span's ends do not read forward",
         ));
     }
-    let (pieces, divisor, meters, origin) = pieces(net, (t0, t1), shadow, surface)?;
+    let (mut pieces, divisor, meters, origin) = pieces(net, (t0, t1), shadow, surface)?;
+    let floor = (shadow.1 - shadow.0) * FLOOR_SHARE;
+    let shadow = without_end_slivers(&mut pieces, floor).unwrap_or(shadow);
     let far = lever_length(carrier, (t0, t1), origin, meters);
     let ends = match (pieces.first(), pieces.last()) {
         (Some(first), Some(last)) => [end_value(first, true), end_value(last, false)],
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
     };
-    let floor = (shadow.1 - shadow.0) * FLOOR_SHARE;
     let read = |v: T| match decide(CompositeRead::PastTheBand, Margin::of(v / divisor), band) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
         Ok(Sign::Zero) => Reading::Near(None),
@@ -638,6 +639,22 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
             ((a2.sqrt() + r) * (b2 + r2)).max((b2.sqrt() + r) * (a2 + r2))
         }
     }
+}
+
+/// **Leaves out the pieces at a span's two ends that are at the floor**, and
+/// answers where the walk then runs. A span that ends a rounding short of a
+/// knot, as a fragment split at a crossing on one does, has a piece there of a
+/// few floats: both its ends are the span's end to the band, so it holds no
+/// reading of its own, and the next piece's end stands for the span's.
+fn without_end_slivers<T>(pieces: &mut Vec<Piece<T>>, floor: f64) -> Option<(f64, f64)> {
+    let sliver = |p: &Piece<T>| p.shadow.1 - p.shadow.0 <= floor;
+    while pieces.len() > 1 && pieces.last().is_some_and(sliver) {
+        pieces.pop();
+    }
+    while pieces.len() > 1 && pieces.first().is_some_and(sliver) {
+        pieces.remove(0);
+    }
+    Some((pieces.first()?.shadow.0, pieces.last()?.shadow.1))
 }
 
 /// Whether every coefficient ratio of the piece is decided past the band
