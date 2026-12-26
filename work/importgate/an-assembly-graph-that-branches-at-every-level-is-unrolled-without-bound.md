@@ -5,7 +5,7 @@ title: step-import: every path of a file's assembly graph is unrolled with no bo
 status: closed
 opened: 2026-12-25
 closed: 2026-12-26
-pr: PRNUM
+pr: 11366
 priority: P2
 cost: E
 ---
@@ -51,4 +51,4 @@ What the bound is needs a decision. Every instance is built and gated as
 a body of its own, so a bound far below what memory holds costs no file
 that could have finished importing.
 
-- 2026-12-26 — Closed by PR PRNUM: the placements are counted, each representation once, before a path is walked, and past `ASSEMBLY_PLACEMENTS` the file refuses as `StepImportError::AssemblySpent`. The bound's size and its reason are beside it. The walk no longer copies its path at each branch.
+- 2026-12-26 — Closed by PR 11366: the placements are counted, each representation once, before a path is walked, and past `ASSEMBLY_PLACEMENTS` the file refuses as `StepImportError::AssemblySpent`. The bound's size and its reason are beside it. The walk no longer copies its path at each branch.

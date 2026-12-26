@@ -5,7 +5,7 @@ title: step-import: a spline surface that two parts share is promoted without a 
 status: closed
 opened: 2026-12-25
 closed: 2026-12-26
-pr: PRNUM
+pr: 11366
 priority: P3
 cost: E
 ---
@@ -43,4 +43,4 @@ reading is reported against its own first face. A row: two parts citing one
 near-planar spline surface, the finer first, the ledger naming the
 promotion; and the same with the parts the other way round.
 
-- 2026-12-26 — Closed by PR PRNUM: the same cause: what is kept of a reading is now dropped in one place (`Resolver::read_in`) where the unit or the band moves, what was reported of it included.
+- 2026-12-26 — Closed by PR 11366: the same cause: what is kept of a reading is now dropped in one place (`Resolver::read_in`) where the unit or the band moves, what was reported of it included.
