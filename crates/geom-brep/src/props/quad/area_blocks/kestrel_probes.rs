@@ -101,7 +101,14 @@ fn dump_covered() {
                     if a < b { (a, b) } else if b < a { (b, a) } else { (a, a + 0.125) }
                 } else {
                     let lo = if far { 1.0 + range(&mut rng, -0.5, 0.5) * 10f64.powi(-(below(&mut rng, 14) as i32)) } else { range(&mut rng, 0.0, 0.9) };
-                    (lo, lo + 10f64.powf(range(&mut rng, -12.0, -0.2)))
+                    if below(&mut rng, 5) == 0 {
+                        // A few floats wide.
+                        let mut hi = lo;
+                        for _ in 0..1 + below(&mut rng, 9) { hi = hi.next_up(); }
+                        (lo, hi)
+                    } else {
+                        (lo, lo + 10f64.powf(range(&mut rng, -12.0, -0.2)))
+                    }
                 }
             };
             let (u, v) = (side(kind == 7), side(false));
@@ -184,6 +191,9 @@ fn the_sum_holds_the_worst_density_off_the_polygon() {
         }
         let truth = area(&super::tests::clipped(&fine, u, v));
         let cells = sum.cells.unwrap_or_else(Interval::zero).width();
+        // The block's own half, which the meet with the cells' can hide.
+        let own = widen(sum.wound.unwrap(), certified_hi(pt(part.off().0) * pt(hi))).abs_enclosure();
+        assert!(own.lo() <= lo * truth + 1e-13 && hi * truth <= own.hi() + 1e-13, "{case}: [{}, {}] in {own:?}", lo * truth, hi * truth);
         let (read, _) = sum.read(Some(part.off()), &bounds);
         if read.width() < cells { by_wound += 1; }
         cases += 1;
@@ -200,4 +210,49 @@ fn a_block_with_no_upper_end_is_open() {
     println!("inf by: {:?}; rank of inf {}", b.finer(), super::super::run::yield_rank(f64::INFINITY, 5));
     let b = Block { area: Interval::from_bounds(0.0, 1e308), by: [1e308, 0.0, 0.0], ..b };
     println!("1e308: {:?}", b.finer());
+}
+
+/// A square under steep weights walked to a narrow area: steps, work, time.
+#[test]
+fn a_corners_walk_is_priced() {
+    use super::super::patch::{nurbs_patch_face_area, nurbs_patch_face_cells};
+    use geom_core::spline::KnotVector;
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    for (p, spread, spans) in [(1usize, 1e3, 1usize), (4, 20.0, 1), (8, 20.0, 1), (11, 20.0, 1), (2, 20.0, 12)] {
+        // Weights in turn over a flat unit square, every pole a lattice point.
+        let knots = {
+            let mut k = vec![0.0; p + 1];
+            for i in 1..spans { k.push(i as f64 / spans as f64); }
+            k.extend(vec![1.0; p + 1]);
+            k
+        };
+        let ku = KnotVector::clamped(knots.clone(), p).unwrap();
+        let kv = KnotVector::bezier(1, (0.0, 1.0)).unwrap();
+        let n = p + spans;
+        let greville: Vec<f64> = (0..n).map(|i| knots[i + 1..=i + p].iter().sum::<f64>() / p as f64).collect();
+        let (mut c, mut w) = (vec![], vec![]);
+        for i in 0..n { for j in 0..2 {
+            c.push([pt(greville[i]), pt(j as f64), pt(1.0)]);
+            w.push(if i % 2 == j % 2 { 1.0 / spread } else { spread });
+        } }
+        let net = crate::props::quad::test_target::patch(&ku, &kv, &c, &w);
+        let rect = (0.0, 1.0, 0.0, 1.0);
+        let t = std::time::Instant::now();
+        let read = match nurbs_patch_face_cells::<f64>(&net, rect, 4.0, 0.0, band, super::super::run::CellRounds::Every(0)) { Ok(r) => r, Err(e) => { println!("({p},1)x{spans}: {e:?}"); continue } };
+        let mut area = read.area.unwrap();
+        let (read_work, read_time) = (area.spent(), t.elapsed().as_secs_f64());
+        let first = area.enclosure();
+        let (mut steps, mut spent, mut least) = (0, 0usize, usize::MAX);
+        let t = std::time::Instant::now();
+        while area.enclosure().width() > 0.01 && steps < 400 && t.elapsed().as_secs_f64() < 60.0 {
+            let picks = area.batch(64_000_000 - spent.min(64_000_000));
+            if picks.is_empty() { break; }
+            least = least.min(picks.len());
+            area = nurbs_patch_face_area(&net, rect, 0.0, &area, &picks).unwrap();
+            spent += area.spent();
+            steps += 1;
+        }
+        let walk = t.elapsed().as_secs_f64();
+        println!("({p},1)x{spans} spread {spread}: first [{:.3e}, {:.3e}] reading {read_work} work {read_time:.3} s; {steps} steps (least {least} blocks) {spent} work {walk:.3} s = {:.2} us a unit; ends [{:.6}, {:.6}]", first.lo(), first.hi(), walk * 1e6 / spent.max(1) as f64, area.enclosure().lo(), area.enclosure().hi());
+    }
 }

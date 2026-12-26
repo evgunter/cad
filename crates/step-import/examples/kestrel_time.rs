@@ -32,7 +32,7 @@ fn main() {
                 });
                 times.push(t.elapsed().as_secs_f64() * 1e3);
                 said = match m {
-                    Ok(m) => format!("{:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work}", m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.area, m.enclosure.area_pad),
+                    Ok(m) => format!("{:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work}", m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.surface_area, m.enclosure.area_pad),
                     Err(e) => format!("ERR {} work {work}", format!("{e:?}").chars().take(200).collect::<String>()),
                 };
             }

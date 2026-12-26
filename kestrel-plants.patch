@@ -1,0 +1,221 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 221a5e49346..384ab973a2d 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -437,3 +437,10 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++/// Review only: whether planted fault `n` is on.
++#[doc(hidden)]
++pub fn kestrel_mut(n: usize) -> bool {
++    static ON: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("KESTREL_M").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/geom-brep/src/props/quad/area_blocks.rs b/crates/geom-brep/src/props/quad/area_blocks.rs
+index c99baedcdc2..aa69b54f0f0 100644
+--- a/crates/geom-brep/src/props/quad/area_blocks.rs
++++ b/crates/geom-brep/src/props/quad/area_blocks.rs
+@@ -204,7 +204,7 @@ impl<'a> Density<'a> {
+             Some((cells, &vs[from..*at]))
+         }) {
+             let statement = match self.grids {
+-                Grids::Polynomial(grids) if first => Err(grids),
++                Grids::Polynomial(grids) if first || crate::kestrel_mut(6) => Err(grids),
+                 Grids::Polynomial(grids) => self.statement(&row[0], &cells[0]).map_err(|_| grids),
+                 Grids::Rational(_) => Ok(self.statement(&row[0], &cells[0])?),
+             };
+@@ -559,7 +559,7 @@ impl Block {
+         steps
+             .into_iter()
+             .filter(|&(_, gain, _, can)| can && gain > FLOOR_SHARE * self.area.width())
+-            .max_by(|a, b| a.1.total_cmp(&b.1))
++            .max_by(|a, b| if crate::kestrel_mut(7) { b.1.total_cmp(&a.1) } else { a.1.total_cmp(&b.1) })
+             .map(|(finer, gain, work, _)| Step { finer, gain, work })
+     }
+ }
+@@ -706,6 +706,7 @@ impl AreaSource<'_> {
+                 None => blocks.push(block),
+                 Some(Finer::Polygon) => {
+                     let pieces = block.pieces.saturating_mul(2);
++                    if crate::kestrel_mut(5) { self.region_at(pieces, &mut built)?; }
+                     if self.region_at(pieces, &mut built).is_ok() {
+                         asked.push(Block { pieces, ..block });
+                     } else {
+@@ -824,7 +825,7 @@ impl AreaSource<'_> {
+                 } else {
+                     work
+                 };
+-                *spent = spent.saturating_add(bounds_read);
++                *spent = spent.saturating_add(if crate::kestrel_mut(8) { 0 } else { bounds_read });
+                 let off = part.as_ref().map(RegionPart::off);
+                 let (area, by) = sum.read(off, bounds);
+                 out.push(Block {
+@@ -895,7 +896,7 @@ impl Sum {
+             };
+             (over, share)
+         };
+-        let (mean, along_u) = over(cell_mean_reach);
++        let (mean, along_u) = over(if crate::kestrel_mut(3) { |a, b| 0.5 * cell_mean_reach(a, b) } else { cell_mean_reach });
+         let (part, by, wound, wide) = match covered {
+             Covered::None => return,
+             Covered::Whole { wound } => {
+@@ -908,7 +909,7 @@ impl Sum {
+                 off,
+                 lune,
+             } => {
+-                let (range, along_u) = over(cell_reach);
++                let (range, along_u) = over(if crate::kestrel_mut(4) { cell_mean_reach } else { cell_reach });
+                 let most = certified_hi(whole);
+                 let left = clamp(whole - area, 0.0, most);
+                 let inside = area * range;
+@@ -921,7 +922,7 @@ impl Sum {
+                 let by_lune = (2.0 * lune).min(area.width()) * certified_hi(range);
+                 let middle = pt(mid(range));
+                 let half = (range - middle).abs_enclosure();
+-                let points = wound.abs_enclosure() + pt(2.0) * pt(off);
++                let points = wound.abs_enclosure() + pt(if crate::kestrel_mut(1) { 0.0 } else { 2.0 }) * pt(off);
+                 let wound = wound * middle;
+                 let spread = certified_hi(half * points);
+                 (
+@@ -956,7 +957,7 @@ impl Sum {
+         let most = certified_hi(bounds.hull);
+         let wound = widen(
+             self.wound.unwrap_or_else(Interval::zero),
+-            certified_hi(pt(off) * pt(most)),
++            if crate::kestrel_mut(2) { 0.0 } else { certified_hi(pt(off) * pt(most)) },
+         )
+         .abs_enclosure();
+         if cells.width() <= wound.width() {
+diff --git a/crates/geom-brep/src/props/quad/run.rs b/crates/geom-brep/src/props/quad/run.rs
+index 8ace266897d..e1110c1b65e 100644
+--- a/crates/geom-brep/src/props/quad/run.rs
++++ b/crates/geom-brep/src/props/quad/run.rs
+@@ -917,7 +917,7 @@ pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
+ /// cut that corner, and follows the width down.
+ #[must_use]
+ pub fn worth_beside(block: f64, best: f64) -> bool {
+-    2.0 * block >= best
++    crate::kestrel_mut(14) || (2.0 * block >= best && !(crate::kestrel_mut(15) && block < best))
+ }
+ 
+ /// **How far a batch runs down units ranked widest first**: over
+diff --git a/crates/geom-brep/src/props/quad/trimmed.rs b/crates/geom-brep/src/props/quad/trimmed.rs
+index 3aa8d155f82..f43c1a1d99d 100644
+--- a/crates/geom-brep/src/props/quad/trimmed.rs
++++ b/crates/geom-brep/src/props/quad/trimmed.rs
+@@ -3306,10 +3306,10 @@ fn region_of(trim: &Trim, m: usize, domain: [(f64, f64); 2]) -> Result<Region, P
+     for c in &cells {
+         region.chords.push((c.a, c.b));
+         region.pieces.push(RegionPiece {
+-            u: span(c.a.0, c.b.0, c.hull.map(|h| h.0), c.slack),
+-            v: span(c.a.1, c.b.1, c.hull.map(|h| h.1), c.slack),
+-            lune: c.lune_pad,
+-            fixed: swept(c.a, c.b, c.slack),
++            u: span(c.a.0, c.b.0, c.hull.map(|h| h.0).filter(|_| !crate::kestrel_mut(9)), c.slack),
++            v: span(c.a.1, c.b.1, c.hull.map(|h| h.1).filter(|_| !crate::kestrel_mut(9)), c.slack),
++            lune: if crate::kestrel_mut(10) { 0.0 } else { c.lune_pad },
++            fixed: if crate::kestrel_mut(11) { 0.0 } else { swept(c.a, c.b, c.slack) },
+         });
+     }
+     for Joint { from, to, slack } in joints.into_iter().filter(|j| j.from != j.to) {
+@@ -3420,7 +3420,7 @@ fn first_area(
+         });
+     }
+     let region = region_of(trim, IMAGE_INIT_PIECES, domain)?;
+-    let rest = beside_the_chart(&region, domain, boundary_defect, sup_g);
++    let rest = if crate::kestrel_mut(12) { boundary_defect } else if crate::kestrel_mut(13) { 0.0 } else { beside_the_chart(&region, domain, boundary_defect, sup_g) };
+     let region = |m| region_of(trim, m, domain);
+     let area = area_source(chart, net, tb, &region, rest)?.read()?;
+     Ok((area, perimeter))
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index ebe7a0f2b26..e0ecdb4eada 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -911,7 +911,7 @@ fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Wa
+     }
+     // from_f64: concrete — an f64 bound, as its point
+     let most = Interval::from_f64(certified_hi(area));
+-    if !meets(most) {
++    if geom_brep::kestrel_mut(21) || (!geom_brep::kestrel_mut(22) && !meets(most)) {
+         return Some(Waits::FLUX);
+     }
+     let least = certified_lo(area);
+@@ -967,7 +967,7 @@ fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
+                     face: run.face,
+                     source,
+                 });
+-                return if narrows {
++                return if narrows && !geom_brep::kestrel_mut(24) {
+                     Ask::Refine(vec![Waits {
+                         flux: 0.0,
+                         area: 1.0,
+@@ -1253,6 +1253,8 @@ impl ClaimRound {
+     /// to the enclosure the claim is read on: a third of the flux's width,
+     /// and ε times the area's.
+     fn waits(&self, claim: Claim<Interval>, undetermined: bool, eps: f64) -> Waits {
++        if geom_brep::kestrel_mut(16) { return Waits::FLUX; }
++        if geom_brep::kestrel_mut(17) { return Waits { flux: 1.0 / 3.0, area: eps, of: None }; }
+         let least = self.at_least_area(claim);
+         let enough = if undetermined {
+             least.tells()
+@@ -1697,6 +1699,13 @@ fn refine_batch<T: Real>(
+     + Sync,
+ ) -> bool {
+     let (units, slack) = widest_first(runs, *spend, waits);
++    if std::env::var_os("KESTREL_TRACE").is_some() {
++        let all: Vec<Unit> = runs.iter().enumerate().flat_map(|(slot, run)| run.units(slot, waits)).collect();
++        let count = |us: &[Unit]| { let b = us.iter().filter(|u| matches!(u.part, Part::Block(_))).count(); (us.len() - b, b) };
++        let (area, flux) = runs.iter().filter_map(|r| r.contribution.enclosure()).fold((0.0, 0.0), |(a, f), (flux, area)| (a + across(area), f + across(flux)));
++        let top = all.iter().map(|u| (u.yield_per_work(), u.part, u.gain, u.cost)).max_by(|a, b| a.0.total_cmp(&b.0));
++        eprintln!("batch {:?} waits {waits:?} spent {} left {} open (flux, blocks) {:?} taken {:?} cost {} area width {area:.3e} flux width {flux:.3e} top {top:?}", units.iter().map(|u| (u.slot, u.part, u.round, u.cost)).collect::<Vec<_>>(), spend.spent, spend.left(), count(&all), count(&units), units.iter().map(|u| u.cost).sum::<usize>());
++    }
+     if units.is_empty() {
+         return false;
+     }
+@@ -1894,7 +1903,7 @@ fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Ve
+     open.sort_by(|a, b| b.yield_per_work().total_cmp(&a.yield_per_work()));
+     let best = open.first().map_or(0.0, Unit::yield_per_work);
+     open.retain(|unit| {
+-        !matches!(unit.part, Part::Block(_))
++        (!geom_brep::kestrel_mut(25) || waits.area == 0.0) && !matches!(unit.part, Part::Block(_))
+             || geom_brep::props::quad::worth_beside(unit.yield_per_work(), best)
+     });
+     let ranked: Vec<(f64, usize)> = open
+@@ -2831,7 +2840,7 @@ fn rederive_faces<T: geom_core::Certifies>(
+                             )
+                         };
+                         at(*taken).and_then(|run| {
+-                            let area = if taken == area_taken {
++                            let area = if taken == area_taken || geom_brep::kestrel_mut(19) {
+                                 run.bounds.area
+                             } else {
+                                 at(*area_taken)?.bounds.area
+@@ -6574,7 +6583,7 @@ impl<T: Real> FaceRun<T> {
+             *flux = was_flux;
+             *taken = *was_taken;
+         }
+-        if held.is_none() && geom_brep::props::quad::narrower(was_area, *area) {
++        if !geom_brep::kestrel_mut(18) && held.is_none() && geom_brep::props::quad::narrower(was_area, *area) {
+             *area = was_area;
+             *area_taken = *was_area_taken;
+         }
+@@ -6591,7 +6600,7 @@ impl<T: Real> FaceRun<T> {
+                     *held = Some(Box::new(face.moved()));
+                 }
+             }
+-            FaceState::Cells(cells) => cells.area = cells.area.take().map(FaceArea::moved),
++            FaceState::Cells(cells) => if !geom_brep::kestrel_mut(20) { cells.area = cells.area.take().map(FaceArea::moved) },
+             FaceState::Closed | FaceState::Area(_) => {}
+         }
+         self
+@@ -6701,7 +6710,7 @@ impl<T: Real> FaceRun<T> {
+                 if let Some(round) = self.next_round() {
+                     let gain = waits.flux * work.removable + of_area;
+                     open(Part::Whole, round, gain, work.next_cost);
+-                } else if of_area > 0.0 {
++                } else if of_area > 0.0 && !geom_brep::kestrel_mut(23) {
+                     open(Part::Whole, ran + 1, of_area, work.next_cost);
+                 }
+             }

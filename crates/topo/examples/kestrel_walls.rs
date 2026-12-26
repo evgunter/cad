@@ -407,7 +407,7 @@ fn ask(b: &AtRestBody<f64>, what: &str, s: topo::Settle<f64>, budget: topo::Budg
     let (m, work) = geom_brep::props::quad::work_spent_by(|| topo::mass_properties(b, tol(), s.within(budget)));
     let ms = t.elapsed().as_secs_f64() * 1e3;
     match m {
-        Ok(m) => println!("{what}: {:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work} {ms:.0} ms", m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.area, m.enclosure.area_pad),
+        Ok(m) => println!("{what}: {:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work} {ms:.0} ms", m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.surface_area, m.enclosure.area_pad),
         Err(e) => println!("{what}: ERR {} work {work} {ms:.0} ms", format!("{e:?}").chars().take(330).collect::<String>()),
     }
 }
