@@ -454,6 +454,11 @@ const EMISSION_FRAMING: &str =
 const UNRULED_FRAMING: &str =
     "no naming rule covers this construction; the recipe and its result are sound";
 
+/// The way round a cut that keeps a point or an edge where its tool's own
+/// parts meet ([`SeamVertexShape::FusedToolPoint`],
+/// [`SeamSidesShape::FusedToolEdge`]): a union names it.
+const FUSED_TOOL_LEVER: &str = "unite the tool's parts first, and cut with the union";
+
 /// **The one sentence every precision-limit refusal opens with**: the
 /// result may be sound, and the band the tolerance gives could not
 /// decide what its name rests on. Neither a bug report nor a missing
@@ -502,6 +507,11 @@ shapes! {
         /// side to cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
+        /// A point where parts of a cut's tool meet: the cut fused them,
+        /// and nothing says how a line of the point runs there. The fusing
+        /// made the point, or an edge through it that is neither the
+        /// tool's nor a seam between two of the parts.
+        FusedToolPoint => "stands where parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
         /// With planar faces no manifold result reaches this; curved
         /// faces are outside that argument.
@@ -546,6 +556,10 @@ shapes! {
         /// merged: along an operand rim beside one merged face.
         WithinOneOperand => "is a zipped seam between faces of one operand that are not both \
                              merged",
+        /// An edge that a cut made as it fused its tool: a join ran an
+        /// edge of one part and a seam between two parts together, and it
+        /// is told as neither.
+        FusedToolEdge => "runs where parts of the cutting tool meet",
         /// A union seam whose two faces hold exactly the same member
         /// faces (N2): one parent the fold holds as two faces meeting
         /// along an edge off every member edge, which no rule names.
@@ -1043,7 +1057,17 @@ impl NamingError {
     pub(crate) fn ending(&self) -> Option<String> {
         Some(match self.category()? {
             Category::Emission => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
-            Category::Unruled => geom_core::NOT_YET_ENDING.to_owned(),
+            Category::Unruled => match self {
+                Self::UnsupportedSeamVertex {
+                    shape: SeamVertexShape::FusedToolPoint,
+                    ..
+                }
+                | Self::UnsupportedSeamSides {
+                    shape: SeamSidesShape::FusedToolEdge,
+                    ..
+                } => geom_core::lever_recourse(FUSED_TOOL_LEVER, None),
+                _ => geom_core::NOT_YET_ENDING.to_owned(),
+            },
             Category::Limit => geom_core::lever_recourse(self.lever(), None),
         })
     }
