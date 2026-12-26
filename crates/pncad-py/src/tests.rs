@@ -4294,13 +4294,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
@@ -4743,7 +4736,7 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
 fn ring_pair_words_are_the_outer_contact_words() {
     use crate::tags::{ring_contact_tag, ring_pair_contact_tag};
     use pncad::topo::{RingContact as O, RingPairContact as P};
-    let (v, e, l) = (VertexKey::default(), Default::default(), Default::default());
+    let (v, e) = (VertexKey::default(), Default::default());
     let pairs = [
         (
             O::Vertex {
@@ -4783,16 +4776,6 @@ fn ring_pair_words_are_the_outer_contact_words() {
             P::OtherVertexOnEdge {
                 other_vertex: v,
                 ring_edge: e,
-            },
-        ),
-        (
-            O::Circles {
-                ring_loop: l,
-                outer_loop: l,
-            },
-            P::Circles {
-                ring_loop: l,
-                other_loop: l,
             },
         ),
         (

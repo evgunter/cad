@@ -2,8 +2,9 @@
 id: a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record
 kind: issue
 title: An op that joins two pieces seated along a curved face builds the seat in as a crack, and returns it as sound
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-25
 priority: P0
 cost: M
 refs: [a-declared-wall-is-read-only-by-a-vertex-crossing-it, a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections, the-census-cannot-record-a-curved-seat-between-two-solids, a-seat-held-apart-across-two-shells-of-one-solid-passes-the-gate]
@@ -123,3 +124,21 @@ Either way, the gate likely compares solids rather than shells (the flush findin
 `a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections` landed the cut that reads its tool as material (`crates/topo/README.md` `[topo.cut-material]`, `crates/topo/src/boolean/material.rs`). A cut by a tool whose solids rest on each other fuses them on its face–face records before it cuts. A record of two curved faces is not taken as a glue, since it may be a line tangency, so the cut refuses `ToolSeatUnread` naming it, before any pass writes. The shaft through the bore and the flush shaft, cut by the block, are pinned at that refusal (`crates/sweep/tests/a_cut_by_a_curved_seat_refuses_its_material.rs`). The wrong body this row measured is no longer built by a cut.
 
 What remains is an op that keeps the pieces: a `∪` that bridges a curved seat and joins its two pieces elsewhere, where `Held::apart` reads only planar records. `S − X` and `∩` keep both pieces and do not join them. The "Done when" now reads: a bridged `∪` of a curved seat refuses typed or builds the op's body, with a pinned row. A cut by a curved seat builds once the record's class can be read without a band decision; that is this row's open design question (options 1 and 2 above), now asked for the fuse rather than the gate.
+
+## Closed (2026-12-25)
+
+The result gate asks a curved pair of two joined pieces what it asks a flat one
+(`crates/topo/src/boolean/ops.rs`, `Held::joined`;
+`crates/topo/src/census.rs`, `opposed_rest`). A pair found to rest refuses
+`TouchesItself`, and one that no reading parts refuses `JoinedRestUnread`. The
+pin of the bore's radius and the headed one refuse; the short and the loose pin
+build. The rows are in
+`crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_other.rs`.
+
+Two faces on two surfaces, of one kind or of two, pass only where a known point
+of each is past the band from the other's surface
+(`crates/topo/src/census/off_surface.rs`). So a cone of almost no taper in a
+cylinder's bore refuses, and so does a coin turned a few tolerances in its bore.
+A pair with a spline face in it is not read, and passes only where a direction
+parts the two: a loose spline peg refuses unread
+(`work/atrest/a-loose-spline-peg-in-a-round-bore-is-not-certified-apart.md`).
