@@ -173,7 +173,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 
 /// The predicate names a revolve's cosurface decision reports under
 /// (the revolution walls: planes, cylinders and cones from lines,
-/// spheres and tori from arcs).
+/// spheres, spheroids and tori from arcs).
 pub(super) const WALL_COSURFACE: crate::swept::CosurfaceRows = crate::swept::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
@@ -668,7 +668,8 @@ pub enum RevolveError {
     /// profile's own gate decided that radius positive on
     /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
-    /// that is no finite length. Carries no recourse.
+    /// that is no finite length, and a spheroid's radii, which are its
+    /// arc's semi-axes. Carries no recourse.
     WallInvariant {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -710,8 +711,8 @@ pub enum RevolveError {
         refusal: geom::ConeSlopeRefusal,
     },
     /// An arc segment's interior definitely dips into `r < 0`: it
-    /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
-    /// a sphere's or a sheet's circle (`ClearanceDecision::ArcInterior`, the
+    /// reaches `m = c − r·ê_r`, its carrier's point of least radius, on
+    /// a sphere's or a sheet's circle or a spheroid's ellipse (`ClearanceDecision::ArcInterior`, the
     /// half-plane check for arc interiors).
     ArcCrossesAxis {
         /// Canonical index of the loop.
@@ -914,7 +915,9 @@ geom_core::decisions! {
         ArcCenter,
         /// A principal direction of an ellipse arc centred on the axis
         /// against it: the sine between them at the greater semi-axis, zero
-        /// for the direction that makes the arc's wall a spheroid.
+        /// for the direction that makes the arc's wall a spheroid. That
+        /// is at least what the tilt moves the arc by, and well over it
+        /// where the ellipse is nearly round.
         EllipsePrincipal,
         /// Whether an arc whose circle reaches the axis stops short of the
         /// circle's point of least radius: the turn from its start to that
@@ -1497,6 +1500,10 @@ impl<T: Decide> Classified<T> {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
+mod spheroid_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

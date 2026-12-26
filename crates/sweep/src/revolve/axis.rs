@@ -1003,10 +1003,13 @@ pub(super) fn classify_segment<T: Decide>(
                 return Err(off(EllipseOffAxis::Centre));
             }
             // Which semi-axis lies along the axis: the one whose
-            // direction's sine off it is zero. The lever is the GREATER
-            // semi-axis whichever it is: turned by φ about its centre, an
-            // ellipse moves by up to φ times the semi-axes' difference,
-            // which a flat one's short polar semi-axis does not bound.
+            // direction's sine off it is zero. Turned by φ about its
+            // centre, an ellipse moves by up to φ times the semi-axes'
+            // difference. The GREATER semi-axis bounds that whichever
+            // lies along the axis (a flat one's short polar semi-axis does
+            // not) and asks nothing of the difference. It is an upper
+            // bound: a nearly round arc whose tilt moves nothing past the
+            // band is refused all the same.
             let lever = ellipse.semi_max();
             let along = |direction: UnitVec2<T>| {
                 classify(

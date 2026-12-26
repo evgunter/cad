@@ -2631,7 +2631,7 @@ mod tests {
                         panic!("the first segment is the authored arc, recording its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
-                    let kind = SweptKind::Arc {
+                    let kind = SweptKind::<_, Infallible>::Arc {
                         arc,
                         turn: ArcSweep::Cw,
                         radials,
@@ -2668,7 +2668,7 @@ mod tests {
                         UnitVec2::normalized(a - arc.centre),
                         UnitVec2::normalized(e - arc.centre),
                     ];
-                    let kind = SweptKind::Arc {
+                    let kind = SweptKind::<_, Infallible>::Arc {
                         arc,
                         turn: ArcSweep::Ccw,
                         radials,
@@ -3025,7 +3025,9 @@ mod tests {
                 let before = session_counts().expect("a session").numeric;
                 let signs = [false, true]
                     .into_iter()
-                    .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse).expect("lines"))
+                    .flat_map(|reverse| {
+                        swept_segments::<_, Infallible>(&vp.loops()[0], reverse).expect("lines")
+                    })
                     .map(|seg| {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
