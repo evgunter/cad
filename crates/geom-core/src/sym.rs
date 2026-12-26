@@ -5980,7 +5980,8 @@ impl<T: Real> Real for Sym<T> {
             .map(|e| Real::max(e.lo().abs(), e.hi().abs()))
             .filter(|most| most.is_finite());
         Self::opaque(match most {
-            // from_f64: concrete — a bound on the value at every member
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
+            // value at every member, read off its ends and held in the opaque remainder's number
             Some(most) => T::from_f64(most).left_out(),
             None => self.own_number().left_out(),
         })
