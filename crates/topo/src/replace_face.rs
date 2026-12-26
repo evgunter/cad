@@ -6930,6 +6930,78 @@ mod pose_reach_rows {
         }
     }
 
+    /// Two surfaces' keys, of no body.
+    fn pair_keys() -> [crate::SurfaceKey; 2] {
+        [1, 2].map(|n| slotmap::KeyData::from_ffi((1_u64 << 32) | n).into())
+    }
+
+    /// Each loop of the section of `old` cut into two edges.
+    fn halves(old: &[Surface<f64>; 2]) -> Vec<(Curve3<f64>, (f64, f64))> {
+        let halved = |c: &geom_brep::CarriedComponent<f64>| {
+            let ((lo, hi), curve) = (c.span(), c.carrier().curve().clone());
+            let mid = 0.5 * (lo + hi);
+            [(curve.clone(), (lo, mid)), (curve, (mid, hi))]
+        };
+        marched(&old[0], &old[1]).iter().flat_map(halved).collect()
+    }
+
+    /// The ball that the section of `new`, two ruled walls, is read over
+    /// for the one edge `(c, over)`.
+    fn own_ball(
+        (c, over): &(Curve3<f64>, (f64, f64)),
+        new: &[Surface<f64>; 2],
+    ) -> geom_brep::ExtentBall<f64> {
+        let walls = (&new[0], &new[1]);
+        let ball = super::moved_region(c, *over, walls, &span(c, *over), 1.0, band());
+        let slid = ball.expect("the dihedral is decided").expect("a slide");
+        slid.expect("a ruled pair's own ball")
+    }
+
+    /// The two sections end at the same two points.
+    fn ends_agree(label: &str, got: [&crate::offset_derive::Sectioned<f64>; 2]) {
+        let [a, b] = got.map(|s| {
+            let (t0, t1) = s.over.expect("a marched section says where it lies");
+            [s.carrier.eval(t0), s.carrier.eval(t1)]
+        });
+        for (p, q) in a.into_iter().zip(b) {
+            let off = p.distance(q);
+            assert!(off < 2.0 * band().zero(), "{label}: {off} apart");
+        }
+    }
+
+    /// **An edge that the pair's march gives no loop marches on its own.**
+    /// Two rods, and a slot whose ball holds one loop's edges alone: an
+    /// edge of the other loop stands where a march of its own puts it. Red
+    /// where the slot's answer is final: the edge refuses for want of a
+    /// loop.
+    #[test]
+    fn an_edge_the_pairs_march_does_not_serve_marches_on_its_own() {
+        use crate::offset_derive::{PairSections, SectionVerdict, continuing_at};
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let rods = |big, thin| [wall(big, z, (0.0, 0.0)), wall(thin, x, (0.2, 0.1))];
+        let (old, new) = (rods(1.0, 0.6), rods(0.9, 0.5));
+        let (keys, walls) = (pair_keys(), (&new[0], &new[1]));
+        let edges = halves(&old);
+        let [(curve, over), _, other @ ..] = &edges[..] else {
+            panic!("a loop of two edges, and another")
+        };
+        let balls = other.iter().map(|e| (keys, Some(own_ball(e, &new))));
+        let pairs = PairSections::new(balls);
+        let slot = pairs.of(keys[0], keys[1]).expect("two edges");
+        let march = <f64 as crate::AtRestPolicy>::ssi_lane();
+        let from = |pair| {
+            continued_from(walls, (curve, *over), (march, pair)).expect("the edge is served")
+        };
+        ends_agree("the edge", [&from(Some(slot)), &from(None)]);
+        let listed = slot.components().expect("the pair is marched");
+        let at = curve.ders1(0.5 * (over.0 + over.1));
+        let there = continuing_at(listed, walls, at, band());
+        assert!(
+            matches!(there, Ok(Err(SectionVerdict::NoBranch))),
+            "the pair's march has no loop for the edge, got {there:?}"
+        );
+    }
+
     /// **Every edge of a pair picks from one march**, and stands where a
     /// march of its own puts it. Each loop of the old section is two
     /// edges, and the second asks for the pair's surfaces the other way
@@ -6944,8 +7016,7 @@ mod pose_reach_rows {
             ring: geom::RingTorus::fixture(2.0 * CM, r * CM, Tol::witness()),
         };
         let rod = |r: f64| wall(r, x, (0.2, 0.1));
-        let key = |n: u64| crate::SurfaceKey::from(slotmap::KeyData::from_ffi((1_u64 << 32) | n));
-        let keys = [key(1), key(2)];
+        let keys = pair_keys();
         for (label, old, new, in_region) in [
             (
                 "two rods",
@@ -6960,29 +7031,9 @@ mod pose_reach_rows {
                 false,
             ),
         ] {
-            let edges: Vec<_> = marched(&old[0], &old[1])
-                .iter()
-                .flat_map(|c| {
-                    let ((lo, hi), curve) = (c.span(), c.carrier().curve().clone());
-                    let mid = 0.5 * (lo + hi);
-                    [(curve.clone(), (lo, mid)), (curve, (mid, hi))]
-                })
-                .collect();
-            let balls: Vec<_> = edges
-                .iter()
-                .map(|(c, over)| {
-                    let own = super::moved_region(
-                        c,
-                        *over,
-                        (&new[0], &new[1]),
-                        &span(c, *over),
-                        1.0,
-                        band(),
-                    );
-                    let own = own.expect("decided").expect("a slide");
-                    in_region.then(|| own.expect("a ruled pair's own ball"))
-                })
-                .collect();
+            let edges = halves(&old);
+            let ball = |edge| in_region.then(|| own_ball(edge, &new));
+            let balls: Vec<_> = edges.iter().map(ball).collect();
             let alone = PairSections::new([(keys, balls[0])]);
             assert!(alone.of(keys[0], keys[1]).is_none(), "{label}: one edge");
             let pairs = PairSections::new(balls.iter().map(|ball| (keys, *ball)));
@@ -6996,21 +7047,12 @@ mod pose_reach_rows {
                 };
                 let march = <f64 as crate::AtRestPolicy>::ssi_lane();
                 let from = |pair| {
-                    let got = continued_from(walls, (curve, *over), (march, pair))
-                        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                    let at = got.over.expect("a marched section says where it lies");
-                    (got.carrier, at)
+                    continued_from(walls, (curve, *over), (march, pair))
+                        .unwrap_or_else(|e| panic!("{label}: {e:?}"))
                 };
-                let (shared, own) = (from(Some(slot)), from(None));
-                let ends = |(c, (t0, t1)): &(Curve3<f64>, (f64, f64))| [c.eval(*t0), c.eval(*t1)];
-                for (p, q) in ends(&shared).into_iter().zip(ends(&own)) {
-                    let off = p.distance(q);
-                    assert!(
-                        off < 2.0 * band().zero(),
-                        "{label}: {off} from its own march"
-                    );
-                }
-                let same = |c: &Curve3<f64>| format!("{c:?}") == format!("{:?}", shared.0);
+                let shared = from(Some(slot));
+                ends_agree(&label, [&shared, &from(None)]);
+                let same = |c: &Curve3<f64>| format!("{c:?}") == format!("{:?}", shared.carrier);
                 let listed = slot.components().expect("the pair is marched");
                 assert!(
                     listed

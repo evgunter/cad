@@ -1585,7 +1585,7 @@ fn continuing<T: geom::StoresFoot>(
 /// cross product of the surfaces' normals, against the old edge's own
 /// ([`section_marched`] states the rule). The turn and the sense are read
 /// at the least of its knot spans' feet ([`passes_nearest`]).
-fn continuing_at<T: geom::StoresFoot>(
+pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
     (p, d): (Point3<T>, Vec3<T>),
