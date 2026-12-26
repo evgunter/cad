@@ -107,6 +107,18 @@ fn a_crease_and_a_flat_turn_cut_by_hand_are_no_fold() {
     assert_eq!(turns(&findings), [], "a flat turn: {findings:?}");
 }
 
+/// **A wall that pinches where it is cut is refused as a pinch.** At 0
+/// degrees one wall of each strut has no direction off it at one height, where
+/// the way that the rectangle's side runs and the way that the arc starts blend
+/// to nothing.
+#[test]
+fn a_strut_cut_where_a_wall_pinches_is_refused_at_rest() {
+    let (findings, _) = cut(0.0, 0.726_151_224_132_716_7, 0.0);
+    let told = turns(&findings);
+    assert!(!told.is_empty(), "{findings:?}");
+    assert!(told.iter().all(|t| t.2 == ChangeKind::Pinch), "{told:?}");
+}
+
 /// **A cut that misses the fold is refused too, however near it**: the edge
 /// that holds the fold has a short folded stretch at its end, through which
 /// check 4 reads no class. It is said of the edge, by whichever of check 4's
@@ -145,4 +157,21 @@ fn a_strut_cut_beside_its_fold_is_refused_at_rest() {
         passed.is_empty(),
         "passed when cut off the fold by {passed:?}"
     );
+}
+
+/// **A longer folded stretch can slip past check 4's class as a shorter one
+/// does.** Cut 3% of the strut past its fold, the edge that holds the fold has
+/// no class, though 0.1% and 1% past it check 4 finds the turn itself: which
+/// of them it meets turns on where the reading's pieces fall. The turn inside
+/// the edge is what refuses it.
+#[test]
+fn a_strut_cut_well_past_its_fold_is_refused_for_the_turn_inside_it() {
+    let (findings, cuts) = cut(45.0, 15.0 / 22.0 + 3e-2, 0.0);
+    for (_, [holds, _]) in cuts {
+        let told = |finding: &ValidationError| {
+            matches!(finding, ValidationError::EdgeTurnFolds { edge, kind: ChangeKind::Fold }
+                if *edge == holds)
+        };
+        assert!(findings.iter().any(told), "{holds:?}: {findings:?}");
+    }
 }

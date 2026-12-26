@@ -676,24 +676,35 @@ promises. Here is how each is checked.
   (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`,
   `work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
-- **A vertex where the corner turns stands only where the faces lie
-  flat** ([topology.conventions]): two edges between the same two faces
-  meet there and nothing else does, the one convex and the other concave.
-  Each edge by itself is a sound crease, so the vertex is asked, however
-  it came to be there: cut by hand, by a Boolean, or read from a file. A
-  fold or a pinch refuses (`TurnFolds`), and one that is not told refuses
-  as undecided (`TurnUndecidedAtRest`), each naming the vertex and both
-  edges. A face has one normal at a vertex inside its boundary's run,
-  since no face chart holds a crease (check 1, `CreasedSurface`), so a
-  corner that turns there closes there on both sides. At a cone's or a
-  spindle's apex, or where a side of a spline chart is one point, a face has
-  no normal: a corner may turn there with nothing folded, and the check
-  says nothing. Today's means: both
-  normals at the vertex, read as the loft reads them before it cuts
-  (`geom_brep::WedgeWalk::stands_at`), between two rows, a row and a plane,
-  or two analytic faces. *Not yet*: a spline face beside a curved analytic
-  one, and a spline face with no certified image of the edge
-  (`work/loftmatch/a-turned-vertex-beside-a-spline-face-with-no-row-is-not-read.md`).
+- **A corner turns only where the faces lie flat**, at a vertex or inside
+  an edge ([topology.conventions]). Each piece of an edge that is cut at a
+  fold is by itself a sound crease up to its end, so the vertex is asked,
+  however it came to be there: cut by hand, by a Boolean, or read from a
+  file. A fold or a pinch refuses, and names the vertex and both edges
+  (`TurnFolds`); one that is not told refuses as undecided
+  (`TurnUndecidedAtRest`).
+  - *The vertex* is one that two edges between the same two faces share
+    with nothing else, the corner turned one way on the one and the other
+    way on the other. A face has one normal there, since no face chart
+    holds a crease (check 1, `CreasedSurface`), so a corner that turns
+    there closes there. At a cone's or a spindle's apex, or where a side of
+    a spline chart is one point, a face has no normal: a corner may turn
+    there with nothing folded, and the check says nothing.
+  - *An edge that check 4 could not class* along its whole length may hold
+    the fold itself, in a stretch by its end that the class was not read
+    through. It is asked for each turn inside it, and one that is decided a
+    fold or a pinch refuses (`EdgeTurnFolds`). One that is not decided
+    leaves the edge as check 4 leaves it, with no class and no finding.
+    *Not yet*: such an edge is nowhere said to be undecided
+    (`work/loftmatch/an-edge-with-no-class-whose-turn-is-not-decided-passes-tier-3.md`).
+    Beside a vertex such an edge has the turn that it is decided to have
+    just past ε from there.
+  - Today's means: the reading that the loft takes before it cuts
+    (`geom_brep::WedgeWalk::changes`, `turn_beside`, `stands_at`), between
+    two rows or a row and a plane, and at a vertex between two analytic
+    faces too. *Not yet*: a spline face beside a curved analytic one, and a
+    spline face with no certified image of the edge
+    (`work/loftmatch/a-turned-vertex-beside-a-spline-face-with-no-row-is-not-read.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
   is legal only if `κ_rel` is clear of zero, and is then stored as the
