@@ -4827,6 +4827,9 @@ failure-output = "immediate-final"
 #    0.90 s  sweep::all a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned
 #    0.74 s  sweep::all a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is
 #    0.54 s  sweep::all a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned
+# Two rods that cross, one union of them and then five with their volumes (this box, dev, beside other runs):
+#    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
+#   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
@@ -6052,6 +6055,7 @@ not (
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn) | test(=pcurve_cache::speed_net_rows::a_net_round_the_axis_reads_each_parts_own_lever))) |
   (binary_id(geom-brep) & test(=contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms)) |
   (binary_id(geom) & test(=curves::nurbs::speeds::tests::a_short_ask_of_a_long_net_cuts_its_own_spans_once)) |
+  (binary_id(sweep::all) & (test(=two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite) | test(=two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume))) |
   (binary_id(topo) & test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor)) |
   (binary_id(geom-brep) & (test(=contact::tests::a_rows_stretch_is_no_shorter_than_the_row) | test(=contact::tests::a_run_of_knots_beside_the_other_walls_changes_no_class) | test(=contact::tests::arc_rim_rows::a_joint_at_an_edges_end_but_for_rounding_reads_the_touch) | test(=contact::tests::arc_rim_rows::a_joint_beside_an_edges_end_moves_no_wall) | test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=curve_pair::two_projections_rows::either_order_gives_one_answer) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam) | test(=ssi::apart::rows::a_sides_cover_reaches_the_rows_end))) |
   (binary_id(topo) & (test(=link::cone_oracle::a_least_at_an_end_moves_as_the_end_does))) |
