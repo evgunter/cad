@@ -4,7 +4,7 @@ kind: issue
 title: a loft with a collapsed side builds at f64 and refuses at a dual: a dual has no identity channel, so no row of its net reads as one stored point
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -53,3 +53,12 @@ not beside it.
 `crates/sweep/tests/a_loft_wall_runs_from_a_side_to_a_corner.rs`
 (`a_wall_comes_to_a_corner_at_every_scalar`) pins the refusal, so it goes
 red when this lands.
+
+## 2026-12-26 — taken by SPLINEWALL, and P1
+
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg (a spline meridian that ends on the axis) builds at `f64`
+and refuses its finish at `Dual<f64>`, as a quarter turn and as a full
+one, while the same wall clear of the axis finishes at the dual, so
+the cause is likely this one (not traced). The egg
+has to build at every lane scalar (`the-egg-and-the-elliptic-prism-meet-the-bar`), so
+this row blocks it. Moved here from DUALFINISH by `git mv`.
