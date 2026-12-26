@@ -499,7 +499,7 @@ pub(crate) fn resolve<T: Decide>(
 /// may hold both sides of a fold (straddling it, or reflex), a side the
 /// band cannot read, and an irregular point refuse as a crease. A corner with a
 /// bound known by a spline's fitted slope alone
-/// ([`crate::star::Departure::is_fitted`]) is not known to be convex, and may
+/// ([`crate::star::Departure::by_slope`]) is not known to be convex, and may
 /// hold both.
 fn spline_normal<T: Decide>(
     body: &Body<T>,
@@ -537,8 +537,8 @@ fn spline_normal<T: Decide>(
         } else {
             body.mate(half).ok_or(unplaced)?
         };
-        let departure =
-            crate::star::Departure::of(body, vertex, leaving, band).map_err(|_| unplaced)?;
+        let departure = crate::star::Departure::or_by_slope(body, vertex, leaving, band)
+            .map_err(|_| unplaced)?;
         Ok(((uv.x, uv.y), pcurve.chart_box(near.0, near.1), departure))
     };
     let out = crate::live::proven(&body.half_edges, into, EntityId::HalfEdge).next;
@@ -548,7 +548,7 @@ fn spline_normal<T: Decide>(
     let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), at).lever();
     // The face's corner sweeps counter-clockwise about its outward
     // normal from the edge leaving the vertex to the one arriving.
-    let known = !own.is_fitted() && !next.is_fitted();
+    let known = !own.by_slope() && !next.by_slope();
     let corner = known.then(|| {
         let arm = geom_brep::sector_shape::CornerArm::of(own.reach(), next.reach());
         ((own.dir(), next.dir()), arm)

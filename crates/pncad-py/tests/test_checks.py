@@ -773,7 +773,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         store = Workspace(str(directory))
-        store.create(part)
+        store.create(part, missing="refuse")
         outer = Doc("pncad-carried-coincidence")
         instance = outer.insert(
             Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), outer.world)
@@ -817,7 +817,7 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
         store = Workspace(str(directory))
-        store.create(part)
+        store.create(part, missing="refuse")
         outer = Doc("pncad-checks-copy")
         lower = slab(outer, 0.0, 1.0)
         placed(outer, lower, Frame.translation((0 * m, 0 * m, 0 * m)))

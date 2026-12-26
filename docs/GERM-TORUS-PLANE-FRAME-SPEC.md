@@ -706,15 +706,15 @@ Rows run in-crate, against `pair_section_frame_at` and
   dispatch (its frame retired in SECT step 1a; the pair now reads its
   section). Here no later door can use the
   frame: the table routes the quartic to the general rung and no carrier
-  holds it. So the first door that reads the table owns the refusal, as
-  the cone's hyperbola refuses at its frame. The proof is kept for the
+  holds it. So the first door that reads the table owns the refusal. The
+  proof is kept for the
   day the general rung retires.
 - **Q3 The general pose's refusal type** (answered: a new
   `GermSectionSpiric`; retired since, the general pose being the
   section value's, §1.2). Not `GermFrameUnsupported`, which says the kind
   pair has no arm, and it will have one. Not `GermSectionOpenConic`:
-  the hyperbola's arc is minted (C1) and only the Boolean's crossing
-  layer for a NURBS carrier is missing, while the spiric quartic's
+  the hyperbola's arc is minted (C1) and carried, and that refusal is
+  for an arc that cannot be written, while the spiric quartic's
   general rung is unbuilt (the table's own text: "blocked on the
   torus's exact meters conversion"). Its recourse differs too: the
   spiric quartic's is the torus's meeting recourse, the hyperbola's

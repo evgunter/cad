@@ -44,6 +44,7 @@ mod plane_pieces;
 pub(crate) mod role;
 mod seam_pair;
 mod select;
+mod split_crossings;
 mod successor;
 mod table;
 pub(crate) mod words;
@@ -90,7 +91,7 @@ pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
-    CapEnd, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
+    CapEnd, EdgeTurnTo, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
     NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
     RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
     band_rim, carried, meridian_vertex,

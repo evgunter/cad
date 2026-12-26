@@ -65,14 +65,17 @@ mod tests {
         // height: 20 of the 108 points (ten at each height, all at one
         // distance from the axis) moved one or two ulp in `x` or `y`, and
         // the volume went back to `WANT`'s bits; the points' digest is a
-        // third value.
+        // third value. Then nearpoint's PR 11180 read a planar face by its
+        // strip, inside the feet of its stored boundary, and not at its
+        // edges' mean height: the volume rose one ulp again, and the points
+        // held.
         test_utils::pinned_red::row(
             tol.eps(),
             &test_utils::pinned_red::every_row(),
             "the impeller's digest",
             &[
                 "the impeller's product moved",
-                "left: (4614309978810060332, 8480486460173044205, 108)",
+                "left: (4614309978810060333, 8480486460173044205, 108)",
             ],
             || {
                 let got = digest();

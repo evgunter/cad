@@ -18,8 +18,8 @@ target **node** (`crates/viewer/src/blend.rs:876`), by
 `pncad::select::all_edges`. A split's halves are two reads with a table
 each, and a split named alone has none (`all_bodies`' own doc,
 `crates/editor-core/src/names/mod.rs`), so the answer is always the empty set. The
-shell tool asks the same of faces (`crates/viewer/src/shelltool.rs:467`), read in
-the code and not run.
+shell and draft tools ask the same of faces (`FaceList::reconcile`,
+`crates/viewer/src/facelist.rs`), read in the code and not run.
 
 Main does this too; PR 10254 changes neither. Its row
 `a_let_go_edge_leaves_its_one_body_selected` (`crates/viewer/src/app.rs`)

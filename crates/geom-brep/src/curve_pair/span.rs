@@ -31,7 +31,7 @@
 //!   off the carrier, its chord past the band: there a side refuses, in
 //!   every lane, whichever copy it is read on;
 //! - a parameter that is read against no end is named within half a turn of
-//!   the span's middle ([`Span::branch`]), the copy nearest the span: one
+//!   the span's middle ([`Span::turn_about_middle`]), the copy nearest the span: one
 //!   already decided inside it ([`Hit::On`], [`Span::witness_params`]), and
 //!   one a polish starts from (`curve_pair::pose`). That window ties at the
 //!   middle's antipode, past the span.
@@ -197,6 +197,7 @@
 
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
@@ -379,7 +380,7 @@ pub enum PastBy {
 pub enum Hit<T> {
     /// On the carrier and inside the span.
     On {
-        /// The parameter, on the branch about the span's middle.
+        /// The parameter, on the turn about the span's middle.
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
@@ -393,7 +394,7 @@ pub enum Hit<T> {
 pub enum Reading<T> {
     /// On the carrier and inside the span.
     On {
-        /// The parameter, on the branch about the span's middle.
+        /// The parameter, on the turn about the span's middle.
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
@@ -909,6 +910,12 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// The points at the span's first and last parameters, as the span
+    /// names them ([`Self::joined`]); an endless span's are its seam.
+    pub(super) fn end_points(&self) -> (Point3<T>, Point3<T>) {
+        self.ends
+    }
+
     /// Whether the span has ends: `false` for [`Self::endless`].
     pub fn ended(&self) -> bool {
         self.ended
@@ -1087,14 +1094,13 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// `t` within half a turn of the span's middle on a closed carrier,
-    /// `t` itself on an open one ([`Curve3::branch_near`]): the naming of
+    /// `t` itself on an open one ([`Curve3::turn_near`]): the naming of
     /// a parameter decided inside the span, or a polish's start (module docs,
     /// "Two namings"). One read against the ends is named by
     /// [`Self::on_turn`]: at the middle's antipode this one is a choice of
     /// rounding's, and the choice says which end is past.
-    pub fn branch(&self, t: T) -> T {
-        self.carrier
-            .branch_near(t, geom::mid_param(self.t0, self.t1))
+    pub fn turn_about_middle(&self, t: T) -> T {
+        self.carrier.turn_near(t, geom::mid_param(self.t0, self.t1))
     }
 
     /// **Whether the span is a whole turn of its closed carrier**: the
@@ -1135,7 +1141,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// nothing holds it: the span's ends, but of an endless span, and of one
     /// that is a whole turn ([`Self::whole_turn`]). Past either end such a span
     /// goes on at its other, so an end stops no search: a place found past one
-    /// is a place of the span, named by [`Self::branch`] ([`Self::found_at`]).
+    /// is a place of the span, named by [`Self::turn_about_middle`] ([`Self::found_at`]).
     ///
     /// It says where to look and decides nothing, so it is off the record. A
     /// turn left undecided holds the search as an end does.
@@ -1152,10 +1158,10 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **The name of `t`, where a search held to `run` ended**
     /// ([`Self::search_run`]): `t` itself where the span's ends held it, and
-    /// on a whole turn the copy on the span ([`Self::branch`]).
+    /// on a whole turn the copy on the span ([`Self::turn_about_middle`]).
     pub(super) fn found_at(&self, t: T, run: Option<(T, T)>) -> T {
         if self.ended && run.is_none() {
-            self.branch(t)
+            self.turn_about_middle(t)
         } else {
             t
         }
@@ -1207,11 +1213,16 @@ impl<'a, T: Decide> Span<'a, T> {
                 Result::is_err,
             );
             if place == Ok(Place::Inside) {
-                let t = self.branch(t);
+                let t = self.held_param(t);
                 ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
             }
         }
         ts
+    }
+
+    /// The parameter of the span nearest `t`, named on the span's own turn.
+    pub(super) fn held_param(&self, t: T) -> T {
+        self.hold(self.turn_about_middle(t))
     }
 
     /// **Whether `q` is on the span, within the band** (module docs,
@@ -1250,12 +1261,19 @@ impl<'a, T: Decide> Span<'a, T> {
             }
         }
         let ends = (self.t0, self.t1);
+        // A member within the band is cleared by no lower bound of the box's, so
+        // each road past this ends inside as well, or refuses.
         let within = |distance: T, why| {
             let spare = band.escalate_width().at::<T>() - distance;
-            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why).shows_positive()
+            k_stats::prove_one_sided(SpanRead::Near, Margin::of(spare), why)
+                .prunes(SizedPass::Positive)
+                .is_some()
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
-            if within(distance, "a span not proved near is read past the band") {
+            if within(
+                distance,
+                "a proof: the distance is then decided, and holds the member's",
+            ) {
                 return Ok(Place::Inside);
             }
             let clear = decide_reported(SpanRead::Clear, Margin::of(distance), band)
@@ -1271,7 +1289,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let foot = self.carrier.foot_within(q, ends, near, band);
         if within(
             foot.gap(),
-            "a foot not proved near leaves the walk to answer",
+            "a proof: the walk clears no box with a member that near",
         ) {
             return Ok(Place::Inside);
         }
@@ -1279,7 +1297,7 @@ impl<'a, T: Decide> Span<'a, T> {
             let foot = self.carrier.foot_within(q, ends, mid, band);
             within(
                 foot.gap(),
-                "a foot not proved near leaves the place undecided",
+                "a proof: a foot not proved near leaves the place refused",
             )
         })?;
         match (walked, kept) {
@@ -1356,7 +1374,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let named = |span: &Span<'_, T>, t: T::Value, run: Option<(T, T)>| {
             let middle = geom::mid_param(span.t0, span.t1).without_tangent();
             match run {
-                None if span.ended => span.carrier.value_view().branch_near(t, middle),
+                None if span.ended => span.carrier.value_view().turn_near(t, middle),
                 _ => t,
             }
         };
@@ -2145,7 +2163,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 let place = Place::Inside;
                 Ok(Answered::with(
                     Spot { place, restarted },
-                    (self.branch(t), margin),
+                    (self.turn_about_middle(t), margin),
                 ))
             }
             (Ok(ApartPlace::Inside), Err(carrier)) => Err(SpanRefusal::Carrier(carrier)),

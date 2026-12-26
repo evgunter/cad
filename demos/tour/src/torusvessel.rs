@@ -81,7 +81,7 @@
 //!    body), and the trimmed tessellation lane meshes the torus wall
 //!    from the torus chart's row, the caps on the planar lane
 //!    (`tests/torusvessel.rs`). It has no panel yet
-//!    (`work/tesslane/the-sectioned-vessel-meshes-and-has-no-panel.md`). The
+//!    (`work/demos/the-sectioned-vessel-meshes-and-has-no-panel.md`). The
 //!    sphere half of the same rim family hollows and renders through:
 //!    its cavity's lens face is bounded by circles tilted against the
 //!    sphere's chart, which the flux arm measures by Gauss–Bonnet

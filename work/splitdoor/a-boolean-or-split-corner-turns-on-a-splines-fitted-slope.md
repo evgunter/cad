@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-26
 priority: P1
 cost: H
+branch: splitdoor/corner-directions
 ---
 
 Found by EMBEDGATE from the code, 2026-12-24, on main `458085c7a7`, while

@@ -1814,7 +1814,7 @@ FAMILIES: dict[str, str] = {
     # THE SECOND ARRIVED WITH THE DOOR ITSELF. `mc::sample_offsets`
     # was added on the Rust side because a tour cell needed to LOOK at
     # a sample rather than read a summary over all of them
-    # (`work/props/mc-lanes-draws-are-not-reproducible-from-outside-the-crate`);
+    # (`work/pydoor/mc-lanes-draws-are-not-reproducible-from-outside-the-crate`);
     # nothing forced the binding at the same time, because the cell
     # that motivated it is a Rust one. A Python consumer is therefore
     # exactly where every consumer was before the door existed: able
@@ -2998,6 +2998,9 @@ NOT_BOUND = {
     # A crossing's sense: a field of a `RoleSeg`, the inside of a name,
     # for `RoleSeg`'s reason.
     "Sense": SHAPE,
+    # Which way a loft's edge turns at the vertex that ends it: a role
+    # segment's payload, read as the segment's kind (`SegTag.Turn`).
+    "EdgeTurnTo": SHAPE,
     "Side": SHAPE,
     # Where a name door reads a table: a node at its one output or a
     # read, which Python spells as the `NodeId | Var` argument itself.
@@ -4257,6 +4260,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
     "ValidationError::CycleSideUndecided": "ValidationFinding.variant",
+    "ValidationError::FaceRegionUnbuilt": "ValidationFinding.variant",
     "ValidationError::RingWoundWithFace": "ValidationFinding.variant",
     "ValidationError::LoopsNotShownApart": "ValidationFinding.variant",
     "ValidationError::LoopPlaceUnread": "ValidationFinding.variant",

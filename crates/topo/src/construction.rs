@@ -1730,6 +1730,39 @@ pub trait Construct<T: geom_core::Real> {
     where
         T: Decide,
         T: crate::props::AtRestPolicy;
+    /// **An edge ends where the way its two faces meet changes**
+    /// (`docs/DESIGN.md` `[topology.conventions]`): `edge` cut at every
+    /// place along it where its faces turn from a convex crease to a
+    /// concave one, or back, and lie flat ([`mod@crate::crease_run`]).
+    /// The door that gives an edge its description states it whole, calls
+    /// this, and states each piece that comes back.
+    ///
+    /// Every change that a reading shows is decided flat before anything is
+    /// cut there: a piece beside a fold is by itself a crease that closes
+    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// are then read as the edge was, until none turns. An
+    /// edge that no reader follows comes back whole, as does one whose
+    /// crease touches flat and returns to its own side.
+    ///
+    /// # Errors
+    ///
+    /// [`PartingStopped`](crate::PartingStopped): a fold, a pinch or an
+    /// undecided change, an edge that turns past its bound of cuts among
+    /// them, or a cut's own refusal. It hands back the pieces cut so far,
+    /// each a legal split, and the body is usable with them: whole, where
+    /// the first reading refused.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::split_edge`].
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy;
     /// **The join** (`docs/DESIGN.md`, maximal edges): every joinable
     /// vertex ([`joinable_vertices`](crate::joinable_vertices)) of the body, one at a time in
     /// vertex-arena order until none is left, killed and its two edges
@@ -1773,8 +1806,8 @@ pub trait Construct<T: geom_core::Real> {
     /// `within` is taken, so a vertex the call does not hold can neither
     /// be joined nor refuse it. The rows the kills moved are re-derived
     /// over the joined edges' faces alone: the killed edges' rows are
-    /// dropped and [`crate::pcurves::mint_pcurves_of`] runs on the faces
-    /// each kept edge bounds, where the body carries rows at all.
+    /// dropped, and the rows of each face a kept edge bounds are dropped
+    /// and completed again (`crate::pcurves`' completion).
     ///
     /// The kills run under one surgery scope ([`crate::surgery`]), so a
     /// run of joins derives tier 1 once, at its close; a run that joins
@@ -2000,8 +2033,8 @@ pub trait Construct<T: geom_core::Real> {
     /// sides swapped, and it takes their answer: a swap onto the same
     /// chart carries every row untouched, and a swap onto a different
     /// one drops the rows of the face's loops, proven whole in the plan
-    /// ([`Body::half_edges_proven_whole`]), deriving nothing. A caller that wants the face's rows on its new chart
-    /// runs [`crate::pcurves::mint_pcurves`]. Leaving them was silent
+    /// ([`Body::half_edges_proven_whole`]), deriving nothing: the finish
+    /// derives the face's rows on its new chart. Leaving them was silent
     /// wherever the new surface does not mint — tier 3's pcurve pass
     /// skips such a face — so what the drop removes is a wrong row no
     /// reader could be warned about.
@@ -2338,8 +2371,8 @@ pub trait Construct<T: geom_core::Real> {
     /// which reads all three from the body and reads the stored
     /// certificate only where they are its support.
     ///
-    /// The ordinary producer is [`crate::pcurves::mint_pcurves`], which
-    /// the splitting lane runs on every side it mints.
+    /// The ordinary producers are the Euler operators' site mint
+    /// (`crate::pcurves::site_rows`) and the finish's completion.
     fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -2721,6 +2754,18 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: crate::props::AtRestPolicy,
     {
         Body::split_edge(self, edge, t, tol)
+    }
+
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy,
+    {
+        Body::part_at_changes(self, edge, band, tol)
     }
 
     fn join_edges(&mut self, band: Band, tol: Tol) -> Result<Vec<EdgeJoin>, BooleanError>

@@ -260,7 +260,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let missed = |miss: PinMiss| SplitRowError {
             half_edge,
             refusal: SplitRefusal::Joint(match miss {
-                PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause) => Some(cause),
+                PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause) => Some(cause),
                 PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_) => None,
             }),
         };
@@ -1005,17 +1005,15 @@ pub(crate) fn site_rows<T: Decide>(
             .copied()
             .map(SiteHalf::Existing)
     };
-    let every_half = || -> Vec<SiteHalf> {
-        face.loops
-            .iter()
-            .flat_map(|lp| -> Vec<SiteHalf> {
-                match lp {
-                    SiteLoop::Rewired(halves) => halves.clone(),
-                    SiteLoop::Kept(key) => kept_halves(*key).collect(),
-                }
-            })
-            .collect()
+    let every_loop = || {
+        face.loops.iter().map(|lp| -> Vec<SiteHalf> {
+            match lp {
+                SiteLoop::Rewired(halves) => halves.clone(),
+                SiteLoop::Kept(key) => kept_halves(*key).collect(),
+            }
+        })
     };
+    let every_half = || -> Vec<SiteHalf> { every_loop().flatten().collect() };
     // A half the body holds enters at its start vertex. A new half's
     // vertex may not exist before the surgery, so it enters at its
     // carrier's end, which the edge certificate pins to the vertex the
@@ -1025,7 +1023,9 @@ pub(crate) fn site_rows<T: Decide>(
             SiteHalf::Existing(he) => {
                 let (carrier, t0, t1) = half_edge_carrier(body, he).unwrap_or_else(|e| {
                     unreachable!(
-                        "site_walks walks only a loop no null edge holds open (held_open): {e}"
+                        "site_rows reads the carriers of the loops it walks, which no null edge \
+                         holds open (site_walks), and of the edges it reads a reach over, less \
+                         the null ones: {e}"
                     )
                 });
                 (carrier, t0, t1, is_plus(body, he), entry_vertex(body, he))
@@ -1170,23 +1170,29 @@ pub(crate) fn site_rows<T: Decide>(
         // The closed-form derivation refusing, a branch meeting no
         // neighbour, or a loop that does not close: the face is cleared.
         // Each half's reach is read over the face the door mints, as the
-        // door leaves it and alone ([`edge_reach`]).
+        // door leaves it and alone ([`edge_reach`]): the arcs of every loop,
+        // and the vertices of each that no null edge holds open. An open
+        // loop's section is still to be closed by a chord, which lies on the
+        // face and so within the reach from above, but may part the loop's
+        // vertices from this edge, so none of them is read for the reach from
+        // below. A null edge has no carrier and no length, and adds no arc.
         let reach = |i: usize| {
-            let boundary: Vec<_> = every_half()
-                .into_iter()
-                .map(|at| {
-                    let (carrier, t0, t1, ..) = traversal(at);
-                    (carrier, t0, t1)
-                })
-                .collect();
+            let (mut boundary, mut points) = (Vec::new(), Vec::new());
+            for halves in every_loop() {
+                let null =
+                    |at: &SiteHalf| matches!(*at, SiteHalf::Existing(he) if held_open(body, [he]));
+                let open = halves.iter().any(null);
+                for at in halves.into_iter().filter(|at| !null(at)) {
+                    let (carrier, t0, t1, _, vertex) = traversal(at);
+                    boundary.push((carrier, t0, t1));
+                    if !open {
+                        points.push(vertex);
+                    }
+                }
+            }
             let (carrier, t0, t1, ..) = traversal(halves[i]);
-            Some(edge_reach(
-                &carrier,
-                (t0, t1),
-                (chart.surface(), &boundary),
-                every_half().into_iter().map(|at| traversal(at).4),
-                band,
-            ))
+            let face = (chart.surface(), &boundary[..]);
+            Some(edge_reach(&carrier, (t0, t1), face, points, band))
         };
         let Ok(pinned) = walk_cycle(chart, face.sense, n, item, |i| keep[i], &reach, band, true)
         else {
@@ -1331,7 +1337,7 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
         JointSides::of_halves(half_edge_face(body, half_edge).sense(), own, own, None),
     ) {
         Ok(element) => Ok(Some(element)),
-        Err(PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
+        Err(PinMiss::Escalated(cause, _) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
         Err(PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_)) => Err(None),
     }
 }

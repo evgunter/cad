@@ -171,6 +171,7 @@ mod cut;
 mod departure;
 pub(crate) mod ground;
 mod order;
+mod run;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};

@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-26
 priority: P1
 cost: M
+branch: splitdoor/corner-directions
 ---
 
 Found by EMBEDGATE from the code, 2026-12-24, on main `458085c7a7`, while
@@ -52,7 +53,7 @@ its edges leave on one side of it, and then has no one normal.
 An edge that bounds a spline face never takes its direction from its two faces,
 since a spline face says none (`star::ground`). So a corner with a spline edge at
 a crease is no longer taken as convex
-(`star::Departure::is_fitted`): it is read as one that may hold both sides, which
+(`star::Departure::by_slope`): it is read as one that may hold both sides, which
 has a normal where the two agree within the band and refuses, `Crease`, where
 they do not. Off a crease nothing changes.
 

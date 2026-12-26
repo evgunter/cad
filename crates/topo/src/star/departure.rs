@@ -26,8 +26,8 @@ use super::{StarFault, ground};
 pub(crate) struct Departure<T: Real> {
     /// The direction, and how far the true one can stand from it.
     heading: Heading<T>,
-    /// [`Self::is_fitted`].
-    fitted: bool,
+    /// [`Self::by_slope`].
+    by_slope: bool,
     reach: EdgeReach<T>,
     behind: Behind<T>,
 }
@@ -78,6 +78,39 @@ impl<T: Decide> Departure<T> {
         he: HalfEdgeKey,
         band: Band,
     ) -> Result<Self, StarFault> {
+        Self::read(body, (vertex, he), band, Err)
+    }
+
+    /// **[`Departure::of`], a spline's own slope standing where its two faces
+    /// do not decide its direction**, as it does where they are of kinds that
+    /// say none ([`Departure::by_slope`]). For tier 3's corners
+    /// ([`crate::validate::side`]), where an edge with no direction is passed
+    /// over in silence (*not yet* refused there:
+    /// `work/restfront/a-pinch-corner-at-a-short-spline-edge-is-read-by-its-fitted-slope.md`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Departure::of`], but for an undecided direction.
+    pub(crate) fn or_by_slope(
+        body: &Body<T>,
+        vertex: VertexKey,
+        he: HalfEdgeKey,
+        band: Band,
+    ) -> Result<Self, StarFault> {
+        Self::read(body, (vertex, he), band, |why| match why {
+            ground::Unsaid::Undecided => Ok(None),
+            why => Err(why),
+        })
+    }
+
+    /// [`Departure::of`], `unsaid` what is done where a spline's two faces do
+    /// not give its direction.
+    fn read(
+        body: &Body<T>,
+        (vertex, he): (VertexKey, HalfEdgeKey),
+        band: Band,
+        unsaid: impl FnOnce(ground::Unsaid) -> Result<Option<Heading<T>>, ground::Unsaid>,
+    ) -> Result<Self, StarFault> {
         let far = body.proven_half_edge_end(he);
         let base = body.resolve_vertex_point(vertex, Proven);
         let p_far = body.resolve_vertex_point(far, Proven);
@@ -87,7 +120,7 @@ impl<T: Decide> Departure<T> {
         // cover-reader: two-sided — the one door of a departure: its reach from the vertex, which every corner predicate takes through the corner's arm and decides at both bounds where it is known only from both sides (a bigger cover then only turns agreement into a straddle, which refuses); on a line or a circle arc it is the cover's far distance itself, exact, where a looser cover lengthens the arm and reads a definite sign sooner
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
-        let ((heading, fitted), behind) = if curve.carrier().as_line().is_some() {
+        let ((heading, by_slope), behind) = if curve.carrier().as_line().is_some() {
             (
                 (
                     Heading::exact(crate::straight_edge::heading(body, he).unwrap_or_else(|| {
@@ -99,14 +132,12 @@ impl<T: Decide> Departure<T> {
             )
         } else {
             let he_plus = he == edge.record().he_plus;
-            let spline = matches!(
-                curve.carrier(),
-                geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-            );
+            let spline = ground::is_fitted(curve.carrier());
             let departure = geom_brep::ConicDeparture::of(curve, he_plus);
             let (t0, t1) = curve.params();
             let toward = if he_plus { (t0, t1) } else { (t1, t0) };
             let said = ground::edge_direction(body, he_data.edge, base, toward, band)
+                .or_else(unsaid)
                 .map_err(|why| StarFault::Direction(he_data.edge, why))?;
             (
                 (
@@ -122,7 +153,7 @@ impl<T: Decide> Departure<T> {
         };
         Ok(Self {
             heading,
-            fitted,
+            by_slope,
             reach: reach.drifting(heading.error.map(crate::link::DirError::drift)),
             behind,
         })
@@ -143,8 +174,8 @@ impl<T: Real> Departure<T> {
     /// **Whether the direction is a spline's own fitted slope**, which its
     /// certificate does not bound: its two faces are of kinds that say none
     /// ([`ground::edge_direction`]).
-    pub(crate) fn is_fitted(&self) -> bool {
-        self.fitted
+    pub(crate) fn by_slope(&self) -> bool {
+        self.by_slope
     }
 
     /// How far the edge reaches from the vertex.
@@ -159,14 +190,14 @@ impl<T: Real> Departure<T> {
 
     /// The edge's curvature vector where its departure is its tangent:
     /// a line's zero, a circle's or an ellipse's; `None` for a spiric or a
-    /// spline, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]).
+    /// spline, whose curvature carries no bound
+    /// ([`geom_brep::BendBounds`]).
     pub(crate) fn bend(&self) -> Option<Vec3<T>> {
         match self.behind {
             Behind::LineEdge { .. } => Some(Vec3::zero()),
             Behind::CurvedEdge { bend, .. } => match bend.bounds {
                 geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
-                geom_brep::BendBounds::Unbounded => None,
+                geom_brep::BendBounds::Unbounded | geom_brep::BendBounds::Within { .. } => None,
             },
         }
     }

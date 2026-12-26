@@ -149,7 +149,7 @@ fn a_hooked_edge_leaves_along_its_line() {
         for (he, runs) in [(record.he_plus, along), (record.he_minus, -along)] {
             let vertex = body.get_half_edge(he).unwrap().start;
             let left = Departure::of(&body, vertex, he, band).unwrap();
-            assert!(!left.is_fitted());
+            assert!(!left.by_slope());
             assert!((left.dir().get() - runs).norm() < 1e-12, "{left:?}");
         }
         for share in [0.025 * tol().eps(), 0.5] {

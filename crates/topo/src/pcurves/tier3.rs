@@ -196,7 +196,11 @@ pub fn loop_windings<T: AtRestPolicy>(
         let read = read_loop(face, cycle, (chart, described), period, band)?;
         out.push(match read.singular {
             Some((half_edge, Some(cause))) => {
-                return Err(PcurveMintError::Escalated { half_edge, cause });
+                return Err(PcurveMintError::Escalated {
+                    half_edge,
+                    cause,
+                    asks: super::UndecidedPcurve::Side,
+                });
             }
             Some((_, None)) => ChartWinding {
                 r#loop: lp,

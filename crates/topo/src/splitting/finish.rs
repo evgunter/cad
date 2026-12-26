@@ -1413,8 +1413,8 @@ pub enum SplitFinishError {
     },
     /// A corner of the cut where pieces of the solid touch could not be
     /// read to fuse the pinch's cones ([`super::section_cones`]): a side
-    /// of it has no departure read (a NURBS edge), or its face no normal
-    /// there.
+    /// of it has no departure read (its edge has no certified curve), or
+    /// its face no normal there.
     ConeCornerUnread {
         /// The corner's vertex.
         vertex: VertexKey,
@@ -1775,6 +1775,10 @@ impl SplitFinishError {
                         "whether a spline face along the cut meets its neighbour the same way \
                          between the points it is read at, which its normal bound does not carry there"
                     }
+                    geom_brep::WedgeRung::Kind(_) => {
+                        "the angle between two faces along the cut, one of a kind whose \
+                         curvature the kernel does not yet read"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }
@@ -1841,8 +1845,8 @@ impl SplitFinishError {
             Self::ConeCornerUnread { .. } => write!(
                 f,
                 "a corner of the cut, where pieces of the solid touch, has a side whose \
-                 direction cannot be read (a NURBS edge), so whether it overlaps another \
-                 cannot be decided. {}",
+                 direction cannot be read, so whether it overlaps another cannot be \
+                 decided. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::WholeBodySideEscalated { diag, .. } => diag
@@ -2870,6 +2874,15 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     escalation: escalation.into(),
                 });
             }
+            Err(crate::pcurves::SeamUnread::Kind(kind, diag)) => {
+                return Err(SplitFinishError::WedgeEscalated {
+                    edge,
+                    escalation: geom_brep::WedgeEscalation::at(
+                        geom_brep::WedgeRung::Kind(kind),
+                        diag,
+                    ),
+                });
+            }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
             }
@@ -3230,6 +3243,7 @@ const fn ruled(kind: geom::SurfaceKind) -> bool {
     match kind {
         geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

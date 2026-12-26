@@ -86,3 +86,12 @@ Dumped on both trees: 20 of the 108 points move, ten at each height and all at o
 the hub's axis, each by one or two ulp in `x` or `y`, never in `z`. The volume falls one ulp, onto
 `WANT`'s bits. The pinned stop is now main's digest, with that line. `WANT` and this row stand: the
 points are still not the hand-written ring's.
+
+## And again at nearpoint's PR 11180 (GREEN, lane C)
+
+**Nearpoint's PR 11180 moved the volume back up one ulp** (merge `ae7606e7dbc`, a planar face is read
+by its strip, inside the feet of its stored boundary, and not at its edges' mean height). First-parent
+bisect over main from `816dc7d28a3`: `(…332, 8480486460173044205, 108)` at its first parent
+`f07bbd7c73b`, `(…333, 8480486460173044205, 108)` at the merge. The points held. PR 11180 is a
+deliberate change to how a planar face's volume term is read, and it ran no `demos` job. The pinned
+stop is main's reading again, in PR 11304.
