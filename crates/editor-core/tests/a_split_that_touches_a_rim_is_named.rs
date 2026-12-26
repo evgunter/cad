@@ -333,7 +333,7 @@ fn a_pinched_half_less_two_notches_keeps_its_cusps() {
         let table = table.expect("the cut has a table");
         let cusps = table.iter().filter(|(name, entry)| {
             let said = format!("{name:?}");
-            let foot = said.contains("CrossingVertex") && said.contains("Cap(Start)");
+            let foot = said.contains("CrossingVertex") && said.contains("Cap(Start,");
             foot && name.kind == EntityKind::Vertex && matches!(entry, Entry::Unique(_))
         });
         assert_eq!(cusps.count(), 2, "swapped: {swapped}");
