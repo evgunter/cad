@@ -160,11 +160,12 @@ fn prism<T: Lane>(outline: Outline, holes: Vec<(f64, f64, f64)>) -> Part<T> {
     })
 }
 
-/// A loop turned once about `y`, or `None` where its rounding is past ε.
+/// A loop turned once about `y`, or `None` where a corner of it or the
+/// rounding of what it makes is in the band.
 fn turned<T: Lane>(loop_: ProfileLoop<T>) -> Option<Body<T>> {
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![loop_])
         .validate(tol())
-        .unwrap();
+        .ok()?;
     let axis = sweep::RevolveAxis {
         origin: Point2::new(T::zero(), T::zero()),
         dir: Vec2::new(T::zero(), T::one()),
