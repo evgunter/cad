@@ -1642,7 +1642,11 @@ impl<T: Decide> Body<T> {
     /// **No row of `edge` is left stale**: where the edge takes another
     /// curve ([`StoredOver::Replaced`]) the images of its halves go, on
     /// every chart, and with each the elements of the joints into and out
-    /// of its half, which were decided against it.
+    /// of its half, which were decided against it. A null edge's first
+    /// description stores no image to drop, and the elements beside it
+    /// were read across the point it was
+    /// ([`Body::mev_null`](crate::construction::Construct::mev_null)): with
+    /// an extent it has other joints, so they go too.
     fn swap_edge_curve(
         &mut self,
         edge: EdgeKey,

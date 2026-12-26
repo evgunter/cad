@@ -173,8 +173,9 @@ fn an_edge_described_on_another_interval_keeps_no_row_of_the_old_one() {
 
 /// **`kev_describing`**, taking back a split of every edge of the same
 /// bodies: the kept edge grows from a part of its interval to the whole.
-/// Red as the row above, and where the element of the joint out of the
-/// grown edge stays, decided against the image of the part.
+/// Red as the row above, and on the sphere where the site mint decides
+/// the grown edge's joint at the vertex the kill takes away, and not at
+/// the pole the edge then reaches.
 #[test]
 fn an_edge_grown_by_a_kill_keeps_no_row_of_its_part() {
     for (name, body) in bodies() {
