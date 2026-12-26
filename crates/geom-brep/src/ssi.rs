@@ -1757,15 +1757,20 @@ impl SsiError {
             // lane's refusal of the same fact.
             Self::ChartSpeed(r) => r.check().end(RefusedArm::SignCertain(None)),
             // A step that cannot be taken or that collapses into the
-            // band is the operands' scale against the domain the caller
-            // named, decided without a margin to name. A march speed
+            // band is the operands' scale, and one that does not move the
+            // state is where they stand, decided without a margin to
+            // name. A march speed
             // that is not positive and finite is no input's: the chart
             // mint refuses a degenerate chart before any march.
             Self::StepCollapsed { .. }
             | Self::StepUnusable {
-                fault: StepFault::NotFinite | StepFault::DoesNotMove,
+                fault: StepFault::NotFinite,
                 ..
             } => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
+            Self::StepUnusable {
+                fault: StepFault::DoesNotMove,
+                ..
+            } => End::Sized(STEP_RESOLUTION, RefusedArm::SignCertain(None)),
             Self::StepUnusable {
                 fault: StepFault::SpeedUnusable,
                 ..
@@ -3412,20 +3417,28 @@ const SELF_CROSSING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The stepper's step against the operands and the caller's domain
-/// ([`SsiError::StepCollapsed`], [`SsiError::StepUnusable`]): a step
-/// that collapses into the band, overflows, or does not move the state
-/// comes from operands outside the model's size range, or from a slab
-/// whose diagonal caps the step. Between a plane × NURBS branch's known
+/// The stepper's step against the operands ([`SsiError::StepCollapsed`],
+/// [`StepFault::NotFinite`]): a step that collapses into the band comes
+/// from a branch that bends within a few tolerances or is that short, and
+/// one that overflows from a face too small for its parameters. Between a plane × NURBS branch's known
 /// ends, a march refused for want of step is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]) instead.
 const STEP_SCALE: SizedDecision = SizedDecision {
-    lever: "bring the operands within the model's size range, or name a domain that holds more \
-            of the intersection",
+    lever: "make the surfaces larger where they meet, or move them so the branch between them is \
+            longer or bends less tightly",
     size: "scale",
     passes: SizedPass::Positive,
     side: RefusedSide::Lever,
     no_size: None,
+};
+
+/// The stepper's step against the state it moves
+/// ([`StepFault::DoesNotMove`]): the coordinates or parameters it is
+/// added to are too large to resolve it.
+const STEP_RESOLUTION: SizedDecision = SizedDecision {
+    lever: "move the operands nearer the origin, or bring a spline face's parameter domain \
+            nearer zero, where a step of the march moves them",
+    ..STEP_SCALE
 };
 
 /// The cylinder × sphere pose's tangency (`CsDecision::WallReach`,

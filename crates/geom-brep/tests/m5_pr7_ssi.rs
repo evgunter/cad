@@ -2896,7 +2896,7 @@ fn a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes() {
              which the domain cannot resolve",
             r.width,
             speed.get()
-        )) && shown.contains("Recourse: bring the spline face within the model's size range"),
+        )) && shown.contains("Recourse: make the spline face smaller"),
         "{shown}"
     );
 

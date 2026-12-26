@@ -2806,10 +2806,11 @@ pub(crate) mod tests {
             };
             assert_eq!(named.to_bits(), speed.to_bits(), "the speed it names");
             let ending = r.unwrap_err().ending(crate::recourse::Reading::Build);
-            assert!(
-                ending.starts_with("Recourse: bring the operands"),
-                "speed {speed:e}: {ending:?}"
-            );
+            let lever = match fault {
+                Some(StepFault::DoesNotMove) => "Recourse: move the operands nearer the origin",
+                _ => "Recourse: make the surfaces larger",
+            };
+            assert!(ending.starts_with(lever), "speed {speed:e}: {ending:?}");
         }
     }
 
