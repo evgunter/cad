@@ -37,11 +37,17 @@ makes the datum infinite two links on was not traced.
 
 The three documents evaluate alike at `f64`, to 1e-17 m, so which side of
 the mate an author writes the turn on decides whether the study can be
-certified. `demos/tour/src/chain.rs` writes the third and says so.
+certified.
+
+`demos/tour/src/chain.rs` writes none of them. It mates point on point and
+spins each link by its heading, the sum of the joints before it, and its
+pins are as narrow as the reach. The third form's extra width is the turns'
+composition, which this row does not ask about; it leaves the four-link
+drive with no certified leaf at 64 leaves, where the heading has two.
 
 ## What would close it
 
 A frame spun about an axis its origin lies on keeps its origin, or the
-`Frame` and `Flag` arms move theirs as the `Point` arm does. Then the
-chain can say "the parent's far end, turned by `joint_k`" and still
-certify; its module header carries the gap line.
+`Frame` and `Flag` arms move theirs as the `Point` arm does. Then "the
+parent's far end, turned by `joint_k`" is no wider than the link's own
+frame turned back.

@@ -27,7 +27,7 @@ mod tests {
     /// first `k` joints, link `k` is the bar turned by `θ_k` about its
     /// joint, at `Σ_{i<k} LINK_LENGTH·(cos θ_i, sin θ_i)`, and pin `k` is
     /// at that joint, turned with the link. The document writes no such
-    /// sum: each link's mate reads its parent and one joint.
+    /// sum of lengths: each link's mate reads its parent.
     #[test]
     fn every_link_and_pin_stands_where_the_closed_form_puts_it() {
         let tol = Tol::witness();

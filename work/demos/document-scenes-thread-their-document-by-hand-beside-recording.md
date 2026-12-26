@@ -31,3 +31,13 @@ In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the m
 - **A formula is parsed against a scope** (`rec.doc().var_scope()`). The scene declares every variable first, takes the scope once, and closes over it, so no formula borrows `rec`. A scene that declares as it goes takes the scope again each time.
 
 - 2026-12-26: `skinned.rs`'s `s_duct` and `adapter.rs` insert through `Recording`, and it reads well for a document of three or four nodes. The friction is on the PYDOOR row above. The scenes listed here are unchanged.
+
+## `chain` is done, and reads better (2026-12-26, PR 11609)
+
+`demos/tour/src/chain.rs` authors both its documents in one `Recording`
+each. The insert and declare helpers go, `declare` and `measure` answer the
+ids that they mint, and a door that reads the document mid-way
+(`Placed::of`, `corner_frame`, `evaluate`) takes `rec.doc()`. Two small
+helpers stay, for a copy in the world and for the product. `assembly` is
+not done: its documents pass between a store, edits and refusals that the
+scene shows, and its authoring half was changed in place.

@@ -39,10 +39,9 @@ mod tests {
 
     /// **The tip's certified enclosure over the whole study is the
     /// worst-case lever sum, and past the 1 mm band**: across the chain
-    /// the pins run `1 : 3 : 6 : 10` to 4%, and the tip's half-width is
-    /// wider than the asserted band, which is why the drive finds
-    /// VIOLATED leaves from two links on (the module header's drive
-    /// table).
+    /// the pins run `1 : 3 : 6 : 10` to first order, and the tip's half-width is wider
+    /// than the asserted band, which is why the drive finds VIOLATED
+    /// leaves from two links on (the module header's drive table).
     #[test]
     fn the_whole_studys_pin_enclosures_are_the_lever_sum() {
         let tol = Tol::witness();
@@ -51,10 +50,10 @@ mod tests {
         for (k, (_, across)) in boxes.iter().enumerate().skip(1) {
             let lever = (k * (k + 1) / 2) as f64;
             assert!(
-                // The outer pins are over the sum by the second-order
-                // terms of each link's turn composed with its parent's
-                // (`CERTIFIED_PIN_BOX`).
-                (across / unit - lever).abs() <= 4.0e-2 * lever,
+                // To first order: each joint's swing is a sine of its
+                // angle, so the outer pins fall short of the linear sum
+                // by a part in a thousand at `3σ`.
+                (across / unit - lever).abs() <= 1.0e-2 * lever,
                 "pin {}'s certified half-width across the chain is {across:e} m, {} of pin \
                  2's; the worst-case lever sum is {lever}",
                 k + 1,
