@@ -7390,3 +7390,31 @@ answers at `f64` at the least tolerance, against main.
   parallel screen says "nowhere" where a member crosses square: the argument there is made for a tilt in the band at a
   point, and over a box the screen may be open by width alone. **An open reading is dropped only with a reason that holds
   for a member at which it comes out the other way, and not only for one in the band.** The lane prints it first.
+
+## 2026-12-26 00:06Z — PR 11169 merged; PR 11227 held on its price; the press fit takes two cures
+
+- **PR 11169** (two feet that tie) is in, with its experiment row. Its author's session is closed.
+- **PR 11227** (a wider ring in the drive's ladder) was stopped by its own lane: one ask, a root placed on a turn, costs
+  minutes, so `the_lanes_record_alike::vessel` takes 433 to 500 s against 50 s on main. Asked: trace that ask, then a bound
+  that counts the attempt's whole work, or a reason why the ask should not come there. The deletion no longer waits for it.
+- **The press fit.** The face's bound alone (`cover::face_nearest`) is right and does not certify the document. All ten
+  gaps then reduce to one constant by the tier's rules, and the read door has no method that reads the reduced form. Ruled:
+  two PRs, the bound first, then a third method in the door (the enclosure of the early form that the identity test has
+  built already). ERROR-DESIGN E12 names one door and no list of methods, so it needs no answer from Ev. The row in work/sym
+  that said this case was cured was closed without a run, and is reopened. **A row is closed on a run and not on an argument.**
+- **Seam region** (check 6 reads each member of a sphere's region as its chart image): read. The tips' datum goes, since
+  the one caller never acts on it. `die_pips` 3.7 to 5.5 s → 0.5 s a leaf. My own read is its review.
+- **A radius typed with a tolerance**: the centre's arc certifies nothing more by itself and is parked on OVOID's row.
+  The tangent arc goes first: 27 s → 0.5 s for one evaluation, and its document builds over ±1 mm but parts from its
+  nominal. The lane traces that first.
+- **The ring stack** (11156, 11167, 11263) conflicts with BORDERS' PR 11206, which rewrote `path_ring_side`. The lane first
+  says whether main would hold two readers of one question, then merges on side branches. Review of 11263 goes on.
+- **PR 11247**: reviewed, two MAJORs, cures approved. A test kept back and left later stands on the record ahead of the
+  reading behind it, because the drive acts on a node's first escalation. **PR 11260**: approve with fixes. **PR 11208**: the
+  doubt was confirmed by a print (a false "nowhere" over a box), and its cure is approved.
+- **A piece parted off a merged face** is written down as held by one face of the group, though it may lie in another. The
+  lane looks whether a wrong name comes of it.
+- **The panic on a rod less a cross pin** needs debug assertions: the reading is one number's two bounds, taken for a box.
+  The facts are in ATTEMPTS' row (PR 11273). Their sweep row `a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`
+  is red by it.
+- **Two new lanes** on P1 rows: the candidate that witness and leaf both leave unread, and the searches that hold gigabytes.
