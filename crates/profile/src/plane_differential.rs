@@ -731,11 +731,11 @@ const KNOWN: Known = &[
 
 /// **Compares a pair that one of `seg`'s own rows reads**: its
 /// `pair_contacts` and `collinear_overlap` there call this first.
-pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: Option<SharedEnds>, band: Band) {
+pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: &[SharedEnds], band: Band) {
     if !one_more::<T>() {
         return;
     }
-    let read = PairAsRead::of(s1, s2, shared.as_slice(), band).expect("a line's direction");
+    let read = PairAsRead::of(s1, s2, shared, band).expect("a line's direction");
     hold(KNOWN, judge_pair(&read, band));
 }
 

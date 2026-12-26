@@ -13,8 +13,8 @@
 use crate::shared::tol::band;
 use geom::{ConeSlope, Curve3, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
-    Beside, CoaxialTangent, CurveKind, CurveUnread, ExtentBall, Meeting, SectionError, SharedCurve,
-    coaxial_tangent, coaxial_touch_sites, implicit_residual, shared_curves,
+    Beside, CoaxialTangent, CurveKind, CurveUnread, ExtentBall, SectionError, SharedCurve,
+    SharedCurveTag, coaxial_tangent, coaxial_touch_sites, implicit_residual, shared_curves,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Tol, Vec3};
@@ -55,7 +55,7 @@ fn beside(degrees: f64, along: f64, off: f64) -> (f64, f64) {
 }
 
 fn alone(a: &Surface<f64>, b: &Surface<f64>) -> Result<Option<CoaxialTangent<f64>>, SectionError> {
-    coaxial_tangent(a, b, fixture_lever(10.0), band())
+    Ok(coaxial_tangent(a, b, fixture_lever(10.0), band())?.along())
 }
 
 /// The circle by the point `(x, z)` of the half-plane: the parallel listed
@@ -85,9 +85,9 @@ fn by(
     Ok(read.map(|(circle, meeting)| {
         let coned = [a, b].iter().any(|s| matches!(s, Surface::Cone { .. }));
         let sided = if coned {
-            Meeting::SidedBeside
+            SharedCurveTag::SidedBeside
         } else {
-            Meeting::Sided
+            SharedCurveTag::Sided
         };
         assert_eq!(meeting, sided, "a cone's other nappe is not read");
         circle

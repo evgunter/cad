@@ -12,11 +12,12 @@
 //!
 //! **The ruling says nothing of sides.** A plane tangent to a cone has each
 //! nappe on one side of it, the two on opposite sides. Two cones, or a cone
-//! and a cylinder, part at second order by the difference of their curvatures across the ruling, which
-//! can turn along it, and they part to either side past an apex, where a
-//! cone goes on to its other nappe. So this is no
-//! [`crate::tangent_locus`], whose contract gives each carrier one closed
-//! side of the other: a reader that needs a side takes none from here.
+//! and a cylinder, part at second order by the difference of their
+//! curvatures across the ruling, which can turn along it, and they part to
+//! either side past an apex, where a cone goes on to its other nappe. So
+//! this is no [`crate::tangent_locus`], whose contract gives each carrier
+//! one closed side of the other: a reader that needs a side takes none from
+//! here.
 
 use geom::{Line, Surface};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};

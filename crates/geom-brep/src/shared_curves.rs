@@ -31,9 +31,10 @@ use crate::pair_section::coaxial::{PlacedParallel, placed_parallels};
 use crate::section_circle::{PlacedCircle, joint_section_circles, leg_circle, section_circle_at};
 use crate::shared_ruling::{TouchingRuling, shared_ruling};
 
-/// How two walls meet along a curve that they share.
+/// **How two walls meet along a curve that they share**, and what that says
+/// of the walls away from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Meeting {
+pub enum SharedCurveTag {
     /// They are tangent along it and meet nowhere else, **and each whole
     /// wall lies in one closed side of the other**. The Boolean may glue on
     /// it: its cover of a glued tangency reads the side off the pair, and
@@ -206,13 +207,15 @@ impl<T: Real> SharedCurve<'_, T> {
     /// # Errors
     ///
     /// A reading in the band, or a pose reading that refuses.
-    pub fn read(&self, band: Band) -> Result<Option<(Curve3<T>, Meeting)>, CurveUnread>
+    pub fn read(&self, band: Band) -> Result<Option<(Curve3<T>, SharedCurveTag)>, CurveUnread>
     where
         T: Decide,
     {
         Ok(match &self.placed {
             Placed::Ruling(a, b, reach) => match tangent_locus(a, b, *reach, band) {
-                Ok(TangentLocus::Line { line, .. }) => Some((Curve3::Line(line), Meeting::Sided)),
+                Ok(TangentLocus::Line { line, .. }) => {
+                    Some((Curve3::Line(line), SharedCurveTag::Sided))
+                }
                 // Axes read apart have no ruling to touch along.
                 Err(
                     TangentLocusError::NotTangent { .. } | TangentLocusError::Unsupported { .. },
@@ -227,10 +230,10 @@ impl<T: Real> SharedCurve<'_, T> {
             Placed::Section(circle) => circle.shared(band)?,
             Placed::ConeRuling(ruling) => ruling
                 .shared(band)?
-                .map(|line| (Curve3::Line(line), Meeting::Touching)),
+                .map(|line| (Curve3::Line(line), SharedCurveTag::Touching)),
             Placed::Cones(circle) => circle
                 .shared(band)?
-                .map(|circle| (circle, Meeting::Crossing)),
+                .map(|circle| (circle, SharedCurveTag::Crossing)),
         })
     }
 }

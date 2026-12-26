@@ -120,6 +120,11 @@ pub(crate) fn one_record(
     }
     for (kept, joins) in moves {
         for join in joins {
+            if file.moves(join.moved_by)
+                && let Some(record) = solid.surfaces.get_mut(&kept)
+            {
+                record.healed = true;
+            }
             for placed in &join.joined.faces {
                 let face = &mut solid.faces[placed.face];
                 // The material side is unchanged.
@@ -483,6 +488,7 @@ mod tests {
         let record = |position| crate::entities::SurfaceRecord {
             surface: surface.clone(),
             position,
+            healed: false,
         };
         SolidSpec {
             id: 1,

@@ -8,7 +8,7 @@
 use crate::shared::tol::band;
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom::{ConeSlope, Curve3, Frame, Line, Radius, RingTorus, Surface, SurfaceKind};
-use geom_brep::{Beside, CurveKind, ExtentBall, Meeting, curve_kinds, shared_curves};
+use geom_brep::{Beside, CurveKind, ExtentBall, SharedCurveTag, curve_kinds, shared_curves};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, RigidMotion, Size, Tol, UnitVec3, Vec3};
 
@@ -83,11 +83,11 @@ struct Row {
     name: &'static str,
     walls: [Surface<f64>; 2],
     on: Curve3<f64>,
-    meeting: Meeting,
+    meeting: SharedCurveTag,
 }
 
 fn rows() -> Vec<Row> {
-    use Meeting::{Crossing, Sided, SidedBeside, Touching};
+    use SharedCurveTag::{Crossing, Sided, SidedBeside, Touching};
     let half = 0.3_f64;
     // The ball in the cone, 1 m up its axis.
     let (deep, foot) = (half.sin(), half.cos().powi(2));

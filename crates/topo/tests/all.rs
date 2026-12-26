@@ -122,6 +122,8 @@ mod a_shown_miss_holds_at_every_corner_of_the_box;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
+#[path = "a_solid_whose_faces_meet_themselves_is_cut_and_stood_on.rs"]
+mod a_solid_whose_faces_meet_themselves_is_cut_and_stood_on;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
@@ -136,6 +138,8 @@ mod a_thin_faces_middle_is_read_as_its_strip;
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
 mod a_verdict_moves_only_the_faces_it_read;
+#[path = "a_wall_torn_at_its_seam_by_its_weights.rs"]
+mod a_wall_torn_at_its_seam_by_its_weights;
 #[path = "a_zero_vertex_pair_keeps_the_kept_sides_point.rs"]
 mod a_zero_vertex_pair_keeps_the_kept_sides_point;
 #[path = "an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs"]

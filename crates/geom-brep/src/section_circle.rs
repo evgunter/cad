@@ -35,7 +35,7 @@ use geom_core::{
 };
 
 use crate::dihedral::decide;
-use crate::shared_curves::Meeting;
+use crate::shared_curves::SharedCurveTag;
 
 geom_core::decisions! {
     /// Whether two tube walls share a section circle.
@@ -150,7 +150,10 @@ impl<T: Real> PlacedCircle<T> {
     /// # Errors
     ///
     /// A reading in the band.
-    pub(crate) fn shared(&self, band: Band) -> Result<Option<(Curve3<T>, Meeting)>, Indeterminate>
+    pub(crate) fn shared(
+        &self,
+        band: Band,
+    ) -> Result<Option<(Curve3<T>, SharedCurveTag)>, Indeterminate>
     where
         T: Decide,
     {
@@ -176,9 +179,9 @@ impl<T: Real> PlacedCircle<T> {
             Meets::Flare { off_touch } => read(SectionCircleRead::FlareTouch, off_touch)?.is_zero(),
         };
         let meeting = if touching {
-            Meeting::Touching
+            SharedCurveTag::Touching
         } else {
-            Meeting::Crossing
+            SharedCurveTag::Crossing
         };
         Ok(Some((self.circle.clone(), meeting)))
     }
@@ -575,7 +578,7 @@ mod tests {
 
     fn coaxial(a: &Surface<f64>, b: &Surface<f64>) -> bool {
         crate::coaxial_tangent(a, b, fixture_lever(10.0), band())
-            .is_ok_and(|circle| circle.is_some())
+            .is_ok_and(|read| read.along().is_some())
     }
 
     /// **The circle is the pipe's own section at the joint**, in either
@@ -675,7 +678,7 @@ mod tests {
             .filter_map(|circle| circle.shared(band()).transpose())
             .map(|shared| {
                 shared.map(|(circle, meeting)| {
-                    assert_eq!(meeting, Meeting::Crossing);
+                    assert_eq!(meeting, SharedCurveTag::Crossing);
                     circle
                 })
             })
@@ -794,7 +797,7 @@ mod tests {
 
     /// The centre of every circle that the walls share, on both to rounding,
     /// and how they meet there.
-    fn read(a: &Surface<f64>, b: &Surface<f64>) -> Vec<(Point3<f64>, Meeting)> {
+    fn read(a: &Surface<f64>, b: &Surface<f64>) -> Vec<(Point3<f64>, SharedCurveTag)> {
         joint_section_circles(a, b)
             .into_iter()
             .filter_map(|circle| circle.shared(band()).expect("read"))
@@ -818,7 +821,7 @@ mod tests {
     /// rings that are each the other's flare touch along two.
     #[test]
     fn a_bend_and_a_flare_meet_along_the_section() {
-        use Meeting::{Crossing, Touching};
+        use SharedCurveTag::{Crossing, Touching};
         let e = band().zero();
         let at = v(3.0, -2.0, 0.5);
         let z = Vec3::unit_z();
@@ -889,10 +892,10 @@ mod tests {
         let (at, z) = (v(0.0, 0.0, 0.0), Vec3::unit_z());
         let bend = bend(at, 1.0, 2.0);
         for (tube, height, meets) in [
-            (5.0, 10.0, Ok(Meeting::Touching)),
-            (40.0, 100.0, Ok(Meeting::Touching)),
+            (5.0, 10.0, Ok(SharedCurveTag::Touching)),
+            (40.0, 100.0, Ok(SharedCurveTag::Touching)),
             (40.0, 500.0, Err(())),
-            (40.0, 5000.0, Ok(Meeting::Crossing)),
+            (40.0, 5000.0, Ok(SharedCurveTag::Crossing)),
         ] {
             let flare = torus(at - z * (height * e), z, 0.25 + tube, tube);
             let met: Vec<_> = joint_section_circles(&bend, &flare)
@@ -1005,7 +1008,7 @@ mod tests {
             .map_or(Ok(None), |circle| circle.shared(band()))
             .map(|shared| {
                 shared.map(|(circle, meeting)| {
-                    assert_eq!(meeting, Meeting::Touching);
+                    assert_eq!(meeting, SharedCurveTag::Touching);
                     circle
                 })
             })

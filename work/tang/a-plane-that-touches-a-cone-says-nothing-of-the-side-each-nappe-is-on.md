@@ -14,16 +14,16 @@ two walls share one home (`crates/geom-brep/src/shared_curves.rs`).
 ## What
 
 `geom_brep::shared_curves` lists the ruling that a cone and a plane are
-tangent along with the tag `Meeting::Touching`, which says nothing of sides,
+tangent along with the tag `SharedCurveTag::Touching`, which says nothing of sides,
 as it does for a cone against a cylinder or another cone
 (`crates/geom-brep/src/shared_ruling.rs`, module docs). Of those three pairs
 the plane's says more: each nappe lies on one closed side of the plane, the
 two nappes on opposite sides, and each nappe meets the plane on the ruling
 alone.
 
-So the pair is not `Meeting::Sided`, whose promise is of the whole walls and
+So the pair is not `SharedCurveTag::Sided`, whose promise is of the whole walls and
 is what the Boolean glues on: the other nappe is on the other side. On one
-nappe it holds, as `Meeting::SidedBeside` does for a cone against a ball or a
+nappe it holds, as `SharedCurveTag::SidedBeside` does for a cone against a ball or a
 ring. A face stays on one nappe.
 
 ## What it costs

@@ -71,8 +71,8 @@ alike to within the certificate's own width.
 ## What would close it
 
 Readings that are well posed there. The joint of two walls that nearly
-coincide is placed where the edge is, as `geom_brep`'s `section_circle_at`
-does for a pipe (PR 10588), and the at-rest gate reads the imported
+coincide is placed where the edge is, as a pipe's is: `geom_brep::shared_curves`
+lists its circle at the printed place (`SharedCurve::as_printed`, PR 10588), and the at-rest gate reads the imported
 body as it read the native one. The three may be split.
 
 Done when each body above re-imports with its volume at its ε, and the
