@@ -993,22 +993,14 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
             Want::Refuses("the base rim's pierce, K as A", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated {
-                        operand: topo::Operand::A,
-                        diag,
-                        ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         } else {
             Want::Refuses("the base rim's pierce, K as B", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated {
-                        operand: topo::Operand::B,
-                        diag,
-                        ..
-                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         }

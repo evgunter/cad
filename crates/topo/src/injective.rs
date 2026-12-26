@@ -2179,6 +2179,10 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
     matches!(piece.boundary.edges.as_slice(), [e] if closed(e))
 }
 
+/// The carrier phrase of a spheroid face, which neither this engine nor
+/// the clearance's reads.
+pub(crate) const SPHEROID_UNREAD: &str = "a spheroid face, which no reading takes yet";
+
 /// **The analytic carrier's own injectivity**: every analytic carrier
 /// the engine admits is one-to-one on its chart's fundamental domain,
 /// and a face is a region of it — the premise is that the face's
@@ -2202,7 +2206,7 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm.
+/// to the monotone arm. A spheroid, whose readings are not built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
@@ -2211,6 +2215,14 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
+            carrier: SPHEROID_UNREAD,
+            face,
+            side: Which::First,
+        }),
+        // An approximated face is one policy with its fit: `window_of`
+        // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
+        // it makes carries `Approx`.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -4172,7 +4184,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    ([`TiedArcs::Run`]). An arm is a graph over the ray from
 ///    the vertex: its run along the ray, which every bend below divides
 ///    by, is decided one strict sign over the arm, or the bend is not
-///    decided.
+///    decided. Its slope is continuous, since a chart creased inside the cell
+///    is not read ([`tied_flat`]).
 /// 4. **The two readings beside the contact** ([`contact_depth`]), the
 ///    tie's vertex the contact: for every arm
 ///    of one against every arm of the other, the second's height over
@@ -4428,6 +4441,18 @@ impl TiedSide {
             (false, _) => (y_at - x_at).abs(),
         }
     }
+
+    /// This reading with what [`opening`] reads hulled with `other`'s, of the
+    /// same face elsewhere along the side.
+    fn and(&self, other: &Self) -> Self {
+        Self {
+            sine: hull(self.sine, other.sine),
+            lean: hull(self.lean, other.lean),
+            off: hull(self.off, other.off),
+            steep: self.steep.max(other.steep),
+            ..*self
+        }
+    }
 }
 
 impl<T: Copy> Arms<T> {
@@ -4448,7 +4473,12 @@ impl<T: Copy> Arms<T> {
     }
 }
 
-/// **A face's tied side** ([`tied_parted`]).
+/// **A face's tied side** ([`tied_parted`]), read by one door,
+/// [`tied_read`], over what its caller asks: [`tied_side`] the whole cell, for
+/// the certificate; [`tied_at_vertex`] a curve at the vertex alone, and
+/// [`FlatSide::read_at`] a side of the rectangle at one point of it, for the
+/// two questions that only save splits ([`tied_at_a_limit`],
+/// [`tangent_sheets`]).
 #[derive(Clone, Copy, Debug)]
 struct TiedSide {
     /// The side of `ψ` the face leaves it to.
@@ -4507,15 +4537,82 @@ fn tied_side(
     tie: &Tie,
     band: Band,
 ) -> Option<TiedSide> {
+    if let Zero::Curve(s, ref c) = p.zero
+        && c.past == Some(v)
+    {
+        return tied_curve(psi, p, (s, c), q, tie, band);
+    }
+    let flat = tied_flat(psi, p, v, q, tie, band)?;
+    let (at_v, level_at) = flat.at(psi, p, flat.place)?;
+    let arms = flat.arms.map(|arm| p.along_side(flat.side, arm));
+    tied_read(
+        psi,
+        p,
+        (flat.side, p.x, p.y),
+        tie,
+        (Arms::Corner(at_v), arms),
+        (flat.level, level_at),
+    )
+}
+
+/// **A tied side that is a side of its rectangle** ([`tied_flat`]).
+#[derive(Clone, Copy)]
+struct FlatSide {
+    side: Side,
+    /// The side's parameter at the vertex.
+    place: f64,
+    /// The parameters of its arms out of there.
+    arms: Arms<(f64, f64)>,
+    /// `ψ` over the side.
+    level: Interval,
+}
+
+impl FlatSide {
+    /// Its jets at one parameter `t`, and `ψ` there.
+    fn at(&self, psi: &Psi, p: &Presented<'_>, t: f64) -> Option<(Jets, Interval)> {
+        let (x, y) = p.side_box(self.side, (t, t));
+        Some((p.along_side(self.side, (t, t)), on_side(psi, p, x, y)?))
+    }
+
+    /// The face read across it at the one parameter `t`.
+    fn read_at(&self, psi: &Psi, p: &Presented<'_>, t: f64, tie: &Tie) -> Option<TiedSide> {
+        let (x, y) = p.side_box(self.side, (t, t));
+        let (jets, level) = self.at(psi, p, t)?;
+        let jets = Arms::Corner(jets);
+        tied_read(psi, p, (self.side, x, y), tie, (jets, jets), (level, level))
+    }
+}
+
+/// **The side of its rectangle a face's tied side is** ([`tied_side`]): of
+/// its corner at `v`, or running through `v`. `None` where the chart is not
+/// C¹ over the rectangle ([`chart_c1`]): the bend over an arm says how far the
+/// side has turned only where the side has no crease.
+fn tied_flat(
+    psi: &Psi,
+    p: &Presented<'_>,
+    v: VertexKey,
+    q: Point3<Interval>,
+    tie: &Tie,
+    band: Band,
+) -> Option<FlatSide> {
+    let (u, w) = p.chart(iv(p.x), iv(p.y));
+    if !chart_c1(p.surface, (u.ends()?.pair(), w.ends()?.pair())) {
+        return None;
+    }
     let on = |side: Side| side_at(psi, p, side, band, false);
-    let (side, place, arms, level) = match p.zero {
+    match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other, level) = match (on(s), on(t)) {
                 (Some(level), None) => (s, t, level),
                 (None, Some(level)) => (t, s, level),
                 _ => return None,
             };
-            (side, p.bound(other), Arms::Corner(p.span(side)), level)
+            Some(FlatSide {
+                side,
+                place: p.bound(other),
+                arms: Arms::Corner(p.span(side)),
+                level,
+            })
         }
         // A side through `q` may still lean out of `ψ` there, so `on(s)`
         // is a guard of its own, not covered by the place's check
@@ -4524,25 +4621,71 @@ fn tied_side(
             let level = on(s)?;
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
-            (s, place, Arms::Through((lo, place), (place, hi)), level)
+            Some(FlatSide {
+                side: s,
+                place,
+                arms: Arms::Through((lo, place), (place, hi)),
+                level,
+            })
         }
-        Zero::Curve(s, ref c) if c.past == Some(v) => {
-            return tied_curve(psi, p, (s, c), q, tie, band);
-        }
-        _ => return None,
+        _ => None,
+    }
+}
+
+/// **Whether two faces' corners at a tied vertex are tangent over a sector,
+/// and no smaller cells part them.** Both hold:
+///
+/// - **the lean at the vertex is within ε of none**: read at the vertex, a
+///   point, the two leave the plane of the tie ([`tied_parted`]) to one side,
+///   and the depth `δ²/2κ` is within ε, for the angle `δ` between them there
+///   and the relative bend `κ` of their tied sides. (A lean is a cosine, so
+///   `δ` is at most the leans' difference over the lesser of their sines off
+///   the plane.);
+/// - **the lean does not pass on**: the two do not open apart ([`opening`])
+///   with each face read at two points of its tied side, the vertex and the
+///   one `√(2ε/κ)` out, or at the side's end where that is nearer.
+///
+/// The tied sides stand `δ·s + κ·s²/2` apart at `s` from the vertex, at most
+/// 3 ε as far out as that point. So where a cell at the vertex stops short of
+/// it, the cells next to it are within the band of each other, and nothing
+/// parts them. And a cell that holds it reads [`opening`] over enclosures that
+/// hold the values at both points, so not apart either. Sheets whose lean is
+/// constant, as a plane's and a cylinder's off its ruling are, open apart by
+/// any `δ` and are left to the tie.
+///
+/// Such a pair is parted, if at all, by the two sheets' relative curvature over
+/// the whole sector, a side tier 3 does not keep
+/// (`work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md`).
+/// This only refuses, so what it gets wrong costs a certificate and gives none.
+fn tangent_sheets(
+    (px, py): (&Presented<'_>, &Presented<'_>),
+    v: VertexKey,
+    q: Point3<Interval>,
+    (tie, toward): (&Tie, Sign),
+    band: Band,
+) -> Option<bool> {
+    let psi = tie_plane(tie, q);
+    let flat = |p: &Presented<'_>| tied_flat(&psi, p, v, q, tie, band);
+    let (fx, fy) = (flat(px)?, flat(py)?);
+    let (Arms::Corner(over_x), Arms::Corner(over_y)) = (fx.arms, fy.arms) else {
+        return None;
     };
-    let (x, y) = p.side_box(side, (place, place));
-    let level_at = on_side(psi, p, x, y)?;
-    let at_v = p.along_side(side, (place, place));
-    let arms = arms.map(|arm| p.along_side(side, arm));
-    tied_read(
-        psi,
-        p,
-        (side, p.x, p.y),
-        tie,
-        (Arms::Corner(at_v), arms),
-        (level, level_at),
-    )
+    let read = |p: &Presented<'_>, f: &FlatSide, t| f.read_at(&psi, p, t, tie);
+    let (x, y) = (read(px, &fx, fx.place)?, read(py, &fy, fy.place)?);
+    let bends = x.bend_at.iter().zip(y.bend_at.iter());
+    let kappa = bends.map(|(a, b)| b - a).reduce(hull)?;
+    let kappa = least_curvature(kappa)?;
+    let angle = (y.lean - x.lean) / x.sine.min(y.sine);
+    crate::order_two::depth_within(InjectiveRead::SecondOrder, angle, kappa, 1.0, band)?;
+    let out = (2.0 * band.zero() / kappa).sqrt();
+    let far = |p: &Presented<'_>, f: &FlatSide, (lo, hi): (f64, f64)| {
+        let step = out / mid(p.along_side(f.side, (f.place, f.place)).0.norm());
+        let t = if f.place == lo { lo + step } else { hi - step };
+        read(p, f, t.clamp(lo, hi))
+    };
+    let (x_far, y_far) = (far(px, &fx, over_x)?, far(py, &fy, over_y)?);
+    let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
+    Some(x.side == y.side && !opening(&x.and(&x_far), &y.and(&y_far), toward))
 }
 
 /// **A face's tied side that is its zero curve, read past the vertex**
@@ -4855,16 +4998,17 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere or spindle sheet, and a torus's both angles; no axis of a
-/// plane or a free-form chart.
+/// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+/// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
-        _ => false,
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
@@ -6788,6 +6932,9 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
+        // is presented.
+        | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -6822,7 +6969,9 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // No chart is read on an approximated carrier, in any cell.
+        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`, so
+        // no window it makes comes here, and no chart is read on the
+        // carrier itself.
         Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
     }
 }
@@ -8197,23 +8346,30 @@ fn on_nappe(
 }
 
 /// **Whether a latitude span lies on the chart's canonical sheet**, its
-/// singular latitudes' range to [`chart_slack`]: a sphere's
-/// `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that runs on
-/// through a pole onto the twin sheet (`v` past `π/2`, the point
+/// singular latitudes' range to [`chart_slack`]: a sphere's or a
+/// spheroid's `[−π/2, π/2]`, a spindle sheet's `[−v*, v*]`. A lift that
+/// runs on through a pole onto the twin sheet (`v` past `π/2`, the point
 /// `(u + π, π − v)`) and back has rows off it, and its hull is then no
-/// bound of the face on the canonical sheet the cells are read on.
-/// `true` on a chart whose `v` has no such range (a cone's runs through
-/// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
-/// singular latitude does not certify, so no hull is granted on it.
+/// bound of the face on the canonical sheet the cells are read on. `true`
+/// on a chart whose `v` has no such range (a cone's runs through its apex
+/// onto the other nappe, read by [`on_nappe`]); `false` where a singular
+/// latitude does not certify, so no hull is granted on it.
 fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
     let singular = match surface {
-        Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            (pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v = geom::sheet_apex(major_radius, minor_radius).v;
             (-v, v)
         }
-        _ => return true,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return true,
     };
     on_sheet(singular, range).is_some()
 }
@@ -8392,23 +8548,25 @@ fn singular_ends(
         Singularity, sheet_apexes, sphere_poles, vertex_at_singular_point,
     };
     let held = |point| matches!(vertex_at_singular_point(p, point, band), Ok(true));
+    let poles = |frame: &geom::Frame<Interval>, polar: Interval| {
+        let line = geom::Line {
+            origin: frame.origin(),
+            dir: frame.axis_unit(),
+        };
+        Some(
+            sphere_poles(line, polar)
+                .into_iter()
+                .filter(|&(_, point)| held(point))
+                .map(|(pole, point)| {
+                    let north = pole == Singularity::North;
+                    (Side::of(Axis::V, !north), pole_latitude(north), point)
+                })
+                .collect(),
+        )
+    };
     match *surface {
-        Surface::Sphere { frame, radius, .. } => {
-            let line = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            Some(
-                sphere_poles(line, radius.get())
-                    .into_iter()
-                    .filter(|&(_, point)| held(point))
-                    .map(|(pole, point)| {
-                        let north = pole == Singularity::North;
-                        (Side::of(Axis::V, !north), pole_latitude(north), point)
-                    })
-                    .collect(),
-            )
-        }
+        Surface::Sphere { frame, radius } => poles(&frame, radius.get()),
+        Surface::Spheroid { frame, radii } => poles(&frame, radii.polar_radius()),
         Surface::Cone { frame, .. } if held(frame.origin()) => {
             let apex = frame.origin();
             let low = nappe(b, apex, frame.axis(), band)?;
@@ -8447,7 +8605,10 @@ fn singular_ends(
         }
         Surface::Nurbs(ref net) => spline_ends(net, held),
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
-        _ => Some(Vec::new()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. } => Some(Vec::new()),
     }
 }
 
@@ -13187,7 +13348,7 @@ fn curved_walls<'a>(
 /// first at a vertex alone), or any corner where nothing is shared
 /// ([`OnShared::Nothing`]), where no quadrant reads and the order is moot.
 /// Of a line edge's corners a plane's alone has a reading after the
-/// quadrant's ([`reading_in`]); a ruling's on a cylinder or a cone has the
+/// quadrant's ([`reading_in`]); a coordinate line's on any other chart has the
 /// quadrant or none.
 fn quadrant_first(piece: &Piece<'_>, c: Corner) -> bool {
     match c.on {
@@ -13624,8 +13785,8 @@ fn unread_corners(
 /// walls beside it must be a plane's lines ([`ends_at`]), and a pose is a
 /// sphere's. At two, both
 /// meridians: with neither shared, no arm of it reads two lines of a
-/// sphere at a vertex shared alone ([`alone_run`] reads curves, the
-/// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
+/// sphere at a vertex shared alone ([`alone_run`] reads curves, and no
+/// quadrant reading a sphere, [`line_quadrant_chart`]); with one
 /// shared it may credit them, but then another chart reads the corner:
 /// the pie is presented in every cell of its ladder from a half-width of
 /// 0.6 down with its first wall shared, and from 0.9 down with its
@@ -14008,7 +14169,9 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
         |low: Interval, high: Interval| certified_hi(low) < y.0 && y.1 < certified_lo(high);
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
-        Surface::Sphere { .. } => inside(pole_latitude(false), pole_latitude(true)),
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            inside(pole_latitude(false), pole_latitude(true))
+        }
         Surface::Spindle { sheet, .. } => {
             inside(apex_latitude(sheet, false), apex_latitude(sheet, true))
         }
@@ -14560,7 +14723,7 @@ impl ChartCurve {
     /// read in a frame.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
+        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/curve/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
     )]
     pub(crate) fn harmonic(&self) -> Option<Harmonic> {
         let geom_brep::Pcurve::Harmonic { u, v } = *self.row() else {
@@ -19022,7 +19185,7 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// **Whether a line's and a curve's corner at a vertex the pair shares
 /// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
 /// [`quadrant_chart`] reads, on a ring torus's, regular everywhere too,
-/// or on a cone's, regular off its apex. Two curves' corner
+/// on a cone's, regular off its apex, or on a spline's. Two curves' corner
 /// ([`curves_corner`]) is read on the first alone
 /// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
 ///
@@ -19035,8 +19198,8 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// its rulings, moves none: the metric at `V` chooses the lean alone, and
 /// where a metre is decided the speeds are enclosed over the whole of `R`
 /// ([`rect_jet`]). What the argument asks of the chart is that a face
-/// point of the cell is a chart point of `R` off the face's edges, and
-/// that two chart points of `R` are two points:
+/// point of the cell is a chart point of `R` off the face's edges, and, but
+/// on a spline, that two chart points of `R` are two points:
 /// - **on a cone**, so wherever `R` is off the row `v = 0`. [`quadrant`]
 ///   decides that of `R`'s own chart footprint, which holds the cell and
 ///   `V` ([`chart_regular`]). Off the row `R` lies on one nappe, whichever
@@ -19047,30 +19210,50 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// - **on a ring torus** everywhere, with both axes periodic: a copy of
 ///   either edge by whole turns, on either axis, is out of `R` by the
 ///   reads [`present_vertex_corner`] names, each made on every periodic
-///   axis.
+///   axis;
+/// - **on a spline** whose chart is C¹ over `R` ([`chart_c1`]), with no axis
+///   periodic. `R` may leave the knot domain, where the net's end pieces are
+///   read on by their own polynomials: the face has no point there, so `Q`
+///   holds the face's part and more. Two chart points of `R` may be one point,
+///   and need not be two: a separator has one value at a point of space.
 ///
-/// **A straight corner on either is given none** ([`vertex_corner_in`]): one
-/// whose curve does not lean off the line, or off the line continued, by a
-/// decided amount. Every quadrant's side runs along the line there, so none
-/// holds the face, and the lean is one value of the corner that no smaller
-/// cell changes.
+/// **A straight corner on any of the three is given none**
+/// ([`vertex_corner_in`]): one whose curve does not lean off the line, or off
+/// the line continued, by a decided amount. Every quadrant's side runs along
+/// the line there, so none holds the face, and the lean is one value of the
+/// corner that no smaller cell changes.
 fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     quadrant_chart(surface, whole)
-        || (!whole && matches!(surface, Surface::Cone { .. } | Surface::Torus { .. }))
+        || (!whole
+            && matches!(
+                surface,
+                Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_)
+            ))
+}
+
+/// **Whether a chart's first partials are continuous inside `cell`**: every
+/// one but a spline's is analytic, and a spline's has a crease at a knot of
+/// multiplicity its degree ([`geom_brep::spline_is_c1_in`]). Past the knot
+/// domain its end pieces run on, so only an interior knot can crease it.
+fn chart_c1(surface: &Surface<Interval>, cell: ChartRect) -> bool {
+    match surface {
+        Surface::Nurbs(net) => geom_brep::spline_is_c1_in(net, cell),
+        _ => true,
+    }
 }
 
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
-/// line edge) and, off a cone's apex, on a cylinder, a cone and a ring
-/// torus (a coordinate line; [`line_quadrant_chart`]), the curve one
+/// line edge) and, off a cone's apex, on a cylinder, a cone, a ring torus
+/// and a spline (a coordinate line; [`line_quadrant_chart`]), the curve one
 /// [`beside_a_line`]; a half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
 /// neither wall near, not [`vertex_alone`]: a shared edge near that is no
 /// wall of the corner, a seam, does not stop it. `None` too for a corner on a
-/// cone or a torus that is straight to the band
+/// cone, a torus or a spline that is straight to the band
 /// ([`line_quadrant_chart`]). A cylinder's straight one is given a quadrant,
 /// which no cell reads
 /// (`work/embedchart/a-cylinders-straight-corner-at-a-vertex-alone-splits-to-the-depth-floor.md`).
@@ -20462,6 +20645,11 @@ fn quadrant<'a>(
     // not. No row tells that from asking the cell: on the cones measured an
     // edge's far end is then in `R`'s ball, and [`reach_holds_only`] refuses.
     if !chart_regular(surface, footprint.1) {
+        return Err(Unpresented::Local(None));
+    }
+    // A spline's reach C¹ ([`line_quadrant_chart`]), so that a reading of the
+    // quadrant may take its second derivatives' hull for how its lines turn.
+    if !chart_c1(surface, footprint) {
         return Err(Unpresented::Local(None));
     }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
@@ -24152,7 +24340,8 @@ pub(crate) mod rates_on_rows {
 /// is the hull of its values at the side's restricted control points
 /// ([`geom::NurbsSurface::rect_net`]): `ψ` is affine and the side's
 /// points are convex combinations of those, so the hull encloses it,
-/// and an iso lying in `ψ`'s zero set reads zero at any width. Anywhere
+/// and an iso lying in `ψ`'s zero set reads zero at any width. A quadrant's
+/// side along a coordinate line is such a side ([`chart_side`]). Anywhere
 /// else, and where neither form reads it (the net door refusing a
 /// restricted weight not certified positive, or a cone's lever not
 /// certified positive), the centred form.
@@ -24167,8 +24356,10 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
             return Some(value);
         }
     }
-    let net = match (&p.map, p.surface) {
-        (Map::Chart, Surface::Nurbs(net)) if psi.linear().is_some() => net.rect_net(x, y),
+    let net = match p.surface {
+        Surface::Nurbs(net) if psi.linear().is_some() => {
+            chart_side(p, x, y).and_then(|(u, v)| net.rect_net(u, v))
+        }
         _ => None,
     };
     match net {
@@ -24180,10 +24371,30 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
     }
 }
 
+/// **The chart rectangle a part `x × y` of the presentation is**, where it
+/// is one: on the chart itself, and in an affine frame a side that runs along
+/// a coordinate line of the chart, as a quadrant's side along its straight
+/// edge does ([`present_vertex_corner`]). The rectangle holds the side, a
+/// rounding wide across it where the frame's origin is. `None` for any other
+/// side, whose rectangle would hold much of the chart beside it.
+fn chart_side(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<ChartRect> {
+    let Map::Affine { a, b, .. } = p.map else {
+        return Some((x, y));
+    };
+    let still = |d: Interval| certified_lo(d) == 0.0 && certified_hi(d) == 0.0;
+    let along = |d: [Interval; 2]| still(d[0]) || still(d[1]);
+    if !((y.0 == y.1 && along(a)) || (x.0 == x.1 && along(b))) {
+        return None;
+    }
+    let (u, v) = p.chart(iv(x), iv(y));
+    Some((u.ends()?.pair(), v.ends()?.pair()))
+}
+
 /// **Whether a chart's coordinate lines `held = const` are circles**:
 /// by the surface's kind and the axis alone, whatever the constant. A
-/// torus's, a spindle sheet's and a sphere's both families, a cylinder's
-/// and a cone's parallels. A plane's, a spline's and a fitted surface's
+/// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
+/// a cone's and a spheroid's parallels. A spheroid's meridians are
+/// ellipses. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -24193,16 +24404,19 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
     match surface {
         Surface::Torus { .. } | Surface::Spindle { .. } | Surface::Sphere { .. } => true,
-        Surface::Cylinder { .. } | Surface::Cone { .. } => held == Axis::V,
+        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Spheroid { .. } => {
+            held == Axis::V
+        }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
     }
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
 /// it is a circle**, in the moving coordinate: a torus's meridians and
-/// parallels, a spindle sheet's and a sphere's, and a cylinder's or a
-/// cone's parallels. `None`
-/// for a ruling, which is a line, and for every other carrier.
+/// parallels, a spindle sheet's and a sphere's, and a cylinder's, a
+/// cone's or a spheroid's parallels. `None`
+/// for a ruling, which is a line, for a spheroid's meridian, an ellipse,
+/// and for every other carrier.
 fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
     if !iso_is_circle(surface, held) {
         return None;
@@ -24278,6 +24492,21 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
                 sphere_frame,
                 center + axis * (radius.get() * s),
                 radius.get() * c,
+            ))
+        }
+        (
+            &Surface::Spheroid {
+                frame: spheroid_frame,
+                radii,
+            },
+            Axis::V,
+        ) => {
+            let (center, axis) = (spheroid_frame.origin(), spheroid_frame.axis());
+            let (s, c) = b.sin_cos();
+            Some(ring(
+                spheroid_frame,
+                center + axis * (radii.polar_radius() * s),
+                radii.equatorial_radius() * c,
             ))
         }
         (
@@ -25294,7 +25523,11 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // On a spindle the distance to the spine less `r` vanishes on the
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's form is not enclosed yet.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
@@ -25737,6 +25970,23 @@ fn first_order(
                 failed: refused.failed,
             });
         }
+    }
+    // Two sheets tangent over a sector at the tied vertex, which no arm below
+    // reads: each needs a shared edge near.
+    if let Some((v, tie, toward)) = tie_alone(x, y, near)
+        && let Some(&q) = x.boundary.vertices.get(&v)
+        && qxs.iter().any(|qx| {
+            qys.iter()
+                .any(|qy| tangent_sheets((qx, qy), v, q, (tie, toward), band) == Some(true))
+        })
+    {
+        return Outcome::Refuse(EngineRefusal::Uncertified {
+            a: x.face,
+            b: y.face,
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::SecondOrder,
+            spent: None,
+        });
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
@@ -26823,7 +27073,7 @@ enum Pencil {
 /// the pencil.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     Some(r.over()?.0.conic()?.plane())
@@ -27907,7 +28157,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the conic's centre: the plane of a conic edge, and the sphere through a circle centred on its axis, are separators whose signs are read, each owed a reading through the position (work/conic/the-topo-readers-of-a-conics-position-ask-the-polynomial.md; the sphere, work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the conic's centre: the plane of a conic edge, and the sphere through a circle centred on its axis, are separators whose signs are read, each owed a reading through the position (work/curve/the-topo-readers-of-a-conics-position-ask-the-polynomial.md; the sphere, work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -29372,6 +29622,87 @@ mod iso_circle_rows {
                     );
                 }
             }
+        }
+    }
+
+    /// **A spheroid's chart facts, each beside the sphere's.** The two
+    /// share a chart's topology: one period, a pole at each end of the
+    /// latitude, one canonical sheet between them. They part where the
+    /// stretch shows: a spheroid's meridian is an ellipse, so only its
+    /// parallels trace a circle, and no kind-wide reading makes a
+    /// spheroid face injective yet. Red if a reader's wildcard answers
+    /// for the kind.
+    #[test]
+    fn a_spheroid_shares_a_spheres_poles_and_period_and_not_its_meridians() {
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let frame = geom::Frame::new(
+            Point3::new(p(0.3), p(-0.2), p(0.1)),
+            Vec3::new(p(0.0), p(0.0), p(1.0)),
+            Vec3::new(p(1.0), p(0.0), p(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(p(2.0), tol),
+        };
+        for polar in [0.5, 3.0] {
+            let spheroid = Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(p(2.0), p(polar), tol),
+            };
+            assert_eq!(
+                super::periodic_axes(&spheroid),
+                super::periodic_axes(&sphere)
+            );
+            assert_eq!(super::periodic_axes(&spheroid), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-1.7, 0.0), (1.6, 3.0)] {
+                assert_eq!(
+                    super::on_canonical_sheet(&spheroid, range),
+                    super::on_canonical_sheet(&sphere, range),
+                    "the canonical sheet over {range:?}"
+                );
+                assert_eq!(
+                    super::chart_regular(&spheroid, range),
+                    super::chart_regular(&sphere, range),
+                    "a regular chart over {range:?}"
+                );
+            }
+            assert!(!super::on_canonical_sheet(&spheroid, (1.0, 1.7)));
+            assert!(!super::chart_regular(&spheroid, (1.0, 1.7)));
+            assert!(iso_circle(&spheroid, Axis::U, 0.7).is_none(), "a meridian");
+            for (v, u) in [(0.4, 0.7), (-1.2, 2.5)] {
+                let c = iso_circle(&spheroid, Axis::V, v).expect("a parallel is a circle");
+                let (sin, cos) = at(u).sin_cos();
+                let traced = c.c + c.a * cos + c.b * sin;
+                let chart = spheroid.eval(at(u), at(v));
+                let meets = |x: Interval, y: Interval| x.lo() <= y.hi() && y.lo() <= x.hi();
+                assert!(
+                    meets(traced.x, chart.x)
+                        && meets(traced.y, chart.y)
+                        && meets(traced.z, chart.z),
+                    "the parallel {v} at {u}: {traced:?} is not the chart's {chart:?}"
+                );
+            }
+            assert!(matches!(
+                super::by_kind(crate::FaceKey::default(), &spheroid),
+                Err(super::EngineRefusal::Unsupported { .. })
+            ));
+            // A vertex at either pole, half its polar radius along the
+            // axis, meets that end of the latitude, and one at the
+            // equatorial radius along it meets none.
+            let band = geom_core::Band::linear(tol).unwrap();
+            let boundary = super::Boundary::default();
+            let ends = |h: f64| {
+                let at = frame.origin() + frame.axis() * p(h);
+                super::singular_ends(&spheroid, &boundary, at, band)
+                    .expect("a chart with poles")
+                    .into_iter()
+                    .map(|(side, _, _)| side)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(ends(polar), [super::Side::of(Axis::V, false)], "the north");
+            assert_eq!(ends(-polar), [super::Side::of(Axis::V, true)], "the south");
+            assert_eq!(ends(2.0), [], "a place on the axis off the surface");
         }
     }
 }
@@ -33753,6 +34084,18 @@ mod presentation_rows {
                     radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
                 },
                 [true, true],
+            ),
+            (
+                "spheroid",
+                Surface::Spheroid {
+                    frame: frame(),
+                    radii: geom::SpheroidRadii::fixture(
+                        iv0(1.0),
+                        iv0(0.5),
+                        geom_core::Tol::witness(),
+                    ),
+                },
+                [false, true],
             ),
             (
                 "torus",
@@ -68537,6 +68880,8 @@ mod presentation_rows {
     #[cfg(test)]
     mod sphere_run_rows;
     #[cfg(test)]
+    mod spline_quadrant_rows;
+    #[cfg(test)]
     mod to_vertex_rows;
     #[cfg(test)]
     mod visit_rows;
@@ -72304,6 +72649,92 @@ mod margin_reach_rows {
             assert_eq!(held(&mixed, &[1, 2]), Err(Held::Unread), "{mixed:?}");
         }
         assert_eq!(held(&[Concave, Convex], &[1]), Ok(()), "beside one alone");
+    }
+
+    /// **A pair along both pieces of an edge that turns is certified by
+    /// neither's crease.** One fold, half a radian, whose shared edge is two
+    /// pieces end to end, and cells that lie across their join, so each
+    /// face's zero side is along both. The turn the carrier reads is
+    /// concave. Two concave pieces certify the pair and two convex ones
+    /// contradict it; one of each leaves it uncertified, whichever comes
+    /// first and whichever face does. Red if the side is held to no turn, if
+    /// a crease of the other turn is passed over, or if one piece that agrees
+    /// answers for both.
+    #[test]
+    fn a_pair_along_both_ways_an_edge_turns_is_not_certified() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity::{self, Concave, Convex};
+        let phi = 0.5_f64;
+        let (o, mid, end) = ([0.0; 3], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let read = |turns: [Convexity; 2], swap: bool| {
+            let rims = |backward: bool| {
+                let mut near = line(1, [1, 6], o, mid);
+                let mut far = line(2, [6, 2], mid, end);
+                near.uses[0].plus = !backward;
+                far.uses[0].plus = !backward;
+                vec![near, far]
+            };
+            let classed = |b: Boundary| {
+                b.with_class(key(1), C::Crease(turns[0]))
+                    .with_class(key(2), C::Crease(turns[1]))
+            };
+            let x = classed(boundary(
+                rims(false),
+                &[
+                    (1, o),
+                    (6, mid),
+                    (2, end),
+                    (3, [1.0, 1.0, 0.0]),
+                    (4, [0.0, 1.0, 0.0]),
+                ],
+            ));
+            let mut y = classed(boundary(
+                rims(true),
+                &[(1, o), (6, mid), (2, end), (5, [0.5, phi.cos(), phi.sin()])],
+            ));
+            y.sense = geom_brep::FaceSense::AGAINST;
+            let (sx, sy) = (floor(), folded(phi));
+            let here = Local {
+                edges: vec![0, 1],
+                vertices: vec![key(6)],
+            };
+            let near = Near {
+                edges: vec![(0, 0), (1, 1)],
+                vertices: vec![key(6)],
+            };
+            let cell = ((0.4, 0.6), (0.0, 0.1));
+            let (a, b) = (
+                piece(1, &sx, &x, &here, cell),
+                piece(2, &sy, &y, &here, cell),
+            );
+            if swap {
+                certify_pair(&b, &a, &near, band())
+            } else {
+                certify_pair(&a, &b, &near, band())
+            }
+        };
+        for swap in [false, true] {
+            let got = read([Concave; 2], swap);
+            assert!(matches!(got, Outcome::Certified { .. }), "{swap}: {got:?}");
+            let got = read([Convex; 2], swap);
+            assert!(
+                matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { .. })),
+                "{swap}: {got:?}"
+            );
+            for mixed in [[Concave, Convex], [Convex, Concave]] {
+                let got = read(mixed, swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{mixed:?}, folded face first {swap}: {got:?}"
+                );
+            }
+        }
     }
 
     /// **The class tier 3 kept decides which arguments run.** One fold,
@@ -76460,6 +76891,43 @@ mod tied_rows {
             Zero::Point(Side::YLo, Side::XLo, key(1)),
         );
         assert!(!parted(&x, &y, &tie()), "one side of the plane");
+    }
+
+    /// **Two sheets are refused as tangent only where no smaller cell parts
+    /// them** ([`tangent_sheets`]): a plane leaning `δ` off a unit cylinder,
+    /// both above the separator and `δ` in the band's depth. Both leans are
+    /// constant, so the first order parts the pair by any `δ` in every cell short
+    /// enough for the rim to be a graph over the ray, and the widest cell, which
+    /// is not, has to be split and not refused. With no lean, or one back over
+    /// the cylinder, no cell parts them and each refuses. Red if a lean that
+    /// passes on is not told from one that does not ([`opening`]).
+    #[test]
+    fn sheets_whose_lean_passes_on_are_split_and_not_refused() {
+        let deepest = (2.0 * band().zero()).sqrt();
+        let b = bore(v3(1.0, 0.0, 0.0), 1.0);
+        for (share, leans) in [
+            (1e-3, true),
+            (0.1, true),
+            (0.9, true),
+            (0.0, false),
+            (-0.5, false),
+        ] {
+            let (sin, cos) = (share * deepest).sin_cos();
+            let w = plane(v3(1.0, 0.0, 0.0), v3(0.0, -sin, cos));
+            for reach in [2.0, 1.0, 0.5, 0.01] {
+                let on = |s| {
+                    let corner = Zero::Point(Side::YLo, Side::XLo, key(1));
+                    piece(s, (0.0, reach), (0.0, 1.0), corner)
+                };
+                let (x, y, q, t) = (on(&w), on(&b), p3(0.0, 0.0, 0.0), tie());
+                let what = format!("a lean of {share} of the deepest, a cell of {reach}");
+                assert_eq!(parted(&x, &y, &t), leans && reach < 2.0, "{what}");
+                for (pair, toward) in [((&x, &y), Sign::Positive), ((&y, &x), Sign::Negative)] {
+                    let told = tangent_sheets(pair, key(1), q, (&t, toward), band());
+                    assert_eq!(told, Some(!leans), "{what}, {toward:?}");
+                }
+            }
+        }
     }
 
     /// **The two sides must leave along one ray**: the rim leaves the
