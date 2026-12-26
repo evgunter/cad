@@ -3317,8 +3317,9 @@ impl ImportRecord {
         self.0.uncertainty
     }
 
-    /// Every boundary graph the adoption re-minted: empty for a file the
-    /// kernel represents as stated.
+    /// Every change that the import made to what the file states, to read
+    /// it: a carrier built from a neighbour's, a boundary graph minted
+    /// again.
     #[getter]
     fn normalizations(&self) -> Vec<StructureNormalization> {
         self.0

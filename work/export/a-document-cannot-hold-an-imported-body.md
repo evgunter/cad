@@ -42,7 +42,12 @@ selections.
   bytes spell them by their hash, since the history keeps a state for each
   action. *To check when building:* whether anything takes a saved head's
   bytes to be its canonical bytes. The font's file wants the same means
-  (`[variables.text]`).
+  (`[variables.text]`). *Checked:* nothing does. A head is loaded and its
+  pin is derived again (`Workspace::load_head`). What stands in the way is
+  a **version's** bytes, which many readers load as the whole document, so
+  the file is whole in them today and
+  `the-store-keeps-an-imported-file-whole-in-every-version` (VERSIONS)
+  says where it can be kept once.
 - **A name's scope** is an id minted by the edit, and not the file's hash.
   Under a hash, putting an old file back could give one name to two cells,
   or refuse what the author states. It would have restored the old names
@@ -57,8 +62,10 @@ selections.
    for (names README, NS4: no cell goes unnamed). Done:
    `step_import::CellOrigins`, and `SolidCopy` for the copy it is under.
 2. The node: insert, evaluate, save, load, replay, and names. Its value
-   carries the import's report, and its touches as coincidences, which
-   closes `step-import-anchor-rows-are-recorded-and-not-linted` (COINCIDE).
+   carries the import's report. A file of one solid has no touch between
+   solids, so it has no coincidences to carry, and
+   `step-import-anchor-rows-are-recorded-and-not-linted` (COINCIDE) waits
+   for the files of several.
 3. A replace edit that keeps nothing and reports what it strands.
 4. Python's door.
 
@@ -66,11 +73,15 @@ It takes files of one solid. Whether an operation acts on an imported
 assembly piece by piece is the assembly row's
 (`an-import-does-not-arrive-as-an-assembly-document`, IMPORTGATE).
 
-**Then**, each its own row when the first unit lands: the store keeps a
-file once (before the viewer's part, which writes a state for each
-action); the viewer's open, insert and replace; what a replacement keeps,
-and its proposal; the other scalars (until then an analysis over an import
-refuses as unbuilt).
+**Then**, each its own row:
+
+- `the-store-keeps-an-imported-file-whole-in-every-version` (VERSIONS),
+  which comes before the viewer's part, since that writes a state for each
+  action;
+- `the-viewer-cannot-place-a-step-file`: open, insert and replace;
+- `what-a-replaced-file-kept-is-not-proposed`: what a replacement keeps, and
+  its proposal;
+- `an-import-is-built-at-f64-alone`: the other scalars.
 
 **Done when** a STEP part stands in a document as a body variable, its
 faces can be selected, one verb is run on it, and it saves, loads and

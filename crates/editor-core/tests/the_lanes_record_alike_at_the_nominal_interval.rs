@@ -37,6 +37,10 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
+/// The row that holds the import's other scalars: a file is read at `f64`
+/// alone, so the box lane's import refuses before it decides anything.
+const IMPORT_F64: &str = "work/export/an-import-is-built-at-f64-alone.md";
+
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
 type Listed = Option<(&'static str, &'static str, &'static str)>;
@@ -180,7 +184,9 @@ witnesses! {
         "topo::AtRestRead::LoopsMeet:Negative:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     drafted_box: corpus::drafted_box::document() => None;
-    imported_cube: corpus::imported_cube::document() => None;
+    imported_cube: corpus::imported_cube::document() => Some((
+        "step_import::Frame::LineDirectionUnit:Positive:Choice", "end:Failed", IMPORT_F64,
+    ));
 }
 
 /// **The witnesses hold every node kind a document evaluates**: the

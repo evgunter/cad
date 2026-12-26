@@ -9188,8 +9188,9 @@ class ImportRecord:
         node's own, or the one the file declares."""
     @property
     def normalizations(self) -> list[StructureNormalization]:
-        """Every boundary graph the adoption re-minted: empty for a file
-        the kernel represents as stated."""
+        """Every change that the import made to what the file states, to
+        read it: a carrier built from a neighbour's, a boundary graph
+        minted again."""
     @property
     def instance(self) -> PlacedInstance:
         """What the file says of the solid, and of where it stands."""

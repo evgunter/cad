@@ -19,9 +19,9 @@
 //! millimetres, written out here ([`flange_drilled_away`],
 //! [`plate_volume`]). None is computed from a reading.
 //!
-//! The kernel's bodies are used directly, because a document cannot
-//! hold an imported one
-//! (`work/export/a-document-cannot-hold-an-imported-body.md`). The
+//! The kernel's bodies are used directly, and not a document that
+//! imports the bracket
+//! (`work/demos/the-bearing-plate-scene-is-not-a-document.md`). The
 //! scene is at `f64`, the scalar a STEP file imports at.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -112,9 +112,9 @@ pub struct Flange {
 
 impl Flange {
     /// Reads the flange off the bracket.
-    // No face of an imported body has a name, and the selectors read a
-    // document, so the scene finds the flange by its shape
-    // (`work/export/a-document-cannot-hold-an-imported-body.md`).
+    // The selectors read a document and the scene is none, so it finds
+    // the flange by its shape
+    // (`work/demos/the-bearing-plate-scene-is-not-a-document.md`).
     pub fn read(body: &AtRestBody<f64>, tol: Tol) -> Self {
         // The faces across `face`'s edges, each once
         // (`work/topo/a-faces-neighbours-have-no-public-door.md`).
