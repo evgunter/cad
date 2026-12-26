@@ -6,3 +6,9 @@
 | a-cut-renames-every-face-it-keeps | 10961 | H, dual, concurrent | 1a8bbd36424 | 191 | OF | 2026-12-25T04:26Z | 14bc8ce03ab |
 
 R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch carry a Co-Authored-By trailer that names the implementer's family; both briefs are alike in this, and the row says so.
+
+## PR 11250, an instance marks the names of its own copy
+
+- Letter H, tier DUAL, logged in `work/perf/log.md` on 2026-12-25, before this draw.
+- Protocol: `1a8bbd36424`. Frozen head: `95e81fd34204b7ca741bf82b7a13217cbf6a0f22`.
+- Byte: **142**, arm **OO**, 2026-12-26T08:04Z.
