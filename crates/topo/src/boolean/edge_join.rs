@@ -1070,12 +1070,20 @@ fn joinable<T: crate::props::AtRestPolicy>(
             // closes there, and two creases may be of two signs: an edge
             // ends where its crease turns. So each row has to touch along
             // its whole length.
-            let rows = [(e1, locus), (e2, kept_locus)].into_iter();
-            for (row, _) in rows.filter(|(_, l)| *l == Locus::Row) {
-                if !touches_throughout(body, row, band).map_err(regularity)? {
-                    return Ok(None);
+            // Both are read before either refuses: one that does not touch
+            // answers whatever the other's margin.
+            let touch = [(e1, locus), (e2, kept_locus)].map(|(edge, stated)| {
+                if stated == Locus::Row {
+                    touches_throughout(body, edge, band)
+                } else {
+                    Ok(true)
                 }
+            });
+            if touch.iter().any(|read| matches!(read, Ok(false))) {
+                return Ok(None);
             }
+            let [first, second] = touch;
+            first.and(second).map_err(regularity)?;
             if (locus, kept_locus) == (Locus::Row, Locus::Row) {
                 // One curve by its chart: no second order is asked, which a
                 // tangency with no certificate does not have.
