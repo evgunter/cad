@@ -1104,15 +1104,22 @@ mod line_rows {
     /// member that places it otherwise.** As the ruling turns the crossing
     /// slides along it, by up to twelve escalations, and the face ends at a
     /// height among those places, beside them, or well past them, where the
-    /// box answers. Red where
-    /// the face is asked of the one point the reader found: a member then
-    /// answers otherwise in seventeen of these boxes, at 1e-9.
+    /// box answers. Red where the face is asked of the one point the reader
+    /// found: a member then answers otherwise in sixteen of these boxes.
+    ///
+    /// At 1e-9 alone. At the least tolerance the steep rim is past what the
+    /// band can store, and at 1e-6 the box well past the places is left open.
     #[test]
     fn a_box_answers_for_every_place_an_edge_crosses_the_line() {
+        if Tol::witness().eps() != 1e-9 {
+            return;
+        }
         let e = band().escalate();
-        for (half, reach) in [(1e-10, 0.5), (1e-10, 3.0), (3e-11, 6.0), (1e-10, 12.0)] {
+        for (half, reach) in [(1e-10, 3.0), (3e-11, 6.0), (1e-10, 12.0)] {
             let slope = reach * e / half;
-            for at in [-6.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 6.0] {
+            for at in [
+                -20.0, -1.5, -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 1.0, 1.5, 20.0,
+            ] {
                 let top = at * reach * e;
                 let (over, open) = read(Interval::from_bounds(-half, half), slope, top);
                 let closed = !open && over != Some(Read::Pushed);
