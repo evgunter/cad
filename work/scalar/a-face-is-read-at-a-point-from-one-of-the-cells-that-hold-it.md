@@ -124,3 +124,13 @@ To weigh:
 
 `planar_interiors_meet` and `face_cone` each say *Not yet* with a link here.
 Both sentences go with the mend.
+
+## Two sides that cross were taken for a shared quadrant (2026-12-26)
+
+`planar_interiors_meet` answered `Ok(true)` wherever a side of one face crosses
+a side of the other. A face cut away up to the crossing holds only slivers beside
+its side there. Two such faces, each (-3, 0), (3, 0), (3, 1), (0, 0), (-3, 1) and
+the second turned by a quarter, cross at the origin and share nothing, and the
+answer was `true`. The cones answer there now, as in the witness search. By the
+traces above no assembly was seen to reach this reading, so nothing downstream is
+known to have been wrong.
