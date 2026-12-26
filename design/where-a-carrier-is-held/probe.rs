@@ -113,7 +113,7 @@ fn d_moved_off_its_sketch() {
         (Point2::new(901.0, 1.0), 0.0), (Point2::new(900.0, 1.0), 0.0),
     ]);
     let pf = profile::Profile::new(profile::SketchPlane::xy(), vec![lp]).validate(tol).unwrap();
-    let e = sweep::extrude(&pf, sweep::Extrusion::Distance { depth: 1.0, side: sweep::ExtrudeSide::Along }, tol).unwrap();
+    let e = sweep::extrude(&pf, sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along), tol).unwrap();
     let body = e.body.into_body();
     for (k, _) in body.faces() {
         if let Ok(geom::Surface::Plane { frame }) = body.face(k).unwrap().surface() {

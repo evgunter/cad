@@ -37,19 +37,19 @@ def cone_case(r, taper, h, trials=400):
         u, v, w = frame()
         c = [random.uniform(-500, 500) for _ in range(3)]
         t = (r-(r-taper))/h                 # f64 slope; the cone narrows along +w
-        al = math.atan(t); L = r/math.tan(al)
+        L = r/t; ca = 1/math.sqrt(1+t*t)
         apexp = [c[i]+w[i]*L for i in range(3)]
-        T = tan(mpf(al)); W = E(w); nW = sqrt(dot(W, W)); W = [x/nW for x in W]
+        T = mpf(t); CA = 1/sqrt(1+T*T); W = E(w); nW = sqrt(dot(W, W)); W = [x/nW for x in W]
         # a point of the wall, the stored numbers' own cone being the exact one
         th, z = random.uniform(0, 6.28), random.uniform(0, h)
         p = [c[i]+w[i]*z+(u[i]*math.cos(th)+v[i]*math.sin(th))*(r-t*z) for i in range(3)]
         def truth(p):
             q = [mpf(x)-mpf(y) for x, y in zip(p, c)]; z_ = dot(q, W)
-            rho = sqrt(dot(q, q)-z_*z_); return (rho-(mpf(r)-T*z_))*cos(mpf(al))
+            rho = sqrt(dot(q, q)-z_*z_); return (rho-(mpf(r)-T*z_))*CA
         def by(o, r0):
             q = [x-y for x, y in zip(p, o)]; z_ = dot(q, w)
             pr = [q[i]-w[i]*z_ for i in range(3)]
-            return (math.sqrt(dot(pr, pr))-(r0-math.tan(al)*z_))*math.cos(al)
+            return (math.sqrt(dot(pr, pr))-(r0-t*z_))*ca
         tr = truth(p)
         wa = max(wa, abs(float(by(apexp, 0.0)-tr))); ws = max(ws, abs(float(by(c, r)-tr)))
         # distance of the stored apex from the exact axis line
@@ -59,12 +59,12 @@ def cone_case(r, taper, h, trials=400):
         d = unit([random.gauss(0, 1) for _ in range(3)])
         s0 = random.uniform(-1, 1); pp = [p[i]+d[i]*s0*r for i in range(3)]
         qx = [mpf(x)-mpf(y) for x, y in zip(pp, c)]; zx = dot(qx, W)
-        Cx = ((mpf(r)-T*zx)**2-(dot(qx, qx)-zx*zx))*cos(mpf(al))**2
+        Cx = ((mpf(r)-T*zx)**2-(dot(qx, qx)-zx*zx))*CA**2
         q = [pp[i]-apexp[i] for i in range(3)]; za = dot(q, w)
-        Ca = za*za-dot(q, q)*math.cos(al)**2
+        Ca = za*za-dot(q, q)*ca**2
         q = [pp[i]-c[i] for i in range(3)]; zs = dot(q, w)
         pr = [q[i]-w[i]*zs for i in range(3)]
-        Cs = ((r-math.tan(al)*zs)**2-dot(pr, pr))*math.cos(al)**2
+        Cs = ((r-t*zs)**2-dot(pr, pr))*ca**2
         qa = max(qa, abs(float((Ca-Cx)/(2*r)))); qs = max(qs, abs(float((Cs-Cx)/(2*r))))
     print(f"2. r={r} taper={taper} h={h} apex {r*h/taper:.2e} m: point off the wall, by apex {wa:.1e} by station {ws:.1e}; "
           f"stored apex off the axis {ax:.1e}; line's C/2r, by apex {qa:.1e} by station {qs:.1e}")
@@ -75,9 +75,9 @@ for c in [(1.0, 0.5, 1.0), (0.5, 2e-3, 5.0), (1.0, 1e-3, 2.0), (10.0, 1e-4, 10.0
 worst = 0
 for _ in range(20000):
     u, v, w = frame(); c = [random.uniform(-900, 900) for _ in range(3)]
-    al = 10**random.uniform(-3, 0.15); L = 10**random.uniform(-3, 3.2); r = L*math.tan(al)
-    got = [c[i]+w[i]*(r/math.tan(al)) for i in range(3)]
-    ex = [mpf(c[i])+mpf(w[i])*mpf(r)/tan(mpf(al)) for i in range(3)]
+    k = 10**random.uniform(-3, 0.8); L = 10**random.uniform(-3, 3.2); r = L*k
+    got = [c[i]+w[i]*(r/k) for i in range(3)]
+    ex = [mpf(c[i])+mpf(w[i])*mpf(r)/mpf(k) for i in range(3)]
     if max(abs(x) for x in got) > 1000: continue
     worst = max(worst, float(sqrt(sum((mpf(a)-b)**2 for a, b in zip(got, ex)))))
 print(f"3. derived in-box apex, worst miss {worst:.1e} m (floor 32uD = {32*2**-53*3464.1:.1e})")

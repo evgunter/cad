@@ -1,11 +1,11 @@
 # Where on itself a carrier is held, and who chooses that point: round 1
 
-Tree: `63552a2142`. Probes beside this file: `probe.rs` (kernel; run command in its header), `probe.py` (`f64` against 60 digits).
+Tree: `2fbbdaef7a`. The code that the answer rests on was read again there, and both probes were run again there, so every number below that a probe gives is from that tree. The kernel probe's outcomes are those of `63552a2142` but for one (below). Probes beside this file: `probe.rs` (kernel; run command in its header), `probe.py` (`f64` against 60 digits).
 
 ## Recommendation
 
 1. **The construction that makes a carrier chooses the point it is held at, beside the piece it makes the carrier for, and from then on that point belongs to the carrier.** A motion maps it, a copy and a trim keep it, and nothing chooses it again. So a move changes no line parameter and no chart coordinate, and nothing stored in a chart is touched. The filed rule ("the point nearest the box's centre, chosen by the constructor from the carrier alone") is dropped. *(sure that the filed rule goes; likely on the wording of its replacement)*
-2. **A cone is held at a point of its axis, with its signed radius there and its half-angle.** Its apex is derived. There is one form and no variant: a cone whose piece reaches the apex is held at the apex with radius zero, which is today's numbers. *(sure of the form; likely that no apex reader needs more)*
+2. **A cone is held at a point of its axis, with its signed radius there and its slope.** Since PR 10890 it stores its slope `k = tan α` already, so what is left is the point and the radius. Its apex is derived. There is one form and no variant: a cone whose piece reaches the apex is held at the apex with radius zero, which is today's numbers. *(sure of the form; likely that no apex reader needs more)*
 3. **The two are nearly separate, and the cone does not wait.** The cone is the real need. For planes, lines and axes the kernel mostly does (1) already, and what is left is two or three doors.
 4. **Text:** "Stored lengths" loses its exception for the apex. A short section states (1) and (2). "Re-posing" gains one sentence. **"A stored direction" does not change.**
 
@@ -19,7 +19,7 @@ Tree: `63552a2142`. Probes beside this file: `probe.rs` (kernel; run command in 
 | Named reader | What it does on this tree |
 |---|---|
 | `clearance::one_sphere_value` | is gone (PR 9774). `one_sphere` asks for one surface record |
-| `chart_region::declared_chart` | compares bits, but `glued_pair_overlap` sends planes and cylinders to authorities that do not. The other reader, `chart_region_overlap`, has only test callers that I found |
+| `chart_region::declared_chart` | compares bits, but `glued_pair_overlap` sends planes and cylinders to authorities that do not. The other reader, `chart_region_overlap`, has one production caller (the census), which hands it only faces of one surface record, and one record's bits are its own |
 | the same, for spheres, tori and cones | does compare bits. It holds after one motion moves both, and need not after two motions; it then refuses, never answers wrongly |
 | `edge_wedge`, `splitting::finish`, `census` | I found no comparison of two carriers' stored bits; they go by key or by a decided margin |
 
@@ -51,13 +51,13 @@ Beside these is a file that states a far point. The second row also shows that "
 
 At the least ε a *whole* frustum of radius 1 m narrowing 0.05 mm over 1 m does not revolve. I did not isolate the stack's refusal to the apex (one refusing stack has equal apexes), so the cone unit should pin it and not assume it.
 
-One cone read from its stored apex and from a station at the piece (worst of 400 draws; `C/2r` is the constant term of the line's quadratic, as a length):
+One cone read from its stored apex and from a station at the piece (worst of 400 draws, from the stored slope; `C/2r` is the constant term of the line's quadratic, as a length):
 
 | radius, taper, height | point off the wall: apex | station | line's `C/2r`: apex | station |
 |---|---|---|---|---|
-| 1, 1e-3, 2 m | 2.8e-13 | 1.9e-16 | 9.7e-10 | 5.5e-16 |
+| 1, 1e-3, 2 m | 2.8e-13 | 1.9e-16 | 1.4e-9 | 4.3e-16 |
 | 100, 3e-4, 10 m | 7.0e-10 | 2.1e-14 | 3.5e-5 | 5.8e-14 |
-| 1, 1e-7, 1 m | 1.3e-9 | 1.7e-16 | 2.9e-2 | 4.1e-16 |
+| 1, 1e-7, 1 m | 1.3e-9 | 1.7e-16 | 3.3e-2 | 6.3e-16 |
 
 So the station form needs no rounding charge in the line's quadratic, and `ConeCharge` can go as Ev ruled (PR 8299). (likely: this measures the formula, not the kernel's reader)
 
@@ -85,14 +85,14 @@ So the station form needs no rounding charge in the line's quadratic, and `ConeC
 
 | Reader | Final state |
 |---|---|
-| the piece reaches the apex (vertices, mesh fans, apex rulings, corner shapes) | reads the derived apex. It is exact where the cone is held there; otherwise it missed by at most 2.5e-13 m over 20,000 in-box apexes, against a floor of 1.2e-11 |
+| the piece reaches the apex (vertices, mesh fans, apex rulings, corner shapes) | reads the derived apex. It is exact where the cone is held there; otherwise it missed by at most 2.1e-13 m over 20,000 in-box apexes, against a floor of 1.2e-11 |
 | "are these one cone?" (`CarrierEqRead::ConeApex`) | compares the axes, and the radius and slope at the pair's own extent, as a cylinder's arm slides its axis point |
 | which nappe | the sign of the radius at the point, a length, in place of the sign of a height from the apex |
 | rulings and lines at the piece | formed from the station |
-| offset | radius at the station grows by `d/cos α` (today: apex slides by `d/sin α`), the cylinder's rule at `α = 0` |
+| offset | radius at the station grows by `d·√(1 + k²)` (today: apex slides by `d/sin α`), the cylinder's rule at `k = 0` |
 | closed forms through a far apex as a point (cone × cone, a tilted section's vertex) | re-posed at the station where the piece allows it; otherwise "Re-posing"'s lever clause already refuses that one reading |
 
-The radius must be signed: a revolve gives every wall one axis direction, so a narrowing wall lies on the mirror nappe. STEP needs `radius >= 0`, so the exporter reverses the axis there. An axis with a signed *half-angle* would avoid both, but changes `HalfAngle`; it is the cone unit's to weigh.
+The radius must be signed: a revolve gives every wall one axis direction, so a narrowing wall lies on the mirror nappe. STEP needs `radius >= 0`, so the exporter reverses the axis there. A signed *slope* would avoid both, but `ConeSlope` is positive by its mint; it is the cone unit's to weigh.
 
 ## Ratified text
 
@@ -101,7 +101,7 @@ Provenance: the box-centre rule was never ratified. PR 9580's body names it as "
 - **New section after "Stored lengths", "Where a carrier is held":**
   > **A carrier is held at a point that its construction fixes, and keeps it.** Where the geometry has a point of its own, as a sphere's centre, it is that one. Where any point of a plane, a line or an axis would serve, it is one that the construction holds beside the piece it makes the carrier for. The carrier's chart is measured from it, so it is part of the carrier: a motion maps it and changes no coordinate in the chart, a copy and a trim keep it, and nothing chooses it again. Two carriers of one set may be held at two points, so whether they are one is decided, and never read from their numbers. A file's own point is kept where the session box holds it.
   >
-  > A cone is held at a point of its axis, with its radius there and its half-angle. One whose piece reaches the apex is held at the apex, where the radius is zero.
+  > A cone is held at a point of its axis, with its radius there and its slope. One whose piece reaches the apex is held at the apex, where the radius is zero.
 - **"Stored lengths":** delete the last sentence (the apex exception). A cone is asked its point out to its radius, as a cylinder is.
 - **"Re-posing", after the lever clause:** "A cone's apex is such a quotient, its radius over its slope, and is asked only where the piece or the reading reaches it."
 - **"The consumed extent":** "A datum fixed by the carrier's form, as an apex, is read there" takes another example (a sphere's centre). A cone's is read as one free along an axis.
@@ -120,10 +120,16 @@ Until the code lands, the first and second carry *Not yet* with their rows.
 
 **Reversible?** (1) easily, being a choice per construction. (2) poorly, once its readers are converted.
 
+## What `2fbbdaef7a` changed
+
+- **The recommendation stands.** `ConeSlope` makes the station form a polynomial in what is stored (`ρ² = (r + k·h)²`), with no tangent taken. The apex is `r/k` up the axis, the quotient import already forms (`location - axis * (radius / slope)`).
+- **The slope by itself does not lift the class.** Every refusal at 1e-9 is still there, with the same margins. At the least ε one stack more builds (radius 1 m, 10 mm over 2 m); the rest are as they were.
+- **One more place reads a far apex.** `PlaneConePose` levers from the apex over the operation's region, and so meets a *virtual* apex that no piece reaches (the SECTCONE row on it, P1). Storing the station does not close that row: its question is over which reach the pair is read.
+
 ## For the orchestrator
 
 - **Is it Ev's?** Yes, one short question: the new section, with "a move maps the point" as its reason. Ev was told of the box-centre unit, so say that it is withdrawn. The cone's form was already described to Ev; its text can go in the same PR.
-- **Order.** Unblock the cone's row from the anchor row and from the motion step. Re-write the anchor row as three doors (split plane, caps, import), P3, small. The line-against-a-cone row still waits on the cone.
+- **Order.** Unblock the cone's row, which is still parked on the anchor row. Re-write the anchor row as three doors (split plane, caps, import), P3, small. The line-against-a-cone row still waits on the cone.
 - **Pin in the cone unit:** the stack, and the least-ε whole frustum. I searched for no existing row for either, and filed nothing.
-- **Not checked:** the 366 source files that name an apex were sampled, not read; the import's frustum counts were not re-run; blends' and drafts' planes were not traced; whether a cap held at a vertex loses an exact zero that some row reads.
+- **Not checked:** the some 380 source files that name an apex were sampled, not read; the import's frustum counts were not re-run; blends' and drafts' planes were not traced; whether a cap held at a vertex loses an exact zero that some row reads.
 - **Errors in the brief:** `one_sphere_value` is gone. "Who asks" and the rest checked out.
