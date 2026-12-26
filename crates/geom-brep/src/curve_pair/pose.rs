@@ -3509,18 +3509,31 @@ fn conic_conic<T: geom::StoresFoot>(
 /// ([`super::MeetAnswer::Shared`]). So where some member may read them one, its
 /// record stands ([`gone_past`]), and else it is dropped.
 fn one_curve_left_open(one: OneLook) {
-    let _read = one
-        .splice_where(|read| matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero()));
+    let _read = settled_past(
+        one,
+        |read| matches!(read, Err(MeetFault::Escalated(open)) if open.may_be_zero()),
+    );
 }
 
 /// **A reading that the answer goes on past**: its record stands where `stands`
-/// says that a member may read otherwise, and nothing after it asks.
+/// says that a member may read otherwise, and nothing after it asks. Where none
+/// may it is dropped whole, its verdicts too: whether it was asked at all turns
+/// on what a box left undecided before it, and its members did not.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, two-readers-of-a-pair-still-leave-their-route-on-the-log: the reading's record goes back where a member may answer otherwise by it, and is superseded by the answer where none may"
+    reason = "reader door, two-readers-of-a-pair-still-leave-their-route-on-the-log: the reading's record goes back where a member may answer otherwise by it, and is dropped where none may"
 )]
 fn gone_past<R>(read: impl FnOnce() -> R, stands: impl FnOnce(&R) -> bool) -> R {
-    geom_core::k_stats::sealed(read).splice_where(stands)
+    settled_past(geom_core::k_stats::sealed(read), stands)
+}
+
+/// [`gone_past`], of a reading already taken.
+fn settled_past<R>(read: geom_core::k_stats::Sealed<R>, stands: impl FnOnce(&R) -> bool) -> R {
+    if stands(read.look()) {
+        read.splice()
+    } else {
+        read.dropped_under("F84")
+    }
 }
 
 /// **[`transverse`]'s reading of the pair the other way round, as this way

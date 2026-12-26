@@ -1575,3 +1575,108 @@ fn a_held_refusal_is_said_open_where_a_members_pair_may_leave_the_ring() {
     };
     assert_eq!([open(0.0), open(1.0)], [0, 1]);
 }
+
+/// A line that ends on an ellipse, one of its numbers and one of the
+/// ellipse's moved.
+struct EndsOn {
+    line: ([f64; 3], [f64; 3], (f64, f64)),
+    ellipse: ([f64; 3], [f64; 2], f64, (f64, f64)),
+}
+
+impl EndsOn {
+    /// The line met with the ellipse, its centre's `x` and its first axis
+    /// `moved`: how many meetings where it answers, and the escalations left.
+    fn read<T: StoresFoot>(&self, moved: [T; 2]) -> (Option<usize>, usize) {
+        let k = T::from_f64;
+        let (origin, dir, on_line) = self.line;
+        let ([x, y, z], [major, minor], turn, on_ellipse) = self.ellipse;
+        let own = line(Point3::from_array(origin.map(k)), dir);
+        let at = Frame::new(
+            Point3::new(k(x) + moved[0], k(y), k(z)),
+            v([0.0, 0.0, 1.0]),
+            v([turn.cos(), turn.sin(), 0.0]),
+        );
+        let sizes = [k(major) + moved[1], k(minor)].map(Size::fixture);
+        let round = Curve3::Ellipse(Ellipse::new(at, sizes[0], sizes[1]));
+        let (own, round) = (
+            Span::new(&own, (k(on_line.0), k(on_line.1))),
+            Span::new(&round, (k(on_ellipse.0), k(on_ellipse.1))),
+        );
+        let bracket = Bracket::open();
+        let met = meet(&own, &round, band()).ok().map(|m| m.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+
+    /// That the box of `half` about the pose is left open, where its member at
+    /// `-half` refuses.
+    fn holds(&self, which: usize, half: f64) {
+        fn at<T: Real>(which: usize, p: T) -> [T; 2] {
+            core::array::from_fn(|k| if k == which { p } else { T::zero() })
+        }
+        assert_eq!(self.read(at(which, 0.0)), (Some(1), 0), "the middle");
+        let member = self.read(at(which, -half));
+        assert_eq!(member.0, None, "a member refuses: {member:?}");
+        let wide = self.read(at(which, Interval::from_bounds(-half, half)));
+        let leaf = over_a_box(0.0, half, |p| self.read(at(which, p)));
+        let answers = [("a box", wide), ("a leaf's box", leaf)]
+            .into_iter()
+            .filter(|(_, read)| *read == (Some(1), 0));
+        let answers: Vec<_> = answers.map(|(over, _)| over).collect();
+        assert!(answers.is_empty(), "the end alone, over {answers:?}");
+    }
+}
+
+/// **A box's pair with both points in a found meeting's ring answers only
+/// where every member's is there** ([`super::Found::answers_for`]): the
+/// ellipse's centre boxed to a third of the zero, whose own polish lands both
+/// points at the line's end, while a member crosses past the ring. Red where
+/// the ring is asked about both points of the box's own pair and no farther,
+/// which [`a_ring_is_open_where_a_members_pair_may_leave_it`] is not.
+#[test]
+fn a_ring_is_asked_past_both_points_of_a_boxs_pair() {
+    let pose = EndsOn {
+        line: (
+            [
+                -0.297_887_736_563_792_97,
+                0.557_902_108_348_149_5,
+                0.000_148_853_039_919_824_72,
+            ],
+            [
+                -0.471_006_656_215_840_87,
+                0.882_129_655_889_865_6,
+                0.000_235_359_714_397_592_93,
+            ],
+            (-0.632_449_101_584_001, 0.267_550_898_415_999),
+        ),
+        ellipse: (
+            [-0.804_252_673_007_743_5, -0.044_244_607_304_377_46, 0.0],
+            [2.209_991_667_392_073_6, 0.722_416_811_923_210_2],
+            2.112_737_598_037_905,
+            (-2.542_190_920_782_199_5, -0.842_190_920_782_199_7),
+        ),
+    };
+    pose.holds(0, 3.154_664_961_471_219e-10);
+}
+
+/// **A box joins no two ends that a member keeps apart**: an ellipse's stop on
+/// a line, 34 zeros past the line's own start, the ellipse's first axis boxed
+/// to a ten-thousandth past where the `f64` run between them stops proving
+/// ([`super::joined_to_ends`]). The box proves the run and answers one
+/// meeting; the member at its end does not, and refuses.
+#[test]
+fn a_box_joins_no_ends_that_a_member_keeps_apart() {
+    let pose = EndsOn {
+        line: (
+            [0.137_229_352_378_272_94, -0.746_649_370_581_941_9, 0.0],
+            [0.932_754_560_370_286_3, -0.360_512_038_784_329_7, 0.0],
+            (0.594_119_412_594_766_5, 1.494_119_446_501_673_4),
+        ),
+        ellipse: (
+            [1.305_382_041_177_541_4, -0.084_833_464_467_998_33, 0.0],
+            [1.134_869_080_252_843_4, 0.885_301_739_823_648_7],
+            -2.639_529_157_002_147_3,
+            (-0.337_110_493_470_289_2, 0.562_889_506_529_710_8),
+        ),
+    };
+    pose.holds(1, 5.475_157_193_601_132_5e-11);
+}

@@ -179,7 +179,7 @@ pub use whole::{at_an_angle, carriers_meet};
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, Unanswered};
+use geom_core::k_stats::{Answered, AttemptEnd, Ended};
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
@@ -233,30 +233,15 @@ geom_core::decisions! {
         OverGap,
         /// One parameter comes before another.
         Order,
-        /// Whether two conics across planes meet along a run of one curve,
-        /// at points or nowhere: the one question of [`by_either_way`].
+        /// Two conics across planes are read by one way or the other: the
+        /// question of [`by_either_way`], whose answer [`MeetAnswer`] says.
         Meets,
-        /// The two run the same way along their one curve.
-        Alike,
-        /// What is listed is known to be the whole of their meeting: of a run,
-        /// and of a refusal whether every meeting found has its place.
-        Whole,
-        /// A meeting is inside the first span, at its start or at its stop.
-        OnFirst,
-        /// The same of the second span.
-        OnSecond,
-        /// A meeting inside both is a crossing, a touch or neither decided.
-        Crosses,
-        /// The side of the first curve that the second runs on at a touch.
-        FirstFlank,
-        /// The side of the second that the first runs on.
-        SecondFlank,
     }
 }
 
 geom_core::decisions! {
     /// **What [`meet`] answered**, the one thing it records
-    /// ([`Meetings::says`]). Each is a question of the spans and none is
+    /// ([`said`]). Each is a question of the spans and none is
     /// decided on a margin: the readings that answered are the route's.
     pub enum MeetAnswer {
         /// The spans are one curve: Positive run alike, Negative run
@@ -283,6 +268,9 @@ geom_core::decisions! {
         SideOfFirst,
         /// Which side of the second it has the first on.
         SideOfSecond,
+        /// Of a refusal: they also meet at a point that no reading places
+        /// ([`MeetRefusal::unplaced`]), Positive and never said otherwise.
+        Unplaced,
     }
 }
 
@@ -725,26 +713,35 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// # Errors
 ///
 /// [`MeetRefusal`], as [`MeetFault`] says.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, door (ledger row F54): the meeting is one question, whose answer is recorded in place of its route; every escalation of the route stands"
-)]
 pub fn meet<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    let met =
-        geom_core::k_stats::unlogged_but_escalations("F54", || meet_by_route(a, b, band), |_| true)
-            .map(Meetings::in_said_order);
+    said(|| meet_by_route(a, b, band))
+}
+
+/// **`read`'s answer on the record in place of its route** ([`MeetAnswer`]):
+/// how two spans meet, or, of a refusal on no margin, that it was refused and
+/// what was found before it, which a reader may ask for
+/// ([`MeetRefusal::meets`]). A refusal on a margin has its escalation there to
+/// say so. Every escalation of the route stands beside either.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, door (ledger row F54): the meeting is one question, whose answer is recorded in place of its route; every escalation of the route stands"
+)]
+fn said<T: geom_core::Real>(
+    read: impl FnOnce() -> Result<Meetings<T>, MeetRefusal<T>>,
+) -> Result<Meetings<T>, MeetRefusal<T>> {
+    let met = geom_core::k_stats::unlogged_but_escalations("F54", read, |_| true)
+        .map(Meetings::in_said_order)
+        .map_err(MeetRefusal::in_said_order);
     match &met {
         Ok(met) => met.says(),
-        // One on no margin left no escalation to say that it refused.
-        Err(MeetRefusal {
-            fault: MeetFault::Escalated(_) | MeetFault::Touch(_),
-            ..
-        }) => {}
-        Err(_) => geom_core::k_stats::unanswered(),
+        Err(refusal) => match refusal.fault.ending() {
+            AttemptEnd::Undecided(_) => {}
+            _ => refusal.says(),
+        },
     }
     met
 }
@@ -777,14 +774,7 @@ impl<T: geom_core::Real> Meetings<T> {
             beside,
             undecided,
         } = self;
-        answered(
-            MeetAnswer::Shared,
-            match shared {
-                None => Sign::Zero,
-                Some(Sense::Same) => Sign::Positive,
-                Some(Sense::Opposite) => Sign::Negative,
-            },
-        );
+        says_shared(*shared);
         if shared.is_some() {
             let open = if undecided.is_some() {
                 Sign::Positive
@@ -793,21 +783,7 @@ impl<T: geom_core::Real> Meetings<T> {
             };
             answered(MeetAnswer::OpenBeside, open);
         }
-        let mut lists = vec![(MeetAnswer::Another, &points[..])];
-        if shared.is_some() {
-            lists.push((MeetAnswer::AnotherBeside, &beside[..]));
-        }
-        for (another, list) in lists {
-            for meeting in list {
-                answered(another, Sign::Positive);
-                for (row, sign) in SAID_OF_A_MEETING.into_iter().zip(meeting.says()) {
-                    if let Some(sign) = sign {
-                        answered(row, sign);
-                    }
-                }
-            }
-            answered(another, Sign::Zero);
-        }
+        says_meetings(*shared, points, beside);
     }
 
     /// **The meetings in an order of what is said of them** ([`Meeting::says`]):
@@ -820,13 +796,73 @@ impl<T: geom_core::Real> Meetings<T> {
     /// differ in where they are alone, which is a value: a reader that turns on
     /// a place decides on it.
     fn in_said_order(mut self) -> Self {
-        let key = |m: &Meeting<T>| {
-            let [on_a, on_b, crosses, of_first, of_second] = m.says();
-            (on_a, on_b, core::cmp::Reverse(crosses), of_first, of_second)
-        };
-        self.points.sort_by_key(key);
-        self.beside.sort_by_key(key);
+        self.points.sort_by_key(Meeting::said_key);
+        self.beside.sort_by_key(Meeting::said_key);
         self
+    }
+}
+
+impl<T: geom_core::Real> MeetRefusal<T> {
+    /// As [`Meetings::in_said_order`], of what was found.
+    fn in_said_order(mut self) -> Self {
+        self.found.sort_by_key(Meeting::said_key);
+        self.beside.sort_by_key(Meeting::said_key);
+        self
+    }
+
+    /// **Records a refusal on no margin**: that the question was refused, and
+    /// what was found before it.
+    fn says(&self) {
+        // Every field is named, as in [`Meetings::says`]. Which fault it is,
+        // the record does not say.
+        let Self {
+            fault: _,
+            found,
+            unplaced,
+            shared,
+            beside,
+        } = self;
+        geom_core::k_stats::unanswered();
+        says_shared(*shared);
+        says_meetings(*shared, found, beside);
+        if *unplaced {
+            geom_core::k_stats::answered(MeetAnswer::Unplaced, geom_core::Sign::Positive);
+        }
+    }
+}
+
+/// Whether the spans are one curve, on the record.
+fn says_shared(shared: Option<Sense>) {
+    let sign = match shared {
+        None => geom_core::Sign::Zero,
+        Some(Sense::Same) => geom_core::Sign::Positive,
+        Some(Sense::Opposite) => geom_core::Sign::Negative,
+    };
+    geom_core::k_stats::answered(MeetAnswer::Shared, sign);
+}
+
+/// Each meeting on the record, and those beside a run where there is one.
+fn says_meetings<T: geom_core::Real>(
+    shared: Option<Sense>,
+    points: &[Meeting<T>],
+    beside: &[Meeting<T>],
+) {
+    use geom_core::Sign;
+    use geom_core::k_stats::answered;
+    let mut lists = vec![(MeetAnswer::Another, points)];
+    if shared.is_some() {
+        lists.push((MeetAnswer::AnotherBeside, beside));
+    }
+    for (another, list) in lists {
+        for meeting in list {
+            answered(another, Sign::Positive);
+            for (row, sign) in SAID_OF_A_MEETING.into_iter().zip(meeting.says()) {
+                if let Some(sign) = sign {
+                    answered(row, sign);
+                }
+            }
+        }
+        answered(another, Sign::Zero);
     }
 }
 
@@ -840,6 +876,12 @@ const SAID_OF_A_MEETING: [MeetAnswer; 5] = [
 ];
 
 impl<T: geom_core::Real> Meeting<T> {
+    /// What [`Meetings::in_said_order`] sorts by.
+    fn said_key(&self) -> impl Ord + use<T> {
+        let [on_a, on_b, crosses, of_first, of_second] = self.says();
+        (on_a, on_b, core::cmp::Reverse(crosses), of_first, of_second)
+    }
+
     /// What the record says of the meeting, by [`SAID_OF_A_MEETING`]: its
     /// place on each span, and how the curves meet inside both. A meeting at
     /// an end, or a point of a run, says that by its places alone.
@@ -913,14 +955,14 @@ fn closed<T: geom::StoresFoot>(
 
 /// **Two conics that no one plane is said of, read across the other's
 /// plane by whichever way answers**: one question (`MeetRead::Meets`), whose
-/// record holds the meetings found and neither way's readings.
+/// record holds neither way's readings, and that it was answered. What they
+/// meet at is for [`said`] to say, which every reading of a pair comes through.
 ///
 /// Where each crosses the other's plane, either can be the one read across
 /// (`pose`, "Two conics"), and a pick that decides nothing puts one first.
 /// Both ways state the same meetings in one order, and each reads its own
 /// margins to them. So a box and a member of it can be read one each way,
-/// and what they share is what this puts on the record: [`Met`], and each
-/// meeting's place on both spans and its kind ([`says_meetings`]). Where the
+/// and what they share is the meetings. Where the
 /// first way refuses, the other is read, and it answers alone or the first
 /// way's refusal stands. A way that finds the kernel at fault
 /// ([`MeetFault::Contradiction`], [`MeetFault::Desync`]) ends the question,
@@ -936,9 +978,8 @@ fn closed<T: geom::StoresFoot>(
 /// that one.
 ///
 /// **What it hands out is the answer's.** The [`Meetings`] leave through a
-/// capture, since a list of them is no `Copy` answer. Every choice in them is
-/// on the record by [`Met`] and [`says_meetings`], and the rest are values:
-/// points, parameters, margins and where a touch parts.
+/// capture, since a list of them is no `Copy` answer, and no choice in them is
+/// taken before [`said`] has put it on the record.
 ///
 /// # Errors
 ///
@@ -964,9 +1005,10 @@ fn by_either_way<T: geom::StoresFoot>(
         picked.set(way.reached());
         match read {
             Ok(meetings) => {
-                let answer = Met::of(&meetings);
                 met = Some(meetings);
-                Ok(Ok(Answered::<Met, ()>::bare(answer)))
+                Ok(Ok(Answered::<geom_core::Sign, ()>::bare(
+                    geom_core::Sign::Positive,
+                )))
             }
             // A kernel fault is no reading that another way answers past.
             Err(why)
@@ -984,122 +1026,15 @@ fn by_either_way<T: geom::StoresFoot>(
         }
     })?;
     let ended = match (read, met) {
-        (Ok(_), Some(meetings)) => {
-            says_meetings(&meetings.points);
-            return Ok(meetings);
-        }
+        (Ok(_), Some(meetings)) => return Ok(meetings),
         (Ok(_), None) => unreachable!("an answer is of the meetings it was read from"),
         (Err(ended), _) => ended,
     };
-    // reader_door: refusal — neither way answered, on no margin: the record says that the question was refused
-    let on_no_margin = matches!(ended, Unanswered::Unrecorded { .. });
     // reader_door: refusal — the first way's refusal is the pair's, handed on as it stands
     let Some((_, refusal)) = ended.into_attempts().into_iter().next() else {
         unreachable!("the first way was read")
     };
-    if on_no_margin {
-        says_refused(&refusal);
-    }
     Err(refusal)
-}
-
-/// **How two spans meet**, as the question of [`by_either_way`] records it:
-/// the meetings themselves follow it ([`says_meetings`]), so two answers that
-/// say one thing here and differ in those are told apart there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Met {
-    /// They are one curve, which they run along so. `whole` where nothing
-    /// left undecided says there may be more to their meeting
-    /// ([`Meetings::undecided`]).
-    OneCurve { sense: Sense, whole: bool },
-    /// At points.
-    AtPoints,
-    /// Nowhere.
-    Nowhere,
-}
-
-impl Met {
-    fn of<T: geom_core::Real>(meetings: &Meetings<T>) -> Self {
-        match meetings.shared {
-            Some(sense) => Self::OneCurve {
-                sense,
-                whole: meetings.undecided.is_none(),
-            },
-            None if meetings.points.is_empty() => Self::Nowhere,
-            None => Self::AtPoints,
-        }
-    }
-}
-
-impl Answer for Met {
-    fn says(self) -> Says {
-        use geom_core::Sign;
-        let yes = |name: MeetRead, yes| {
-            let sign = if yes { Sign::Positive } else { Sign::Negative };
-            Some((name.erased(), sign))
-        };
-        let (sign, beside) = match self {
-            Self::OneCurve { sense, whole } => (
-                Sign::Positive,
-                [
-                    yes(MeetRead::Alike, sense == Sense::Same),
-                    yes(MeetRead::Whole, whole),
-                ],
-            ),
-            Self::AtPoints => (Sign::Zero, [None, None]),
-            Self::Nowhere => (Sign::Negative, [None, None]),
-        };
-        Says { sign, beside }
-    }
-}
-
-/// **A refusal on no margin, on the record**: that the question was refused,
-/// and what was found before it, which a reader may ask for
-/// ([`MeetRefusal::meets`]). `Whole` is there where one found has no place
-/// ([`MeetRefusal::unplaced`]).
-fn says_refused<T: geom_core::Real>(refusal: &MeetRefusal<T>) {
-    geom_core::k_stats::unanswered();
-    says_meetings(&refusal.found);
-    if refusal.unplaced {
-        geom_core::k_stats::answered(MeetRead::Whole, geom_core::Sign::Negative);
-    }
-}
-
-/// **Each meeting on the record, in the answer's order**: its place on each
-/// span, and inside both what the two do there. At an end of either, and
-/// along a run, the kind is the place's and is not said again.
-fn says_meetings<T: geom_core::Real>(points: &[Meeting<T>]) {
-    use geom_core::Sign;
-    let say = |name, sign| geom_core::k_stats::answered(name, sign);
-    let place = |hit: &Hit<T>| match hit {
-        Hit::On { .. } => Sign::Positive,
-        Hit::End(SpanEnd::Start) => Sign::Negative,
-        Hit::End(SpanEnd::Stop) => Sign::Zero,
-    };
-    let left = |flank| match flank {
-        Flank::Left => Sign::Positive,
-        Flank::Right => Sign::Negative,
-    };
-    for Meeting {
-        point: _,
-        on_a,
-        on_b,
-        kind,
-    } in points
-    {
-        say(MeetRead::OnFirst, place(on_a));
-        say(MeetRead::OnSecond, place(on_b));
-        match kind {
-            MeetingKind::Crossing => say(MeetRead::Crosses, Sign::Positive),
-            MeetingKind::Undecided => say(MeetRead::Crosses, Sign::Zero),
-            MeetingKind::Touch { parting } => {
-                say(MeetRead::Crosses, Sign::Negative);
-                say(MeetRead::FirstFlank, left(parting.of_first));
-                say(MeetRead::SecondFlank, left(parting.of_second));
-            }
-            MeetingKind::AtEnd | MeetingKind::Along => {}
-        }
-    }
 }
 
 /// **The meetings of a pair whose ends are read, from its pose.** The ends
@@ -1138,7 +1073,7 @@ fn posed_meetings<T: geom::StoresFoot>(
     match pose {
         Pose::Run { sense, at, margin } => {
             let middle = inside((a, b), at, margin, band);
-            found.points.push(middle);
+            found.list(middle, T::zero());
             Ok(Meetings {
                 shared: Some(sense),
                 points: vec![middle],
@@ -1159,7 +1094,7 @@ fn posed_meetings<T: geom::StoresFoot>(
             match shown {
                 RunShown::ByLength => match arcs_run::read((a, b), sense, &found.points, band) {
                     Ok(Some((at, length))) => {
-                        found.points.push(inside((a, b), at, length, band));
+                        found.list(inside((a, b), at, length, band), T::zero());
                         return Ok(along(found));
                     }
                     Ok(None) => {}
@@ -1759,6 +1694,9 @@ fn pair_both<T: Decide>(
 #[derive(Clone)]
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
+    /// Of each of `points`, how far from it a member's can lie: a polished
+    /// pair's ([`Seat::pair`]), and zero of a point read on both spans.
+    members: Vec<T>,
     held: Vec<(Seat<T>, MeetFault)>,
     /// A polished pair that is not shown to stand for what its pieces hold
     /// (`walk`'s `strayed`): no ring answers it, so the pair of spans refuses.
@@ -1789,6 +1727,7 @@ impl<T: geom_core::Real> Default for Found<T> {
     fn default() -> Self {
         Self {
             points: Vec::new(),
+            members: Vec::new(),
             held: Vec::new(),
             strayed: None,
             holds: Holds::Posed,
@@ -2040,6 +1979,12 @@ impl<T: Decide> Found<T> {
         }
     }
 
+    /// `meeting` found, a member's as far from it as `members`.
+    fn list(&mut self, meeting: Meeting<T>, members: T) {
+        self.points.push(meeting);
+        self.members.push(members);
+    }
+
     /// `seat`, in no found meeting's ring, kept as it was `read`. Where its
     /// ring is `open`, read on both spans it is held as undecided: it is a
     /// found meeting at one member and may be another at the next. One decided
@@ -2058,7 +2003,8 @@ impl<T: Decide> Found<T> {
             (Ok(None), Some(open)) => self.passes(open, root),
             (Ok(Some((on_a, on_b))), None) => {
                 let at = (seat.point, on_a, on_b);
-                self.points.push(tangent::meeting((a, b), root, at, band));
+                let members = seat.pair.map_or(T::zero(), |(_, members)| members);
+                self.list(tangent::meeting((a, b), root, at, band), members);
             }
             (Ok(Some(_)), Some(open)) => {
                 self.held.push((seat, MeetFault::Escalated(open.stands())));
@@ -2150,12 +2096,20 @@ impl<T: Decide> Found<T> {
     {
         let Self {
             points: all,
+            members,
             held,
             strayed,
             holds,
         } = self;
-        let of = if shared.is_none() {
-            joined_to_ends(a, b, &all, band)
+        // Of one meeting nothing is joined and nothing parted.
+        let on = if all.len() > 1 {
+            stands_on((a, b), &all, &members)
+        } else {
+            Vec::new()
+        };
+        let on_b: Vec<_> = on.iter().map(|&[a, b]| [b, a]).collect();
+        let of = if shared.is_none() && all.len() > 1 {
+            joined_to_ends((a, &on), (b, &on_b), band)
         } else {
             (0..all.len()).collect()
         };
@@ -2169,11 +2123,8 @@ impl<T: Decide> Found<T> {
             None if a_run(shared, &points) => None,
             None => shared
                 .map_or(Ok(()), |_| one_meeting_holds_one_end(a, b, &points, band))
-                .and_then(|()| stretches(a, b, (&all, &of), band))
-                .and_then(|()| {
-                    let swapped: Vec<_> = all.iter().map(|m| m.swapped()).collect();
-                    stretches(b, a, (&swapped, &of), band)
-                })
+                .and_then(|()| stretches((a, &on), b, (&all, &of), band))
+                .and_then(|()| stretches((b, &on_b), a, (&all, &of), band))
                 .err(),
         };
         let (points, off) = Self::placed((a, b), holds, points, band);
@@ -2266,23 +2217,20 @@ fn window_off<T: geom::StoresFoot>(
 /// it and the vertices of both edges read off it alone. So one of the joined
 /// stands for all, an end where there is one.
 ///
-/// Answers, for each of `points`, the index of the one that stands for it.
+/// Answers, for each of the meetings, the index of the one that stands for it.
 /// Each end's run is read over all the meetings found, whichever another
 /// end's has joined, and the joins are combined after: meetings joined to one
 /// another are one. **The first span's end stands for them if they hold one,
 /// else the second's**, a start before a stop.
 fn joined_to_ends<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    points: &[Meeting<T>],
+    (a, on_a): (&Span<'_, T>, &[[Stand<T>; 2]]),
+    (b, on_b): (&Span<'_, T>, &[[Stand<T>; 2]]),
     band: Band,
 ) -> Vec<usize> {
-    let on_a: Vec<_> = points.iter().map(|m| (m.on_a, m.on_b)).collect();
-    let on_b: Vec<_> = points.iter().map(|m| (m.on_b, m.on_a)).collect();
-    let mut of: Vec<usize> = (0..points.len()).collect();
-    for (own, other, hits) in [(a, b, on_a), (b, a, on_b)] {
+    let mut of: Vec<usize> = (0..on_a.len()).collect();
+    for (own, other, on) in [(a, b, on_a), (b, a, on_b)] {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
-            for (to_end, joined) in run_from(own, end, other, &hits, band) {
+            for (to_end, joined) in run_from(own, end, other, on, band) {
                 let (one, was) = (of[to_end], of[joined]);
                 of.iter_mut()
                     .filter(|of| **of == was)
@@ -2290,50 +2238,112 @@ fn joined_to_ends<T: Decide>(
             }
         }
     }
-    let rank = |&k: &usize| match (points[k].on_a, points[k].on_b) {
-        (Hit::End(SpanEnd::Start), _) => 0,
-        (Hit::End(SpanEnd::Stop), _) => 1,
-        (_, Hit::End(SpanEnd::Start)) => 2,
-        (_, Hit::End(SpanEnd::Stop)) => 3,
-        (Hit::On { .. }, Hit::On { .. }) => 4,
+    let rank = |&k: &usize| match on_a[k].map(|stand| stand.hit) {
+        [Hit::End(SpanEnd::Start), _] => 0,
+        [Hit::End(SpanEnd::Stop), _] => 1,
+        [_, Hit::End(SpanEnd::Start)] => 2,
+        [_, Hit::End(SpanEnd::Stop)] => 3,
+        [Hit::On { .. }, Hit::On { .. }] => 4,
     };
     let stands = |one: usize| (0..of.len()).filter(|&k| of[k] == one).min_by_key(rank);
     of.iter().map(|&one| stands(one).unwrap_or(one)).collect()
 }
 
 /// The meetings that `own`'s run from `end` joins to the meeting there, each
-/// with that one, of `hits`, the meetings' places on `own` and on `other`.
+/// with that one, of `on`, where the meetings stand on `own` and on `other`.
 fn run_from<T: Decide>(
     own: &Span<'_, T>,
     end: SpanEnd,
     other: &Span<'_, T>,
-    hits: &[(Hit<T>, Hit<T>)],
+    on: &[[Stand<T>; 2]],
     band: Band,
 ) -> Vec<(usize, usize)> {
     let mut joins = Vec::new();
-    let at_the_end = |(on, _): &(Hit<T>, Hit<T>)| matches!(on, Hit::End(e) if *e == end);
-    let Some(to_end) = hits.iter().position(at_the_end) else {
+    let at_the_end = |[on, _]: &[Stand<T>; 2]| matches!(on.hit, Hit::End(e) if e == end);
+    let Some(to_end) = on.iter().position(at_the_end) else {
         return joins;
     };
-    let mut along: Vec<(usize, T)> = Vec::new();
-    for (k, &(on, _)) in hits.iter().enumerate().filter(|&(k, _)| k != to_end) {
-        let t = own.at(on);
-        let nearer = |&(_, s): &(usize, T)| match end {
-            SpanEnd::Start => before(t, s),
-            SpanEnd::Stop => before(s, t),
+    let places = |k: usize| (on[k][0].over, on[k][1].over);
+    let mut along: Vec<usize> = Vec::new();
+    for k in (0..on.len()).filter(|&k| k != to_end) {
+        let t = places(k).0;
+        let nearer = |&s: &usize| match end {
+            SpanEnd::Start => before(t, places(s).0),
+            SpanEnd::Stop => before(places(s).0, t),
         };
         let at = along.iter().position(nearer).unwrap_or(along.len());
-        along.insert(at, (k, t));
+        along.insert(at, k);
     }
-    let at = own.at(Hit::End(end));
-    let held = (at, other.at(hits[to_end].1));
-    for (k, t) in along {
-        if !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
+    for k in along {
+        if !run_joins(own, other, [places(to_end), places(k)], band) {
             break;
         }
         joins.push((to_end, k));
     }
     joins
+}
+
+/// Where a meeting stands on one span.
+#[derive(Clone, Copy, Debug)]
+struct Stand<T> {
+    hit: Hit<T>,
+    /// Its parameter at every member ([`over_members`]).
+    over: T,
+}
+
+/// Where each of `points` stands on both spans, a member's as far from it as its
+/// one of `members`.
+fn stands_on<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    points: &[Meeting<T>],
+    members: &[T],
+) -> Vec<[Stand<T>; 2]> {
+    let stand = |span: &Span<'_, T>, hit, (point, members)| Stand {
+        hit,
+        over: over_members(span, hit, (point, members)),
+    };
+    let of = |(m, &members): (&Meeting<T>, &T)| {
+        [
+            stand(a, m.on_a, (m.point, members)),
+            stand(b, m.on_b, (m.point, members)),
+        ]
+    };
+    points.iter().zip(members).map(of).collect()
+}
+
+/// **Where on `span` a meeting listed at `hit` stands at every member**, `point`
+/// its point and `members` how far from it a member's can lie: what joins two
+/// meetings ([`run_joins`]) or parts them ([`stretches`]) is read between the
+/// places that this encloses, so that it holds of each member's own two.
+///
+/// An end is one parameter. On a line and on a circle a point's foot is a closed
+/// form, whose enclosure holds every member's, and a polished pair is `members`
+/// from it, over the speed. On any other carrier the foot is a search's on the
+/// value channel: one place for a whole box, where a member's search ends at its
+/// own. Each is where `C'·(p - C)` is zero, so they differ by what that comes to
+/// at the place held, over its slope `|C'|² - |C''|·|p - C|`. Both are read twice
+/// over, for how speed and slope move on the way. A slope that the box does not
+/// hold off zero bounds no place, and then nothing is decided by it.
+fn over_members<T: Decide>(span: &Span<'_, T>, hit: Hit<T>, (point, members): (Point3<T>, T)) -> T {
+    let Hit::On { t, .. } = hit else {
+        return span.at(hit);
+    };
+    if one_member::<T>() {
+        return t;
+    }
+    let carrier = span.carrier();
+    let d = carrier.deriv(t);
+    let from_pair = members / d.norm();
+    let by = if carrier.as_line().is_some() || carrier.as_circle().is_some() {
+        from_pair
+    } else {
+        let off = point - carrier.eval(t);
+        let slope = d.norm_squared() - carrier.deriv2(t).norm() * off.norm();
+        from_pair + d.dot(off).abs() / slope
+    } * T::from_f64(2.0);
+    // Added to `t` and not a hull about it, so that what `t` is of the
+    // parameter stays known.
+    t + (-by).enclosure_hull(by)
 }
 
 /// **Whether `own`'s run from the meeting at its end joins the one it goes
@@ -2462,8 +2472,8 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
 ///
-/// `points` are all that were found, each with the one that stands for it
-/// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
+/// `points` are all that were found, `on` where each stands on `a` and on `b`,
+/// at every member, with the one that stands for it ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
 /// halfway point is asked between the stretches' own edges.
 ///
 /// Only neighbours are asked, so every two meetings of different stretches
@@ -2471,22 +2481,27 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// (`MeetRead::Order`). Two of one stretch may stay in an open order, but not
 /// listed against a meeting of another that is decided to lie between them.
 fn stretches<T: geom::StoresFoot>(
-    a: &Span<'_, T>,
+    (a, on): (&Span<'_, T>, &[[Stand<T>; 2]]),
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
+    if points.len() < 2 {
+        return Ok(());
+    }
     let decided = |s: T, t: T| {
         geom_core::k_stats::param_order(MeetRead::Order, s, t)
             .map_err(|open| MeetFault::Escalated(open.erased()))
     };
-    let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
-    for (m, &of) in points.iter().zip(of) {
-        let t = a.at(m.on_a);
+    // Each by its place in the list, along `a`.
+    let mut order: Vec<usize> = Vec::with_capacity(points.len());
+    let (on_a, on_b) = (|k: usize| on[k][0].over, |k: usize| on[k][1].over);
+    for (this, &stands) in of.iter().enumerate() {
+        let t = on_a(this);
         let mut at = order.len();
-        for (k, &(o, stands)) in order.iter().enumerate() {
-            let s = a.at(o.on_a);
-            let read = if stands == of {
+        for (k, &other) in order.iter().enumerate() {
+            let s = on_a(other);
+            let read = if stands == of[other] {
                 compare(MeetRead::Order, t, s)
             } else {
                 // question-mark: not-a-search — a sort: every order is owed before any neighbours
@@ -2499,7 +2514,7 @@ fn stretches<T: geom::StoresFoot>(
                 // listed first.
                 Some(_) if at < k => {
                     // question-mark: not-a-search — a sort: the open order that two were listed in.
-                    decided(a.at(order[at].0.on_a), s)?;
+                    decided(on_a(order[at]), s)?;
                     return Err(MeetFault::Contradiction {
                         readings: "three meetings read in no one order",
                     });
@@ -2508,26 +2523,26 @@ fn stretches<T: geom::StoresFoot>(
                 Some(_) | None => {}
             }
         }
-        order.insert(at, (m, of));
+        order.insert(at, this);
     }
     let mut between: Vec<_> = order
         .windows(2)
-        .filter(|pair| pair[0].1 != pair[1].1)
-        .map(|pair| {
-            let [m, n] = [pair[0].0, pair[1].0];
-            let ta = geom::mid_param(a.at(m.on_a), a.at(n.on_a));
-            (m, n, ta, geom::mid_param(b.at(m.on_b), b.at(n.on_b)))
+        .map(|pair| (pair[0], pair[1]))
+        .filter(|&(m, n)| of[m] != of[n])
+        .map(|(m, n)| {
+            let ta = geom::mid_param(on_a(m), on_a(n));
+            (m, n, ta, geom::mid_param(on_b(m), on_b(n)))
         })
         .collect();
-    if let (false, [(first, of), .., (last, last_of)]) = (a.ended(), &order[..])
-        && of != last_of
+    if let (false, [first, .., last]) = (a.ended(), &order[..])
+        && of[*first] != of[*last]
     {
         // Halfway along the arc from the last over the seam to the first.
         let (t0, t1) = a.params();
-        let half = ((t1 - a.at(last.on_a)) + (a.at(first.on_a) - t0)) * T::from_f64(0.5);
-        let past = a.at(last.on_a) + half - t1;
-        let ta = past.select_le_zero(a.at(last.on_a) + half, t0 + past);
-        between.push((*last, *first, ta, b.at(first.on_b)));
+        let half = ((t1 - on_a(*last)) + (on_a(*first) - t0)) * T::from_f64(0.5);
+        let past = on_a(*last) + half - t1;
+        let ta = past.select_le_zero(on_a(*last) + half, t0 + past);
+        between.push((*last, *first, ta, on_b(*first)));
     }
     for (m, n, ta, tb) in between {
         let q = a.carrier().eval(ta);
@@ -2559,7 +2574,7 @@ fn stretches<T: geom::StoresFoot>(
         };
         let apart = geom_core::k_stats::decide_reported(
             MeetRead::Same,
-            geom_core::Margin::norm3(m.point - n.point),
+            geom_core::Margin::norm3(points[m].point - points[n].point),
             band,
         )
         .map_err(Escalation::erased)?;

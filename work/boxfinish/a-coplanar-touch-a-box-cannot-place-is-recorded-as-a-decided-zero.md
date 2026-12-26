@@ -12,10 +12,11 @@ cost: M
 **Two conics in one plane touch, and a box cannot tell which way round the two run there.**
 The candidate is then `Root::Unread` (`contact`, `crates/geom-brep/src/curve_pair/pose.rs`),
 and the meeting `MeetingKind::Undecided` (`crates/geom-brep/src/curve_pair/kind.rs`). It
-leaves no escalation. The answer's record says `MeetRead::Crosses` with `Sign::Zero`
-(`says_meetings`, `crates/geom-brep/src/curve_pair.rs`), which reads as a decided zero.
+leaves no escalation. The answer's record says `MeetAnswer::Crosses` with `Sign::Negative`
+(`Meeting::says`, `crates/geom-brep/src/curve_pair.rs`), which reads as decided. It was
+`MeetRead::Crosses` with `Sign::Zero` when this row was opened, as its title has it.
 
-**A member decides it**, and says `Negative`: a touch, with its two sides. So the leaf's
+**A member decides it**, and says `Zero`: a touch, with its two sides. So the leaf's
 record parts from its member's with nothing open, and the driver refuses a leaf that it
 could split. Before the pair was one question the kind was not on the record, and the
 answers differed as they do now.

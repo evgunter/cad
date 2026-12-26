@@ -861,7 +861,7 @@ which is what actually moves the number.
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
 | curve_pair/walk.rs (`strayed`, of a polished pair whose window bounds no reach) | PairWalkRead::OneStretch | `e − z − g − Σ min(A·w²/8, l/2)`, the band's escalation less the most two curves part between a polished pair with gap `g` and a meeting of its pieces, on each carrier `w` the parameters run between them, `A` the bound on `|C″|` over those and `l` their length; then a lower bound on the distance between the two pieces less the zero. Either proved (`k_stats::prove_one_sided`) and the pair loses no meeting; neither, and the pieces are cut finer, or at the last size the pair of spans refuses | m | OK |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
-| curve_pair.rs (`Meetings::says`) | MeetAnswer::Shared / OpenBeside / Another / AnotherBeside / OnFirst / OnSecond / Crosses / SideOfFirst / SideOfSecond | what `curve_pair::meet` answered, each a question of the two spans set out on `MeetAnswer`, recorded once in place of its readings; no margin, the readings' own rows are the route's (ledger row F54) | — | OK |
+| curve_pair.rs (`said`) | MeetAnswer::Shared / OpenBeside / Another / AnotherBeside / OnFirst / OnSecond / Crosses / SideOfFirst / SideOfSecond / Unplaced | what `curve_pair::meet` answered, and of a refusal on no margin what it had found, each a question of the two spans set out on `MeetAnswer`, recorded once in place of its readings; no margin, the readings' own rows are the route's (ledger row F54) | — | OK |
 | curve_pair/pose.rs (`Laid::parts_too_fast`) | EdgePairPose::NoRun | `s·e − 2z`, how far two lines at the sine `s` part over the band's escalation less twice its zero; a proof (`k_stats::prove_one_sided`) that they share no run longer than that, on whose lack an undecided overlap is left open | m | OK |
 | curve_pair/kind.rs (`Parting::read`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
 | curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates | – | OK |
@@ -1862,7 +1862,8 @@ Flagged, NOT fixed here (dispositions):
   crossings in the first's order, so no member lists them another way
   round. Each reads margins of its own on the way. So the pair is one
   question (`curve_pair::by_either_way`, `MeetRead::Meets`), whose record
-  is the meetings and neither reading's margins: a box read one way and
+  holds neither reading's margins, and what they meet at is said once
+  (`curve_pair::MeetAnswer`): a box read one way and
   a member read the other leave the same one. Where the picked reading
   refuses, the other is read. What an answering reading left undecided
   stays on the record beside the answer.
@@ -3682,8 +3683,9 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), and a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`).
+  conics that is parted or not in one plane (`conic_conic`), a look for a run
+  that no member of the box may share (`gone_past`), and a gap that refutes
+  nothing (`locus.rs` `definite_over_in_band`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record. The one left was undecided, or does not bear on it. That rests on

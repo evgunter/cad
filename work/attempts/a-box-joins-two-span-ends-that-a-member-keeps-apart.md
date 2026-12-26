@@ -2,8 +2,9 @@
 id: a-box-joins-two-span-ends-that-a-member-keeps-apart
 kind: issue
 title: A box joins two edges' ends into one meeting where one of its members keeps them apart, and certifies
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -43,13 +44,13 @@ run as the box does.
 As a row: `found_meeting_rows::a_box_joins_no_ends_that_a_member_keeps_apart` on
 the branch `attempts/review-strayed-a` (83c720f18d), red.
 
-## Owed
+## Why, and the cure
 
-PR 10980 makes a box owe that every member answers as it does, since nothing but
-the answer ties the two. This is a place where it does not, so the cure belongs
-with that PR. A run joined over a box has to be one that every member joins, or
-to be left open. Why the box can prove what a member cannot is not traced: the
-two ends' parameters are places that a search found, at the box's own values.
+The foot of the line's start on the ellipse is a search's, held at one parameter
+for the whole box (0.5628894713), and the member's own is 3e-11 before it. So
+the box proved a run that no member at its edge has, and the member's reads
+past the zero.
 
-**Closes when** the row is green, and the member check of PR 10980 draws ends
-that stand some tens of zeros apart along a shallow run.
+A run is joined, and two stretches are parted, between places that enclose every
+member's (`over_members`, `crates/geom-brep/src/curve_pair.rs`). The row is
+`found_meeting_rows::a_box_joins_no_ends_that_a_member_keeps_apart`.

@@ -277,7 +277,10 @@ fn a_refusal_on_no_margin_is_on_the_record() {
     let got = said(&Span::new(&a, whole), &Span::new(&b, whole));
     assert_eq!((&got.answer, got.open), (&None, 0));
     let refused = geom_core::k_stats::DoorRead::Unanswered.erased();
-    assert_eq!(got.record, [(refused, Sign::Zero)]);
+    let nothing_found =
+        [MeetAnswer::Shared, MeetAnswer::Another].map(|it| (it.erased(), Sign::Zero));
+    assert_eq!(got.record[0], (refused, Sign::Zero));
+    assert_eq!(got.record[1..], nothing_found);
 }
 
 /// A box and its two ends, which answer otherwise: the box is left open.

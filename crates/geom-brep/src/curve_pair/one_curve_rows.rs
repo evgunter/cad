@@ -602,7 +602,11 @@ fn a_stretch_is_read_across_the_seam() {
             on_b: on(r * angle.sin()),
             kind: super::MeetingKind::Undecided,
         };
-        super::stretches(&endless, &b, (&[at(half), at(-half)], &[0, 1]), band())
+        {
+            let points = [at(half), at(-half)];
+            let on = super::stands_on((&endless, &b), &points, &[0.0; 2]);
+            super::stretches((&endless, &on), &b, (&points, &[0, 1]), band())
+        }
     };
     assert!(
         matches!(read(1e-5, r), Err(MeetFault::Escalated(_))),

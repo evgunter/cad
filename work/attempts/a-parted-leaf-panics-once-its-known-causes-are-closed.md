@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, 10855]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, 10855]
 ---
 
 
