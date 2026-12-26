@@ -60,7 +60,13 @@ def analyse(m, modes=MODES, whole=True):
     rank, N, amb = nullspace(J, m.n)
     fixed = [q for q in range(m.n) if not N.shape[1] or np.linalg.norm(N[q]) < 1e-6]
     fs = set(fixed)
-    out = dict(n=m.n, eqs=len(rows), rank=rank, dof=m.n - rank, red=len(rows) - rank + m.red0, amb=amb,
+    # which kinds of relation add nothing to those before them
+    B = np.zeros((0, m.n)); extra = {}
+    for r, a in zip(rows, J):
+        b = a - B.T @ (B @ a); b = b - B.T @ (B @ b); w = np.linalg.norm(b)
+        if w > 1e-6: B = np.vstack([B, b / w])
+        else: extra[r[4]] = extra.get(r[4], 0) + 1
+    out = dict(extra=extra, red0=m.red0, n=m.n, eqs=len(rows), rank=rank, dof=m.n - rank, red=len(rows) - rank + m.red0, amb=amb,
                nfixed=len(fixed), res=max([abs(r[1]) for r in rows], default=0))
     # rows that touch fixed variables only decide the fixed part
     frows = [r for r in rows if set(r[0]) <= fs]
@@ -69,8 +75,9 @@ def analyse(m, modes=MODES, whole=True):
         o = Order(m, cl, ca, hv)
         tP = {i for k, i in m.idx if k == 'P' and m.idx[k, i][0] in fs and m.idx[k, i][1] in fs}
         tL = {o.L.f(i) for k, i in m.idx if k == 'L' and m.idx[k, i][0] in fs and m.idx[k, i][1] in fs}
-        tS = {i for k, i in m.idx if k == 'S' and m.idx[k, i][0] in fs}
-        o.run(tP | {~l for l in tL})
+        # radii of circles whose centre is fixed (other scalars are not pieces)
+        tS = {m.S.f(r) for c, r in m.circ if (c in tP or c in m.kP) and ('S', m.S.f(r)) in m.idx and m.idx['S', m.S.f(r)][0] in fs}
+        o.run(tP | {~l for l in tL}, tS)
         r = dict(reach=len(tP & o.G.P) + len(tL & o.G.L), want=len(tP) + len(tL), guess=len(o.guess))
         if not o.guess:                                       # soundness of the rules
             bad = [p for p in o.G.P - m.kP if p not in tP] + [~l for l in o.G.L if l not in tL

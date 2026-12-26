@@ -41,6 +41,12 @@ class Order:
         # equal values
         for k, a, e, dv in m.R:
             if k == 'lin' and len(e) == 2 and e[0][0] == -e[1][0]: o.S.u(e[0][1], e[1][1])
+        # known pieces in one place are one piece (several references to one axis or vertex)
+        kl = sorted(m.kL)
+        for i in range(len(kl)):
+            for j in range(i):
+                x, y = [(m.lv[l][0], m.lv[l][1] / m.scale) for l in (kl[i], kl[j])]
+                if par(x[0], y[0]) and abs(gapof(x, y)) < 1e-9: o.L.u(kl[i], kl[j]); break
         # lines that share two separate points are one line
         ch = True
         while ch:
@@ -95,22 +101,23 @@ class Order:
         for l in m.kL: o.D.u(o.L.f(l), o.d0)
         # a midpoint is equally far from two parallel lines through the ends; mirrored
         # lines parallel to the mirror are equally far from it (a value carried, not known)
+        o.guard = {}                                   # scalar: lines that must be known parallel first
         for k, a, e in list(R):
             if k == 'mid':
                 for x in {o.L.f(l) for l, s in onp.items() if a[1] in s and a[2] not in s}:
                     for y in {o.L.f(l) for l, s in onp.items() if a[2] in s and a[1] not in s}:
-                        if o.D.f(x) == o.D.f(y) and par(o.lv[x][0], o.lv[y][0]):
-                            h = hs(abs(m._n(o.lv[x][0], *o.pv[a[0]]) - o.lv[x][1]))
+                        if par(o.lv[x][0], o.lv[y][0]):
+                            h = hs(abs(m._n(o.lv[x][0], *o.pv[a[0]]) - o.lv[x][1])); o.guard[h[0][1]] = (x, y)
                             R += [('pl', (a[0], x), h), ('pl', (a[0], y), h)]
             if k == 'sym' and math.dist(o.pv[a[0]], o.pv[a[1]]) > EPS:
                 for x in {o.L.f(l) for l, s in onp.items() if a[0] in s} - {a[2]}:
                     for y in {o.L.f(l) for l, s in onp.items() if a[1] in s} - {a[2], x}:
-                        if o.D.f(x) == o.D.f(y) == o.D.f(a[2]) and par(o.lv[x][0], o.lv[a[2]][0]) and par(o.lv[y][0], o.lv[a[2]][0]):
-                            h = hs(abs(gapof(o.lv[x], o.lv[a[2]])))
+                        if par(o.lv[x][0], o.lv[a[2]][0]) and par(o.lv[y][0], o.lv[a[2]][0]):
+                            h = hs(abs(gapof(o.lv[x], o.lv[a[2]]))); o.guard[h[0][1]] = (x, y, a[2])
                             R += [('gap', (x, a[2]), h), ('gap', (y, a[2]), h)]
-            if k == 'symL' and o.D.f(a[0]) == o.D.f(a[2]) and par(o.lv[a[0]][0], o.lv[a[2]][0]) and a[2] not in a[:2]:
-                h = hs(abs(gapof(o.lv[a[0]], o.lv[a[2]])))
-                R += [('gap', (a[0], a[2]), h), ('gap', (a[1], a[2]), h)]; o.D.u(a[1], a[2])
+            if k == 'symL' and par(o.lv[a[0]][0], o.lv[a[2]][0]) and a[2] not in a[:2]:
+                h = hs(abs(gapof(o.lv[a[0]], o.lv[a[2]]))); o.guard[h[0][1]] = a
+                R += [('gap', (a[0], a[2]), h), ('gap', (a[1], a[2]), h)]
         o.symdirs()
         # one distance named twice is one value
         same = {}
@@ -123,27 +130,27 @@ class Order:
         o.half = []                                   # (scalar, relation whose value is twice it)
         val = {}
         for k, a, e in R:
-            if k in ('pp', 'pl') and len(e) == 1: val.setdefault((k, a[0], o.S.f(e[0][1])), set()).add(a[1])
-            if k == 'mid': o.half += [(e2[0][1], 'P', a[1], a[2]) for k2, a2, e2 in R
+            if k == 'pl' and len(e) == 1: val.setdefault((k, a[0], o.S.f(e[0][1])), {}).setdefault(a[1], e[0][1])
+            if k == 'mid': o.half += [((e2[0][1],), 'P', a[1], a[2]) for k2, a2, e2 in R
                                       if k2 == 'pp' and a2 == (a[0], a[1]) and len(e2) == 1]
             if k == 'gap' and len(e) == 1:
-                for x, y in (a, a[::-1]): val.setdefault((k, y, o.S.f(e[0][1])), set()).add(x)
-        for (k, p, s), xs in val.items():
-            xs = sorted(xs)
+                for x, y in (a, a[::-1]): val.setdefault((k, y, o.S.f(e[0][1])), {}).setdefault(x, e[0][1])
+        for (k, p, _), xs in val.items():
+            raw = xs; xs = sorted(xs)
             if k == 'gap':                                 # x and y equally far from the line p, either side
                 for i in range(len(xs)):
                     for j in range(i):
                         w = 1 if math.cos(o.lv[xs[i]][0] - o.lv[xs[j]][0]) > 0 else -1
                         if gapof(o.lv[xs[i]], o.lv[p]) * gapof(o.lv[xs[j]], o.lv[p]) * w < 0:
-                            o.half.append((s, 'L', xs[i], xs[j]))
+                            o.half.append(((raw[xs[i]], raw[xs[j]]), 'L', xs[i], xs[j]))
             if k == 'pl':
                 for i in range(len(xs)):
                     for j in range(i):
                         x, y = xs[i], xs[j]
                         w = 1 if math.cos(o.lv[x][0] - o.lv[y][0]) > 0 else -1
-                        if par(o.lv[x][0], o.lv[y][0]) and o.D.f(x) == o.D.f(y) and \
+                        if par(o.lv[x][0], o.lv[y][0]) and \
                                 w * (m._n(o.lv[x][0], *o.pv[p]) - o.lv[x][1]) * (m._n(o.lv[y][0], *o.pv[p]) - o.lv[y][1]) < 0:
-                            o.half.append((s, 'L', x, y))
+                            o.half.append(((raw[x], raw[y]), 'L', x, y))
         o.gapk = {('L' if k == 'gap' else 'P',) + tuple(sorted(a)): e for k, a, e in R if k in ('gap', 'pp')}
         o.shared = {o.S.f(s) for s in shared}
         o.lins = [e for k, a, e in R if k in ('kn', 'lin') and len(e) != 2 or (k == 'lin' and len(e) == 2)]
@@ -174,6 +181,8 @@ class Order:
     def unk(o, e):
         u = {}
         for c, s in e:
+            s, w = o.S.f(s), s
+            if w in o.guard and len({o.D.f(x) for x in o.guard[w]}) > 1: return {'not parallel yet': 1}
             if s not in o.known: u[s] = u.get(s, 0) + c
         return {s: c for s, c in u.items() if c}
 
@@ -187,6 +196,11 @@ class Order:
                     for x in a[1:]: ch |= o.D.u(a[0], x)
             any_ |= ch
         return any_
+
+    def level(o, ss, k, x, y):
+        """Whether what a halving needs parallel is known to be so by now."""
+        return (k == 'P' or o.D.f(x) == o.D.f(y)) and all(
+            len({o.D.f(z) for z in o.guard.get(s, ())}) < 2 for s in ss)
 
     def know(o, s):
         if s in o.known: return False
@@ -202,7 +216,8 @@ class Order:
             if o.halve:
                 for s, k, x, y in o.half:
                     e = o.gapk.get((k,) + tuple(sorted((x, y))))
-                    if o.S.f(s) not in o.known and e is not None and not o.unk(e): o.known.add(o.S.f(s)); ch = True
+                    if o.S.f(s[0]) not in o.known and e is not None and not o.unk(e) and o.level(s, k, x, y):
+                        o.known.add(o.S.f(s[0])); ch = True
 
     def dirknown(o, l, K): return o.D.f(l) in {o.D.f(x) for x in K.D | K.L}
 
@@ -249,6 +264,11 @@ class Order:
 
     def lociL(o, l, K, extra=()):
         out = []
+        mine = [a[0] for k, a, e in o.adjL.get(l, ()) if k == 'on']
+        for x in K.L:                              # both ends on a line already placed: that line
+            on = [p for p in mine if p in K.P and abs(o.m._n(o.lv[x][0], *o.pv[p]) - o.lv[x][1]) < 1e-9 or
+                  any(k == 'on' and a[1] == x for k, a, e in o.adjP.get(p, ()))]
+            if any(math.dist(o.pv[p], o.pv[on[0]]) > EPS for p in on[1:]): return 'ALL'
         for r in o.adjL.get(l, ()):
             k, a, e = r
             if k == 'on' and a[0] in K.P: out.append((a[0], 'on', r))
@@ -276,6 +296,14 @@ class Order:
             for j in range(i):
                 if math.dist(o.pv[loc[i][0]], o.pv[loc[j][0]]) > EPS: return loc[j], loc[i]
         return None
+
+    def kinds(o, p, w):
+        """The loci's kinds; a circle centred on the other locus, a line, is a length 'along' it."""
+        k = [t[2] for t in w]
+        if len(w) == 2 and {w[0][0], w[1][0]} == {'l', 'c'}:
+            l, c = (w[0], w[1]) if w[0][0] == 'l' else (w[1], w[0])
+            if l[2] == 'on' and abs(o.m._n(o.lv[l[1]][0], *o.pv[c[1]]) - o.lv[l[1]][1]) < EPS: k = ['on', 'along']
+        return tuple(k)
 
     def circle_step(o, p, K):
         """Centre p with one unknown own radius: three relations fix both (Apollonius)."""
@@ -305,10 +333,10 @@ class Order:
             if k == 'pp' and a[0] in K.P and a[1] in K.P or k == 'pl' and a[0] in K.P and a[1] in K.L \
                     or k == 'gap' and a[0] in K.L and a[1] in K.L:
                 u = o.unk(e)
-                if len(u) == 1: ch |= o.know(next(iter(u)))
+                if len(u) == 1 and 'not parallel yet' not in u: ch |= o.know(next(iter(u)))
         if o.halve:
             for s, k, x, y in o.half:
-                if x in (K.L if k == 'L' else K.P) and y in (K.L if k == 'L' else K.P): ch |= o.know(o.S.f(s))
+                if x in (K.L if k == 'L' else K.P) and y in (K.L if k == 'L' else K.P) and o.level(s, k, x, y): ch |= o.know(o.S.f(s[0]))
         x = list(K.L) + list(K.D); d = False
         for y in x[1:]: d |= o.D.u(x[0], y)
         if d: ch = True; o.symdirs()
@@ -341,7 +369,7 @@ class Order:
                         continue
                     if not final and any(t[2] != 'on' for t in w): continue
                     K.P.add(p); ch = True
-                    if log is not None: log.append(('P', p, tuple(t[2] for t in w), False))
+                    if log is not None: log.append(('P', p, o.kinds(p, w), False))
                 if ch: break
             if not ch: return any_
             any_ = True
@@ -437,15 +465,15 @@ class Order:
     def snap(o): return (set(o.known), [Cl(c.P, c.L, c.D) for c in o.C], list(o.D.p), list(o.steps))
     def back(o, s): o.known = set(s[0]); o.C = [Cl(c.P, c.L, c.D) for c in s[1]]; o.G = o.C[0]; o.D.p = list(s[2]); o.steps = list(s[3])
 
-    def run(o, target=None):
+    def run(o, target=None, scalars=()):
         """target: elements (roots) that must be reached; None for all."""
         o.close()
-        while o.carry and not o.done():
-            if target is not None and target <= o.G.els(): break
+        while o.carry and not (o.done() and all(o.S.f(s) in o.known for s in scalars)):
+            if target is not None and target <= o.G.els() and all(o.S.f(s) in o.known for s in scalars): break
             cand = set()
             for k, a, e in o.R:
                 u = o.unk(e)
-                if len(u) == 1 and k in ('pp', 'pl', 'gap', 'lin'):
+                if len(u) == 1 and 'not parallel yet' not in u and k in ('pp', 'pl', 'gap', 'lin'):
                     s = next(iter(u))
                     if s in o.shared or o.carry == 'any': cand.add(s)
             best = None; base = o.snap(); p0 = o.progress()
