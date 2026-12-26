@@ -61,5 +61,9 @@ Beside `docs/prompts/implementer-discipline.md` and
 - **Warm one profile and stay on it.** `ci-tour` (`nextest run
   --cargo-profile ci-tour --profile ci`) is the gate's, and builds more
   than twice as fast as `release`.
+  The tests need it on a machine of 15 GB: at `release` the kernel's
+  `test-support` build is killed for memory.
+- **Before a respelling moves a document's ids**, look for a checked-in
+  copy of that document under `crates/`.
 - The lane closes its row in its own PR, opens that PR as a draft, and
   neither merges it nor marks it ready.
