@@ -163,7 +163,7 @@ fn on_its_corner(at: Point3<f64>, tol: Tol) -> Body<f64> {
 fn an_island_in_an_open_spline_wall_merges_back() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let mut body = islanded(tol);
+    let body = islanded(tol);
     let [holed, island] = {
         let holed = body.faces().find(|(_, f)| !f.rings.is_empty()).unwrap().0;
         let key = body.get_face(holed).unwrap().surface;

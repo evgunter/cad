@@ -234,7 +234,7 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
     // round it.
     for (by, stays) in [(0.0, true), (1.0, false)] {
         let (mut body, [he0, _]) = dome(Vec3::unit_z(), Vec3::unit_x());
-        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::unit_z());
         let axis = x * tilt.sin() + z * tilt.cos();
         let centre = Point3::origin() + axis * tilt.cos();
         let arm = (Point3::new(0.0, 0.0, 1.0) - centre) / tilt.sin();
@@ -273,7 +273,6 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
             tol,
         )
         .unwrap();
-        let mut body = described(body);
         let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
         assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
         let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
