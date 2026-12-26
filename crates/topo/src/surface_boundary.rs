@@ -179,7 +179,7 @@ pub fn surface_cycle_windings<T: Real>(
     let wound = |walk: SurfaceWalk| {
         let elements = walk.entered.iter().map(|&h| body.joint(h)).collect();
         let elements: Option<Vec<_>> = elements;
-        (walk.cycle(), elements.map(crate::joint::Winding::of))
+        (walk.members, elements.map(crate::joint::Winding::of))
     };
     Ok(surface_walks(body, face)?.into_iter().map(wound).collect())
 }
