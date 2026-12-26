@@ -180,7 +180,7 @@ pub fn read_widening<T: Real, R>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::{PairSection, Reach, SectionError, SectionRead, SsiLane};
+    use crate::{Reach, SectionError, SectionRead, SsiLane};
     use geom::{Curve3, Surface};
     use geom_core::{Band, Tol, Vec3};
 
@@ -225,10 +225,11 @@ mod tests {
         (a, b): (&Surface<f64>, &Surface<f64>),
         (region, domain): (ExtentBall<f64>, SectionDomain<f64>),
         band: Band,
-    ) -> Result<Vec<Curve3<f64>>, SectionError> {
+    ) -> Read {
         let march = Some(SsiLane::marched());
         match crate::pair_section_over(a, b, (region, domain), march, band)? {
-            SectionRead::Built(section) => Ok(PairSection::carry(section, march, band)
+            SectionRead::Built(section) => Ok(section
+                .carry(march, band)
                 .expect("the section is carried")
                 .components()
                 .iter()
@@ -265,15 +266,15 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
+    /// What a section's marched carriers over one ball are.
+    type Read = Result<Vec<Curve3<f64>>, SectionError>;
+
     /// Each loop of `(a, b)`'s section, and its readings over its own ball
     /// and wider ones.
     fn loops_read(
         (a, b): (&Surface<f64>, &Surface<f64>),
         band: Band,
-    ) -> Vec<(
-        Curve3<f64>,
-        Vec<(f64, Result<Vec<Curve3<f64>>, SectionError>)>,
-    )> {
+    ) -> Vec<(Curve3<f64>, Vec<(f64, Read)>)> {
         let whole = ExtentBall::fixture(Point3::origin(), 2.0);
         let read = |region, domain| carriers((a, b), (region, domain), band);
         let loops = read(whole, whole.into()).unwrap();

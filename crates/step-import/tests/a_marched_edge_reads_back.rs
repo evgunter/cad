@@ -82,6 +82,12 @@ fn kinds(body: &AtRestBody<f64>) -> BTreeMap<String, usize> {
 
 /// `made`, a Boolean's result, written and read back is the body written.
 fn reads_back(what: &str, made: BooleanResult<f64>) {
+    reads_back_to(what, made, 0.0);
+}
+
+/// [`reads_back`], the volumes apart by no more than `slack` past what
+/// their own pads allow.
+fn reads_back_to(what: &str, made: BooleanResult<f64>, slack: f64) {
     let BooleanResult::Body(made) = made else {
         panic!("{what}: a body")
     };
@@ -104,7 +110,7 @@ fn reads_back(what: &str, made: BooleanResult<f64>) {
         (read.volume, read.volume_pad)
     });
     assert!(
-        (got - want).abs() <= held + pad + 1e-13 * want,
+        (got - want).abs() <= held + pad + 1e-13 * want + slack,
         "{what}: volume {got} within {pad} against the native {want} within {held}"
     );
 }
@@ -232,6 +238,11 @@ fn a_loop_along_its_own_ball_reads_back_at_every_band() {
 #[test]
 #[ignore = "a child row, run at the tolerance its host names"]
 fn loops_along_their_own_balls() {
+    // Each body's marched edges are a fit of the true ones at ε, so the two
+    // bodies' part by about 2ε. An edge moved by that on its faces'
+    // surfaces changes the volume by its length times that times the body's
+    // reach from the origin, over 3: these run under 6 m, within 1.6 m.
+    let slack = 2.0 * tol().eps() * 6.0 * 1.6 / 3.0;
     let across = Vec3::new(0.0, 0.0, -1.0);
     let by = |x, y, z| Vec3::new(x, y, z);
     let taper_and_rod = (
@@ -242,26 +253,30 @@ fn loops_along_their_own_balls() {
         taper((0.6, 0.4), 1.0),
         laid(taper((0.3, 0.1), 1.5), across, by(0.0, 0.0, 0.0)),
     );
-    reads_back(
+    reads_back_to(
         "a taper bored across, off its axis",
         topo::subtract(&taper_and_rod.0, &taper_and_rod.1, tol()).unwrap(),
+        slack,
     );
-    reads_back(
+    reads_back_to(
         "the common part of two tapers",
         topo::intersect(&tapers.0, &tapers.1, tol()).unwrap(),
+        slack,
     );
-    reads_back(
+    reads_back_to(
         "a rod bored by another that all but leaves it",
         topo::subtract(&rod(0.5), &laid_rod(0.3, across, by(0.0, 0.0, 0.19)), tol()).unwrap(),
+        slack,
     );
     let crossed = topo::union(&rod(0.5), &laid_rod(0.3, across, by(0.0, 0.0, 0.0)), tol());
     let BooleanResult::Body(crossed) = crossed.unwrap() else {
         panic!("two crossing rods unite in a body")
     };
     let slot = at_rest(&ts::brick((-0.1, 0.1), (0.2, 2.0), (-2.0, 2.0), tol()));
-    reads_back(
+    reads_back_to(
         "two crossing rods and a slot that parts their loops",
         topo::subtract(&at_rest(&crossed.body), &slot, tol()).unwrap(),
+        slack,
     );
     test_utils::offer::report("loops", &test_utils::offer::Outcome::Pass);
 }
