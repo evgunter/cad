@@ -1025,7 +1025,7 @@ mod question;
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
 #[path = "sym/rational.rs"]
-mod rational;
+pub(crate) mod rational;
 /// The shape report — the instrument that says, per decide site that
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]

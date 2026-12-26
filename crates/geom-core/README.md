@@ -28,6 +28,7 @@ topology.
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Linear algebra | `linalg.rs`, `linalg/` |
+| Equations followed from a witness, with a proof | `homotopy.rs`, `homotopy/`: how a system is stated, what is eliminated, and what each answer and refusal says |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
 

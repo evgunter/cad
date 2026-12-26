@@ -56,38 +56,15 @@ pub(crate) fn midpoints<const R: usize, const C: usize>(m: &[[Interval; C]; R]) 
     m.map(|row| midpoint(&row))
 }
 
-/// The inverse of an `N×N` matrix by Gauss–Jordan elimination with
-/// partial pivoting, `None` where it is singular or not finite: a
-/// selection, the operator's `Y` needing only to be some matrix, its
-/// soundness coming from the enclosures it multiplies. [`inverse3`]'s
-/// closed form is the ℝ³ lanes'.
+/// The inverse of an `N×N` matrix
+/// ([`geom_core::linalg::gauss_jordan::invert`]), `None` where it is
+/// singular or not finite: a selection, the operator's `Y` needing only to
+/// be some matrix, its soundness coming from the enclosures it multiplies.
+/// [`inverse3`]'s closed form is the ℝ³ lanes'.
 pub(crate) fn inverse<const N: usize>(mut m: [[f64; N]; N]) -> Option<[[f64; N]; N]> {
     let mut inv: [[f64; N]; N] =
         core::array::from_fn(|i| core::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
-    for col in 0..N {
-        let pivot = (col..N).max_by(|&a, &b| m[a][col].abs().total_cmp(&m[b][col].abs()))?;
-        let p = m[pivot][col];
-        if !p.is_finite() || p == 0.0 {
-            return None;
-        }
-        m.swap(col, pivot);
-        inv.swap(col, pivot);
-        for j in 0..N {
-            m[col][j] /= p;
-            inv[col][j] /= p;
-        }
-        for row in 0..N {
-            if row == col {
-                continue;
-            }
-            let factor = m[row][col];
-            for j in 0..N {
-                m[row][j] -= factor * m[col][j];
-                inv[row][j] -= factor * inv[col][j];
-            }
-        }
-    }
-    inv.iter().flatten().all(|x| x.is_finite()).then_some(inv)
+    geom_core::linalg::gauss_jordan::invert(&mut m, &mut inv).then_some(inv)
 }
 
 /// **The operator's image** of the box `x` (module docs), `f` an
