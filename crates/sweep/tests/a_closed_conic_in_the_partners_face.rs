@@ -283,7 +283,7 @@ fn a_boss_on_a_plate_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
             assert!(
                 v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
                 "{what}: [{}, {}] against {want}",

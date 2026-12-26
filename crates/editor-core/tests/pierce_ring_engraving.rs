@@ -44,7 +44,9 @@ fn letter() -> LoopProgram<Formula> {
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -0.02]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.008, -0.02]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.01, 0.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([0.01, 0.0])),
+        }),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
             b: scl(0.6),

@@ -105,7 +105,22 @@ struct Proof<T: Real> {
     recorded: Replayable,
     /// Whether the pin has proved this certificate again.
     #[cfg(any(test, feature = "read-pins-testing"))]
-    proved_again: std::sync::OnceLock<()>,
+    proved_again: ProvedAgain,
+}
+
+/// The pin's mark that it has proved a certificate again. It says nothing
+/// of the certificate, so its text is the same before and after: a held
+/// certificate is compared with one derived again by their `Debug` text
+/// (`topo::kept_reading`).
+#[cfg(any(test, feature = "read-pins-testing"))]
+#[derive(Default)]
+pub(crate) struct ProvedAgain(std::sync::OnceLock<()>);
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl core::fmt::Debug for ProvedAgain {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("ProvedAgain")
+    }
 }
 
 /// What proved a certificate, and what the proof holds past its support:
@@ -196,7 +211,7 @@ impl<T: Real> LocusCertificate<T> {
             by,
             recorded,
             #[cfg(any(test, feature = "read-pins-testing"))]
-            proved_again: std::sync::OnceLock::new(),
+            proved_again: ProvedAgain::default(),
         }))
     }
 
@@ -848,7 +863,7 @@ pub(crate) struct Held<'a, R> {
     certificate: R,
     recorded: &'a Replayable,
     #[cfg(any(test, feature = "read-pins-testing"))]
-    proved_again: Option<&'a std::sync::OnceLock<()>>,
+    proved_again: Option<&'a ProvedAgain>,
 }
 
 impl<'a, R> Held<'a, R> {
@@ -925,7 +940,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
         return derive();
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
-    if held.proved_again.is_some_and(|once| once.get().is_some()) {
+    if held.proved_again.is_some_and(|once| once.0.get().is_some()) {
         k_stats::relog(&here);
         return Ok(held.certificate);
     }
@@ -943,7 +958,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
     );
     #[cfg(any(test, feature = "read-pins-testing"))]
     if let Some(once) = held.proved_again {
-        once.get_or_init(|| ());
+        once.0.get_or_init(|| ());
     }
     Ok(held.certificate)
 }
@@ -1112,6 +1127,24 @@ mod tests {
             !round.covers(&circle(beside_one().1), params, [&p, &c], band()),
             "a closed form's radius"
         );
+    }
+
+    /// **A certificate's text does not say whether the pin has proved it
+    /// again**: a reader compares a held one with one derived again by
+    /// their text, and the mark is no part of what either certifies. Red
+    /// where the mark's text is its cell's.
+    #[test]
+    fn a_certificates_text_does_not_hold_the_pins_mark() {
+        let held = LocusCertificate::stand_in(
+            net(),
+            (0.0, 1.0),
+            [&plane(0.0), &cylinder(1.0)],
+            band(),
+            None,
+        );
+        let before = format!("{held:?}");
+        held.0.proved_again.0.set(()).unwrap();
+        assert_eq!(format!("{held:?}"), before);
     }
 
     /// **A certificate covers any piece of the span it was proved over and
@@ -1308,7 +1341,7 @@ mod tests {
     fn a_searchs_certificate_against_a_cone_covers_no_edge() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {
@@ -1701,7 +1734,7 @@ mod tests {
     fn a_chart_searchs_certificate_beside_a_cone_is_read() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
         let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);

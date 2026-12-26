@@ -364,8 +364,9 @@ pub enum SplineRoot<T: Real> {
     Short {
         /// The near end's parameter: the carrier's own end knot.
         end: T,
-        /// The near end's distance to the surface, in metres.
-        near_gap: f64,
+        /// The near end's distance to the surface, in metres, measured at
+        /// that end.
+        near_gap: T,
         /// The near end is closer to the surface than the far end.
         near: bool,
     },
@@ -982,6 +983,11 @@ enum Unranked {
     Unshown,
 }
 
+/// How many times [`nearer`] reads its two branches: the second time, the
+/// farther is held to where it was seen to come near.
+// work-bound: cap — neither is shown nearer, which refuses as `SectionVerdict::BranchUnfound`
+const NEARER_READS: usize = 2;
+
 /// **Which of two branches passes nearer `mid`**, `Negative` the first: the
 /// one known to come within a distance that the other stays past
 /// ([`Curve3::clear_by_or`], over the other's whole run). So nothing rests on
@@ -998,7 +1004,7 @@ fn nearer<T: geom::StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     let mut within = [a.1, b.1];
     let mut unshown = Unranked::Unshown;
-    for _ in 0..2 {
+    for _ in 0..NEARER_READS {
         let sign = decide(
             OffsetDeriveRead::SectionBranch,
             Margin::of(within[0] - within[1]),
@@ -1342,6 +1348,7 @@ pub(crate) fn node_near<T: Decide>(
 /// The steps an old edge's span is walked in when it is read onto a
 /// marched carrier ([`feet_of_span`]): each well short of the half turn a
 /// loop's parameter ties at.
+// work-bound: unspendable — every step is taken, and which lap the span ends on is read off them
 const SPAN_STEPS: u32 = 8;
 
 /// **The section's marched component that continues the old edge**, run
@@ -1366,7 +1373,7 @@ const SPAN_STEPS: u32 = 8;
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
-fn section_marched<T: geom::StoresFoot>(
+fn section_marched<T: geom_brep::ScalarLanes>(
     march: Option<impl geom_brep::SsiLaneOf<T>>,
     (new, held): (&Surface<T>, &Surface<T>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1407,7 +1414,7 @@ fn section_marched<T: geom::StoresFoot>(
     let Some((i, back)) = picked else {
         unreachable!("the old edge has three quarter points, and each picked")
     };
-    let carrier = components[i].carrier().clone();
+    let carrier = components[i].carrier().curve().clone();
     let carrier = if back { carrier.reversed() } else { carrier };
     let over = feet_of_span(&carrier, old, span, band);
     Ok(Ok(Sectioned {
@@ -1607,7 +1614,7 @@ pub(crate) struct SectionIso<T: Real> {
 /// is the general rung's march; without it a marched section is
 /// [`ValueAnswer::GeneralRung`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     general: Option<impl geom_brep::SsiLaneOf<T>>,
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
@@ -1690,7 +1697,7 @@ pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
 /// # Errors
 ///
 /// An escalated reading at `band`.
-pub fn section_near<T: geom::StoresFoot>(
+pub fn section_near<T: geom_brep::ScalarLanes>(
     lane: Option<impl crate::SectionLaneOf<T>>,
     (a, b): (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
@@ -2004,8 +2011,8 @@ fn net_reach_from(
 /// Newton's fixed step count on an analytic root: quadratic from a seed
 /// one offset away, so far more than the digits need.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// all of them run, and the last iterate is what is built.
+/// All of them run, and the last iterate is what is built.
+// work-bound: unspendable — every step is taken, and the root's last bits turn on how many
 const NEWTON_STEPS: usize = 24;
 
 /// **The plane × spline-wall section** through `old`'s middle: the
@@ -2212,6 +2219,7 @@ fn pair_section<'w, 's>(
 /// at which its sense is read, is a coarse question a schedule answers
 /// without a projection that may not settle.
 fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
+    // work-bound: unspendable — every sample is read, and where the sense is read turns on how many
     const SAMPLES: u32 = 64;
     let (lo, hi) = c.domain();
     (0..=SAMPLES)
@@ -2385,8 +2393,8 @@ fn exact_iso_u(net: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
 /// bracket, or adjacent floats where those come first, as they do but for
 /// a root near a parameter of zero.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the end it stops at is the row that is built.
+/// The end it stops at is the row that is built.
+// work-bound: construction — the end reached is the root: adjacent floats come first, save about a root at zero
 const ROOT_HALVINGS: usize = 64;
 
 /// The plane distance's root inside `bracket`, placed by
@@ -2768,7 +2776,7 @@ mod square {
                 "cone beside a plane holding its axis",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
                 },
                 plane(o, x, y),
                 line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
@@ -3462,7 +3470,7 @@ mod graze_reach {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),

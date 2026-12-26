@@ -66,6 +66,7 @@ fn volume<T: Decide + topo::AtRestPolicy>(body: &Body<T>) -> T {
     let body = topo::test_support::finished("the blended cube", body.clone(), Tol::witness());
     topo::mass_properties_structural(&body, Tol::witness())
         .expect("a planar/cylindrical/spherical blended cube measures in closed form")
+        .closed
         .volume
 }
 

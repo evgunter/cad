@@ -23,6 +23,7 @@ use geom_core::test_support::RawEnds;
 use geom_core::{Interval, Point3, Predicate, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
+use super::either_way_rows::by_the_picks_way;
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
     EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
@@ -289,6 +290,18 @@ fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Ve
     apart_bounds(pa, pb, &end_candidates(&sa, &sb, band()))
 }
 
+/// [`bounds`] of a pair at `f64`, and the low ends of those at `Interval`.
+fn both_bounds(a: &Side, b: &Side) -> [Vec<f64>; 2] {
+    let i = <Interval as Real>::from_f64;
+    let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
+    let (ai, bi) = (up(a), up(b));
+    let at_i = bounds((&ai.0, ai.1), (&bi.0, bi.1));
+    [
+        bounds((&a.0, a.1), (&b.0, b.1)),
+        at_i.into_iter().map(RawEnds::lo).collect(),
+    ]
+}
+
 /// Whether the stage reads a pair apart, and what its reading left on the
 /// log.
 fn staged<T: StoresFoot>(
@@ -317,7 +330,7 @@ pub(super) fn left_by_the_stage(
 
 /// **The stage's record is its one answer**: silent, it leaves nothing on
 /// the log, an ellipse's foot reading included; answering, one definite
-/// `SpanClear`. In [`meet`] the one-curve reading it is asked after is on
+/// `SpanClear`. In the pose the one-curve reading it is asked after is on
 /// the log once where it is the answer, and not at all where the stage
 /// answers in its place.
 #[test]
@@ -346,7 +359,7 @@ fn the_stage_leaves_its_answer_on_the_log_and_nothing_else() {
     let near = circle([IN_GAP, 0.0, 0.0], UP, 1.0);
     for (other, one_curve, apart) in [(&unit, 1, 0), (&near, 0, 1)] {
         let bracket = Bracket::open();
-        meet(
+        by_the_picks_way(
             &Span::new(&unit, (0.0, 1.0)),
             &Span::new(other, (3.0, 4.0)),
             band(),
@@ -462,7 +475,6 @@ fn through(rng: &mut Rng, kind: usize, at: Point3<f64>, t: Vec3<f64>, n: Vec3<f6
 #[test]
 fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
     let mut rng = fuzz::start("the stage's bounds against points on the spans");
-    let (mut read, mut near) = (0_usize, 0_usize);
     for _ in 0..fuzz::scaled(50) {
         let kinds = match rng.below(5) {
             0 => (0, 1),
@@ -497,15 +509,8 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
             None => s.1.0.abs() + s.1.1.abs(),
         };
         let allow = 1e-15 * (size(&a) + size(&b) + 30.0);
-        let i = <Interval as Real>::from_f64;
-        let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
-        let (ai, bi) = (up(&a), up(&b));
-        let at_f = bounds((&a.0, a.1), (&b.0, b.1));
-        let at_i = bounds((&ai.0, ai.1), (&bi.0, bi.1));
-        let at_i = at_i.into_iter().map(RawEnds::lo);
+        let [at_f, at_i] = both_bounds(&a, &b);
         for bound in at_f.into_iter().chain(at_i).filter(|x| !x.is_nan()) {
-            read += 1;
-            near += usize::from(d > 0.0 && bound > 0.5 * d);
             assert!(
                 bound <= d + allow,
                 "a bound of {bound:e} on spans {d:e} apart: {a:?} {b:?}\n{}",
@@ -513,7 +518,42 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
             );
         }
     }
-    assert!(read > 0 && 20 * near > read, "{near} of {read} bounds near");
+}
+
+/// **The stage reads nearly the whole distance of two spans that bulge
+/// toward each other**, on each pair of kinds, at `f64` and at `Interval`:
+/// the claim of
+/// [`no_bound_is_past_the_distance_of_two_points_on_the_spans`] is not held
+/// by bounds that say nothing. One span has its top at the origin and the
+/// other, a line or a curve's bottom, is `d` over it, so `d` is their
+/// distance. Each span is even about that place, so its chord's normal,
+/// which an ellipse's pair is parted along, points across the gap.
+#[test]
+fn the_greatest_bound_is_near_the_distance_of_spans_that_bulge_together() {
+    let x = [1.0, 0.0, 0.0];
+    let [above, below] = [FRAC_PI_2, 1.5 * PI].map(|t| (t - 0.5, t + 0.5));
+    let top: Side = (circle([0.0, -1.0, 0.0], UP, 1.0), above);
+    let flat_top: Side = (ellipse([0.0, -1.0, 0.0], UP, x, 2.0, 1.0), above);
+    for d in [1e-6, 1e-3, 0.5] {
+        let over: Side = (line([0.0, d, 0.0], x), (-0.5, 0.5));
+        let bottom: Side = (circle([0.0, d + 1.0, 0.0], UP, 1.0), below);
+        let flat_bottom: Side = (ellipse([0.0, d + 1.0, 0.0], UP, x, 2.0, 1.0), below);
+        for (label, a, b) in [
+            ("a circle and a line", &top, &over),
+            ("an ellipse and a line", &flat_top, &over),
+            ("two circles", &top, &bottom),
+            ("a circle and an ellipse", &top, &flat_bottom),
+            ("two ellipses", &flat_top, &flat_bottom),
+        ] {
+            for (scalar, bounds) in ["f64", "Interval"].into_iter().zip(both_bounds(a, b)) {
+                let most = bounds.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                assert!(
+                    0.9 * d < most && most <= d + 1e-14,
+                    "{label} {d:e} apart, at {scalar}: the greatest bound is {most:e}"
+                );
+            }
+        }
+    }
 }
 
 /// **No pair that shares a point is read apart**: two carriers drawn

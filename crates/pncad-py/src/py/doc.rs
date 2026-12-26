@@ -670,13 +670,14 @@ impl IndexArg {
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct SplicedRead {
-    family: AtArg,
+    /// The family, at no index, or a row of it, at fewer than its own.
+    family: IndexedRead,
     less: Vec<Vec<d::Formula>>,
 }
 
 impl SplicedRead {
-    /// `family` less the members at `keys`.
-    fn of(py: Python<'_>, family: AtArg, keys: &[IndexArg]) -> PyResult<Self> {
+    /// `family` less the members, and the rows, at `keys`.
+    fn of(py: Python<'_>, family: IndexedRead, keys: &[IndexArg]) -> PyResult<Self> {
         let less = keys
             .iter()
             .map(|key| key.counts(py))
@@ -686,7 +687,7 @@ impl SplicedRead {
 
     /// The authored entry.
     fn entry(self) -> d::Spell<d::Formula> {
-        d::Spell::less(self.family.read(), self.less)
+        d::Spell::less(self.family.body(), self.less)
     }
 }
 
@@ -704,11 +705,19 @@ impl SplicedRead {
                 }
             })
             .collect();
-        format!("{}.less({})", self.family.repr(), keys.join(", "))
+        format!("{}.less({})", self.family.__repr__(), keys.join(", "))
     }
 }
 
 impl IndexedRead {
+    /// `read` whole, at no index: the family a splice is of.
+    pub(crate) fn whole(read: AtArg) -> Self {
+        Self {
+            read,
+            at: Vec::new(),
+        }
+    }
+
     /// `read` at `index`, each read as a count.
     fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
         let at = index.counts(py)?;
@@ -720,7 +729,17 @@ impl IndexedRead {
 impl IndexedRead {
     fn __repr__(&self) -> String {
         let at: Vec<String> = self.at.iter().map(ToString::to_string).collect();
+        if at.is_empty() {
+            return self.read.repr();
+        }
         format!("{}[{}]", self.read.repr(), at.join(", "))
+    }
+
+    /// The row this read names, as one entry of a list, less the members
+    /// at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, self.clone(), &keys)
     }
 }
 
@@ -743,11 +762,6 @@ impl IndexedRead {
             ))
         })?;
         Ok((self.read.at(), member))
-    }
-
-    /// The family's read, a node or a variable.
-    pub(crate) fn family(&self) -> AtArg {
-        self.read
     }
 
     /// The authored read.
@@ -873,7 +887,7 @@ impl NodeId {
     /// the members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Node(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Node(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -1215,7 +1229,7 @@ impl Doc {
     }
 
     /// **The minted id of every strut the match of the loft at `loft`
-    /// lists**, in the list's order; empty for `LoftMatch.in_order()`.
+    /// lists**, in the list's order; empty for `LoftMatch.in_order()` and `LoftMatch.wrap()`.
     ///
     /// Raises `ValueError` for a node that is not a loft.
     fn strut_ids(&self, loft: &NodeId) -> PyResult<Vec<super::step::StrutId>> {
@@ -1438,6 +1452,45 @@ impl Doc {
             .iter()
             .map(|&id| super::mate::MateRef(d::MateRef::new(placement.0, id)))
             .collect())
+    }
+
+    /// **The one mate that says what `held` and `by` say together**, or
+    /// `None` where their kinds make none in this order: a flag mate for
+    /// two plane mates, a pivot mate for a plane and an axis mate, a frame
+    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// is held whole, and `by` places only what `held` leaves open. A pivot
+    /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
+    /// flipped where its mate is opposed. Three plane mates are one frame
+    /// mate, asked twice.
+    ///
+    /// It evaluates the document and writes the mate only where every
+    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// that would refuse alone (one with no sense) is refused here in the
+    /// same words; two that do not cross; two that face opposite ways; an
+    /// axis not square to the plane, where a pivot leaves a turn that the
+    /// plane mate does not; two that stand to each other otherwise on the
+    /// copy than on the target. `resolver=` reads an instance's part.
+    #[pyo3(signature = (held, by, *, resolver=None))]
+    fn finer_mate(
+        &self,
+        py: Python<'_>,
+        held: &super::mate::Mate,
+        by: &super::mate::Mate,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<Option<super::mate::Mate>> {
+        let tol = Tol::witness();
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let ran = d::evaluate(&self.inner, None, &d::CancelToken::new(), &opts, tol);
+        let ev: d::Evaluation<f64> = match ran {
+            Ok(ev) => ev,
+            Err(run) => run.reads_settled().into_evaluation(),
+        };
+        d::finer_mate(&self.inner, &ev, (&held.0, &by.0), tol)
+            .map(|one| one.map(super::mate::Mate))
+            .map_err(|refusal| super::mate::no_finer_mate_err(py, &refusal, &self.inner))
     }
 
     /// **Add `mate` to `placement`'s bundle**, and return the
@@ -2813,6 +2866,18 @@ impl LoftMatch {
         Self(d::LoftMatch::InOrder)
     }
 
+    /// The points where the sections face the same way: a straight side
+    /// meets a parallel side or a point, and a corner fans over what faces
+    /// as it does. It reads no order the sections are drawn in. Every
+    /// outline is convex and every section parallel to the first, or the
+    /// loft refuses at `evaluate`. A wall that comes to a corner needs
+    /// v-degree 1. At v-degree 1 two holes that would meet refuse, and at 2
+    /// or more nothing checks that holes keep clear.
+    #[staticmethod]
+    fn wrap() -> Self {
+        Self(d::LoftMatch::Wrap)
+    }
+
     /// The author's own list: each strut is one `LoftStrutEnd` for each
     /// section, first to last, with the `StrutId` of the old strut it
     /// keeps, or `None` for one it adds.
@@ -2836,6 +2901,7 @@ impl LoftMatch {
     fn __repr__(&self) -> String {
         match &self.0 {
             d::LoftMatch::InOrder => "LoftMatch.in_order()".to_owned(),
+            d::LoftMatch::Wrap => "LoftMatch.wrap()".to_owned(),
             d::LoftMatch::Struts(struts) => format!("LoftMatch({} strut(s))", struts.len()),
         }
     }
@@ -4308,7 +4374,7 @@ impl Var {
     /// **What the variable holds** (VR3, D10), fixed at minting: a
     /// scalar's dimension word (`"length"`, `"angle"`, `"scalar"`,
     /// `"count"`), a pose's (`"point"`, `"direction"`, `"axis"`,
-    /// `"plane"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
+    /// `"plane"`, `"pivot"`, `"flag"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
     /// `"profile"`). `None` for a handle read where the document held
     /// no such variable.
     #[getter]
@@ -4338,7 +4404,7 @@ impl Var {
     /// members at `keys` ([`SplicedRead`]).
     #[pyo3(signature = (*keys))]
     fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
-        SplicedRead::of(py, AtArg::Var(*self), &keys)
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Var(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {

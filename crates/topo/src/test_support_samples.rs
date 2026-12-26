@@ -220,14 +220,25 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::SeamBranch,
-        ChartRegionError::PeriodFold,
-        ChartRegionError::CarrierTilt,
-        ChartRegionError::TouchingBoundary,
-        ChartRegionError::DegenerateLoop {
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::AboutAxis,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::RoundTube,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::Spline,
+        },
+        ChartRegionError::LoopWinds {
             face,
             r#loop: LoopKey::default(),
         },
+        ChartRegionError::RestOfSurface { face },
+        ChartRegionError::PeriodFold,
+        ChartRegionError::CarrierTilt,
+        ChartRegionError::TouchingBoundary,
+        ChartRegionError::DegenerateLoop { face },
+        ChartRegionError::SenseInverted { face },
         ChartRegionError::ShortLoop {
             face,
             r#loop: LoopKey::default(),
@@ -1589,10 +1600,6 @@ fn ring_contacts() -> Vec<RingContact> {
             outer_vertex: vertex,
             ring_edge: edge,
         },
-        RingContact::Circles {
-            ring_loop: LoopKey::default(),
-            outer_loop: LoopKey::default(),
-        },
         RingContact::EdgesMeet {
             ring_edge: edge,
             outer_edge: edge,
@@ -1601,7 +1608,7 @@ fn ring_contacts() -> Vec<RingContact> {
 }
 
 fn ring_pair_contacts() -> Vec<RingPairContact> {
-    let (vertex, edge, r#loop) = (VertexKey::default(), EdgeKey::default(), LoopKey::default());
+    let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
     vec![
         RingPairContact::Vertex {
             ring_vertex: vertex,
@@ -1618,10 +1625,6 @@ fn ring_pair_contacts() -> Vec<RingPairContact> {
         RingPairContact::OtherVertexOnEdge {
             other_vertex: vertex,
             ring_edge: edge,
-        },
-        RingPairContact::Circles {
-            ring_loop: r#loop,
-            other_loop: r#loop,
         },
         RingPairContact::EdgesMeet {
             ring_edge: edge,
@@ -1879,6 +1882,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
+        ValidationError::TorusFaceOutsideItsLoops { face },
         ValidationError::ChartSingularityNotAVertex {
             face,
             point: geom_brep::chart_singularity::Singularity::North,
@@ -2044,6 +2048,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for error in band_errors() {
         s.push((label("Band", &error), ValidationError::Band { error }));
     }
+    for (name, why) in [
+        ("NoOneRegion", crate::SplineSideWhy::NoOneRegion),
+        (
+            "RanOut",
+            crate::SplineSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+        ),
+        ("Unlifted", crate::SplineSideWhy::Unlifted),
+        (
+            "Chain",
+            crate::SplineSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+        ),
+    ] {
+        s.push((
+            format!("SplineSideUnread/{name}"),
+            ValidationError::SplineSideUnread {
+                face: crate::entity::FaceKey::default(),
+                why,
+            },
+        ));
+    }
     s.push((
         "OutsideSessionBox".into(),
         ValidationError::OutsideSessionBox {
@@ -2177,6 +2201,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
+                "SplineSideUnread/NotFound",
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: crate::SplineSideWhy::NotFound(cause),
+                },
+            ),
+            (
                 "TiedVertexUnread",
                 ValidationError::TiedVertexUnread {
                     vertex,
@@ -2186,7 +2217,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ),
             (
                 "CensusEscalated",
-                ValidationError::CensusEscalated { cause },
+                ValidationError::CensusEscalated {
+                    a: EntityId::Face(face),
+                    b: EntityId::Edge(edge),
+                    cause,
+                },
             ),
         ] {
             s.push((format!("{arm}{m}"), e));
@@ -2294,10 +2329,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "ShellRoleUndecided".to_owned(),
         ValidationError::ShellRoleUndecided {
             solid,
-            error: crate::ShellClassifyError::Straddles {
+            error: crate::ShellClassifyError::Escalated {
                 shell: ShellKey::default(),
-                low: geom_core::MarginDiag::value(-1e-12),
-                high: geom_core::MarginDiag::value(1e-12),
+                source: Indeterminate {
+                    margin: geom_core::MarginDiag::enclosure(-1e-12, 1e-12),
+                    ..diag()
+                },
             },
         },
     ));
@@ -2455,6 +2492,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
             why: geom_brep::one_net::NetsUndecided::NoBasis,
@@ -2602,16 +2640,43 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     }
     for (l, cause) in causes {
         // The subject each cause is raised on: a face pair for the
-        // chart-region and contact lanes, one face for the rest.
+        // chart-region and contact lanes, one face alone for the box, and
+        // the cell that did not read, of the pair it was read for, for the
+        // rest.
+        let (e, f) = (
+            EntityId::Edge(crate::entity::EdgeKey::default()),
+            EntityId::Face(face),
+        );
         let subject = match cause {
             CensusUnsupportedCause::ChartRegion(_) | CensusUnsupportedCause::ContactLane(_) => pair,
-            CensusUnsupportedCause::Containment(_) | CensusUnsupportedCause::FaceUnboundable => {
-                CensusSubject::Entity(EntityId::Face(face))
-            }
+            CensusUnsupportedCause::FaceUnboundable => CensusSubject::Entity(f),
+            CensusUnsupportedCause::Containment(_) => CensusSubject::CellOfPair {
+                cell: f,
+                a: e,
+                b: f,
+            },
             CensusUnsupportedCause::CurvedEdge(_) | CensusUnsupportedCause::Meeting(_) => {
-                CensusSubject::Entity(EntityId::Edge(crate::entity::EdgeKey::default()))
+                CensusSubject::CellOfPair {
+                    cell: e,
+                    a: e,
+                    b: f,
+                }
             }
         };
+        if let CensusUnsupportedCause::CurvedEdge(_) = cause {
+            // The cell may be neither of the pair's: an edge on the
+            // boundary of the face the vertex is read against.
+            let subject = CensusSubject::CellOfPair {
+                cell: e,
+                a: EntityId::Vertex(crate::entity::VertexKey::default()),
+                b: f,
+            };
+            let cause = cause.clone();
+            s.push((
+                format!("{l}/on a face's boundary"),
+                ValidationError::CensusUnsupported { subject, cause },
+            ));
+        }
         s.push((l, ValidationError::CensusUnsupported { subject, cause }));
     }
     // Every `what` the backstop raises, on the pair kind its arm raises
@@ -3153,6 +3218,7 @@ pub(crate) mod doors {
             M::PairExtentUnread { face },
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
+            M::CapWithNoVertex { edge },
             M::KeptBoundaryMixed {
                 face,
                 edge,
@@ -3314,10 +3380,12 @@ mod tests {
     fn a_shell_classify_defect_names_the_file_at_the_import_door() {
         use geom_core::{DAMAGED_FILE_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MarginDiag};
 
-        let refusal = crate::ShellClassifyError::Straddles {
+        let refusal = crate::ShellClassifyError::ZeroVolume {
             shell: crate::ShellKey::default(),
-            low: MarginDiag::value(-1.0),
-            high: MarginDiag::value(1.0),
+            verdict: super::Classified {
+                margin: MarginDiag::value(0.0),
+                band: geom_core::Band::enclosure_sign(),
+            },
         };
         assert_eq!(
             refusal.recourse(Reading::AtRest).as_deref(),

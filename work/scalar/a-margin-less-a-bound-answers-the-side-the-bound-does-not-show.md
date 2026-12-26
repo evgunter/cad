@@ -8,67 +8,144 @@ priority: P1
 cost: M
 ---
 
-`Margin::less` and `Margin::less_floored`
-(`crates/geom-core/src/predicate.rs`) subtract one `f64` bound from a
-reading. Where that bound is an upper one, a positive margin is an answer
-and a negative one is not: the true quantity may be smaller than its
-bound. The decision answers all three signs all the same. It is the fault
-that `Margin::at_most` and its siblings no longer have for a bound by
-itself.
+`Margin::less` (`crates/geom-core/src/predicate.rs`) subtracts one `f64`
+bound from a reading. Where that bound is an upper one, a positive margin
+is an answer and a negative one is not: the true quantity may be smaller
+than its bound. The decision answers all three signs all the same.
 
-Each caller outside tests, by reading and not by running:
+Each caller outside tests that is left, by reading and not by running:
 
-**The other side is asked too, so the pair is sound.** Each asks the two
-ends in turn and, where they disagree, adds a straddle by hand. They are
-`Margin::less_between` written out, and would record one verdict there.
+**The other side is asked too, so the pair is sound.**
 
-- `crates/geom-core/src/solved.rs:169`, `:174` (`decide_reaching`): less
-  the reach, then plus it.
-- `crates/topo/src/boolean/edge_join.rs:1200`, `:1204` (`past`): the same.
-- `crates/topo/src/replace_face.rs:5056` (`within_eps_along`): the same.
-- `crates/geom-brep/src/pair_section.rs:5136` (`within_span`): less
-  `along`, then plus it, but only to refuse.
-- `crates/geom-brep/src/pair_section.rs:5446`, `:5452` (`clear_of`): less
-  `along`, then plus it and twice the zero, at two meters.
-- `crates/topo/src/props/settle.rs:598`, `:605` (`relation_step`): holds at
-  the worst end less the change, fails at the best end plus it.
+- `props::settle::relation_step`: a relation holds where its worse end reads
+  `Zero` or `Positive`, and fails where its better end reads `Negative`. That
+  is no one sign over two ends: `Margin::less_between` would leave undecided
+  one whose ends read `Zero` and `Positive`, which holds at both.
+  `k_stats::decide_whether_negative` answers such a question over a `Reach`
+  (`replace_face::within_eps_along`), and this one's change is a bare `f64`.
+- `pair_section`'s `within_span`: less `along`, then plus it, but only to
+  refuse. `clear_of`: less `along`, then plus it and twice the zero, at two
+  meters, so it is no one quantity's two ends.
 
 **Only the side that the bound shows is acted on.** The other sign falls to
 a slower reading or an open answer, but it is on the record.
 
-- `crates/topo/src/boolean/face_reading.rs:1022` (`RunBoxApart`): anything
-  but positive is "not shown apart".
-- `crates/topo/src/boolean/edge_join.rs:1810` (`FarShortOfATurn`): anything
-  but positive asks for the gap a turn on.
-- `crates/topo/src/props/settle.rs:532`, `:614`, `:617`: off the log, and
-  they steer the walk.
+- `boolean::face_reading` (`RunBoxApart`): anything but positive is "not
+  shown apart".
+- `boolean::edge_join::short_of_a_turn` (`FarShortOfATurn`): anything but
+  positive asks for the gap a turn on.
+- `props::settle`: the probes that steer the walk, off the log.
 
-**A definite sign is taken from the side that the bound does not show.**
+**A definite sign is taken from a bound held in `T`**:
 
-- `crates/topo/src/replace_face.rs:4907` (`bound_within_eps`): `ε − gap`
-  with `gap` an upper bound, and a negative margin read as "past ε".
-- `crates/topo/src/one_record.rs:726` (`CellOnRecord`): the residual plus
-  a certificate's sup bound; a sum past the band is reported as a cell off
-  its record.
-- `crates/geom-core/src/solved.rs:201` (`decide_lengthened`): the length
-  plus a reach. `Zero` holds for every candidate; `Positive` holds for the
-  farthest only.
-
-- `crates/geom-brep/src/contact.rs:1410` (`bound_or_identity`), with no
-  subtraction: a contact form's bound from above, held in `T` and decided
-  through `Margin::of`.
+- `geom_brep::contact::bound_or_identity`: a contact form's bound from
+  above.
 
 **The subtracted number is a position or a chosen width**, and both sides
 are answers.
 
-- `crates/topo/src/boolean/ops/interior_cuts.rs` (`height_against_tube`):
-  a height against each end of an extent, both ends asked.
-- `crates/geom-brep/src/pair_section.rs:5000` (`SiteFootWindow`) and
-  `crates/geom/src/curves/on_carrier.rs:1842` (`farther`): a heuristic's
-  choice between sound candidates.
+- `boolean/ops/interior_cuts.rs` (`height_against_tube`): a height against
+  each end of an extent, both ends asked.
+- `pair_section` (`SiteFootWindow`) and `geom::curves::on_carrier`
+  (`farther`): a heuristic's choice between sound candidates.
 
-The scaled doors (`levered_at`, `bound_levered`, `metered_bound`) carry a
-bound as well. They were not read here.
+**No bound, though this row once said so**: `replace_face`'s gap at a spline
+carrier's near end is the plane's offset measured at that end, on a lane that
+runs at `f64` alone. Past ε it is an answer, and a marched section relies on
+it: its end contributes no root there. Made undecided it would refuse bodies
+that pass.
+
+**The scaled doors** (`levered_at`, `bound_levered`, `metered_bound`), by
+reading: each caller claims the side that its arm or gap shows. An arm over
+a box that decides both ways takes its two ends (`Margin::levered_between`),
+and so does a spline chart's sup stretch (`Margin::metered_sup_between`, PR
+11061).
+
+**A sup stretch bounds a parameter's metres from above at one member too**,
+so there a `Zero` is shown and a definite sign says only that the bound is
+past the band. Two ends cure the box and not this. The sites that act on the
+definite sign, by reading:
+
+| Decision | Taken as |
+|---|---|
+| `IsoImageRead::Domain` (three sites), `Boundary` at an arc rim's knots | the image is off its chart or its pattern: a definite refusal |
+| `IsoImageRead::Boundary` at a side (`side_of`) | not on the side: an interior column's lane, or an arc rim's refusal |
+| `IsoRow::AtDomainEnd` | an interior parameter: a definite refusal |
+| `PcurveJointRead::Continuity`, `FitGap` | a gap: a definite refusal |
+| `PcurveJointRead::SideEnd` | the joint's end is off the collapsed side, so its gap is asked |
+| `PcurveJointRead::PoleJoint`, `VStretch` | the net's channel moves a point, so its branches are asked |
+| `IsoImageRead::AxisU`, `AxisV`, `SeamSense` | the image moves, and which way |
+
+None is a false pass: each refuses, or asks a question more. `AxisU`,
+`AxisV` and `SeamSense` divide by a rate that a nonzero product does show,
+and an envelope formed at either sense is a bound.
+
+## A margin made from `Held` numbers
+
+`Margin::held` and `Margin::held_levered` take one bound of each quantity
+too, and answer a definite sign on both sides. Where every bound pulls the
+number down, `Margin::lower_bound` answers past the band and leaves the
+rest open. PR 11189 asks it at every site this row listed: `contact`'s
+crossing and its reading at an end, `dihedral::classify_seam`,
+`edge_wedge`'s `carry`, `vtxfac::faces_holding_pierce`, `bound_side::read`
+and `sectors::cut_ray`. A charge's Zero still ties a bound at a lever that
+is read.
+
+`link::metric::settle_held` moves a length by its reading's slack. One with
+a bound in it that the slack takes back from past the band has shown
+nothing, and escalates as a charge in band does; it was a tie of the
+slack's, which put the bound on a spline face where a better bound of the
+same arm read it off. A length that was read keeps every answer: its sign
+where the slack leaves it, and `Refusal::Slack` or `Refusal::Moved` where not.
+
+**`vtxfac::faces_holding_pierce` did no wrong before**: the
+lever of its charge is always read (`PierceLever::of`, never a spline chart's
+certified arm), so no bound goes in and every sign is an answer. It asks
+`Margin::lower_bound` all the same, since the charge's type (`Held`) admits a
+bound and the site has to say what one would mean.
+
+## A computed floor answers one side, 2026-12-25
+
+The same fault stood in check 4's floors and levers, which are readings
+less a bound held in `Held<T>`: `Positivity::positive_held` refused one
+below zero as a definite miss. `Margin::lower_bound` decides them now
+(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. The
+Lipschitz floors (`Reach`) are so for a net, a circle and a line, whose
+bounds are formed at `T` (`Held::bound_read`), and the apex parts' floor
+(`ApexFloor`) and a net's levers are.
+
+**Left in `projected.rs`:** the sectors and levers of a closed form
+(`piece_sector`, `closed_form_meters`),
+floors over a piece's box at `T` that are entered as readings. One not
+positive is `SectorRefused`, told at rest as an image that "runs into its
+chart's singular set", which is more than such a floor shows, and at a mint
+as `LaneGap::Pose`. Leaving it undecided moves what a mint answers, so it
+needs its own look and is not taken here.
+
+The lists above are left too, on plain margins.
+
+## What an open answer costs
+
+- **A bound that is the distance itself loses its answer.**
+  `Margin::upper_bound` drops its far side whatever went into it, where
+  `lower_bound` keeps every answer that no bound went into. Two coaxial
+  cylinders part by exactly `carrier_eq::displacement_over`, and at 20ε the
+  class says "not shown to stand on it" where it could say "off". The means
+  exists: a distance measured at one place beside the bound
+  (`k_stats::decide_measured`).
+- **`ClassReading::Bounded`'s lever can be the wrong one.** It offers to
+  tighten ε below the gap between the faces. Two equal nets with one vertex
+  slid along them have no gap.
+
+## What is left, 2026-12-25
+
+PR 11066 took the plain margins at the top of this row, and PR 11189 the
+`Held` sites. Left are `bound_or_identity`, `projected.rs`'s sectors and
+levers, and the sup stretch's table.
+
+`Margin::held` answers both sides of a bound unless its caller asks
+`lower_bound` or `upper_bound`: which way the bound goes is the caller's to
+say, and a default cannot know it.
 
 ## Done when
 

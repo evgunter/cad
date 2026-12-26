@@ -2,12 +2,12 @@
 id: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 kind: unit
 title: The walk carries only what is known; fillet(from, r, to) and arc_onto(target, dir) replace the fillet family and every owed state
-status: parked
+status: open
 opened: 2026-12-08
 priority: P1
 cost: X
 points: 40
-blocked_on: [continue-to-and-the-bare-leg-end-rows-retire, tangent-arc-to-retires-into-arc-to-end]
+blocked_on: []
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 

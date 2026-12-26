@@ -2,11 +2,13 @@
 id: a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it
 kind: issue
 title: A combine cannot read one member of a pattern that a list shows whole, because no list can say all of a family but one member
-status: dispatched
+status: closed
 opened: 2026-11-09
 priority: P1
 cost: H
 branch: doors/one-member-of-a-listed-family
+closed: 2026-12-25
+pr: 10573
 ---
 
 

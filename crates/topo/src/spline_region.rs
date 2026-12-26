@@ -44,7 +44,7 @@ use std::collections::VecDeque;
 
 use geom::NurbsSurface;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
 use crate::body::Body;
@@ -68,15 +68,17 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a cap that stands
+/// How many times a kept cell is quartered at most. It stands
 /// behind the band's own floor ([`Patch::extent`]): it is met first only
 /// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
 /// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
 /// unsettled with no word of which: its callers hold one `None` for a
 /// reading that stopped on no decision in band.
+// work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
+// work-bound: unsettled — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
@@ -111,7 +113,7 @@ impl Caps {
 pub(super) fn spline_face_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<Foot>), ContainError> {
     // Reached on a face the caller read as a spline chart (the curved
@@ -218,7 +220,7 @@ pub(crate) fn read<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Reading {
     read_capped(body, face, chart, q, band, Caps::READ)
@@ -298,7 +300,7 @@ fn read_capped<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
     caps: Caps,
 ) -> Reading {
@@ -309,14 +311,9 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(
-        &on_chart,
-        &cells,
-        q.map(Real::without_tangent),
-        band,
-        caps,
-        |rect| trim.place(&cells, rect, band),
-    )
+    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+        trim.place(&cells, rect, band)
+    })
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
@@ -416,6 +413,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
+// work-bound: cap — nothing is proved: a point in a solid refuses as `RegionRayExhausted`, and a ray is left to another ray, each of which that answers agrees
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within

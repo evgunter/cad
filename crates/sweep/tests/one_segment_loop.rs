@@ -258,7 +258,7 @@ fn one_segment_circles_extrude_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
                     assert!(
                         v.lo() <= want && want <= v.hi(),
                         "{what}: volume {v:?} does not hold the closed form {want}"
@@ -574,7 +574,7 @@ fn one_segment_circles_revolve_at_interval() {
                 .expect("the measured body")
                 .met()
                 .expect("the measured body")
-                .volume;
+                .volume_bracket();
                 assert!(
                     v.lo() <= want && want <= v.hi(),
                     "{what}: volume {v:?} does not hold the closed form {want}"
@@ -1270,7 +1270,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
             description: geom_brep::EdgeDescriptionSpec::wrap_iso(
                 wall_key, 0.0, 1.0, 0.0, -1.0, 0.0,
             ),
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(column)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(column))),
             param_start: -1.0,
             param_end: 0.0,
         },
