@@ -37,7 +37,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
+            BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
+                diag(),
+            ),
             Ok(Refusal::Margin(diag())),
         ),
         (
@@ -146,10 +149,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "an edge undescribed, its faces' angle in band",
             uncertified(geom_brep::CertCheck::Transversality),
-            Ok(Refusal::Margin(Indeterminate {
-                predicate: None,
-                ..diag()
-            })),
+            Ok(Refusal::Margin(diag())),
         ),
         (
             "an edge undescribed, a bound on its faces' angle not clearing",

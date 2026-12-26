@@ -619,6 +619,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let Ok(Err(got)) = path_island_winding(&body, face, (h, h), Some(&closing), band()) else {
             continue;
         };
+        let got = got.reading();
         let (t0, t1) = (closing.param_start, closing.param_end);
         let q = closing.carrier.mid_point(t0, t1);
         let left = quadric
@@ -709,7 +710,10 @@ fn lune_off_a_sheet(s: Sph, delta: f64) -> (Body<f64>, [FaceKey; 2], LoopKey, Lo
 /// **Where no path decides a ring's side, re-homing escalates carrying
 /// the first path's reading.** A bystander inside the thin lune, within
 /// the band of both its arcs: every path from it reads in the band, and
-/// re-homing escalates with the first escalated path's diagnostic.
+/// re-homing escalates with the first escalated path's diagnostic. Where
+/// the lune is wide enough for the ring to be read, it goes into the
+/// lune's face; where it is under the band's zero wide, the ring is on
+/// the run and is refused as that.
 #[test]
 fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let s = Sph {
@@ -717,20 +721,37 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         r: 1.0,
     };
     let (mut asserted, mut distinct) = (0, false);
+    let (mut placed, mut by_door, mut on_the_run) = (0, 0, 0);
     for delta in thin_offsets() {
         let (mut body, [face, lune], bystander, remainder) = lune_off_a_sheet(s, delta);
-        let Err(JoinError::Escalated { diag: got, .. }) =
-            ChordJoiner::new(band()).rehome_rings(&mut body, face, lune, remainder, tol())
-        else {
-            continue;
-        };
+        let got =
+            match ChordJoiner::new(band()).rehome_rings(&mut body, face, lune, remainder, tol()) {
+                Err(JoinError::Escalated { diag, .. }) => diag,
+                Ok(()) => {
+                    assert_eq!(
+                        body.get_loop(bystander).unwrap().face,
+                        lune,
+                        "offset {delta:e}: a ring inside the lune, read, is in the lune's face"
+                    );
+                    placed += 1;
+                    continue;
+                }
+                Err(JoinError::RingHomingAmbiguous { ring }) => {
+                    assert_eq!(ring, bystander, "offset {delta:e}: the ring on the run");
+                    on_the_run += 1;
+                    continue;
+                }
+                Err(e) => panic!("offset {delta:e}: {e:?}"),
+            };
         let readings = super::wall_ring_rows::plain_readings(&body, lune, bystander);
         assert!(
             readings.iter().all(|r| !matches!(r, Ok(Some(_)))),
             "no path decides"
         );
-        // Where every path passes, the lune's own width is what is in band.
+        // Where every path passes, the lune's own width is what is in band,
+        // and the point-in-face door did not decide the ring either.
         let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            by_door += 1;
             continue;
         };
         assert_eq!(
@@ -746,6 +767,9 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     assert!(
         asserted > 0 && distinct,
         "asserted {asserted}, distinct readings {distinct}"
+    );
+    println!(
+        "[measured] asserted {asserted}, placed {placed}, escalated by the door {by_door}, on the run {on_the_run}"
     );
 }
 

@@ -61,9 +61,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
-    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
+    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node,
+    Operand, OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded,
+    Recording, RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -384,9 +384,9 @@ fn variable_definition(
 fn carry_unmoved(
     doc: &Doc<ProfileProgram>,
     current: &ProfileProgram,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: &[Vec<Option<StepId>>],
-) -> Vec<LoopProgram<Formula>> {
+) -> Vec<LoopEntry<Formula>> {
     let was: std::collections::HashMap<StepId, (u32, u32)> = current
         .ids
         .iter()
@@ -6339,7 +6339,7 @@ impl DocSession {
     /// a degenerate loop or a non-nested pair is the profile's
     /// evaluation's to refuse, in the profile layer's own words. An
     /// empty list is the empty region, and inserts.
-    fn add_profile(&self, loops: Vec<LoopProgram<Formula>>) -> Result<Creating, Refusal> {
+    fn add_profile(&self, loops: Vec<LoopEntry<Formula>>) -> Result<Creating, Refusal> {
         Ok(creating(move |run| {
             run.insert(Node::Profile(ProfileProgram {
                 loops,
@@ -6480,7 +6480,7 @@ impl DocSession {
         &mut self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> OpOutcome {
         match set_program_of(self.committed_doc(), node, base, loops, ids) {
@@ -6510,7 +6510,7 @@ impl DocSession {
         &self,
         node: RecipeNodeId,
         base: &ProfileProgram<Formula>,
-        loops: Vec<LoopProgram<Formula>>,
+        loops: Vec<LoopEntry<Formula>>,
         ids: Vec<Vec<Option<StepId>>>,
     ) -> Result<Vec<Maintenance>, Refusal> {
         let Some(edit) = set_program_of(self.committed_doc(), node, base, loops, ids)? else {
@@ -9583,7 +9583,7 @@ fn set_program_of(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     base: &ProfileProgram<Formula>,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
     // A path is written in the same steps, and by the same door.
@@ -9605,7 +9605,7 @@ fn set_program_of(
     // The carried loops read each unmoved argument's variable, so
     // they are compared with the program re-authored.
     let authored = ProfileProgram {
-        loops: current.loops.iter().map(LoopProgram::authored).collect(),
+        loops: current.loops.iter().map(LoopEntry::authored).collect(),
         ids: current.ids.clone(),
         on: None,
     };
@@ -9813,7 +9813,7 @@ fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
 fn add_path(chain: LoopProgram<Formula>) -> Creating {
     creating(move |run| {
         run.insert(Node::Path(ProfileProgram {
-            loops: vec![chain],
+            loops: vec![chain.into()],
             ids: Vec::new(),
             on: None,
         }))
@@ -11622,7 +11622,7 @@ mod tests {
             )
             .expect("a split circle lowers");
             let _ = run.insert(Node::Profile(ProfileProgram {
-                loops: vec![one_arc],
+                loops: vec![one_arc.into()],
                 ids: Vec::new(),
                 on: None,
             }));

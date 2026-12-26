@@ -35,8 +35,6 @@ cannot read refuses, naming both faces. It never falls through to a
 containment verdict, because a curved face can enter a solid between its
 vertices with no vertex noticing. Still missing are:
 
-- a plane that cuts a cone in a parabola or a hyperbola
-  (`work/shell/doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic.md`);
 - a sphere centred on a cone's axis, a torus coaxial with a cone, and
   two cones of one aperture on parallel axes
   (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).

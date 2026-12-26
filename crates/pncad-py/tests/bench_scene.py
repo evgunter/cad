@@ -69,8 +69,6 @@ from pncad import (
     SegTag,
     Selector,
     MateSense,
-    VarDecl,
-    VarName,
     content_pin,
     evaluate,
     m,
@@ -338,16 +336,12 @@ def layout(store, post_ref, shelf_ref, posts="members"):
     # The pattern's master is placed into a space of its own: no part
     # of the product, only the copies placed into the world are.
     post_i = doc.insert(Node.instantiate_part(post_ref, doc.new_space()))
-    doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(PATTERN_COUNT)))
-    family = doc.insert(
-        Node.linear_pattern(
-            VarName("k"),
-            post_i,
-            doc.space(post_i),
-            [("y", Formula.length_in(PATTERN_SPACING, m))],
-        )
+    family = doc.linear_pattern(
+        PATTERN_COUNT,
+        post_i,
+        doc.space(post_i),
+        [("y", Formula.length_in(PATTERN_SPACING, m))],
     )
-    doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
     shelf_i = doc.insert(Node.instantiate_part(shelf_ref, doc.world))
     doc.set_constraints(
         shelf_i,
@@ -408,8 +402,8 @@ def parts(store):
     the references an assembly carries — the `(id, pin)` pair naming
     which part and which version of it."""
     post_doc, shelf_doc = post(), shelf()
-    store.create(post_doc)
-    store.create(shelf_doc)
+    store.create(post_doc, missing="refuse")
+    store.create(shelf_doc, missing="refuse")
     return (
         (post_doc, DocRef(post_doc.id, content_pin(post_doc))),
         (shelf_doc, DocRef(shelf_doc.id, content_pin(shelf_doc))),
@@ -425,9 +419,9 @@ def write(store):
     """
     (post_doc, post_ref), (shelf_doc, shelf_ref) = parts(store)
     layout_doc, _, _, _ = layout(store, post_ref, shelf_ref)
-    store.create(layout_doc)
+    store.create(layout_doc, missing="refuse")
     stand_doc, _, _ = stand(store, post_ref, shelf_ref)
-    store.create(stand_doc)
+    store.create(stand_doc, missing="refuse")
     return {
         "post": post_doc,
         "shelf": shelf_doc,
