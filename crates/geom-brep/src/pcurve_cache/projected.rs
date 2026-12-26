@@ -545,14 +545,17 @@ impl<T: Real> PoleEnd<T> {
     /// How far `[t0, t1]` reaches past the turn on which the sine keeps
     /// [`Self::sign`]: `[t_p, t_p + 2π]` leaving, `[t_p − 2π, t_p]`
     /// arriving.
-    fn reach_past(self, (t0, t1): (T, T)) -> T {
+    fn reach_past(self, (t0, t1): (T, T)) -> T
+    where
+        T: Decide,
+    {
         let turn = super::Period::<T>::angle().length();
         let (lo, hi) = if self.leaves {
             (self.at, self.at + turn)
         } else {
             (self.at - turn, self.at)
         };
-        (lo - t0).max(T::zero()) + (t1 - hi).max(T::zero())
+        super::escape(lo - t0) + super::escape(t1 - hi)
     }
 
     /// The pole's parameter.
