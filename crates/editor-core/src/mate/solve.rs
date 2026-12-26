@@ -172,8 +172,8 @@ pub trait SolveScalar: Decide {
 /// whose squares underflow reads near the window's centre
 /// ([`geom::Azimuth::near`]), the window's read. An enclosure that
 /// may reach zero length may hold any angle, so it reads the whole window,
-/// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
-/// chart reads at its pole; no decision is asked of it. An exact zero `y`
+/// `[−1, τ − 1]`, which holds a copy of every angle; no decision is asked
+/// of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
 /// gives subnormal dust, so the spin leaves no turn to undo; it moves as
 /// `y/x` does.
