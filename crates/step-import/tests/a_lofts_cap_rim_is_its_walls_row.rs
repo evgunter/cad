@@ -7,25 +7,63 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Point3, Tol};
+use core::f64::consts::PI;
+
+use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3};
+use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use step_import::{ImportOptions, StepImport, import_step};
 
-/// A loft of degree `degree` through centred `w × h` rectangles at height
-/// `z`.
-fn loft(sections: &[(f64, f64, f64)], degree: usize) -> topo::Body<f64> {
-    let (loops, places): (Vec<_>, Vec<_>) = sections
-        .iter()
-        .map(|&(w, h, z)| {
-            let (x, y) = (0.5 * w, 0.5 * h);
-            let corners = [(-x, -y), (x, -y), (x, y), (-x, y)];
-            (
-                vec![bulge_loop(
-                    corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
-                )],
-                profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, z)),
-            )
+/// A rectangle centred on `(x, y)`, its corners rounded by `r` or sharp
+/// where `r` is 0, in the plane through height `z` leaned by `lean` about x.
+struct Slice {
+    centre: (f64, f64),
+    size: (f64, f64),
+    r: f64,
+    z: f64,
+    lean: f64,
+}
+
+impl Slice {
+    fn outline(&self) -> Vec<(Point2<f64>, f64)> {
+        let ((cx, cy), (w, h), r) = (self.centre, self.size, self.r);
+        let (x, y, b) = (0.5 * w, 0.5 * h, (PI / 8.0).tan());
+        let points = if r == 0.0 {
+            vec![(-x, -y, 0.0), (x, -y, 0.0), (x, y, 0.0), (-x, y, 0.0)]
+        } else {
+            vec![
+                (-x + r, -y, 0.0),
+                (x - r, -y, b),
+                (x, -y + r, 0.0),
+                (x, y - r, b),
+                (x - r, y, 0.0),
+                (-x + r, y, b),
+                (-x, y - r, 0.0),
+                (-x, -y + r, b),
+            ]
+        };
+        points
+            .into_iter()
+            .map(|(px, py, b)| (Point2::new(cx + px, cy + py), b))
+            .collect()
+    }
+
+    fn place(&self) -> SketchPlane<f64> {
+        let at = RigidMotion::world_at(Point3::new(0.0, 0.0, self.z)).unwrap();
+        SketchPlane::from_frame(if self.lean == 0.0 {
+            at
+        } else {
+            at.compose(RigidMotion::rotation(UnitVec3::exact_x(), self.lean).unwrap())
+                .unwrap()
         })
+    }
+}
+
+/// A loft of degree `degree` through `slices`.
+fn loft(slices: &[Slice], degree: usize) -> topo::Body<f64> {
+    let (loops, places): (Vec<_>, Vec<_>) = slices
+        .iter()
+        .map(|s| (vec![bulge_loop(s.outline())], s.place()))
         .unzip();
     sweep::loft_body::<f64>(
         &loops,
@@ -88,34 +126,47 @@ fn cap_rims(body: &topo::Body<f64>) -> (usize, usize) {
 
 #[test]
 fn a_loft_whose_walls_overshoot_their_sections_round_trips() {
-    let lofts: [(&str, Vec<(f64, f64, f64)>, usize); 2] = [
+    let slice = |centre, size, r, z, lean| Slice {
+        centre,
+        size,
+        r,
+        z,
+        lean,
+    };
+    let still = (0.0, 0.0);
+    let lofts = [
         (
-            "four sections",
+            "four rectangles",
             vec![
-                (1.14, 0.57, 0.0),
-                (0.54, 0.77, 1.02),
-                (1.03, 0.85, 2.17),
-                (0.78, 0.83, 3.24),
+                slice(still, (0.114, 0.06), 0.0, 0.0, 0.284),
+                slice(still, (0.055, 0.08), 0.0, 0.108, 0.254),
+                slice((0.0027, 0.0016), (0.107, 0.086), 0.0, 0.219, 0.0),
+                slice(still, (0.078, 0.083), 0.0, 0.316, 0.0),
             ],
             3,
         ),
         (
-            "three sections",
-            vec![(0.47, 0.98, 0.0), (0.89, 0.66, 0.89), (0.16, 0.7, 1.78)],
+            "three rounded rectangles",
+            vec![
+                slice(still, (0.77, 0.987), 0.15, 0.0, 0.15),
+                slice((0.13, 0.105), (0.948, 0.9), 0.15, 0.73, 0.0),
+                slice(still, (0.458, 0.703), 0.15, 1.713, 0.0),
+            ],
             2,
         ),
     ];
-    for (what, sections, degree) in lofts {
-        let native = crate::common::at_rest(&loft(&sections, degree));
+    for (what, slices, degree) in lofts {
+        let native = crate::common::at_rest(&loft(&slices, degree));
         let back = there_and_back(what, &native);
         assert_eq!(
             crate::common::arena_census(&back),
             crate::common::arena_census(&native),
             "{what}: cells"
         );
+        let (rims, rows) = cap_rims(&back);
         assert_eq!(
-            cap_rims(&back),
-            (8, 8),
+            (rims, rows),
+            (cap_rims(&native).0, rims),
             "{what}: each cap rim is its wall's row"
         );
         let ((was, pad), (is, wide)) = (volume(&native), volume(&back));

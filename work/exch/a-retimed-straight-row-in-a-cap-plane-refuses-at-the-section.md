@@ -21,9 +21,8 @@ carrier misses the carrier's foot path there"). The untransposed file
 (`tests/fixtures/retimed-rim/side_column.step`) imports, carried on the
 wall's column.
 
-The row is a polynomial boundary of the wall, which `build::cap_row` (its
-straight arm, `line_on_column`) read only where the section did not build. The
-section builds and then refuses. It is now read as the wall's own row before a
-section is asked for one, as a rational row was, and the transposed cube
-imports, its rims carried on the wall's rows
-(`a_retimed_straight_rim_imports_on_its_wall`).
+On main at `7a5b67afd` the transposed cube imports, so the section no longer
+refuses it. The row's question was whether a wall's own boundary row in a cap
+plane should be read as that row before the section, as a rational row was. It
+is now (`build::cap_row`), so no section is asked for these rims at all, and
+the transposed cube is a test (`a_retimed_straight_rim_imports_on_its_wall`).

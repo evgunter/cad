@@ -1820,7 +1820,7 @@ failure-output = "immediate-final"
 #    0.8 s  step-import::all a_bent_pipe_round_trips::a_flare_at_either_end_of_a_bend_imports_on_its_circles
 #    9    s  step-import::all bands_of_one_round_wall_come_back::a_wall_of_ours_in_two_bands_round_trips
 #    2    s  step-import::all bands_of_one_round_wall_come_back::a_wall_in_two_bands_comes_in_however_it_is_stated
-#    2    s  step-import::all a_lofts_cap_rim_is_its_walls_row::a_loft_whose_walls_overshoot_their_sections_round_trips
+#    8    s  step-import::all a_lofts_cap_rim_is_its_walls_row::a_loft_whose_walls_overshoot_their_sections_round_trips
 # The chamfer over rounded outlines, its strips and frustums meeting at
 # junctions: closed rims turned, moved and drawn in arc pieces, pockets,
 # open runs and the plate at the certified scalar, the adversarial rows,
