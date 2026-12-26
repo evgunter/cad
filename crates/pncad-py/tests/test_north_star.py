@@ -66,10 +66,11 @@ from pncad import (
     m,
     mm,
     rad,
+    rectangle,
 )
 
 from placing import against as joined
-from placing import axes_at, own_frame, placed, plane_on
+from placing import axes_at, own_frame, placed, plane_on, slid
 from measuring import pinned
 
 
@@ -3668,6 +3669,71 @@ class TestTwopeg(unittest.TestCase):
 # ------------------------------------------------------------------
 
 from test_mesh import mesh_signed_volume, unmatched_half_edges  # noqa: E402
+
+
+class TestClevis(unittest.TestCase):
+    """Tour scene `clevis` (row 52): half a foot, one ear standing on it
+    and the ear's hub, mirrored across the foot's own mid-plane, unioned
+    and bored through both ears.
+
+    The hub is sketched on the ear's outer face. The scene draws the ear
+    down to the foot's top, so that its foot is read off the part. A
+    Python `Chain` cannot write the ear's half-circle
+    (`work/pydoor/a-traced-chain-has-no-tangent-arc.md`), so here the
+    foot's height is a number that the ear repeats.
+
+    Oracle, the scene's own (`part_volume`): two halves less the bore,
+    `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
+    thinner foot that the scene edits it to."""
+
+    GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
+    HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
+
+    def about_the_pin(self, r):
+        return circle((0 * m, self.PIN_Y * m), r * m)
+
+    def clevis(self, foot_h):
+        doc = Doc()
+        foot = doc.insert(Node.profile(rectangle((0 * m, foot_h / 2 * m), 2 * m, foot_h * m)))
+        foot = doc.insert(Node.extrude(foot, 1 * m))
+        r, pin = self.EAR_R, self.PIN_Y
+        ear = (
+            Open.at((-r * m, foot_h * m))
+            .line_to((r * m, foot_h * m))
+            .line_to((r * m, pin * m))
+            .tangent()
+            .arc_to(End((-r * m, pin * m)))
+            .tangent()
+            .line_to(Start)
+        )
+        ear = doc.insert(Node.extrude(doc.insert(Node.profile(ear)), self.EAR * m))
+        ear = joined(doc, foot, ear, slid(0, 0, self.GAP))
+
+        ev = evaluate(doc)
+        outer = max(
+            (f for f in ev.all_faces(ear) if ev.face_carrier_kind(ear, f) == SurfaceKind.Plane),
+            key=lambda f: ev.face_frame(ear, f).origin[2].meters,
+        )
+        hub = doc.draw_on_face(ear, outer, self.about_the_pin(self.HUB_R))
+        hub = doc.insert(Node.extrude(hub, self.HUB * m))
+        half = doc.insert(Node.union([foot, ear, hub]))
+
+        mid_plane = plane_on(doc, foot, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
+        whole = doc.insert(Node.union([half, doc.insert(Node.mirror(half, mid_plane))]))
+        through = 2 * (self.GAP + self.EAR + self.HUB + self.PAST)
+        bore = doc.insert(Node.profile(self.about_the_pin(self.BORE_R)))
+        bore = doc.insert(Node.extrude(bore, through * m))
+        bore = joined(doc, foot, bore, slid(0, 0, -through / 2))
+        return doc, doc.insert(Node.subtract(whole, bore))
+
+    def test_it_builds_at_the_scenes_volume(self):
+        for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
+            with self.subTest(foot_h=foot_h):
+                doc, part = self.clevis(foot_h)
+                body = evaluate(doc).value(part).body()
+                body.validate()
+                want = straight + 13 * math.pi / 256
+                self.assertAlmostEqual(pinned(body).volume, want, delta=1e-9)
 
 
 class TestMeshCrossCheck(unittest.TestCase):
