@@ -871,3 +871,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10991 merged** (7fea6952022): a tie is read at the corner's reach, and the P0 of the wrong lasting names is closed. Its reds were main's, named on the PR.
 - **PR 11494's outside read: approve with fixes**, 0 MAJOR. The cure gives at a point what stood before PR 11053, at all nine callers. It merges as it stands on green; a row that loses a member's decision to a NaN, and some sentences, follow.
 - PR 11018: of 290 rays that main reads and the branch does not, 121 are too shallow for `f64` and 39 a far crossing's half that the text would count: a refusal kept, P2, marked *Not yet* beside the rule. One ray of the reviewer reads a wrong side on main at the least ε (a crossing 4.5e6 m away): P1.
+
+2026-12-26, 11:01Z
+
+- **PR 11494 merged** (7cd9b76f32a): the P0 of the crossing rods is closed. Its one red was the time of its new row, whose draw is cut in the merge.
+- **PR 11310 merged**: what a face's search goes without is said where a smaller box may settle it. Its one red is `every_withdrawn_tolerance_…`, main's.
