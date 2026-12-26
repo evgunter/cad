@@ -295,7 +295,7 @@ pub struct PatchMemo {
 /// these are not. `next_id` is the mint counter, an implementation
 /// detail of identity rather than a fact about the memo's contents;
 /// `closed` qualifies the counters beside it and is the one a reader of
-/// `hits`/`misses` would want — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
+/// `hits`/`misses` would want — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
 impl core::fmt::Debug for PatchMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
