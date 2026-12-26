@@ -11,7 +11,7 @@
 #![allow(dead_code)] // loaded once per consumer; each uses a subset
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 
-use geom_core::{Band, Decide, Indeterminate, Interval, MarginDiag, Sign};
+use geom_core::{Band, Decide, Interval, MarginDiag, OpenSign, Sign};
 
 /// A fixed pure band, built via `Band::new` so no consumer touches the
 /// global tolerance. `sign_within` answers the `Invalid` margin before
@@ -20,7 +20,7 @@ fn band() -> Band {
     Band::new(1e-9, 1e-8).expect("valid band")
 }
 
-fn verdict(x: Interval) -> Result<Sign, Indeterminate> {
+fn verdict(x: Interval) -> Result<Sign, OpenSign> {
     x.sign_within(band()).map(|d| d.sign)
 }
 
@@ -28,7 +28,7 @@ fn verdict(x: Interval) -> Result<Sign, Indeterminate> {
 pub fn refuses_as_invalid(x: Interval) -> bool {
     matches!(
         verdict(x),
-        Err(Indeterminate {
+        Err(OpenSign {
             margin: MarginDiag::INVALID,
             ..
         })
