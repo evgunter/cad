@@ -32,6 +32,6 @@ these takes 128 intervals at 1.37e-12. The refusal is typed and true
 is known to meet it.
 
 **What would close it.** Nodes graded towards the peak. The certificate
-(`distance_bound`) already holds on any cells; the interpolation on uneven
+(`certified_error`) already holds on any cells; the interpolation on uneven
 parameters puts its knots off the nodes, which the bound allows for by
 cutting its cells there.

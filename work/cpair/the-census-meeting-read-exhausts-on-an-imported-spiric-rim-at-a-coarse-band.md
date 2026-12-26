@@ -2,10 +2,11 @@
 id: the-census-meeting-read-exhausts-on-an-imported-spiric-rim-at-a-coarse-band
 kind: issue
 title: the census's edge-meeting read exhausts on an imported spiric rim at ε = 1e-6
-status: open
+status: closed
 opened: 2026-11-18
 priority: P2
 cost: H
+closed: 2026-12-26
 ---
 
 
@@ -47,3 +48,11 @@ bands measure the volume.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/cpair/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## Closed (2026-12-26): the refusal is gone from main
+
+On main at `53ceeca607d`, at ε = 1e-6, the row went red because its pinned
+refusal did not come: `import_step` answered `Ok(Solid { .. })`. What
+changed it was not bisected. `export/spiric-fourth-order` takes the pin out,
+and the imported cavity then holds its volume at 1e-6 as it does at 1e-9 and
+1.37e-12.
