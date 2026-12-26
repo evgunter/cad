@@ -52,6 +52,7 @@ pub(super) fn screw_heights<T: geom_brep::ScalarLanes>(
                 return Ok(Heights::Shared);
             };
             // The face's own support is exact where its cover is a hull.
+            // cover-reader: refuses — a face's reach along a wall's axis: looser closes the gap that parts the pair, refusing the grant
             let reach = |e| crate::cover::face_reach_along(x, f, &cover, e, band);
             (-reach(-up), reach(up))
         }

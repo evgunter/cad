@@ -541,6 +541,7 @@ pub trait ScalarLanes:
 
 /// [`ScalarLanes::chart_arm`]'s reading, before the scalar holds it: a
 /// screw's wall by its net, and any other chart by `read`.
+// sole-bounds: payload — the reach's two ends, a run of offsets that the arm is bounded over whole
 fn arm_of<T: geom_core::Bounds>(
     screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
     reach: T,

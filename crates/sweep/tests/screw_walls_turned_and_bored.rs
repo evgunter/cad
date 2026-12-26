@@ -116,11 +116,9 @@ fn a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined() {
         ("under the root", R - DEPTH - hair),
         ("over the root", R - DEPTH + hair),
     ] {
-        let joins = |pose, hand, turns| {
-            joined(what, pose, (0.4 * P, hand), turns, radius, holds_walls);
-        };
-        joins(&Pose::upright(), 1.0, 2.0);
-        joins(&Pose::leaning(), -1.0, 20.0);
+        for (pose, hand, turns) in [(Pose::upright(), 1.0, 2.0), (Pose::leaning(), -1.0, 20.0)] {
+            joined(what, &pose, (0.4 * P, hand), turns, radius, holds_walls);
+        }
     }
 }
 

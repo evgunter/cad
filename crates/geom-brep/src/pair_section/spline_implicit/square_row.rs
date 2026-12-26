@@ -74,25 +74,27 @@ fn component(
 ) -> Result<SectionComponent<f64>, SsiError> {
     let line = KnownLine::of(pose.net(), known.at, known.end)?;
     let extent = pose.ball().certified_diameter();
-    let (certificate, pad) = match (&pose.partner, known.across) {
-        (Surface::Cylinder { frame, radius }, Some(across)) => {
-            let unread = || SsiError::UnsupportedCertificate {
+    let screw = (pose.wall.approx()).and_then(|a| a.screw_net().zip(a.screw()));
+    let about = match (&pose.partner, known.across, &screw) {
+        (Surface::Cylinder { frame, radius }, Some(across), Some((_, stated))) => Some(AboutAxis {
+            radius: radius.get(),
+            apart: crate::screw_stand::axes_apart(stated, frame),
+            across,
+        }),
+        _ => None,
+    };
+    let (certificate, pad) = match (&about, &screw) {
+        (Some(about), Some((net, _))) => LocusCertificate::of_column(
+            &line,
+            (pose.net(), net),
+            (&pose.partner, about),
+            extent,
+            band,
+        )?,
+        _ if known.across.is_some() => {
+            return Err(SsiError::UnsupportedCertificate {
                 what: "a known column of a wall that is no screw's",
-            };
-            let approx = pose.wall.approx().ok_or_else(unread)?;
-            let (net, stated) = (approx.screw_net().zip(approx.screw())).ok_or_else(unread)?;
-            let about = AboutAxis {
-                radius: radius.get(),
-                apart: crate::screw_stand::axes_apart(stated, frame),
-                across,
-            };
-            LocusCertificate::of_column(
-                &line,
-                (pose.net(), &net),
-                (&pose.partner, &about),
-                extent,
-                band,
-            )?
+            });
         }
         _ => LocusCertificate::of_row(&line, (pose.net(), pose.plane()), extent, band)?,
     };

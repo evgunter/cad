@@ -27,6 +27,7 @@ use geom::surfaces::screw_fit::ScrewNet;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
+use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign};
 
 use crate::ssi::ChartEnd;
@@ -282,8 +283,9 @@ pub fn column_stretches<T: Decide>(
     let frame = &stated.screw.frame;
     let q = net.section_point(u.point_value()?)?;
     let turn = stated.screw.climb.point_value()?;
-    let least = turn.abs().min(q.0.hypot(q.1)) * (BESIDE - 2.0 * ON_A_RAY) / 2.0;
-    if !(least > 64.0 * (band.escalate() + net.height_slack())) {
+    let least = turn.abs().min((q.0 * q.0 + q.1 * q.1).sqrt()) * (BESIDE - 2.0 * ON_A_RAY) / 2.0;
+    let room = 64.0 * (band.escalate() + net.height_slack());
+    if least.partial_cmp(&room) != Some(core::cmp::Ordering::Greater) {
         return None;
     }
     // Turns from the chart's start, which run up it whichever the hand.
@@ -302,7 +304,8 @@ pub fn column_stretches<T: Decide>(
     match ray(frame, edge, span) {
         Some(azimuth) => {
             let hand = turn.signum() * stated.rise.point_value()?.signum();
-            let ahead = (azimuth - q.1.atan2(q.0)) / core::f64::consts::TAU * hand;
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
+            let ahead = (azimuth - Real::atan2(q.1, q.0)) / Period::<f64>::angle().length() * hand;
             let mut k = (low - BESIDE - ahead).ceil();
             while k + ahead <= high + BESIDE {
                 runs.push((
@@ -336,14 +339,15 @@ fn ray<T: Decide>(frame: &geom::Frame<T>, edge: &geom::Curve3<T>, span: (T, T)) 
     let round = |t: T| {
         let d = edge.eval(t) - frame.origin();
         let (x, y) = (d.dot(frame.u_ref()), d.dot(frame.v_ref()));
-        Some(y.point_value()?.atan2(x.point_value()?))
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
+        Some(Real::atan2(y.point_value()?, x.point_value()?))
     };
     let (a, b) = (round(span.0)?, round(span.1)?);
     // Between two points less than half a turn apart a segment goes the
     // short way round.
-    let tau = core::f64::consts::TAU;
-    let by = (b - a) - tau * ((b - a) / tau).round();
-    (by.abs() < ON_A_RAY * tau).then_some(a)
+    let turn = Period::<f64>::angle();
+    let by = turn.near(b, a) - a;
+    (by.abs() < ON_A_RAY * turn.length()).then_some(a)
 }
 
 /// The farthest that a screw's axis stands from a cylinder's, over the
@@ -462,6 +466,7 @@ impl<T: Decide> Standing<'_, T> {
             let (mut u, mut end) = (column.u, None);
             if let Some((high, past)) = column.end {
                 let past = Margin::of(Self::bound(past));
+                // question-mark: which — the side names whether the wall has this column.
                 match decide(ScrewStandRead::Side, past, self.band).map_err(|e| e.erased())? {
                     // The wall stops short of the radius.
                     Sign::Negative => continue,

@@ -5,7 +5,7 @@
 //! wall's, whatever the turns.
 
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
-use geom_core::{Bounds, Interval, Real, SpanLocate, bracket_mid};
+use geom_core::{Bounds, Interval, Real, SpanLocate, bracket_mid, mid_param};
 
 use super::measure::{at, derived};
 use super::{DEGREE, ScrewNet, piece_series, point, points};
@@ -160,7 +160,7 @@ impl ScrewNet {
             let over = lo + (hi - lo) * Interval::from_bounds(0.0, 1.0);
             let half = (hi - lo) * Interval::from_bounds(-1.0, 1.0) / point(2.0);
             let (q, slope) = (at(c, over), at(d, over));
-            let m = at(c, (lo + hi) / point(2.0));
+            let m = at(c, mid_param(lo, hi));
             let twice = (q.0 * slope.0 + q.1 * slope.1) * point(2.0);
             let r = (m.0.powi(2) + m.1.powi(2) + twice * half)
                 .max(Interval::zero())
@@ -190,7 +190,7 @@ impl ScrewNet {
                 if let Some(rising) = sign(read.rate, 0.0).filter(|_| depth >= 3) {
                     parts.push((Part { span, over }, rising, read));
                 } else if depth < HALVINGS {
-                    let mid = point(((over.0 + over.1) / point(2.0)).middle()?);
+                    let mid = point(mid_param(over.0, over.1).middle()?);
                     // The later half waits under the earlier one.
                     open.push(((mid, over.1), depth + 1));
                     open.push(((over.0, mid), depth + 1));
@@ -266,7 +266,7 @@ impl ScrewNet {
         let (mut lo, mut hi) = (held.0.over.0, held.0.over.1);
         if short(held.0.span, lo) && !short(held.0.span, hi) {
             for _ in 0..HALVINGS {
-                let mid = point(((lo + hi) / point(2.0)).middle()?);
+                let mid = point(mid_param(lo, hi).middle()?);
                 if short(held.0.span, mid) {
                     lo = mid;
                 } else {

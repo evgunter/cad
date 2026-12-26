@@ -1399,11 +1399,11 @@ struct IsoWalk<T: Decide> {
     strips: f64,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 impl<T: Decide + Bounds + CertifiedEnclosure> IsoWalk<T> {
     /// The area between the true boundary and the chart lines that it is
     /// read as: the strips, and the joints' ([`joint_defect`]).
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
-    // only through QuadLane::certified and never formed at a dual
     fn defect(&self, surface: &Surface<T>, jumps: &[(usize, Side)]) -> f64 {
         let Ok((sup_u, sup_v)) = geom_brep::chart_stretch_sup(surface) else {
             unreachable!("a spline chart's partials have a sup of their own")
@@ -1548,15 +1548,12 @@ fn stepped_parts(sides: &[Side]) -> Option<(Vec<(bool, ChartRect)>, Turn)> {
     }
     // Side `k` holds its value and runs between its neighbours'.
     let run = |k: usize| (sides[(k + n - 1) % n].value, sides[(k + 1) % n].value);
-    for k in 0..n {
-        let (from, to) = run(k);
-        let stated = match sides[k].way {
-            Way::WithChannel => from < to,
-            Way::AgainstChannel => to < from,
-        };
-        if !stated {
-            return None;
-        }
+    let stated = |k: usize| match (run(k), sides[k].way) {
+        ((from, to), Way::WithChannel) => from < to,
+        ((from, to), Way::AgainstChannel) => to < from,
+    };
+    if !(0..n).all(stated) {
+        return None;
     }
     let span = |(a, b): (f64, f64)| (a.min(b), a.max(b));
     let holds = |(lo, hi): (f64, f64), x: f64| lo <= x && x <= hi;
@@ -1878,6 +1875,9 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     Ok(Some(TrimRectangle { rect, turn, jumps }))
 }
 
+/// A loop's chart lines in walk order, and its jumps ([`trim_sides`]).
+type WalkedSides = (Vec<Side>, Vec<(usize, Side)>);
+
 /// **The chart lines that a loop's images hold, in walk order**, and the
 /// joints that walk a collapsed side ([`TrimRectangle::jumps`]):
 /// [`trim_rectangle`]'s reading of the loop, whatever its sides walk.
@@ -1890,7 +1890,7 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
 fn trim_sides<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     collapsed: &[(geom_brep::ChartSide, f64)],
-) -> Result<(Vec<Side>, Vec<(usize, Side)>), PropsError> {
+) -> Result<WalkedSides, PropsError> {
     let refuse = |what| PropsError::QuadratureUnsupported { what };
     match lift.winding() {
         None => {

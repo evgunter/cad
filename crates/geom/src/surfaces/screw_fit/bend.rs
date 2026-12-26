@@ -127,9 +127,9 @@ fn bend_of((one, two): (V, V), second: [V; 3]) -> Option<f64> {
     }
     let read = |v: V, by: Interval| normal.dot(v / by) / area;
     let (l, m, n) = (
-        read(second[0], p * p),
+        read(second[0], p.powi(2)),
         read(second[1], p * q),
-        read(second[2], q * q),
+        read(second[2], q.powi(2)),
     );
     let (e, f, g, a) = (one.dot(one), one.dot(two), two.dot(two), area.powi(2));
     let row = |x: Interval, y: Interval| certified_hi((x / a).abs() + (y / a).abs());

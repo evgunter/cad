@@ -5251,7 +5251,6 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         // on a boundary cell it is a point of the edge there, and off every
         // one its side is every candidate's, since the boundary pass
         // ([`spline_face`]) read the edge's interior clear of the boundary.
-        // question-mark: which — spline_interior: which crossing is the event.
         let on_rim =
             crate::contain::curved_boundary_containment(y, face, m.point, band).map_err(esc_y)?;
         if let Some((at, margin)) = on_rim {
@@ -5269,7 +5268,6 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
             chart: band,
             clear: None,
         };
-        // question-mark: which — spline_interior: which crossing is the event.
         match crate::spline_region::spline_chart_placement(y, face, m.uv, bands).map_err(esc_y)? {
             Some(FaceContainment::In) => {
                 return Ok(Some(CurvedEvent::Pierce {

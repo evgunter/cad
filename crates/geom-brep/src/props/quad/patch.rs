@@ -251,6 +251,9 @@ fn exact_face_cells(bounds: FaceCutBounds, perimeter: f64) -> CellsRun {
     }
 }
 
+/// A rectangle of a chart, as `(u0, u1, v0, v1)`.
+type ChartRectangle = (f64, f64, f64, f64);
+
 /// **A rectangle of a screw's wall, measured from its flat section**
 /// ([`crate::ScrewNet::measure`]): the numbers that
 /// [`nurbs_patch_face_rounds`] would read off the net, under the same pads
@@ -283,7 +286,7 @@ impl ScrewPatch {
     #[must_use]
     pub fn stepped(
         net: &crate::ScrewNet,
-        parts: &[(bool, (f64, f64, f64, f64))],
+        parts: &[(bool, ChartRectangle)],
         perimeter: f64,
         boundary_defect: f64,
         centre: Option<geom_core::Point3<Interval>>,
