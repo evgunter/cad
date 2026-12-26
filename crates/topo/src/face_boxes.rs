@@ -503,6 +503,9 @@ const FACES_ON_A_RAY: geom_core::k_stats::QuerySite = geom_core::k_stats::QueryS
     "the faces whose boxes a ray cast at a solid meets",
 );
 
+/// The reading of a body's faces' boxes at a band ([`BodyBoxes::of`]).
+type ReadFaces<T> = fn(&Body<T>, Band) -> (BodyBoxes<T>, FinishReads<T>);
+
 /// **How a scalar's values enter a box query**: the brackets of a body's
 /// faces, of a point and of a ray, each read into `f64` boxes that prune
 /// and stop there.
@@ -516,7 +519,7 @@ const FACES_ON_A_RAY: geom_core::k_stats::QuerySite = geom_core::k_stats::QueryS
 /// those callers, none of which reads a bracket.
 #[derive(Debug)]
 pub(crate) struct BoxReads<T: Real> {
-    faces: fn(&Body<T>, Band) -> (BodyBoxes<T>, FinishReads<T>),
+    faces: ReadFaces<T>,
     rings: fn(&Body<T>, FaceKey, Band) -> RingBoxes,
     point: fn(Point3<T>) -> Aabb,
     ray: fn(&geom::Ray<T>) -> Beam,
