@@ -600,7 +600,8 @@ impl<'c> Run<'c> {
         let rounds = round + 1;
         let (spent, next_cost, removable) = (
             self.work.spent(),
-            (self.cost)(round + 1).saturating_add(self.held.as_ref().map_or(self.entry, |(_, next)| *next)),
+            (self.cost)(round + 1)
+                .saturating_add(self.held.as_ref().map_or(self.entry, |(_, next)| *next)),
             self.removable,
         );
         let held = self.held.as_ref().map(|(held, _)| held.clone());
@@ -844,11 +845,19 @@ pub(in crate::props) fn drive_rounds(
             flux,
             area: area.enclosure(),
         };
-        let mut narrow = |left| narrowed(&mut area, left, |held, picks| {
-            (lane.area)(Some((held, picks)))
-        });
-        let (stop, accepted, bounds) =
-            run.ask(round, bounds, removable, Some(&mut narrow), accept, lane.gate)?;
+        let mut narrow = |left| {
+            narrowed(&mut area, left, |held, picks| {
+                (lane.area)(Some((held, picks)))
+            })
+        };
+        let (stop, accepted, bounds) = run.ask(
+            round,
+            bounds,
+            removable,
+            Some(&mut narrow),
+            accept,
+            lane.gate,
+        )?;
         if let Some(out) = run.exit(round, stop, accepted, bounds) {
             return Ok(out);
         }
@@ -1141,19 +1150,21 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let cost = |_: usize| 1;
         let straddling = Interval::from_bounds(-4.06, 9.29);
-        let of_width = |w: f64| FaceCutBounds {
-            area: straddling,
-            ..of_width(w)
+        let of_width = |w: f64| {
+            let mut read = of_width(w);
+            read.area = straddling;
+            read
         };
         let extent = |area| face_extent::<f64>(area, 4.0, band);
         let accept: &mut Accept<'_> = &mut |_, _| Ok(true);
         let mut ask = |window: RoundWindow, narrow: Option<&mut Narrow<'_>>| {
             let mut run = Run::enter(window, &cost);
-            run.ask(0, of_width(1.0), 0.5, narrow, accept, extent)
-                .map(|(stop, accepted, bounds)| {
+            run.ask(0, of_width(1.0), 0.5, narrow, accept, extent).map(
+                |(stop, accepted, bounds)| {
                     let goes_on = run.exit(0, stop, accepted, bounds).is_none();
                     (stop, accepted, goes_on, bounds.area, run.work.spent())
-                })
+                },
+            )
         };
         let window_end = RoundWindow {
             last: 0,

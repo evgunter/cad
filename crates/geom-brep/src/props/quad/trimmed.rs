@@ -20,8 +20,7 @@ use super::net::{
     normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, FaceCutBounds, HeldFace, LaneRun, RoundWindow, Run, face_extent, narrowed,
-    spend_beside,
+    Accept, FaceCutBounds, HeldFace, LaneRun, RoundWindow, Run, face_extent, narrowed, spend_beside,
 };
 use super::series;
 use crate::props::PropsError;
@@ -1173,10 +1172,7 @@ pub(super) struct Quotient {
 impl Quotient {
     /// `net`'s, its columns running from the chart's lowest `v` up to the
     /// trim box's extent `tb_v`.
-    pub(super) fn of(
-        net: &PatchNet<'_>,
-        tb_v: Interval,
-    ) -> Result<Self, PropsError> {
+    pub(super) fn of(net: &PatchNet<'_>, tb_v: Interval) -> Result<Self, PropsError> {
         // Exact `f64` structure (C6), as the rational patch lane reads
         // it: the hull facts need strictly positive weights, and the
         // exact inner rule needs them constant along every `v` row; a
@@ -3291,11 +3287,7 @@ impl Polygon {
 /// pieces an image on the chart `du × dv`.
 /// Every loop's walk is closed by the segments between its chords' ends, so
 /// its polygon winds each point a whole number of times.
-fn region_of(
-    trim: &Trim,
-    m: usize,
-    domain: [(f64, f64); 2],
-) -> Result<Region, PropsError> {
+fn region_of(trim: &Trim, m: usize, domain: [(f64, f64); 2]) -> Result<Region, PropsError> {
     let (cells, joints) = closed_cells(trim, m, domain)?;
     let span = |a: f64, b: f64, held: Option<Interval>, slack: f64| {
         let ends = Interval::hull(pt(a), pt(b));
@@ -3583,9 +3575,17 @@ mod tests {
         .unwrap();
         let poly = PolyChart::of(&net);
         let rule = OuterRule::Exact(Vec::new(), &poly);
-        let area = out.held.as_ref().expect("the lane holds its area").area.spent();
+        let area = out
+            .held
+            .as_ref()
+            .expect("the lane holds its area")
+            .area
+            .spent();
         assert_eq!(out.round, 0, "one round: {out:?}");
-        assert!(area >= 900, "32 cells each way, but those above the top: {area}");
+        assert!(
+            area >= 900,
+            "32 cells each way, but those above the top: {area}"
+        );
         assert_eq!(out.spent, rule.round_cost((1, 1), 1, 3, 0) + area);
         assert_eq!(
             out.next_cost,
@@ -5461,7 +5461,10 @@ mod tests {
                 (known_at_first, run.spent + more)
             };
             let (plain, dense) = (read(0, constant, 0.1), read(600, constant, 0.1));
-            assert!(t > 1e-3 || !plain.0, "fixture, t {t:e}: the first reading knows");
+            assert!(
+                t > 1e-3 || !plain.0,
+                "fixture, t {t:e}: the first reading knows"
+            );
             for (what, (_, spent)) in [("plain", plain), ("dense", dense)] {
                 assert!(
                     spent <= constant / 4,
@@ -6221,7 +6224,10 @@ mod tests {
             let first = held.unwrap().area;
             let holds = |x| encloses(x, area, &label);
             let (_, spent) = refined(&net, &[&chords], first, BUDGET, |_| false, holds);
-            assert!(spent <= BUDGET, "{label}: the area spent {spent} of {BUDGET}");
+            assert!(
+                spent <= BUDGET,
+                "{label}: the area spent {spent} of {BUDGET}"
+            );
         }
     }
 
@@ -6590,7 +6596,11 @@ mod tests {
                 schedule.bounds.area
             );
         }
-        assert_eq!(resumed.spent + entry, fresh.spent, "the resumed window's entry");
+        assert_eq!(
+            resumed.spent + entry,
+            fresh.spent,
+            "the resumed window's entry"
+        );
         assert_eq!(
             resumed.next_cost, fresh.next_cost,
             "an area adds nothing to what a resuming caller admits"
@@ -8185,8 +8195,7 @@ mod tests {
                         };
                         let tight = |x: Interval| x.width() <= 0.05 * tg;
                         let budget = crate::props::quad::KERNEL_QUESTION_WORK / 8;
-                        let (read, _) =
-                            refined(&net, &[&chords], held.area, budget, tight, each);
+                        let (read, _) = refined(&net, &[&chords], held.area, budget, tight, each);
                         assert!(tight(read), "{label}: {read:?} for {tg}");
                     }
                     Err(PropsError::QuadratureUnsupported { what }) => {

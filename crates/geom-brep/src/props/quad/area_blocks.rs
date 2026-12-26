@@ -12,7 +12,8 @@ use geom_core::interval::{Interval, certified_hi, cross};
 use geom_core::spline::{KnotVector, ParamRange, algebra};
 
 use super::cells::{
-    HULL_BLOCKS_PER_SPAN, MeasureCells, SpanCell, cell_locator, cell_mean_reach, cell_reach, range_cell,
+    HULL_BLOCKS_PER_SPAN, MeasureCells, SpanCell, cell_locator, cell_mean_reach, cell_reach,
+    range_cell,
 };
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, grid_column, grid_vec, norm, norm_hi,
@@ -206,9 +207,7 @@ impl<'a> Density<'a> {
         }) {
             let statement = match self.grids {
                 Grids::Polynomial(grids) if first => Err(grids),
-                Grids::Polynomial(grids) => {
-                    self.statement(&row[0], &cells[0]).map_err(|_| grids)
-                }
+                Grids::Polynomial(grids) => self.statement(&row[0], &cells[0]).map_err(|_| grids),
                 Grids::Rational(_) => Ok(self.statement(&row[0], &cells[0])?),
             };
             match statement {
@@ -357,7 +356,9 @@ enum Covered {
     None,
     /// The whole cell: no point of the boundary lies in it. The polygon
     /// winds it by `wound`.
-    Whole { wound: Interval },
+    Whole {
+        wound: Interval,
+    },
     Part {
         /// The chart area covered.
         area: Interval,
@@ -385,9 +386,7 @@ impl<'r> RegionPart<'r> {
         };
         Self {
             chords: chords.iter().filter(over).copied().collect(),
-            pieces: pieces
-                .filter(|p| meet(p.u, u) && meet(p.v, v))
-                .collect(),
+            pieces: pieces.filter(|p| meet(p.u, u) && meet(p.v, v)).collect(),
         }
     }
 
@@ -664,10 +663,17 @@ impl AreaSource<'_> {
         if !self.density.is_polynomial() {
             let spans = |side: &[(f64, f64)], knots: &KnotVector| {
                 let cells = side.iter().map(|&s| range_cell(knots, s).map(|c| c.span));
-                Ok::<_, PropsError>(cells.collect::<Result<std::collections::BTreeSet<_>, _>>()?.len())
+                Ok::<_, PropsError>(
+                    cells
+                        .collect::<Result<std::collections::BTreeSet<_>, _>>()?
+                        .len(),
+                )
             };
             let statements = match self.density.formed.borrow().len() {
-                0 => spans(&us, self.density.net.knots_u())? * spans(&vs, self.density.net.knots_v())?,
+                0 => {
+                    spans(&us, self.density.net.knots_u())?
+                        * spans(&vs, self.density.net.knots_v())?
+                }
                 formed => formed,
             };
             let set_up = W_STATEMENT.saturating_mul(self.density.weights().1);
@@ -782,13 +788,16 @@ impl AreaSource<'_> {
                 let at = cell_locator(cell_u.0, cell_u.1);
                 for (((block, part), bounds), sum) in reads.iter().zip(&bounds).zip(&mut sums) {
                     for cell_v in pairs(&cuts(block.v.0, block.v.1, block.grid.1)) {
-                        let covered = part
-                            .as_ref()
-                            .map_or(Covered::Whole { wound: Interval::zero() }, |part| {
+                        let covered = part.as_ref().map_or(
+                            Covered::Whole {
+                                wound: Interval::zero(),
+                            },
+                            |part| {
                                 let pieces = part.pieces.iter().copied();
                                 RegionPart::of(&part.chords, pieces, cell_u, cell_v)
                                     .covered(cell_u, cell_v)
-                            });
+                            },
+                        );
                         if matches!(covered, Covered::None) {
                             continue;
                         }
@@ -809,8 +818,8 @@ impl AreaSource<'_> {
                 } else {
                     0
                 };
-                let work = (w_hull.saturating_add(polygon))
-                    .saturating_add(cells.saturating_mul(w_cell));
+                let work =
+                    (w_hull.saturating_add(polygon)).saturating_add(cells.saturating_mul(w_cell));
                 // A polynomial chart's first bounds are its control net's.
                 let bounds_read = if first && self.density.is_polynomial() {
                     work - w_hull
@@ -1058,7 +1067,12 @@ mod tests {
     /// `polygon` clipped to the box `u × v` a side at a time.
     fn clipped(polygon: &[(f64, f64)], u: (f64, f64), v: (f64, f64)) -> Vec<(f64, f64)> {
         // Each side as `sign·coordinate ≤ bound`.
-        let sides = [(0, -1.0, -u.0), (0, 1.0, u.1), (1, -1.0, -v.0), (1, 1.0, v.1)];
+        let sides = [
+            (0, -1.0, -u.0),
+            (0, 1.0, u.1),
+            (1, -1.0, -v.0),
+            (1, 1.0, v.1),
+        ];
         sides
             .into_iter()
             .fold(polygon.to_vec(), |polygon, (axis, sign, bound)| {
@@ -1127,7 +1141,11 @@ mod tests {
             let region = exact(&polygon);
             for _ in 0..40 {
                 let mut side = |held: f64| {
-                    let lo = if rng.below(4) == 0 { held } else { rng.range(0.0, 0.9) };
+                    let lo = if rng.below(4) == 0 {
+                        held
+                    } else {
+                        rng.range(0.0, 0.9)
+                    };
                     (lo, lo + rng.log_uniform(1e-3, 0.5))
                 };
                 let (u, v) = (side(polygon[0].0), side(polygon[1].1));
@@ -1143,11 +1161,17 @@ mod tests {
                     "case {case}, {u:?} × {v:?}: {truth} in {read:?}, {}",
                     test_utils::fuzz::replay()
                 );
-                assert!(read.lo() - 1e-14 <= truth && truth <= read.hi() + 1e-14, "{label}");
+                assert!(
+                    read.lo() - 1e-14 <= truth && truth <= read.hi() + 1e-14,
+                    "{label}"
+                );
                 assert!(read.width() <= 1e-13, "{label}");
             }
         }
-        assert!(whole > 20 && none > 20 && cut > 200, "{whole}, {none}, {cut}");
+        assert!(
+            whole > 20 && none > 20 && cut > 200,
+            "{whole}, {none}, {cut}"
+        );
     }
 
     /// **A chord that hardly crosses its columns keeps its rows.** The
@@ -1210,7 +1234,9 @@ mod tests {
             sum
         };
         let cube = |u: f64| u + 8.0 * u.powi(3) / 3.0;
-        let whole = read(Covered::Whole { wound: pt(0.04) }).read(None, &bounds).0;
+        let whole = read(Covered::Whole { wound: pt(0.04) })
+            .read(None, &bounds)
+            .0;
         let truth = 0.2 * (cube(0.6) - cube(0.4));
         assert!(whole.lo() <= truth && truth <= whole.hi(), "{whole:?}");
         assert!((whole.width() - 0.04 * 0.96).abs() <= 1e-12, "{whole:?}");

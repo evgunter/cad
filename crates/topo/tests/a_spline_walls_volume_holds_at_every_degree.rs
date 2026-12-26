@@ -254,7 +254,9 @@ where
     let first = topo::mass_properties(
         &body,
         tol(),
-        topo::test_support::resolution(1.0).settle.within(Budget::readings(1.0)),
+        topo::test_support::resolution(1.0)
+            .settle
+            .within(Budget::readings(1.0)),
     );
     let wide = first.unwrap().enclosure.area_pad;
     assert!(wide > 1e6, "fixture, {scalar}: the area reads ± {wide}");

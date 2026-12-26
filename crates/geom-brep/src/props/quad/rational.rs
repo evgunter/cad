@@ -1041,9 +1041,8 @@ mod tests {
         let (one, zero) = (pt(1.0), pt(0.0));
         let arc = [[one, s, zero], [zero, s, one], [one, s, one]];
         // The factor's coefficients vary, so no elevation alone gives it.
-        let coefficients = |n: usize| -> Vec<Interval> {
-            (0..=n).map(|i| pt(factor[i % 3])).collect()
-        };
+        let coefficients =
+            |n: usize| -> Vec<Interval> { (0..=n).map(|i| pt(factor[i % 3])).collect() };
         let (gu, gv) = (coefficients(p - 2), coefficients(q - 1));
         let [x, y, wu] = arc.map(|r| mul(&r, &gu));
         let (z, wv) = (mul(&[zero, pt(2.0)], &gv), mul(&[one, one], &gv));
@@ -1139,7 +1138,10 @@ mod tests {
             while read.width() > 0.02 * truth {
                 encloses(read, truth, &format!("{name}, {} blocks", area.blocks()));
                 let picks = area.batch(budget - spent);
-                assert!(!picks.is_empty(), "{name}: stuck at {read:?}, {spent} spent");
+                assert!(
+                    !picks.is_empty(),
+                    "{name}: stuck at {read:?}, {spent} spent"
+                );
                 area = nurbs_patch_face_area(&net, rect, 0.0, &area, &picks).unwrap();
                 spent += area.spent();
                 let next = area.enclosure();
@@ -1263,7 +1265,11 @@ mod tests {
             let (knots_u, knots_v) = (inner(&ku), inner(&kv));
             let a = Ladder::build(PatchGrid::base(&net.homogeneous()));
             let w = Ladder::build(PatchGrid::base(&net.weight_net()));
-            let f = |u: f64, v: f64| mid(a.flux_column(&w, Collapse::At(u)).integrand(Collapse::At(v)));
+            let f = |u: f64, v: f64| {
+                mid(a
+                    .flux_column(&w, Collapse::At(u))
+                    .integrand(Collapse::At(v)))
+            };
             let density = Density::rational(
                 &net,
                 rect,

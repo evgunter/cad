@@ -228,8 +228,8 @@ use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
 use super::run::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun,
-    RoundWindow, Run, face_extent,
+    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun, RoundWindow, Run,
+    face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point, mid, pt};

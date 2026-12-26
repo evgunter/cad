@@ -1655,10 +1655,15 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             member.waits = waits;
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
-            moved |= refine_batch(&mut member.runs, &mut member.spend, waits, |_, run, read| {
-                // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
-            });
+            moved |= refine_batch(
+                &mut member.runs,
+                &mut member.spend,
+                waits,
+                |_, run, read| {
+                    // Each face about what round 0 read it about.
+                    face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                },
+            );
         }
         if !moved {
             let refused = members
@@ -1692,7 +1697,9 @@ fn refine_batch<T: Real>(
     let reads = batch_reads(runs, &units, slack);
     let held = &*runs;
     let decided = decide_each(&reads, |(slot, batch)| {
-        geom_brep::props::quad::work_spent_by(|| read(*slot, &held[*slot], batch.read(&held[*slot])))
+        geom_brep::props::quad::work_spent_by(|| {
+            read(*slot, &held[*slot], batch.read(&held[*slot]))
+        })
     });
     for ((slot, batch), (run, ran)) in reads.iter().zip(decided) {
         let spent = match &run {
@@ -1872,11 +1879,7 @@ impl Unit {
 /// [`geom_brep::props::quad::batch_end`] says: whole ranks, about
 /// doubling the question's work, never past its budget. Empty where
 /// nothing can refine or the best rank does not fit.
-fn widest_first<T: Real>(
-    runs: &[FaceRun<T>],
-    spend: Spend,
-    waits: Waits,
-) -> (Vec<Unit>, usize) {
+fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Vec<Unit>, usize) {
     let mut open: Vec<Unit> = runs
         .iter()
         .enumerate()
@@ -4564,7 +4567,9 @@ mod batch_share_tests {
                         .into_iter()
                         .map(|(slot, read)| match read {
                             BatchRead::Window(w) => (slot, w.budget),
-                            BatchRead::Cells(_) | BatchRead::Area(_) => panic!("a whole-face unit reads whole"),
+                            BatchRead::Cells(_) | BatchRead::Area(_) => {
+                                panic!("a whole-face unit reads whole")
+                            }
                         })
                         .collect();
                     by_slot.sort_unstable();
