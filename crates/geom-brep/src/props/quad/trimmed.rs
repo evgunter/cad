@@ -5461,8 +5461,11 @@ mod tests {
                 (known_at_first, run.spent + more)
             };
             let (plain, dense) = (read(0, constant, 0.1), read(600, constant, 0.1));
+            // At a coarse ε the first reading's area straddles the extent gate,
+            // and the call has refined it by the time it is handed back.
+            let gated = Tol::witness().eps() > 1e-7;
             assert!(
-                t > 1e-3 || !plain.0,
+                t > 1e-3 || gated || !plain.0,
                 "fixture, t {t:e}: the first reading knows"
             );
             for (what, (_, spent)) in [("plain", plain), ("dense", dense)] {
