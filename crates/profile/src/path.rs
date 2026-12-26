@@ -594,8 +594,8 @@ pub struct Open;
 
 /// The closure token: a first-class directed-point VALUE — the bound
 /// entry (both bits by the time the loop returns), legal wherever a
-/// directed-point/position argument goes. **Using it is closing,
-/// structurally**: the endpoint IS the start point by reference,
+/// target goes, and not as a centre or a [`Via`]'s `q`. **Using it is
+/// closing, structurally**: the endpoint IS the start point by reference,
 /// authored once; closure never depends on re-typed coordinates
 /// value-matching.
 #[derive(Clone, Copy, Debug)]

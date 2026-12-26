@@ -9309,10 +9309,6 @@ where
         node,
         &crate::param_source::definitions_of(doc),
         &|var| doc.selection(var),
-        &|var| {
-            doc.pick_path(doc.through_sources(var).read)
-                .map(|(_, path)| path)
-        },
         &slot_values,
         &nominal_values,
         input.payload(),
@@ -9764,13 +9760,6 @@ mod tag {
             AT = 1,
             FAMILY = 2,
         }
-        /// The word before a node's picked reads ([`crate::VarDef::Pick`]),
-        /// written only by a node holding one; then each picked read's
-        /// place among the node's body seats, its path's length and the
-        /// path, step by step.
-        pick {
-            READS = 1,
-        }
         /// What a constraint states: a mate or a value
         /// ([`crate::mate::ConstraintKind`]).
         constraint_kind {
@@ -10078,7 +10067,6 @@ fn content_key<'d, T>(
     node: &crate::node::Node<ProfileProgram>,
     defs: crate::param_source::Definitions<'_, '_>,
     selections: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Select>,
-    picks: &dyn Fn(crate::VarId) -> Option<Vec<crate::VarId>>,
     slot_values: &slots::SlotValues<T>,
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
@@ -10700,6 +10688,8 @@ where
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
     }
+    // A picked read's path is among the pose words
+    // (`wire::pose::key_words`), which go over every operand.
     let indexed: Vec<(usize, usize)> = node
         .body_reads()
         .into_iter()
@@ -10732,25 +10722,6 @@ where
             h.write_u64(keys.len() as u64);
             for key in keys {
                 h.write_u64(key.len() as u64);
-            }
-        }
-    }
-    // A pick of a pick reads by its whole path ([`Doc::pick_path`]): the
-    // inner pick can move where the outer one's own steps do not.
-    let picked: Vec<(usize, Vec<crate::VarId>)> = node
-        .body_reads()
-        .into_iter()
-        .enumerate()
-        .filter_map(|(place, (_, read))| picks(read.read).map(|path| (place, path)))
-        .collect();
-    if !picked.is_empty() {
-        h.write_tag(tag::pick::READS);
-        h.write_u64(picked.len() as u64);
-        for (place, path) in picked {
-            h.write_u64(place as u64);
-            h.write_u64(path.len() as u64);
-            for step in &path {
-                h.write_id(step.0);
             }
         }
     }

@@ -886,6 +886,7 @@ which is what actually moves the number.
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some unplaced stretch of an edge, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | census.rs (`line_holds_another_edge`, `wedges_overlap`, `shared_edge_run`, `planar_interiors_meet`, `arc_interiors_meet`, `face_interiors_meet`, `shared_interior_witness`, `rest_place`, `probe_vertices`) | CensusRead::LineHeld / CensusRead::WedgesOverlap / CensusRead::RunShared / CensusRead::PlanarShared / CensusRead::PiecesShared / CensusRead::FacesShared / CensusRead::PlaceMeets / CensusRead::PlaceRests / CensusRead::VertexInside / CensusRead::VertexOutside | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::ask`, `asked_bare`, `read_in_turn_with`), Positive yes and Negative no: whether another line edge overlaps one along its line, two edges' wedges overlap, two boundaries share a run, two flat faces share interior, two faces do by their boundaries' pieces, two faces do by a place found or else by those pieces, a search finds a place two faces' interiors meet at, or rest on each other over an area at, a no of either search being no certificate, and a vertex of one solid is inside another, or else outside it; no margin, the readings' own rows are the attempt's | — | OK |
+| stands.rs (`insides_at`), splitting/finish.rs (`shell_side`), chord_join.rs (`ring_side`) and boolean/fate.rs (`rehome`) | StandsRead::OnShell / StandsRead::InsideShell / SplitFinishRead::ShellSide / ChordJoinRead::RingSide / FateRead::RingSide | the reader door's questions (`geom_core::k_stats::ask`, `asked_bare`): whether a shell's witness lies on any other shell, and where it lies on none, whether it is inside each, Positive yes and Negative no; which side of the splitting plane a shell that no section touches lies on, Positive above, Negative below and Zero in it; and which side of a run, or of a cut, a ring that it does not cross lies on, Positive inside, Negative outside and Zero on it or unplaced; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_says_they_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's, or lies inside the other; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
@@ -1968,12 +1969,37 @@ Flagged, NOT fixed here (dispositions):
   no longer carries it. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
-- **F36** (added by ONECOPY's choose-door unit) `pn_conic_span_weight`,
-  how often a hyperbola's window was halved. **Retired**: a window of any
-  length is one span (`geom-brep/src/intersect/conic_arc.rs`). The pick
-  was a count of spans, and more than one put a double knot inside the
-  edge, which the finish refuses as a crease: a hollow cone whose radii
-  stand more than about six to one did not build. No pick is left.
+- **F36** (added by ONECOPY's choose-door unit) `pn_conic_span_ratio`
+  — `geom-brep/src/intersect/conic_arc.rs` `spans_to_settle`: whether
+  the ends of a hyperbola's window stand under `4ⁿ` apart in `s = e^t`,
+  the least `n` of them the arc's span count, which keeps each span's
+  weight at or under `SPAN_WEIGHT_MAX`. What keeps it off the logged
+  doors is that **no outcome is a reading, only a span count**:
+  - The arc is one quadratic at any count, and a knot put into it moves
+    no point of it. The curve the arc builds is the same branch between
+    the same ends either way.
+  - So the logged tie was never the driver's only cue: an undecided
+    ratio at `Interval` is answered by one span more, and no box
+    narrower than the scalar's own reading changes which count is
+    sound.
+  - Measured as F35's was: no window tied in the `geom-brep`, `topo` or
+    `editor-core` suites at either scalar.
+    `intersect::conic_arc::tests::a_window_at_the_span_ratio_or_astride_it_takes_one_more_span`
+    pins the tie: a ratio of exactly 4 at `f64` and an enclosure astride
+    it each take two spans, the float below it one, and none of it
+    reaches the verdict log.
+
+  **Carried as `k_stats::respell(.., "F36")`**, its tie (a decided zero
+  or an undecided ratio) taking one span more, never at a cost in
+  exactness. Its K samples still reach the sink under
+  `pn_conic_span_ratio`; the verdict log no longer carries it. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+  **`cut_to_turn` takes the same row**: whether a span's two end tangents
+  stand past a right angle, read as their dot product under zero, halves
+  the span at the middle of its knots. Its outcome is a span count too, on
+  the same argument. Its tie leaves the span whole, which costs a reader a
+  wider box and never exactness.
 
 - **F37** (added by ONECOPY's carrier-standing unit)
   `curve_pair_window_halve` — `geom-brep/src/curve_pair/span.rs`
@@ -3332,6 +3358,10 @@ Flagged, NOT fixed here (dispositions):
   - `GeneratorSpan` (`plane_cone.rs`), a length less the band's escalation:
     a ray from a cone's apex is left out where the region holds no more
     than that of it at any member, and listed otherwise.
+  - `OpenArc` (`conic_arc.rs` `arc_over`), a branch's depth in the region
+    and its window's length, each read with the region padded by three of
+    the band's escalations and less one of them: a branch is left out only
+    where every member's is clear of the region, and listed otherwise.
 
   **Kind: search.** A component is left out only where every member's is
   clear of the region, and one listed past the region is on both surfaces
@@ -3342,7 +3372,7 @@ Flagged, NOT fixed here (dispositions):
 
   Logged, an undecided pick would leave an escalation beside a section that
   was read. **Carried as `k_stats::steer_at(.., "F72", band)`** for the
-  first two and `k_stats::steer(.., "F72")` for the last. Not a
+  first two and `k_stats::steer(.., "F72")` for the last two. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
   Three that stood here are decisions, on the log under
