@@ -49,10 +49,12 @@
 //!
 //! The study's links are bars, butted end to end, because it asks only
 //! where the pins stand. [`joint`] is the part itself: a link plate with
-//! a round end and a bore at each pin, and a pin in the first bore. It
-//! claims that the pin clears the bore by [`RUNNING_CLEARANCE`], and
-//! [`fit_narration`] asks that of the sizes as drawn and of every size
-//! the shop may cut.
+//! a round end and a bore at each pin, and a pin standing through the
+//! first bore. It claims that the pin clears the bore by
+//! [`RUNNING_CLEARANCE`], and [`fit_narration`] asks that of the sizes as
+//! drawn and of every size the shop may cut. The two are drawn on one
+//! axis, so what is claimed is the RADIAL PLAY of the fit, and not that a
+//! pin in service never touches: it leans to one side and does.
 //!
 //! # What was awkward to write, stated rather than smoothed over
 //!
@@ -61,7 +63,7 @@
 //! 1. **There is no joint in the vocabulary.** A revolute joint is a
 //!    mate of two frames, one of them turned. The bar has no bore, so
 //!    its joint is no feature of it: the frame is read off a corner and
-//!    slid to the middle of the end ([`crate::world::frame_on`]). A
+//!    slid to the middle of the end ([`corner_frame`]). A
 //!    datum there would say it plainly, and a mate reads only the body
 //!    that it copies.
 //! 2. **The measure cannot reach the tip end face's centre.** The
@@ -84,8 +86,8 @@
 //!    evaluation for rows this study does not read.
 //! 5. **The clearance is claimed between two walls, not two bodies.**
 //!    "The pin clears the link" is the natural sentence, and it holds as
-//!    drawn. Over a box of sizes only the two walls answer, in one pair
-//!    of cells: the bodies' flush caps are split until the budget ends
+//!    drawn. Over the shop's whole tolerances only the two walls answer,
+//!    in one pair of cells: the bodies spend the pair budget and refuse
 //!    (`work/clear/a-lower-bounds-box-dependent-refusal-gives-the-drive-no-cue.md`).
 //! 6. **An extrude's wall has no name builder**, so [`joint`] spells the
 //!    bore's as a `StableName` by hand, where a revolve's band has one
@@ -102,8 +104,8 @@ use pncad::document::{
     AssertionRelation, Bodies, BodyRead, CancelToken, ClearanceBounds, Coord, Dimension,
     Distribution, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FrameMove, FreeVar,
     LoopProgram, Mate, MeasurePrimitive, Node, Operand, Placed, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Recording, SitedRef, TargetAxis, VarDecl, VarId, VarName, apply, evaluate,
-    moved_frame,
+    RecipeNodeId, Recording, SitedRef, TargetAxis, VarDecl, VarId, VarName, apply, corner_frame,
+    evaluate, moved_frame,
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
@@ -125,14 +127,20 @@ pub const LINK_THICKNESS: f64 = 2.0e-3;
 /// The joint pin's radius, in metres (0.8 mm).
 pub const PIN_RADIUS: f64 = 0.8e-3;
 
+/// The joint pin's length, in metres (6 mm): it stands through the link,
+/// proud on both sides, where the next links go.
+pub const PIN_LENGTH: f64 = 3.0 * LINK_THICKNESS;
 /// The link's bore radius, in metres (0.85 mm): a running fit on the
 /// pin, 0.05 mm all round as drawn.
 pub const BORE_RADIUS: f64 = 0.85e-3;
 /// The shop's tolerance on each of the two radii: ±0.01 mm.
 pub const RADIUS_TOLERANCE: f64 = 1.0e-5;
 /// **The requirement on the fit: the pin clears its bore by at least
-/// 0.03 mm**, the room its lubricant needs. It is all there is with the
-/// bore at its smallest and the pin at its largest.
+/// 0.03 mm**, the least radial play that lets it turn. It is all there
+/// is with the bore at its smallest and the pin at its largest.
+///
+/// Radial play is read with the two axes on one line. A pin in service
+/// leans to one side of its bore and touches it.
 pub const RUNNING_CLEARANCE: f64 = 3.0e-5;
 
 /// How many links the demo's chain has. Ev's request says "4ish"; the
@@ -359,9 +367,12 @@ fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")
 }
 
-/// One solid: `loops` drawn on its own `xy` and extruded the link's
-/// thickness.
-fn slab(rec: &mut Recording<ProfileProgram>, loops: Vec<LoopProgram<Formula>>) -> RecipeNodeId {
+/// A profile of `loops` on its own `xy`, and its extrude.
+fn slab(
+    rec: &mut Recording<ProfileProgram>,
+    loops: Vec<LoopProgram<Formula>>,
+    height: f64,
+) -> (RecipeNodeId, RecipeNodeId) {
     let profile = rec
         .insert(Node::Profile(ProfileProgram {
             loops,
@@ -369,12 +380,14 @@ fn slab(rec: &mut Recording<ProfileProgram>, loops: Vec<LoopProgram<Formula>>) -
             on: None,
         }))
         .expect("the profile is drawn");
-    rec.insert(Node::Extrude {
-        profile: profile.into(),
-        distance: len(LINK_THICKNESS),
-        slide: pncad::document::straight(),
-    })
-    .expect("the profile extrudes")
+    let extrude = rec
+        .insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: pncad::document::straight(),
+        })
+        .expect("the profile extrudes");
+    (profile, extrude)
 }
 
 /// One copy of `body` in the world, placed by `placed`.
@@ -402,6 +415,32 @@ fn deliver(rec: &mut Recording<ProfileProgram>, product: impl IntoIterator<Item 
         product: Some(Operand::Node(all)),
     })
     .expect("the product is set");
+}
+
+/// **A joint frame on `body`**: `z` along its edge from `corner` to `up`
+/// and `x` toward its vertex at `toward`, slid from the corner to the
+/// joint by `to_joint`.
+fn joint_frame(
+    doc: &ProfileDoc,
+    body: RecipeNodeId,
+    [corner, up, toward]: [[f64; 3]; 3],
+    to_joint: FrameMove,
+    tol: Tol,
+) -> Operand {
+    let options = EvalOptions::default();
+    let own = Operand::Node(body);
+    let base = corner_frame(
+        doc,
+        &own,
+        corner,
+        up,
+        toward,
+        &options,
+        &CancelToken::new(),
+        tol,
+    )
+    .expect("the body has the corner");
+    moved_frame(base, &[to_joint])
 }
 
 /// The chain, its pins, the target, the position measure and the
@@ -460,15 +499,16 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     // Literal rectangle and circle: the study is about the JOINTS, and a
     // parameter nothing measures would be noise in the per-parameter
     // table.
-    let bar = slab(
+    let (_, bar) = slab(
         &mut rec,
         vec![
             // From the joint at 0 to the next at `LINK_LENGTH`.
             LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
                 .expect("finite bar sides"),
         ],
+        LINK_THICKNESS,
     );
-    let pin = slab(
+    let (_, pin) = slab(
         &mut rec,
         vec![LoopProgram::Circle {
             centre: [
@@ -477,13 +517,14 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             ],
             radius: len(PIN_RADIUS),
         }],
+        LINK_THICKNESS,
     );
 
     // **The joints.** The bar's joint frame is at the middle of its near
     // end, its `x` along the bar; the pin's is on its axis. Each is read
     // off a corner the body has, and slid.
     let (half, top) = (LINK_HEIGHT / 2.0, LINK_THICKNESS);
-    let bar_joint = crate::world::frame_on(
+    let bar_joint = joint_frame(
         rec.doc(),
         bar,
         [
@@ -491,10 +532,10 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             [0.0, -half, top],
             [LINK_LENGTH, -half, 0.0],
         ],
-        &[FrameMove::Slide(TargetAxis::Y, len(half))],
+        FrameMove::Slide(TargetAxis::Y, len(half)),
         tol,
     );
-    let pin_joint = crate::world::frame_on(
+    let pin_joint = joint_frame(
         rec.doc(),
         pin,
         [
@@ -502,7 +543,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             [-PIN_RADIUS, 0.0, top],
             [PIN_RADIUS, 0.0, 0.0],
         ],
-        &[FrameMove::Slide(TargetAxis::X, len(PIN_RADIUS))],
+        FrameMove::Slide(TargetAxis::X, len(PIN_RADIUS)),
         tol,
     );
     // The joint frame of a placed link, where the link carries it.
@@ -617,7 +658,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
 }
 
 /// One joint of the chain as it is made: a link plate with a bore at
-/// each end, and a pin standing in the first.
+/// each end, and a pin standing through the first.
 pub struct Joint {
     /// The document itself.
     pub doc: ProfileDoc,
@@ -659,17 +700,14 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
     let link = slab(
         &mut rec,
         vec![outline, circle(0.0, &bore_r), circle(LINK_LENGTH, &bore_r)],
+        LINK_THICKNESS,
     );
-    let pin = slab(&mut rec, vec![circle(0.0, &pin_r)]);
-    // The wall swept from `loop_`, a circle and so one piece of the
-    // profile [`slab`] extrudes.
-    let wall = |doc: &ProfileDoc, solid: RecipeNodeId, loop_: usize| {
-        let Some(Node::Extrude { profile, .. }) = doc.node(solid) else {
-            panic!("node {} is an extrude", solid.0);
-        };
-        let Some(Node::Profile(program)) = doc.operation_of(*profile).and_then(|p| doc.node(p))
-        else {
-            panic!("an extrude's operand is a profile");
+    let pin = slab(&mut rec, vec![circle(0.0, &pin_r)], PIN_LENGTH);
+    // The wall swept from a profile's loop `loop_`, a circle and so one
+    // piece.
+    let wall = |doc: &ProfileDoc, (profile, extrude): (RecipeNodeId, RecipeNodeId), loop_| {
+        let Some(Node::Profile(program)) = doc.node(profile) else {
+            unreachable!("the profile was inserted above")
         };
         let piece = program
             .pieces(&doc.var_env::<f64>(), tol)
@@ -678,12 +716,15 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
             .expect("a circle is one piece");
         StableName {
             kind: EntityKind::Face,
-            node: solid,
+            node: extrude,
             path: vec![RoleSeg::Lateral(piece.into())],
         }
     };
     let (bore_wall, pin_wall) = (wall(rec.doc(), link, 1), wall(rec.doc(), pin, 0));
-    let [link, pin] = [link, pin].map(|body| copy(&mut rec, body, pncad::document::stand()));
+    // The pin stands through the link, proud of both its faces alike.
+    let proud = crate::world::slides([0.0, 0.0, (LINK_THICKNESS - PIN_LENGTH) / 2.0]);
+    let link = copy(&mut rec, link.1, pncad::document::stand());
+    let pin = copy(&mut rec, pin.1, Placed::unmated(proud));
     deliver(&mut rec, [link, pin]);
 
     let assertion = rec
@@ -699,7 +740,7 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
     }
 }
 
-/// **"Does the pin clear its bore by at least this much?"**, asked of
+/// **"Has the pin at least this much play in its bore?"**, asked of
 /// the sizes as drawn and then of every size the shop may cut.
 pub fn fit_narration(tol: Tol) {
     let Joint { doc, assertion } = joint(RUNNING_CLEARANCE, tol);
@@ -731,7 +772,7 @@ pub fn fit_narration(tol: Tol) {
         "the pin clears its bore at every size: {answer:?}"
     );
     println!(
-        "   the pin (r {:.2} mm) in its bore (r {:.2} mm): clear by at least {:.3} mm as drawn, \
+        "   the pin (r {:.2} mm) in its bore (r {:.2} mm): radial play of at least {:.3} mm as drawn, \
          and CERTIFIED so for every pair of radii within ±{:.2} mm",
         PIN_RADIUS * 1e3,
         BORE_RADIUS * 1e3,

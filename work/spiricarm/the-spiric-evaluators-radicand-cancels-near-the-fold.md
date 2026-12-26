@@ -21,3 +21,9 @@ The cover's period rectangle no longer has this problem. Under the same PR, `spi
 Re-pose `spiric_radial`'s radicand the same way, or say why the evaluator need not be. The evaluators are D9-ordered, so the change moves evaluated bits and every spiric baseline that reads them.
 
 (2026-12-24) Banded P2: error propagation in an evaluator that every spiric reader shares, past ε near the fold.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so: `spiric_radial` (`curves.rs`) is `(rho.powi(2) - offset.powi(2)).sqrt()`.
+- Its callers in code are four in `crates/geom/src/curves.rs`, one in `geom-brep`'s `pcurve_cache.rs`, and one in `topo`'s `injective.rs`, so one edit moves them all. The row names three evaluators and the chart images; the `injective.rs` reader is the one it does not name.
+- The function returns `(rho, f)` and takes only `Real`. The product form `(rho - |d|)*(rho + |d|)` alone removes the squares' cancellation, but `rho = major + minor*c` is still rounded before the subtraction; the two-sum that `spiric_radicands` carries is what keeps those digits.

@@ -86,3 +86,15 @@ key Enter
 settle
 dump
 ```
+
+## Read 2026-12-26 (nothing run)
+
+- The spacing is no longer a fixed 3 mm: `pattern_op`
+  (`crates/viewer/src/pane/create.rs`) measures the body with
+  `DocSession::step_clear_of`, and `combine::row_spacing` rounds that up to one
+  significant figure in the working unit. So the step is scaled to the body
+  already; it is not scaled to what the body sits on.
+- The count (`PATTERN_COUNT`, 4) and the axis (`STEP_ALONG`, x) are still
+  constants, and the form still offers only `rule` and `output` before commit.
+- `pattern_op` passes `linear_op` and `circular_op` the output, count, axis
+  and step, and no label. What names the node after that was not traced.

@@ -51,7 +51,22 @@ at least 0.03 mm over the box. Default ε, `ci-tour` profile, one leaf:
 | the two bodies | at least 0.001 mm | Holds, 18 pairs, 2.4 s |
 | the two bodies | at least 0.02 mm (true everywhere) | refuses, 65,536 pairs, 35 s |
 
-At the drawn sizes both seatings answer at once. The bodies' refusals name
-cap faces among their pairs: the pin's caps are flush with the plate's. So the
-sentence a person would write, "the pin clears the link", is the one that
-does not certify, and the scene seats the two walls instead.
+At the drawn sizes both seatings answer at once.
+
+Three things narrow the bodies' refusal down:
+
+- **Bisecting would answer it.** Over a tenth of the tolerances the bodies hold
+  a claim of 0.04 mm in 18 pairs, 3.3 s. So it is this row's missing cue, and
+  not a pair that no box decides.
+- **It is not the flush caps.** The table's pin was as long as its link is
+  thick. With a pin standing 2 mm proud on both sides the bodies still refuse
+  0.02 mm at the full tolerances, after 65,536 pairs and 42 s.
+- The first undecided pair names one face of each body. Which two they are was
+  not traced.
+
+So the sentence a person would write, "the pin clears the link", is the one
+that does not certify, and the scene seats the two walls instead.
+
+A claim that fails refuses too, over part of a box or over all of it. The
+second is its own row,
+`a-lower-bound-that-fails-all-over-a-leaf-refuses-by-budget-unless-the-leaf-is-a-point`.

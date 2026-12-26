@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, CoordinateAxis, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -43,8 +43,8 @@ vocabulary! {
     /// The pattern form's rule choice — the two PARAMETRIC rules. An
     /// enum rather than an index into a label list, because a consumer
     /// can match an enum and name every rule, and cannot do that with an
-    /// index. `Explicit` is absent by the plan's ruling: a list of
-    /// absolute frames is not a form's job.
+    /// index. `Explicit` is absent because a list of absolute frames is
+    /// not a form's job.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum PatternLayoutChoice {
         /// Stepped along a direction.
@@ -162,6 +162,14 @@ pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
     match winding {
         ArcSweep::Ccw => "counterclockwise",
         ArcSweep::Cw => "clockwise",
+    }
+}
+
+/// The words a leg's coordinate picker shows.
+pub(crate) fn axis_label(axis: CoordinateAxis) -> &'static str {
+    match axis {
+        CoordinateAxis::X => "until x",
+        CoordinateAxis::Y => "until y",
     }
 }
 

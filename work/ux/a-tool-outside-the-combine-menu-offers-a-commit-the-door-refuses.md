@@ -38,3 +38,16 @@ Ask `creation_refusal` of each, through `judged`. The loft and the
 profile on a face form their op at the click, from a measurement: form it
 as the panel draws, the measurement kept per landed run, as the pattern
 tool does (`pattern_op`, `DocSession::step_clear_of`).
+
+## Read 2026-12-26 (nothing run)
+
+Are all five still unasked? Four are. The loft tool's new loft now goes through `judged`
+(`crates/viewer/src/pane/loft.rs`); only its commit of a match on a standing loft is `formed`.
+`blend_tool_ui`'s commit, `shell_tool_ui`, the assertion panel and `profile_on_face_ui`
+(`crates/viewer/src/pane/create.rs`) still pass `formed(..)` to `tool_commit_row`.
+Does the profile on a face form its op at the click? Not now: `Drafts::on_face_op`
+(`crates/viewer/src/drafts.rs`) is called as the panel draws, from the trace already shown. The
+other three also hold their op as they draw, so each has an op to hand to `judged`.
+Cost of asking each frame: `DocSession::creation_refusal` keeps its answer per document and op,
+but `reads_the_run` says true for every op outside the Combine menu, so for these it is asked
+again at each landing.

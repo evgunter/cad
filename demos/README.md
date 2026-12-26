@@ -25,8 +25,9 @@ certified cells take minutes, where a scene takes seconds, so they have
 their own command. They ask what a designer asks of a part: whether a
 requirement holds over every size the shop may cut (`plate` and
 `chain`), how far a dimension may move before the part stops being the
-part (`plate`), and whether a pin clears its bore by at least so much
-(`chain`). The header of each example says what it asks and how.
+part (`plate`), and whether a pin has at least so much radial play in
+its bore (`chain`, with the two drawn on one axis: a pin in service
+leans to one side and touches). The header of each example says what it asks and how.
 None of these renders a 3-D picture.
 
 Each body is checked at tiers 1 to 3, and a boolean's result at tier 3′
@@ -81,10 +82,12 @@ says how it is built and what its numbers are held to.
 | `projectbox` | a box with slots, bosses and bores, cut open to show them, with a spring swept along a helix |
 | `lily` | a fairy lantern (*Calochortus pulchellus*): a stem of tubes that run smoothly into each other, a lantern, a bud and leaves |
 | `klein` | a Klein bottle, as a thin wall round the surface |
-| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count |
+| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
-| `clevis` | half a part, mirrored and joined to itself |
+| `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
+| `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
+| `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
@@ -97,10 +100,13 @@ shape visible: the neck runs inside the body.
 
 `demo-tour gallery [dir]` saves each scene that is built as a document,
 as a `.pncad` file: `bracket`, `checks`, `ring`, `diefillet`,
-`heatsink`, `teapot`, `impeller`, `clevis`, `plate`, `chain`, and the
-assembly's workspace in `assembly/`. It uses the functions that the tour
+`heatsink`, `teapot`, `impeller`, `clevis`, `soapdish`, `plate`,
+`chain`, and the assembly's workspace in `assembly/`. It uses the functions that the tour
 itself uses. The other scenes call the kernel directly, and have no
-document to save. Open one with
+document to save. The folder is a store, as the viewer's Save makes one,
+so it also holds a `.pncad-store`. A rerun writes these files afresh, at
+any ε, and leaves the other files in the folder alone, but for
+`assembly/`, which it clears whole. Open one with
 
 ```sh
 cargo run -p viewer --features app
@@ -274,7 +280,9 @@ cd ..
 CAD_RENDER_LOCAL_OVERRIDE=i-accept-local-render-drift ./render-wild.sh
 ```
 
-A file that gains a cell gains its paragraph below in the same change.
+A file that gains a cell gains its paragraph below in the same change, and so
+does one that a tour stop models on: `bearingplate` draws the bracket too, on
+the tour's own sheets.
 `crates/step-import/NOTICE` carries the notices that the audit requires
 separately.
 
@@ -313,13 +321,15 @@ separately.
 > this kernel's chordal approximation of the model's exact surfaces); CadQuery
 > ships no NOTICE file (verified in the license audit).
 >
-> **build123d example model** (`b123d_nema17_bracket`) from
+> **build123d example model** (`b123d_nema17_bracket`, and the bracket of the tour's `bearingplate` stop) from
 > <https://github.com/gumyr/build123d>
 > (`docs/topology_selection/examples/nema-17-bracket.step`), used under the
 > Apache License, Version 2.0 — full text committed at
 > `crates/step-import/tests/fixtures/wild/occ-oss/LICENSE-build123d.txt`. The
 > geometry was modified only by our own tessellation (the rendered facets are
-> this kernel's chordal approximation of the model's exact surfaces). Upstream
+> this kernel's chordal approximation of the model's exact surfaces), except in
+> the tour's `bearingplate` stop, where we also drilled two dowel holes in it
+> and drew it beside a plate of our own. Upstream
 > NOTICE, reproduced: "Copyright (c) 2022-2025 The build123d Contributors.
 > Licensed under the Apache License, Version 2.0. build123d originated from,
 > and was inspired by, the CadQuery project."
@@ -363,7 +373,7 @@ sampled one covers the whole distribution, and proves nothing.
 
 - **`plate-density.svg`**: a plate with two holes. The sheet shows
   where the walls may stand over the widest box that certifies whole,
-  0.625 of the study, beside a cloud that runs past it. A wider box
+  0.625 of each tolerance, beside a cloud that runs past it. A wider box
   has a corner where the web is under its asserted floor.
 - **`chain-density.svg`**: four bars joined end to end, with an error in
   the angle at each joint. The error grows along the chain. The sheet

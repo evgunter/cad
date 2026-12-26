@@ -607,8 +607,8 @@ pub(super) fn extent_of<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T
 /// local-interference case). It is evaluated at every sample, not only
 /// at the midpoint. A band that reaches past its supports, out through
 /// a thin support's far wall say, is predicate 2's: its reach meter
-/// (`blend::reach`) meters every band against every face that is not a
-/// support of its chain.
+/// (`blend::reach`) meters every band against every face of its piece that
+/// is not a support of its chain.
 ///
 /// A torus support never reaches it: no arm takes one ([`arm_roster`]),
 /// and the link refuses when its arm is classified, before predicate 1.
@@ -1360,10 +1360,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
         // convexity margin: that is the decision its convexity came
         // from.
         geom_brep::WedgeVerdict::End { end, margin, .. } => {
-            let convexity = match end {
-                geom_brep::WedgeEnd::Cusp => Convexity::Convex,
-                geom_brep::WedgeEnd::Slit => Convexity::Concave,
-            };
+            let convexity = end.side();
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,

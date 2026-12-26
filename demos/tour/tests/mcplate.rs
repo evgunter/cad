@@ -47,7 +47,7 @@ mod tests {
         println!("mcplate draws {draws:#018x} sheet {sheet:#018x}");
         assert_eq!(
             (draws, sheet),
-            (0xd633_699a_f382_1806, 0x3b1f_a8bd_9bc2_a98e),
+            (0xd633_699a_f382_1806, 0xd6fb_1532_7ba6_815b),
             "the Monte Carlo sheet moved"
         );
     }

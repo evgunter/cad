@@ -9,7 +9,7 @@
 //!
 //! * the CERTIFIED lane's answer covers a box, exactly, and says
 //!   nothing outside it. The widest box of this plate that certifies
-//!   whole is 0.625 of the study in every tolerance
+//!   whole is 0.625 of each of the study's tolerances
 //!   ([`crate::plate::CERTIFIABLE_FRACTION`]), because the corner of a
 //!   wider one has its web under the asserted floor. The zoom panel
 //!   draws where the two walls may stand over that box, beside a cloud
@@ -102,7 +102,7 @@ use pncad::topo::Body;
 
 use crate::plate::{
     CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_REACH, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
-    WEB, WEB_BOUND, WEB_SWING, real_study,
+    WEB, WEB_BOUND, certified_web, real_study,
 };
 
 /// Metres to millimetres, for every printed number.
@@ -132,13 +132,6 @@ const SAMPLE_ALPHA: f64 = 0.03;
 
 /// The certified region's stroke and fill.
 const CERTIFIED_STROKE: &str = "#0f766e";
-
-/// The web over the widest box that certifies whole: its least and its
-/// greatest, in metres.
-fn certified_web() -> (f64, f64) {
-    let swing = CERTIFIABLE_FRACTION * WEB_SWING;
-    (WEB - swing, WEB + swing)
-}
 
 /// One sample, as the sheet needs it: the two holes the kernel built,
 /// and the web it measured.
@@ -308,7 +301,7 @@ pub fn narration(tol: Tol) -> String {
 
     let (least, greatest) = certified_web();
     println!(
-        "   the widest box that CERTIFIES whole is {:.3} of the study in every tolerance: the web \
+        "   the widest box that CERTIFIES whole is {:.3} of each tolerance: the web \
          is proven to stand in [{:.3}, {:.3}] mm over it, where the {} draws ran over \
          [{:.3}, {:.3}] mm and prove nothing",
         CERTIFIABLE_FRACTION,
@@ -689,7 +682,7 @@ fn sheet(
         CERTIFIED_STROKE,
         "bold",
         &format!(
-            "teal: CERTIFIED \u{2014} where the walls may stand over the widest box that certifies whole, {CERTIFIABLE_FRACTION:.3} of the study in every tolerance",
+            "teal: CERTIFIED \u{2014} where the walls may stand over the widest box that certifies whole, {CERTIFIABLE_FRACTION:.3} of each tolerance",
         ),
     );
     text(
