@@ -2,10 +2,13 @@
 id: a-loft-cut-level-over-a-box-runs-out-of-memory
 kind: issue
 title: A loft cut by a level plane over a box runs past 6.5 GB, where f64 cuts it
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: boxfinish/a-search-over-a-box-holds-no-more-than-it-reads
+closed: 2026-12-26
+pr: 11731
 ---
 
 Row 5 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`, which has the harness.
@@ -75,7 +78,7 @@ So that cure ends the memory and certifies no cut by itself.
 
 The frustum's walls are all flat, and two of the other document's are.
 
-## Cured (2026-12-26)
+## Closed (PR 11731)
 
 How far a span leaves its column's domain is added only where the span is not shown to lie in the domain, by one rule for each end
 (`pcurve_cache::escape`). The certificate then holds over the box, and the walk is not reached. Split at `z = 0.4` over ±1e-3, under a
