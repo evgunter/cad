@@ -402,3 +402,47 @@ fn a_conic_and_a_line_are_projected_on_the_round_image() {
         assert_eq!(push == 0.0, read < 1e-10, "{what}");
     }
 }
+
+/// **At an enclosure the image encloses the point's, and certifies**: a
+/// section written as a spline, over walls and poses.
+#[test]
+fn an_enclosures_image_holds_the_points() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut g = fuzz::start("pcurve_cache::stretched_net::enclosure");
+    for case in 0..fuzz::scaled(12) {
+        let ratio = RATIOS[g.below(4)];
+        let on = wall(&mut g, 1.0, ratio);
+        let (frame, section) = parts(&on);
+        let centre = frame.origin() - Point3::origin();
+        let semi = (
+            frame.u_ref() * section.semi_u() + frame.axis() * 0.3,
+            frame.v_ref() * section.semi_v(),
+        );
+        let arc = conic_arc((centre, semi.0, semi.1), g.range(-TAU, TAU), 0.7, 2);
+        let curve = Curve3::Nurbs(Arc::new(arc));
+        let own = project(&curve, None, &on, band).unwrap();
+        let on: Surface<Interval> = on.fixture_at(geom_core::lift::Embed);
+        let curve: Curve3<Interval> = curve.fixture_at(geom_core::lift::Embed);
+        let image = project(&curve, None, &on, band).unwrap();
+        let at = Interval::from_f64;
+        for i in 0..=16 {
+            let t = f64::from(i) / 8.0;
+            let (held, p) = (image.eval(at(t)), own.eval(t));
+            for (held, x) in [(held.x, p.x), (held.y, p.y)] {
+                let ends = held.ends().unwrap();
+                assert!(
+                    ends.lo() - 1e-13 <= x && x <= ends.hi() + 1e-13,
+                    "case {case} at {t}: {x} in {ends:?}"
+                );
+                assert!(
+                    ends.hi() - ends.lo() < 1e-10 * ratio,
+                    "case {case}: {ends:?}"
+                );
+            }
+        }
+        let lane = Some(crate::FittedLane::<Interval>::certified());
+        let row = PcurveCache::certify_projected(image, at(0.0), at(2.0), &curve, &on, band, lane)
+            .unwrap_or_else(|e| panic!("case {case}: {e:?}"));
+        assert!(row.certificate().envelope < 1e-11 * ratio, "case {case}");
+    }
+}
