@@ -60,3 +60,18 @@ code, not traced, the rational one passes by the "no bound" exemption here. So
 to close it before
 `a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest` would make
 those cuts refuse.
+
+**What is left (IMPORTGATE, `importgate/conic-cut-cones`, 2026-12-26).** A
+clamped spline has a proved speed bound at every scalar now, read by knot
+span (`geom::carrier_speed::ProvedSpeed`), so a sphere's pole or a cone's
+apex is read against a rational spline edge as against any other, at import
+and at rest. Exempt still:
+
+- a conic whose slow end passes the point, by the budget: its bound is over
+  the whole carrier (`sampled_near`), and `carrier_speed::speed_sup_between`
+  is the local one. With it, an ellipse in band of a pole refuses where it is
+  passed over today;
+- a spline wall's collapsed side against a rational spline edge
+  (`CarrierUnread::RationalUnderASide`), by rule and not for want of a
+  bound. It waits on `a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest`,
+  as the egg above says.

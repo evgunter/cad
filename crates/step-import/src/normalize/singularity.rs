@@ -2030,7 +2030,7 @@ mod a_pole_inside_a_spline_edge {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         };
         let file = crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap();
         let mut next = 1000;
