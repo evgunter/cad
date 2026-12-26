@@ -120,7 +120,7 @@ fn two_prisms(doc: ProfileDoc, sym: Sym) -> (ProfileDoc, RecipeNodeId, RecipeNod
     (doc, a, b)
 }
 
-fn spelled<R>(members: Vec<R>) -> Bodies<R> {
+fn spelled<S: editor_core::Slot>(members: Vec<editor_core::BodyRead<S>>) -> Bodies<S> {
     Bodies::spelled(members)
 }
 
@@ -468,9 +468,8 @@ fn a_subtracts_chord_between_two_merged_faces_is_named_alike_in_every_symmetry()
 }
 
 /// **A box less a rotated copy of itself names every crossing apart.**
-/// The copy's names are the box's, each qualified `Placed`; the
-/// subtract's sides and crossings carry the read each came in through,
-/// so "from's edge crosses tool's face" and "tool's edge crosses from's
+/// The copy's names are the box's; the subtract passes on the box's and
+/// carries the copy's in through its read, so "from's edge crosses tool's face" and "tool's edge crosses from's
 /// face" are two names: the eight `Crossing` vertices, four spellings
 /// without their reads, and every row of the table are each one
 /// entity's.
@@ -502,11 +501,13 @@ fn a_subtract_of_a_transform_copy_names_each_crossing_apart() {
         .filter(|n| matches!(n.path.first(), Some(RoleSeg::Crossing { .. })))
         .collect();
     assert_eq!(crossings.len(), 8, "eight crossings: {crossings:#?}");
-    // Each read crosses the other: four of from's edges cross tool's
-    // faces, and four of tool's edges cross from's.
-    let read_of = |n: &StableName| match n.path.first() {
-        Some(RoleSeg::From { read, .. }) => *read,
-        other => panic!("a crossing cites a name carried in: {other:?}"),
+    // Each operand crosses the other: four of from's edges cross tool's
+    // faces, and four of tool's edges cross from's. The tool's names are
+    // carried in at the cut, and from's are the box's own.
+    let read_of = |n: &StableName| {
+        let carried = n.node == cut && matches!(n.path.first(), Some(RoleSeg::From { .. }));
+        assert!(carried || n.node == x, "{n:?}");
+        carried
     };
     let mut by_edge_read = std::collections::BTreeMap::new();
     // The same crossings with the reads taken off, and the copy's
@@ -525,7 +526,7 @@ fn a_subtract_of_a_transform_copy_names_each_crossing_apart() {
         *by_edge_read.entry(read_of(edge)).or_insert(0) += 1;
         let inner = |n: &StableName| match n.path.first() {
             Some(RoleSeg::From { of, .. }) => format!("{of:?}"),
-            _ => unreachable!("read above"),
+            _ => format!("{n:?}"),
         };
         bare.insert((inner(edge), inner(face), format!("{sense:?}")));
     }

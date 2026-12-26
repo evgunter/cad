@@ -263,9 +263,6 @@ pub enum ProgramStep<S = crate::VarId> {
     Line(S),
     /// `line_to(target)`.
     LineTo(ProgramTarget<S>),
-    /// `continue_to(target)` — the declared point-target straight
-    /// continuation; `Start` targets close the loop.
-    ContinueTo(ProgramTarget<S>),
     /// `arc_to(spec)` — the sharp arc leg, every §2c mode in the one
     /// unified spec record (derived quantities re-derived at replay).
     ArcTo(ProgramArcData<S>),
@@ -285,8 +282,6 @@ pub enum ProgramStep<S = crate::VarId> {
         /// The authored endpoint (`Start` closes).
         target: ProgramTarget<S>,
     },
-    /// `tangent_arc_to(target)`.
-    TangentArcTo(ProgramTarget<S>),
     /// `arc_onto(target)` — the arc whose END tangent the following
     /// director names; `Start.arrives_tangent()` closes at the verb.
     ArcOnto(ProgramTarget<S>),
@@ -2188,7 +2183,7 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ContinueTo(t) | P::TangentArcTo(t) | P::ArcOnto(t) => {
+            P::LineTo(t) | P::ArcOnto(t) => {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
@@ -2656,7 +2651,6 @@ where
         ProgramStep::Turn(e) => Step::Turn(res(e)?),
         ProgramStep::Line(e) => Step::Line(res(e)?),
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
-        ProgramStep::ContinueTo(t) => Step::ContinueTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
         ProgramStep::EllipseTo {
             c,
@@ -2671,7 +2665,6 @@ where
             winding: *winding,
             target: res_target(target, res)?,
         },
-        ProgramStep::TangentArcTo(t) => Step::TangentArcTo(res_target(t, res)?),
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
@@ -4330,10 +4323,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         }
         (P::Tangent, P::Tangent) | (P::Cusp, P::Cusp) | (P::CloseTo, P::CloseTo) => true,
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
-        (P::LineTo(x), P::LineTo(y))
-        | (P::ContinueTo(x), P::ContinueTo(y))
-        | (P::TangentArcTo(x), P::TangentArcTo(y))
-        | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
+        (P::LineTo(x), P::LineTo(y)) | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
             P::EllipseTo {
@@ -4398,10 +4388,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::Turn(_)
             | P::Line(_)
             | P::LineTo(_)
-            | P::ContinueTo(_)
             | P::ArcTo(_)
             | P::EllipseTo { .. }
-            | P::TangentArcTo(_)
             | P::ArcOnto(_)
             | P::Fillet(_)
             | P::FilletArc { .. }
@@ -4629,7 +4617,6 @@ impl<S> ProgramStep<S> {
             ProgramStep::Turn(a) => ProgramStep::Turn(f(a)?),
             ProgramStep::Line(l) => ProgramStep::Line(f(l)?),
             ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f)?),
-            ProgramStep::ContinueTo(t) => ProgramStep::ContinueTo(t.try_map_slots(f)?),
             ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f)?),
             ProgramStep::EllipseTo {
                 c,
@@ -4644,7 +4631,6 @@ impl<S> ProgramStep<S> {
                 winding: *winding,
                 target: target.try_map_slots(f)?,
             },
-            ProgramStep::TangentArcTo(t) => ProgramStep::TangentArcTo(t.try_map_slots(f)?),
             ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f)?),
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
             ProgramStep::FilletArc { radius, spec } => ProgramStep::FilletArc {
@@ -5387,7 +5373,6 @@ impl LoopProgram<Formula> {
                 Step::Turn(delta) => ProgramStep::Turn(ang_lit(*delta)?),
                 Step::Line(len) => ProgramStep::Line(len_lit(*len)?),
                 Step::LineTo(t) => ProgramStep::LineTo(target_lit(t)?),
-                Step::ContinueTo(t) => ProgramStep::ContinueTo(target_lit(t)?),
                 Step::ArcTo(spec) => ProgramStep::ArcTo(spec_lit(spec)?),
                 Step::EllipseTo {
                     c,
@@ -5402,7 +5387,6 @@ impl LoopProgram<Formula> {
                     winding: *winding,
                     target: target_lit(target)?,
                 },
-                Step::TangentArcTo(t) => ProgramStep::TangentArcTo(target_lit(t)?),
                 Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),
                 Step::FilletArc { radius, spec } => ProgramStep::FilletArc {

@@ -1688,3 +1688,113 @@ fn two_conics_crossings_come_in_one_order_on_either_side_of_the_tie() {
     }
     println!("which is the steeper, by draw: {sides:?}");
 }
+
+/// **Two stretches whose order a box leaves open escalate**, in whichever
+/// order the meetings are listed. Three stand along the `x` axis, and the
+/// other curve can be halfway between two of them alone:
+/// - in `[1.1, 1.6]`, in `[1, 1.2]` and at 5, of three stretches, the first
+///   and the third asked. They are next to each other where the second comes
+///   first. Red where two in an open order are put in either;
+/// - in `[1, 5]`, in `[2, 3]` and at 4, the first two of one stretch, the
+///   first and the third asked. The first can stand past the third, which the
+///   second never does. Red where a meeting is not asked against each one
+///   before it.
+#[test]
+fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
+    use super::{MeetingKind, stretches};
+    use geom_core::{Interval, Real as _, UnitVec3};
+    let at = Interval::from_f64;
+    let from = |x: f64| Point3::new(at(x), at(0.0), at(0.0));
+    let on = |t| Hit::On {
+        t,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let axis = Curve3::line(from(0.0), UnitVec3::exact_x());
+    let a = Span::new(&axis, (at(0.0), at(10.0)));
+    for (places, of, crossed) in [
+        ([(1.1, 1.6), (1.0, 1.2), (5.0, 5.0)], [0, 1, 2], 3.22),
+        ([(1.0, 5.0), (2.0, 3.0), (4.0, 4.0)], [0, 0, 2], 4.3),
+    ] {
+        let other = Curve3::line(from(crossed), UnitVec3::exact_y());
+        let b = Span::new(&other, (at(-1.0), at(1.0)));
+        let points = places.map(|(lo, hi)| {
+            let t = Interval::from_bounds(lo, hi);
+            Meeting {
+                point: axis.eval(t),
+                on_a: on(t),
+                on_b: on(at(0.0)),
+                kind: MeetingKind::Crossing,
+            }
+        });
+        let asked = |list: &[usize]| {
+            let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
+            let first = |&k: &usize| list.iter().position(|&l| of[l] == of[k]).unwrap();
+            let stands: Vec<_> = list.iter().map(first).collect();
+            stretches(&a, &b, (&listed, &stands), band())
+        };
+        assert!(
+            asked(&[1, 2]).is_ok(),
+            "the second and the third are parted"
+        );
+        assert!(asked(&[0, 2]).is_err(), "the first and the third are not");
+        for list in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let got = asked(&list);
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
+                "{places:?} in {list:?}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A meeting at a whole circle's seam is asked against the same neighbours
+/// at either of its two parameters**: the circle has no end there, so the
+/// last meeting is next to the first across it. Two meetings, one at the
+/// seam, part the circle into two arcs, and a curve through the middle of
+/// either leaves the two undecided. Red where only neighbours along the
+/// span are asked, and where the arc across the seam is halved off it.
+#[test]
+fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
+    use super::{MeetingKind, stretches};
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let a = Span::new(&c, (-PI, PI)).endless();
+    let on = |t| Hit::On {
+        t,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let other = 1.0;
+    // Where the other curve crosses the circle, and whether the two meetings
+    // are then told apart: the middle of each arc between them, and neither.
+    for (through, parted) in [
+        ((other + PI) / 2.0, false),
+        ((other - PI) / 2.0, false),
+        (0.3, true),
+    ] {
+        let out = c.eval(through);
+        let ray = Curve3::line(out, geom_core::UnitVec3::checked(out - Point3::origin()));
+        let b = Span::new(&ray, (-0.5, 0.5));
+        for seam in [-PI, PI] {
+            for places in [[seam, other], [other, seam]] {
+                let points = places.map(|t| Meeting {
+                    point: c.eval(t),
+                    on_a: on(t),
+                    on_b: on(0.0),
+                    kind: MeetingKind::Crossing,
+                });
+                let got = stretches(&a, &b, (&points, &[0, 1]), band());
+                assert_eq!(
+                    got.is_ok(),
+                    parted,
+                    "{places:?}, through {through}: {got:?}"
+                );
+            }
+        }
+    }
+}

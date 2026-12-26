@@ -6,12 +6,13 @@
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
 use geom_core::spline::KnotVector;
+use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, chart_side};
-use super::{Edge, Loop, Row, Sheet, SideUnread};
+use super::super::{Channel, ChartSideUnread, CurvedSideWhy, Node, Piece, Rect, chart_side};
+use super::{Edge, Loop, Net, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
-use crate::{Body, FaceKey};
+use crate::{Body, FaceKey, ValidationError};
 
 type P = [f64; 2];
 
@@ -117,6 +118,7 @@ struct On<'a> {
     chart: &'a NurbsSurface<f64>,
     periods: [Option<f64>; 2],
     wound: Option<Channel>,
+    cuts: Cap,
 }
 
 impl<'a> On<'a> {
@@ -125,6 +127,7 @@ impl<'a> On<'a> {
             chart,
             periods: [None, None],
             wound: None,
+            cuts: super::PIECES,
         }
     }
 
@@ -181,14 +184,14 @@ impl<'a> On<'a> {
             v: self.chart.knot_values_v().domain(),
         };
         Sheet::of(
-            &chart,
+            Net::of(&chart),
             (domain, start.map(lift)),
             self.periods.map(|p| p.map(lift)),
             &loops,
             self.wound,
             band,
         )?
-        .side_at(band)
+        .side_within(band, self.cuts)
         .map(|(side, place)| (side, place.at))
     }
 
@@ -357,24 +360,77 @@ fn eight(n: usize, from: f64) -> Vec<P> {
         .collect()
 }
 
+/// `cuts` of a face's edges, and no more.
+fn at_most(cuts: usize) -> Cap {
+    Cap::new(
+        &Counted {
+            name: "curved_side_pieces",
+            unit: "cuts of a face's edges",
+        },
+        cuts,
+    )
+}
+
 /// **A cap decides whether there is an answer, never which**: a figure of
-/// eight bounds no one region, and one of so many pieces that only one of
-/// its lobes can be tried under the cap reads that the cap was reached, and
-/// not that lobe's side.
+/// eight in one edge bounds no one region, and at every cap it reads that, or
+/// that the cap was reached. At some caps its first lobe can be shown clear
+/// and its second cannot, and that is no side.
 ///
 /// *Breaks if* a point that winds otherwise and could not be tried is
 /// passed over, or a reached cap is said as anything else.
 #[test]
 fn a_reached_cap_reads_no_side() {
     let sheet = plane(-6.0, 6.0);
-    let read = |n: usize| {
-        let loops = [(polygon(&eight(n, 1e-6)), vec![])];
-        On::open(&sheet).read([0.0; 2], &loops, witness(), |x| x)
+    let mut p = eight(60, 0.3 / 20.0);
+    p.push(p[0]);
+    let mut pieces = Vec::new();
+    let rows = vec![polyline(&p, &mut pieces)];
+    let loops = [(pieces, rows)];
+    let ran_out = |cuts: usize| {
+        let on = On {
+            cuts: at_most(cuts),
+            ..On::open(&sheet)
+        };
+        match on.read([0.0; 2], &loops, witness(), |x| x) {
+            Err(SideUnread::RanOut(out)) => {
+                assert_eq!(out.spent(), cuts);
+                true
+            }
+            read => {
+                assert_eq!(read, Err(SideUnread::NoOneRegion), "{cuts}");
+                false
+            }
+        }
     };
-    assert_eq!(read(20_000), Err(SideUnread::NoOneRegion));
-    // One lobe's point asks about every piece, and over half of the cap.
-    let cap = read(40_000);
-    assert!(matches!(cap, Err(SideUnread::RanOut(_))), "{cap:?}");
+    let met: Vec<bool> = (0..100).map(ran_out).collect();
+    let enough = met
+        .iter()
+        .position(|met| !met)
+        .expect("a cap that is enough");
+    assert!(enough > 1, "the one edge is cut for either lobe: {enough}");
+    assert!(met[enough..].iter().all(|met| !met));
+}
+
+/// **The cap bounds the cutting and not the face**: a disc of 400 edges, of
+/// which only a few beside the point have to be cut, reads its side under a
+/// cap of 40 cuts.
+///
+/// *Breaks if* what an edge starts as is charged: then a sound face of more
+/// edges than the cap is refused for its size.
+#[test]
+fn a_face_of_more_edges_than_the_cap_is_read() {
+    let sheet = plane(-6.0, 6.0);
+    let on = On {
+        cuts: at_most(40),
+        ..On::open(&sheet)
+    };
+    let round: Vec<P> = (0..400)
+        .map(|i| {
+            let t = core::f64::consts::TAU * f64::from(i) / 400.0;
+            [t.cos(), t.sin()]
+        })
+        .collect();
+    assert_eq!(on.side(&[polygon(&round)], witness()), Ok(Sign::Positive));
 }
 
 /// One edge whose carrier is the polyline through `p`, a point a knot, on
@@ -474,8 +530,8 @@ fn a_weight_not_shown_positive_is_unread() {
     chain[0].net[1][2] = 0.0;
     assert_eq!(on.side(&[chain], witness()), Err(SideUnread::NoBox));
     assert_eq!(
-        ChartSideUnread::from(SideUnread::NoBox),
-        ChartSideUnread::Chain(SplineTrimGap::NoBox)
+        CurvedSideWhy::from(SideUnread::NoBox),
+        CurvedSideWhy::Chain(SplineTrimGap::NoBox)
     );
 }
 
@@ -519,14 +575,13 @@ fn dome(cells: u32, u: P, v: P) -> NurbsSurface<f64> {
 /// Whether tier 3 names `face`'s sense as inverted once its bit is flipped,
 /// and not before.
 fn its_flip_is_named(body: &Body<f64>, face: FaceKey) -> bool {
-    use crate::validate::ValidationError::CurvedSenseInverted;
     let tol = Tol::witness();
     let named = |b: &Body<f64>| {
         let errors = crate::validate_geometric(b, tol).err();
         errors
             .into_iter()
             .flatten()
-            .any(|e| matches!(e, CurvedSenseInverted { face: f } if f == face))
+            .any(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if f == face))
     };
     !named(body) && named(&body.flipped_face_sense_for_tests(face, tol).unwrap())
 }
@@ -605,7 +660,10 @@ fn a_face_is_held_against_the_band_in_metres() {
         );
         let past = chart_side(&body, top, band(0.52));
         assert!(
-            matches!(past, Err(ChartSideUnread::NotFound(_))),
+            matches!(
+                past,
+                Err(ChartSideUnread::Refused(CurvedSideWhy::NotFound(_)))
+            ),
             "{span}: {past:?}"
         );
     }
@@ -773,11 +831,9 @@ fn a_folded_face_reads_its_loop_and_is_refused_as_meeting_itself() {
     }
 }
 
-/// **A body's face whose one loop crosses itself reads no side**, the face
-/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
-/// the walk of that row's block.
-#[test]
-fn a_bodys_loop_that_crosses_itself_reads_no_side() {
+/// A body of two faces on a twisted chart, either side of a loop that
+/// crosses itself.
+fn crossing_walk() -> Body<f64> {
     let twisted = surface(
         (&[0.0, 2.0], 1),
         (&[0.0, 2.0], 1),
@@ -794,11 +850,19 @@ fn a_bodys_loop_that_crosses_itself_reads_no_side() {
         (0.5, 0.8),
         (0.5, 0.6),
     ];
-    let (body, _) = crate::spline_region::rows::sheet(&twisted, &walk);
+    crate::spline_region::rows::sheet(&twisted, &walk).0
+}
+
+/// **A body's face whose one loop crosses itself reads no side**, the face
+/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
+/// the walk of that row's block.
+#[test]
+fn a_bodys_loop_that_crosses_itself_reads_no_side() {
+    let body = crossing_walk();
     for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
         assert_eq!(
             chart_side(&body, face, witness()),
-            Err(ChartSideUnread::NoOneRegion)
+            Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion))
         );
     }
 }
@@ -902,6 +966,7 @@ fn loops_that_wind_a_closed_channel_read_the_band_between_them() {
                 chart: &sheet,
                 periods: [Some(p), None],
                 wound: Some(Channel::U),
+                cuts: super::PIECES,
             };
             assert_eq!(
                 on.side(&loops, witness()),
@@ -912,6 +977,7 @@ fn loops_that_wind_a_closed_channel_read_the_band_between_them() {
                 chart: &other,
                 periods: [None, Some(p)],
                 wound: Some(Channel::V),
+                cuts: super::PIECES,
             };
             let mirrored: Vec<_> = loops.iter().map(|l| transposed(l)).collect();
             assert_eq!(
@@ -934,6 +1000,7 @@ fn a_wound_band_over_two_eps_wide_is_read() {
         chart: &sheet,
         periods: [Some(1.0), None],
         wound: Some(Channel::U),
+        cuts: super::PIECES,
     };
     let around = |w: f64| {
         vec![
@@ -966,7 +1033,7 @@ fn the_windings_that_are_read() {
     use Channel::{U, V};
     let d = |u, v| crate::joint::Deck { u, v, twin: false };
     let open = [false, false];
-    let none = Err(ChartSideUnread::Chain(SplineTrimGap::NoClosedLift));
+    let none = Err(ChartSideUnread::of_chain(SplineTrimGap::NoClosedLift));
     let either = Err(ChartSideUnread::Unencoded);
     for (decks, closed, want) in [
         (vec![d(0, 0), d(0, 0)], [true, true], Ok(None)),
@@ -1540,17 +1607,11 @@ fn a_pocket_is_found_beside_an_edge_of_many_pieces() {
     assert_eq!(read, Ok(Sign::Positive));
 }
 
-/// **The corners that one level passes over are looked from at the next**:
-/// the spot where four corridors meet, whose walls are cut into 504 edges,
-/// so that none of the four corners that touch it is among the first 256
-/// looked from.
-///
-/// *Breaks if* corners are looked from at the first level alone.
-#[test]
-fn a_corner_that_a_level_passes_over_is_looked_from_later() {
-    let sheet = plane(-1.0, 1.0);
+/// Four corridors ([`corridors`]) whose walls are cut into `60k` to `66k`
+/// edges each: `500k + 4` edges in all.
+fn cut_corridors(k: u32) -> Vec<P> {
     let spot = corridors(4, 0.2);
-    let cuts = [60, 61, 63, 66];
+    let cuts = [60 * k, 61 * k, 63 * k, 66 * k];
     let mut p: Vec<P> = Vec::new();
     for i in 0..12 {
         let (a, b) = (spot[i], spot[(i + 1) % 12]);
@@ -1561,6 +1622,19 @@ fn a_corner_that_a_level_passes_over_is_looked_from_later() {
             [0, 1].map(|c| a[c] + (b[c] - a[c]) * t)
         }));
     }
+    p
+}
+
+/// **The corners that one level passes over are looked from at the next**:
+/// the spot where four corridors meet, whose walls are cut into 504 edges,
+/// so that none of the four corners that touch it is among the first 256
+/// looked from.
+///
+/// *Breaks if* corners are looked from at the first level alone.
+#[test]
+fn a_corner_that_a_level_passes_over_is_looked_from_later() {
+    let sheet = plane(-1.0, 1.0);
+    let mut p = cut_corridors(1);
     p.rotate_left(2);
     assert_eq!(p.len(), 504);
     let read = On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x);
@@ -1723,13 +1797,21 @@ fn opened<'a, S: Decide<Value = S>>(
     chart: &'a NurbsSurface<S>,
     start: [S; 2],
     loops: &[Loop<'a, S>],
-) -> Sheet<'a, S> {
+) -> Sheet<'a, S, Net<'a, S>> {
     let held = |(lo, hi): (S, S)| (super::middle(lo), super::middle(hi));
     let domain = Rect {
         u: held(chart.knot_values_u().domain()),
         v: held(chart.knot_values_v().domain()),
     };
-    Sheet::of(chart, (domain, start), [None; 2], loops, None, witness()).unwrap()
+    Sheet::of(
+        Net::of(chart),
+        (domain, start),
+        [None; 2],
+        loops,
+        None,
+        witness(),
+    )
+    .unwrap()
 }
 
 /// The one edge `carrier` over `span`, its image piece 0.
@@ -1858,7 +1940,7 @@ fn a_ray_through_a_wound_loops_start_is_not_read() {
         v: (0.0, 1.0),
     };
     let sheet = Sheet::of(
-        &chart,
+        Net::of(&chart),
         (domain, [0.0; 2]),
         [Some(1.0), None],
         &loops,
@@ -1959,5 +2041,154 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
     assert!(
         (at(0.0, 5.0) - 3.0).abs() < 1e-15,
         "past what a movement reaches"
+    );
+}
+
+// ---- What check 6 says ----
+
+/// Check 6's findings on the curved faces of `body`.
+pub(super) fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
+    let errors = crate::validate_geometric(body, Tol::witness()).err();
+    errors
+        .into_iter()
+        .flatten()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CurvedSideUnread { .. }
+                    | ValidationError::CurvedSenseInverted { .. }
+            )
+        })
+        .collect()
+}
+
+/// Whether check 6 refuses every face of `body` as unread, each for a cause
+/// that `why` takes, whichever way the first face's bit says.
+pub(super) fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&CurvedSideWhy) -> bool) -> bool {
+    let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+    let flipped = body
+        .flipped_face_sense_for_tests(faces[0], Tol::witness())
+        .unwrap();
+    [body, &flipped].into_iter().all(|body| {
+        let found = check_6(body);
+        found.len() == faces.len()
+            && found.iter().zip(&faces).all(|(e, f)| {
+                matches!(e, ValidationError::CurvedSideUnread { face, why: read } if face == f && why(read))
+            })
+    })
+}
+
+/// **Check 6 refuses a spline face whose side it does not read**, whichever
+/// way its bit says: a triangle 1.5ε high, and a loop that crosses itself,
+/// from either side of each. One 2.5ε high is read, so the one of its two
+/// faces whose bit is wrong is named, and the other passes.
+///
+/// *Breaks if* an unread side passes, or is refused as an inverted one.
+#[test]
+fn check_6_refuses_a_side_that_it_does_not_read() {
+    let flat = plane(0.0, 1.0);
+    // Two of its edges run into its apex along the third.
+    let thin = |high: f64| {
+        let turn = [(0.2, 0.2), (0.8, 0.2), (0.5, 0.2 + high * eps())];
+        crate::spline_region::rows::sheet(&flat, &turn).0
+    };
+    assert!(both_faces_refuse(&thin(1.5), |why| matches!(
+        why,
+        CurvedSideWhy::NotFound(_)
+    )));
+    let wide = check_6(&thin(2.5));
+    assert!(
+        matches!(wide[..], [ValidationError::CurvedSenseInverted { .. }]),
+        "{wide:?}"
+    );
+    assert!(both_faces_refuse(&crossing_walk(), |why| *why == CurvedSideWhy::NoOneRegion));
+}
+
+/// **What check 6 leaves to another**: an outline that is one point is tier
+/// 2's, a face with no surface yet check 1's, and loops that encode no side
+/// hold nothing against the bit. Every gap of a chain but a pending one
+/// refuses, and says which it is.
+///
+/// *Breaks if* a cause passes that nothing else refuses, or a defect is told
+/// as a limit.
+#[test]
+fn an_unread_side_refuses_unless_another_says_why() {
+    use SplineTrimGap::{Moved, NoBox, NoCells, NoClosedLift, NoPieces, Pending, Periods};
+    for left in [
+        ChartSideUnread::NoChart,
+        ChartSideUnread::NoOutline,
+        ChartSideUnread::Unencoded,
+        ChartSideUnread::of_chain(Pending),
+    ] {
+        assert_eq!(left.refused(), None, "{left:?}");
+    }
+    let mut said = std::collections::BTreeSet::new();
+    let gaps = [NoCells, Periods, NoClosedLift, Moved, NoPieces, NoBox];
+    for gap in gaps {
+        let why = ChartSideUnread::of_chain(gap).refused();
+        assert_eq!(why, Some(CurvedSideWhy::Chain(gap)));
+        said.insert(CurvedSideWhy::Chain(gap).written(None).to_string());
+    }
+    assert_eq!(
+        said.len(),
+        gaps.len(),
+        "each gap in its own words: {said:?}"
+    );
+    // Loops that bound no one region are the body's defect, and no limit.
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    assert!(CurvedSideWhy::NoOneRegion.end().standing(at_rest).is_err());
+    let limit = Ok(geom_core::ladder::Refusal::Limit);
+    assert_eq!(CurvedSideWhy::Unlifted.end().standing(at_rest), limit);
+}
+
+/// **A reached cap is refused, and as work that ran out**: a sound face can
+/// meet it, so its refusal is neither a defect of the body nor a side that no
+/// version reads.
+///
+/// *Breaks if* a reached cap passes check 6, or is told as a defect or as a
+/// form that is not read.
+#[test]
+fn a_reached_cap_is_refused_as_work_that_ran_out() {
+    let out = geom_core::work::Allowed::fixed(super::PIECES).ran_out(super::PIECES.size());
+    let why = ChartSideUnread::Refused(SideUnread::RanOut(out).into()).refused();
+    assert_eq!(why, Some(CurvedSideWhy::RanOut(out)));
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    let standing = why.unwrap().end().standing(at_rest);
+    assert_eq!(standing, Ok(geom_core::ladder::Refusal::Unsettled));
+}
+
+/// **A point that the search misses is refused as not found**: the spot
+/// where four corridors meet, whose walls are cut into 2,004 edges, stated
+/// from a corner such that none of the four that touch it is looked from
+/// (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+/// The face is sound, so the refusal says that no point was found and not
+/// that the face is thin, and that there is no way through yet. Stated from
+/// its first corner it reads its side.
+///
+/// *Breaks if* the search finds the point: then the row states the next
+/// shape that it misses, or goes. Or if the sentence blames the face.
+#[test]
+fn a_spot_that_the_search_misses_is_refused_as_not_found() {
+    let sheet = plane(-1.0, 1.0);
+    let from = |start: usize| {
+        let mut p = cut_corridors(4);
+        assert_eq!(p.len(), 2_004);
+        p.rotate_left(start);
+        On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x)
+    };
+    assert_eq!(from(0), Ok(Sign::Positive));
+    let why = from(672).map_err(CurvedSideWhy::from);
+    let Err(why @ CurvedSideWhy::NotFound(_)) = why else {
+        panic!("{why:?}");
+    };
+    let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
+    let said = why.written(Some(at_rest)).to_string();
+    assert!(
+        said.contains("no point inside it is found") && said.ends_with(geom_core::NOT_YET_ENDING),
+        "{said}"
+    );
+    assert_eq!(
+        why.end().standing(at_rest),
+        Ok(geom_core::ladder::Refusal::Limit)
     );
 }

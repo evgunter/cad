@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 
 use pncad::authoring::{p2, polygon, validated};
 use pncad::geom_core::{Point3, Tol};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{End, Open, Start};
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::blend::{chamfer_edges, fillet_edges};
 use pncad::sweep::{ExtrudeSide, Extrusion, extrude};
@@ -265,10 +265,10 @@ fn lune() -> ConstructedLoop<f64> {
         .unwrap()
         .turn(FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(p2(0.0, 0.0), tol())
+        .arc_to(End { p: p2(0.0, 0.0) }, tol())
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
         .into()
 }
@@ -304,25 +304,35 @@ fn rounded_rect(x0: f64, y0: f64) -> ConstructedLoop<f64> {
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }

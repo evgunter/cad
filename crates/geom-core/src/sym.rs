@@ -1467,7 +1467,8 @@ pub struct SymBudget {
     pub max_degree: u32,
 }
 
-/// The work bound per term of reach ([`SymBudget::max_work`]). Measured
+/// The term pairs one product may spend, per term of reach
+/// ([`SymBudget::max_work`]). Measured
 /// on the box mitre, the form that sets the door's budget: its largest
 /// product is 30 810 term pairs for forms held at 395 terms, a ratio of
 /// 78; 128 is that rounded up to a power of two, so the door's 512
@@ -3016,6 +3017,20 @@ fn with_work(mut a: SymCounts, b: SymCounts) -> SymCounts {
 struct NodeGuard {
     /// The depth of `Session::outer` with this scope open.
     depth: usize,
+    /// What the enclosing scope is left.
+    leaves: Leaves,
+}
+
+/// **What a node scope leaves the scope it was opened inside** as it
+/// closes ([`node_scope`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Leaves {
+    /// Its record, absorbed: the scope it is inside made it.
+    Its,
+    /// Nothing of its record, which goes where the result goes
+    /// ([`MintScope::kept`]). The `frozen` work column alone stays, which
+    /// is on no record.
+    Nothing,
 }
 
 impl NodeGuard {
@@ -3071,6 +3086,10 @@ impl NodeGuard {
                     )
                 }
             };
+            if self.leaves == Leaves::Nothing {
+                sess.node.counts.frozen += inner.counts.frozen;
+                return Some(record);
+            }
             // The enclosing scope absorbs the record: its counts and its
             // roots, and where that scope is a node's, what the record
             // registered, bracketed and was built over. What a scope
@@ -3169,16 +3188,27 @@ impl Drop for NodeGuard {
 /// replay is on a record some reader of its result receives. What the
 /// unit reads, it reads inside `work` ([`reads`]).
 pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
-    node_scope([], work)
+    node_scope([], Leaves::Its, work)
+}
+
+/// **The open scope rests on `held`**, the record of a result that is
+/// kept ([`MintScope::kept`]): it absorbs the record as it would that of
+/// a scope opened inside it, so each scope that rests on a kept result
+/// leaves what it would leave having made it. A scope that builds on the
+/// result, whose decisions are entered elsewhere, reads the record
+/// instead ([`reads`]) and holds its registrations alone.
+pub fn rest_on(held: &Arc<NodeRecord>) {
+    let ((), _) = apart(|| serve(held));
 }
 
 /// [`MintScope::node`]'s session half: `work` in a node scope of its
 /// own, opened over `upstream`'s registrations in the order given and
 /// over nothing of the scope it is opened inside, and the record it
-/// leaves. Outside
+/// leaves, which the scope around it is left as `leaves` says. Outside
 /// a session there is no state to scope and the record is empty.
 pub(crate) fn node_scope<'a, R>(
     upstream: impl IntoIterator<Item = &'a NodeRecord>,
+    leaves: Leaves,
     work: impl FnOnce() -> R,
 ) -> (R, NodeRecord) {
     let opened = SESSION.with(|s| {
@@ -3193,6 +3223,7 @@ pub(crate) fn node_scope<'a, R>(
         }
         Some(NodeGuard {
             depth: sess.outer.len(),
+            leaves,
         })
     });
     let out = work();
@@ -3222,11 +3253,11 @@ struct Reduction {
     out: Option<Arc<Form>>,
 }
 
-/// **The per-node reduction memo's cap** ([`Session::reductions`]):
+/// **The per-node reduction memo's size** ([`Session::reductions`]):
 /// past this many entries a session stops inserting, and a reduction
 /// it would have kept is computed on every ask, as it was before the
 /// memo. The memo is a pure cache — an entry answers exactly what the
-/// reduction would build ([`reduce_per_node`]) — so the cap moves no
+/// reduction would build ([`reduce_per_node`]) — so its size moves no
 /// form and no decision, only the time a leaf past it takes.
 ///
 /// **Measured**, the most entries one whole-box leaf's session holds
@@ -3235,8 +3266,8 @@ struct Reduction {
 /// ladder; R2's link 1,270 and 2,376 at `1e1·ε`; R2's bracket 575 and
 /// 1,289. An entry is kept only for a form carrying a squared atom, at
 /// most one per distinct form per rule set and ring bound, and a form
-/// the walk reduces is under `EARLY_AB_TERMS` terms. The cap sits more
-/// than ten times above the pad with its ladder, so no measured
+/// the walk reduces is under `EARLY_AB_TERMS` terms. The size is more
+/// than ten times the pad's with its ladder, so no measured
 /// document reaches it, and one that does degrades into the time the
 /// reduction cost before the memo, not into memory.
 // work-bound: unspendable — no loop: the size of a memo, past which the same form is built again
@@ -5765,9 +5796,9 @@ impl<T: Real> Real for Sym<T> {
         Self::literal(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
-        Self::opaque(T::from_computed(x))
+        Sym::opaque(T::from_computed(x))
     }
 
     fn from_place(x: f64) -> Self {
@@ -5843,9 +5874,17 @@ impl<T: Real> Real for Sym<T> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        Self::posed_cone_foot(at, by, apex, k, half_angle)
+        Self::posed_cone_foot(at, by, apex, k, slope)
+    }
+
+    fn slope_sin_cos(self) -> (Self, Self) {
+        self.posed_slope_sin_cos()
+    }
+
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self::posed_sphere_offset(at, o, r)
     }
 
     fn tube_stand(
@@ -6075,6 +6114,16 @@ pub enum Asks {
     Value,
     /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
+    /// A value whose zero is taken as its number reads it: asked where the
+    /// number is undecided, as a [`Asks::Value`] is, and never of a `Zero`
+    /// ([`Decide::zero_as_read_within`]).
+    ZeroAsRead,
+    /// The margin of a pick off the record ([`crate::k_stats::Pick`]): never
+    /// asked, since a pick takes the `Zero` it may prove as it takes no
+    /// answer. Where the number is undecided the read
+    /// door is asked in full, so a pick decides wherever a [`Asks::Value`]
+    /// of the same margin decides a side.
+    Pick,
 }
 
 impl<T: LaneBox> Sym<T> {
@@ -6084,6 +6133,19 @@ impl<T: LaneBox> Sym<T> {
     fn over_its_box(self) -> Option<crate::Interval> {
         (!self.bounds_another_real()).then(|| self.own_number().over_a_box())?
     }
+}
+
+/// The session's note of a quantity whose two `f64` bounds leave it
+/// undecided: one decision its numbers did not settle, with no expression.
+fn note_undecided_between(
+    ends: (f64, f64),
+    witness: crate::Witness,
+    undecided: Indeterminate,
+) -> Indeterminate {
+    note_witness(witness);
+    count_decision(false);
+    report::record(&Err(undecided), false, None, Some(ends));
+    undecided
 }
 
 impl<T: Decide> Sym<T> {
@@ -6098,7 +6160,7 @@ impl<T: Decide> Sym<T> {
     }
 
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
-    /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
+    /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s
     /// at [`Asks::HullBound`].
     fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
@@ -6108,18 +6170,26 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(against);
-        if let Some(deferred) = deferred::defer(self.node(), self.rests(), numeric, self.beside()) {
+        // A pick's `Zero` is never asked for by its margin, nor is one taken as
+        // it is read, so a deferring session is left none to discharge.
+        let listed = !matches!(asks, Asks::Pick | Asks::ZeroAsRead) || numeric.is_err();
+        if listed
+            && let Some(deferred) =
+                deferred::defer(self.node(), self.rests(), numeric, self.beside())
+        {
             count_decision(false);
             return deferred;
         }
         let stands = match (&numeric, asks) {
             (Err(_), _) => false,
-            (Ok(_), Asks::HullBound) => true,
+            (Ok(_), Asks::HullBound | Asks::ZeroAsRead | Asks::Pick) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
         if stands || asks == Asks::HullBound {
             // A bound is read by the first-order enclosure at most, and a
-            // zero of it asks for no proof: `Decide::hull_bound_within`.
+            // zero of it asks for no proof: `Decide::hull_bound_within`. A
+            // pick's asks for none either: `Asks::Pick`; nor does one taken as
+            // it is read: `Asks::ZeroAsRead`.
             let read = if stands {
                 None
             } else {
@@ -6127,7 +6197,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => Decided {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6143,9 +6213,10 @@ impl<T: Decide> Sym<T> {
         // a climb that proved nothing returns. The read door still reads
         // it over a box.
         let refuted = !domain_violation
+            && asks != Asks::Pick
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
-        let answered = if domain_violation || refuted {
+        let answered = if domain_violation || refuted || asks == Asks::Pick {
             None
         } else {
             discharge_checked(self.node(), self.beside())
@@ -6188,9 +6259,10 @@ impl<T: Decide> Sym<T> {
         };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
-        // never pays for it. A refuted margin has none: no form blocked
-        // it, and the report records its numeric outcome alone.
-        if report::active() && refuted {
+        // never pays for it. A refuted margin has none, and a pick's was
+        // asked nothing: no form blocked either, and the report records
+        // its outcome alone.
+        if report::active() && (refuted || asks == Asks::Pick) {
             report::record(&outcome, false, None, self.own_number().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
@@ -6206,6 +6278,9 @@ impl<T: Decide> Sym<T> {
 
 #[cfg(test)]
 mod bracket_rows;
+
+#[cfg(test)]
+mod zero_as_read_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -8776,6 +8851,13 @@ mod reading_rows {
                     proven_zero(
                         Sym::harmonic_belly(curve, o, n)
                             - crate::real::plain_harmonic_belly(curve, o, n),
+                    ),
+                ),
+                (
+                    "sphere_offset",
+                    proven_zero(
+                        Sym::sphere_offset(q, o, n[0])
+                            - crate::real::plain_sphere_offset(q, o, n[0]),
                     ),
                 ),
                 ("quartic_disc", proven_zero(disc - plain_disc)),

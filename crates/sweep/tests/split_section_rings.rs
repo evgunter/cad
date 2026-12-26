@@ -1574,30 +1574,16 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// (`work/embed/a-section-face-against-a-cap-across-their-straight-chord-refuses-at-interval-at-the-finest-eps.md`):
 /// there the row asserts each pose `Embedded` or refused across a
 /// straight chord ([`refused_across_a_straight_chord`]), and any other
-/// refusal, one across the ellipse's arc among them, is red.
+/// refusal is red but one, pinned: at the least ε the half below the seams
+/// at `1`, mirrored, refuses across an arc of the section's ellipse
+/// (`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
+/// un-pin when it lands).
 ///
 /// Red, a cylinder wall against a section face across an arc split to
 /// the depth floor, if a station's distance from the ellipse is read
 /// about its mean circle alone, which reads zero anywhere between its
 /// semi-axes
 /// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
-/// **The arc-held section's `Interval` loss, pinned**: at `Interval` at
-/// the least ε the split of the seam corner's cylinder refuses its minted
-/// section edge's witness at mid-span, whose residual encloses
-/// `[0, 1.6199001374818595e-12]` against ε (its end pin encloses
-/// `[0, 1.11e-12]`, under ε). That is sound, the truth is on the witness,
-/// and the width is the arc-held parameter's
-/// (`work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`,
-/// whose witnesses these rows are: un-pin when it lands).
-fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> bool {
-    let text = format!("{refusal:?}");
-    scalar == "Interval"
-        && tol().eps() == test_utils::least_eps()
-        && text.contains("check: WitnessMidpoint")
-        && text.contains(geom_brep::CertifyRead::WitnessAtMid.key())
-        && text.contains("hi: 1.6199001374818595e-12")
-}
-
 #[test]
 fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
     use topo::clearance::Embedding;
@@ -1609,7 +1595,6 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
         T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
     {
         let at = T::from_f64;
-        let mut lost = 0;
         for (turn, z, t) in [(1.0f64, 2.5, 1.4f64), (FRAC_PI_2_OFF, 2.5, 1.4)] {
             let cylinder = topo::test_support::finished(
                 "the turned cylinder",
@@ -1628,14 +1613,8 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
                 tol(),
             );
-            let halves = match split(&cylinder, &plane, tol()) {
-                Ok(halves) => halves,
-                Err(e) if the_anchors_interval_loss(scalar, &e) => {
-                    lost += 1;
-                    continue;
-                }
-                Err(e) => panic!("seams at {turn}, at {scalar}: splits: {e:?}"),
-            };
+            let halves = split(&cylinder, &plane, tol())
+                .unwrap_or_else(|e| panic!("seams at {turn}, at {scalar}: splits: {e:?}"));
             for (side, part) in [("below", halves.below), ("above", halves.above)] {
                 let SplitPart::Body(half) = part else {
                     panic!("seams at {turn} {side}, at {scalar}: material on both sides");
@@ -1647,6 +1626,25 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                     let chord = scalar == "Interval"
                         && tol().eps() < 1e-11
                         && refused_across_a_straight_chord(&shape, &report.verdict);
+                    let pinned = scalar == "Interval"
+                        && tol().eps() == test_utils::least_eps()
+                        && (turn, side, pose) == (1.0, "below", "mirrored");
+                    if pinned {
+                        assert!(
+                            matches!(
+                                &report.verdict,
+                                Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                                    shared: topo::clearance::SharedCell::Edge(e),
+                                    arm: topo::clearance::CertificateArm::Departure,
+                                    ..
+                                }) if topo::query::edge_carrier_kind(&shape, *e)
+                                    == Some(geom::CurveKind::Ellipse)
+                            ),
+                            "the refusal across the ellipse's arc is pinned: {:?}",
+                            report.verdict
+                        );
+                        continue;
+                    }
                     assert!(
                         matches!(report.verdict, Embedding::Embedded) || chord,
                         "seams at {turn}, {side}, {pose}, at {scalar}: {:?} {:?}",
@@ -1656,11 +1654,6 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
                 }
             }
         }
-        assert_eq!(
-            lost > 0,
-            scalar == "Interval" && tol().eps() == test_utils::least_eps(),
-            "at {scalar}, the anchor's Interval loss is pinned at the least ε alone: {lost} poses"
-        );
     }
     row::<f64>("f64");
     row::<geom_core::Interval>("Interval");
@@ -1713,15 +1706,8 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
             Vec3::new(at(t.sin()), at(0.0), at(t.cos())),
             tol(),
         );
-        let halves = match split(&cylinder, &plane, tol()) {
-            Ok(halves) => halves,
-            Err(e) if the_anchors_interval_loss(scalar, &e) => return,
-            Err(e) => panic!("the cylinder splits, at {scalar}: {e:?}"),
-        };
-        assert!(
-            !(scalar == "Interval" && tol().eps() == test_utils::least_eps()),
-            "the anchor's Interval loss is pinned at the least ε and the split built"
-        );
+        let halves = split(&cylinder, &plane, tol())
+            .unwrap_or_else(|e| panic!("the cylinder splits, at {scalar}: {e:?}"));
         // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.
         let d = turn.cos() * t.sin() + z * t.cos();
         let phi = ((d - 1.5 * t.cos()) / t.sin()).acos();
@@ -1800,5 +1786,66 @@ pub(crate) fn refused_across_a_straight_chord<T: geom_core::Real>(
             !shared.is_empty() && shared.into_iter().all(line)
         }
         _ => false,
+    }
+}
+
+/// **A cut at the edge two walls meet in takes that edge for its section.**
+/// A half turn of a cylinder of height 1 with a cone to half its radius on
+/// it, height 1 too: the two walls meet in a half circle in the plane
+/// between them, and the section runs along it. The join copies the edge,
+/// and mints no arc of its own for the section.
+///
+/// Red where an arc in the plane never stands in for the section.
+#[test]
+fn a_cut_at_the_edge_two_walls_meet_in_copies_it() {
+    let p = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+    let half_turn = finished(
+        "the half turn",
+        sweep::test_support::revolved_about_y(
+            vec![
+                p(0.0, 0.0),
+                p(1.0, 0.0),
+                p(1.0, 1.0),
+                p(0.5, 2.0),
+                p(0.0, 2.0),
+            ],
+            sweep::Revolution::Partial(core::f64::consts::PI),
+            tol(),
+        ),
+        tol(),
+    );
+    let pi = core::f64::consts::PI;
+    // Half the cylinder, and half the frustum `π/3 · (1 + 1/2 + 1/4)`.
+    let (below, above) = (pi / 2.0, pi / 6.0 * 1.75);
+    for up in [1.0, -1.0] {
+        let plane = topo::test_support::split_plane(
+            Point3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, up, 0.0),
+            tol(),
+        );
+        let r = split(&half_turn, &plane, tol()).unwrap();
+        let want = if up > 0.0 {
+            [above, below]
+        } else {
+            [below, above]
+        };
+        for (part, want) in [&r.above, &r.below].into_iter().zip(want) {
+            let half = part.body().expect("both sides hold material");
+            assert_eq!(validate_geometric(half, tol()), Ok(()), "{up:+}");
+            let got = volume(half);
+            assert!((got - want).abs() < 1e-9, "{up:+}: {got}, want {want}");
+        }
+        let arcs = half_turn
+            .edges()
+            .filter(|&(e, _)| {
+                topo::query::edge_carrier_kind(&half_turn, e) == Some(geom::CurveKind::Circle)
+            })
+            .map(|(e, _)| e)
+            .collect::<Vec<_>>();
+        let copied = r.naming.edge_copies.rows();
+        assert!(
+            copied.iter().any(|(_, of)| arcs.contains(of)),
+            "{up:+}: {copied:?} copies no arc"
+        );
     }
 }

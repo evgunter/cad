@@ -146,7 +146,7 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The whole new argument, in order (D9: the order is data),
         /// each read lowered as [`DocEdit::SetParam`]'s read is, and
         /// each index of an indexed member as a slot's formula.
-        members: crate::Bodies<crate::BodyRead<Formula>>,
+        members: crate::Bodies<Formula>,
     },
     /// **Write a loft's sections whole, each with its station, and the
     /// match they join by**: the edit that adds, drops or reorders a
@@ -1449,6 +1449,32 @@ fn lower_operand<P: crate::program::ProfilePayload>(
     lower_read(doc, spoken, slot, read, expected, Reader::of(expected))
 }
 
+/// **A mate's side minted in `doc` with no bundle to hold it**, as the
+/// door writing the mate at `seat` mints it: what a reader of two mates no
+/// placement holds yet evaluates ([`crate::mate::finer_mate`]). `None`
+/// where the door would refuse the read.
+pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    seat: crate::OperandSlot,
+    side: &crate::pose::RoleRead<crate::Operand>,
+) -> Option<crate::pose::RoleRead<VarId>> {
+    let expected = match side.role {
+        Some(role) => {
+            crate::pose::role_kind(role.of(), role, seat.kind())?;
+            crate::SlotKind::Is(role.of())
+        }
+        None => seat.kind(),
+    };
+    // Whoever reads this drops the refusal, so the node it would name is
+    // no placement's.
+    let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
+    let read = lower_operand(doc, &spoken, SlotId::Operand(seat), &side.read, expected).ok()?;
+    Some(crate::pose::RoleRead {
+        read,
+        role: side.role,
+    })
+}
+
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
 /// or, for a selection's body, [`Reader::Observes`].
 fn lower_read<P: crate::program::ProfilePayload>(
@@ -1727,19 +1753,19 @@ fn mint_pose<P: crate::program::ProfilePayload>(
     {
         return Err(shape(PoseFault::NotACopy { var: *copy }));
     }
-    let kind = match (stored.kind(), stored.kept()) {
-        (Some(kind), _) => kind,
-        (None, Some(kept)) => kept.role.map_or_else(
-            || {
-                doc.var(kept.read)
-                    .map(Var::kind)
-                    .unwrap_or_else(|| unreachable!("a lowered read is live"))
-            },
-            crate::pose::PoseRole::kind,
-        ),
-        (None, None) => {
-            unreachable!("every arm but a move, a flip and a carried pose states its kind")
-        }
+    let Some(kind) = stored.kind_over(|&read| doc.var(read).map(Var::kind)) else {
+        // A lowered read is live, so only a cut's pair makes no kind.
+        let PoseDef::Cut { pose, by } = &stored else {
+            unreachable!("every definition but a cut has a kind over live reads")
+        };
+        let of = |read: &RoleRead<VarId>| {
+            crate::mate::side_kind(doc, *read)
+                .unwrap_or_else(|| unreachable!("a lowered read is live"))
+        };
+        return Err(shape(PoseFault::NoCut {
+            pose: of(pose),
+            by: of(by),
+        }));
     };
     mint_anonymous(doc, WrittenDef::Pose(kind, stored))
 }
@@ -1831,8 +1857,12 @@ pub(crate) fn written_index<P>(doc: &Doc<P>, index: &Formula) -> Option<u32> {
 /// ([`written_count`] each), one per index, outermost first; `None`
 /// where an index is no written count or no `u32` holds it.
 pub(crate) fn written_member<P>(doc: &Doc<P>, body: &crate::BodyRead<VarId>) -> Option<Vec<u32>> {
-    body.at
-        .iter()
+    written_key(doc, &body.at)
+}
+
+/// The index values the stored key `at` writes ([`written_member`]).
+pub(crate) fn written_key<P>(doc: &Doc<P>, at: &[VarId]) -> Option<Vec<u32>> {
+    at.iter()
         .map(|&index| u32::try_from(written_count(doc, index)?).ok())
         .collect()
 }
@@ -2139,7 +2169,7 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
             Reached::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Assemble { members }) => members.rows(),
+            Some(Node::Assemble { members }) => members.seated(),
             _ => return Some(Some(k.saturating_sub(inner))),
         };
         if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
@@ -2297,32 +2327,20 @@ pub fn line_into<P>(doc: &mut Doc<P>, line: crate::Pose2Def) -> VarId {
 }
 
 /// **A pose definition minted into `doc` as given**, outside any edit:
-/// of the definition's kind (a flip's is its read's), reading what it
+/// of the definition's kind ([`crate::pose::PoseDef::kind_over`]), reading what it
 /// reads, with no door around it. The test support's rows build their
 /// poses through it.
 ///
 /// # Panics
 ///
-/// If a flip's read is not live.
+/// If a read is not live, or a cut's two make no pose.
 #[doc(hidden)]
 #[track_caller]
 #[allow(clippy::expect_used)]
 pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
-    let kind = match def.kind() {
-        Some(kind) => kind,
-        None => {
-            let Some(kept) = def.kept() else {
-                unreachable!("every arm but a move, a flip and a carried pose states its kind")
-            };
-            match kept.role {
-                Some(role) => crate::pose::PoseRole::kind(role),
-                None => doc
-                    .var(kept.read)
-                    .map(Var::kind)
-                    .expect("a move, a flip or a carried pose reads a live pose"),
-            }
-        }
-    };
+    let kind = def
+        .kind_over(|&read| doc.var(read).map(Var::kind))
+        .expect("a pose definition reads live poses, and a cut a pair that makes one");
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
     doc.vars_mut().insert(id, Var::written(def));
@@ -3145,9 +3163,9 @@ pub enum EditError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// The node this edit writes carries an indexed read its family
-    /// cannot take ([`crate::node::InputFault::IndexedFamily`],
-    /// [`crate::node::InputFault::IndexRank`]).
+    /// The node this edit writes carries an indexed read, or leaves out
+    /// a member, that its family cannot take
+    /// ([`crate::node::InputFault`]).
     IndexedRead {
         /// The node whose read it is.
         node: SpokenNode,
@@ -4776,18 +4794,9 @@ impl EditError {
                 strut_ids_recourse(f, tail, fault)
             }
             Self::IndexedRead { node, fault } => {
-                say!(
-                    f,
-                    by.mention(node),
-                    format_args!(" cannot read that member: {fault}")
-                )?;
-                tail.recourse(
-                    f,
-                    format_args!(
-                        "read the family whole, or spell its members in a list with one index \
-                         each"
-                    ),
-                )
+                let (refused, recourse) = fault.refused_and_recourse();
+                say!(f, by.mention(node), format_args!(" {refused}: {fault}"))?;
+                tail.recourse(f, format_args!("{recourse}"))
             }
             Self::PoseShape { slot, fault, .. } => {
                 // A seat, which is no step's argument.
@@ -5154,7 +5163,14 @@ impl EditError {
                             SlotId::Operand(
                                 crate::OperandSlot::Member(_) | crate::OperandSlot::Cut(_),
                             ),
-                        ) => tail.recourse(f, sentence!("splice it, `…", by.var(var), "`")),
+                        ) => tail.recourse(
+                            f,
+                            sentence!(
+                                "list the members of ",
+                                by.var(var),
+                                ", all of them or all but some"
+                            ),
+                        ),
                         // A family at a seat for one: write the binder,
                         // one node per member, in the seat's own words.
                         (VarKind::Bodies, _) => {
@@ -8133,7 +8149,13 @@ fn check_definition<P: crate::program::ProfilePayload>(
         check_acyclic(new, None)?;
         return check_source_readers(new, id);
     }
-    let Some(expr) = new.var(id).and_then(|v| v.def().defined()) else {
+    // An index is defined by its count, and by the index it comes after:
+    // either can close a cycle.
+    let Some(expr) = new.var(id).and_then(|v| {
+        let def = v.def();
+        def.defined()
+            .or_else(|| def.index().map(|index| &index.count))
+    }) else {
         return Ok(());
     };
     let var = new.spoken_var(id);
@@ -8326,15 +8348,71 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     let Some(fault) = node.input_fault(doc) else {
         return Ok(());
     };
-    let subject = written(doc, id, node);
-    Err(match fault {
-        crate::node::InputFault::IndexedFamily | crate::node::InputFault::IndexRank { .. } => {
-            EditError::IndexedRead {
-                node: subject,
-                fault,
-            }
-        }
+    Err(EditError::IndexedRead {
+        node: written(doc, id, node),
+        fault,
     })
+}
+
+/// **Every member that a list of `new` leaves out, asked of its family
+/// again** ([`Node::input_fault`]), on every arm: an index nested under
+/// another changes how many indices key the family, and a key's index set
+/// at its slot, or its variable's number written, can make two keys one.
+/// No door that writes a list sees either.
+///
+/// A key written for a family of one rank is refused once the family has
+/// another, though it is short enough to be a row's of the new one
+/// ([`crate::Spell`]): what was member 0 is not row 0.
+///
+/// *Not yet*: a member that is read is not asked again
+/// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
+fn check_left_out<P: crate::program::ProfilePayload>(
+    old: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
+    for (&id, node) in new.nodes.iter() {
+        let mut keyed = false;
+        for (seat, read) in node.body_reads() {
+            let Some(less) = node.family_read(seat) else {
+                continue;
+            };
+            let row = read.at.len();
+            if row == 0 && less.is_empty() {
+                continue;
+            }
+            keyed = true;
+            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
+            let (Some(was), Some(rank)) = ranks else {
+                continue;
+            };
+            if old.var(read.read).is_none() || was == rank {
+                continue;
+            }
+            let fault = if row > 0 {
+                crate::node::InputFault::IndexRank {
+                    seat,
+                    found: row,
+                    rank,
+                }
+            } else {
+                // Every key was written for the old rank: the first is said.
+                crate::node::InputFault::LeftOutRank {
+                    seat,
+                    key: 0,
+                    found: less.first().map_or(0, Vec::len),
+                    rank,
+                }
+            };
+            return Err(EditError::IndexedRead {
+                node: written(new, id, node),
+                fault,
+            });
+        }
+        if keyed {
+            check_node_inputs(new, id, node)?;
+        }
+    }
+    Ok(())
 }
 
 /// **An appearance key's name, checked as this document's**: its node
@@ -8483,7 +8561,9 @@ enum Writes {
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
-/// - DM5 and the list floor ([`check_node_inputs`]);
+/// - DM5 and the list floor ([`check_node_inputs`]), and no entry of a
+///   list that names one member as a row, or nothing
+///   ([`Node::written_splice_fault`]);
 /// - a loft's sections ([`loft_structure_fault`]) and the pieces its
 ///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
@@ -8513,6 +8593,12 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
+    if let Some(fault) = node.written_splice_fault(new, doc.nodes.get(&id)) {
+        return Err(EditError::IndexedRead {
+            node: spoken(),
+            fault,
+        });
+    }
     if let Some(fault) =
         loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
     {
@@ -9978,6 +10064,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
+    check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.
@@ -10730,13 +10817,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 });
             };
             let spoken = || doc.spoken(*node);
-            // A splice, `…xs`, reads a family whole (D10 `[repetition]`).
-            let spliced = |slot: crate::OperandSlot| match (members, slot) {
-                (
-                    crate::Bodies::Spelled(entries),
-                    crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i),
-                ) => entries.get(i).is_some_and(crate::Spell::is_splice),
-                _ => false,
+            let mut rewritten = current.clone();
+            let seats = match &rewritten {
+                Node::Subtract { .. } => crate::operand::Seats::CUTS,
+                _ => crate::operand::Seats::MEMBERS,
             };
             let lower =
                 |new: &mut Doc<P>, slot: crate::OperandSlot, member: &crate::BodyRead<Formula>| {
@@ -10745,43 +10829,43 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         &spoken,
                         SlotId::Operand(slot),
                         &member.read,
-                        if spliced(slot) {
-                            crate::SlotKind::Is(VarKind::Bodies)
-                        } else {
-                            member.kind(slot)
+                        // A splice, `…xs`, reads a family (D10
+                        // `[repetition]`).
+                        match members.family_in(seats, slot) {
+                            Some(_) => crate::SlotKind::Is(VarKind::Bodies),
+                            None => member.kind(slot),
                         },
                     )
                 };
-            let mut rewritten = current.clone();
-            let seats = match &rewritten {
-                Node::Subtract { .. } => crate::operand::Seats::CUTS,
-                _ => crate::operand::Seats::MEMBERS,
-            };
             match &mut rewritten {
                 Node::Union { members: list, .. }
                 | Node::Intersect { members: list, .. }
                 | Node::Assemble { members: list, .. }
                 | Node::Subtract { tool: list, .. } => {
-                    let reads =
-                        members.try_map_in(seats, |slot, member| lower(new, slot, member))?;
-                    let mut indices = Vec::new();
-                    for (seat, member) in members.rows_in(seats) {
-                        let mut at = Vec::new();
-                        for (k, formula) in member.rows() {
-                            at.push(lower_index(
-                                new,
-                                &spoken(),
-                                SlotId::Index { seat, k },
-                                formula,
-                            )?);
-                        }
-                        indices.push(at);
-                    }
-                    let mut indices = indices.into_iter();
-                    *list = reads.try_map(|_, &read| {
-                        let at = indices.next().unwrap_or_default();
-                        Ok::<_, EditError>(crate::BodyRead { read, at })
-                    })?;
+                    // The reads first, then every index, each walked in
+                    // the list's own order.
+                    let mut reads = members
+                        .seated_in(seats)
+                        .into_iter()
+                        .map(|(slot, member)| lower(new, slot, member))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let mut indices = members
+                        .rows(seats)
+                        .into_iter()
+                        .map(|(slot, formula)| lower_index(new, &spoken(), slot, formula))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let next = |of: Option<VarId>| {
+                        Ok::<_, EditError>(of.unwrap_or_else(|| {
+                            unreachable!("one variable per read and per index, in one order")
+                        }))
+                    };
+                    *list = members.try_map_slots(
+                        seats,
+                        &mut |_| next(indices.next()),
+                        &mut |_, _| next(reads.next()),
+                    )?;
                 }
                 Node::Loft { first, then, .. } => {
                     let crate::Bodies::Spelled(sections) = members else {
