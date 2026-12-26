@@ -36,7 +36,7 @@ A is a slab whose top leans 0.3 eps per unit (z from -1, x from -L), united with
 | a square post inside the slab, cut off flush | refuses, `DescriptionUncertified` (a span of no length) | builds, all four corners |
 
 - "Right volume" is against the volume computed from the outlines. In the poses that built, the volume is off by 9e-11 at most at eps 1e-9 (52 in all), which no reading at eps can see.
-- The answers are the same at eps 1e-9, 1e-6 and 1.37e-12, with the lean scaled. The last column was run at 1e-9 alone.
+- The answers are the same at eps 1e-9, 1e-6 and 1.37e-12, with the lean scaled. The last column was run at 1e-9 alone, and the fix gives the same at all three.
 - The last column is a control and no fix: a temporary test in `joinable` that refuses a planar join whose vertex stands off the chord. It shows that the join alone makes each of these.
 - A print in `join_one` shows that it joins at P in the first pose, with both edges storing `Intersection` of the leaning top and the floor.
 - **The wrong body goes on.** It was an operand of three more cuts, and all of them built, tier 3 green. A cut through the corner that should leave the leaning top's tip (11 vertices, with the level slab) gives 8.
@@ -45,4 +45,6 @@ A is a slab whose top leans 0.3 eps per unit (z from -1, x from -L), united with
 
 ## The fix
 
-PR 11488. The pair fixes the line of two such edges only where their three vertices are shown to be on the line that the two planes meet in (`geom_brep::off_the_planes_line`). Elsewhere the join reads each edge on the other's carrier, as it does for two edges that store `OnPair`: on it, they join; off it, the vertex stays; in band, the join refuses. Tier 3 asks the same predicate. The poses that build are pinned in `two_long_tops_beside_a_wall` (topo).
+PR 11488. The pair fixes the line of two such edges unless one of their three vertices is shown to stand off the line that the two planes meet in (`geom_brep::off_the_planes_line`), as far as the run's rounding reach can say. Where one is, the join reads each edge on the other's carrier, as it does for two edges that store `OnPair`: on it, they join; off it, the vertex stays; in band, the join refuses. Tier 3 asks the same predicate. The poses are pinned in `two_long_tops_beside_a_wall` and `one_line_of_two_shallow_planes_is_one_edge` (topo).
+
+What it leaves, at the least tolerances: `work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`.

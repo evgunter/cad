@@ -323,26 +323,22 @@ impl Turned<'_> {
 /// ([`Turned`]). The two edges that meet at it name one pair of planes, and run
 /// two ways within the band of both. Red where the join takes the pair for the
 /// line: the corner goes, and one edge runs across it, through the hole where
-/// there is one. The top and the floor cross at `x = 0`: where only the corner
-/// is on that line, or only its neighbours are, the others say that the two
-/// edges are not.
+/// there is one.
 #[test]
 fn a_corner_between_two_near_parallel_tops_stays() {
     let square = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
-    for (what, end, tip, hole, vertices) in [
-        ("the slab's point in the wall", 1.0, 1.5, None, 11),
-        ("a hole beside the corner", 1.0, 1.5, Some(&square[..]), 19),
-        ("the corner on the planes' line", 1.0, 0.0, None, 11),
-        ("its neighbours on the planes' line", 0.0, 1.0, None, 11),
+    for (what, hole) in [
+        ("the slab's point in the wall", None),
+        ("a hole beside the corner", Some(&square[..])),
     ] {
-        let turns = [(end, 0.0), (tip, 0.5), (end, 1.0)];
+        let turns = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
         Turned {
             what,
             slab: &[(-50.0, 0.0), turns[0], turns[1], turns[2], (-50.0, 1.0)],
             wall: &[turns[0], (2.0, 0.0), (2.0, 1.0), turns[2], turns[1]],
             hole,
             turns: &turns,
-            vertices,
+            vertices: if hole.is_some() { 19 } else { 11 },
             area: if hole.is_some() { 51.96 } else { 52.0 },
         }
         .holds();
