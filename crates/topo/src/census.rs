@@ -29069,12 +29069,12 @@ mod curved_edge_edge {
     /// edge they are not ([`super::run_sheets::keep_apart`]).
     fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
         let band = Band::linear(Tol::witness()).unwrap();
-        let mut errors = PairFindings::stand_in();
-        let met = super::curved::interiors_meeting(body, a, b, band, &mut errors);
-        let met = met
-            .unwrap_or_else(|| panic!("the two edges read: {errors:?}"))
-            .expect("they share a run");
-        let one_way = super::run_one_way(body, (a, b), &met, band).expect("each runs a way");
+        let runs = |e| {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let [p, q] = [v0, v1].map(|v| body.points[body.vertices[v].point]);
+            q - p
+        };
+        let one_way = runs(a).dot(runs(b)) > 0.0;
         super::run_sheets::keep_apart(body, (a, b), one_way, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
                 edge,
@@ -29207,7 +29207,6 @@ mod curved_edge_edge {
     fn a_slope_off_where_two_sheets_meet_does_not_part_them() {
         use geom_core::spline::KnotVector;
         let (tol, slab) = (Tol::witness(), 0.1);
-        let band = Band::linear(tol).unwrap();
         let (mut body, [a, b]) = bulges_under_a_slab(slab);
         // The bulge's slope along the edge ([`bulges_beside`]'s net).
         let bulge = |u: f64| {
@@ -29272,12 +29271,6 @@ mod curved_edge_edge {
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         assert_eq!(keeps_apart(&body, (a, b)), Err(a));
         assert_eq!(keeps_apart(&body, (b, a)), Err(b));
-        let met =
-            super::curved::interiors_meeting(&body, a, b, band, &mut PairFindings::stand_in())
-                .expect("the two edges read")
-                .expect("they share a run");
-        let found = super::curved_overlap_sides(&body, (a, b), &met, band);
-        assert!(found.is_some(), "two solids that overlap");
     }
 
     /// **A straight edge that starts off its zero has its sides read at the

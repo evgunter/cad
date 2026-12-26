@@ -106,8 +106,11 @@ where the stretch below is long enough for `ρ`, the strand passes within
 fraction of what is allowed, and `rᵢ ≤ 0.36ρ`. Where the chart ends at the edge,
 as a loft's wall does, the sheet is continued past it with no more curvature. A
 chart whose cells bound no curvature at `p` (a pole, or a crease through `p`)
-gives no direction. The arm is read over the chart's whole reach, halved until
-no crease lies within it.
+gives no direction. *Not yet* the direction read on the edge's own side of a
+crease
+([row](../../../../work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md)).
+The arm is read over the chart's whole reach, halved until no crease lies within
+it.
 
 **Which way.** The spline is asked only for a place. Let `q` be its point a
 stretch on, `D` a bound on its length from `p` to `q`, and `B = 2D`. The

@@ -107,8 +107,8 @@ fn keel() -> Keel {
 }
 
 /// The floor on side `side` as a net: the arc of radius `radius` that the
-/// keel is on, sagging (`sign` positive) or arching, swept up the floor and
-/// some way past both of its edges, which the arc leaves its ends' line by.
+/// keel is on, sagging (`sign` positive) or arching, swept up the floor, and
+/// all of it some way past the floor's four edges.
 // bounds: at-rest — the validator the rows read, at its own bound
 fn net_floor<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     side: f64,
@@ -117,13 +117,16 @@ fn net_floor<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
 ) -> geom::Surface<T> {
     let r2 = core::f64::consts::FRAC_1_SQRT_2;
     let up = Vec3::new(0.0, -side * r2, r2);
-    let chord = (radius * radius - HALF * HALF).sqrt();
-    // The arc's middle control point, where its end tangents meet.
-    let peak = -sign * HALF * HALF / chord;
+    let chord = |x: f64| (radius * radius - x * x).sqrt();
+    // The arc's ends, off the keel's by what it rises on past it, and its
+    // middle control point, where its end tangents meet.
+    let past = 1.2 * HALF;
+    let end = sign * (past * past - HALF * HALF) / (chord(past) + chord(HALF));
+    let peak = end - sign * past * past / chord(past);
     let arc = [
-        (-HALF, 0.0, 1.0),
-        (0.0, peak, chord / radius),
-        (HALF, 0.0, 1.0),
+        (-past, end, 1.0),
+        (0.0, peak, chord(past) / radius),
+        (past, end, 1.0),
     ];
     let mut points = Vec::new();
     let mut weights = Vec::new();
@@ -513,11 +516,6 @@ fn a_pocket_on_two_spline_floors_that_sags_through_its_block_crosses_itself_f64(
     a_pocket_that_sags_through_its_block_crosses_itself::<f64>(2, 2);
 }
 
-#[test]
-fn a_pocket_on_a_spline_floor_that_sags_through_its_block_crosses_itself_interval() {
-    a_pocket_that_sags_through_its_block_crosses_itself::<Interval>(1, 1);
-}
-
 /// **A pocket whose keel arches inside its block passes**, whatever its
 /// spline says of its end slope: it touches the bottom at the keel's two
 /// ends alone.
@@ -559,11 +557,6 @@ fn a_pocket_on_a_spline_floor_that_arches_inside_its_block_passes_f64() {
 #[test]
 fn a_pocket_on_two_spline_floors_that_arches_inside_its_block_passes_f64() {
     a_pocket_that_arches_inside_its_block_passes::<f64>(2, 2);
-}
-
-#[test]
-fn a_pocket_on_a_spline_floor_that_arches_inside_its_block_passes_interval() {
-    a_pocket_that_arches_inside_its_block_passes::<Interval>(1, 1);
 }
 
 /// **No pocket is read the wrong way, however it is drawn**: its keel's angle

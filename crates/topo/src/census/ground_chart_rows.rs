@@ -206,3 +206,166 @@ fn the_error_beside_a_spline_face_holds_the_edge() {
     println!("{read} read of {asked}; the closest to its error {closest}");
     assert!(wrong.is_empty(), "{}\n{}", fuzz::replay(), wrong.join("\n"));
 }
+
+/// The chart of `z = (x²·a + 2·x·y·b + y²·c)/2` over the square of half-side
+/// `half`, exactly, on parameters skewed to `x` and `y`: `x = X + Y/3`.
+fn quadric_chart(half: f64, (a, b, c): (f64, f64, f64)) -> NurbsSurface<f64> {
+    let gap = |p: V, q: V| p.x * q.x * a + (p.x * q.y + p.y * q.x) * b + p.y * q.y * c;
+    let place = |s: f64, t: f64| V::new(half * (s + t / 3.0), half * t, 0.0);
+    // Each point's height is the form's blossom at the net's own knots.
+    let ends = [[-1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]];
+    let mut points = Vec::new();
+    for s in ends {
+        for t in ends {
+            let height = gap(place(s[0], t[0]), place(s[1], t[1]))
+                + gap(place(s[0], t[1]), place(s[1], t[0]));
+            let mid = place(0.5 * (s[0] + s[1]), 0.5 * (t[0] + t[1]));
+            points.push(P::origin() + mid + V::unit_z() * (height * 0.25));
+        }
+    }
+    NurbsSurface::new(clamped(2, 1), clamped(2, 1), points, vec![1.0; 9]).unwrap()
+}
+
+/// The image of an edge that starts at the middle of a chart.
+fn from_middle() -> Pcurve<f64> {
+    let points = vec![Point2::new(0.5, 0.5), Point2::new(0.7, 0.8)];
+    Pcurve::General(Arc::new(
+        NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
+    ))
+}
+
+/// **A chart bends as its jet says**, whatever its parameters: its second
+/// fundamental form at a point is the quadric's it was made of. Red where the
+/// jet's mixed term is dropped, or a direction read as the chart's own.
+#[test]
+fn a_chart_bends_as_the_surface_it_is_of() {
+    let form = (0.7, -0.4, 0.2);
+    let chart = quadric_chart(0.5, form);
+    let image = from_middle();
+    let sheet = Sheet::on_chart(&chart, &image, (P::origin(), 0.0), band()).unwrap();
+    for (x, y) in [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8), (-0.8, 0.6)] {
+        let u = V::new(x, y, 0.0);
+        let got = sheet.bend(P::origin(), V::unit_z(), (u, u));
+        let want = form.0 * x * x + 2.0 * form.1 * x * y + form.2 * y * y;
+        assert!((got - want).abs() < 1e-12, "({x}, {y}): {got}, not {want}");
+    }
+}
+
+/// **A spline face and one it is tangent to**: where the gap between them
+/// takes one sign the edge's own slope stands, and where it takes both the
+/// edge has no direction, for want of a bound on how fast the spline's bend
+/// changes. Red where the second reads a slope no face vouches for.
+#[test]
+fn beside_a_spline_a_tangent_face_leaves_a_crossing_open() {
+    let floor = Surface::Plane {
+        frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
+    };
+    let toward = V::new(0.3, 0.3, 0.0);
+    let edge = Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            clamped(1, 1),
+            vec![P::origin(), P::origin() + toward],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let extent = geom_core::test_support::fixture_lever(toward.norm());
+    let read = |form| {
+        let (chart, image) = (quadric_chart(0.5, form), from_middle());
+        let first = Sheet::on_chart(&chart, &image, (P::origin(), 0.0), band()).unwrap();
+        let sheets = [first, Sheet::at(&floor, P::origin())];
+        along_faces(&sheets, &edge, P::origin(), (0.0, 1.0), (extent, band()))
+    };
+    let dome = read((1.0, 0.0, 1.0));
+    assert!(matches!(dome, Ok(None)), "a dome on its plane: {dome:?}");
+    let saddle = read((1.0, 0.0, -1.0));
+    assert!(
+        matches!(
+            saddle,
+            Err(TouchUnread::Curved(CurvedUnread::EdgeDirection))
+        ),
+        "a saddle through its plane: {saddle:?}"
+    );
+}
+
+/// **A chart that bounds no normal at the point says none**: at a pole and on
+/// a crease, and it is read a millimetre off either. Red where the crease is
+/// not cleared by a shorter reach.
+#[test]
+fn a_chart_is_read_beside_a_pole_or_a_crease_and_not_on_it() {
+    let r2 = core::f64::consts::FRAC_1_SQRT_2;
+    // A quarter disc about the origin, collapsed at `u = 0`.
+    let rim = [(1.0, 0.0, 1.0), (1.0, 1.0, r2), (0.0, 1.0, 1.0)];
+    let mut points = vec![P::origin(); 3];
+    points.extend(rim.map(|(x, y, _)| P::new(x, y, 0.0)));
+    let weights = [rim.map(|r| r.2), rim.map(|r| r.2)].concat();
+    let pole = NurbsSurface::new(clamped(1, 1), clamped(2, 1), points, weights).unwrap();
+    // A rational roof with its ridge at `u = 1/2`.
+    let mut points = Vec::new();
+    for (x, z) in [(0.0, 0.0), (0.5, 0.2), (1.0, 0.0)] {
+        points.extend([0.0, 1.0].map(|y| P::new(x, y, z)));
+    }
+    let weights = vec![1.0, 1.0, 1.2, 1.2, 1.0, 1.0];
+    let roof = NurbsSurface::new(clamped(1, 2), clamped(1, 1), points, weights).unwrap();
+    let read = |chart: &NurbsSurface<f64>, u: f64| {
+        let points = vec![Point2::new(u, 0.5), Point2::new(1.0, 0.5)];
+        let image = Pcurve::General(Arc::new(
+            NurbsCurve2::new(clamped(1, 1), points, vec![1.0; 2]).unwrap(),
+        ));
+        Sheet::on_chart(chart, &image, (chart.eval(u, 0.5), 0.0), band()).is_some()
+    };
+    for (what, chart, at) in [("a pole", &pole, 0.0), ("a crease", &roof, 0.5)] {
+        assert!(!read(chart, at), "{what}");
+        assert!(read(chart, at + 1e-3), "beside {what}");
+    }
+}
+
+/// **A chart is read at `Interval` too**, and the box holds the direction
+/// read at `f64`, with an error no less.
+#[test]
+fn a_chart_is_read_at_interval() {
+    use geom_core::{Bounds as _, Interval, lift::Stated};
+    let lift = Interval::from_f64;
+    let chart = quadric_chart(0.5, (0.7, -0.4, 0.2));
+    let wall = Surface::Plane {
+        frame: Frame::new(P::origin(), V::unit_y(), V::unit_x()),
+    };
+    let image = from_middle();
+    let Pcurve::General(on_chart) = &image else {
+        unreachable!("made general")
+    };
+    let to = V::unit_x() * 0.2;
+    let edge = NurbsCurve3::new(
+        clamped(1, 1),
+        vec![P::origin(), P::origin() + to],
+        vec![1.0; 2],
+    );
+    let edge = Curve3::Nurbs(Arc::new(edge.unwrap()));
+    let extent = geom_core::test_support::fixture_lever(to.norm());
+    let sheets = [
+        Sheet::on_chart(&chart, &image, (P::origin(), 0.0), band()).unwrap(),
+        Sheet::at(&wall, P::origin()),
+    ];
+    let got = along_faces(&sheets, &edge, P::origin(), (0.0, 1.0), (extent, band()));
+    let want = got.unwrap().expect("the faces cross");
+    let (chart, wall) = (chart.fixture_at(lift), wall.fixture_at(Stated(&lift)));
+    let image = Pcurve::General(Arc::new(on_chart.fixture_at(lift)));
+    let at = Point3::<Interval>::origin();
+    let sheets = [
+        Sheet::on_chart(&chart, &image, (at, Interval::zero()), band()).unwrap(),
+        Sheet::at(&wall, at),
+    ];
+    let extent = geom_core::test_support::fixture_lever(lift(to.norm()));
+    let edge = edge.fixture_at(Stated(&lift));
+    let toward = (Interval::zero(), Interval::one());
+    let got = along_faces(&sheets, &edge, at, toward, (extent, band()));
+    let got = got.unwrap().expect("the faces cross");
+    let (d, w) = (got.dir.get(), want.dir.get());
+    for (x, y) in [(d.x, w.x), (d.y, w.y), (d.z, w.z)] {
+        let e = x.ends().expect("a number");
+        assert!(
+            e.lo() <= y && y <= e.hi() && e.hi() - e.lo() < 1e-9,
+            "{x:?} of {y}"
+        );
+    }
+}
