@@ -108,7 +108,7 @@ use super::enclose::{
     implicit_gradient_enclosure, implicit_sign_enclosure, refused_box,
 };
 use super::exhaust::UvRect;
-use super::section::{SectionReader, magnitude, sign};
+use super::section::{EnclosedNet, SectionReader, magnitude, sign};
 use geom_core::bisect::{Budget, Step, bisect_within};
 
 mod fold;
@@ -492,11 +492,12 @@ pub(crate) fn side_readers<'p, T: CertifiedBounds>(
     let partner = partner.into();
     SIDES.map(|side| {
         let (knots, row, weights) = super::boundary::side_row_parts(boxes.surface(), side);
-        let control: Vec<[Interval; 3]> = row
+        let points = row
             .iter()
             .map(|c| [c.x, c.y, c.z].map(Interval::from_certified))
             .collect();
-        SectionReader::implicit_enclosed(&knots, &control, &weights, partner.0)
+        let net = EnclosedNet::new(&knots, points, &weights)?;
+        SectionReader::implicit_enclosed(&net, partner.0)
     })
 }
 
