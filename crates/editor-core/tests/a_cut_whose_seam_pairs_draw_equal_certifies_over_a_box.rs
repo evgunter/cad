@@ -10,7 +10,7 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    Dimension, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, UnitSym, VarDecl, VarName,
 };
 use geom_core::Tol;
@@ -57,9 +57,9 @@ fn cut(loops: Vec<LoopProgram<Formula>>, half: f64) -> ProfileDoc {
             distribution: Some(uniform(half)),
         }),
     });
-    let slab_of = |r: &mut Recorder, loops, height| {
+    let slab_of = |r: &mut Recorder, loops: Vec<LoopProgram<Formula>>, height| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops,
+            loops: loops.into_iter().map(LoopEntry::Drawn).collect(),
             ids: Vec::new(),
             on: None,
         }));
