@@ -85,8 +85,7 @@ fn every_census_predicate_on_the_log_has_words() {
     for p in [
         CensusRead::ConfinedCarrier,
         CensusRead::EdgeFace,
-        CensusRead::EdgesCross,
-        CensusRead::EdgesParallel,
+        CensusRead::EdgesMeet,
         CensusRead::PierceLever,
         CensusRead::RaysNear,
         CensusRead::RaysRound,
