@@ -156,13 +156,15 @@ fn within<T: Decide>(
     he_plus: bool,
     tangent: Vec3<T>,
 ) -> BendBounds<T> {
+    // work-bound: unspendable — every sample is read, and how tight the reaches are turns on how many
     const SAMPLES: u32 = 4;
     let Ok(cover) = carrier.cover_over(geom::cover::ParamWindow::new(t0, t1)) else {
         return BendBounds::Unbounded;
     };
     let base = carrier.eval(if he_plus { t0 } else { t1 });
     let t = tangent.normalize();
-    // The farthest any point of the edge stands along a direction: a looser cover shows the edge in a plane less often, and never wrongly.
+    // The farthest any point of the edge stands along a direction: a looser
+    // cover shows the edge in a plane less often, and never wrongly.
     let reach = |dir: Vec3<T>| {
         let (least, most) = cover.range_along(base, dir);
         least.abs().max(most.abs())
