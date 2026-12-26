@@ -26,7 +26,7 @@ fn solid(
     at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let section = Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     });

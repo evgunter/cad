@@ -149,7 +149,11 @@ fn translate(r: &mut Recorder, input: RecipeNodeId, t: [Formula; 3]) -> RecipeNo
 
 fn prism(r: &mut Recorder, corners: &[(f64, f64)], height: f64) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(corners.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(corners.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -621,7 +625,9 @@ fn report_key_tells_two_budgets_apart() {
     );
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).expect("square"),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+                .expect("square")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1367,7 +1373,8 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("plate"),
+            .expect("plate")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1379,10 +1386,13 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
     });
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
-                radius: Formula::named(name(radius), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [centre, len(0.0)],
+                    radius: Formula::named(name(radius), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));

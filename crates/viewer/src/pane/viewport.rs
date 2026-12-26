@@ -6670,7 +6670,7 @@ mod tests {
             let base = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+                    loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
                 },
             );
             let cube = made(
@@ -6705,11 +6705,9 @@ mod tests {
             let lone = made(
                 &mut session,
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(
-                        [-0.06, 0.0],
-                        0.01,
-                        0.01,
-                    )],
+                    loops: vec![
+                        crate::test_support::rectangle_loop([-0.06, 0.0], 0.01, 0.01).into(),
+                    ],
                 },
             );
             session.pump();

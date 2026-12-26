@@ -101,7 +101,7 @@ fn boss_tracing(
     let (doc, footprint) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,
@@ -541,13 +541,19 @@ fn a_boss_on_a_revolved_band_is_unproven() {
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::LineTo(point(len(RADIUS), 0.0)),
-                ProgramStep::LineTo(point(Formula::add(len(RADIUS), t).expect("a length"), 1.0)),
-                ProgramStep::LineTo(point(len(0.0), 1.0)),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::LineTo(point(len(RADIUS), 0.0)),
+                    ProgramStep::LineTo(point(
+                        Formula::add(len(RADIUS), t).expect("a length"),
+                        1.0,
+                    )),
+                    ProgramStep::LineTo(point(len(0.0), 1.0)),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -600,14 +606,17 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -R])),
-                ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, R])),
-                    b: scl(1.0),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, -R])),
+                    ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                        target: ProgramTarget::Point(len2([0.0, R])),
+                        b: scl(1.0),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

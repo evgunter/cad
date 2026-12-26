@@ -58,7 +58,8 @@ pub fn document() -> CorpusDoc {
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)])
-                .expect("finite plate corners"),
+                .expect("finite plate corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -71,10 +72,13 @@ pub fn document() -> CorpusDoc {
 
     let hole = |cx: f64| {
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })

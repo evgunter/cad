@@ -111,7 +111,7 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
         }),
     ]);
     let seg_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![seg_loop],
+        loops: vec![seg_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -123,10 +123,13 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
     });
     let bore_centre_y = Formula::mul(plen("chord_half"), scl(0.2)).expect("Length * Scalar");
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), bore_centre_y],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), bore_centre_y],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));

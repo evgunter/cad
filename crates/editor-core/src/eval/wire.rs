@@ -2268,8 +2268,8 @@ fn heading<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> Vec2<T> {
 /// Every road spells it through [`DirectionRefusal::node_error`].
 #[derive(Debug, Clone, Copy)]
 pub struct DirectionRefusal {
-    /// Which vector refused, in the words a user reads — "frame x axis",
-    /// "frame y axis".
+    /// What refused, in the words a user reads: a vector ("frame x axis",
+    /// "frame y axis") or the "frame origin".
     pub role: &'static str,
     /// What the kernel's direction door said.
     pub error: UnitVec3Error,
@@ -7503,10 +7503,20 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
     let chain = path_value(path_view, path)?;
-    let (legs, places) =
-        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+    let (legs, places) = path_legs(
+        &chain,
+        section_radius(&section.validated),
+        heading(vals, SlotId::Heading),
+        band(tol)?,
+    )
+    .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol).map_err(|e| {
-        NodeErrorKind::PathSweep(path_refusal(e, &places, (&section.validated, &legs)))
+        NodeErrorKind::PathSweep(path_refusal(
+            e,
+            &places,
+            &chain,
+            (&section.validated, &legs),
+        ))
     })?;
     // Eager N4 emission, before the body is handed to its frame.
     let table =
@@ -7523,10 +7533,11 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 /// (reaching across or touching its axis, or wholly inside the bend) is
 /// the corner's own refusal, whose recourse is to round it, or the arc's,
 /// whose recourse is its radius: `section` against `legs`, the ones the
-/// sweep was handed.
+/// sweep was handed for `chain`.
 fn path_refusal<T: Decide>(
     e: sweep::PathSweepError,
     places: &[super::PathPlace],
+    chain: &profile::PlanarChain<T>,
     (section, legs): (&profile::ValidatedProfile<T>, &[sweep::PathLeg<T>]),
 ) -> super::PathSweepRefusal {
     use super::{PathPlace, PathSweepRefusal};
@@ -7556,9 +7567,17 @@ fn path_refusal<T: Decide>(
             if not_outside_the_bend =>
         {
             let centre = axis.origin - Point2::origin();
+            let turned = centre.norm();
+            let drawn = match chain.legs().nth(leg).map(|leg| leg.segment) {
+                Some(profile::ConstructedSegment::Arc { arc, .. }) => arc.radius,
+                _ => turned,
+            };
+            let ratio = |of: T| Told::about(&of, Dimension::Dimensionless, 3);
+            let told = |radius: T| Told::about(&radius, Dimension::Length, 3);
             PathSweepRefusal::Bend {
                 leg,
-                radius: Told::about(&centre.norm(), Dimension::Length, 3),
+                radius: told(drawn),
+                turned: (ratio(turned / drawn) != ratio(T::one())).then(|| told(turned)),
                 reach: Told::at_least(&section_reach(section, centre), Dimension::Length),
                 source: Arc::new(e),
             }
@@ -7568,6 +7587,29 @@ fn path_refusal<T: Decide>(
             source: Arc::new(e),
         },
     }
+}
+
+/// **How far a section reaches from the sketch's origin**, where its path
+/// starts, or further: the farthest vertex, and past an arc's both ends
+/// the far side of its circle.
+fn section_radius<T: Decide>(section: &profile::ValidatedProfile<T>) -> T {
+    let from_origin = |p: Point2<T>| (p - Point2::origin()).norm();
+    let mut reach = T::zero();
+    for lp in section.loops() {
+        for (vertex, segment) in lp.vertices().iter().zip(lp.segments()) {
+            reach = reach.max(from_origin(*vertex));
+            reach = match segment.kind {
+                profile::SegmentKind::Line { .. } => reach,
+                profile::SegmentKind::Arc { arc, .. } => {
+                    reach.max(from_origin(arc.centre) + arc.radius)
+                }
+                profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    reach.max(from_origin(ellipse.centre) + ellipse.semi_max())
+                }
+            };
+        }
+    }
+    reach
 }
 
 /// **How far `section` reaches from its origin along `toward`**, for a
@@ -7603,24 +7645,26 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
 
 /// **A path's legs in its sweep's section coordinates** (DESIGN
 /// `[variables.kinds]`, a path sweep), each with its place on the
-/// author's path. The path's start frame stands on the profile: its
-/// start at the origin, its start tangent along +z, and its left, the
+/// author's path, for a section that reaches `reach` from it. The path's
+/// start frame stands on the profile: its start at the origin, its start tangent along +z, and its left, the
 /// side a counterclockwise turn bends toward, along `heading`. So the
 /// path's plane holds +z and `heading`, and its normal is `heading`
 /// turned a quarter turn counterclockwise in the profile's plane: the
 /// direction of every turn's axis.
 ///
-/// A line leg is carried by its length. An arc leg turns by its sweep
-/// about the axis through its centre, which stands `heading` times the
-/// centre's offset to the left of the leg's start; the offset is read
-/// off the leg's own chord and sweep, so no leg's reading carries
-/// another's rounding. A corner turns, by the turn from its arriving
-/// tangent to its leaving one, about the axis through the corner itself,
-/// and is a leg of the sweep's own. A cusp has no side to turn toward,
-/// and refuses.
+/// Each leg is carried as the path says it runs ([`profile::Leg::course`]):
+/// a straight one by its length, and an arc by its turn about the axis
+/// that stands `heading` times its centre's offset to the left of its
+/// start. A corner turns, by the turn from its arriving tangent to its
+/// leaving one, about the axis through the corner itself, and is a leg of
+/// the sweep's own. A cusp has no side to turn toward, and refuses. A nearly
+/// round ellipse arc is a circle's ([`profile::PlanarChain::legs_in_form`]),
+/// and any other refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
+    reach: T,
     heading: Vec2<T>,
+    band: Band,
 ) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
     use super::PathPlace;
     let left = |v: Vec2<T>| Vec2::new(T::zero() - v.y, v.x);
@@ -7631,7 +7675,12 @@ fn path_legs<T: Decide>(
     let mut legs = Vec::new();
     let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (drawn, (leg, joint)) in chain.legs().zip(joints).enumerate() {
+    for (drawn, (leg, joint)) in chain
+        .legs_in_form(reach, band)
+        .into_iter()
+        .zip(joints)
+        .enumerate()
+    {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {
@@ -7648,27 +7697,19 @@ fn path_legs<T: Decide>(
                 places.push(PathPlace::CornerAfter { after: drawn - 1 });
             }
         }
-        match leg.segment {
-            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
-                length: stride.length(),
-            }),
-            profile::ConstructedSegment::Ellipse { .. } => {
+        legs.push(match leg.course {
+            profile::Course::Straight { length } => sweep::PathLeg::Line { length },
+            profile::Course::Ellipse => {
                 return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
             }
-            profile::ConstructedSegment::Arc { arc, .. } => {
-                // The start tangent is the chord's direction turned back
-                // by half the sweep; the centre's offset to its left is
-                // then the arc's signed radius.
-                let chord = leg.to - leg.from;
-                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
-                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
-                legs.push(sweep::PathLeg::Turn {
-                    axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
-                    angle: arc.sweep,
-                });
-            }
-        }
+            profile::Course::Turn { angle, centre_left } => sweep::PathLeg::Turn {
+                axis: axis(Point2::new(
+                    heading.x * centre_left,
+                    heading.y * centre_left,
+                )),
+                angle,
+            },
+        });
         places.push(PathPlace::Leg { leg: drawn });
     }
     Ok((legs, places))
@@ -8159,5 +8200,30 @@ mod union_row_tests {
             VarId::new(3, 3),
         ];
         assert_eq!(member_ranks(&reads).ok(), Some(vec![2, 0, 1, 0]));
+    }
+}
+
+#[cfg(test)]
+mod frame_origin_rows {
+    use super::*;
+
+    /// **A frame whose origin is not finite is told as a point**, which has
+    /// no length. Red with the origin's refusal worded as a direction's.
+    #[test]
+    fn a_frame_origin_that_is_not_finite_is_told_as_a_point() {
+        let (x, y) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+        let refused = |at: f64| {
+            frame_axes(Point3::new(at, 0.0, 0.0), x, y, Band::least())
+                .err()
+                .map(|e| e.node_error().to_string())
+        };
+        assert_eq!(refused(0.0), None);
+        for at in [f64::INFINITY, f64::NAN] {
+            let said = refused(at).unwrap_or_default();
+            assert!(
+                said.starts_with("the frame origin is not a finite point."),
+                "{said:?}"
+            );
+        }
     }
 }

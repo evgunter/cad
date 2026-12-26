@@ -25,7 +25,7 @@ const MARGIN: f64 = 1.0e-3;
 fn free_circle(tol: Tol) -> (DocSession, RecipeNodeId) {
     let mut session = DocSession::inline(Doc::empty_derived("free-move-box", tol), tol);
     let made = session.perform(SessionOp::AddProfile {
-        loops: vec![common::circle_at([0.0, 0.0], RADIUS)],
+        loops: vec![common::circle_at([0.0, 0.0], RADIUS).into()],
     });
     assert!(made.refusal.is_none(), "{:?}", made.refusal);
     session.pump();

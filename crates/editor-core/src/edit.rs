@@ -264,7 +264,7 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         node: RecipeNodeId,
         /// The whole new program, outer loop first then holes in
         /// description order — every loop stated in full.
-        loops: Vec<crate::program::LoopProgram<Formula>>,
+        loops: Vec<crate::program::LoopEntry<Formula>>,
         /// Per new loop, per step in program order: the id of the old
         /// step it keeps, or `None` for a new step.
         ids: Vec<Vec<Option<StepId>>>,
@@ -2557,8 +2557,8 @@ fn lower_loops<P>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: SpokenNode,
-    loops: &[crate::LoopProgram<Formula>],
-) -> Result<Vec<crate::LoopProgram>, EditError> {
+    loops: &[crate::LoopEntry<Formula>],
+) -> Result<Vec<crate::LoopEntry>, EditError> {
     let mut lowered = Vec::with_capacity(loops.len());
     for (li, lp) in loops.iter().enumerate() {
         let mut lp = lp.clone();
@@ -7137,7 +7137,7 @@ fn check_strut_ids(
 fn settle_step_ids(
     node: &SpokenNode,
     old: &[Vec<StepId>],
-    new: &[crate::program::LoopProgram],
+    new: &[crate::program::LoopEntry],
     ids: &[Vec<Option<StepId>>],
     mint: &mut crate::mint::Mint,
 ) -> Result<(Vec<Vec<StepId>>, std::collections::BTreeSet<StepId>), EditError> {
@@ -9137,7 +9137,7 @@ impl Recording<'_, crate::ProfileProgram> {
         &mut self,
         body: crate::BodyRead<Formula>,
         face: crate::StableName,
-        loops: Vec<crate::LoopProgram<Formula>>,
+        loops: Vec<crate::LoopEntry<Formula>>,
         on: OnFace,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> Result<RecipeNodeId, EditError> {
@@ -9677,7 +9677,7 @@ pub fn draw_on_face(
     doc: &Doc<crate::ProfileProgram>,
     body: crate::BodyRead<Formula>,
     face: crate::StableName,
-    loops: Vec<crate::LoopProgram<Formula>>,
+    loops: Vec<crate::LoopEntry<Formula>>,
     on: OnFace,
     opts: &crate::EvalOptions,
     cancel: &crate::CancelToken,

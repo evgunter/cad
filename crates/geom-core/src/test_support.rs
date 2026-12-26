@@ -344,6 +344,10 @@ pub fn try_rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> Result<RigidMotion<T>
 
 /// [`try_rigid`] at a band the suite states.
 ///
+/// At `f64` what is stored is the rotation nearest the columns. At a box
+/// scalar it is the columns stepped once as computed, so a suite that
+/// hands in a matrix off rigid there holds one that is off rigid.
+///
 /// # Errors
 ///
 /// The refusal, naming the margin.

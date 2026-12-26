@@ -1657,21 +1657,24 @@ fn square_part<T: Real>(a: Vec3<T>, x: Vec3<T>) -> Vec3<T> {
 /// opened to the floats either side of it, which holds every real that
 /// rounds to it, and the pair lies along one line where the enclosure of
 /// each component of `a × x` holds zero. So a multiple of `a` rounded once
-/// a component is always found, and so is one of the vector that `a` was
-/// normalized from.
+/// a component is found, and so is one of the vector that `a` was
+/// normalized from, where no component underflows: `a` is a unit vector,
+/// whose zero opens to less than what a small raw axis lost.
 ///
 /// Read at a scalar whose value is one number a component. Elsewhere it is
 /// `false`: an enclosure carries its own rounding, and the residual's
-/// decision reads it.
+/// decision reads it. That reads a point box as exactly its number, so
+/// within a few roundings of parallel an enclosure can admit a pair that
+/// `f64` refuses.
 fn along_as_stored<T: SpanLocate>(a: Vec3<T>, x: Vec3<T>) -> bool {
-    let open = |v: Vec3<T>| {
+    let opened = |v: Vec3<T>| {
         let open = |x: T| {
             let x = x.point_value().filter(|x| x.is_finite())?;
             Some(crate::Interval::from_bounds(x.next_down(), x.next_up()))
         };
         Some(Vec3::new(open(v.x)?, open(v.y)?, open(v.z)?))
     };
-    let (Some(a), Some(x)) = (open(a), open(x)) else {
+    let (Some(a), Some(x)) = (opened(a), opened(x)) else {
         return false;
     };
     let c = a.cross(x);
@@ -2097,7 +2100,8 @@ impl<T: Decide> RigidMotion<T> {
     ///
     /// Evaluation order (fixed, D9): `u = normalize(u_raw)`, then
     /// `v_perp` the part of `v_raw` square to `u` (`square_part`: `u ×
-    /// (v_raw × u)` at `f64`, `v_raw − u·(v_raw·u)` at an enclosure), then
+    /// (v_raw × u)` at `f64`, `v_raw − u·(v_raw·u)` at an enclosure; zero
+    /// where `v_raw` lies along `u` in its stored numbers), then
     /// `v = normalize(v_perp)`, then `w = u × v`, over its length at a point
     /// scalar. On a pair that is
     /// already exactly orthonormal every step is exact and the frame's
@@ -2202,7 +2206,8 @@ impl<T: Decide> RigidMotion<T> {
     /// than at the call site.
     ///
     /// Evaluation order (fixed, D9): the residual
-    /// `reference − aim·(reference·aim)` decided, then the frame the
+    /// `reference − aim·(reference·aim)` decided, as zero where the
+    /// reference lies along the aim in its stored numbers, then the frame the
     /// pair states ([`Self::squared_about_stated`]): `u` the residual's
     /// normalize and `v = aim × u`; where the aim and the reference are
     /// stated points at an enclosure scalar, `u` and `v` the `f64`
@@ -6640,7 +6645,7 @@ mod mint_rows {
 
     /// **A reference off its axis by more than the stored numbers' rounding
     /// is admitted**: turned off a drawn axis by `2⁻⁴⁸` and up it states a
-    /// frame, and off a world axis by any part the format holds beside it.
+    /// frame, and off a world axis by a part of `1e-160` and up.
     /// Red with the numbers opened by sixteen of their spacings.
     #[test]
     fn a_reference_just_off_its_axis_states_a_frame() {

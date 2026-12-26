@@ -65,6 +65,6 @@ it. The acceptance is `a_reference_along_its_axis_is_refused_at_the_least_band`,
 and a STEP cylinder with such a placement is
 `a_placement_whose_reference_lies_along_a_tilted_axis_refuses`.
 
-A pair printed to a few digits whose prints are no multiple of each other
+A pair printed to 15 digits or fewer whose prints are no multiple of each other
 still states a frame: the two directions stand about a unit of the last
 digit apart, and the frame they define is the one that the file states.

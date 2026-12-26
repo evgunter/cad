@@ -64,7 +64,7 @@ fn both_blends() -> BothBlends {
     let mut r = corpus::Recorder::new();
     let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -453,7 +453,7 @@ fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId
     let square =
         |x0: f64| LoopProgram::polygon([(x0, 0.0), (x0 + L, 0.0), (x0 + L, L), (x0, L)]).unwrap();
     let pa = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square(0.0)],
+        loops: vec![square(0.0).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -463,7 +463,7 @@ fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId
         slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square(3.0)],
+        loops: vec![square(3.0).into()],
         ids: Vec::new(),
         on: None,
     }));
