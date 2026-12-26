@@ -47,6 +47,7 @@
 use std::collections::BTreeMap;
 
 use geom::Surface;
+use geom_core::interval::max_bound;
 use geom_core::{Point3, Vec3};
 
 use crate::classes::class_roots;
@@ -190,7 +191,7 @@ fn linked(solid: &SolidSpec, a: &Worn, b: &Worn, file: FileBand) -> Option<f64> 
                 let facing = |p: &&Placed| solid.faces[p.face].sense == sense;
                 farthest(solid, w.faces.iter().filter(facing), on)
             };
-            let apart = off(a, sense, b.record)?.max(off(b, sense == agree, a.record)?);
+            let apart = max_bound(off(a, sense, b.record)?, off(b, sense == agree, a.record)?);
             (file.read(Reading::OneRecord, apart) == Read::Zero).then_some(apart)
         })
         .reduce(f64::min)
@@ -207,7 +208,7 @@ fn farthest<'a>(
         .into_iter()
         .try_fold(None, |far: Option<f64>, placed| {
             let apart = gap(solid, placed, record)?;
-            Some(Some(far.map_or(apart, |far| far.max(apart))))
+            Some(Some(far.map_or(apart, |far| max_bound(far, apart))))
         })
         .flatten()
 }
@@ -251,7 +252,7 @@ pub(crate) fn undecided(
         let region = Reach::of(solid, [face]);
         gap(solid, &Placed { face, region }, record)
     };
-    let apart = off(plus, b.record)?.max(off(minus, a.record)?);
+    let apart = max_bound(off(plus, b.record)?, off(minus, a.record)?);
     let later = std::cmp::max_by_key(a.record, b.record, |&r| solid.order(r));
     (file.read(Reading::OneRecord, apart) == Read::InBand)
         .then(|| file.refused(later, file.ambiguous(Reading::OneRecord, apart)))
@@ -330,14 +331,16 @@ fn gap(solid: &SolidSpec, placed: &Placed, record: u64) -> Option<f64> {
 /// that region, lies from plane `to`: the height of a point `p` over `to`,
 /// and of its foot on `own`, are both affine in `p`.
 fn plane_gap(own: geom::Frame<f64>, to: geom::Frame<f64>, region: &Reach) -> f64 {
-    let height = |f: geom::Frame<f64>| f.axis().dot(f.origin() - Point3::origin());
-    let off = |dir: Vec3<f64>, level: f64| {
-        let (lo, hi) = region.along(dir);
-        (lo - level).abs().max((hi - level).abs())
+    let off = |at: Point3<f64>, dir: Vec3<f64>, height: f64| {
+        let (lo, hi) = region.along(at, dir);
+        max_bound((lo + height).abs(), (hi + height).abs())
     };
     let (n, m) = (own.axis(), to.axis());
-    let cosine = n.dot(m);
-    off(m, height(to)).max(off(m - n * cosine, height(to) - height(own) * cosine))
+    let across = m - n * n.dot(m);
+    max_bound(
+        off(to.origin(), m, 0.0),
+        off(own.origin(), across, m.dot(own.origin() - to.origin())),
+    )
 }
 
 /// Whether the pass reads records of `surface`'s kind: a plane, or a round
@@ -357,7 +360,8 @@ fn joinable(surface: &Surface<f64>) -> bool {
 /// metres, read over the region `reach` a face occupies: two axes'
 /// separation there ([`Reach::axes_apart`]), a centre's or
 /// an apex's offset with an axis's tilt levered at the faces' reach from
-/// it, and the difference of their radii, a cone's half-angles levered at
+/// it, and the difference of their radii, a cone's half-angles, by the sine
+/// of their difference, levered at
 /// the faces' reach from its apex. It bounds the farthest a
 /// point of either record lies from the other over that region. `None` for two kinds,
 /// or two cones whose axes point opposite ways (two nappes, never one
@@ -392,7 +396,7 @@ fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) -> Option<f64> {
 /// arbitrary) or a point on it is (an apex, a centre), whether the axis
 /// turns the surface (not a sphere's, whose stored axis is only its
 /// chart's), the difference of their radii, and of two cones'
-/// half-angles.
+/// half-angles, as its sine.
 struct Datums {
     radii: f64,
     on_axis: bool,
@@ -415,11 +419,11 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             turns: true,
             half_angles: None,
         },
-        (&Surface::Cone { half_angle: h1, .. }, &Surface::Cone { half_angle: h2, .. }) => Datums {
+        (&Surface::Cone { slope: h1, .. }, &Surface::Cone { slope: h2, .. }) => Datums {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some((h1.get() - h2.get()).abs()),
+            half_angles: Some(h1.sine_from(h2).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)
@@ -468,14 +472,13 @@ mod tests {
             loops: edges
                 .into_iter()
                 .map(|edge| crate::entities::LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![crate::entities::EdgeUse {
                         edge,
                         forward: true,
                     }],
                 })
                 .collect(),
-            band: false,
         };
         let record = |position| crate::entities::SurfaceRecord {
             surface: surface.clone(),
@@ -550,8 +553,10 @@ mod tests {
                 id: 2 + k as u64,
                 record,
                 sense,
-                loops: vec![crate::entities::LoopSpec { outer: true, uses }],
-                band: false,
+                loops: vec![crate::entities::LoopSpec {
+                    role: crate::entities::BoundRole::Outer,
+                    uses,
+                }],
             });
         }
         solid

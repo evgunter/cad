@@ -1,12 +1,14 @@
 //! **A pipe with a bend round-trips through STEP**: `path_sweep`'s
 //! bodies, whose walls join tangent along the section's circle
 //! (cylinder against torus, torus against torus), come back with their
-//! volume, their faces' kinds and what each edge stores.
+//! volume, their faces' kinds and what each edge stores. So does a taper
+//! that runs into a bend, whose cone crosses the torus along that circle.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 use std::collections::BTreeMap;
 
+use geom::Curve3;
 use geom_brep::{CurveSelector, EdgeDescription};
 use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, Vec3};
 use profile::test_support::bulge_loop;
@@ -123,12 +125,17 @@ fn round_trip(name: &str, body: &AtRestBody<f64>, want: f64) -> AtRestBody<f64> 
 
 /// `body` holds `want` (m³), within its measure's own pad and rounding.
 fn holds(name: &str, body: &AtRestBody<f64>, want: f64) {
+    holds_within(name, body, want, 1e-13);
+}
+
+/// [`holds`], the rounding a `part` of the volume.
+fn holds_within(name: &str, body: &AtRestBody<f64>, want: f64, part: f64) {
     let e = body
         .measure(topo::test_support::pinned_resolution::<f64>(tol()))
         .unwrap_or_else(|e| panic!("{name}: measure: {e:?}"))
         .enclosure;
     assert!(
-        (e.volume - want).abs() <= e.volume_pad + 1e-13 * want,
+        (e.volume - want).abs() <= e.volume_pad + part * want,
         "{name}: volume {} against {want}, pad {}",
         e.volume,
         e.volume_pad
@@ -141,7 +148,16 @@ fn holds(name: &str, body: &AtRestBody<f64>, want: f64) {
 #[derive(Clone, Copy)]
 enum Leg {
     Straight(f64),
-    Turn { ring: f64, toward: f64, angle: f64 },
+    /// Straight on for `length`, to the radius `to`.
+    Taper {
+        length: f64,
+        to: f64,
+    },
+    Turn {
+        ring: f64,
+        toward: f64,
+        angle: f64,
+    },
 }
 
 /// What a wall of the file is stated off its true place by.
@@ -158,6 +174,12 @@ struct Off {
     /// The wall's axis, turned about the pipe's direction at the leg's
     /// start (radians).
     lean: f64,
+    /// A bend's axis, tipped along the pipe at the leg's start (radians).
+    tip: f64,
+    /// Whether one arc of the joint that the leg starts at is stated the
+    /// other way round, its two walls' uses of it turned to match; for any
+    /// leg but the first, whose start is a cap.
+    flip: bool,
 }
 
 /// The pipe's radius in a written file, mm.
@@ -167,43 +189,127 @@ fn p3(v: Vec3<f64>) -> [f64; 3] {
     [v.x, v.y, v.z]
 }
 
+/// **A solid pipe along any chain of legs, as a file states it**
+/// ([`written_hollow`]).
+fn written(start: RigidMotion<f64>, legs: &[Leg], off: Off) -> (String, f64) {
+    written_hollow(start, legs, off, None)
+}
+
 /// **A pipe along any chain of legs, as a file states it**, starting at
 /// `start` along its `w`: two half walls to a leg, split at the section's
 /// azimuths 0 and π, and its volume in mm³ (Pappus: the section's area by
-/// its centre's path).
-fn written(start: RigidMotion<f64>, legs: &[Leg], off: Off) -> (String, f64) {
+/// its centre's path, and a taper's frustum). `bore` is the hollow's
+/// radius over the pipe's, all along it.
+fn written_hollow(
+    start: RigidMotion<f64>,
+    legs: &[Leg],
+    off: Off,
+    bore: Option<f64>,
+) -> (String, f64) {
+    let mut t = Text::default();
+    let mut faces = Vec::new();
+    let mut volume = 0.0;
+    let mut rims = Vec::new();
+    for (scale, outer) in [(Some(1.0), true), (bore, false)] {
+        let Some(scale) = scale else { continue };
+        let (enclosed, ends) = wall(&mut t, start, legs, off, (scale, outer), &mut faces);
+        volume += if outer { enclosed } else { -enclosed };
+        rims.push(ends);
+    }
+    for (end, ahead) in [(0, false), (1, true)] {
+        let (c, u, w, _) = rims[0][end];
+        let frame = t.frame(p3(c), p3(w), p3(u));
+        let plane = t.add(format!("PLANE('',#{frame})"));
+        let bounds: Vec<[(usize, bool); 2]> = rims
+            .iter()
+            .enumerate()
+            .map(|(k, rim)| {
+                let [a, b] = rim[end].3;
+                // The outer rim runs round the cap's normal, the bore's
+                // against it.
+                if ahead == (k == 0) {
+                    [(a, true), (b, true)]
+                } else {
+                    [(b, false), (a, false)]
+                }
+            })
+            .collect();
+        let bounds: Vec<&[(usize, bool)]> = bounds.iter().map(|b| &b[..]).collect();
+        faces.push(t.face_loops(plane, &bounds, ahead));
+    }
+    (t.solid(&faces, "1.E-6"), volume)
+}
+
+/// A pipe's end: its centre, its section's azimuth 0, its direction, and
+/// the rim's two arcs.
+type End = (Vec3<f64>, Vec3<f64>, Vec3<f64>, [usize; 2]);
+
+/// The walls of one of a pipe's tubes, `scale` of its radius, put in
+/// `faces`; what it encloses, and its two ends.
+fn wall(
+    t: &mut Text,
+    start: RigidMotion<f64>,
+    legs: &[Leg],
+    off: Off,
+    (scale, outer): (f64, bool),
+    faces: &mut Vec<usize>,
+) -> (f64, [End; 2]) {
     let o = Point3::origin();
     let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
-    let mut t = Text::default();
+    let mut r = R * scale;
     let mut volume = 0.0;
-    let mut stations = Vec::new();
-    let station = |t: &mut Text, c: Vec3<f64>, u: Vec3<f64>, w: Vec3<f64>| {
-        let ends = [u, -u].map(|d| (d, t.vertex(p3(c + d * R))));
-        let circle = t.circle(p3(c), p3(w), p3(u), R);
-        let arcs = [(0, 1), (1, 0)].map(|(a, b)| t.edge(ends[a].1, ends[b].1, circle));
-        (ends, arcs)
+    let flipped = |i: usize| off.flip && off.leg == i;
+    // The section where leg `i` starts.
+    let station = |t: &mut Text, i: usize, c: Vec3<f64>, u: Vec3<f64>, w: Vec3<f64>, r: f64| {
+        let ends = [u, -u].map(|d| t.vertex(p3(c + d * r)));
+        let circle = t.circle(p3(c), p3(w), p3(u), r);
+        let one = t.edge(ends[0], ends[1], circle);
+        let other = if flipped(i) {
+            let back = t.circle(p3(c), p3(-w), p3(u), r);
+            t.edge(ends[0], ends[1], back)
+        } else {
+            t.edge(ends[1], ends[0], circle)
+        };
+        (ends, [one, other])
     };
-    stations.push(station(&mut t, c, u, w));
-    let start_plane = t.frame(p3(c), p3(w), p3(u));
-    let mut faces = Vec::new();
+    let mut near = station(t, 0, c, u, w, r);
+    let first = (c, u, w, near.1);
     for (i, &leg) in legs.iter().enumerate() {
         let off = if off.leg == i { off } else { Off::default() };
         let v = w.cross(u);
         let (from, was) = (c, w);
-        let struts: [usize; 2];
-        let surface;
+        let (surface, struts, far);
         match leg {
             Leg::Straight(length) => {
                 c = c + w * length;
-                volume += PI * R * R * length;
-                let lines = [u, -u].map(|d| t.line(p3(from + d * R), p3(w)));
-                stations.push(station(&mut t, c, u, w));
-                let n = stations.len();
-                struts = [0, 1]
-                    .map(|j| t.edge(stations[n - 2].0[j].1, stations[n - 1].0[j].1, lines[j]));
+                volume += PI * r * r * length;
+                let lines = [u, -u].map(|d| t.line(p3(from + d * r), p3(w)));
+                far = station(t, i + 1, c, u, w, r);
+                struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], lines[j]));
                 let axis = w * off.lean.cos() + u * off.lean.sin();
                 let f = t.frame(p3(from + u * off.out), p3(axis), p3(u));
-                surface = t.add(format!("CYLINDRICAL_SURFACE('',#{f},{:?})", R + off.tube));
+                surface = t.add(format!("CYLINDRICAL_SURFACE('',#{f},{:?})", r + off.tube));
+            }
+            Leg::Taper { length, to } => {
+                c = c + w * length;
+                let to = to * scale;
+                volume += PI * length * (r * r + r * to + to * to) / 3.0;
+                let lines = [u, -u].map(|d| {
+                    let along = w * length + d * (to - r);
+                    t.line(p3(from + d * r), p3(along.normalize()))
+                });
+                far = station(t, i + 1, c, u, w, to);
+                struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], lines[j]));
+                // Stated from its narrow end, along which it widens.
+                let (at, wide, narrow) = if to > r { (from, w, r) } else { (c, -w, to) };
+                let axis = wide * off.lean.cos() + u * off.lean.sin();
+                let f = t.frame(p3(at + u * off.out), p3(axis), p3(u));
+                let half_angle = ((to - r).abs() / length).atan();
+                surface = t.add(format!(
+                    "CONICAL_SURFACE('',#{f},{:?},{half_angle:?})",
+                    narrow + off.tube
+                ));
+                r = to;
             }
             Leg::Turn {
                 ring,
@@ -213,51 +319,52 @@ fn written(start: RigidMotion<f64>, legs: &[Leg], off: Off) -> (String, f64) {
                 let d = u * toward.cos() + v * toward.sin();
                 let a = w.cross(d);
                 let about = from + d * ring;
-                volume += PI * R * R * ring * angle;
+                volume += PI * r * r * ring * angle;
                 let turn = |x: Vec3<f64>| {
                     a * x.dot(a) + (x - a * x.dot(a)) * angle.cos() + a.cross(x) * angle.sin()
                 };
                 let circles = [u, -u].map(|e| {
-                    let p = from + e * R - about;
+                    let p = from + e * r - about;
                     let up = a * p.dot(a);
                     let out = p - up;
                     t.circle(p3(about + up), p3(a), p3(out.normalize()), out.norm())
                 });
                 (c, u, w) = (about + turn(from - about), turn(u), turn(w));
-                stations.push(station(&mut t, c, u, w));
-                let n = stations.len();
-                struts = [0, 1]
-                    .map(|j| t.edge(stations[n - 2].0[j].1, stations[n - 1].0[j].1, circles[j]));
-                let axis = a * off.lean.cos() + d * off.lean.sin();
+                far = station(t, i + 1, c, u, w, r);
+                struts = [0, 1].map(|j| t.edge(near.0[j], far.0[j], circles[j]));
+                let axis = a * off.lean.cos() + d * off.lean.sin() + was * off.tip;
                 let at = about - d * off.out + was * off.along;
                 let f = t.frame(p3(at), p3(axis), p3(was));
                 surface = t.add(format!(
                     "TOROIDAL_SURFACE('',#{f},{ring:?},{:?})",
-                    R + off.tube
+                    r + off.tube
                 ));
             }
         }
-        let n = stations.len();
-        let (near, far) = (stations[n - 2].1, stations[n - 1].1);
         for j in [0, 1] {
-            faces.push(t.face(
-                surface,
-                &[
-                    (near[j], true),
-                    (struts[1 - j], true),
-                    (far[j], false),
-                    (struts[j], false),
-                ],
-            ));
+            let bound = [
+                (near.1[j], j == 0 || !flipped(i)),
+                (struts[1 - j], true),
+                (far.1[j], j == 1 && flipped(i + 1)),
+                (struts[j], false),
+            ];
+            faces.push(if outer {
+                t.face(surface, &bound)
+            } else {
+                t.face_sensed(
+                    surface,
+                    &bound
+                        .map(|(e, ahead)| (e, !ahead))
+                        .into_iter()
+                        .rev()
+                        .collect::<Vec<_>>(),
+                    false,
+                )
+            });
         }
+        near = far;
     }
-    let (first, last) = (stations[0].1, stations[stations.len() - 1].1);
-    let plane = t.add(format!("PLANE('',#{start_plane})"));
-    faces.push(t.face_sensed(plane, &[(first[1], false), (first[0], false)], false));
-    let end = t.frame(p3(c), p3(w), p3(u));
-    let plane = t.add(format!("PLANE('',#{end})"));
-    faces.push(t.face(plane, &[(last[0], true), (last[1], true)]));
-    (t.solid(&faces, "1.E-6"), volume)
+    (volume, [first, (c, u, w, near.1)])
 }
 
 /// A placement no axis of which lies along the world's.
@@ -317,6 +424,52 @@ fn a_bent_pipe_comes_back_as_it_was_swept() {
             );
         }
     }
+}
+
+/// **A pipe whose two rings are nearly one comes back** at the tolerance
+/// it was built at, whatever they differ by, its joint where it was swept;
+/// and what comes back is written as it was read.
+#[test]
+fn a_pipe_of_two_nearly_equal_bends_comes_back() {
+    let profile = Profile::new(SketchPlane::xy(), vec![circle(TUBE, 0.4)])
+        .validate(tol())
+        .expect("the section validates");
+    let mut swept = 0;
+    for wider in [1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+        let legs = [bend(1.0, QUARTER), bend(1.0 + wider, 0.5)];
+        // The sweep refuses rings that its band does not tell apart.
+        let Ok(pipe) = path_sweep(&profile, &legs, tol()) else {
+            continue;
+        };
+        swept += 1;
+        let name = format!("rings 1 and 1 + {wider:e}");
+        // Its own volume: a sweep whose band reads the rings as one builds one.
+        let want = pipe
+            .body
+            .measure(topo::test_support::pinned_resolution::<f64>(tol()))
+            .expect("the pipe measures")
+            .enclosure
+            .volume;
+        let back = round_trip(&name, &pipe.body, want);
+        assert_eq!(made_of(&back), made_of(&pipe.body), "{name}");
+        let again = round_trip(&name, &back, want);
+        for (a, b) in joints(&back).into_iter().zip(joints(&again)) {
+            assert!(a.distance(b) < 1e-14, "{name}: {a:?} moved to {b:?}");
+        }
+    }
+    assert!(swept >= 4, "{swept} of the seven sweep");
+}
+
+/// The centres of a body's circles, by its edges' order.
+fn joints(body: &Body<f64>) -> Vec<Point3<f64>> {
+    body.edges()
+        .filter_map(
+            |(_, edge)| match body.get_curve_geom(edge.curve)?.certified()?.carrier() {
+                Curve3::Circle(circle) => Some(circle.frame().origin()),
+                _ => None,
+            },
+        )
+        .collect()
 }
 
 /// A hollow pipe's bore joins as its outside does, the Klein bottle's
@@ -444,6 +597,8 @@ fn moved(legs: &[Leg], unit: Off, miss: f64) -> Result<AtRestBody<f64>, StepImpo
         along: unit.along * by,
         tube: unit.tube * by,
         lean: unit.lean * by,
+        tip: unit.tip * by,
+        flip: unit.flip,
     };
     read(&written(RigidMotion::world(), legs, off).0)
 }
@@ -454,6 +609,8 @@ const OUT: Off = Off {
     along: 0.0,
     tube: 0.0,
     lean: 0.0,
+    tip: 0.0,
+    flip: false,
 };
 const ALONG: Off = Off {
     out: 0.0,
@@ -484,13 +641,110 @@ fn into_a_straight() -> [Leg; 2] {
 /// joined, on the circle built for them.
 #[test]
 fn walls_whose_section_circles_agree_within_eps_are_joined() {
-    for (name, legs, unit) in [
-        ("two bends, along", two_bends(), ALONG),
-        ("a straight, wider", into_a_straight(), WIDE),
+    // Leaned by what moves the tube's rim by one unit, which the far end of
+    // the straight stands off by more.
+    let rim = Off {
+        lean: 1.0 / R,
+        ..LEAN
+    };
+    for (name, legs, unit, part) in [
+        ("two bends, along", two_bends(), ALONG, 0.9),
+        ("a straight, wider", into_a_straight(), WIDE, 0.9),
+        ("a straight, leaned", into_a_straight(), rim, 0.4),
     ] {
-        let body = moved(&legs, unit, 0.9 * tol().eps())
+        let body = moved(&legs, unit, part * tol().eps())
             .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
         assert_eq!(made_of(&body).get("edge structural"), Some(&2), "{name}");
+    }
+}
+
+/// **The arcs of a joint stand on one circle whichever way round each is
+/// stated**, which gives the two walls to it in either order: the second of
+/// two bends off by up to 0.9 ε, one arc turned.
+#[test]
+fn a_joint_whose_arcs_are_stated_opposite_ways_is_one_circle() {
+    let off_by = |unit: Off, flip| Off { flip, ..unit };
+    let tip = Off {
+        out: 0.0,
+        tip: 1.0 / 1500.0,
+        ..OUT
+    };
+    // Tipped by more, the far end of the bend stands off its edges.
+    for (name, unit, parts) in [
+        ("along", ALONG, [0.4, 0.9]),
+        ("out", OUT, [0.4, 0.9]),
+        ("tipped", tip, [0.2, 0.4]),
+    ] {
+        for part in parts {
+            let [plain, turned] = [false, true]
+                .map(|flip| moved(&two_bends(), off_by(unit, flip), part * tol().eps()));
+            match (plain, turned) {
+                (Ok(plain), Ok(turned)) => {
+                    let [a, b] = [&plain, &turned].map(|body| joints(body));
+                    assert_eq!(a.len(), b.len(), "{name}, {part} ε");
+                    let apart = a.iter().zip(&b).map(|(a, b)| a.distance(*b));
+                    let most = apart.fold(0.0, f64::max);
+                    assert!(most < 1e-13, "{name}, {part} ε: {most:e} apart");
+                    let made = made_of(&turned);
+                    assert_eq!(made.get("edge structural"), Some(&2), "{name}: {made:?}");
+                }
+                (plain, turned) => panic!(
+                    "{name}, {part} ε: {:?} plain, {:?} turned",
+                    plain.err().map(|e| e.render()),
+                    turned.err().map(|e| e.render())
+                ),
+            }
+        }
+    }
+}
+
+/// **Where the walls place their joint, it does not follow the printed
+/// edge**, so it cannot drift from one round trip to the next: rings of
+/// 1 m and 1.1 m, one moved a twentieth of ε, touch half of ε from the edge
+/// the file states, and the joint is built where they touch.
+#[test]
+fn a_joint_the_walls_place_stands_where_they_place_it() {
+    let legs = [turn(1000.0, 0.0, 1.0), turn(1100.0, 0.0, 0.9)];
+    let body = moved(&legs, ALONG, 0.05 * tol().eps()).unwrap_or_else(|e| panic!("{}", e.render()));
+    let bends: Vec<_> = body
+        .faces()
+        .map(|(_, face)| body.get_surface(face.surface).unwrap().clone())
+        .filter(|surface| matches!(surface, geom::Surface::Torus { .. }))
+        .collect();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let own = geom_brep::shared_section_circle(&bends[0], &bends[bends.len() - 1], band);
+    let Ok(Some(Curve3::Circle(own))) = own else {
+        panic!("{own:?}");
+    };
+    let own = own.frame().origin();
+    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
+    assert!(own.distance(stated) > 0.1 * tol().eps(), "the file's place");
+    let off = joints(&body).into_iter().map(|at| at.distance(own));
+    let nearest = off.fold(f64::INFINITY, f64::min);
+    assert!(nearest < 1e-13, "{nearest:e} off the walls' own place");
+}
+
+/// **A bend tipped within ε at its own ring joins a ring of any size**: a
+/// lean is counted at the tube, which is what it moves.
+#[test]
+fn a_bend_tipped_within_eps_joins_a_much_larger_ring() {
+    let small = 300.0;
+    let tip = Off {
+        out: 0.0,
+        tip: 1.0 / small,
+        ..OUT
+    };
+    for ring in [5000.0, 20_000.0, 100_000.0] {
+        for toward in [0.0, 2.0, PI] {
+            // A quarter turn, whose end the tip leaves square to the bend.
+            let legs = [turn(ring, 0.0, 300.0 / ring), turn(small, toward, QUARTER)];
+            for part in [0.1, 0.3] {
+                let name = format!("ring {ring} into {small} toward {toward}, {part} of ε");
+                let body = moved(&legs, tip, part * tol().eps())
+                    .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
+                assert_eq!(made_of(&body).get("edge structural"), Some(&2), "{name}");
+            }
+        }
     }
 }
 
@@ -501,29 +755,25 @@ fn walls_whose_section_circles_agree_within_eps_are_joined() {
 fn a_wall_off_its_neighbours_section_circle_refuses() {
     // Clear of the run's band and of the file's own uncertainty.
     let clear = 1e3 * tol().eps().max(1e-9);
-    let across = [
+    match moved(&into_a_straight(), OUT, 3.0 * tol().eps()) {
+        Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::SectionCircleRead::Circles.erased())
+            );
+            let told = e.render();
+            assert!(
+                told.contains("so they touch along it") && !told.contains("tolerance below"),
+                "only touching joins the walls: {told}"
+            );
+        }
+        other => panic!("three ε off: {:?}", other.map(|b| made_of(&b))),
+    }
+    // A clear miss leaves the walls tangent there, on no circle.
+    for (name, legs, unit) in [
         ("two bends, along", two_bends(), ALONG),
         ("a straight, out", into_a_straight(), OUT),
-    ];
-    for (name, legs, unit) in across {
-        match moved(&legs, unit, 3.0 * tol().eps()) {
-            Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(
-                    source.predicate,
-                    Some(geom_brep::SectionCircleRead::Circles.erased()),
-                    "{name}"
-                );
-                let told = e.render();
-                assert!(
-                    told.contains("so they touch along it") && !told.contains("tolerance below"),
-                    "{name}: only touching joins the walls: {told}"
-                );
-            }
-            other => panic!("{name}, three ε off: {:?}", other.map(|b| made_of(&b))),
-        }
-    }
-    // A clear miss along the walls leaves them tangent there, on no circle.
-    for (name, legs, unit) in across {
+    ] {
         match moved(&legs, unit, clear) {
             Err(StepImportError::NotYetSupported { what, .. }) => assert!(
                 what.contains("along no circle of theirs"),
@@ -544,4 +794,147 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
         }) => {}
         other => panic!("a straight, leaned: {:?}", other.map(|b| made_of(&b))),
     }
+}
+
+/// `legs` imports with its volume, and each edge on a closed form: a
+/// marched section's would be a spline.
+fn tapers(name: &str, start: RigidMotion<f64>, legs: &[Leg], bore: Option<f64>) {
+    let (text, want) = written_hollow(start, legs, Off::default(), bore);
+    let body = read(&text).unwrap_or_else(|e| panic!("{name}: {}", e.render()));
+    // A slight cone's volume is read from its apex, far down its axis.
+    let slight = legs
+        .iter()
+        .any(|leg| matches!(leg, Leg::Taper { length, to } if (to - R).abs() < 0.02 * length));
+    let part = if slight { 1e-12 } else { 1e-13 };
+    holds_within(name, &body, want * 1e-9, part);
+    let walls = 2 * (1 + usize::from(bore.is_some()));
+    let cones = legs
+        .iter()
+        .filter(|leg| matches!(leg, Leg::Taper { .. }))
+        .count();
+    assert_eq!(
+        faces_of(&body).get("face cone"),
+        Some(&(walls * cones)),
+        "{name}"
+    );
+    for (key, edge) in body.edges() {
+        let curve = body
+            .get_curve_geom(edge.curve)
+            .unwrap()
+            .certified()
+            .unwrap();
+        assert!(
+            matches!(curve.carrier(), Curve3::Circle(_) | Curve3::Line(_)),
+            "{name}: edge {key:?} on {:?}",
+            curve.carrier()
+        );
+    }
+}
+
+fn taper(to: f64) -> Leg {
+    Leg::Taper { length: 500.0, to }
+}
+
+/// **A taper between two bends imports on the circles it meets them at**,
+/// the second bend out of the first's plane.
+#[test]
+fn a_taper_between_two_bends_imports_on_its_circles() {
+    tapers(
+        "between",
+        askew(),
+        &[turn(1000.0, 0.7, 1.0), taper(150.0), turn(800.0, 2.0, 0.9)],
+        None,
+    );
+}
+
+/// A taper at either end of a bend, narrowing from it and widening, from
+/// a hair off a cylinder to nearly flat; a hollow one; and one between a
+/// straight and a bend.
+#[test]
+fn a_taper_at_either_end_of_a_bend_imports_on_its_circles() {
+    let bend = turn(1000.0, 0.7, 1.0);
+    let flat = |to| Leg::Taper { length: 1.0, to };
+    for (i, (name, legs, bore)) in [
+        ("narrowing out", vec![bend, taper(150.0)], None),
+        ("widening out", vec![bend, taper(400.0)], None),
+        ("narrowing in", vec![taper(150.0), bend], None),
+        ("widening in", vec![taper(400.0), bend], None),
+        ("half-angle 0.01", vec![bend, taper(255.0)], None),
+        ("nearly flat", vec![bend, flat(200.0)], None),
+        (
+            "a tight bend",
+            vec![turn(251.0, 0.7, 2.0), taper(400.0)],
+            None,
+        ),
+        ("hollow", vec![bend, taper(150.0)], Some(0.8)),
+        (
+            "after a straight",
+            vec![Leg::Straight(300.0), taper(150.0), bend],
+            None,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let start = if i % 2 == 0 {
+            askew()
+        } else {
+            RigidMotion::world()
+        };
+        tapers(name, start, &legs, bore);
+    }
+}
+
+/// A taper whose width misses the bend's by three ε is undecided on the
+/// circle's reading, and refuses as that.
+#[test]
+fn a_taper_off_the_section_circle_refuses_in_band() {
+    let legs = [turn(1000.0, 0.7, 1.0), taper(150.0)];
+    match moved(&legs, WIDE, 3.0 * tol().eps()) {
+        Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::SectionCircleRead::Circles.erased())
+            );
+            let told = e.render();
+            assert!(
+                told.contains("cross along the circle") && !told.contains("tolerance below"),
+                "only crossing there joins the walls: {told}"
+            );
+        }
+        other => panic!("three ε wide: {:?}", other.map(|b| made_of(&b))),
+    }
+}
+
+/// **A ball on a bend's end round-trips on the circle it meets it at**: a
+/// ball wider than the pipe, united with it, whose centre stands behind the
+/// end on the pipe's own line.
+#[test]
+fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
+    let (behind, radius) = (0.1, TUBE.hypot(0.1));
+    let elbow = pipe(&[TUBE], 0.0, &[bend(1.0, 1.0)]);
+    // A half disc in the plane of the pipe's line, turned about it.
+    let upright = RigidMotion::rotation(UnitVec3::exact_x(), QUARTER).expect("a turn");
+    let half = bulge_loop(vec![
+        (Point2::new(0.0, -behind - radius), 1.0),
+        (Point2::new(0.0, -behind + radius), 0.0),
+    ]);
+    let half = Profile::new(SketchPlane::from_frame(upright), vec![half])
+        .validate(tol())
+        .expect("the half disc validates");
+    let about = RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let ball = sweep::revolve(&half, about, sweep::Revolution::Full, tol()).expect("a ball");
+    let Ok(topo::BooleanResult::Body(knob)) = topo::union(&elbow, &ball.body, tol()) else {
+        panic!("the ball joins the bend");
+    };
+    let knob = topo::test_support::finished("knob", knob.body.into_body(), tol());
+    // The bend, and the ball less its cap past the end.
+    let cap = radius - behind;
+    let want =
+        PI * TUBE * TUBE + PI * (4.0 * radius.powi(3) - cap * cap * (3.0 * radius - cap)) / 3.0;
+    let back = round_trip("knob", &knob, want);
+    assert_eq!(made_of(&back), made_of(&knob));
 }

@@ -48,8 +48,8 @@ lanes to their merges, and the two tracks speak through each other's
 | unit | PR, branch | run by |
 |---|---|---|
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
-| the line hinge (H, dual) | PR 10486, `lever/line-hinge`, reviewed; it lands after RESTFRONT's PR 10099, and PR 7948 does not wait for it | LEVER |
-| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch, two PRs: PR 10108, landed there; the second about to open | LEVER |
+| the line hinge (H, dual) | PR 10486, `lever/line-hinge`, reviewed; not to be merged: a smaller PR is cut from it once RESTFRONT's `restfront/open-edge` is on main, for the readers that need a class for a decision of their own, the slit, and the split's and the join's side readings (PR 10745: an edge is legal where its faces part, and no door stores its class). PR 7948 does not wait for it | LEVER |
+| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch, two PRs: PR 10108, landed there; PR 10639, in review | LEVER |
 | the side between two edges at a corner (H, dual) | three PRs into PR 7948's branch: PR 10121, landed there; `lever/corner-side-2`; `lever/corner-side-3` | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.

@@ -37,10 +37,11 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, eval, failures};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, VarName, evaluate, persist,
+    RecipeNodeId, SlotId, StepArg, VarName, persist,
 };
 use fixture::digest::digest;
 use fixture::{ang, insert, len, revolve_about, scl, square, step, tol};
@@ -95,6 +96,7 @@ fn cylinder(doc: ProfileDoc, radius: Formula) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0 * H),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -128,6 +130,7 @@ fn both_sweeps() -> BothSweeps {
     let extruded = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The revolve's own profile: a square clear of the axis, drawn on
     // its own frame, spun about an axis written in that same frame.
@@ -227,17 +230,26 @@ fn both_sweeps_evaluate_in_one_document() {
 ///   `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`
 ///   and
 ///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`;
-/// - `kitchen_sink`: pinned, unjudged, on PR 8072's row and on
-///   `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+/// - `kitchen_sink`: judged against its closed forms by
+///   [`the_kitchen_sinks_product_is_its_closed_form`].
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0xb452_9986_25d0_1cab),
-        ("corner_table", 0x79a8_e5ee_1be4_a914),
-        // This and the two below: pinned unjudged, on the rows the doc lists.
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
-        ("boss_union", 0x9af2_d73e_091f_b731),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        // Re-pinned: a cut and a blend pass on the names of what they keep
+        // (N1), so its tables spell and order them otherwise; no body moved.
+        ("die", 0xb881_47d5_ef2f_9e41),
+        ("corner_table", 0x2847_8ba2_a879_13af),
+        // This and the one below: pinned unjudged, on the rows the doc lists.
+        // Re-cut at PR 10682 (a split pairs its crossings face by face): the
+        // section's chords take the section as the pairing read it, so its
+        // edges read the cutting plane from its other side. No vertex, face or
+        // count moved; only the section curves' statements and the plane
+        // record they cite (on cut_cylinder the ellipse is stated the other
+        // way round, its ends' bits unchanged).
+        ("cut_cylinder", 0xfc48_5fec_e19b_6611),
+        ("boss_union", 0x126a_c1bf_f1c5_50b5),
+        // Re-cut at PR 10682, as cut_cylinder above.
+        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
@@ -259,6 +271,103 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         "these documents' evaluations moved — body or name table:\n{}",
         moved.join("\n")
     );
+}
+
+/// **`kitchen_sink`'s product is the solid its recipe says**: seven
+/// blocks and a quarter ring, each with the corners, the walls, the area
+/// and the volume its numbers give.
+///
+/// In the world: the lone 1 × 1 × 0.375 block and its half turn about
+/// the vertical line through (-2, 0), their tops on the ground; the two
+/// halves, cut at 0.625, of the 1.5 × 1 × 1.25 union of two flush
+/// blocks; three copies of that union turned a sixth of a turn about its
+/// corner, that corner at (0, 4), (3, 4) and (6, 4); and the 1 × 1
+/// square turned a quarter turn at radii 1 to 2 about that vertical
+/// line.
+#[test]
+fn the_kitchen_sinks_product_is_its_closed_form() {
+    // Every corner is within a few of its own last places.
+    const ROUND: f64 = 1e-14;
+    let sink = corpus::sink::document();
+    let ev = eval::<f64>(&sink.doc);
+    let body = fixture::product_in_world(&sink.doc, &ev, tol()).expect("the product gathers");
+
+    let prism = |corner: [f64; 2], turn: f64, size: [f64; 2], z: [f64; 2]| {
+        let (s, c) = turn.sin_cos();
+        [[0.0, 0.0], [size[0], 0.0], size, [0.0, size[1]]].map(|[x, y]| {
+            z.map(|z| Point3::new(corner[0] + c * x - s * y, corner[1] + s * x + c * y, z))
+        })
+    };
+    let ground = [-0.375, 0.0];
+    let union = [1.5, 1.0];
+    let mut pieces = vec![
+        prism([0.0, 0.0], 0.0, [1.0, 1.0], ground),
+        prism([-4.0, 0.0], PI, [1.0, 1.0], ground),
+        prism([0.0, 0.0], 0.0, union, [0.0, 0.625]),
+        prism([0.0, 0.0], 0.0, union, [0.625, 1.25]),
+    ];
+    pieces.extend([0.0, 3.0, 6.0].map(|x| prism([x, 4.0], PI / 3.0, union, [0.0, 1.25])));
+    pieces.push(
+        [[-1.0, 0.0], [0.0, 0.0], [-2.0, 2.0], [-2.0, 1.0]]
+            .map(|[x, y]| [0.0, 1.0].map(|z| Point3::new(x, y, z))),
+    );
+    let mut corners: Vec<Point3<f64>> = pieces.into_iter().flatten().flatten().collect();
+    assert_eq!(body.vertices().count(), corners.len(), "the corners");
+    for (v, _) in body.vertices() {
+        let p = fixture::point(&body, v);
+        let at = corners
+            .iter()
+            .position(|q| (*q - p).norm() <= ROUND)
+            .unwrap_or_else(|| panic!("no piece has a corner left at {p:?}"));
+        corners.swap_remove(at);
+    }
+
+    let mut rings: Vec<f64> = cylinder_walls(&body).into_iter().map(|(_, r)| r).collect();
+    rings.sort_by(f64::total_cmp);
+    assert_eq!(rings, [1.0, 2.0], "the ring's two round walls");
+    let faces = topo::query::all_faces(&body);
+    let flat = faces
+        .iter()
+        .filter(|&&f| topo::query::face_surface_kind(&body, f) == Some(geom::SurfaceKind::Plane))
+        .count();
+    assert_eq!((faces.len(), flat), (48, 46), "six walls to a piece");
+    for f in faces {
+        let wall = body.face_surface(f).expect("a face has a surface");
+        let round = fixture::face_vertices(&body, f);
+        assert_eq!(round.len(), 4, "each wall has four corners");
+        for v in round {
+            let off = geom_brep::implicit::implicit_residual(wall, fixture::point(&body, v));
+            assert!(off.abs() <= ROUND, "a corner {off} off its wall {wall:?}");
+        }
+    }
+
+    let measured = topo::mass_properties(
+        &topo::test_support::finished("the kitchen sink", body, tol()),
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .expect("the product measures")
+    .enclosure;
+    let ring = 3.0 * PI / 4.0;
+    for (what, got, pad, want) in [
+        (
+            "volume",
+            measured.volume,
+            measured.volume_pad,
+            2.0 * 0.375 + 4.0 * 1.875 + ring,
+        ),
+        (
+            "area",
+            measured.surface_area,
+            measured.area_pad,
+            2.0 * 3.5 + 2.0 * 6.125 + 3.0 * 9.25 + 2.0 + 4.0 * ring,
+        ),
+    ] {
+        assert!(
+            (got - want).abs() <= pad + 1e-12 * want,
+            "{what} {got} (pad {pad}), and not {want}"
+        );
+    }
 }
 
 // ------------------------------------------------------------------
@@ -284,6 +393,7 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: len(2.0 * H),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, body)
@@ -711,10 +821,7 @@ fn raw_cylinder(r: f64, h: f64) -> Body<f64> {
         .unwrap();
     sweep::extrude(
         &sketch,
-        sweep::Extrusion::Distance {
-            depth: 2.0 * h,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0 * h, sweep::ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

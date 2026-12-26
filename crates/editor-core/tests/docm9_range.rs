@@ -16,15 +16,16 @@ use crate::fixture;
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{BudgetKind, DriveConfig, RefusalReason};
+use editor_core::drive::DriveConfig;
 use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -75,6 +76,7 @@ fn slab(depth: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -106,6 +108,7 @@ fn notch(height: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -115,21 +118,19 @@ fn notch(height: f64) -> ProfileDoc {
 const THROUGH: f64 = 0.0;
 
 /// The heights below [`THROUGH`] at which two of [`notch`]'s lines
-/// stop or start lying apart along one's axis, each a `profile::Gate::SegmentGap`
-/// decision that changes sign (`profile::seg`'s `line_line` reads that
-/// gap before any side): `(1 − √2)/2`, where `(0.5, h)–(1, 0)`'s axis
-/// reads the left wall's top at its own start, and `−1/2`, where
-/// `(0, 0)–(0.5, h)`'s reads the top edge's start `(1, 1)` at its own
-/// start. The pair's contacts are none on either side of both.
+/// stop or start lying apart along one's axis: `(1 − √2)/2`, where
+/// `(0.5, h)–(1, 0)`'s axis reads the left wall's top at its own start,
+/// and `−1/2`, where `(0, 0)–(0.5, h)`'s reads the top edge's start
+/// `(1, 1)` at its own start. The pair's contacts are none on either side
+/// of both, so neither is a boundary.
 const GAP_ZEROS: [f64; 2] = [(1.0 - std::f64::consts::SQRT_2) / 2.0, -0.5];
 
-/// The notch's nominal height, a convex point below the square, above
-/// both [`GAP_ZEROS`].
+/// The notch's nominal height, a convex point below the square.
 const NOMINAL: f64 = -0.125;
 
-/// The notch's seed: from a deeper point still clear of the
-/// [`GAP_ZEROS`] to just past the crossing, at offset
-/// `THROUGH − NOMINAL`, so the crossing is the one boundary inside it.
+/// The notch's seed: from a deeper point to just past the crossing, at
+/// offset `THROUGH − NOMINAL`, so the crossing is the one boundary inside
+/// it.
 const NOTCH_SEED: RangeSeed = RangeSeed {
     lo: -0.0625,
     hi: 0.15,
@@ -150,6 +151,7 @@ fn defined_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::mul(param("depth"), scl(2.0)).expect("a length times a scalar"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -164,6 +166,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     });
     (r.doc, e)
 }
@@ -194,6 +197,7 @@ fn two_param_slab() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -217,6 +221,7 @@ fn patterned() -> (ProfileDoc, RecipeNodeId) {
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let (_, row) = r.linear(e, [1.0, 0.0, 0.0], 2.0, 3);
     let read = r.member(row, 1);
@@ -379,7 +384,7 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
             editor_core::drive::Turn::Verdict { flip, .. } => {
                 Some((flip.predicate, flip.from, flip.to))
             }
-            editor_core::drive::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Pair { .. } | editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -404,13 +409,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
     assert!(
-        matches!(
-            gap.reason(),
-            Unproven::Floor(RefusalReason::Budget {
-                kind: BudgetKind::Depth { max_depth: 1 },
-                stopped_on: Some(_),
-            })
-        ),
+        matches!(gap.reason(), Unproven::Depth { max_depth: 1, .. }),
         "{:?}",
         gap.reason()
     );
@@ -429,47 +428,25 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     );
 }
 
-/// **A line pair's gap is a boundary of its own.** From a nominal below
-/// the first of the [`GAP_ZEROS`], the upward side is proven different
-/// just past it, short of the crossing, and names `profile::Gate::SegmentGap` leaving
-/// Negative: the two lines' projections go from overlapping to apart
-/// there (through the zero band, which a coarse ε reaches first).
+/// **Where two lines' projections come apart is no boundary.** From a
+/// nominal between the two [`GAP_ZEROS`], the proof runs past both: down
+/// to the seed's end, and up to the crossing. Red with the reading that
+/// settles a pair of segments on the record: each side stops at its zero.
 #[test]
-fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
+fn a_proof_runs_past_where_two_lines_draw_level() {
     let nominal = -0.25;
-    let doc = notch(nominal);
-    let r = range_of(&doc, "height", NOTCH_SEED, &budget(24, 2048));
-    let hi = r.hi();
-    let different = hi
-        .different()
-        .unwrap_or_else(|| panic!("the gap's zero is proven different, got {hi:?}"));
-    // The undecided ground closes where the gap's margin enters the
-    // band, which at a coarse ε lies short of its exact zero by about ε.
-    let zero = GAP_ZEROS[0] - nominal;
-    let resolution = NOTCH_SEED.hi / 2f64.powi(24);
+    let seed = RangeSeed { lo: -0.35, hi: 0.3 };
+    let r = range_of(&notch(nominal), "height", seed, &budget(16, 2048));
     assert!(
-        hi.proven_to() <= zero && zero - different.at() < 100.0 * resolution.max(tol().eps()),
-        "the gap's zero at offset {zero} closes ({}, {})",
-        hi.proven_to(),
-        different.at()
+        nominal + seed.lo < GAP_ZEROS[1] && nominal < GAP_ZEROS[0],
+        "premise: a zero lies either way"
     );
-    let named: Vec<_> = different
-        .evidence()
-        .turns()
-        .filter_map(|t| match t {
-            editor_core::drive::Turn::Verdict { flip, .. } => {
-                Some((flip.predicate, flip.from, flip.to))
-            }
-            editor_core::drive::Turn::Structure(_) => None,
-        })
-        .collect();
+    assert!(r.lo().reached_seed_end(), "got {:?}", r.lo());
+    let resolution = seed.hi / 2f64.powi(16);
+    let (_, proven) = r.proven_interval();
     assert!(
-        named
-            .iter()
-            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.erased()
-                && *from == geom_core::Sign::Negative
-                && *to != geom_core::Sign::Negative),
-        "the gap's flip was not named: {named:?}"
+        proven < THROUGH && THROUGH - proven < 100.0 * resolution.max(tol().eps()),
+        "the proof stops at {proven}, not at the crossing"
     );
 }
 
@@ -784,6 +761,7 @@ fn two_sided(height: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -1410,6 +1388,7 @@ fn a_profile_step_argument_widens() {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
@@ -1419,9 +1398,9 @@ fn a_profile_step_argument_widens() {
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");
     assert!(
-        VarName::new(slot.label().replace(' ', "_")).is_err(),
+        VarName::new(slot.label(profile::ReadAs::Loops).replace(' ', "_")).is_err(),
         "the fixture's premise: the label {:?} is not an identifier",
-        slot.label()
+        slot.label(profile::ReadAs::Loops)
     );
     let derived = derive(
         &doc,
@@ -1429,7 +1408,12 @@ fn a_profile_step_argument_widens() {
         RangeSeed::symmetric(0.1),
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the {} slot widens: {e}", slot.label()));
+    .unwrap_or_else(|e| {
+        panic!(
+            "the {} slot widens: {e}",
+            slot.label(profile::ReadAs::Loops)
+        )
+    });
     assert_eq!(
         Some(derived.axis),
         doc.slot(p, slot),

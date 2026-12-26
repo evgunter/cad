@@ -51,6 +51,7 @@ fn copies_apart(name: &'static str, x: [f64; 2], op: Option<u8>) -> (&'static st
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = |x: f64| Frame::translation([x, 0.0, 0.0]);
@@ -99,7 +100,7 @@ fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId
             format!("refused {:?}", e.kind)
         }
         Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
             "absent".to_owned()
         }
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
@@ -135,7 +136,8 @@ fn a_dual_builds_gate_refuses_where_its_record_does_node_for_node() {
     let mut refused = 0usize;
     let mut parted_at = Vec::new();
     for (name, doc) in documents() {
-        let plain = editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+        let plain =
+            editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
         let dual = editor_core::test_support::evaluate_unbound::<Dual64>(
             &doc,
             &CancelToken::new(),
@@ -194,7 +196,13 @@ fn the_cost_of_a_dual_build_at_one_slot() {
     let mut bodies = 0usize;
     for d in corpus::documents() {
         let p = best(&|| {
-            editor_core::evaluate::<f64>(&d.doc, None, &CancelToken::new(), &opts, tol);
+            editor_core::test_support::evaluate::<f64>(
+                &d.doc,
+                None,
+                &CancelToken::new(),
+                &opts,
+                tol,
+            );
         });
         let q = best(&|| {
             editor_core::test_support::evaluate_unbound::<Dual64>(
@@ -285,7 +293,7 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
     let mut parted_at = Vec::new();
     for (name, doc) in documents() {
         let plain = counted(&|| {
-            editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+            editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
         });
         let dual = counted(&|| {
             editor_core::test_support::evaluate_unbound::<Dual64>(
@@ -296,7 +304,7 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
             );
         });
         let interval = counted(&|| {
-            editor_core::evaluate::<geom_core::Interval>(
+            editor_core::test_support::evaluate::<geom_core::Interval>(
                 &doc,
                 None,
                 &CancelToken::new(),
@@ -333,7 +341,13 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
             trace::boss_steps(),
         );
         let plain = counted(&|| {
-            editor_core::evaluate::<f64>(&scene.doc, None, &CancelToken::new(), &opts, tol);
+            editor_core::test_support::evaluate::<f64>(
+                &scene.doc,
+                None,
+                &CancelToken::new(),
+                &opts,
+                tol,
+            );
         });
         let dual = counted(&|| {
             editor_core::test_support::evaluate_unbound::<Dual64>(

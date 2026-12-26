@@ -487,9 +487,11 @@ fn straight_joint_at_start(last: f64) -> profile::Profile<f64> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(-0.5, last * e), t)
+        .tangent()
+        .line_to(Point2::new(-0.5, last * e), t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t)
+        .tangent()
+        .line_to(Start.arrives_tangent(), t)
         .unwrap();
     profile(vec![common::pinned(closed)])
 }

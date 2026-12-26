@@ -21,10 +21,11 @@ use crate::fixture;
 
 use std::collections::BTreeMap;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
-    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::Qualifier,
+    resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -57,6 +58,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -116,6 +118,7 @@ fn band_cut() -> BandCut {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::slid(doc, a, band, [0.0, 0.0, -0.5]);

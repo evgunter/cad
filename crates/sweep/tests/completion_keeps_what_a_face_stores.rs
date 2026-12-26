@@ -177,8 +177,8 @@ fn a_half_minted_face_fills_as_the_whole_derivation() {
 }
 
 /// A stored row moved onto the wrong half-edge is refused
-/// by the finish, and `complete_in_place` (via `completed`) keeps it
-/// bit for bit.
+/// by the finish, by its image certificate on that edge, and
+/// `complete_in_place` (via `completed`) keeps it bit for bit.
 #[test]
 fn a_row_on_the_wrong_half_edge_is_refused_not_laundered() {
     // The plane cube stores no row, and the one-band sphere's only rows
@@ -229,10 +229,22 @@ fn a_row_on_the_wrong_half_edge_is_refused_not_laundered() {
                             "{name}: completion replaced a stored row"
                         );
                     }
-                    let r = topo::test_support::validate_completed(&body, tol());
+                    let findings = topo::test_support::validate_completed(&body, tol())
+                        .expect_err("a swapped row is refused");
+                    // By the row's own certificate, taken again on its edge,
+                    // and not only by what the wrong row made of the edge's
+                    // angle.
                     assert!(
-                        r.is_err(),
-                        "{name} face {face:?} half={half}: a swapped row FINISHED (laundered)"
+                        findings.iter().any(|finding| matches!(
+                            finding,
+                            topo::ValidationError::Pcurve {
+                                finding: topo::PcurveMintError::Certify {
+                                    error: geom_brep::PcurveCertifyError::ResidualExceeded { .. },
+                                    ..
+                                }
+                            }
+                        )),
+                        "{name} face {face:?} half={half}: {findings:?}"
                     );
                 }
             }

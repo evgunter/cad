@@ -234,7 +234,7 @@ use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::equal_split_points;
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::spline::{Built, KnotVector, SplineError};
-use geom_core::work::{Cap, Counted, Counter, RanOut};
+use geom_core::work::{Cap, Counted, Counter, RanOut, WorkNeed};
 use geom_core::{
     Band, BandError, Interval, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, Point3, Tol,
     WorkAllowance,
@@ -250,11 +250,13 @@ use geom_core::spline::{Derived, TensorCoeffs};
 /// fitting degree everywhere else (`SSI_FIT_DEGREE`), and it is the
 /// lowest degree that reproduces an offset's curvature variation
 /// without the fit's own wiggle dominating the residual.
+// work-bound: unspendable — no loop: a degree
 pub const OFFSET_FIT_DEGREE: usize = 3;
 
 /// How many equal pieces each nonempty span of the base is cut into
 /// to seed the sample parameters, per direction, before the first
 /// fit. A CONSTANT (D9).
+// work-bound: unspendable — every span is cut into as many, and the first grid, so the fit, turns on it
 pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 
 /// The cap on every sample grid the fit interpolates: the product of
@@ -278,6 +280,7 @@ pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 /// asked of the seed and of each next round's schedule. What a fit it
 /// stops refuses with is [`OffsetFitError`]'s to say. Never an
 /// uncertified return.
+// work-bound: cap — refuses as `OffsetFitError`, and takes the call's factor
 pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
     &Counted {
         name: "offset_fit_sample_cap",
@@ -303,6 +306,7 @@ pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
 ///
 /// It is multiplied by the call's factor as the sample cap is, and stops
 /// the loop with the same refusals ([`OffsetFitError`]).
+// work-bound: cap — refuses as `OffsetFitError`, and takes the call's factor
 pub const OFFSET_FIT_WORK: Cap = Cap::new(
     &Counted {
         name: "offset_fit_work",
@@ -313,6 +317,7 @@ pub const OFFSET_FIT_WORK: Cap = Cap::new(
 
 /// The per-direction on-locus sample count inside each certificate
 /// cell (limb 1's fixed schedule, D9).
+// work-bound: unspendable — every sample is read, and what the on-locus residual can miss turns on how many
 pub const OFFSET_CERT_SAMPLES: usize = 3;
 
 /// Which limb of the certificate refused — so a consumer (and the
@@ -1230,7 +1235,7 @@ pub fn fit_offset_at(
     // The ladder is the meters' own (`OFFSET_METER_LADDER`).
     let (reg, coll) = meter_patch(base, d, band)?;
 
-    let (fit, report, round) = refine_rounds_at(
+    let (fit, report, round, need) = refine_rounds_at(
         seed_params(base),
         (reg.speed_u.get(), reg.speed_v.get()),
         d,
@@ -1257,6 +1262,7 @@ pub fn fit_offset_at(
         FitRecord {
             certificate,
             rounds: round_count(round),
+            need,
         },
     ))
 }
@@ -1267,7 +1273,8 @@ pub fn fit_offset_at(
 /// schedule, and every
 /// decision about the next one — the certificate, the stop rule, the
 /// marking and its fallback — is taken here. Returns the certifying
-/// round's fit, report and round count. Generic over the fit so the
+/// round's fit, report and round count, and the need of both caps
+/// ([`WorkNeed`]). Generic over the fit so the
 /// loop's ordering can be driven by a scripted bound sequence (this
 /// module's tests), which no fixture grounded in the enclosure's width
 /// holds for long.
@@ -1290,7 +1297,7 @@ fn refine_rounds_at<S>(
     tolerance: f64,
     allowance: WorkAllowance,
     mut round_at: impl FnMut(&[f64], &[f64]) -> Result<(S, Report), OffsetFitError>,
-) -> Result<(S, Report, usize), OffsetFitError> {
+) -> Result<(S, Report, usize, WorkNeed), OffsetFitError> {
     // The lowest bound and the grid it was first reached on, which is
     // the grid `BestBound`'s recourse claim names.
     let mut descent: Option<Descent<(usize, usize)>> = None;
@@ -1326,7 +1333,9 @@ fn refine_rounds_at<S>(
         let rounds = Descent::after(descent.take(), reach, grid);
         nan_residual_at(report.on_locus_max, tolerance)?;
         if achieved <= tolerance {
-            return Ok((fit, report, round));
+            // A grid never loses samples, so the last is the largest.
+            let need = samples.need(grid.0 * grid.1).and(work.need());
+            return Ok((fit, report, round, need));
         }
         // Insert a sample parameter at the midpoint of every sample
         // interval a worst-carrying cell touches — the "knot
@@ -1554,16 +1563,18 @@ pub fn offset_point(base: &NurbsSurface<f64>, d: f64, u: f64, v: f64) -> Option<
 // ---------------------------------------------------------------------
 
 /// **What the refinement loop hands back beside its fit**: the
-/// certificate of its last round, as the loop measured it, and how many
-/// refinement rounds that took. The count is provenance of the fit,
-/// which no derivation over the finished fit can recompute, so it
-/// travels here and on no certificate.
+/// certificate of its last round, as the loop measured it, how many
+/// refinement rounds that took, and the work factor they needed. The last
+/// two are provenance of the fit, which no derivation over the finished
+/// fit can recompute, so they travel here and on no certificate.
 #[derive(Clone, Copy, Debug)]
 pub struct FitRecord {
     /// The last round's two-limb certificate.
     pub certificate: OffsetCertificate,
     /// How many refinement rounds the loop ran.
     pub rounds: u32,
+    /// The least factor at which the loop would have fitted.
+    pub need: WorkNeed,
 }
 
 impl core::ops::Deref for FitRecord {
@@ -1614,7 +1625,8 @@ impl core::ops::Deref for CertifiedOffset {
 }
 
 /// **The fitted offset's spec**: the refinement loop's fit of the offset
-/// of `base` at signed distance `d`, as the spec a certifier reads. Nothing is certified here: a slot's certifying door
+/// of `base` at signed distance `d`, as the spec a certifier reads, and
+/// the work factor that the fit needed. Nothing is certified here: a slot's certifying door
 /// runs [`certify_minted`] on the spec it stores.
 ///
 /// # Errors
@@ -1625,9 +1637,9 @@ pub fn fit_offset_spec(
     d: f64,
     tol: Tol,
     allowance: WorkAllowance,
-) -> Result<geom::SurfaceSpec<f64>, OffsetFitError> {
-    let (fit, _) = fit_offset(&base, d, tol, allowance)?;
-    Ok(spec_of(base, d, fit))
+) -> Result<(geom::SurfaceSpec<f64>, WorkNeed), OffsetFitError> {
+    let (fit, record) = fit_offset(&base, d, tol, allowance)?;
+    Ok((spec_of(base, d, fit), record.need))
 }
 
 fn spec_of(
@@ -2957,7 +2969,7 @@ mod tests {
     /// reading (`PatchSpans::cell_norm_inf`, the coefficient vectors'
     /// distance from the origin along its nearest point's direction) now
     /// reads `7.95e-7` — within 1.3x of `|d|` — and carries it at
-    /// `1.2308e-5`; the witness adds nothing at the sup cell and
+    /// `1.2296e-5`; the witness adds nothing at the sup cell and
     /// tightens other cells by up to 3%.
     ///
     /// The row measures the two readings on ONE composite, so the
@@ -3002,7 +3014,7 @@ mod tests {
             "the sup cell {:?} is one of a tie: {tie:?}",
             (su, sv)
         );
-        assert!(near(sup, 1.23077e-5), "sup cell bound is {sup:e}");
+        assert!(near(sup, 1.22960e-5), "sup cell bound is {sup:e}");
         assert!(
             near(cert.hull_sup, sup),
             "the certificate carries another cell's bound"
@@ -3013,7 +3025,7 @@ mod tests {
             "the floor on ‖E‖ reads {e_lo:e} where ‖E‖ ≈ {d:e}"
         );
         assert!(near(e_lo, 7.9487e-7), "floor is {e_lo:e}");
-        assert!(near(dist, 5.3065e-6) && near(tau, 1.9948e-6) && near(t3, 5.0064e-6));
+        assert!(near(dist, 5.3065e-6) && near(tau, 1.9929e-6) && near(t3, 4.9966e-6));
 
         // The same cell read through the hull alone: it is the reading
         // that carries the cell.
@@ -3050,9 +3062,10 @@ mod tests {
         // under the convex insertion form (3.7544e-7 before) and again
         // when the regularity floor became the area quotient's inf
         // (3.74718e-7 before): `τ` divides by that floor; and again when
-        // the floor on `‖E‖` became the hull's (3.45243e-7 before).
-        assert!(near(sup5, 3.44931e-7), "cap-grid sup is {sup5:e}");
-        assert!(near(e_lo5, 8.44432e-7) && near(dist5, 1.21229e-7) && near(t35, 3.88740e-8));
+        // the floor on `‖E‖` became the hull's (3.45243e-7 before), and
+        // when the regularity floor did (3.44931e-7 before).
+        assert!(near(sup5, 3.44675e-7), "cap-grid sup is {sup5:e}");
+        assert!(near(e_lo5, 8.44432e-7) && near(dist5, 1.21229e-7) && near(t35, 3.87981e-8));
         assert!(
             tau5 > dist5 && tau5 > t35,
             "τ = {tau5:e} no longer carries the cap grid's sup"
@@ -4135,7 +4148,7 @@ mod scripted_rounds {
                 },
             ))
         })
-        .map(|(_, _, round)| round)
+        .map(|(_, _, round, _)| round)
     }
 
     fn run_at(speeds: (f64, f64), bound: impl Fn(usize) -> f64) -> Result<usize, OffsetFitError> {
@@ -4285,7 +4298,7 @@ mod scripted_rounds {
                     ))
                 },
             )
-            .map(|(_, _, round)| (round, fitted))
+            .map(|(_, _, round, _)| (round, fitted))
         };
         match at(times(1)) {
             Err(OffsetFitError::SeedOverCap {
@@ -4303,6 +4316,68 @@ mod scripted_rounds {
             (0, 1),
             "twice the cap admits the seed, and the refused run fitted nothing"
         );
+    }
+
+    /// **The need of a fit is the least factor that fits it**, whichever
+    /// cap sets it. A loop whose grid grows by a sample a round needs what
+    /// its rounds fitted in total over the work budget; one whose grid
+    /// doubles needs its last grid over the sample cap. Asked at the need
+    /// or above it the loop answers with that need, and one below it
+    /// refuses.
+    ///
+    /// Mutants: a need read off one cap alone; the last grid read for the
+    /// total or the total for the last grid; a need rounded down.
+    #[test]
+    fn a_fits_need_is_the_least_factor_that_fits_it() {
+        // Certifies on round `last`: its grids' sizes, and its need.
+        let ask = |factor: u32, whole: bool, last: usize| {
+            let mut sizes = Vec::new();
+            let seed = || vec![0.0, 0.5, 1.0];
+            refine_rounds_at((seed(), seed()), (1.0, 0.0), 0.1, 1.0, times(factor), {
+                let sizes = &mut sizes;
+                move |us, vs| {
+                    let k = sizes.len();
+                    sizes.push(us.len() * vs.len());
+                    let end = if whole { us.len() - 1 } else { 1 };
+                    Ok((
+                        (),
+                        Report {
+                            cells: 1,
+                            open: 0,
+                            open_share: 0.0,
+                            on_locus_max: 0.0,
+                            hull_sup: if k == last {
+                                0.5
+                            } else {
+                                1e6 / (1.0 + k as f64)
+                            },
+                            failing: vec![((us[0], us[end]), (vs[0], vs[vs.len() - 1]))],
+                        },
+                    ))
+                }
+            })
+            .map(|(_, _, round, need)| (round, need.factor().get()))
+            .map(|got| (got, sizes))
+        };
+        let over = |samples: usize, cap: geom_core::work::Cap| samples.div_ceil(cap.size()) as u32;
+        // Per loop, the needs met: by its last grid, and by its total.
+        for (whole, lasts, met) in [(false, 95..190, (1, 4)), (true, 0..12, (6, 2))] {
+            let mut most = (0, 0);
+            for last in lasts {
+                let ((round, need), sizes) = ask(8, whole, last).unwrap();
+                let of = (
+                    over(sizes[sizes.len() - 1], OFFSET_FIT_SAMPLE_CAP),
+                    over(sizes.iter().sum(), OFFSET_FIT_WORK),
+                );
+                assert_eq!((round, need), (last, of.0.max(of.1)), "{of:?}");
+                assert_eq!(ask(need, whole, last).unwrap(), ((round, need), sizes));
+                if need > 1 {
+                    assert!(ask(need - 1, whole, last).is_err(), "{last} at {need}");
+                }
+                most = (most.0.max(of.0), most.1.max(of.1));
+            }
+            assert_eq!(most, met);
+        }
     }
 
     /// A loop that never certifies and never stalls, growing its grid
@@ -4469,7 +4544,7 @@ mod scripted_rounds {
                     ))
                 },
             )
-            .map(|(_, _, round)| (round, k))
+            .map(|(_, _, round, _)| (round, k))
         };
         let last = match ended(&[1.0]) {
             Err(
@@ -4593,7 +4668,7 @@ mod traced_rounds {
                 Ok(((), report))
             },
         )
-        .map(|(_, _, round)| round);
+        .map(|(_, _, round, _)| round);
         (rounds, end)
     }
 

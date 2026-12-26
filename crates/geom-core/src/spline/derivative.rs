@@ -70,6 +70,57 @@
 //! every `b_k` is exactly one, and the reading is the polynomial piece
 //! row's own.
 //!
+//! # A weight that varies along one axis alone
+//!
+//! Where every row of a cell's control weights states one number,
+//! `w_ij = ω_i` for each `j`, the weight does not move along `v`: the `v`
+//! basis on the span sums to one, so
+//!
+//! ```text
+//! W = Σ_i N_i(u) Σ_j N_j(v) ω_i = Σ_i N_i(u) ω_i,    W_v = 0
+//! N_v = A_v·W,    N_u = A_u·W − A·W_u
+//! ```
+//!
+//! `W²` has bidegree `(2p, 0)`, `N_v` `(2p, q − 1)` and `N_u`
+//! `(2p − 1, q)`, so the first-order quotients are read at `(2p, q)` and
+//! not at `(2p, 2q)` ([`Homogeneous::first_raised`]). The first-order
+//! argument, clause by clause:
+//!
+//! - **The rows' weights are equal as stated numbers**
+//!   ([`Real::stated_point`]), compared where the cell's grids are formed
+//!   and never within a tolerance. Weights a rounding apart, or boxes,
+//!   or a symbolic scalar's, are a weight that varies: a tolerance would
+//!   state another surface. `W`'s row along `u` is then read off one
+//!   column of the weights, which is each of them.
+//! - **One degree, over positive denominators.** Elevation of a constant
+//!   repeats it, so raised to degree `q` along `v` the coefficients of
+//!   `W²` are `b_kl = β_k` for every `l`, with `β_k > 0` as a Bernstein
+//!   product of positive weights. Both numerators are raised to `(2p, q)`
+//!   by elevation, and `Q = Σ λ_kl·(a_kl/β_k)` with
+//!   `λ_kl = B_k B_l β_k / Σ B_i B_j β_i`, non-negative and summing to
+//!   one. Each `a_kl` stands over its own `b_kl`.
+//! - **One column's restriction is every column's.** Restricting, halving
+//!   and carrying act on one axis's lines at a time, and each step
+//!   combines two neighbours with coefficients that sum to one, so along
+//!   `v` it takes a line of one value to itself, and along `u` it takes
+//!   equal columns to equal columns. The coefficients of `W²` on the cut
+//!   are `b_kl = β′_k`, `β′` the one column restricted, and an enclosure
+//!   of `β′_k` is one of `b_kl` for every `l`. On a cut inside the cell
+//!   they are positive as before.
+//!
+//! So a weight power's grid is held at its own degree, one coefficient
+//! along the axis that it does not vary on, which [`QuotientPiece::over`]
+//! repeats to the numerator's. Which axis that is is kept beside the grid,
+//! and no reader of a cut asks the values again. `u` and `v` exchange throughout, and a weight that does
+//! not move along `u` is read at `(p, 2q)`.
+//!
+//! The bound is a little wider than the one at `(2p, 2q)`, and in exact
+//! arithmetic never tighter: over `b_kl = β_k` the ratios at the higher
+//! degree are averages of these. Rounding moves either by ulps.
+//!
+//! **Equal weights are not read so.** There the higher degree is kept for
+//! its tightness over a whole cell ([`CellPointNet`]).
+//!
 //! # The second order
 //!
 //! The same statement, one order up. Differentiate `C′ = N/W²`:
@@ -150,32 +201,36 @@
 //! exists. `W_d` and `W_dd` are the weight's derivative rows, as the
 //! second order reads them.
 //!
-//! # Degree ceiling
+//! # Binomials, and what refuses
 //!
 //! The Bernstein product of rows of degrees `m` and `n` has coefficients
 //! `c_k = Σ_{i+j=k} C(m,i)·C(n,j)·a_i·b_j / C(m+n, k)`, and elevation is
 //! the product with a row of ones. Every pair product `C(m,i)·C(n,j)` is
-//! at most `C(m+n, k)` (Vandermonde), so every factor the statement
-//! forms is an exact `f64` integer while the result degree is at most
-//! [`QUOTIENT_MAX_DEGREE`] ([`super::pieces::binomial`]); above it the
-//! builders refuse (`None`). The measure quotients' `W⁵` meets it first,
-//! at `5·max(p, q)`. At `Interval` each factor is a point and
-//! every product and quotient rounds outward; at `f64` the same
-//! expression rounds to nearest, and the reading can sit past the
-//! bound by more than an ulp, growing with the weight spread (PR 4954
-//! measured up to `5.3e-12` relative at a spread of `10³` on the
-//! exact-weight cut the halving replaced; nothing re-measures it).
-//! `Interval` is the certified lane.
+//! at most `C(m+n, k)` (Vandermonde), so through `m + n = 56` every
+//! factor is one exact `f64`, a point at `Interval`. **Past it a factor
+//! enters as the enclosure of its integer**
+//! ([`super::pieces::binomial_at`]), and the coefficient encloses the
+//! exact one as it does below. So the statement has **no degree
+//! ceiling**: it refuses where a bound does not certify, and never
+//! because a table of binomials ends. (Past row 1029 a binomial is
+//! beyond the greatest `f64`, its enclosure is poison, and the reading
+//! refuses as any other that does not certify.)
 //!
-//! **The practical ceiling can sit lower on a wide weight spread.** The
+//! At `f64` the same expression rounds to nearest, and the reading can
+//! sit past the bound by more than an ulp, growing with the weight
+//! spread (PR 4954 measured up to `5.3e-12` relative at a spread of
+//! `10³` on the exact-weight cut the halving replaced; nothing
+//! re-measures it). `Interval` is the certified lane, at every degree.
+//!
+//! **A wide weight spread can refuse at a high degree.** The
 //! weight power's coefficients are products of interval weights, and a
 //! spread wide enough at a high enough degree lets their enclosures
 //! reach zero: the ratios then do not certify and the reading is a
-//! refusal, not a bound. The second order (`3p`) meets it first. Where
-//! it falls is not pinned: PR 4954 placed it at degree 17 and a spread
-//! near `10⁶`, but PR 5081's review probe there (degrees 17 and 18,
-//! weights from 1 to `10⁶`) kept every `W³` coefficient certified
-//! positive.
+//! refusal, not a bound. The measure quotients' `W⁵` meets it first.
+//! Where it falls is not pinned: PR 4954 placed the second order's at
+//! degree 17 and a spread near `10⁶`, but PR 5081's review probe there
+//! (degrees 17 and 18, weights from 1 to `10⁶`) kept every `W³`
+//! coefficient certified positive.
 //!
 //! **No zero knot difference is reachable.** A span is walked only when
 //! it is nonempty, and its active pairs are `i ∈ [s − p, s − 1]`
@@ -185,16 +240,13 @@
 
 use core::ops::{Add, Mul, Sub};
 
+use crate::Ends;
 use crate::interval::Interval;
-use crate::real::Real;
+use crate::real::{Bounds as _, Real};
 
 use super::knot_values::Knots;
 use super::knots::Span;
-use super::pieces::{binomial_row, span_row};
-
-/// The degree ceiling of the quotient bound (module docs): the highest
-/// common degree whose binomials are all exact `f64`s.
-pub const QUOTIENT_MAX_DEGREE: usize = super::pieces::BINOMIAL_EXACT_MAX;
+use super::pieces::{binomial_pairs, binomial_row, binomials, span_row};
 
 /// `p / (hi − lo)` in `T`, for the pair whose knot difference runs from
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
@@ -286,7 +338,7 @@ fn cross<T: Real>(a: [T; 3], b: [T; 3]) -> [T; 3] {
 /// weight power's `b_k > 0` at one degree and one layout. Minted only
 /// by this module's builders ([`speed_pieces`], [`accel_pieces`],
 /// [`cell_quotients`], [`cell_second_quotients`],
-/// [`polynomial_area_pieces`], [`stretch_pieces`],
+/// [`cell_second_quotients_and_ruled`], [`polynomial_area_pieces`], [`stretch_pieces`],
 /// [`cell_measure_quotients`], [`CellPointNet::cut`],
 /// [`CellSecondNet::cut`]), which hold both preconditions.
 #[derive(Clone, Debug)]
@@ -304,6 +356,24 @@ impl<T: Real, const D: usize> QuotientPiece<T, D> {
     /// the weight power as a product of positive weights.
     fn new(numer: Vec<[T; D]>, denom: Vec<T>) -> Option<Self> {
         (!numer.is_empty() && numer.len() == denom.len()).then_some(Self { numer, denom })
+    }
+
+    /// The piece of `numer` over `denom`, a grid of `numer`'s degree along
+    /// each axis `denom` varies on. Along one it does not, it has one
+    /// coefficient, which stands over each of `numer`'s (module docs, "A
+    /// weight that varies along one axis alone"). `None` at other shapes:
+    /// one coefficient along an axis `denom` varies on is an error of
+    /// shape and not a constant.
+    fn over(numer: &Grid<T, D>, denom: &Grid<T, 1>, varies: VariesOn) -> Option<Self> {
+        let (nu, nv) = (numer.nu(), numer.nv);
+        let (mu, mv) = (denom.nu(), denom.nv);
+        let shape = (if varies.u { nu } else { 1 }, if varies.v { nv } else { 1 });
+        ((mu, mv) == shape).then_some(())?;
+        let denom = (0..nu)
+            .flat_map(|i| (0..nv).map(move |j| (i % mu, j % mv)))
+            .map(|(i, j)| Some(denom.get(i, j)?.0[0]))
+            .collect::<Option<_>>()?;
+        Self::new(numer.arrays(), denom)
     }
 
     /// The coefficient RATIO vectors `a_k/b_k`, coordinate by
@@ -429,16 +499,14 @@ impl<T: Real, const D: usize> Mul<T> for Vector<T, D> {
 }
 
 impl<T: Real, const D: usize> Vector<T, D> {
-    /// The vector times the exact integer `k`, skipped at one.
+    /// The vector times the small whole number `k`, skipped at one.
     fn times(self, k: f64) -> Self {
-        if k == 1.0 {
-            self
-        } else {
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
-            //   an exact binomial integer (the quotient bound's Bernstein product and elevation
-            //   weights; QUOTIENT_MAX_DEGREE keeps every one below 2^53)
-            self * T::from_f64(k)
-        }
+        self.weighed(whole(k))
+    }
+
+    /// The vector times the binomial factor `k`, `None` being one.
+    fn weighed(self, k: Option<T>) -> Self {
+        k.map_or(self, |k| self * k)
     }
 
     /// The vector times the exact power of two `k`, skipped at one,
@@ -452,18 +520,19 @@ impl<T: Real, const D: usize> Vector<T, D> {
         }
     }
 
-    /// The vector over the exact integer `k`, skipped at one.
-    fn over(self, k: f64) -> Self {
-        if k == 1.0 {
-            self
-        } else {
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
-            //   an exact binomial integer (the quotient bound's Bernstein product and elevation
-            //   weights; QUOTIENT_MAX_DEGREE keeps every one below 2^53)
-            let k = T::from_f64(k);
-            Self(self.0.map(|x| x / k))
-        }
+    /// The vector over the binomial `k`, `None` being one.
+    fn over(self, k: Option<T>) -> Self {
+        k.map_or(self, |k| Self(self.0.map(|x| x / k)))
     }
+}
+
+/// The integer `k`, one an `f64` holds, at `T`: `None` at one, which is
+/// no operation.
+fn whole<T: Real>(k: f64) -> Option<T> {
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+    //   an exact integer below 2^53 (a binomial product through degree 56, or a quotient
+    //   rule's small factor)
+    (k != 1.0).then(|| T::from_f64(k))
 }
 
 /// A tensor coefficient grid, `nu × nv`, row-major `[i·nv + j]` with
@@ -624,6 +693,31 @@ impl<T: Real, const D: usize> Grid<T, D> {
         self.c.iter().map(|v| v.0).collect()
     }
 
+    /// **The grid over the distance `s ∈ [0, 1]` from one side**, one
+    /// degree lower across it, for a polynomial that vanishes there: the
+    /// `high` or low end of `u` (`across_u`) or `v`. The coefficients on
+    /// the side are zero, whatever their enclosures read, and are not
+    /// looked at: with `s·Bᵏₙ₋₁ = (k+1)/n·Bᵏ⁺¹ₙ` from the low end
+    /// (mirrored from the high one), the others are the quotient's, each
+    /// over that ratio. `None` across a degree-0 axis.
+    fn over_side(&self, across_u: bool, high: bool) -> Option<Self> {
+        let across = |line: &[Vector<T, D>]| -> Option<Vec<Vector<T, D>>> {
+            let n = line.len().checked_sub(1).filter(|n| *n > 0)?;
+            #[allow(clippy::cast_precision_loss)]
+            let ratio = |v: Vector<T, D>, k: usize| v.times(n as f64).over(whole(k as f64));
+            Some(if high {
+                (0..n).map(|k| ratio(line[k], n - k)).collect()
+            } else {
+                (1..=n).map(|k| ratio(line[k], k)).collect()
+            })
+        };
+        if across_u {
+            self.map_u(across)
+        } else {
+            self.map_v(across)
+        }
+    }
+
     /// The grid's derivative along `u` (`along_u`) or `v`, the grid
     /// stated over the parameter interval `ends` along it: a degree-`n`
     /// line's `(c_{k+1} − c_k)·`[`span_derivative_scale`]`(n, ends)`.
@@ -688,10 +782,10 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 /// and `q` (from their lengths), as a row of degree `p + q`: the fold the
 /// grids' products take (`product_coefficients`), each row one column, so
 /// a curve's row takes the same association as the tensor grids (exact
-/// integer numerators, one division per coefficient). `None` for an empty row, or where `p + q` passes
-/// [`QUOTIENT_MAX_DEGREE`], past which a binomial is no exact `f64` and
-/// no weight would be a constant at an enclosure scalar. The curve ×
-/// face table's ring composite reads it
+/// integer numerators, one division per coefficient). `None` for an empty
+/// row alone: at an enclosure scalar the coefficients enclose the exact
+/// product's at every degree. The curve × face table's ring composite
+/// reads it
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
@@ -711,12 +805,11 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 }
 
 /// The coefficients of the Bernstein product of two row-major grids
-/// under the bilinear `mul` (module docs: the degree ceiling), each
+/// under the bilinear `mul` (module docs, "Binomials"), each
 /// grid its coefficients and its `v` count: coefficient `(k, l)` is
 /// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
 /// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` for an empty grid, or above
-/// [`QUOTIENT_MAX_DEGREE`]. The coefficients are borrowed as their
+/// ascending `b` index (D9). `None` for an empty grid. The coefficients are borrowed as their
 /// caller holds them, so a row of scalars is not copied into a grid.
 ///
 /// **`compose`'s `bern_mul_row` states the same product with the other
@@ -726,7 +819,7 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// exact integer numerators and a division after each coefficient's
 /// sum keep the area, cross and raised terms tightest: a quotient per
 /// term widens them by up to 1470× (`area_raised`), 208×
-/// (`doubled_cross`) and 10× (`cell_pieces`), and on the `f64` lane it
+/// (`doubled_cross`) and 10× (`whole_pieces`), and on the `f64` lane it
 /// would round every term. Taking this one in `compose` widens its
 /// tensor powers by up to 6×. Both enclose the exact rational product
 /// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
@@ -741,27 +834,80 @@ fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
     let (mb, nb) = ((b.len() / b_nv).checked_sub(1)?, b_nv - 1);
     #[cfg(test)]
     tests::PRODUCTS.with(|n| n.set(n.get() + 1));
-    // A row past the exact binomials is `None`: the degree ceiling. No
-    // factor's degree passes its product's, so those rows are all held.
-    let (cu, cv) = (binomial_row(ma + mb)?, binomial_row(na + nb)?);
-    let (ca, cb) = (binomial_row(ma)?, binomial_row(mb)?);
-    let (da, db) = (binomial_row(na)?, binomial_row(nb)?);
-    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; cu.len() * cv.len()];
-    for (i, (x_row, ci)) in a.chunks_exact(a_nv).zip(ca).enumerate() {
-        for (j, (&x, dj)) in x_row.iter().zip(da).enumerate() {
-            for (k, (y_row, ck)) in b.chunks_exact(b_nv).zip(cb).enumerate() {
-                let slots = acc.get_mut((i + k) * cv.len() + j..)?;
-                for ((&y, dl), slot) in y_row.iter().zip(db).zip(slots) {
-                    let term = mul(x, y).times(ci * ck).times(dj * dl);
+    let (u, v) = (AxisWeights::of(ma, mb), AxisWeights::of(na, nb));
+    let columns = na + nb + 1;
+    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; (ma + mb + 1) * columns];
+    for (i, x_row) in a.chunks_exact(a_nv).enumerate() {
+        for (j, &x) in x_row.iter().enumerate() {
+            for (k, y_row) in b.chunks_exact(b_nv).enumerate() {
+                let wu = u.pair(i, k);
+                let slots = acc.get_mut((i + k) * columns + j..)?;
+                for (l, (&y, slot)) in y_row.iter().zip(slots).enumerate() {
+                    let term = mul(x, y).weighed(wu).weighed(v.pair(j, l));
                     *slot = Some(slot.map_or(term, |s| s + term));
                 }
             }
         }
     }
     acc.into_iter()
-        .zip(cu.iter().flat_map(|u| cv.iter().map(move |v| (u, v))))
-        .map(|(s, (u, v))| Some(s?.over(*u).over(*v)))
+        .enumerate()
+        .map(|(n, s)| {
+            let (k, l) = (n / columns, n % columns);
+            Some(s?.over(u.divisor(k)).over(v.divisor(l)))
+        })
         .collect()
+}
+
+/// One axis's binomial factors in the product of rows of degrees `m` and
+/// `n`, each at `T`, `None` standing for one.
+enum AxisWeights<T> {
+    /// Through degree 56: every factor one exact `f64`.
+    Exact {
+        a: &'static [f64],
+        b: &'static [f64],
+        over: &'static [f64],
+    },
+    /// Past it: the pairs `C(m, i)·C(n, k)`, row-major in `i` over
+    /// `n + 1` columns, and the divisors, each formed at `T` from the
+    /// exact integers ([`super::pieces::binomial_at`]).
+    Formed {
+        columns: usize,
+        pairs: Vec<T>,
+        over: Vec<T>,
+    },
+}
+
+impl<T: Real> AxisWeights<T> {
+    fn of(m: usize, n: usize) -> Self {
+        // No factor's degree passes its product's, so where the
+        // product's row is held exactly the factors' are.
+        if let (Some(a), Some(b), Some(over)) =
+            (binomial_row(m), binomial_row(n), binomial_row(m + n))
+        {
+            return Self::Exact { a, b, over };
+        }
+        Self::Formed {
+            columns: n + 1,
+            pairs: binomial_pairs(m, n),
+            over: binomials(m + n),
+        }
+    }
+
+    /// `C(m, i)·C(n, k)`.
+    fn pair(&self, i: usize, k: usize) -> Option<T> {
+        match self {
+            Self::Exact { a, b, .. } => whole(a[i] * b[k]),
+            Self::Formed { columns, pairs, .. } => Some(pairs[i * columns + k]),
+        }
+    }
+
+    /// `C(m + n, k)`.
+    fn divisor(&self, k: usize) -> Option<T> {
+        match self {
+            Self::Exact { over, .. } => whole(over[k]),
+            Self::Formed { over, .. } => Some(over[k]),
+        }
+    }
 }
 
 fn scale_by<T: Real, const D: usize>(v: Vector<T, D>, w: Vector<T, 1>) -> Vector<T, D> {
@@ -917,6 +1063,29 @@ impl<'a, T: Real> Axis<'a, T> {
     }
 }
 
+impl Axis<'_, Interval> {
+    /// Whether the knots clamp the spline at the span's low or `high`
+    /// end: its value there is the span's own end control alone.
+    fn clamped(&self, high: bool) -> bool {
+        let Self::Span {
+            held,
+            p,
+            first,
+            ends,
+        } = *self;
+        let point = |k: Interval| k.ends().and_then(Ends::point);
+        let (from, at) = if high {
+            (first + p + 1, point(ends.1))
+        } else {
+            (first + 1, point(ends.0))
+        };
+        at.is_some()
+            && held
+                .get(from..from + p)
+                .is_some_and(|held| held.iter().all(|&k| point(k) == at))
+    }
+}
+
 /// The span's Bernstein grid of a window grid, along `u` with `du`'s
 /// degree less the derivative order `du`, and along `v` with `dv`'s.
 fn cell_grid<T: Real, const D: usize>(
@@ -938,14 +1107,41 @@ struct Homogeneous<T> {
     av: Grid<T, 3>,
     wv: Grid<T, 1>,
     second: Option<SecondGrids<T>>,
-    /// **Equal weights are a polynomial**: every weight of the block
-    /// states one `f64` ([`Real::stated_point`]) and all are the same,
-    /// so `W` taken over its greatest is one ([`normalised`]) and each
-    /// quantity is its own polynomial over one, the quotient rule's
-    /// weight terms identically zero. The statement is the rational
-    /// one with no term dropped, read at the numerator's own degree
-    /// where the rational one reads its weight power's.
-    unit: bool,
+    /// How the block's weights vary.
+    weight: CellWeight<T>,
+}
+
+/// How a cell's weights vary, by the numbers that they state
+/// ([`Real::stated_point`]), asked once where the cell's grids are formed.
+/// Weights that state none vary along both axes.
+#[derive(Clone, Debug)]
+enum CellWeight<T> {
+    /// **Equal weights are a polynomial**: `W` taken over its greatest is
+    /// one ([`normalised`]) and each quantity is its own polynomial over
+    /// one, the quotient rule's weight terms identically zero. The
+    /// statement is the rational one with no term dropped, read at the
+    /// numerator's own degree where the rational one reads its weight
+    /// power's.
+    Equal,
+    /// Along `u` alone (module docs, "A weight that varies along one axis
+    /// alone"): `W` and `W_u`, one coefficient along `v`.
+    AlongU { w: Grid<T, 1>, wu: Grid<T, 1> },
+    /// Along `v` alone: `W` and `W_v`, one coefficient along `u`.
+    AlongV { w: Grid<T, 1>, wv: Grid<T, 1> },
+    /// Along both.
+    AlongBoth,
+}
+
+/// The axes that a weight power's grid varies on. It has one coefficient
+/// along the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct VariesOn {
+    u: bool,
+    v: bool,
+}
+
+impl VariesOn {
+    const BOTH: Self = Self { u: true, v: true };
 }
 
 /// The second derivatives of a cell's `A` and `W`: `uu` absent along a
@@ -981,17 +1177,22 @@ pub struct CellSecondQuotients<T> {
 }
 
 impl<T: Real> Homogeneous<T> {
+    /// Whether the block's weights are equal ([`CellWeight::Equal`]).
+    fn polynomial(&self) -> bool {
+        matches!(self.weight, CellWeight::Equal)
+    }
+
     /// `S − c = A/W`, `A` raised to `W`'s bidegree; over one at its own
-    /// degree where the weights are equal ([`Self::unit`]).
+    /// degree where the weights are equal ([`CellWeight::Equal`]).
     fn point_raised(&self) -> Option<Raised<T, 3>> {
-        if self.unit {
+        if self.polynomial() {
             Some(Raised::over_one(&self.a))
         } else {
             Raised::of(&self.a, self.w.clone())
         }
     }
 
-    /// The second partials at equal weights ([`Self::unit`]): `A_uu`,
+    /// The second partials at equal weights ([`CellWeight::Equal`]): `A_uu`,
     /// `A_uv` and `A_vv` over one, each at its own degree, a degree-1
     /// direction's own second partial identically zero. `None` when the
     /// grids were not built.
@@ -1039,14 +1240,38 @@ impl<T: Real> Homogeneous<T> {
 
     /// The first-order quotients over the block (module docs):
     /// `N_u = A_u·W − A·W_u` and `N_v` over `W²`, and `M̃` over `W³` when
-    /// `area`, each raised to its weight power's degrees.
+    /// `area`, each raised to its weight power's degrees; along an axis
+    /// the weight does not vary on, `N_u` and `N_v` to `A`'s
+    /// ([`CellWeight`]).
     fn first_raised(&self, area: bool) -> Option<FirstRaised<T>> {
-        let first = |d: &Grid<T, 3>, dw: &Grid<T, 1>| -> Option<Grid<T, 3>> {
-            product(d, &self.w, by_weight)?.minus(&product(&self.a, dw, by_weight)?)
+        let (w, wu, wv) = match &self.weight {
+            CellWeight::AlongU { w, wu } => (w, Some(wu), None),
+            CellWeight::AlongV { w, wv } => (w, None, Some(wv)),
+            CellWeight::Equal | CellWeight::AlongBoth => (&self.w, Some(&self.wu), Some(&self.wv)),
         };
-        let w2 = product(&self.w, &self.w, weight_times)?;
-        let u = Raised::of(&first(&self.au, &self.wu)?, w2.clone())?;
-        let v = Raised::of(&first(&self.av, &self.wv)?, w2.clone())?;
+        let varies = VariesOn {
+            u: wu.is_some(),
+            v: wv.is_some(),
+        };
+        let first = |d: &Grid<T, 3>, dw: Option<&Grid<T, 1>>| -> Option<Grid<T, 3>> {
+            let n = product(d, w, by_weight)?;
+            match dw {
+                Some(dw) => n.minus(&product(&self.a, dw, by_weight)?),
+                None => Some(n),
+            }
+        };
+        let w2 = product(w, w, weight_times)?;
+        let ((wp, wq), (p, q)) = (w2.degree(), self.a.degree());
+        let to = (if varies.u { wp } else { p }, if varies.v { wq } else { q });
+        let raised = |numer: &Grid<T, 3>, denom| {
+            Some(Raised {
+                numer: numer.raised_to(to)?,
+                denom,
+                varies,
+            })
+        };
+        let u = raised(&first(&self.au, wu)?, w2.clone())?;
+        let v = raised(&first(&self.av, wv)?, w2)?;
         let area = if area {
             Some(self.area_raised()?)
         } else {
@@ -1078,16 +1303,80 @@ impl<T: Real> Homogeneous<T> {
     }
 }
 
+impl Homogeneous<Interval> {
+    /// The block with its ruling's vanishing factor divided out
+    /// ([`cell_second_quotients_and_ruled`]): `D̂`, raised back to the
+    /// block's degree across, for the ruling's partial of `A`, and zero for
+    /// `W`'s. `None` where it is not ruled along the axis other than `u`
+    /// (`across_u`) or `v`, or no side across it is one point.
+    fn ruled(
+        &self,
+        (au, av): (&Axis<'_, Interval>, &Axis<'_, Interval>),
+        block: (&[[Interval; 3]], &[Interval]),
+        across_u: bool,
+    ) -> Option<Self> {
+        let (across, along) = if across_u { (au, av) } else { (av, au) };
+        if along.p() != 1 {
+            return None;
+        }
+        let p = across.p();
+        let pair = |k: usize| {
+            if across_u {
+                [2 * k, 2 * k + 1]
+            } else {
+                [k, p + 1 + k]
+            }
+        };
+        let (low, high) = vanishing_orders(across, block, pair)?;
+        let mut d = if across_u { &self.av } else { &self.au }.clone();
+        for end in core::iter::repeat_n(false, low).chain(core::iter::repeat_n(true, high)) {
+            d = d.over_side(across_u, end)?;
+        }
+        let d = d.raised_to(if across_u { (p, 0) } else { (0, p) })?;
+        let d_x = d.derived(across_u, across.ends())?;
+        let still = |x: &Grid<Interval, 3>| x.map(|_| [Interval::zero()]);
+        let (none, mixed) = (still(&d), (d_x.clone(), still(&d_x)));
+        let held = self.second.as_ref()?;
+        let first = |x: &Grid<Interval, 3>, w: &Grid<Interval, 1>| (x.clone(), w.clone());
+        let ((au, wu), (av, wv)) = if across_u {
+            (first(&self.au, &self.wu), (d, none))
+        } else {
+            ((d, none), first(&self.av, &self.wv))
+        };
+        Some(Self {
+            a: self.a.clone(),
+            w: self.w.clone(),
+            au,
+            wu,
+            av,
+            wv,
+            second: Some(SecondGrids {
+                uu: held.uu.clone(),
+                uv: Some(mixed),
+                vv: held.vv.clone(),
+            }),
+            // Each pair of weights along the ruling is one exact number
+            // ([`vanishing_orders`]), so the weight is equal or varies
+            // across it alone, and the grids held for that are `W` and its
+            // partial across, neither of which is replaced here. A block
+            // held to vary along both reads the zero beside `D̂`.
+            weight: self.weight.clone(),
+        })
+    }
+}
+
 /// A quotient before it is cut into pieces: its numerator raised to its
 /// weight power's degrees, and the weight power, formed once over the
 /// block. Restricting both to a piece gives the piece's own
 /// coefficients at that degree (restriction commutes with the ring
 /// operations and preserves degree), so a quotient raised once and cut
-/// is the statement on each piece.
+/// is the statement on each piece. Along an axis that it does not vary on
+/// the weight power has one coefficient ([`QuotientPiece::over`]).
 #[derive(Clone, Debug)]
 struct Raised<T, const D: usize> {
     numer: Grid<T, D>,
     denom: Grid<T, 1>,
+    varies: VariesOn,
 }
 
 impl<T: Real, const D: usize> Raised<T, D> {
@@ -1096,20 +1385,28 @@ impl<T: Real, const D: usize> Raised<T, D> {
         Self {
             denom: numer.map(|_| [T::one()]),
             numer: numer.clone(),
+            varies: VariesOn::BOTH,
         }
     }
 
+    /// `numer` raised to `denom`'s degrees, over it.
     fn of(numer: &Grid<T, D>, denom: Grid<T, 1>) -> Option<Self> {
         Some(Self {
             numer: numer.raised_to(denom.degree())?,
             denom,
+            varies: VariesOn::BOTH,
         })
+    }
+
+    /// The weight power, with the axes that it varies on.
+    fn power(&self) -> (&Grid<T, 1>, VariesOn) {
+        (&self.denom, self.varies)
     }
 
     /// The quotient on `counts` equal pieces per axis (powers of two),
     /// as [`shared_pieces`] cuts it.
     fn pieces(&self, counts: (usize, usize)) -> Option<Vec<QuotientPiece<T, D>>> {
-        let [pieces] = shared_pieces([&self.numer], &self.denom, counts)?;
+        let [pieces] = shared_pieces([&self.numer], self.power(), counts)?;
         Some(pieces)
     }
 }
@@ -1141,13 +1438,10 @@ fn grid_pieces<T: Real, const D: usize>(
 /// bits, and a weight power several quotients share costs one halving.
 fn shared_pieces<T: Real, const D: usize, const N: usize>(
     numers: [&Grid<T, D>; N],
-    denom: &Grid<T, 1>,
+    (denom, varies): (&Grid<T, 1>, VariesOn),
     counts: (usize, usize),
 ) -> Option<[Vec<QuotientPiece<T, D>>; N]> {
-    let denoms: Vec<Vec<T>> = grid_pieces(denom, counts)?
-        .iter()
-        .map(|d| d.c.iter().map(|w| w.0[0]).collect())
-        .collect();
+    let denoms = grid_pieces(denom, counts)?;
     // Each numerator's list is filled or the whole reading refuses: no
     // slot is left at a default.
     let mut lists: [Vec<QuotientPiece<T, D>>; N] = core::array::from_fn(|_| Vec::new());
@@ -1155,7 +1449,7 @@ fn shared_pieces<T: Real, const D: usize, const N: usize>(
         *list = grid_pieces(numer, counts)?
             .iter()
             .zip(&denoms)
-            .map(|(n, d)| QuotientPiece::new(n.arrays(), d.clone()))
+            .map(|(n, d)| QuotientPiece::over(n, d, varies))
             .collect::<Option<_>>()?;
     }
     Some(lists)
@@ -1183,9 +1477,8 @@ struct SecondRaised<T> {
 /// `weights`, `C′ = N/W²` (`N` of degree `2p − 1` raised to `2p`);
 /// without, the polynomial derivative over one (degree `p − 1`, every
 /// `b_k` exactly one).
-/// `None` on a degree below one, an index past an array, or a common
-/// degree above [`QUOTIENT_MAX_DEGREE`]; empty when no span is
-/// nonempty. The pieces of [`speed_pieces_by_span`], in its order.
+/// `None` on a degree below one or an index past an array; empty when
+/// no span is nonempty. The pieces of [`speed_pieces_by_span`], in its order.
 pub fn speed_pieces<T: Real, const D: usize>(
     knots: &Knots<T>,
     points: &[[T; D]],
@@ -1214,26 +1507,54 @@ pub fn speed_pieces_by_span<T: Real, const D: usize>(
     splits: usize,
 ) -> Option<Vec<(usize, Vec<QuotientPiece<T, D>>)>> {
     let kv = knots.structure();
-    let mut out = Vec::new();
-    for span in (kv.first_span()..=kv.last_span()).filter_map(|i| knots.span(i).map(|s| s.span())) {
-        let (axis, p, pts) = span_window(knots, span, points)?;
-        let raised = match weights {
-            None => {
-                let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
-                let denom = Grid::column(vec![Vector([T::one()]); p])?;
-                Raised { numer, denom }
+    (kv.first_span()..=kv.last_span())
+        .filter_map(|i| knots.span(i).map(|s| s.span()))
+        .map(|span| {
+            let points = points.get(span.window())?;
+            let weights = match weights {
+                Some(ws) => Some(ws.get(span.window())?),
+                None => None,
+            };
+            Some((
+                span.index(),
+                speed_pieces_of_span(knots, span, points, weights, splits)?,
+            ))
+        })
+        .collect()
+}
+
+/// **One span's entry of [`speed_pieces_by_span`]**, off that span's own
+/// data: the control `points` and the `weights` of its window
+/// ([`Span::window`]) and the knots that window reads. What it costs, and
+/// what it answers, does not depend on the rest of the net. `None` as
+/// there, for this span alone.
+pub fn speed_pieces_of_span<T: Real, const D: usize>(
+    knots: &Knots<T>,
+    span: Span<'_>,
+    points: &[[T; D]],
+    weights: Option<&[T]>,
+    splits: usize,
+) -> Option<Vec<QuotientPiece<T, D>>> {
+    let (axis, p, pts) = over_window(knots, span, points)?;
+    let raised = match weights {
+        None => {
+            let numer = Grid::column(axis.row(&axis.derive(&pts)?, 1)?)?;
+            let denom = Grid::column(vec![Vector([T::one()]); p])?;
+            Raised {
+                numer,
+                denom,
+                varies: VariesOn::BOTH,
             }
-            Some(ws) => {
-                let rows = HomogeneousSpan::of(&axis, &pts, ws.get(span.window())?)?.rows;
-                let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
-                let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
-                let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
-                Raised::of(&n, product(&w, &w, weight_times)?)?
-            }
-        };
-        out.push((span.index(), raised.pieces((halving_count(splits), 1))?));
-    }
-    Some(out)
+        }
+        Some(ws) => {
+            let rows = HomogeneousSpan::of(&axis, &pts, ws)?.rows;
+            let (a, w) = (Grid::column(rows.0)?, Grid::column(rows.1)?);
+            let (da, dw) = (Grid::column(rows.2)?, Grid::column(rows.3)?);
+            let n = product(&da, &w, by_weight)?.minus(&product(&a, &dw, by_weight)?)?;
+            Raised::of(&n, product(&w, &w, weight_times)?)?
+        }
+    };
+    raised.pieces((halving_count(splits), 1))
 }
 
 /// `x·w` for a vector row `x` and a scalar row `w`: the bilinear map of
@@ -1251,15 +1572,20 @@ fn span_window<'k, T: Real, const D: usize>(
     span: Span<'k>,
     points: &[[T; D]],
 ) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
+    over_window(knots, span, points.get(span.window())?)
+}
+
+/// [`span_window`] where `points` are the span's window alone.
+#[allow(clippy::type_complexity)]
+fn over_window<'k, T: Real, const D: usize>(
+    knots: &'k Knots<T>,
+    span: Span<'k>,
+    points: &[[T; D]],
+) -> Option<(Axis<'k, T>, usize, Vec<Vector<T, D>>)> {
     let axis = Axis::of(CellAxis::Span(span, knots.values()))?;
     let p = axis.p();
-    (p > 0).then_some(())?;
-    let pts = points
-        .get(span.window())?
-        .iter()
-        .map(|x| Vector(*x))
-        .collect();
-    Some((axis, p, pts))
+    (p > 0 && points.len() == p + 1).then_some(())?;
+    Some((axis, p, points.iter().map(|x| Vector(*x)).collect()))
 }
 
 /// One span's homogeneous setup, which every rational curve quotient
@@ -1388,8 +1714,8 @@ fn second_numerator<T: Real, const D: usize>(
 /// largest power of two at most `splits` equal pieces, halved from `M`
 /// and `W³` formed once over the span, in ascending span then piece
 /// order, `M` of degree `3p − 2` raised to `3p`. `None` on a
-/// degree below one, an index past an array, or a common degree above
-/// [`QUOTIENT_MAX_DEGREE`]; empty when no span is nonempty. The
+/// degree below one or an index past an array; empty when no span is
+/// nonempty. The
 /// pieces of [`accel_pieces_by_span`], in its order.
 pub fn accel_pieces<T: Real, const D: usize>(
     knots: &Knots<T>,
@@ -1553,8 +1879,8 @@ impl<T: Real> PointBlock<'_, T> {
 /// the `block` along `axes`, its quotients formed once and halved into
 /// the largest power of two at most `splits.0` pieces along `u` and
 /// `splits.1` along `v`, row-major in `u` then `v`. `area` asks for
-/// `S_u × S_v` as well. `None` on a degree below one, a block of the
-/// wrong size, or a common degree above [`QUOTIENT_MAX_DEGREE`].
+/// `S_u × S_v` as well. `None` on a degree below one or a block of the
+/// wrong size.
 pub fn cell_quotients<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     block: CellBlock<'_, T>,
@@ -1562,11 +1888,14 @@ pub fn cell_quotients<T: Real>(
     area: bool,
 ) -> Option<Vec<CellQuotients<T>>> {
     Some(
-        cell_pieces(axes, block, splits, area, false)?
-            .1
-            .into_iter()
-            .map(|(first, _)| first)
-            .collect(),
+        whole_pieces(
+            &cell_whole(axes, block, Second::No)?,
+            halving_counts(splits),
+            area,
+        )?
+        .into_iter()
+        .map(|(first, _)| first)
+        .collect(),
     )
 }
 
@@ -1574,8 +1903,7 @@ pub fn cell_quotients<T: Real>(
 /// (module docs, "The second order"): [`cell_quotients`] with
 /// `S_u × S_v`, and beside each piece its [`CellSecondQuotients`], with
 /// the piece count per direction (as [`cell_quotients`]'). `None` as
-/// [`cell_quotients`], with the common degree `3·max(p, q)` against
-/// [`QUOTIENT_MAX_DEGREE`].
+/// [`cell_quotients`].
 #[allow(clippy::type_complexity)]
 pub fn cell_second_quotients<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
@@ -1585,12 +1913,158 @@ pub fn cell_second_quotients<T: Real>(
     (usize, usize),
     Vec<(CellQuotients<T>, CellSecondQuotients<T>)>,
 )> {
-    let (counts, pieces) = cell_pieces(axes, block, splits, true, true)?;
-    let pieces = pieces
+    let counts = halving_counts(splits);
+    let whole = cell_whole(axes, block, Second::All)?;
+    Some((counts, second_pieces(&whole, counts)?))
+}
+
+/// The pieces of a block at both orders, `counts` per direction.
+#[allow(clippy::type_complexity)]
+fn second_pieces<T: Real>(
+    whole: &Homogeneous<T>,
+    counts: (usize, usize),
+) -> Option<Vec<(CellQuotients<T>, CellSecondQuotients<T>)>> {
+    whole_pieces(whole, counts, true)?
         .into_iter()
         .map(|(first, second)| Some((first, second?)))
-        .collect::<Option<_>>()?;
-    Some((counts, pieces))
+        .collect()
+}
+
+/// One piece of a cell block ruled along one axis `y` whose rulings vanish
+/// at a side across the other axis `x`, in the tangent frame `(S_x, Y)`
+/// that does not vanish there ([`cell_second_quotients_and_ruled`]). Not
+/// the chart's own partials, which [`CellQuotients`] and
+/// [`CellSecondQuotients`] hold.
+#[derive(Clone, Debug)]
+pub struct RuledFramePiece {
+    /// The frame's two vectors, `S_x` and `Y`, in the order `(u, v)` of
+    /// their axes.
+    pub frame: [QuotientPiece<Interval, 3>; 2],
+    /// Their cross product, in that order.
+    pub area: QuotientPiece<Interval, 3>,
+    /// Three vectors whose parts along the normal are the second
+    /// fundamental form in the frame, in the order `uu, uv, vv`: `S_xx`
+    /// at `x`'s place, zero at `y`'s, and `∂_x Y` between them, which is
+    /// not the mixed partial's share but differs from it by a tangent.
+    pub form: [QuotientPiece<Interval, 3>; 3],
+}
+
+/// [`cell_second_quotients_and_ruled`]'s answer: the piece count per
+/// direction, the pieces in the chart's own frame, and the same pieces in
+/// the ruled frame where the block has one.
+pub type SecondAndRuledPieces = (
+    (usize, usize),
+    Vec<(CellQuotients<Interval>, CellSecondQuotients<Interval>)>,
+    Option<Vec<RuledFramePiece>>,
+);
+
+/// **[`cell_second_quotients`], and beside them the quotients of a block
+/// ruled along a side that is one point with the factor that vanishes there
+/// divided out**, on the same pieces, off the one block formed for both.
+///
+/// Let `x` and `y` be the axes across the side and along it. The block is
+/// ruled along `y` where its degree is one and each pair of weights there
+/// is equal: then `W` does not move with `y`, and `S_y = D/W` with `D` the
+/// difference of the block's two homogeneous rows. Where the `k` pairs of
+/// points nearest the side are equal, `D` has `k` zero coefficients there
+/// (at a clamped end a Bernstein coefficient blends the controls up to its
+/// own index and no other), and holds the factor: `D = f·D̂` with `f = sᵏ`,
+/// `s ∈ [0, 1]` the distance from the side, and `f` the product of the two
+/// where both ends of `x` are such sides. So `S_y = f·Y`, with `Y = D̂/W`,
+/// vanishes at the side, and `S_u × S_v` with it, while `(S_x, Y)` spans
+/// the same tangent plane where `f > 0`. The second fundamental form in
+/// that frame is read off
+///
+/// ```text
+/// S_xx·n,   S_xy·n/f = ((f_x/f)·Y + Y_x)·n = Y_x·n,   S_yy ≡ 0
+/// ```
+///
+/// since `Y·n = 0`, so every entry is bounded up to the side, where the
+/// chart's own frame bounds no normal at all. `(S_x, Y)` and these three
+/// are what the quotient statement reads off the block with `D̂` in `A_y`'s
+/// place, `D̂_x` in `A_xy`'s, and zero in `W_y`'s and `W_xy`'s, which is how
+/// they are formed. A side that is one point on a block that is not ruled
+/// along it is a cone's apex, which bends without bound, and is not read
+/// here.
+///
+/// **Equal means one exact point**, each number a point enclosure. That is
+/// narrower than [`one_stored_point`](crate::bit_identity::one_stored_point),
+/// which reads whether a net's side is stored as one point and so holds of
+/// two equal wide boxes: here the difference of the two is divided by the
+/// factor, and two equal boxes need not hold one point.
+///
+/// The block is read about `frame`, as [`CellBlock::points_about`] reads
+/// it. `None` as [`cell_second_quotients`]; no ruled pieces where the block
+/// is not ruled, or where no first pair at a clamped end is equal, or every
+/// pair is.
+#[must_use]
+pub fn cell_second_quotients_and_ruled(
+    axes: (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
+    (points, weights, frame): (&[[Interval; 3]], &[Interval], [f64; 3]),
+    splits: (usize, usize),
+) -> Option<SecondAndRuledPieces> {
+    let block = CellBlock::points_about(points, weights, frame);
+    let whole = cell_whole(axes, block, Second::All)?;
+    let counts = halving_counts(splits);
+    let own = second_pieces(&whole, counts)?;
+    let (au, av) = (Axis::of(axes.0)?, Axis::of(axes.1)?);
+    let ruled = [true, false]
+        .into_iter()
+        .find_map(|across_u| whole.ruled((&au, &av), (points, weights), across_u));
+    let ruled = match ruled {
+        None => None,
+        Some(whole) => Some(
+            second_pieces(&whole, counts)?
+                .into_iter()
+                .map(
+                    |(CellQuotients { u, v, area }, CellSecondQuotients { uu, uv, vv })| {
+                        Some(RuledFramePiece {
+                            frame: [u, v],
+                            area: area?,
+                            form: [uu, uv, vv],
+                        })
+                    },
+                )
+                .collect::<Option<_>>()?,
+        ),
+    };
+    Some((counts, own, ruled))
+}
+
+/// How many of the `p + 1` pairs across a block ruled the other way are
+/// equal at its low and at its high end, each end counted only where the
+/// knots clamp it: the orders its ruling vanishes to there. `None` where a
+/// pair of weights differs, where neither count is positive, or where every
+/// pair is equal, which leaves no ruling.
+fn vanishing_orders(
+    across: &Axis<'_, Interval>,
+    (points, weights): (&[[Interval; 3]], &[Interval]),
+    pair: impl Fn(usize) -> [usize; 2],
+) -> Option<(usize, usize)> {
+    let p = across.p();
+    let point = |c: &Interval| c.ends().and_then(Ends::point);
+    let one_weight = |k: usize| {
+        let [a, b] = pair(k).map(|i| weights.get(i).and_then(point));
+        a.is_some() && a == b
+    };
+    let one_point = |k: usize| {
+        let [a, b] = pair(k).map(|i| {
+            let [x, y, z] = points.get(i)?.each_ref().map(point);
+            Some([x?, y?, z?])
+        });
+        a.is_some() && a == b
+    };
+    let from = |high: bool| {
+        if across.clamped(high) {
+            (0..=p)
+                .take_while(|&k| one_point(if high { p - k } else { k }))
+                .count()
+        } else {
+            0
+        }
+    };
+    let (low, high) = (from(false), from(true));
+    ((0..=p).all(one_weight) && low + high > 0 && low.max(high) <= p).then_some((low, high))
 }
 
 /// **The integral area's pieces** on one cell block: with unit
@@ -1598,10 +2072,8 @@ pub fn cell_second_quotients<T: Real>(
 /// `(2p − 1, 2q − 1)`, read as a quotient over one (every `b_k` exactly
 /// one), halved into pieces as [`cell_quotients`]' are, row-major
 /// in `u` then `v`. The rational form's `M̃/W³` would carry degree `3p`
-/// for nothing, so an integral patch reaches `p = 28` here, where the
-/// rational area stops at `18`. `None` on a degree below one, a block
-/// of the wrong size, or a degree above [`QUOTIENT_MAX_DEGREE`]. The
-/// area reads only differences of the points, so it takes no frame.
+/// for nothing. `None` on a degree below one or a block of the wrong
+/// size. The area reads only differences of the points, so it takes no frame.
 pub fn polynomial_area_pieces<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     points: &[[T; 3]],
@@ -1618,34 +2090,36 @@ pub fn polynomial_area_pieces<T: Real>(
     let numer = product(&du, &dv, cross)?;
     let (mu, mv) = numer.degree();
     let denom = Grid::new(mv + 1, vec![Vector([T::one()]); (mu + 1) * (mv + 1)])?;
-    Raised { numer, denom }.pieces(halving_counts(splits))
+    Raised {
+        numer,
+        denom,
+        varies: VariesOn::BOTH,
+    }
+    .pieces(halving_counts(splits))
 }
 
-#[allow(clippy::type_complexity)]
-fn cell_pieces<T: Real>(
-    axes: (CellAxis<'_, T>, CellAxis<'_, T>),
-    block: CellBlock<'_, T>,
-    splits: (usize, usize),
+/// The pieces of a block, `counts` per direction, at the second order too
+/// where the block holds it.
+fn whole_pieces<T: Real>(
+    whole: &Homogeneous<T>,
+    counts: (usize, usize),
     area: bool,
-    second: bool,
-) -> Option<CellPieces<T>> {
-    let whole = cell_whole(axes, block, if second { Second::All } else { Second::No })?;
+) -> Option<PiecePairs<T>> {
     // Every quotient is formed once over the cell and halved into its
     // pieces, each weight power halved once for every quotient over it
     // ([`shared_pieces`]): `S_u` and `S_v` share `W²`, and the area and
     // the second partials share `W³`. With the second order the area is
     // formed whatever `area` asks: `CellSecondQuotients` readers take it
     // beside them.
-    let counts = halving_counts(splits);
     let first = whole.first_raised(area || whole.second.is_some())?;
-    let [u, v] = shared_pieces([&first.u.numer, &first.v.numer], &first.u.denom, counts)?;
+    let [u, v] = shared_pieces([&first.u.numer, &first.v.numer], first.u.power(), counts)?;
     let (area, second) = match (&first.area, whole.second_raised()) {
         (Some(a), Some(s)) => {
             // Every `W³` is `W²·W` of the same `W` (`area_raised`,
             // `second_numerator`), so the area's serves all four.
             let [area, uu, uv, vv] = shared_pieces(
                 [&a.numer, &s.uu.numer, &s.uv.numer, &s.vv.numer],
-                &a.denom,
+                a.power(),
                 counts,
             )?;
             let second = uu
@@ -1657,7 +2131,7 @@ fn cell_pieces<T: Real>(
             (area.into_iter().map(Some).collect(), second)
         }
         (Some(a), None) => {
-            let [area] = shared_pieces([&a.numer], &a.denom, counts)?;
+            let [area] = shared_pieces([&a.numer], a.power(), counts)?;
             (area.into_iter().map(Some).collect(), vec![None; u.len()])
         }
         (None, None) => (vec![None; u.len()], vec![None; u.len()]),
@@ -1670,12 +2144,13 @@ fn cell_pieces<T: Real>(
         .zip(second)
         .map(|(((u, v), area), second)| (CellQuotients { u, v, area }, second))
         .collect();
-    Some((counts, out))
+    Some(out)
 }
 
 /// **A cell block's first-order quotients, formed once** (module docs):
-/// `S_u = N_u/W²` and `S_v = N_v/W²` over the whole block, each raised
-/// to `W²`'s bidegree. A reader takes one axis's pieces at a time:
+/// `S_u = N_u/W²` and `S_v = N_v/W²` over the whole block, both raised to
+/// one bidegree: `W²`'s, and along an axis that the weight does not vary
+/// on the block's own. A reader takes one axis's pieces at a time:
 /// [`Self::axis_pieces`] halves the whole block into a schedule's pieces,
 /// as [`cell_quotients`] reads them, and at the interval scalar
 /// [`CellFirstQuotients::cut_pieces`] first cuts the asked axes to a
@@ -1711,7 +2186,7 @@ impl<T: Real> CellFirstQuotients<T> {
         // halving of it serves both numerators.
         let [u, v] = shared_pieces(
             [&self.u.numer, &self.v.numer],
-            &self.u.denom,
+            self.u.power(),
             halving_counts(splits),
         )?;
         Some(
@@ -1767,10 +2242,10 @@ impl CellFirstQuotients<Interval> {
     /// axis restricts its numerator and `W²` alone. Bit for bit the
     /// pieces [`Self::restrict`] then [`Self::pieces`] read.
     ///
-    /// One axis never refuses while the other reads: each numerator is
-    /// raised to `W²`'s bidegree when formed ([`Raised::of`]), so both
-    /// share `W²`'s grid shape, and restriction and halving refuse only
-    /// on shape.
+    /// One axis never refuses while the other reads: both numerators are
+    /// raised to one bidegree over the one `W²` when formed
+    /// (`Homogeneous::first_raised`), so they share a grid shape, and
+    /// restriction and halving refuse only on shape.
     #[must_use]
     pub fn cut_pieces(
         &self,
@@ -1781,7 +2256,7 @@ impl CellFirstQuotients<Interval> {
         let counts = halving_counts(splits);
         match self.restrict_axes(cuts, axes) {
             // Both axes share the one restricted `W²`: halved once.
-            (Some(u), Some(v)) => shared_pieces([&u.numer, &v.numer], &u.denom, counts)
+            (Some(u), Some(v)) => shared_pieces([&u.numer, &v.numer], u.power(), counts)
                 .map_or((None, None), |[u, v]| (Some(u), Some(v))),
             (u, v) => (
                 u.and_then(|r| r.pieces(counts)),
@@ -1810,7 +2285,7 @@ impl CellFirstQuotients<Interval> {
 
 /// **A cell block's point net, formed once**: `S − c = A/W` in the
 /// block's frame `c`, `A` raised to `W`'s bidegree. Where the block's
-/// weights are equal (`Homogeneous::unit`) the point is `A` over one,
+/// weights are equal (`CellWeight::Equal`) the point is `A` over one,
 /// and the net holds the first partials too, `A_u` and `A_v` over one at
 /// their own degrees; on a rational block they are
 /// [`cell_first_quotients`]' `N_d/W²`, which a caller holds already. At
@@ -1841,7 +2316,7 @@ pub fn cell_point_net<T: Real>(
     Some(CellPointNet {
         point: whole.point_raised()?,
         first: whole
-            .unit
+            .polynomial()
             .then(|| [Raised::over_one(&whole.au), Raised::over_one(&whole.av)]),
     })
 }
@@ -1849,7 +2324,7 @@ pub fn cell_point_net<T: Real>(
 /// **A cell block's second-order nets, formed once** (module docs, "The
 /// second order"): `S_uu`, `S_uv` and `S_vv`, over `W³` each raised to
 /// its bidegree, or, where the block's weights are equal
-/// (`Homogeneous::unit`), `A_uu`, `A_uv` and `A_vv` at their own
+/// (`CellWeight::Equal`), `A_uu`, `A_uv` and `A_vv` at their own
 /// degrees over one. At the interval scalar [`CellSecondNet::cut`]
 /// reads all three on any closed sub-rectangle of the block.
 #[derive(Clone, Debug)]
@@ -1865,16 +2340,14 @@ pub fn cell_second_net<T: Real>(
     block: CellBlock<'_, T>,
 ) -> Option<CellSecondNet<T>> {
     let whole = cell_whole(axes, block, Second::All)?;
-    let second = if whole.unit {
+    let unit = whole.polynomial();
+    let second = if unit {
         whole.second_native()?
     } else {
         let s = whole.second_raised()?;
         [s.uu, s.uv, s.vv]
     };
-    Some(CellSecondNet {
-        second,
-        unit: whole.unit,
-    })
+    Some(CellSecondNet { second, unit })
 }
 
 impl<T> CellPointNet<T> {
@@ -1965,6 +2438,7 @@ impl Raised<Interval, 3> {
         Self {
             numer: self.numer.carried(cuts),
             denom: self.denom.carried(cuts),
+            varies: self.varies,
         }
     }
 }
@@ -2032,6 +2506,7 @@ fn restricted_over(
     Raised {
         numer: q.numer.restricted(cuts),
         denom: denom.clone(),
+        varies: q.varies,
     }
 }
 
@@ -2093,6 +2568,13 @@ impl<const D: usize> Grid<Interval, D> {
     }
 }
 
+/// Whether `ws` all state one `f64` ([`Real::stated_point`]).
+fn one_stated<T: Real>(ws: impl IntoIterator<Item = T>) -> bool {
+    let mut stated = ws.into_iter().map(Real::stated_point);
+    let first = stated.next().flatten();
+    first.is_some() && stated.all(|w| w == first)
+}
+
 /// A cell block's homogeneous grids over the whole block, with the
 /// second derivatives when `second`.
 fn cell_whole<T: Real>(
@@ -2110,8 +2592,6 @@ fn cell_whole<T: Real>(
         CellBlock::Points(b) => b.weights,
         CellBlock::Homogeneous { w, .. } => w,
     };
-    let stated = weights.first()?.stated_point();
-    let unit = stated.is_some() && weights.iter().all(|w| w.stated_point() == stated);
     let grid3 = |x: &[[T; 3]]| Grid::new(q + 1, x.iter().map(|v| Vector(*v)).collect());
     let grid1 = |x: &[T]| Grid::new(q + 1, x.iter().map(|v| Vector([*v])).collect());
     let (a, w, (au_w, wu_w), (av_w, wv_w)) = match block {
@@ -2195,9 +2675,37 @@ fn cell_whole<T: Real>(
         };
         Some(SecondGrids { uu, uv, vv })
     };
+    // Whether every row of the weights states one number, and every column.
+    let still_along_v = weights
+        .chunks_exact(q + 1)
+        .all(|row| one_stated(row.iter().copied()));
+    let still_along_u = (0..=q).all(|j| one_stated(weights.iter().copied().skip(j).step_by(q + 1)));
+    // Where the lines along an axis are one line, the first is each of them.
+    let weight = match (still_along_u, still_along_v) {
+        (true, true) => CellWeight::Equal,
+        (false, true) => {
+            let line =
+                |g: &Grid<T, 1>, order| Grid::column(au.row(&g.columns()?.swap_remove(0), order)?);
+            CellWeight::AlongU {
+                w: line(&w, 0)?,
+                wu: line(&wu_w, 1)?,
+            }
+        }
+        (true, false) => {
+            let line = |g: &Grid<T, 1>, order| {
+                let row = av.row(g.c.get(..g.nv)?, order)?;
+                Grid::new(row.len(), row)
+            };
+            CellWeight::AlongV {
+                w: line(&w, 0)?,
+                wv: line(&wv_w, 1)?,
+            }
+        }
+        (false, false) => CellWeight::AlongBoth,
+    };
     Some(Homogeneous {
         second,
-        unit,
+        weight,
         a: cell_grid(&a, (&au, 0), (&av, 0))?,
         w: cell_grid(&w, (&au, 0), (&av, 0))?,
         au: cell_grid(&au_w, (&au, 1), (&av, 0))?,
@@ -2207,11 +2715,8 @@ fn cell_whole<T: Real>(
     })
 }
 
-/// A cell's pieces per direction, and its pieces row-major in `u`
-/// then `v`.
-type CellPieces<T> = ((usize, usize), PiecePairs<T>);
-
-/// A cell's pieces, each with its second order when asked for.
+/// A cell's pieces row-major in `u` then `v`, each with its second order
+/// when asked for.
 type PiecePairs<T> = Vec<(CellQuotients<T>, Option<CellSecondQuotients<T>>)>;
 
 /// **The surface statement's pieces** over every nonempty cell of the
@@ -2269,7 +2774,7 @@ pub fn stretch_pieces<T: Real>(
 ///   `N = A·(A_u×A_v) + c·M̃` for the block's frame `c`.
 ///
 /// Read at [`Interval`] on the part of the
-/// block a cut keeps ([`Self::area_on`], [`Self::flux_second_on`]).
+/// block a cut keeps ([`Self::area_over`], [`Self::flux_second_over`]).
 #[derive(Clone, Debug)]
 pub struct CellMeasureQuotients<T> {
     area: Raised<T, 3>,
@@ -2280,7 +2785,7 @@ pub struct CellMeasureQuotients<T> {
 }
 
 /// The area element and its two slopes on one piece
-/// ([`CellMeasureQuotients::area_on`]).
+/// ([`CellMeasureQuotients::area_over`]).
 #[derive(Clone, Debug)]
 pub struct AreaSlopes<T> {
     /// `S_u × S_v = M̃/W³`.
@@ -2296,8 +2801,7 @@ pub struct AreaSlopes<T> {
 /// coordinates its points are stated in: the block's frame is the
 /// `c` of `N = A·(A_u×A_v) + c·M̃`. `None` on a
 /// [`CellBlock::Homogeneous`] block, whose channels name no frame, on a
-/// degree below one, a block of the wrong size, or a common degree
-/// `5·max(p, q)` above [`QUOTIENT_MAX_DEGREE`].
+/// degree below one or a block of the wrong size.
 pub fn cell_measure_quotients<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     block: CellBlock<'_, T>,
@@ -2348,48 +2852,70 @@ pub fn cell_measure_quotients<T: Real>(
 }
 
 impl CellMeasureQuotients<Interval> {
-    /// The area element and its slopes on the part of the block over
-    /// `[a, b]` along each axis given a cut, one piece each: every
-    /// numerator and weight power restricted as
-    /// [`CellFirstQuotients::restrict`] restricts them. The slopes share
-    /// one restricted `W⁴`. `None` on a refused restriction.
+    /// The area element and its slopes on the parts of the block over the
+    /// `u` cut and each `v` cut in turn, one piece each: every numerator
+    /// and weight power restricted as [`CellFirstQuotients::restrict`]
+    /// restricts them, along `u` once for every part. The slopes share one
+    /// restricted `W⁴`. `None` on a refused restriction.
     #[must_use]
-    pub fn area_on(
+    pub fn area_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<AreaSlopes<Interval>> {
-        let w4 = self.slope_u.denom.restricted(cuts);
-        Some(AreaSlopes {
-            area: piece_on(&self.area, cuts, &self.area.denom.restricted(cuts))?,
-            u: piece_on(&self.slope_u, cuts, &w4)?,
-            v: piece_on(&self.slope_v, cuts, &w4)?,
-        })
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<AreaSlopes<Interval>>> {
+        let on_u = (u, None);
+        let (area, slope_u, slope_v) = (
+            self.area.numer.restricted(on_u),
+            self.slope_u.numer.restricted(on_u),
+            self.slope_v.numer.restricted(on_u),
+        );
+        let w3 = self.area.denom.restricted(on_u);
+        let w4 = self.slope_u.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w4 = w4.restricted((None, v));
+                Some(AreaSlopes {
+                    area: piece_on(&area, v, &w3.restricted((None, v)))?,
+                    u: piece_on(&slope_u, v, &w4)?,
+                    v: piece_on(&slope_v, v, &w4)?,
+                })
+            })
+            .collect()
     }
 
-    /// `∂_uu` and `∂_vv` of the flux integrand on the part of the block
-    /// a cut keeps, one piece each, over one restricted `W⁵`.
+    /// `∂_uu` and `∂_vv` of the flux integrand on the parts of the block
+    /// over the `u` cut and each `v` cut in turn, one piece each, over one
+    /// restricted `W⁵` ([`Self::area_over`]'s terms).
     #[must_use]
-    pub fn flux_second_on(
+    pub fn flux_second_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)> {
-        let w5 = self.flux_uu.denom.restricted(cuts);
-        Some((
-            piece_on(&self.flux_uu, cuts, &w5)?,
-            piece_on(&self.flux_vv, cuts, &w5)?,
-        ))
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)>> {
+        let on_u = (u, None);
+        let (uu, vv) = (
+            self.flux_uu.numer.restricted(on_u),
+            self.flux_vv.numer.restricted(on_u),
+        );
+        let w5 = self.flux_uu.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w5 = w5.restricted((None, v));
+                Some((piece_on(&uu, v, &w5)?, piece_on(&vv, v, &w5)?))
+            })
+            .collect()
     }
 }
 
-/// `q`'s numerator restricted to `cuts`, as one piece over `denom`, the
-/// weight power restricted to the same cuts.
+/// The numerator `numer` restricted to the `v` cut, as one piece over
+/// `denom`, the weight power restricted to the same part.
 fn piece_on<const D: usize>(
-    q: &Raised<Interval, D>,
-    cuts: (Option<AxisCut>, Option<AxisCut>),
+    numer: &Grid<Interval, D>,
+    v: Option<AxisCut>,
     denom: &Grid<Interval, 1>,
 ) -> Option<QuotientPiece<Interval, D>> {
     QuotientPiece::new(
-        q.numer.restricted(cuts).arrays(),
+        numer.restricted((None, v)).arrays(),
         denom.c.iter().map(|w| w.0[0]).collect(),
     )
 }
@@ -2594,7 +3120,7 @@ mod tests {
             super::CellBlock::Homogeneous { a: &a, w: &w },
             (16, 16),
         )
-        .expect("a degree-15 second order is under the ceiling");
+        .expect("a degree-15 second order");
         assert_eq!(counts, (16, 16), "the pieces per axis");
         assert_eq!(pieces.len(), 256, "the pieces read");
         assert!(
@@ -2676,7 +3202,7 @@ mod tests {
         let formed = PRODUCTS.with(core::cell::Cell::get);
         let whole =
             super::cell_first_quotients(axes, super::CellBlock::Homogeneous { a: &a, w: &w })
-                .expect("a block under the ceiling");
+                .expect("a well-formed block");
         assert!(
             PRODUCTS.with(core::cell::Cell::get) > formed,
             "forming the quotients forms products"
@@ -2720,7 +3246,7 @@ mod tests {
         );
         let whole =
             super::cell_first_quotients(axes, super::CellBlock::Homogeneous { a: &a, w: &w })
-                .expect("a block under the ceiling");
+                .expect("a well-formed block");
         let zero_width = |pieces: &[super::CellQuotients<Interval>]| {
             pieces.iter().all(|q| {
                 [&q.u, &q.v].iter().all(|r| {
@@ -2802,7 +3328,7 @@ mod tests {
             );
             let whole =
                 super::cell_first_quotients(axes, super::CellBlock::Homogeneous { a: &a, w: &w })
-                    .expect("a block under the ceiling");
+                    .expect("a well-formed block");
             let cut = |rng: &mut test_utils::fuzz::Rng, (s0, s1): (f64, f64)| {
                 let (x, y) = (rng.range(s0, s1), rng.range(s0, s1));
                 ((s0, s1), (x.min(y), x.max(y)))
@@ -2840,7 +3366,9 @@ mod tests {
     /// **A cut quotient holds the true derivative over its own region.**
     /// An independent oracle for [`super::CellFirstQuotients::cut_pieces`]:
     /// drawn rational blocks of degree 1–3 per axis, weights spread over
-    /// `[0.2, 5]`, on non-dyadic Bézier spans, cut along both axes at drawn
+    /// `[0.2, 5]`, varying along both axes, along `u` alone and along `v`
+    /// alone (module docs, "A weight that varies along one axis alone"), on
+    /// non-dyadic Bézier spans, cut along both axes at drawn
     /// ends; over a 9×9 grid of the cut's own rectangle, `S_d` evaluated in
     /// `f64` by the quotient rule on the Bernstein form (no code under test)
     /// lies in the hull of every piece's coefficient ratios `a_k/b_k`.
@@ -2848,7 +3376,9 @@ mod tests {
     /// (`W²` restricted along `u` only: the review of #5391's M3), at
     /// either restriction site or both. The bit-for-bit guard row above
     /// sees one site changed alone, since each side of it runs the other,
-    /// but not both changed alike.
+    /// but not both changed alike. Red too where a weight that varies
+    /// along one axis is taken to vary along the other or along neither, or
+    /// where its one column's restriction is paired with the wrong row.
     #[test]
     fn a_cut_quotient_holds_the_sampled_derivative_over_its_region() {
         // `B_{n,i}(t)` and its derivative in `t`.
@@ -2856,7 +3386,7 @@ mod tests {
             if i > n {
                 return 0.0;
             }
-            let binom = super::super::pieces::binomial(n, i);
+            let binom = super::super::pieces::binomial_rounded(n, i);
             binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32)
         }
         fn dbern(n: usize, i: usize, t: f64) -> f64 {
@@ -2864,13 +3394,20 @@ mod tests {
             n as f64 * (left - bern(n - 1, i, t))
         }
         let mut rng = test_utils::fuzz::start("cut-oracle");
-        for _ in 0..test_utils::fuzz::scaled(40) {
+        for round in 0..3 * test_utils::fuzz::scaled(40) {
             let (p, q) = (1 + rng.below(3), 1 + rng.below(3));
             let n = (p + 1) * (q + 1);
             let pts: Vec<[f64; 3]> = (0..n)
                 .map(|_| core::array::from_fn(|_| rng.range(-2.0, 2.0)))
                 .collect();
-            let wts: Vec<f64> = (0..n).map(|_| rng.range(0.2, 5.0)).collect();
+            let drawn: Vec<f64> = (0..n).map(|_| rng.range(0.2, 5.0)).collect();
+            let wts: Vec<f64> = (0..n)
+                .map(|k| match round % 3 {
+                    0 => drawn[k],
+                    1 => drawn[k / (q + 1)],
+                    _ => drawn[k % (q + 1)],
+                })
+                .collect();
             let span = |rng: &mut test_utils::fuzz::Rng| {
                 let s0 = rng.range(-1.0, 1.0);
                 (s0, s0 + rng.range(0.3, 2.0))
@@ -2893,8 +3430,7 @@ mod tests {
                 pts.iter().map(|x| x.map(Interval::from_f64)).collect();
             let weights: Vec<Interval> = wts.iter().copied().map(Interval::from_f64).collect();
             let block = super::CellBlock::points_about(&points, &weights, [0.0; 3]);
-            let whole =
-                super::cell_first_quotients(axes, block).expect("a block under the ceiling");
+            let whole = super::cell_first_quotients(axes, block).expect("a well-formed block");
             let cut = |rng: &mut test_utils::fuzz::Rng, (s0, s1): (f64, f64)| {
                 let (x, y) = (rng.range(s0, s1), rng.range(s0, s1));
                 ((s0, s1), (x.min(y), x.max(y)))
@@ -2957,6 +3493,90 @@ mod tests {
         }
     }
 
+    /// **A weight is read at the degrees it varies on, by the numbers it
+    /// states.** Of a block of bidegree `(2, 3)`: rows of one weight each
+    /// put `W²` at `(4, 0)` and both numerators at `(4, 3)`, columns of one
+    /// weight at `(0, 6)` and `(2, 6)`. Weights that vary both ways stay at
+    /// `(4, 6)`, and so do equal ones, rows or columns of which one past the
+    /// first has a weight one ulp off, rows of one *box* each, and any weights at `f64`, whose values
+    /// state nothing. A cut of the block keeps the shapes, each piece pairs
+    /// every coefficient with a positive one, and one off its span refuses.
+    /// Red under a tolerance, and where equal boxes are taken for equal
+    /// weights.
+    #[test]
+    fn a_weight_is_read_at_the_degrees_it_varies_on() {
+        fn block<T: Real>(ws: &[T], lift: impl Fn(f64) -> T) -> super::CellFirstQuotients<T> {
+            let bezier = |d: usize| {
+                let k: Vec<f64> = (0..2 * (d + 1)).map(|i| f64::from(i > d)).collect();
+                super::super::KnotVector::clamped(k, d).expect("a Bézier vector")
+            };
+            let (ku, kv) = (bezier(2), bezier(3));
+            let held = |k: &super::super::KnotVector| -> Vec<T> {
+                k.knots().iter().map(|&k| lift(k)).collect()
+            };
+            let (hu, hv) = (held(&ku), held(&kv));
+            let a: Vec<[T; 3]> = (0..12)
+                .map(|k| {
+                    let (u, v) = (f64::from(k / 4), f64::from(k % 4));
+                    [u, v, (u - v) * (u + 0.5)].map(&lift)
+                })
+                .collect();
+            super::cell_first_quotients(
+                (
+                    super::CellAxis::Span(ku.span(2).expect("the span"), &hu),
+                    super::CellAxis::Span(kv.span(3).expect("the span"), &hv),
+                ),
+                super::CellBlock::Homogeneous { a: &a, w: ws },
+            )
+            .expect("a block")
+        }
+        fn degrees<T: Real>(q: &super::CellFirstQuotients<T>) -> [(usize, usize); 3] {
+            [q.u.denom.degree(), q.u.numer.degree(), q.v.numer.degree()]
+        }
+        let both = [(4, 6); 3];
+        let drawn: [f64; 12] = core::array::from_fn(|k| 1.0 + (k * k % 7) as f64 / 8.0);
+        let rows: [f64; 12] = core::array::from_fn(|k| [1.0, 0.7, 1.3][k / 4]);
+        let columns: [f64; 12] = core::array::from_fn(|k| [1.0, 0.7, 1.3, 0.9][k % 4]);
+        let mut nearly = rows;
+        nearly[7] = nearly[7].next_up();
+        let mut nearly_columns = columns;
+        nearly_columns[7] = nearly_columns[7].next_up();
+        let at = |ws: [f64; 12]| block(&ws.map(Interval::from_f64), Interval::from_f64);
+        for (what, ws, want) in [
+            ("rows", rows, [(4, 0), (4, 3), (4, 3)]),
+            ("columns", columns, [(0, 6), (2, 6), (2, 6)]),
+            ("both ways", drawn, both),
+            ("equal", [0.7; 12], both),
+            ("rows, one an ulp off", nearly, both),
+            ("columns, one an ulp off", nearly_columns, both),
+        ] {
+            let whole = at(ws);
+            assert_eq!(degrees(&whole), want, "{what}");
+            let cut = |b: f64| (Some(((0.0, 1.0), (0.2, 0.7))), Some(((0.0, 1.0), (0.4, b))));
+            let kept = whole.restrict(cut(0.9));
+            assert_eq!(degrees(&kept), want, "{what}, cut");
+            for piece in kept.pieces((2, 2)).expect("the cut's pieces") {
+                for q in [&piece.u, &piece.v] {
+                    assert_eq!(q.numer().len(), q.denom().len(), "{what}");
+                    assert!(q.denom().iter().all(|b| b.lo() > 0.0), "{what}");
+                }
+            }
+            let off = whole.restrict(cut(1.5)).pieces((1, 1)).expect("one piece");
+            assert!(
+                off[0]
+                    .u
+                    .ratio_vectors()
+                    .iter()
+                    .flatten()
+                    .all(|x| !x.is_certified()),
+                "{what}: a cut off the span"
+            );
+        }
+        let boxes = rows.map(|w| Interval::from_bounds(w, w + 1e-9));
+        assert_eq!(degrees(&block(&boxes, Interval::from_f64)), both, "boxes");
+        assert_eq!(degrees(&block(&rows, |x| x)), both, "f64");
+    }
+
     /// **The measure quotients hold the sampled area element, its
     /// slopes and the flux integrand's second partials over a cut**
     /// (counterexample search): on a random rational Bézier block, read
@@ -2975,7 +3595,7 @@ mod tests {
                 return 0.0;
             }
             if k == 0 {
-                let binom = super::super::pieces::binomial(n, i);
+                let binom = super::super::pieces::binomial_rounded(n, i);
                 return binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32);
             }
             if n == 0 {
@@ -3033,17 +3653,24 @@ mod tests {
             // A frame away from every point: the flux reads `c·M̃` too.
             let frame: [f64; 3] = core::array::from_fn(|_| rng.range(-5.0, 5.0));
             let block = super::CellBlock::points_about(&points, &weights, frame);
-            let whole =
-                super::cell_measure_quotients(axes, block).expect("a block under the ceiling");
+            let whole = super::cell_measure_quotients(axes, block).expect("a well-formed block");
             let cut = |rng: &mut test_utils::fuzz::Rng, (s0, s1): (f64, f64)| {
                 let (x, y) = (rng.range(s0, s1), rng.range(s0, s1));
                 ((s0, s1), (x.min(y), x.max(y)))
             };
             let (cu, cv) = (cut(&mut rng, du), cut(&mut rng, dv));
-            let area = whole.area_on((Some(cu), Some(cv))).expect("the cut's area");
-            let (fuu, fvv) = whole
-                .flux_second_on((Some(cu), Some(cv)))
+            let [area] = &whole
+                .area_over(Some(cu), [Some(cv)])
+                .expect("the cut's area")[..]
+            else {
+                unreachable!("one cut, one part")
+            };
+            let flux = whole
+                .flux_second_over(Some(cu), [Some(cv)])
                 .expect("the cut's flux");
+            let [(fuu, fvv)] = &flux[..] else {
+                unreachable!("one cut, one part")
+            };
             // `∂_u^i ∂_v^j` of `A = Σ B w P` and `W = Σ B w` at `(x, y)`.
             let at = |x: f64, y: f64| {
                 let (tu, tv) = ((x - du.0) / (du.1 - du.0), (y - dv.0) / (dv.1 - dv.0));
@@ -3196,7 +3823,7 @@ mod tests {
         b: &super::Grid<T, B>,
         mul: impl Fn([T; A], [T; B]) -> [T; C],
     ) -> Option<super::Grid<T, C>> {
-        use super::super::pieces::binomial;
+        use super::super::pieces::binomial_rounded as binomial;
         use super::Vector;
         let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
         let (mu, mv) = (ma + mb, na + nb);
@@ -3252,8 +3879,8 @@ mod tests {
             let da = (rng.below(5), rng.below(5));
             let db = (rng.below(5), rng.below(5));
             let (a, b) = (grid::<3>(&mut rng, da), grid::<1>(&mut rng, db));
-            let got = super::product(&a, &b, super::by_weight).expect("in the ceiling");
-            let want = product_reference(&a, &b, super::by_weight).expect("in the ceiling");
+            let got = super::product(&a, &b, super::by_weight).expect("nonempty rows");
+            let want = product_reference(&a, &b, super::by_weight).expect("nonempty rows");
             assert_eq!(
                 grid_bits(&got),
                 grid_bits(&want),
@@ -3267,7 +3894,8 @@ mod tests {
     /// ([`super::row_product`]), bit for bit, and at the symbolic scalar
     /// node for node: a coefficient's id hashes every operation it was
     /// made by, so a `·1`, a `/1` or a zero added in or dropped is
-    /// another id. Every pair of small degrees, and pairs on the ceiling;
+    /// another id. Every pair of small degrees, and pairs on the
+    /// last row an `f64` holds;
     /// the values carry signed zeros, a subnormal, infinities and a NaN.
     #[test]
     fn a_rows_product_folds_as_the_reference_at_every_scalar() {
@@ -3292,9 +3920,9 @@ mod tests {
                     .expect("a nonempty row")
             };
             let times = |a: [T; 1], b: [T; 1]| [a[0] * b[0]];
-            let want = product_reference(&column(&a), &column(&b), times).expect("in the ceiling");
+            let want = product_reference(&column(&a), &column(&b), times).expect("nonempty rows");
             let want: Vec<K> = want.c.iter().map(|v| key(v.0[0])).collect();
-            let got = super::row_product(&a, &b).expect("in the ceiling");
+            let got = super::row_product(&a, &b).expect("nonempty rows");
             let got: Vec<K> = got.into_iter().map(&key).collect();
             assert_eq!(got, want, "{scalar}: {x:?} × {y:?}");
         }
@@ -3502,7 +4130,7 @@ mod tests {
         );
         let whole =
             super::cell_first_quotients(axes, super::CellBlock::Homogeneous { a: &a, w: &w })
-                .expect("a block under the ceiling");
+                .expect("a well-formed block");
         let halvings = |f: &dyn Fn()| {
             let before = WEIGHT_HALVINGS.with(core::cell::Cell::get);
             f();
@@ -3570,7 +4198,7 @@ mod tests {
         for splits in [(1, 1), (2, 4), (8, 2)] {
             let counts = super::halving_counts(splits);
             let whole = super::cell_whole(axes(), block(), super::Second::All)
-                .expect("a block under the ceiling");
+                .expect("a well-formed block");
             let first = whole.first_raised(true).expect("the first order");
             let area = first.area.as_ref().expect("the area");
             let second = whole.second_raised().expect("the second order");
@@ -3630,23 +4258,80 @@ mod tests {
         }
     }
 
-    /// **A curve row's Bernstein product is the grid product's, and stops
-    /// at the exact binomials** ([`super::row_product`]): `(1 − t + 2t)²`
-    /// as rows `[1, 2]·[1, 2]` is `[1, 2, 4]`, and the product of two rows
-    /// whose degrees sum past [`super::QUOTIENT_MAX_DEGREE`] is `None`, as
-    /// is one with an empty row.
+    /// **A curve row's Bernstein product is the grid product's, at every
+    /// degree** ([`super::row_product`]): `(1 − t + 2t)²` as rows
+    /// `[1, 2]·[1, 2]` is `[1, 2, 4]`; a product of rows of ones, whose
+    /// coefficients are one, reads one at `f64` and `Dual` to rounding,
+    /// a constant's tangent exactly zero, and holds one at `Interval`,
+    /// past the binomials an `f64` holds and past a `u128`; past row 1029
+    /// every coefficient is poison. An empty row is `None`.
     #[test]
-    fn a_rows_product_is_the_grids_and_stops_at_the_exact_binomials() {
+    fn a_rows_product_is_the_grids_at_every_degree() {
         assert_eq!(
             super::row_product(&[1.0, 2.0], &[1.0, 2.0]),
             Some(vec![1.0, 2.0, 4.0])
         );
-        let half = vec![1.0; super::QUOTIENT_MAX_DEGREE / 2 + 1];
-        assert!(super::row_product(&half, &half).is_some());
-        let over = vec![1.0; super::QUOTIENT_MAX_DEGREE / 2 + 2];
-        assert_eq!(super::row_product(&over, &half), None);
+        for (p, q) in [(28, 28), (28, 29), (1, 56), (57, 70), (100, 101)] {
+            let ones = |n: usize| vec![1.0; n + 1];
+            let at = super::row_product(&ones(p), &ones(q)).expect("nonempty rows");
+            let iv = |n: usize| vec![Interval::one(); n + 1];
+            let held = super::row_product(&iv(p), &iv(q)).expect("nonempty rows");
+            let du = |n: usize| vec![Dual::constant(1.0); n + 1];
+            let dual = super::row_product(&du(p), &du(q)).expect("nonempty rows");
+            assert_eq!(
+                (at.len(), held.len(), dual.len()),
+                (p + q + 1, p + q + 1, p + q + 1)
+            );
+            for ((x, h), d) in at.iter().zip(&held).zip(&dual) {
+                assert!((x - 1.0).abs() < 1e-13, "({p}, {q}) at f64: {x}");
+                assert!(h.lo() <= 1.0 && 1.0 <= h.hi(), "({p}, {q}): {h:?}");
+                assert!(h.hi() - h.lo() < 1e-13, "({p}, {q}): {h:?}");
+                assert_eq!(
+                    (d.value.to_bits(), d.deriv),
+                    (x.to_bits(), 0.0),
+                    "({p}, {q})"
+                );
+            }
+        }
+        let past = super::row_product(&vec![1.0; 516], &vec![1.0; 516]).expect("nonempty rows");
+        assert!(past.iter().all(|x| x.is_nan()), "row 1030 is poison");
         assert_eq!(super::row_product::<f64>(&[], &[1.0]), None);
         assert_eq!(super::row_product::<f64>(&[1.0], &[]), None);
+    }
+
+    /// **Every binomial factor a product past degree 56 reads encloses its
+    /// integer** ([`super::AxisWeights`]), at `Interval`: the pairs
+    /// `C(m, i)·C(n, k)` and the divisors `C(m + n, k)`. Red where one
+    /// enters as a rounded point, which a coefficient's own outward
+    /// rounding can hide.
+    #[test]
+    fn a_products_factors_enclose_their_integers() {
+        use super::super::compose::exact_q::Q;
+        use core::cmp::Ordering::{Greater, Less};
+        let q = |x: usize| Q::from_f64(x as f64);
+        let choose =
+            |n: usize, k: usize| (1..=k).fold(q(1), |c, j| c.mul(&q(n - j + 1)).div(&q(j)));
+        let row = |n: usize| (0..=n).map(|k| choose(n, k)).collect::<Vec<Q>>();
+        for (m, n) in [(28, 29), (57, 3)] {
+            let factors = super::AxisWeights::<Interval>::of(m, n);
+            let holds = |x: Option<Interval>, exact: &Q| {
+                let x = x.expect("a factor past degree 56 is formed");
+                assert!(
+                    exact.cmp_f64(x.lo()) != Less && exact.cmp_f64(x.hi()) != Greater,
+                    "({m}, {n}): {x:?} misses {:e}",
+                    exact.to_f64_report()
+                );
+            };
+            let (a, b) = (row(m), row(n));
+            for (i, x) in a.iter().enumerate() {
+                for (k, y) in b.iter().enumerate() {
+                    holds(factors.pair(i, k), &x.mul(y));
+                }
+            }
+            for (k, x) in row(m + n).iter().enumerate() {
+                holds(factors.divisor(k), x);
+            }
+        }
     }
 
     /// **Two Bernstein products, one statement.** On integer rows, the
@@ -3659,13 +4344,18 @@ mod tests {
     fn both_bernstein_products_enclose_the_exact_rational_product() {
         use super::super::compose::exact_q::Q;
         let q = |x: i128| Q::from_f64(x as f64);
-        let choose = |n: usize, k: usize| Q::from_f64(super::super::pieces::binomial(n, k));
+        // Exact at every degree: `C(n, k) = C(n, k − 1)·(n − k + 1)/k`.
+        let choose = |n: usize, k: usize| {
+            (1..=k).fold(q(1), |c, j| {
+                c.mul(&q((n - j + 1) as i128)).div(&q(j as i128))
+            })
+        };
         let iv = |x: i128| Interval::from_f64(x as f64);
         let grid = |r: &[i128]| {
             super::Grid::new(1, r.iter().map(|&x| super::Vector([iv(x)])).collect())
                 .expect("a one-row grid")
         };
-        for (da, db) in [(1, 1), (3, 2), (5, 7), (12, 9), (20, 20)] {
+        for (da, db) in [(1, 1), (3, 2), (5, 7), (12, 9), (20, 20), (57, 3)] {
             let a: Vec<i128> = (0..=da).map(|i| ((i * 7 + 3) % 11) as i128 - 5).collect();
             let b: Vec<i128> = (0..=db).map(|j| ((j * 5 + 1) % 9) as i128 - 4).collect();
             let rows = (
@@ -3678,7 +4368,7 @@ mod tests {
                 &grid(&b),
                 |x: [Interval; 1], y: [Interval; 1]| [x[0] * y[0]],
             )
-            .expect("a product under the ceiling");
+            .expect("a product");
             assert_eq!(compose.len(), da + db + 1);
             assert_eq!(ours.c.len(), da + db + 1);
             for k in 0..=da + db {

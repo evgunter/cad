@@ -148,7 +148,9 @@ cone pairs were let through.
 ### 1.1 D2: the pierce normal (`face_outward_normal_at`'s cone arm)
 
 **Geometry.** The normal is the implicit gradient folded through the
-face sense, as for the other curved kinds. **The cylinder arm's
+face sense, as for the other curved kinds, taken on the nappe that
+margin 1 below certifies `p` on (`geom_brep::cone_gradient`) and not on
+the one `p`'s own height names. **The cylinder arm's
 certificate cannot be reused.** That arm certifies `p` on the chart by
 `‖∇F‖ − 1`, which is zero exactly on a cylinder, sphere or torus. A
 cone's `F` is a distance (the elevation), so `‖∇F‖ = 1` at **every**

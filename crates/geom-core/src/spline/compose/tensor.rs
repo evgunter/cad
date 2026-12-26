@@ -81,20 +81,17 @@
 //! and the Bernstein hull's own overshoot, which shrinks quadratically
 //! as the caller injects refinement breaks.
 //!
-//! # Degree and size budget
+//! # Degree and size
 //!
 //! With curve degrees `q` (both curves, the OQ4 pair share one fit
 //! degree) and surface degrees `(m_u, m_v)`, the composite numerator
 //! degree is `q·(m_u + m_v) + q`. Every Bernstein product routes
-//! through [`super::binom_row`], whose exactness cap
-//! ([`super::BINOM_EXACT_MAX`] = 56) therefore bounds what this module
-//! serves: `q·(m_u + m_v + 1) ≤ 56`. For the SSI fit degrees actually
-//! in use (`SSI_FIT_DEGREE` = 3 for carrier and pcurve) that is
-//! `m_u + m_v ≤ 17` — a bicubic×bicubic wall lands at degree 21 of the
-//! 56 budget, and even a degree (9,8) surface fits. Beyond the cap the
-//! binomial row is all-NaN and the bound is `NaN`, which fails every
-//! `≤ ε` certification loudly (D4 ¶2) — never a silently rounded
-//! weight. Work scales as
+//! through `super::bern_weights`, whose entries enclose the exact
+//! weights at every degree, so no degree is refused for its binomials:
+//! what a high degree costs is width, and a bound too wide fails the
+//! `≤ ε` it is read against. For the SSI fit degrees actually in use
+//! (`SSI_FIT_DEGREE` = 3 for carrier and pcurve) a bicubic×bicubic wall
+//! lands at degree 21. Work scales as
 //! `spans × cells-touched × (m_u+1)(m_v+1)` products of rows of length
 //! `O(q·(m_u+m_v))`.
 //!
@@ -149,15 +146,13 @@
 //! is `f64`; everything coefficient-valued is [`Interval`].
 //! Checkable structural errors at the entry point are typed
 //! ([`ComposeError`], closed per D3); anything downstream (degenerate
-//! weights, budget overrun, zero-touching denominator) refuses the
+//! weights, a zero-touching denominator) refuses the
 //! bound, which fails every `≤ ε` comparison (D4 ¶2).
 
 use super::super::knots::{KnotVector, SplineError};
 use super::super::net::TensorCoeffs;
 use super::super::range::ParamRange;
-use super::{
-    BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, binom_row, to_bezier_spans_extra,
-};
+use super::{BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, to_bezier_spans_extra};
 use crate::Bounds;
 use crate::interval::certification::Certification;
 use crate::interval::{Interval, certified_hi, certified_lo, div_up, max_bound, norm_sq, norm_sup};
@@ -455,7 +450,7 @@ struct SpanRows<'a> {
 /// span and the value at each of its ends.
 struct CellResidual {
     /// [`coefficient_norm_bound`] of the composite; `NaN` wherever
-    /// interval arithmetic refuses (budget, a denominator that is not
+    /// interval arithmetic refuses (a denominator that is not
     /// one-signed).
     bound: f64,
     /// Enclosures of `|N/D|` at the span's start and end, read off the
@@ -473,16 +468,6 @@ fn cell_residual(
     rows: &SpanRows<'_>,
 ) -> CellResidual {
     let (mu, mv) = (surf[0].deg_u, surf[0].deg_v);
-    // The one budget case the automatic NaN row cannot reach: a
-    // degree-0 curve pair composes to degree-0 rows whose binomials
-    // never overflow, while `C(m_u,i)·C(m_v,j)` still could. Refuse
-    // explicitly rather than round silently.
-    if mu + mv > super::BINOM_EXACT_MAX {
-        return CellResidual {
-            bound: f64::NAN,
-            ends: [Interval::refused(); 2],
-        };
-    }
     let (su, [ua, ub]) = (cu.cell, cu.ends(&surf[0].breaks_u));
     let (sv, [va, vb]) = (cv.cell, cv.ends(&surf[0].breaks_v));
     // G/H rows (module docs step 3), then the power tables.
@@ -492,8 +477,7 @@ fn cell_residual(
     let hv = row_scaled_sub(vb, rows.wp, rows.v);
     let tu = power_table(&gu, &hu, mu);
     let tv = power_table(&gv, &hv, mv);
-    let bmu = binom_row(mu);
-    let bmv = binom_row(mv);
+    let pairs: Vec<Interval> = super::super::pieces::binomial_pairs(mu, mv);
     // The four composed channels N_c, degree q_p·(m_u+m_v): ascending
     // (i, j), the cell coefficient times its exact binomial pair on the
     // left of the basis row (fixed association).
@@ -502,7 +486,7 @@ fn cell_residual(
     for i in 0..=mu {
         for j in 0..=mv {
             let basis = bern_mul_row(&tu[i], &tv[j]);
-            let w = Interval::point(bmu[i] * bmv[j]);
+            let w = pairs[i * (mv + 1) + j];
             for (c, ch) in n.iter_mut().enumerate() {
                 let f = surf[c].patches[su][sv][i * (mv + 1) + j];
                 let fw = f * w;
@@ -744,7 +728,7 @@ impl CoverRead {
 
 /// The composite residual `S(P(t)) − C(t)`, as certified per-span
 /// bounds on its norm (module docs: the pipeline, the
-/// cancellation note, and the degree budget).
+/// cancellation note, and what a high degree costs).
 ///
 /// `pcurve` is the 2-channel parameter curve `P(t) = (u(t), v(t))` in
 /// the surface's parameter square; `carrier` is the 3-channel curve the
@@ -1127,16 +1111,12 @@ mod tests {
         }
     }
 
-    /// The exact-binomial guard at its edge. `KnotVector` refuses
-    /// degree 0, so no public composition reaches it: every real curve
-    /// composes to rows of degree `q_p·(m_u+m_v) > BINOM_EXACT_MAX` past
-    /// the cap, which refuse on their own. Degree-0 rows (one coefficient
-    /// each) never overflow, so the guard alone decides. The degrees are
-    /// split near-evenly so each `binom_row` stays inside the table:
-    /// `mu + mv = BINOM_EXACT_MAX` is served, `+ 1` refused. Red on the
-    /// guard's `+ 1` and `+ 2` mutants.
+    /// **A high degree costs width and is not refused.** On constant
+    /// channels of bidegree summing to 56, 57 and 90 against degree-0
+    /// curve rows, the residual is `|S − C| = 1` exactly, and the bound
+    /// and both end values hold it.
     #[test]
-    fn a_degree_zero_pair_is_served_at_the_binomial_cap_and_refused_past_it() {
+    fn a_degree_zero_pair_is_served_at_every_degree() {
         let cell = |mu: usize, mv: usize| {
             let channel = |c: f64| TensorSpans {
                 deg_u: mu,
@@ -1163,23 +1143,20 @@ mod tests {
             let first = CoverCell { cell: 0, turns: 0 };
             cell_residual(&[&x, &y, &z, &w], first, first, &rows)
         };
-        let cap = super::super::BINOM_EXACT_MAX;
-        let (mu, mv) = (cap / 2, cap - cap / 2);
-        let served = cell(mu, mv);
-        // S is the constant (1, 2, 3), C the constant (1, 2, 2): |S − C| = 1.
-        assert!(
-            served.bound.is_finite() && served.bound >= 1.0,
-            "{}",
-            served.bound
-        );
-        for end in served.ends {
+        for (mu, mv) in [(28, 28), (28, 29), (57, 33)] {
+            let at = cell(mu, mv);
+            // S is the constant (1, 2, 3), C the constant (1, 2, 2).
             assert!(
-                end.is_certified() && end.lo() <= 1.0 && 1.0 <= end.hi(),
-                "{end:?}"
+                1.0 <= at.bound && at.bound < 1.0 + 1e-9,
+                "({mu}, {mv}): {}",
+                at.bound
             );
+            for end in at.ends {
+                assert!(
+                    end.is_certified() && end.lo() <= 1.0 && 1.0 <= end.hi(),
+                    "({mu}, {mv}): {end:?}"
+                );
+            }
         }
-        let refused = cell(mu, mv + 1);
-        assert!(refused.bound.is_nan());
-        assert!(refused.ends.iter().all(|e| !e.is_certified()));
     }
 }

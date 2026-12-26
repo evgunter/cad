@@ -36,10 +36,7 @@ fn ext<T: geom_core::Decide + AtRestPolicy>(loops: Vec<Loop>, z0: f64, h: f64) -
         .unwrap();
     let b = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(h), ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -153,7 +150,7 @@ fn a_tangent_rest_on_a_face_interior_records_its_union_at_interval() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         (v.lo(), v.hi())
     });
 }

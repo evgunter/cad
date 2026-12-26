@@ -232,7 +232,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             pair: SurfacePair::new(plane, cyl),
             selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -264,7 +264,7 @@ fn an_elliptic_edge_is_not_cleared_of_a_ball_on_it_in_either_storage() {
         for k in 0..=8 {
             let at = reference.eval(0.3 + 0.9 * f64::from(k) / 8.0);
             assert!(
-                !edge_clear_of_ball(&body, edge, at, 1e-3, band()).unwrap(),
+                edge_clear_of_ball(&body, edge, at, 1e-3, band()).unwrap() == Some(false),
                 "b_in_major = {b_in_major}: the ball about {at:?} on the arc is cleared of it"
             );
             let Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) = reference else {
@@ -274,7 +274,7 @@ fn an_elliptic_edge_is_not_cleared_of_a_ball_on_it_in_either_storage() {
             let axis = frame.axis();
             let above = at + axis * 0.05;
             assert!(
-                edge_clear_of_ball(&body, edge, above, 1e-3, band()).unwrap(),
+                edge_clear_of_ball(&body, edge, above, 1e-3, band()).unwrap() == Some(true),
                 "b_in_major = {b_in_major}: the ball 0.05 above the plane is not cleared"
             );
         }
@@ -446,7 +446,7 @@ fn edge_on(
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -513,7 +513,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         "the ball inside the ellipse lies in the edge's box"
     );
     assert!(
-        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap() == Some(true),
         "the gate does not clear the elliptic edge of the ball inside the ellipse"
     );
     assert_eq!(
@@ -529,7 +529,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
     );
     assert!(
-        !edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap() == Some(false),
         "the gate clears the elliptic edge of a ball its end enters"
     );
 }
@@ -553,7 +553,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_by_its_co
         + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
         + Vec3::new(0.0, 1.0, 0.0) * 0.45;
     assert!(
-        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap() == Some(true),
         "the gate does not clear the elliptic edge of the ball inside the ellipse"
     );
     assert_eq!(
@@ -622,11 +622,11 @@ fn a_ball_beside_a_spline_or_spiric_edge_is_cleared_of_it() {
         "the ball beside the spiric lies inside its box"
     );
     assert!(
-        edge_clear_of_ball(&body, edge, beside, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, beside, 1e-2, band()).unwrap() == Some(true),
         "the ball beside the spiric edge is not cleared of it"
     );
     assert!(
-        !edge_clear_of_ball(&body, edge, spiric.eval(0.3), 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, spiric.eval(0.3), 1e-2, band()).unwrap() == Some(false),
         "the ball on the spiric edge is cleared of it"
     );
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
@@ -937,7 +937,12 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(frame.radius),
+                seam,
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -1222,17 +1227,29 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // What held the run: the pass's own refusal by its predicate, the
         // walk's floor, or nothing.
         let why = match run {
-            Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
-                    geom_brep::MeetRead::Stretch.key()
-                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
-                    geom_brep::MeetRead::Window.key()
-                } else {
-                    "another predicate"
+            Ok(RunOutcome::Unread) => {
+                let boundary = crate::face_boundary::face_boundary(&body, face)
+                    .unwrap()
+                    .unwrap();
+                let (edges, lone) = (boundary.courses(), boundary.lone_points());
+                let pass = geom_brep::curve_face::located_stretched(&span, &edges, &lone, band());
+                match pass
+                    .undecided_over(&span, (0.0, 1.0), band())
+                    .map(|u| u.why)
+                {
+                    Some(BoundaryRefusal::Met(MeetKind::Escalated(diag))) => {
+                        if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                            geom_brep::MeetRead::Stretch.key()
+                        } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
+                            geom_brep::MeetRead::PairGap.key()
+                        } else {
+                            "another predicate"
+                        }
+                    }
+                    _ => "an unread member",
                 }
             }
-            Ok(RunOutcome::Unread(_)) => "an unread member",
-            Ok(RunOutcome::Held(_)) => "held",
+            Ok(RunOutcome::Held) => "held",
             Ok(RunOutcome::Read(_)) => "read",
             Err(_) => "an error",
         };
@@ -1241,9 +1258,10 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     let zero = band().zero();
     // The slopes whose answer moves with ε: `10⁻⁴` is off at ε `10⁻⁹`, the
     // pass refuses it at `10⁻⁶` and the walk holds it at `10⁻¹²`, its
-    // piece budget spent on the long in-plane run; `−10⁻⁴` the pass
-    // refuses at `10⁻⁹` and `10⁻⁶`, by two predicates, and the walk holds
-    // at `10⁻¹²`
+    // piece budget spent on the long in-plane run; `−10⁻⁴` dips `5·10⁻⁹`
+    // below the edge and comes back over it at `x = 2·10⁻⁴`: the pass
+    // refuses it at `10⁻⁹`, where that depth is in the band's gap, and at
+    // `10⁻⁶` by its stretch, and the walk holds at `10⁻¹²`
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
         (
@@ -1251,7 +1269,7 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
             geom_brep::MeetRead::Stretch.key(),
         )
     } else if zero > 1e-10 {
-        ("off", geom_brep::MeetRead::Window.key())
+        ("off", geom_brep::MeetRead::PairGap.key())
     } else {
         ("held", "held")
     };
@@ -1364,7 +1382,7 @@ fn the_reading_holds_at_a_band_too_narrow_for_its_step() {
 /// reads the end's.
 #[test]
 fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let theta = 0.5_f64;
     let corners = [
         Point3::new(1.0, -1.0, 0.0),
@@ -1387,7 +1405,7 @@ fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
         .unwrap();
     let located = geom_brep::curve_face::located_stretched(
         &span,
-        &boundary.spans(),
+        &boundary.courses(),
         &boundary.lone_points(),
         band(),
     );
@@ -1402,9 +1420,9 @@ fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
     else {
         panic!("the run is read")
     };
-    let side = run.at(patch);
+    let side = side_at(&run, patch);
     assert!(
-        matches!(side, At::On(s) if s != Side::End),
+        side.is_some_and(|s| s != Side::End),
         "past the start's within, at {patch:e}: {side:?}"
     );
 }
@@ -1488,6 +1506,38 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
     );
 }
 
+/// **A short arc in the edge's zero from end to end is its end's, off the
+/// face**: both ends of a circular arc on the lamina's top edge, bulging into
+/// the face by less than the zero. It meets the edge once, along itself, so no
+/// second meeting stands in that stretch. The same arc bulging past the
+/// escalation is no end's ([`an_arc_with_both_ends_on_the_edge_is_no_ends`]).
+/// Red where a meeting at the span's other end is not joined to this one: the
+/// edge's reading then refuses, and nothing says the arc is off the face.
+#[test]
+fn a_short_arc_in_the_edges_zero_is_its_ends() {
+    let (body, face, surface) = kinked_lamina();
+    let (h, a) = (0.5 * band().zero(), Point3::new(0.5, 0.0, 0.0));
+    for len in [60.0, 600.0, 6000.0].map(|n| n * band().zero()) {
+        let r = len * len / (8.0 * h) + h / 2.0;
+        let centre = Point3::new(0.5 - len / 2.0, r - h, 0.0);
+        let seam = (a - centre) * (1.0 / (a - centre).norm());
+        let alpha = 2.0 * f64::asin(len / (2.0 * r));
+        let c = Curve3::circle(centre, -Vec3::unit_z(), geom_core::Size::fixture(r), seam);
+        assert!(c.eval(alpha / 2.0).y < 0.0, "the arc bulges into the face");
+        let read = off_face(&body, face, &surface, &c, (0.0, alpha), band());
+        assert!(matches!(read, Ok(true)), "{len:e} long: {read:?}");
+    }
+}
+
+/// The side of the piece of `run` that holds `t`, `None` past them all.
+fn side_at(
+    run: &crate::boolean::stretch_reading::RunRead<f64>,
+    t: f64,
+) -> Option<crate::boolean::stretch_reading::Side> {
+    let mut pieces = run.pieces.iter();
+    pieces.find_map(|&((lo, hi), side)| (lo <= t && t <= hi).then_some(side))
+}
+
 /// **A run the span shares with a boundary edge takes no side, and lends
 /// none.** A line in the lamina's plane within the band's zero of the top
 /// edge over their overlap, 20 mm, past the edge's end leaving its line:
@@ -1497,7 +1547,7 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
 /// vertex's meeting. Red where a foot on the trim is taken for a side.
 #[test]
 fn a_run_shared_with_a_boundary_edge_takes_no_side() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let (body, face, surface) = kinked_lamina();
     let eps = band().zero();
     for (x, along, past) in [(0.02, -1.0, Side::In), (0.98, 1.0, Side::Out)] {
@@ -1514,13 +1564,13 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
             };
             for t in [0.001, 0.01, 0.019] {
                 assert!(
-                    matches!(run.at(t), At::On(Side::Unplaced(_))),
+                    matches!(side_at(&run, t), Some(Side::Unplaced)),
                     "along the edge at {t}, from {x}, {off} ε off: {:?}",
-                    run.at(t)
+                    side_at(&run, t)
                 );
             }
             for t in [0.021, 0.1, 0.8] {
-                assert_eq!(run.at(t), At::On(past), "past it at {t}, from {x}");
+                assert_eq!(side_at(&run, t), Some(past), "past it at {t}, from {x}");
             }
             assert!(!run.off_face(), "a run on the edge is not off the face");
         }
@@ -1538,7 +1588,7 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
 /// inside a meeting's `within` joins a run: the span reads off the face.
 #[test]
 fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let (body, face, surface) = kinked_lamina();
     let line = Curve3::line(
         Point3::new(0.5, 0.3, 0.0),
@@ -1550,10 +1600,10 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
     else {
         panic!("the run is read")
     };
-    let sides = (run.at(0.1), run.at(0.3), run.at(0.305));
+    let sides = (side_at(&run, 0.1), side_at(&run, 0.3), side_at(&run, 0.305));
     assert_eq!(
         sides,
-        (At::On(Side::Out), At::On(Side::Meeting), At::On(Side::In)),
+        (Some(Side::Out), Some(Side::Meeting), Some(Side::In)),
         "outside, at the edge, inside"
     );
     assert!(!run.off_face(), "the span crosses into the face");
@@ -1565,7 +1615,7 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
         .unwrap();
     let located = geom_brep::curve_face::located_stretched(
         &span,
-        &boundary.spans(),
+        &boundary.courses(),
         &boundary.lone_points(),
         band(),
     );
@@ -1578,16 +1628,16 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
     let ((w0, w1), (r0, r1)) = (s.within, s.reach);
     let inset = 0.05 * (w1 - w0);
     let ends = [
-        (w0 + inset, At::On(Side::Meeting)),
-        (w1 - inset, At::On(Side::Meeting)),
-        (0.5 * (r0 + w0), At::On(Side::Out)),
-        (0.5 * (w1 + r1), At::On(Side::In)),
+        (w0 + inset, Some(Side::Meeting)),
+        (w1 - inset, Some(Side::Meeting)),
+        (0.5 * (r0 + w0), Some(Side::Out)),
+        (0.5 * (w1 + r1), Some(Side::In)),
     ];
     for (t, want) in ends {
         assert!(
             r0 < w0 && w1 < r1,
             "the meeting's stretch has a patch either side: {s:?}"
         );
-        assert_eq!(run.at(t), want, "at {t:e}, the stretch {s:?}");
+        assert_eq!(side_at(&run, t), want, "at {t:e}, the stretch {s:?}");
     }
 }

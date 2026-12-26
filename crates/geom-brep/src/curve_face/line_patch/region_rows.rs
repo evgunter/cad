@@ -204,8 +204,8 @@ fn a_region_shown_one_to_one_meets_no_line_twice() {
                 .iter()
                 .map(|p| walk.gradients(p, [n1, n2]))
                 .collect();
-            let cones = Walk::cones_apart(&parts).ok();
-            let turning = Walk::turn_together(&parts).ok();
+            let cones = Walk::cones_apart(&parts, &mut Wanting::default());
+            let turning = Walk::turn_together(&parts, &mut Wanting::default());
             turned += usize::from(cones.is_none() && turning.is_some());
             let mut twice = false;
             for k in 0..3 {
@@ -284,7 +284,7 @@ fn a_region_is_clear_of_a_line_from_the_bands_edge() {
                     let origin = corner - n * (band.escalate() * (1.0 + hair));
                     let walk = about_line(&chart, origin, d, band);
                     let region = walk.region(rect);
-                    let says = walk.verdict(&region, false, None, &mut None);
+                    let says = walk.verdict(&region, false, None, &mut Pending::default());
                     assert!(
                         matches!(says, Verdict::Clear) == clear,
                         "{what}: {rect:?} along {d:?}, {hair:e} past the band's edge; {replay}"

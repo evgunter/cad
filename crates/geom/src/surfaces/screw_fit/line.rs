@@ -186,7 +186,7 @@ impl ScrewNet {
             height: (z, rate[2]),
             over,
         };
-        let skewed = (point(1.0) + point(self.skew())).sqrt();
+        let skewed = (point(1.0) + point(self.skew)).sqrt();
         let off = up(certified_hi(point(within) * skewed), self.net_sup);
         let parts = self.parts();
         let known = [x, y, z, rate[0], rate[1], rate[2]]
@@ -273,7 +273,7 @@ impl Line {
 #[allow(clippy::expect_used)]
 mod rows {
     use super::super::tests::cases;
-    use super::super::{fit_section, turn_spans, wall};
+    use super::super::{fit_section, frame_skew, turn_spans, wall};
     use super::*;
     use geom_core::Tol;
 
@@ -315,7 +315,8 @@ mod rows {
             let longer = 1.1;
             let frame = &mut skewed.of.screw.frame;
             *frame = frame.fixture_at(|x| x * Interval::from_f64(longer));
-            assert!(skewed.skew() > 0.2, "{name}: {:e}", skewed.skew());
+            skewed.skew = frame_skew(frame);
+            assert!(skewed.skew > 0.2, "{name}: {:e}", skewed.skew);
             let (u, ends) = (fit.knot_values_u(), fit.knot_values_v().domain());
             let along = u.structure().control_count() - DEGREE;
             let mid = 0.5 * (u.domain().0 + u.domain().1) / int(along);

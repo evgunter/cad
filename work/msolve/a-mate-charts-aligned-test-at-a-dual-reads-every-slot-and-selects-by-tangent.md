@@ -2,10 +2,13 @@
 id: a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent
 kind: issue
 title: A mate chart's aligned test at a dual reads the tangent, so which construction a seeded build takes depends on the derivative and on what a parameter is chunked with
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P1
 cost: M
+branch: msolve/aligned-by-value
+pr: 10857
 ---
 
 Found by the dual review of PR 8532 (BOXFINISH, `a-duals-tangent-holds-a-compiled-count-of-slots`), filed by its implementer. Not changed there.
@@ -37,3 +40,35 @@ At one slot the impl read its one tangent (`self.value.zero_everywhere() && self
 
 The copy-out falsifier (BOXFINISH's switch unit: a dual build's copied-out base is the plain build, node for node) is where this is first visible as a refusal or a body difference: a mated document whose chart normal sits on an axis at the nominal, seeded on a parameter that tilts it.
 
+## Closed
+
+The selection reads the value (`SolveScalar::zero_everywhere` at a dual
+is the value channel's), and each branch it takes carries the tangent.
+At a normal on an axis the placement has a derivative, since the general
+construction runs smoothly through that pose and the aligned one is its
+value there, so nothing is forfeited. By reader:
+
+- **`mate::turn::across`** is the axis exactly in value, and tilts as
+  `e − n(n·e)` does.
+- **`Chart::slide_direction`, `Chart::seated` and the settle's
+  frames-lane translation** read `Chart::frame_axis`: the carried axis in
+  value, moving as its part in what the mate leaves does (`S·e_a − d·n_a`,
+  and `d` in `n`'s sense for the axis itself). Beside a mate that holds
+  no translation (`Seat::Free`) it is the carried axis whole.
+- **`Chart::span`** (this row's `spans`) and `slides_left_along` answer a
+  selection and build nothing.
+- **`Chart::charted`'s identity shortcut** is gone from main.
+
+Two siblings by `SolveScalar::exactly_zero`, live at `Dual<Interval>`
+over a point box, where a coordinate is `[0, 0]` and moves:
+`mate::solve::on_its_axis` replaced a direction by the constant axis, and
+the settle dropped how a measured spin of zero moves the copy's origin
+(`turned_origin`). Every such read goes through
+`SolveScalar::read_exactly`, which each scalar states for itself, a
+symbol by what it wraps.
+
+Rows: `mate::value` `an_aligned_charts_tangent_is_the_placements_derivative_in_every_slot`
+(central differences of `f64` placements, over kinds, axes, senses,
+slides and spins), and in `dual_slots_counts`
+`a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does`
+and `a_normal_moving_in_any_slot_is_aligned_and_carries_it`.

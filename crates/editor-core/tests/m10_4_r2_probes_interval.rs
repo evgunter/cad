@@ -46,11 +46,12 @@ use editor_core::stackup::{
     BindingViolation, Chamber, Rss, Sensitivity, SensitivityOutcome, SensitivityRefusal,
     Unavailable, sensitivities, stackup,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
     ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    analysis::seed_env, evaluate, expr::ParamValue,
+    analysis::seed_env, expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};
@@ -261,6 +262,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: param("d", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let cube_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -273,6 +275,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let cube = r.insert(Node::Extrude {
         profile: cube_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let refs = vec![
         SitedRef::new(block, fname(block, wall(&r.doc, block, 3))),
@@ -333,6 +336,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let bore = r.insert(Node::Extrude {
         profile: bore_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -345,6 +349,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let pin = r.insert(Node::Extrude {
         profile: pin_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
     let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
@@ -385,6 +390,7 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
@@ -397,6 +403,7 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: param("h", Dimension::Length),
+        slide: editor_core::straight(),
     });
     // `b` joins `a`'s space where it stands.
     let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);
@@ -467,6 +474,7 @@ fn loft() -> (ProfileDoc, VarId) {
                 by: len(z1),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -526,7 +534,7 @@ fn the_seed_rides_exactly_one_binding_on_an_aliasing_shaped_fixture() {
         &editor_core::Seeding::one(var(&s.doc, "w")),
     )
     .expect("w is continuous");
-    let binding = |n: &'static str| match env.bindings[&var(&s.doc, n)] {
+    let binding = |n: &'static str| match *env.binding(var(&s.doc, n)).expect("bound") {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

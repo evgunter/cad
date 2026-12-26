@@ -59,7 +59,7 @@ fn proved<T: Decide>(
             let strut = plus.along_strut(&minus, (u, w))?;
             // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
             // the most that the sine is over the whole strut, certified
-            match touch(T::from_f64(strut.sine_sup), touching, band) {
+            match touch(T::from_f64(strut.sine_sup), None, touching, band) {
                 Ok(Magnitude::Zero) => return Some(Ok(Contact::Touching)),
                 Ok(Magnitude::Positive) => {}
                 Err(cause) => return Some(Err(cause)),

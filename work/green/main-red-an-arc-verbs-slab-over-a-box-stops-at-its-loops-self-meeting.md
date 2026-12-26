@@ -2,10 +2,11 @@
 id: main-red-an-arc-verbs-slab-over-a-box-stops-at-its-loops-self-meeting
 kind: issue
 title: Main red (slow set): each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage reads its ±1e-6 circle at LoopSelfMeetingUndecided
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 `sweep` `tests/a_sweep_keeps_the_frame_it_is_handed.rs`
@@ -33,3 +34,21 @@ moved three other cells.
 Owed: confirm the cause, then either re-pin the cell with its history sentence,
 or, if a loop of two arcs that meet only at their shared ends should not ask,
 fix the question.
+
+## Closed (2026-12-24): re-pinned by PR 10404
+
+The cause is confirmed by a run on each side: the row passes at PR 9830's
+first parent (80c34be132) and fails on this cell alone at its merge
+(bae3de2f19). Both endings refuse, and at a box of 1000 ε the earlier
+question is undecided in earnest, so the cell is pinned at the question that
+is now asked first.
+
+## 2026-12-24: the question is decided, and the pin is back at the volume
+
+The question was not undecided in earnest. It refused at
+`EdgePairPose::OneCurve`, on a gap from 1.8e-16 to 2e-6, the width of the
+box on the radius. The gap between two arcs of one circle is proven zero
+over that box, and `one_curve_gap` added its rounding charge to it, which
+left a form that is not zero. `pose::one_curve` now asks for the proof
+before the charge, and the cell stops at `VolumeUncomputable` as it did
+before PR 9830, at ε 1e-9, 1e-6 and 1.37e-12.

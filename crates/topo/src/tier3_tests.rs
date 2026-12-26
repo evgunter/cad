@@ -432,7 +432,7 @@ fn sphere(radius: f64) -> Surface<f64> {
 fn cone(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -518,7 +518,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Apex,
@@ -581,7 +581,7 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
             "cone, zero axis",
             Surface::Cone {
                 frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             K::Cone,
             D::Axis,
@@ -737,7 +737,7 @@ fn pillow_with_carrier(
         split.edge,
         EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(chart),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -920,7 +920,7 @@ fn check_1_names_a_face_charts_crease() {
 ///
 /// The read is asked of the carrier directly: tier 3 calls it on every
 /// certified edge carrier (check 1's carrier loop in `validate.rs`), and
-/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_refuses` reads
+/// `sweep`'s `a_spline_edge_whose_belly_crosses_the_plane_is_cut_there` reads
 /// the finding through `finish` on a whole body.
 #[test]
 fn check_1_names_an_edge_carriers_crease() {
@@ -1236,7 +1236,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
         Vec3::unit_x(),
     );
     let t1 = core::f64::consts::TAU + past;
-    let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
+    let spec = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, t1).unwrap();
     let (start, end) = (spec.carrier.eval(0.0), spec.carrier.eval(t1));
     let coarse = geom_core::Band::new(2.0 * past, 20.0 * past).unwrap();
     let planted = geom_brep::EdgeCurve::certify(
@@ -1321,7 +1321,7 @@ fn pillow_with_an_arc_past_a_turn_in(
         Vec3::unit_x(),
     );
     let t1 = core::f64::consts::TAU + past;
-    let arc = EdgeCurveSpec::arc_of_circle(circle, 0.0, t1).unwrap();
+    let arc = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, t1).unwrap();
     let spec = match named {
         ArcChart::Pair => {
             let [f1, f2] = crate::wedge_reach::edge_faces(&body, split.edge);
@@ -1571,6 +1571,40 @@ fn a_stored_arc_past_a_turn_restated_is_a_kernel_bug() {
     });
 }
 
+/// **A re-chart certifies an edge it keeps as the kernel's, and one it
+/// gives a curve as the caller's** (`[failure]`): through the public
+/// door, the stored arc past a full turn panics where its listing keeps
+/// it, and is refused typed where its listing brings the same arc.
+#[test]
+fn a_rechart_reads_a_kept_arc_past_a_turn_as_the_kernels() {
+    use crate::construction::Redescription;
+    let tol = Tol::witness();
+    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
+    let chart = body.get_face(split.face).unwrap().surface;
+    let on_chart = geom_brep::EdgeDescriptionSpec::chart(chart);
+    let brought = body
+        .proven_edge(split.edge)
+        .certified()
+        .unwrap()
+        .restated_as(on_chart.clone());
+    let taken = [(split.edge, Redescription::TakesCurve(brought))];
+    let got = body.set_face_surfaces_describing(Vec::new(), &taken, tol);
+    assert!(
+        matches!(
+            got,
+            Err(crate::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::StatedInterval { .. },
+                ..
+            })
+        ),
+        "a curve the caller brings is the caller's: {got:?}"
+    );
+    let kept = [(split.edge, Redescription::KeepsCurve(on_chart))];
+    panics_as_a_kernel_bug_at(KernelSite::RechartKept, || {
+        let _ = body.set_face_surfaces_describing(Vec::new(), &kept, tol);
+    });
+}
+
 /// **A smooth seam its surfaces determine restates its stored carrier**
 /// (`[failure]`): the pillow's faces re-charted as the unit cylinder and
 /// the unit sphere about the arc's centre, tangent along its circle, so
@@ -1645,11 +1679,14 @@ fn a_drafted_chord_refused_its_span_is_typed() {
             pair: geom_brep::SurfacePair::new(own, theirs),
             selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
         },
-        carrier: geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+            Point3::origin(),
+            geom_core::UnitVec3::exact_x(),
+        )),
         param_start: 1.0,
         param_end: 0.0,
     };
-    let refusal = body
+    let refusal = crate::wedge_reach::Describing::of(&mut body)
         .describe_intersection(
             KernelSite::SeamIntersection,
             split.edge,
@@ -2000,7 +2037,7 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
     };
     EdgeCurveSpec {
         description,
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     }
@@ -2124,14 +2161,14 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 /// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
 /// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
 /// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
-/// node and closes at both ends, at order one; the other ellipse's is split
+/// node and closes at both ends; the other ellipse's is split
 /// midway, so of its two arcs one closes at its start alone and one at its
 /// end. The rim closes at neither, and the seam, no crease, has no ends
 /// read. Red if an end is not kept, is kept of an edge that does not close
 /// there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
-    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    use geom_brep::contact::CreaseCloses;
     let tol = Tol::witness();
     let r = 1.0;
     let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
@@ -2148,14 +2185,14 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             body.edge(key).unwrap().certified().unwrap().carrier(),
             geom::Curve3::Ellipse(_)
         );
-        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let end = |he| ellipse && at_node(he);
         let want = CreaseCloses {
             start: end(edge.he_plus),
             end: end(edge.he_minus),
         };
         let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
         assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
-        closing.push((want.start.is_some(), want.end.is_some()));
+        closing.push((want.start, want.end));
     }
     closing.sort_unstable();
     assert_eq!(
@@ -2212,7 +2249,7 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
         for (edge, _) in body.edges() {
             let closes = kept.facts().closes(edge);
             assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
-            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+            one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
     }
@@ -2480,7 +2517,7 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "gradient_alignment(",
         "normals_alignment(",
         "Station::on(",
-        "material_kappa_rel(",
+        "material_bend(",
     ];
     let material = [
         "\"geom_brep::WedgeRead::CuspSide\"",
@@ -2692,12 +2729,15 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
         point,
         tau,
     );
-    let signed = geom_brep::material_kappa_rel(jet.kappa_rel, plus.sense);
-    assert!(signed != 0.0, "a definite κ_rel is the fixture's premise");
-    if signed > 0.0 {
-        WedgeEnd::Cusp
-    } else {
-        WedgeEnd::Slit
+    let bend = jet.material_bend(plus.sense).decide(
+        geom_brep::WedgeRead::CuspSide,
+        geom_core::test_support::fixture_lever(1.0),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    );
+    match bend.map(|decided| decided.sign) {
+        Ok(geom_core::Sign::Positive) => WedgeEnd::Cusp,
+        Ok(geom_core::Sign::Negative) => WedgeEnd::Slit,
+        other => panic!("a definite κ_rel is the fixture's premise: {other:?}"),
     }
 }
 
@@ -2706,7 +2746,8 @@ fn material_end(body: &Body<f64>, edge: crate::entity::EdgeKey) -> WedgeEnd {
 /// second face's material side flipped so the pair is the wedge-0/2π
 /// arm. The body is deliberately degenerate (zero-area faces): what it
 /// is for is the SECOND-ORDER band, which needs only two tangent
-/// surfaces and an edge between them.
+/// surfaces and an edge between them. Neither face has a side to read, so
+/// check 6 refuses both, and what is returned is the rest.
 fn kissing_cylinder_pillow(
     tol: Tol,
     r2: f64,
@@ -2765,10 +2806,12 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    (
-        validate_geometric(&flipped, tol).unwrap_err(),
-        [seg.edge, split.edge],
-    )
+    let found = validate_geometric(&flipped, tol).unwrap_err();
+    let (unread, rest): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::CurvedSideUnread { .. }));
+    assert_eq!(unread.len(), 2, "a face of no area has no side: {unread:?}");
+    (rest, [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it
@@ -3965,7 +4008,7 @@ pub(crate) fn half_disc(
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: t1,
         };
@@ -4043,24 +4086,39 @@ mod line_conic_review {
     }
 
     /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare and with the (cap, underside)
-    /// patch, the overlap cell on the cap is a hard finding.
+    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
+    /// with the (cap, underside) patch, the round wall is, against the side
+    /// of the shelf that its rim crosses.
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        for records in [ContactRecords::default(), patch(cap, under)] {
-            let errors = validate(&body, &records);
-            assert!(
-                errors.iter().any(|e| matches!(
-                    e,
-                    ValidationError::UnrecordedContact {
-                        contact: crate::CensusContact::EdgeFaceOverlap { face, .. },
-                        ..
-                    } if *face == cap
-                )),
-                "the shelf edge's cell in the cap stays hard: {errors:?}"
-            );
-        }
+        let bare = validate(&body, &ContactRecords::default());
+        assert!(
+            bare.iter().any(|e| matches!(
+                e,
+                ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } if [finding.pair.a, finding.pair.b].contains(&cap)
+                    && [finding.pair.a, finding.pair.b].contains(&under)
+            )),
+            "the shelf rests on the cap: {bare:?}"
+        );
+        // The record answers for the seat, and the round wall stays below the
+        // shelf's underside; the shelf's side it meets where its rim crosses.
+        let recorded = validate(&body, &patch(cap, under));
+        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        assert!(
+            recorded.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(a),
+                    b: crate::EntityId::Face(b),
+                    ..
+                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
+            )),
+            "the wall against the shelf stays hard: {recorded:?}"
+        );
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
@@ -4566,6 +4624,7 @@ fn the_gate_confirms_a_bodys_records_as_checks() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     assert!(
         recorded.findings.is_empty() && !recorded.records.is_empty(),

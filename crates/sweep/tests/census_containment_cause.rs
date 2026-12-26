@@ -49,17 +49,10 @@ fn lens(z0: f64, h: f64) -> Body<f64> {
     ]);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp]).validate(tol).unwrap();
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// A lens solid in z ∈ [0, 1] and a small box standing on its top cap,
@@ -83,8 +76,8 @@ fn census_findings(body: &Body<f64>) -> Vec<ValidationError> {
 }
 
 /// INVARIANT: a lens cap is read as a region. Its two arcs are walked
-/// on their own circles, so the box's bottom vertices — in the cap's
-/// plane and inside its outline — are decided inside the cap, and the
+/// on their own circles, so a point of the box's foot — in the cap's
+/// plane and inside its outline — is decided inside the cap, and the
 /// census reports the contact rather than refusing the question.
 #[test]
 fn the_lens_cap_is_read_as_a_region() {
@@ -105,20 +98,20 @@ fn the_lens_cap_is_read_as_a_region() {
         refused.is_empty(),
         "the cap's loop is walked on its carriers; nothing is refused: {refused:?}"
     );
-    let inside = findings
+    let rests = findings
         .iter()
         .filter(|e| {
             matches!(
                 e,
                 ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::VertexOnFace { .. },
+                    contact: topo::CensusContact::ConformalPatch { .. },
                     ..
                 }
             )
         })
         .count();
     assert_eq!(
-        inside, 4,
-        "each of the box's four bottom vertices lies inside the cap: {findings:?}"
+        rests, 1,
+        "the box's foot rests on the cap, one contact: {findings:?}"
     );
 }

@@ -13,10 +13,11 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, SymbolicDials, assertion_at, drive};
 use editor_core::report::MassBudget;
 use editor_core::stackup::stackup;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar, GeomPred,
     LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, evaluate, select_where,
+    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
@@ -250,6 +251,7 @@ fn bracket_with(
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: div(w(), 10.0),
+        slide: editor_core::straight(),
     });
     let hole = |r: &mut Recorder, cx: Formula| {
         let profile = r.insert(Node::Profile(ProfileProgram {
@@ -263,6 +265,7 @@ fn bracket_with(
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: div(w(), 10.0),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(&mut r, Formula::neg(half(4.0)).expect("a shallow negation"));

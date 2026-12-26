@@ -241,9 +241,9 @@ impl core::fmt::Display for RadiusRole {
 /// one did: a fillet's arc its own radius; a fused verb's run in, and
 /// an `arc_to`'s leg, the incoming spec's where that spec authors a
 /// radius ([`crate::ArcData::carries_radius`]); a fused verb's run out
-/// the arrival spec's where that one does. A bulge, a through-point or
-/// a centre authors its carrier from no radius, so its arc has no
-/// address.
+/// the arrival spec's where that one does. A bulge, a through-point, a
+/// centre or an end along the heading authors its carrier from no
+/// radius, so its arc has no address.
 #[must_use]
 pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> Option<RadiusRole> {
     use crate::Step as S;
@@ -355,14 +355,17 @@ impl core::fmt::Display for PieceRole {
 /// circle's lowering builds its vertex table at this length.
 pub const CIRCLE_PIECES: u32 = 2;
 
+/// How many pieces an `ellipse` draws: the one full turn at one vertex.
+pub const ELLIPSE_PIECES: u32 = 1;
+
 /// How many pieces a `rectangle` draws: its four sides, bottom, right,
 /// top and left, from the lower-left corner.
 pub const RECTANGLE_PIECES: u32 = 4;
 
 /// **How many indexed pieces a step of `verb` draws**, `n` being a
 /// `circle_split`'s count (read for that verb alone): [`CIRCLE_PIECES`]
-/// for `circle`, `n` for `circle_split`, [`RECTANGLE_PIECES`] for
-/// `rectangle`, and `0` for every verb whose
+/// for `circle`, `n` for `circle_split`, [`ELLIPSE_PIECES`] for
+/// `ellipse`, [`RECTANGLE_PIECES`] for `rectangle`, and `0` for every verb whose
 /// roles are not indexed. The one derivation the replay's role check
 /// and an authored step's address both read.
 #[must_use]
@@ -372,6 +375,7 @@ pub fn carrier_pieces(verb: crate::Verb, n: usize) -> u32 {
         // `circle_split` refuses a count past `u32` at construction
         // (`PathError::CircleSplitCount`), so no step holds one.
         crate::Verb::CircleSplit => u32::try_from(n).unwrap_or(u32::MAX),
+        crate::Verb::Ellipse => ELLIPSE_PIECES,
         crate::Verb::Rectangle => RECTANGLE_PIECES,
         _ => 0,
     }
@@ -437,15 +441,14 @@ impl RoleList {
             V::At | V::Angle | V::Toward | V::Tangent | V::Cusp | V::Turn => Self::Bind,
             V::Line
             | V::LineTo
-            | V::ContinueTo
             | V::ArcTo
-            | V::TangentArcTo
+            | V::EllipseTo
             | V::ArcOnto
             | V::FarEndTo
             | V::CloseTo => Self::Leg,
             V::Fillet | V::ArcFillet => Self::Fillet,
             V::FilletArc | V::ArcFilletArc => Self::AuthoredArrival,
-            V::Circle | V::CircleSplit | V::Rectangle => Self::Carrier,
+            V::Circle | V::CircleSplit | V::Ellipse | V::Rectangle => Self::Carrier,
         }
     }
 
@@ -508,7 +511,7 @@ pub struct ReplayStructure {
     /// Every arc an authored radius drew, in segment order: each drawn
     /// piece some radius argument of its owner draws ([`radius_role`]).
     /// An arc no radius argument authored (a bulge, a through-point, a
-    /// centre) contributes no entry: there is no address to name.
+    /// centre, an end along the heading) contributes no entry: there is no address to name.
     ///
     /// Not the same fact as `Core`'s fillet-arc list: that one is a
     /// close-time tangency re-read keyed by vertex, this is the

@@ -23,7 +23,7 @@ use geom_core::test_support::RawEnds as _;
 
 /// Every vertex of the body `node` evaluates to, sorted, at `f64`.
 fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),
@@ -67,6 +67,7 @@ fn unit_box(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -464,6 +465,7 @@ fn a_loft_section_stands_at_its_station() {
                 along: editor_core::Axis3::Z,
                 by: len(1.0),
             }])],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -490,6 +492,7 @@ fn a_loft_section_stands_at_its_station() {
                     by: ang(core::f64::consts::FRAC_PI_4),
                 },
             ])],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -599,6 +602,7 @@ fn a_sketch_on_a_face_stands_on_the_face_it_names() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let top_z = |doc: &ProfileDoc| {

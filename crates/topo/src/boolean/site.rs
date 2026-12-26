@@ -12,7 +12,7 @@
 //! does not say where; no refusal carries one today, so each answers
 //! `None`.
 //!
-//! A subtract whose tool's solids rest on each other cuts against the
+//! A subtract whose tool's solids rest on each other or overlap cuts against the
 //! tool's fused material (`nary::cut_by_material`); a refusal it raises
 //! has its `B` side read back to the tool's keys
 //! ([`BooleanError::read_back_b`]), so the operand is still the one the
@@ -23,7 +23,9 @@
 //! the null key, which names nothing in any body: the site says it
 //! cannot name it rather than naming one of the cells it holds.
 
-use super::{BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead};
+use super::{
+    BooleanDecision, BooleanError, CarryRefusal, Cell, NaryRefusal, Operand, RefusedRow, SectorRead,
+};
 use super::{CarveStep, EdgeInBand, SharedStarts};
 use crate::carve::CarveError;
 use crate::entity::{
@@ -32,14 +34,6 @@ use crate::entity::{
 use crate::lineage::LineageRows;
 use crate::validate::ValidationError;
 use geom_core::Point3;
-
-fn of_cell(cell: Cell) -> EntityId {
-    match cell {
-        Cell::Vertex(v) => EntityId::Vertex(v),
-        Cell::Edge(e) => EntityId::Edge(e),
-        Cell::Face(f) => EntityId::Face(f),
-    }
-}
 
 /// A cited entity, the side whose body its key indexes, and a point on
 /// it in the operands' computing frame where the entity alone does not
@@ -138,12 +132,6 @@ macro_rules! each_cited {
                 edge,
                 ..
             }
-            | BooleanError::CurvedPierceEscalated {
-                operand,
-                face,
-                edge,
-                ..
-            }
             | BooleanError::CrossingAtConeApex {
                 operand,
                 face,
@@ -152,6 +140,28 @@ macro_rules! each_cited {
             } => {
                 $c!(*operand, Edge, *edge);
                 $c!(operand.other(), Face, *face);
+            }
+            BooleanError::CurvedPierceEscalated {
+                operand,
+                face,
+                edge,
+                decision,
+                ..
+            } => {
+                $c!(*operand, Edge, *edge);
+                $c!(operand.other(), Face, *face);
+                if let BooleanDecision::EdgeEnd(end) = decision {
+                    $c!(end.operand, Vertex, end.vertex);
+                    $c!(end.operand.other(), Face, end.face);
+                }
+            }
+            // Of the decisions, an edge's end alone names what it is about
+            // in an operand.
+            BooleanError::Escalated { decision, .. } => {
+                if let BooleanDecision::EdgeEnd(end) = decision {
+                    $c!(end.operand, Vertex, end.vertex);
+                    $c!(end.operand.other(), Face, end.face);
+                }
             }
             BooleanError::EdgeCarrierUnsupported {
                 operand,
@@ -199,6 +209,11 @@ macro_rules! each_cited {
                 ..
             }
             | BooleanError::TouchesItself {
+                operand,
+                faces: [f, g],
+                ..
+            }
+            | BooleanError::JoinedRestUnread {
                 operand,
                 faces: [f, g],
                 ..
@@ -312,6 +327,13 @@ macro_rules! each_cited {
                 $c!(operand.other(), Face, *face);
                 $c!(operand.other(), Vertex, *partner);
             }
+            BooleanError::SolidsOverlap {
+                operand, solids, ..
+            } => {
+                for solid in solids {
+                    $c!(*operand, Solid, *solid);
+                }
+            }
             BooleanError::ToolSeatUnread { cells: [c, d], .. } => {
                 $c!(Operand::B, Cell, *c);
                 $c!(Operand::B, Cell, *d);
@@ -319,7 +341,8 @@ macro_rules! each_cited {
             BooleanError::CarryRefused { row, refusal } => match (row, refusal) {
                 (
                     RefusedRow::Carried(operand) | RefusedRow::RingTie(operand),
-                    CarryRefusal::Unmapped { cell, .. },
+                    CarryRefusal::Unmapped { cell, .. }
+                    | CarryRefusal::DivisionUnread { cell, .. },
                 ) => $c!(*operand, Cell, *cell),
                 // A found row indexes the run's working set, a parted one
                 // the result's records, and the other refusals' cells are
@@ -407,7 +430,6 @@ macro_rules! each_cited {
             // whole, and no entity.
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
-            | BooleanError::Escalated { .. }
             | BooleanError::SeamUnspanned { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
@@ -482,7 +504,7 @@ impl BooleanError {
         let mut s = Site(Vec::new());
         macro_rules! cite {
             ($side:expr, Cell, $p:expr) => {
-                s = s.cite($side, of_cell($p))
+                s = s.cite($side, $p.entity())
             };
             ($side:expr, $kind:ident, $p:expr) => {
                 s = s.cite($side, EntityId::$kind($p))

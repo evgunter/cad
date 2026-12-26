@@ -42,6 +42,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -129,6 +130,7 @@ fn strip_unit() -> Option<f64> {
                 strip_section(s, 0.1 * s, false),
             ],
             &stacked(&[0.0, 1.0], s),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         ),
@@ -156,6 +158,7 @@ fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
             strip_section(s, delta, reversed),
         ],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -223,7 +226,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 ///
 /// **The invariant, in one line:** a body tier 3 ADMITS while a
 /// target-level reading of it is REFUSED must have had its sign
-/// decided — `volume_lo > 0`. Nothing else is asserted about which
+/// decided — its volume's low end above zero. Nothing else is asserted about which
 /// bodies land where, because that is the fixture's property and not
 /// the kernel's.
 ///
@@ -273,7 +276,13 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
-                    measured.enclosure.enclosure().volume_lo > 0.0,
+                    measured
+                        .enclosure
+                        .enclosure()
+                        .volume
+                        .expect("a certified volume")
+                        .lo()
+                        > 0.0,
                     "{label}: a sign the question settles is decided: {measured:?}"
                 ),
                 Err(topo::MassPropsError::Undecided {
@@ -305,6 +314,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                 panic!("{label}: within the kernel's constant tier 3 admits the strip: {errors:?}")
             });
             let e = cert.enclosure();
+            let e_volume = e.volume.expect("a certified volume");
             let measured = cert
                 .measure(crate::common::unit_resolution(unit))
                 .unwrap_or_else(|refusal| {
@@ -320,11 +330,11 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                  measured: {measured:?}"
             );
             assert!(
-                e.volume_lo > 0.0,
+                e_volume.lo() > 0.0,
                 "{label}: tier 3 admitted a body whose number is open and whose volume \
                  enclosure [{}, {}] does not exclude zero — an undecided sign is not a pass",
-                e.volume_lo,
-                e.volume_hi
+                e_volume.lo(),
+                e_volume.hi()
             );
             admitted += 1;
         }
@@ -358,18 +368,19 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // THE LEVEL: the certificate is a BRACKET. A definite sign is
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
+        let enclosure_volume = enclosure.volume.expect("a certified volume");
         assert!(
-            enclosure.volume_lo <= enclosure.volume_hi,
+            enclosure_volume.lo() <= enclosure_volume.hi(),
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
         assert!(
-            enclosure.volume_lo > 0.0,
+            enclosure_volume.lo() > 0.0,
             "LEVEL {label}: tier 3 admitted it, so its volume enclosure excludes zero from \
              above: [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
 
         // The continuation, and the measurement door beside it.
@@ -469,12 +480,12 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
                 // round its sign became certain, contains the value
                 // the reporting door eventually computed.
                 assert!(
-                    enclosure.volume_lo <= m.enclosure.volume
-                        && m.enclosure.volume <= enclosure.volume_hi,
+                    enclosure_volume.lo() <= m.enclosure.volume
+                        && m.enclosure.volume <= enclosure_volume.hi(),
                     "AGREEMENT {label}: the sign-level bracket [{}, {}] must contain the \
                      reported volume {}",
-                    enclosure.volume_lo,
-                    enclosure.volume_hi,
+                    enclosure_volume.lo(),
+                    enclosure_volume.hi(),
                     m.enclosure.volume
                 );
                 assert!(
@@ -584,6 +595,7 @@ fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
         ],
         &[0.0, 1.0]
             .map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -685,6 +697,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     let body = loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
@@ -728,7 +741,8 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         let measured =
             measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let e = measured.enclosure.enclosure();
-        (measured.stop, e.volume_hi - e.volume_lo, asked)
+        let e_volume = e.volume.expect("a certified volume");
+        (measured.stop, e_volume.hi() - e_volume.lo(), asked)
     };
     let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(

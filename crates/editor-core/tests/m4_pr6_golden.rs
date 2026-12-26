@@ -25,11 +25,12 @@
 use crate::fixture;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8,
-    apply, evaluate, load, meta::MetaValue, save, witness::WitnessDatum,
+    apply, load, meta::MetaValue, save, witness::WitnessDatum,
 };
 use fixture::{ang, desc, len, len2, scl};
 use geom_core::Tol;
@@ -115,6 +116,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: arc_profile.into(),
                 distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -138,7 +140,9 @@ fn golden() -> ProfileDoc {
         ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.0]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.5]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([1.0, 1.5])),
+        }),
         ProgramStep::Tangent,
         // A declared-tangent straight leg RIDES the inherited
         // direction, so it authors as a LENGTH (`line(1.5)` — the
@@ -212,6 +216,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: square.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -370,6 +375,7 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: box_profile.into(),
                 distance: len(0.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
