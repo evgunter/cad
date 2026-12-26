@@ -93,8 +93,19 @@ do, to within `ρ(p) + ρ(q)`, and the strand turns by less than a right
 angle between them. So a decided sign of `(q − p)·c` is the way that the
 edge runs. The stretch is halved until the ball satisfies the bound. An
 edge that is no longer than its ends stand off its faces satisfies it
-nowhere, and is not read. Neither is one whose faces have no tangent plane at
-`p`, or are splines, which have no curvature bound here.
+nowhere, and is not read.
+
+**Where the faces are of a kind that cannot say**
+(`ground::edge_direction`), the edge's own tangent stands, at a corner, at a
+point inside the edge and in the wedge of material at it alike, with no error.
+There are four such kinds: both sides lie on one surface; the two are tangent
+along the edge; one has no tangent plane at `p`, a cone's apex; and one is a
+spline face, which has no bound here on how its normal turns. *Not yet* the
+faces' own beside a spline face: a sheet there that crosses can read as one
+that touches, or the other way
+([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).
+Where the faces are of a kind that can say and the reading does not decide, the
+edge has no direction (`CurvedUnread::EdgeDirection`).
 
 **Two faces tangent at the point** (`ground::along_tangency`). Over the common
 plane, of normal `m`, the second face stands past the first by
@@ -103,8 +114,9 @@ sine between their planes, `Δ` the difference of their second fundamental
 forms. The edge is where `g` is zero. Where `Δ` takes both signs, that is two
 curves which cross at `p`, along the two lines on which `Δ` is zero, and the
 edge is a half of one of them. So its direction is one of the four half-lines.
-Where `Δ` does not take both signs (a wall and its tangent plane), no edge
-crosses there to second order, and none is read. `Δ` is decided to: `λ`, the
+Where `Δ` does not take both signs (a wall and its tangent plane), the faces do
+not cross there to second order. The edge is one that they are tangent along,
+and its own tangent stands. `Δ` is decided to: `λ`, the
 smaller of its two extremes over the unit directions, makes a gap `λL²/2` over
 the edge's extent `L` that is read against the band, less what the planes part
 by.
@@ -124,9 +136,10 @@ by.
   what the planes part by and a bound on the cubic term (`(κ₁² + κ₂²)·D³/2`,
   each `κ` over the ball) together, `q` is within the arm of the figure
   `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
-  stretch is halved to the shortest that satisfies this, so that the arm is the
-  one the edge leaves by, and not one that it bends to. A `q` between two arms
-  satisfies it nowhere. The half-line is then the zero of `Δ` next to `q − p`.
+  stretch is the shortest of the halved ones at which this holds and `q` is
+  within an arm, so that the arm is the one the edge leaves by, and not one that
+  it bends to. All of them are tried: one between two arms,
+  or too long for the cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
 
 ### An edge lies on its faces
 
@@ -136,7 +149,7 @@ holds this (`Dir`, `EdgeWay`), and the first order, the pairing of sheets and
 the comparison of windings all read the ray:
 
 - **It is held to its face's plane.** A bound with an error is projected onto
-  the plane of the sector that it bounds (`Dir::astray`). It moves by no more
+  the plane of the sector that it bounds (`Dir::held_to`). It moves by no more
   than its error, since the true direction is within `lean` of that plane. What
   is left of the error is a disc in that plane and a ball of radius `lean`.
 - **It names its edge, and the way it leaves the point.** Two rays that name
@@ -163,7 +176,11 @@ before:
 distance at an arm `l`, and the error moves it by at most `e·l`
 (`Reading::drift`): `e` is the whole error between two rays, and against a plane
 at an angle `ψ` to the ray's own it is `sin ψ` of the disc, with the ball. A ray
-drawn from others carries theirs, weighted as they are. A sign is taken only where it holds with the distance
+drawn from others carries theirs, weighted as they are. The planes have an error
+too: the one a face has at `p` stands up to `κρ` off the one it has on the edge,
+the `lean` of its two bounds. A ray read against a sector's plane is charged for
+it (`Dir::tilt`), and so is the gap between two sheets. An edge between two
+faces tangent at `p` gives no such bound. A sign is taken only where it holds with the distance
 moved by that, and so is a zero, since the coincidence it claims is
 the true edge's. A reading that the error could change is undecided. So a
 verdict given is one that the true direction gives too.
@@ -172,11 +189,18 @@ verdict given is one that the true direction gives too.
 (`census::turned_band`). An error in the edge's direction barely moves that
 reading. A sheet is `n × t`, so an error `δ` in `t`, square to it, moves the
 sheet along `t`, to first order, and the angle between two sheets about the
-edge is that between their faces. What is left is of the second order, under
-`8e²·l`, and the band is drawn in by it from both ends.
-*Not yet* beside a spline face, which has no curvature bound here: there the
-wedge takes the edge's own tangent, with no error
-([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).
+edge is that between their faces. Say `t` is off by `δ₁` and `δ₂` in the two
+edges, both under `e ≤ 1`. Each of the triple products that the reading is made
+of moves by sums of products of two of the four parts of `δ₁`, `δ₂` along the
+sheet and along its normal, and by the unit lengths of the two sheets, which are
+off by `e²` at most. That is under `8e²` in all, `8e²·l` over the edge, and the
+band is drawn in by it from both ends. A sign and a zero read in what is left
+hold in the band of the true directions.
+*Not yet* what the two faces' planes turn by between the point read and the
+edge, `κρ·l`, which is of the first order
+([row](../../../../work/censusread/a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there.md)).
+The band that stands does not cover it at a small `θ`. And *not yet* the faces'
+direction beside a spline face, as above.
 
 A spline has no bend to give, so no reading at the second order takes one:
 its certificate says how far it strays and not how it curves. A cusp, a horn
@@ -426,6 +450,50 @@ be between the arc and its chord (`chords_clear`).
 A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is
 off the edge, and the dip then at most doubles, to `z/(2K)`.
+
+*Each verdict has a reach of its own* (`ChordReach`), and a reading says
+nothing but the verdict of its reach. `F` may be a face that ends short of
+`q`, of the same solid or of another.
+
+- *At rest* (`RestReach`), `ℓ` is half the lesser of the arc's own
+  clearance and `ρ`. The argument above puts the arc on the empty side of
+  `F`'s whole *plane*, to within the band, so where `F` ends does not
+  matter. A `q` nearer than that is no rest: the arc may come back through
+  `F` past it.
+- *A crossing* (`CrossingReach`) needs `q` over `F` itself, so `ℓ` is also
+  at most half the radius about `p` that `F` fills. The arc falls away as
+  the square of the distance, and its chord as the distance, so a chord
+  drawn in to `F`'s end stands far deeper there than the arc does. A post
+  `2r` wide under the crown of a wide bore would read as in the bore's
+  wall, where the two overlap by `r²/2ρ`, inside the band.
+
+*A crossing needs `q` behind `F`, and not the tangent.* The arc starts
+at `p` in `F`'s plane, to within `z`, and none of it to `q` is farther
+from `p` than `q` is, so it is over `F`. If `q` is decidedly behind, the
+arc goes in through `F`: at `p`, or, where its tangent leaves `F`
+outward, at the one other point where a circle meets `F`'s line. Right
+behind `F` there is the other solid's material, and the arc bounds its
+own solid's material, so the two materials meet. This holds however thin
+the other solid is behind `F`, where `q` itself may stand past it. It
+asks nothing of the tangent, which may be off `F`, in the band or
+behind.
+
+A crossing is looked for twice, since one `q` can miss it:
+
+- as far out as the bounds above allow, which finds a wall that goes in and
+  stays in;
+- no farther than where the arc runs level with `F`, its deepest, which
+  finds a wall that dips in and is back out before the first `q`.
+
+If both the tangent and `q` read zero, the sheet lies on `F` as far as `F`
+was read, and it refuses.
+
+*Not yet*: the reading asks for more than that argument does, so a crossing
+may go unread. `F`'s fill is one radius about `p`, which `F`'s nearest end
+limits, across the edge or along it, though only `F` over the arc counts.
+And every ruled wall of the edge has to read, clear of the others' lenses,
+though one arc behind `F` is enough
+(`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
 
 ## Causes of a refusal
 

@@ -1,12 +1,12 @@
 ---
 id: a-wrapped-loft-needs-walls-whose-rim-is-one-point
 kind: issue
-title: the match that joins points facing the same way (wrap) needs loft walls whose rim on one section is a single point, which the loft refuses today
-status: dispatched
+title: wrap refuses sections in planes that are not parallel, and walls with a corner for a rim at v-degree 2 or more
+status: open
 opened: 2026-12-22
-priority: P1
+priority: P2
 cost: H
-branch: loftmatch/wrap
+design: true
 ---
 
 
@@ -26,12 +26,31 @@ The second and third have a rim that is one point. Both build
 match `struts` with two ends at one point.
 
 `wrap` is built for convex outlines in parallel planes
-(`crates/sweep/README.md`, "What `wrap` decides").
+(`crates/sweep/README.md`, "What `wrap` decides"). The Loft tool's
+match row offers it, and fills it in where it builds and "In order" does
+not (`crates/viewer/README.md`, "A loft says how its sections match").
 
-## Owed
+## Sections in planes that are not parallel
 
-- Sections in planes that are not parallel refuse (`NotParallel`). The
-  rule's statement already covers them.
+They refuse (`NotParallel`). The rule's statement already covers them: two
+points correspond where one plane touches both sections.
+
+**P2 and not P1**, though the design page discloses it: nobody is known to
+need it yet, and an author can write the same body with `struts`.
+
+What has to be settled first:
+
+- **There is no shared set of directions.** The planes of two sections meet
+  in a line, and one plane touches both where their two tangents meet on that
+  line. A line that crosses a section leaves some of its points with no
+  partner.
+- **An arc against an arc has no exact wall in general.** The point where the
+  tangents meet gives the partner's place by a quadratic, so the ruled wall
+  between them has no rational form, except for special pairs. A side against
+  a point, and a corner against an arc, are exact as they are today. So
+  either such a pair refuses, or its wall is fitted.
+- **Three sections or more** have a line for each slab, so a strut has to be
+  carried from one slab to the next.
 
 ## What the walls refuse with three or more sections
 

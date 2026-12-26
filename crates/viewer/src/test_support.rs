@@ -21,6 +21,8 @@
 #![allow(clippy::panic)]
 
 use editor_core::test_support::evaluate;
+#[cfg(test)]
+use pncad::document::Owed;
 use pncad::document::{
     AuthoredNode, CancelToken, ContentPin, Dimension, Doc, DocEdit, DocRef, DocumentId, EditError,
     EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, Node, NodeErrorKind, PartFault,
@@ -887,9 +889,11 @@ pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
     let (eval, index, _) = plate_indexed(tol);
     crate::evalseam::IndexRequest {
         key: index.key(),
-        doc,
+        doc: std::sync::Arc::new(doc),
         evaluation: std::sync::Arc::new(eval),
         tol,
+        last: crate::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 
@@ -1246,7 +1250,7 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`); one still being tried is left out
+/// document's (`DocSession::whole_run`); one still being tried is left out
 /// (`DocSession::tried_out`). Empty with no fault, and with no current
 /// run.
 pub fn product_commits(
@@ -1269,7 +1273,7 @@ pub fn product_commits(
 
 /// **What each of `current`'s check findings offers**, drawn, in report
 /// order: a session's run while it is the committed document's
-/// (`DocSession::current`); `None` with no current run, or nothing
+/// (`DocSession::whole_run`); `None` with no current run, or nothing
 /// checked.
 pub fn finding_offers(
     current: Option<crate::session::Current<'_>>,
@@ -1366,4 +1370,212 @@ pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
     let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
     let normal = ends(normal);
     Some((circle, [normal[0], normal[1]]))
+}
+
+/// **An evaluation seam whose run is seen a state at a time, and can be
+/// held where a node begins**: what a slow operation looks like, on any
+/// machine at any speed.
+///
+/// A run is worked out when it is asked for, on one thread, so node after
+/// node in the document's order; its states are kept, and a poll hands out
+/// the newest, or the next one ([`Self::by_steps`]). While a node is held,
+/// none after the one in which it runs is; a cancel then stops the run
+/// before it.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct PacedEvaluator(std::sync::Arc<std::sync::Mutex<Paced>>);
+
+#[cfg(test)]
+#[derive(Default)]
+struct Paced {
+    hold: Option<RecipeNodeId>,
+    asked: Option<crate::evalseam::EvalRequest>,
+    states: std::collections::VecDeque<crate::evalseam::EvalSeen>,
+    stopped: bool,
+    /// The held node, once the state in which it runs has been handed out.
+    stands_at: Option<RecipeNodeId>,
+    quiet: bool,
+    by_steps: bool,
+    /// Whether the held node, once it has begun, is finished by a run that
+    /// another replaces, as an operation that nothing can stop is.
+    finishes: bool,
+    /// The last word of each run replaced, not handed out yet.
+    replaced: std::collections::VecDeque<crate::evalseam::EvalSeen>,
+}
+
+#[cfg(test)]
+impl Paced {
+    /// The request's run from what is kept, stopped where the held node
+    /// begins if `stop`. What one that is not stopped works out is kept once
+    /// its last word is taken ([`Self::keeps`]).
+    fn run(&mut self, stop: bool) {
+        let Some(mut request) = self.asked.clone() else {
+            return;
+        };
+        if !stop {
+            request.kept.0 = request.kept.0.forked();
+        }
+        let state = |word| crate::evalseam::EvalSeen {
+            generation: request.generation,
+            doc: std::sync::Arc::clone(&request.doc),
+            word,
+            older: Vec::new(),
+        };
+        let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
+        let finishes = self.finishes;
+        let states = std::sync::Mutex::new(Vec::new());
+        let tell = |run: &pncad::document::Underway<f64>| {
+            let word = crate::evalseam::Word::OnTheWay(run.clone());
+            states.lock().expect("unpoisoned").push(state(word));
+            let next = hold.and_then(|node| run.owed(node));
+            let stops = match next {
+                Some(Owed::Running) => true,
+                Some(Owed::Queued) => !finishes,
+                _ => false,
+            };
+            // From another thread: a cancel wakes who waits in the run, which
+            // goes no further until this returns.
+            if stop && stops && !cancel.is_canceled() {
+                let stops = cancel.clone();
+                std::thread::spawn(move || stops.cancel());
+                while !cancel.is_canceled() {
+                    std::thread::yield_now();
+                }
+            }
+        };
+        let watch = pncad::document::RunWatch::telling(&tell);
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+        let ran = one
+            .expect("a pool of one thread")
+            .install(|| crate::evalseam::run_once(&request, &cancel, &watch));
+        self.stands_at = None;
+        self.states = states.into_inner().expect("unpoisoned").into();
+        (self.states).push_back(state(crate::evalseam::Word::Last(ran)));
+    }
+
+    /// The newest state of the run in hand, or the next.
+    fn state(&mut self) -> Option<crate::evalseam::EvalSeen> {
+        let paced = self;
+        if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
+            return None;
+        }
+        let mut next = paced.states.pop_front()?;
+        loop {
+            paced.stands_at = match &next.word {
+                crate::evalseam::Word::OnTheWay(run) if run.halted().is_none() => {
+                    paced.hold.filter(|&node| runs(run, node))
+                }
+                _ => None,
+            };
+            if paced.by_steps || paced.stands_at.is_some() {
+                break;
+            }
+            match paced.states.pop_front() {
+                Some(later) => next = later,
+                None => break,
+            }
+        }
+        if paced.states.is_empty() {
+            paced.keeps();
+        }
+        Some(next)
+    }
+
+    /// The run in hand is over: what it worked out is there for the next.
+    fn keeps(&mut self) {
+        if let Some(request) = self.asked.take()
+            && !self.stopped
+        {
+            let (cancel, watch) = (
+                pncad::document::CancelToken::new(),
+                pncad::document::RunWatch::new(),
+            );
+            drop(crate::evalseam::run_once(&request, &cancel, &watch));
+        }
+    }
+}
+
+/// Whether `node` is being worked out in `run`.
+#[cfg(test)]
+fn runs(run: &pncad::document::Underway<f64>, node: RecipeNodeId) -> bool {
+    run.owed(node) == Some(Owed::Running)
+}
+
+#[cfg(test)]
+impl PacedEvaluator {
+    /// One that hands out every state of a run, one a poll.
+    pub fn by_steps() -> Self {
+        let paced = Self::default();
+        paced.0.lock().expect("unpoisoned").by_steps = true;
+        paced
+    }
+
+    /// Hold every run where `node` begins; `None` lets them go on.
+    pub fn hold(&self, node: Option<RecipeNodeId>) {
+        self.0.lock().expect("unpoisoned").hold = node;
+    }
+
+    /// The held node, once it has begun, is finished by a run that another
+    /// replaces.
+    pub fn finishes(&self) {
+        self.0.lock().expect("unpoisoned").finishes = true;
+    }
+
+    /// Whether the run in hand has come to the held node.
+    pub fn stands(&self) -> bool {
+        let paced = self.0.lock().expect("unpoisoned");
+        paced.stands_at.is_some() && paced.stands_at == paced.hold
+    }
+
+    /// Hand nothing out while `quiet`: a run of which nothing has been seen.
+    pub fn keep_quiet(&self, quiet: bool) {
+        self.0.lock().expect("unpoisoned").quiet = quiet;
+    }
+}
+
+#[cfg(test)]
+impl crate::evalseam::EvalService for PacedEvaluator {
+    fn submit(&mut self, request: crate::evalseam::EvalRequest) {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        // The run that this one replaces is stopped where it is held.
+        if paced.asked.is_some() && !paced.stopped {
+            paced.run(true);
+            if paced.finishes {
+                let last = paced.states.pop_back();
+                paced.replaced.extend(last);
+            }
+        }
+        paced.asked = Some(request);
+        paced.stopped = false;
+        paced.run(false);
+    }
+
+    fn cancel(&mut self) {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        if paced.asked.is_some() {
+            paced.run(true);
+            paced.stopped = true;
+            let last = paced.states.pop_back();
+            paced.states = last.into_iter().collect();
+        }
+    }
+
+    fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        if paced.asked.is_none() {
+            paced.replaced.clear();
+            return None;
+        }
+        let Some(mut seen) = paced.state() else {
+            return paced.replaced.pop_front();
+        };
+        if !seen.is_last() {
+            seen.older = std::mem::take(&mut paced.replaced).into();
+        }
+        Some(seen)
+    }
+
+    fn busy(&self) -> bool {
+        self.0.lock().expect("unpoisoned").asked.is_some()
+    }
 }

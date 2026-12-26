@@ -29,8 +29,8 @@
 
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
-    Band, Bound, CurvedUnread, Decide, Dir, FaceSector, Link, LinkFace, Material, Picture, Place,
-    Sector, Sign, Tangent, TouchUnread, Vec3,
+    Band, Bound, CurvedUnread, Decide, Dir, Drift, FaceSector, Link, LinkFace, Material, Picture,
+    Place, Sector, Sign, Tangent, TouchUnread, Vec3,
 };
 use crate::entity::EdgeKey;
 use crate::link::LinkRead;
@@ -98,7 +98,7 @@ fn second<T: Decide>(
 /// known only within an error is a spline edge's, whose bend is no
 /// evidence (module docs).
 fn known<T: Decide>(dirs: impl IntoIterator<Item = Dir<T>>) -> Result<(), TouchUnread> {
-    if !super::mutant(10) && dirs.into_iter().any(|d| d.is_astray()) {
+    if dirs.into_iter().any(|d| d.is_astray()) {
         return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
     }
     Ok(())
@@ -132,10 +132,13 @@ pub(super) enum Cusp {
 pub(super) fn cusp<T: Decide>(
     m: Vec3<T>,
     (d0, d1): (Dir<T>, Dir<T>),
-    [k0, k1]: [Vec3<T>; 2],
+    bends: [Option<Vec3<T>>; 2],
     band: Band,
 ) -> Result<Cusp, TouchUnread> {
     known([d0, d1])?;
+    let [Some(k0), Some(k1)] = bends else {
+        return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+    };
     let arm = d0.arm().min(d1.arm());
     let (t0, t1) = (d0.unit(), d1.unit());
     let w = unit(m.cross(t0.get()));
@@ -231,7 +234,7 @@ pub(super) fn thorns<T: Decide>(
         // pair, so an agreement read past an unread pair would claim a
         // convexity no reading showed.
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let side = match climb_agreeing(
+        let side = match climb_agreeing::<T, _, _, _>(
             pairs,
             |(i, j)| {
                 let (ta, a) = vertex(i);
@@ -312,6 +315,9 @@ fn beside<T: Decide>(
     rd: Reading<T>,
 ) -> Result<Sign, TouchUnread> {
     known([ta, tc])?;
+    let (Some(ka), Some(kc)) = (a.bend, c.bend) else {
+        return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+    };
     let (ua, uc) = (ta.unit(), tc.unit());
     match parting_sign(arm, (ua, uc), unit(m), rd.band) {
         Some(Sign::Zero) => {}
@@ -320,7 +326,7 @@ fn beside<T: Decide>(
         }
         None => return Err(TouchUnread::InBand),
     }
-    second(arm, (c.bend - a.bend, m), rd, |l| {
+    second(arm, (kc - ka, m), rd, |l| {
         rd.charged(Distance::parting_at(ua, uc, unit(m), l))
     })
     .map_err(|_| TouchUnread::InBand)
@@ -340,15 +346,15 @@ pub(super) fn one_circle<T: Decide>(
     m: Vec3<T>,
     rd: Reading<T>,
 ) -> bool {
-    if !(a.circle && c.circle) {
+    let (true, true, Some(ka), Some(kc)) = (a.circle, c.circle, a.bend, c.bend) else {
         return false;
-    }
+    };
     let arm = qa.arm().min(qc.arm());
     let across = m.cross(qa.unit().get()).normalize();
     let plain = Reading::plain(rd.band);
     [m, across]
         .into_iter()
-        .all(|n| second(arm, (c.bend - a.bend, n), plain, |_| plain).ok() == Some(Sign::Zero))
+        .all(|n| second(arm, (kc - ka, n), plain, |_| plain).ok() == Some(Sign::Zero))
 }
 
 /// One sheet of a tangent link along a ray, one order down ([`parts`]):
@@ -457,7 +463,7 @@ pub(super) fn parts<T: Decide>(
                     };
                     arm = arm.min(q.arm());
                     sheets.push(Sheet {
-                        anchor: b.bend,
+                        anchor: b.bend.ok_or(unread)?,
                         at,
                         normal: t.outward,
                         run: Run::Half(into.normalize()),
@@ -678,8 +684,7 @@ pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option
                 Place::Bound | Place::Inside => return None,
             };
             // A whole turn is one from `x`, no cusp: no bend is read.
-            let none = Vec3::zero();
-            let cut = super::corner_fan(sectors[a].apex, m, (x, y), [none; 2], whole, rd.band);
+            let cut = super::corner_fan(sectors[a].apex, m, (x, y), [None; 2], whole, rd.band);
             let Ok(super::CornerTurn::Fan(mut wedges)) = cut else {
                 return None;
             };
@@ -1231,7 +1236,7 @@ fn kind<T: Decide>(
     // charged, or on the band alone.
     // `off` is how far the gap over a stretch can stand from the true
     // directions'.
-    let gap = |r: T, u: Option<Vec3<T>>, off: &dyn Fn(T) -> Option<T>| {
+    let gap = |r: T, u: Option<Vec3<T>>, off: &dyn Fn(T) -> Drift<T>| {
         second(arm, (m * r, m), rd, |l| {
             let rd = match u {
                 Some(u) => rd
@@ -1239,19 +1244,16 @@ fn kind<T: Decide>(
                     .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
                 None => Reading::plain(rd.band),
             };
-            rd.drifted(off(l.length()).filter(|_| !super::mutant(5)))
+            rd.drifted(off(l.length()))
         })
     };
     let half = |l: T| l.powi(2) * T::from_f64(0.5);
-    // How far a stretch along `q` can stand off the two planes past where it
-    // reads.
-    let parts = |q: Dir<T>, l: T| {
-        let off = |n| q.drift_over(n, l).unwrap_or(T::zero());
-        if super::mutant(22) {
-            return T::zero();
-        }
-        off(s.outward) + off(t.outward)
-    };
+    // How far the two planes can part along `q` past where they read: what
+    // each can lean, and what `q`'s error turns it by across the parting that
+    // they read, a charge of the second order that no row tells from none.
+    let tilts = s.tilt().plus(t.tilt());
+    let parting = (t.outward.turned_toward(s.outward) - s.outward).norm();
+    let parts = |q: Dir<T>, l: T| q.error_over(l).times(parting * l).plus(tilts.times(l));
     // The most the gap bends along any unit, so a form of two units, one
     // moved by `e`, moves by `turns·e` at most.
     let turns = [first, then]
@@ -1265,8 +1267,9 @@ fn kind<T: Decide>(
         let u = q.unit().get();
         let b = rise(u)?;
         let off = |l: T| {
-            q.error_over(l)
-                .map(|e| turns * e * (T::from_f64(2.0) + e) * half(l) + parts(q, l))
+            let e = q.error_over(l);
+            let bent = e.times(turns * (T::from_f64(2.0) + e.amount()) * half(l));
+            bent.plus(parts(q, l))
         };
         match close {
             Close::Pinch { .. } | Close::Lying => {
@@ -1274,7 +1277,7 @@ fn kind<T: Decide>(
                 straight &= matches!(close, Close::Lying | Close::Pinch { straight: true });
                 // The one edge of the two sheets, whose direction is where
                 // this gap is zero.
-                if q.runs_in_a_tangency() && !super::mutant(6) {
+                if q.runs_in_a_tangency() {
                     continue;
                 }
                 match gap(b, None, &off).ok() {
@@ -1311,16 +1314,10 @@ fn kind<T: Decide>(
     // `b₁` by both ends' errors, and `1 + cos φ`, which it is read over.
     let off = |l: T| {
         let [e0, e1] = ends.map(|(q, _)| q.error_over(l));
-        let both = match (e0, e1) {
-            (Some(a), Some(b)) => a + b + a * b,
-            (a, b) => a.or(b)?,
-        };
-        let apart = ends.map(|(q, _)| parts(q, l));
-        let bent = (turns + polar.abs()) * both / (T::one() + u0.dot(u1));
-        if super::mutant(21) {
-            return None;
-        }
-        Some(bent * half(l) + apart[0] + apart[1])
+        let both = e0.plus(e1).plus(e0.times(e1.amount()));
+        let bent = both.times((turns + polar.abs()) / (T::one() + u0.dot(u1)) * half(l));
+        let [p0, p1] = ends.map(|(q, _)| parts(q, l));
+        bent.plus(p0).plus(p1)
     };
     let sigma = match (gap(polar, Some(mid), &off), sigma) {
         (Ok(Sign::Zero), Some(g)) if flat => g,

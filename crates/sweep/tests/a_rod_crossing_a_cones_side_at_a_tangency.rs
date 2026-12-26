@@ -23,9 +23,10 @@
 //! ops' volumes follow by inclusion–exclusion. A body that builds passes
 //! tier 3 and, with the op's own records, tier 3′ (undecided where the
 //! partner less `K` is two solids touching at the node), measures within
-//! its pad and four times that error of the oracle, and answers `point_in_solid` as the operands' depths do. The
-//! points are off the common tangent plane about the node, in each of the
-//! four parts round it (in `K` alone, the partner alone, both, neither),
+//! its pad and four times that error of the oracle, and answers
+//! `point_in_solid` as the operands' depths do. The points are off the
+//! common tangent plane about the node, in each of the four parts round it
+//! (in `K` alone, the partner alone, both, neither),
 //! each operand's depth `10⁻³` or more clear of zero ([`about_node`]);
 //! spread through each operand ([`Convex::inside`], which reaches a
 //! partner's parts outside `K`); and over a `5³` grid. Every point is
@@ -611,11 +612,16 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
     in_orders(what, pose, &["K first", "K second"], want, tol);
 }
 
-/// Whether a result is several solids with a touch on record: a partner that
-/// the cone cuts in two at the node. (A ball that cuts `K` in two leaves its
-/// parts apart, and no record.)
-fn parts_touch_at_the_node(body: &topo::Body<f64>, contacts: &topo::ContactRecords) -> bool {
-    body.solids().count() > 1 && !contacts.is_empty()
+/// Whether two of `body`'s solids hold the node `at`: a partner that the cone
+/// cuts in two there, on the record or not. A ball that cuts `K` in two off
+/// the node leaves its parts apart.
+fn parts_meet_at_the_node(body: &topo::Body<f64>, at: Point3<f64>, tol: Tol) -> bool {
+    let holding: std::collections::BTreeSet<_> = body
+        .vertex_points()
+        .filter(|(_, p)| (*p - at).norm() <= 10.0 * tol.eps())
+        .filter_map(|(v, _)| body.solid_of_face(*body.faces_of_vertex(v)?.first()?))
+        .collect();
+    holding.len() > 1
 }
 
 /// [`every_order`] over the orders `orders` names alone (`"K first"`,
@@ -685,11 +691,11 @@ fn in_orders(
                         .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
                     let contacts = res.body().expect("material").contacts();
                     let rest = topo::validate_pseudomanifold(body, contacts, tol);
-                    if parts_touch_at_the_node(body, contacts) {
-                        // Two solids that touch at a curved face, which the
-                        // census does not read
+                    if parts_meet_at_the_node(body, pose.at, tol) {
+                        // Two solids that touch at curved faces, which the
+                        // census leaves open whatever is on the record
                         // (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
-                        let errors = rest.expect_err("two curved parts touch at the node");
+                        let errors = rest.expect_err("two curved parts meet at the node");
                         assert!(
                             errors.iter().all(|e| matches!(
                                 e,

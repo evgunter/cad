@@ -232,7 +232,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
             pair: SurfacePair::new(plane, cyl),
             selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -446,7 +446,7 @@ fn edge_on(
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -937,7 +937,12 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier: Curve3::circle(centre, axis, geom_core::Size::fixture(frame.radius), seam),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                centre,
+                axis,
+                geom_core::Size::fixture(frame.radius),
+                seam,
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -1222,17 +1227,29 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // What held the run: the pass's own refusal by its predicate, the
         // walk's floor, or nothing.
         let why = match run {
-            Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
-                    geom_brep::MeetRead::Stretch.key()
-                } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
-                    geom_brep::MeetRead::PairGap.key()
-                } else {
-                    "another predicate"
+            Ok(RunOutcome::Unread) => {
+                let boundary = crate::face_boundary::face_boundary(&body, face)
+                    .unwrap()
+                    .unwrap();
+                let (edges, lone) = (boundary.courses(), boundary.lone_points());
+                let pass = geom_brep::curve_face::located_stretched(&span, &edges, &lone, band());
+                match pass
+                    .undecided_over(&span, (0.0, 1.0), band())
+                    .map(|u| u.why)
+                {
+                    Some(BoundaryRefusal::Met(MeetKind::Escalated(diag))) => {
+                        if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                            geom_brep::MeetRead::Stretch.key()
+                        } else if diag.predicate == Some(geom_brep::MeetRead::PairGap.erased()) {
+                            geom_brep::MeetRead::PairGap.key()
+                        } else {
+                            "another predicate"
+                        }
+                    }
+                    _ => "an unread member",
                 }
             }
-            Ok(RunOutcome::Unread(_)) => "an unread member",
-            Ok(RunOutcome::Held(_)) => "held",
+            Ok(RunOutcome::Held) => "held",
             Ok(RunOutcome::Read(_)) => "read",
             Err(_) => "an error",
         };
@@ -1365,7 +1382,7 @@ fn the_reading_holds_at_a_band_too_narrow_for_its_step() {
 /// reads the end's.
 #[test]
 fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let theta = 0.5_f64;
     let corners = [
         Point3::new(1.0, -1.0, 0.0),
@@ -1403,9 +1420,9 @@ fn the_ends_piece_runs_to_its_stretchs_within_not_its_reach() {
     else {
         panic!("the run is read")
     };
-    let side = run.at(patch);
+    let side = side_at(&run, patch);
     assert!(
-        matches!(side, At::On(s) if s != Side::End),
+        side.is_some_and(|s| s != Side::End),
         "past the start's within, at {patch:e}: {side:?}"
     );
 }
@@ -1512,6 +1529,15 @@ fn a_short_arc_in_the_edges_zero_is_its_ends() {
     }
 }
 
+/// The side of the piece of `run` that holds `t`, `None` past them all.
+fn side_at(
+    run: &crate::boolean::stretch_reading::RunRead<f64>,
+    t: f64,
+) -> Option<crate::boolean::stretch_reading::Side> {
+    let mut pieces = run.pieces.iter();
+    pieces.find_map(|&((lo, hi), side)| (lo <= t && t <= hi).then_some(side))
+}
+
 /// **A run the span shares with a boundary edge takes no side, and lends
 /// none.** A line in the lamina's plane within the band's zero of the top
 /// edge over their overlap, 20 mm, past the edge's end leaving its line:
@@ -1521,7 +1547,7 @@ fn a_short_arc_in_the_edges_zero_is_its_ends() {
 /// vertex's meeting. Red where a foot on the trim is taken for a side.
 #[test]
 fn a_run_shared_with_a_boundary_edge_takes_no_side() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let (body, face, surface) = kinked_lamina();
     let eps = band().zero();
     for (x, along, past) in [(0.02, -1.0, Side::In), (0.98, 1.0, Side::Out)] {
@@ -1538,13 +1564,13 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
             };
             for t in [0.001, 0.01, 0.019] {
                 assert!(
-                    matches!(run.at(t), At::On(Side::Unplaced(_))),
+                    matches!(side_at(&run, t), Some(Side::Unplaced)),
                     "along the edge at {t}, from {x}, {off} ε off: {:?}",
-                    run.at(t)
+                    side_at(&run, t)
                 );
             }
             for t in [0.021, 0.1, 0.8] {
-                assert_eq!(run.at(t), At::On(past), "past it at {t}, from {x}");
+                assert_eq!(side_at(&run, t), Some(past), "past it at {t}, from {x}");
             }
             assert!(!run.off_face(), "a run on the edge is not off the face");
         }
@@ -1562,7 +1588,7 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
 /// inside a meeting's `within` joins a run: the span reads off the face.
 #[test]
 fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
-    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    use crate::boolean::stretch_reading::{RunOutcome, Side};
     let (body, face, surface) = kinked_lamina();
     let line = Curve3::line(
         Point3::new(0.5, 0.3, 0.0),
@@ -1574,10 +1600,10 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
     else {
         panic!("the run is read")
     };
-    let sides = (run.at(0.1), run.at(0.3), run.at(0.305));
+    let sides = (side_at(&run, 0.1), side_at(&run, 0.3), side_at(&run, 0.305));
     assert_eq!(
         sides,
-        (At::On(Side::Out), At::On(Side::Meeting), At::On(Side::In)),
+        (Some(Side::Out), Some(Side::Meeting), Some(Side::In)),
         "outside, at the edge, inside"
     );
     assert!(!run.off_face(), "the span crosses into the face");
@@ -1602,16 +1628,16 @@ fn a_span_crossing_the_edge_reads_each_side_and_the_meeting_apart() {
     let ((w0, w1), (r0, r1)) = (s.within, s.reach);
     let inset = 0.05 * (w1 - w0);
     let ends = [
-        (w0 + inset, At::On(Side::Meeting)),
-        (w1 - inset, At::On(Side::Meeting)),
-        (0.5 * (r0 + w0), At::On(Side::Out)),
-        (0.5 * (w1 + r1), At::On(Side::In)),
+        (w0 + inset, Some(Side::Meeting)),
+        (w1 - inset, Some(Side::Meeting)),
+        (0.5 * (r0 + w0), Some(Side::Out)),
+        (0.5 * (w1 + r1), Some(Side::In)),
     ];
     for (t, want) in ends {
         assert!(
             r0 < w0 && w1 < r1,
             "the meeting's stretch has a patch either side: {s:?}"
         );
-        assert_eq!(run.at(t), want, "at {t:e}, the stretch {s:?}");
+        assert_eq!(side_at(&run, t), want, "at {t:e}, the stretch {s:?}");
     }
 }

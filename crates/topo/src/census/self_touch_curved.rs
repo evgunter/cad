@@ -532,7 +532,7 @@ fn a_cusp_corner_is_read_one_order_down() {
                         circle.eval(core::f64::consts::FRAC_PI_4),
                     ),
                 },
-                carrier: circle,
+                carrier: geom_brep::StatedCurve::new(circle),
                 param_start: 0.0,
                 param_end: core::f64::consts::FRAC_PI_2,
             },
@@ -662,7 +662,7 @@ fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
             after(right.he_minus),
             d,
             geom_brep::EdgeCurveSpec::arc_of_circle(
-                circle,
+                geom_brep::StatedCurve::new(circle),
                 core::f64::consts::FRAC_PI_6,
                 2.0 * core::f64::consts::FRAC_PI_3,
             )
@@ -788,8 +788,8 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
         ends_at_other(
             Point3::origin(),
             z,
-            (way(x), none),
-            (way(back), bend),
+            (way(x), Some(none)),
+            (way(back), Some(bend)),
             band(),
         )
     };
@@ -832,7 +832,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
             let read = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
             assert!(!read.bound.line, "{scalar}: the rim is no line");
-            let gap = upper((read.along - want * sign).norm());
+            let gap = upper((read.along.dir.get() - want * sign).norm());
             assert!(
                 gap < 1e-9,
                 "{scalar}: the tangent at t = 1 on {e:?}, off by {gap:e}"
@@ -872,7 +872,12 @@ fn arc_on(
     };
     let axis = if turn(axis) < 0.0 { -axis } else { axis };
     geom_brep::EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(center, axis, geom_core::Size::fixture(radius), u),
+        geom_brep::StatedCurve::new(geom::Curve3::circle(
+            center,
+            axis,
+            geom_core::Size::fixture(radius),
+            u,
+        )),
         0.0,
         turn(axis),
     )
@@ -2154,301 +2159,5 @@ fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
         let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
         assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
-    }
-}
-
-/// Probe: two sound bodies touching themselves at a spline edge's vertex, beside a
-/// spline face, and between two faces of one plane.
-#[test]
-fn review_a_sound_touches_at_a_spline_edge() {
-    use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec};
-    use geom_core::spline::KnotVector;
-    let tol = Tol::witness();
-    let spline = |pts: Vec<Point3<f64>>| {
-        let n = pts.len();
-        let mut k = vec![0.0; n];
-        k.extend(vec![1.0; n]);
-        geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(KnotVector::clamped(k, n - 1).unwrap(), pts, vec![1.0; n])
-                .unwrap(),
-        ))
-    };
-    let away = [
-        Vec3::new(-0.1, -0.3, 0.3),
-        Vec3::new(-0.3, -0.1, 0.3),
-        Vec3::new(-0.2, -0.2, 0.5),
-    ];
-    let into = [
-        Vec3::new(0.1, 0.3, -0.3),
-        Vec3::new(0.3, 0.1, -0.3),
-        Vec3::new(0.2, 0.2, -0.5),
-    ];
-    let mut said = Vec::new();
-    for (which, turn) in [
-        ("line edges, spline top", 0),
-        ("spline edge, spline top", 1),
-        ("a plane top cut by a spline", 2),
-        ("a plane top cut by a line", 3),
-    ] {
-        for (pose, edges) in [("away", away), ("into", into)] {
-            let mut body = if turn <= 1 {
-                crate::test_support_fixtures::cube_topped_by(
-                    crate::test_support_fixtures::raised_top(0.0),
-                )
-                .0
-            } else {
-                mapped_cube::<f64>(|x, y, z| Point3::new(x, y, z), tol)
-            };
-            let top = body
-                .faces()
-                .map(|(f, _)| f)
-                .find(|&f| {
-                    crate::readback::edge_sides(&body, body.edges().next().unwrap().0).is_ok() && {
-                        let hs = body.proven_face(f).half_edges().to_vec();
-                        hs.iter().all(|&h| {
-                            (body.points[body.vertices[body.half_edges[h].start].point].z - 1.0)
-                                .abs()
-                                < 1e-12
-                        })
-                    }
-                })
-                .unwrap();
-            let hs = body.proven_face(top).half_edges().to_vec();
-            let at =
-                |b: &Body<f64>, h: HalfEdgeKey| b.points[b.vertices[b.half_edges[h].start].point];
-            let h0 = *hs
-                .iter()
-                .find(|&&h| (at(&body, h) - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-9)
-                .unwrap();
-            let h1 = *hs
-                .iter()
-                .find(|&&h| (at(&body, h) - Point3::new(1.0, 1.0, 1.0)).norm() < 1e-9)
-                .unwrap();
-            let corner_v = body.half_edges[h0].start;
-            if turn == 1 {
-                let e = body.half_edges[h0].edge;
-                let plus = body.edges[e].he_plus;
-                let (v0, v1) = body.edge_vertices(e).unwrap();
-                let _ = plus;
-                let (a, b) = (
-                    body.points[body.vertices[v0].point],
-                    body.points[body.vertices[v1].point],
-                );
-                let other = {
-                    let ed = &body.edges[e];
-                    let m = if ed.he_plus == h0 {
-                        ed.he_minus
-                    } else {
-                        ed.he_plus
-                    };
-                    body.face_of_half_edge(m).unwrap()
-                };
-                let side = body.get_face(other).unwrap().surface;
-                let spec = EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::chart(side),
-                    carrier: spline(vec![a, b]),
-                    param_start: 0.0,
-                    param_end: 1.0,
-                };
-                body.set_edge_curve(e, spec, tol).unwrap();
-            }
-            if turn >= 2 {
-                let (a, b) = (at(&body, h0), at(&body, h1));
-                let key = body.get_face(top).unwrap().surface;
-                let sense = body.get_face(top).unwrap().sense;
-                let carrier = if turn == 2 {
-                    spline(vec![a, Point3::new(0.6, 0.3, 1.0), b])
-                } else {
-                    spline(vec![a, b])
-                };
-                let spec = if turn == 2 {
-                    EdgeCurveSpec {
-                        description: EdgeDescriptionSpec::chart(key),
-                        carrier,
-                        param_start: 0.0,
-                        param_end: 1.0,
-                    }
-                } else {
-                    EdgeCurveSpec::line_between(a, b)
-                };
-                body.mef(
-                    crate::euler::MefSite::Chords { he1: h0, he2: h1 },
-                    spec,
-                    crate::euler::FaceSurface::Shared { key, sense },
-                    tol,
-                )
-                .unwrap();
-            }
-            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-            // The parallelepiped, cornered at the vertex.
-            let p = body.points[body.vertices[corner_v].point];
-            let [mut a, mut b, c] = edges;
-            if a.cross(b).dot(c) < 0.0 {
-                std::mem::swap(&mut a, &mut b);
-            }
-            let part = mapped_cube::<f64>(move |u, v, w| p + a * u + b * v + c * w, tol);
-            let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
-            graft_in(&mut body, &part);
-            let corner = body
-                .vertices
-                .keys()
-                .find(|&v| {
-                    !before.contains(&v) && (body.points[body.vertices[v].point] - p).norm() < 1e-12
-                })
-                .unwrap();
-            let (old, key) = (body.vertices[corner].point, body.vertices[corner_v].point);
-            body.vertices[corner].point = key;
-            body.points.remove(old);
-            let geo = snapshot(&body);
-            let ties = Ties::default();
-            let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
-            let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-            let verdict =
-                self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
-            said.push(format!("{which}, {pose}: {verdict:?}"));
-        }
-    }
-    for s in &said {
-        println!("[review-a] {s}");
-    }
-}
-
-/// Probe: an edge whose spline first runs back past its vertex along the two faces'
-/// curve, further than the ball its direction is read in, and then on to its end.
-#[test]
-fn review_a_an_edge_that_turns_back() {
-    use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec};
-    use geom_core::spline::KnotVector;
-    let tol = Tol::witness();
-    let rad = 0.05_f64;
-    for back in [0.0, 0.02, 0.05, 0.15, 0.4] {
-        let mut body = crate::tier3_tests::half_disc(rad, 0.05, (0.0, 0.0, 0.0), false, tol);
-        let e = body
-            .edges()
-            .map(|(e, _)| e)
-            .find(|&e| {
-                let c = body.edge(e).unwrap().certified().unwrap();
-                matches!(c.carrier(), geom::Curve3::Circle(_))
-                    && c.carrier().eval(c.params().0).z.abs() < 1e-12
-            })
-            .unwrap();
-        let (t0, t1) = body.edge(e).unwrap().certified().unwrap().params();
-        let old = body.edge(e).unwrap().certified().unwrap().carrier().clone();
-        let az = |p: Point3<f64>| p.y.atan2(p.x);
-        let (a0, a1) = (az(old.eval(t0)), az(old.eval(t1)));
-        let (a0, a1) = if a0.abs() < 1e-9 {
-            (
-                0.0,
-                core::f64::consts::PI * old.eval(0.5 * (t0 + t1)).y.signum(),
-            )
-        } else {
-            (a0, a1)
-        };
-        let (a0, a1) = if a1.abs() < 1e-9 {
-            (
-                core::f64::consts::PI * old.eval(0.5 * (t0 + t1)).y.signum(),
-                0.0,
-            )
-        } else {
-            (a0, a1)
-        };
-        let s = (a1 - a0).signum();
-        // (parameter, angle on from the start, rate, height, height rate)
-        let (v, w, d) = (1e-6, 5e-8, 1e-4);
-        let herm = |x: f64, h: f64, (p, dp): (f64, f64), (q, dq): (f64, f64)| {
-            let (x2, x3) = (x * x, x * x * x);
-            (
-                p * (2.0 * x3 - 3.0 * x2 + 1.0)
-                    + dp * h * (x3 - 2.0 * x2 + x)
-                    + q * (3.0 * x2 - 2.0 * x3)
-                    + dq * h * (x3 - x2),
-                (p * (6.0 * x2 - 6.0 * x) + q * (6.0 * x - 6.0 * x2)) / h
-                    + dp * (3.0 * x2 - 4.0 * x + 1.0)
-                    + dq * (3.0 * x2 - 2.0 * x),
-            )
-        };
-        let mut nodes: Vec<[f64; 5]> = Vec::new();
-        let full = (a1 - a0).abs();
-        if back > 0.0 {
-            for i in 0..=30 {
-                let x = f64::from(i) / 30.0;
-                let (f, df) = herm(x, 0.1, (0.0, -1.5 * back / 0.1), (-back, -v));
-                let (z, dz) = herm(x, 0.1, (0.0, 0.0), (0.0, w));
-                nodes.push([0.1 * x, f, df, z, dz]);
-            }
-            for i in 0..=200 {
-                let x = f64::from(i) / 200.0;
-                let h = 0.9 - d;
-                let (f, df) = herm(x, h, (-back, v), (full, 3.0));
-                let (z, dz) = herm(x, h, (0.5 * d * 0.0 + w * d, w * 0.001), (0.0, 0.0));
-                nodes.push([0.1 + d + h * x, f, df, z, if i == 0 { w } else { dz }]);
-            }
-        } else {
-            for i in 0..=200 {
-                let x = f64::from(i) / 200.0;
-                nodes.push([x, full * x, full, 0.0, 0.0]);
-            }
-        }
-        let place = |n: &[f64; 5]| {
-            let a = a0 + s * n[1];
-            Point3::new(rad * a.cos(), rad * a.sin(), n[3])
-        };
-        let rate = |n: &[f64; 5]| {
-            let a = a0 + s * n[1];
-            Vec3::new(-rad * a.sin() * s * n[2], rad * a.cos() * s * n[2], n[4])
-        };
-        let mut ctl = vec![old.eval(t0)];
-        let mut knots = vec![0.0; 4];
-        for k in 0..nodes.len() - 1 {
-            let h = (nodes[k + 1][0] - nodes[k][0]) / 3.0;
-            ctl.push(place(&nodes[k]) + rate(&nodes[k]) * h);
-            ctl.push(place(&nodes[k + 1]) - rate(&nodes[k + 1]) * h);
-            if k + 2 < nodes.len() {
-                ctl.push(place(&nodes[k + 1]));
-                knots.extend([nodes[k + 1][0]; 3]);
-            } else {
-                ctl.push(old.eval(t1));
-                knots.extend([1.0; 4]);
-            }
-        }
-        let n = ctl.len();
-        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(KnotVector::clamped(knots, 3).unwrap(), ctl, vec![1.0; n])
-                .unwrap(),
-        ));
-        let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
-        let key = |f| body.get_face(f).unwrap().surface;
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(key(f), key(g)),
-                selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
-            },
-            carrier: carrier.clone(),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let set = body.set_edge_curve(e, spec, tol);
-        let taken = format!("{:?}", set.as_ref().map(|_| "certified"));
-        if set.is_err() {
-            println!(
-                "[review-a turn] back {back}: {}",
-                &taken[..taken.len().min(300)]
-            );
-            continue;
-        }
-        let _ = crate::pcurves::mint_pcurves(&mut body, tol);
-        let t3 = crate::validate_geometric(&body, tol);
-        let t3p = crate::validate_pseudomanifold(&body, &Default::default(), tol);
-        let got = ground::spline_direction(&body, e, carrier.eval(0.0), (0.0, 1.0), band())
-            .unwrap()
-            .unwrap();
-        let on = Vec3::new(-(a0.sin()) * s, a0.cos() * s, 0.0);
-        println!(
-            "[review-a turn] back {back} rad ({:e} m): {taken}, tier 3 {:?}, tier 3' {:?}, direction·true {:+.6}",
-            back * rad,
-            t3.map(|_| "ok"),
-            t3p.map(|_| "ok"),
-            got.dir.get().dot(on)
-        );
     }
 }

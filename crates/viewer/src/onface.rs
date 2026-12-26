@@ -136,10 +136,7 @@ impl OnFaceTool {
     ) -> Option<OnFaceEvent> {
         match selection {
             Selection::Face(face) => {
-                let before = self.on.clone();
-                self.hold_face(face, doc);
-                self.before = Some(before);
-                self.unjudged = true;
+                self.hold_unjudged(face, doc);
                 None
             }
             Selection::Node(node) => {
@@ -170,24 +167,37 @@ impl OnFaceTool {
         self.unjudged = false;
     }
 
+    /// `face` held until a run says whether it is flat, and what was held
+    /// before it kept, to go back to.
+    fn hold_unjudged(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
+        let before = self.on.clone();
+        self.hold_face(face, doc);
+        self.before = Some(before);
+        self.unjudged = true;
+    }
+
     /// **`face` latched as the face drawn on**, where it is flat in
     /// `evaluation`; a curved face is remembered instead
-    /// ([`Self::curved`]). A face whose carrier does not read, or with
-    /// no evaluation to read it in, is latched: the panel's own read of
-    /// it says why. Whether it latched.
+    /// ([`Self::curved`]). One that `evaluation` has no body for yet is
+    /// latched as a pick is, and judged once it has ([`Self::reconcile`]).
+    /// A face whose carrier does not read, or with no evaluation to read it
+    /// in, is latched: the panel's own read of it says why. Whether it
+    /// latched.
     pub fn latch_face(
         &mut self,
         face: &FaceSelection,
         doc: &Doc<ProfileProgram>,
         evaluation: Option<&Evaluation<f64>>,
     ) -> bool {
-        let flat = evaluation.is_none_or(|evaluation| is_flat(face, evaluation));
-        if flat {
-            self.hold_face(face, doc);
-        } else {
-            self.curved = Some(face.clone());
+        match evaluation.map(|evaluation| is_flat(face, evaluation)) {
+            Some(Some(false)) => {
+                self.curved = Some(face.clone());
+                return false;
+            }
+            Some(None) => self.hold_unjudged(face, doc),
+            Some(Some(true)) | None => self.hold_face(face, doc),
         }
-        flat
+        true
     }
 
     /// **`node` latched as the datum drawn on**, where it is one, in
@@ -254,8 +264,9 @@ impl OnFaceTool {
             && let (Some(evaluation), Some(face)) = (evaluation, self.face())
         {
             let face = face.face().clone();
-            self.unjudged = false;
-            if !is_flat(&face, evaluation) {
+            let flat = is_flat(&face, evaluation);
+            self.unjudged = flat.is_none();
+            if flat == Some(false) {
                 self.on = self.before.take().flatten();
                 self.curved = Some(face);
             }
@@ -314,12 +325,16 @@ impl OnFaceTool {
     }
 }
 
-/// Whether `face` is flat in `evaluation`; one that does not read counts
-/// as flat, and the read that takes it as a plane says why it does not.
-pub(crate) fn is_flat(face: &FaceSelection, evaluation: &Evaluation<f64>) -> bool {
+/// Whether `face` is flat in `evaluation`, `None` while that has no body
+/// for it yet; one that does not read counts as flat, and the read that
+/// takes it as a plane says why it does not.
+pub(crate) fn is_flat(face: &FaceSelection, evaluation: &Evaluation<f64>) -> Option<bool> {
+    if crate::world::is_owed(evaluation, face.node) {
+        return None;
+    }
     // standing-read: admitted — asks only whether a picked face is flat, for the tool that
     // takes it as a plane; one that does not read is taken, and the tool's own read of it says why
-    crate::marks::named_at(evaluation, crate::nodes::PickedEntity::on(face))
-        .and_then(|at| pncad::select::face_carrier_kind(evaluation, at, &face.name).ok())
-        .is_none_or(|kind| kind == pncad::prelude::SurfaceKind::Plane)
+    let kind = crate::marks::named_at(evaluation, crate::nodes::PickedEntity::on(face))
+        .and_then(|at| pncad::select::face_carrier_kind(evaluation, at, &face.name).ok());
+    Some(kind.is_none_or(|kind| kind == pncad::prelude::SurfaceKind::Plane))
 }

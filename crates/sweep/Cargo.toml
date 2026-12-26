@@ -128,7 +128,3 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
-
-[[test]]
-name = "review_a_loft_touch"
-path = "tests/review_a_loft_touch.rs"

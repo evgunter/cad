@@ -210,6 +210,34 @@ where
     })
 }
 
+/// **A dual's gate of what its door made**
+/// ([`AtRestPolicy::finish_made_completed`]): the base's over the
+/// completed body's copy, which keeps every key.
+///
+/// # Errors
+///
+/// The copy's refusal ([`copied`]), or the base's gate's.
+pub(crate) fn finish_made_completed<S>(
+    body: crate::Completed<S>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    records: ContactRecords,
+    made: &crate::Made,
+    tol: Tol,
+) -> Result<crate::FinishedMade<S>, NotFinished>
+where
+    S: AtRestPolicy<Finished = FinishedOver<S>>,
+    S::Value: AtRestPolicy,
+{
+    let mut read = crate::MadeRead::default();
+    let body = OverBase::over_copy(body.into_body(), tol, |copy| {
+        let built = crate::Built::of(copy).recording(records);
+        let base = <S::Value as AtRestPolicy>::finish_made(built, made, tol)?;
+        read = base.read;
+        Ok(base.body)
+    })?;
+    Ok(crate::FinishedMade { body, read })
+}
+
 /// **A dual's leaf** ([`AtRestPolicy::leaf_completed`]): the base's leaf
 /// of the completed body's copy, handed the records.
 ///
