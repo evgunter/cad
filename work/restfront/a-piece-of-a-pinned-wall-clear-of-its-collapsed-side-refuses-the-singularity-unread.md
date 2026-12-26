@@ -56,3 +56,17 @@ it where one place of the segment is.
 **Met on an egg (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with an unweighted
 meridian refuses this at every cut that parts a pole from its wall, level cuts
 and slabs included. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it.
+
+**This row alone stops an egg's level cut (SPLINEWALL, 2026-12-26).** Measured
+with `splinewall/pole-turn`, `splinewall/dual-pole` and `splinewall/seam-ring`
+(`171d5690e74`) merged, `f64`, ε 1e-9: the piece clear of a pole refuses
+`ChartSingularityUndecided { Side(V, Low), SplineSide }`. With only that arm
+switched off, four level cuts are right against the closed form
+(`topo::test_support::PoledWall`):
+
+| body | plane z | below | above |
+|---|---|---|---|
+| egg in one wall, its edge on the seam | 0.5 | 0.665332665 | 0.407212127 |
+| egg in one wall, its edge 0.3125 of a turn off | 0.8 | 1.035631056 | 0.036913737 |
+| egg in two walls | 0.5 | 0.665332665 | 0.407212127 |
+| cup | 0.5 | 0.662614032 | 1.591405883 |

@@ -23,9 +23,16 @@ read as one past the other. The element is then a period out, and the face is
 the rest of the wall. The sector has to be narrower than the fit's error in the
 closed channel at its end.
 
-No kernel door makes such an edge today: a plane through a pole refuses
-(`a-plane-through-a-spline-walls-pole-refuses-to-split`). An imported face
-could have one.
+A fit within ε in space is within about ε over the distance to the axis in the
+closed channel, so its error there grows without bound toward the pole.
+
+**Nothing reaches it today.** A plane through a pole refuses to split
+(`a-plane-through-a-spline-walls-pole-refuses-to-split`). Measured by the review
+of PR 11668: half an egg whose meridians are stated as the wall's intersections
+with a plane, on interior columns, refuses
+`DescriptionUncertified { PlaneNurbs(FootPointInconclusive) }` at the pole
+(`a-plane-through-a-pole-certifies-no-meridian-off-the-walls-boundary-column`),
+so the turn is never asked. Whoever mends that has to look here first.
 
 ## Fix
 

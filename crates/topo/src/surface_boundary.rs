@@ -72,7 +72,10 @@ impl<T: Real> Body<T> {
 /// by its own mate read as its edge walked straight back, but on a spline
 /// chart where the loop's lift places the two apart, and the tips that
 /// reduction drops ([`tips`]). Its half-edges are empty where the whole loop is
-/// spurs. `None` where a member's mate or successor does not resolve.
+/// spurs. A spline loop with a joint that stores no element has no lift to ask,
+/// and its edges walked out and back are all spurs: a seam goes with them, so
+/// what reads the image finds too little boundary there, and refuses.
+/// `None` where a member's mate or successor does not resolve.
 #[must_use]
 pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<ChartImage> {
     let placed = spline_decks(body, cycle);
@@ -108,7 +111,7 @@ pub fn chart_image<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<Cha
 /// **Where the lift of `cycle`, a loop of a spline chart's face, places each
 /// of its members**: the elements composed from its first member on, and the
 /// deck a whole lap winds by. `None` on any other chart, and where a member
-/// stores no element.
+/// stores no element, which leaves [`chart_image`] the mates alone.
 fn spline_decks<T: Real>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<(Vec<Deck>, Deck)> {
     let face = body.face_of_half_edge(*cycle.first()?)?;
     body.face_surface(face).ok()?.spline_chart()?;

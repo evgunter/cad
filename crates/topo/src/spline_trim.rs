@@ -1237,7 +1237,10 @@ pub(crate) enum ChartSideUnread {
     /// well. They bound two bands of it, and the traversal describes the
     /// one under one sense and the other under the other, so it encodes no
     /// side, and holds nothing against the bit: its flip describes the other
-    /// band, another valid face.
+    /// band, another valid face. Or the one loop passes each pole of a net
+    /// just once ([`net_poles`]), which is `NoSide::BothPoles` on a spline
+    /// chart: the other bit's face is the rest of the wall, or the same wall
+    /// turned inside out.
     Unencoded,
     /// The side is not read, for a cause that no other check says.
     Refused(CurvedSideWhy),
@@ -1276,8 +1279,8 @@ pub enum CurvedSideWhy {
     /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
-    /// The one loop passes both singular points of a sphere or of a spindle
-    /// sheet, and is not shown to pass each of them once: it passes one more
+    /// The one loop passes both singular points of a sphere, of a spheroid or
+    /// of a spindle sheet, and is not shown to pass each of them once: it passes one more
     /// than once, or a corner of it is not told from one ([`one_outline`]).
     BothPoles,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
@@ -1435,51 +1438,36 @@ pub(crate) fn chart_side<T: Decide>(
         let on = surface.value_view();
         let chain = |lift: &Lift<T>| sheet.drawn(body, lift);
         let on = || side::revolved::Revolved(&on);
-        if passes_both_poles(view, |corner, v| at_poles(surface, corner, v, band)) {
-            return face_side(
-                view,
-                &sheet,
-                on,
-                chain,
-                Poles::Both { one_loop: false },
-                band,
-            );
-        }
-        return face_side(view, &sheet, on, chain, Poles::NotBoth, band);
+        let both = passes_both_poles(view, |corner, v| at_poles(surface, corner, v, band));
+        // Check 6 has asked already whether it passes each just once
+        // (`NoSide::BothPoles`), so here it is not shown to.
+        let lone = both.map(|_| Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles)));
+        return face_side(view, &sheet, on, chain, lone, band);
     };
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(body, lift);
-    let both = net_poles(chart, sheet.periods).is_some_and(|poles| {
+    let both = net_poles(chart, sheet.periods).and_then(|poles| {
         let at = |corner, point| {
             geom_brep::chart_singularity::vertex_at_singular_point(corner, point, band).ok()
         };
         passes_both_poles(view, |corner, _| Some(poles.map(|point| at(corner, point))))
     });
-    let poles = if both {
-        Poles::Both { one_loop: true }
-    } else {
-        Poles::NotBoth
-    };
-    face_side(view, &sheet, || side::Net::of(&on), chain, poles, band)
-}
-
-/// Whether a face's loops pass both poles of its surface
-/// ([`passes_both_poles`]).
-#[derive(Clone, Copy, Debug)]
-enum Poles {
-    NotBoth,
-    /// They do. One loop's winding agrees with either bit ([`one_outline`]),
-    /// so what it reads is the bit the loop was lifted by: a side a net's face
-    /// takes (`one_loop`), and an analytic one refuses.
-    Both {
-        one_loop: bool,
-    },
+    // Past each pole once, a lone loop's turns under the two bits differ by a
+    // period more and one less, so it closes under both. Past one of them
+    // again they do not cancel, and it closes under its own bit alone.
+    let lone = both.map(|times| match times {
+        [1, 1] => Err(ChartSideUnread::Unencoded),
+        _ => Ok(()),
+    });
+    face_side(view, &sheet, || side::Net::of(&on), chain, lone, band)
 }
 
 /// The points of the net `chart`'s two collapsed sides that lie along one
 /// channel `periods` closes: its poles, that a loop turns about by the face's
-/// own bit. `None` where it has not two.
+/// own bit. `None` where it has not two, and where the chart closes across
+/// that channel too: the two sides are then one line of a chart with no end
+/// there, and not its two ends, as a pole's is.
 fn net_poles<T: Decide>(
     chart: &NurbsSurface<T>,
     periods: [Option<T>; 2],
@@ -1494,19 +1482,17 @@ fn net_poles<T: Decide>(
     (low.fixed == high.fixed && along.is_some() && across.is_none()).then_some([a, b])
 }
 
-/// Whether the loops of the face `view`, taken together, pass both poles of
-/// its surface: an image ends at each, by `at_poles` ([`at_poles`] on a sphere
+/// How many times the loops of the face `view`, taken together, pass each of
+/// the two poles of its surface, where they pass both: an image ends at each, by `at_poles` ([`at_poles`] on a sphere
 /// or a spindle sheet) of the corner and the chart's `v` there. One that is
-/// not told to be off a pole counts as at it.
+/// not told to be off a pole counts as at it, so each is the most it may be.
 fn passes_both_poles<T: Decide>(
     view: crate::FaceView<'_, T>,
     at_poles: impl Fn(Point3<T>, &dyn Fn() -> Option<T>) -> Option<[Option<bool>; 2]>,
-) -> bool {
-    let Ok(area) = view.area_loops() else {
-        return false;
-    };
+) -> Option<[usize; 2]> {
+    let area = view.area_loops().ok()?;
     let body = view.body();
-    let mut met = [false; 2];
+    let mut times = [0; 2];
     for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
         let Some(corner) = body.half_edge_start_point(half_edge) else {
             continue;
@@ -1518,14 +1504,11 @@ fn passes_both_poles<T: Decide>(
             let entry = if on.he_plus == half_edge { start } else { end };
             Some(stored.pcurve().eval(entry).y)
         };
-        let Some(at) = at_poles(corner, &v) else {
-            return false;
-        };
-        for (met, at) in met.iter_mut().zip(at) {
-            *met |= at != Some(false);
+        for (times, at) in times.iter_mut().zip(at_poles(corner, &v)?) {
+            *times += usize::from(at != Some(false));
         }
     }
-    met == [true; 2]
+    (!times.contains(&0)).then_some(times)
 }
 
 /// **Which of `surface`'s two singular points a loop is at where it passes
@@ -1566,8 +1549,9 @@ pub(crate) fn at_poles<T: Decide>(
 }
 
 /// [`chart_side`]'s reading of the face `view` on `sheet`, whose chart is
-/// `on` and whose loops' chains `chain` reads. Where they pass both `poles`,
-/// they are held to [`one_outline`].
+/// `on` and whose loops' chains `chain` reads. `lone` is there where they
+/// pass both poles ([`passes_both_poles`]), and says whether one loop that does
+/// answers its side; more are held to [`one_outline`].
 ///
 /// # Errors
 ///
@@ -1577,7 +1561,7 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
     sheet: &TrimChart<T>,
     on: impl Fn() -> C,
     chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
-    poles: Poles,
+    lone: Option<Result<(), ChartSideUnread>>,
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let body = view.body();
@@ -1599,13 +1583,14 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
             rows,
         })
         .collect();
-    if matches!(poles, Poles::Both { one_loop: false }) && loops.len() == 1 {
-        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
-    }
     let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
-    if matches!(poles, Poles::Both { .. }) && loops.len() > 1 {
-        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
-        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+    match lone {
+        Some(lone) if loops.len() == 1 => lone?,
+        Some(_) => {
+            let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+            one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+        }
+        None => {}
     }
     Ok(side)
 }

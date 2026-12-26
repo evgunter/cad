@@ -1814,6 +1814,11 @@ pub enum ValidationError {
     ///   ([`Self::SeamRegionOvercovered`]): it reads every seam region of
     ///   two faces or more, whatever its members' own boundaries encode,
     ///   except a pinched one and one whose loops do not parse;
+    /// * **a one-loop face with both poles of its spline net on its loop, each
+    ///   passed once** (a lune of an egg, or the whole of one along its seam),
+    ///   the net's two collapsed sides lying along a channel that it closes.
+    ///   No seam region is read for it: the rest of the wall is as good a face,
+    ///   and nothing counts how often the two cover it;
     /// * **a spline face whose loops wind one channel of a chart closed in
     ///   both**: they bound two bands of it, the one under either bit.
     ///
@@ -8638,7 +8643,9 @@ pub(crate) enum NoSide {
     /// horn's two are the two ends of its chart, at one cusp. A
     /// loop that passes one of them again bounds more than two regions, and
     /// encodes a side. A sphere's seam region is asked first, and the census
-    /// reads the faces of it together.
+    /// reads the faces of it together. A spline net's poles are the same case,
+    /// said by [`crate::spline_trim::chart_side`] (`Unencoded`), which reads
+    /// the net's side.
     BothPoles,
 }
 
@@ -10154,7 +10161,7 @@ pub(crate) fn tier3_local_checks_marked<
     // Posture: a DEFINITE disagreement refuses as `CurvedSenseInverted`, a
     // side that is not read as `CurvedSideUnread`, and what passes unheld
     // is a face whose loops encode no side, for a cause that `NoSide`
-    // names. The readers of an analytic face, in order, the first that
+    // names, or on a spline chart `ChartSideUnread::Unencoded`. The readers of an analytic face, in order, the first that
     // decides answering for the face:
     // 1. the closed form above. Where it says that the loops alone encode
     //    no side, the face's SEAM REGION: the faces on its surface entity
