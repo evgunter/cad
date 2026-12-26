@@ -22,3 +22,11 @@ How `Recording` (`crates/editor-core/src/edit.rs`) would sit in a scene, by read
 A refused edit is sticky: every later one answers the same refusal and `finish` answers it too, so a scene could use `?` or one `expect` at `finish` in place of an `expect` for each edit. The ids still come back from `insert` as a `Result`.
 `Recording::served_from`, which gives a gesture an earlier evaluation, is `pub(crate)`, so a scene cannot use it; its doc says it changes no answer.
 In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the match on `Node::Assertion(Claim::Value { .. })` is the read-back that the row names.
+
+## Done in the first part (2026-12-26)
+
+`impeller`, `heatsink` and `diefillet` are written through `Recording`, and so are the helpers they share in `demos/tour/src/world.rs`: `on_axis` takes a `&mut Recording`, `prism` and `product_in_world` are new. The result reads better, and what is still awkward is on the pydoor row.
+
+What the reading above had wrong or left out: a scene can hand its own part-way evaluation the one before it as a prior, so `served_from` is not missed; and `against` needs no `Recording` form, since `rec.insert(Node::place(body, space, bundle))` says it, and a scene that repeats the placed body needs the space by name anyway.
+
+Left: `bracket`, `checks`, `ring`, `tubewall`, `chain`, `assembly`, `plate` (with its assertion read-back), `teapot` and `clevis`. The helpers of `world.rs` that answer a new document (`place_in_world`, `in_world_by`, `against`, `set_product`, `replace_product`) go when their last caller has moved. Their galleries' `place_in_world` and `set_product` pair is `product_in_world`.

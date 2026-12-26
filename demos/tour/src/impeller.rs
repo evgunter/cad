@@ -40,16 +40,18 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
+use std::error::Error;
 
 use pncad::document::{
-    Bodies, BooleanValue, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeValue, FreeVar, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId, TargetAxis,
-    ValuePayload, VarName, apply, evaluate, parse_formula,
+    Bodies, BodyRead, BooleanValue, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation,
+    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, Placed, ProfileProgram, RecipeNodeId,
+    Recording, Spell, TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate,
 };
 use pncad::geom_core::Tol;
+use pncad::pattern::{RingAxis, bolt_circle, index_def, yields_edit};
 use pncad::topo::Body;
 
+use crate::world::{prism, product_in_world, slides};
 use crate::{SceneBody, TourStop, View};
 
 /// The hub's radius, metres.
@@ -81,19 +83,6 @@ struct Recipe {
     solid: RecipeNodeId,
 }
 
-/// The parameter table every expression in this document resolves
-/// against — one entry, which is the scene's whole point.
-fn params() -> BTreeMap<VarName, Dimension> {
-    [(VarName::from_static("blades"), Dimension::Count)]
-        .into_iter()
-        .collect()
-}
-
-/// Parse against [`params`]: every expression here may name `blades`.
-fn pe(src: &str) -> Formula {
-    parse_formula(src, &params()).expect("the impeller's expressions parse")
-}
-
 /// The impeller's closed form at `n` blades: the hub's cylinder, and
 /// what each blade adds outside it — the strip from the hub's circle out
 /// to the tip, `∫ (BLADE_R1 − √(HUB_R² − y²)) dy` across its thickness,
@@ -112,63 +101,26 @@ pub fn volume(n: i64) -> f64 {
 /// open, the impeller placed in the world: one `SetVarValue` on
 /// `blades` is the scene's whole edit.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let r = build_doc(tol);
-    let placed = crate::world::place_in_world(&r.doc, r.solid, tol);
-    crate::world::set_product(
-        &placed.doc,
-        &[pncad::document::Operand::Node(placed.placement)],
-        tol,
-    )
+    let r = build_doc(tol).expect("the impeller is written");
+    product_in_world(&r.doc, r.solid, tol).expect("the impeller is placed")
 }
 
-fn build_doc(tol: Tol) -> Recipe {
-    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("impeller", tol);
-    let insert = |doc: &mut Doc<ProfileProgram>, node| -> RecipeNodeId {
-        let applied = apply(
-            doc,
-            &DocEdit::InsertNode {
-                node,
-                fresh: Vec::new(),
-            },
-            tol,
-        )
-        .expect("insert node");
-        *doc = applied.doc;
-        applied.record.minted.expect("insert mints an id")
-    };
+fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
+    let empty = Doc::empty_derived("impeller", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let length = |metres: f64| Formula::literal(metres, Dimension::Length);
 
     // The ONE parameter. Declared `Count`, which is what lets it drive
     // a structural slot at all (spec D3: a count is structural
     // material).
-    let applied = apply(
-        &doc,
-        &DocEdit::DeclareVar {
-            name: VarName::from_static("blades"),
-            def: pncad::document::VarDecl::Free(FreeVar::Count { value: COUNTS[0] }),
-        },
-        tol,
-    )
-    .expect("the blade count declares");
-    doc = applied.doc;
+    let blades = rec.declare(
+        VarName::from_static("blades"),
+        VarDecl::Free(FreeVar::Count { value: COUNTS[0] }),
+    )?;
+    let blades = Formula::var(blades, Dimension::Count);
 
-    let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-
-    let hub_p = insert(
-        &mut doc,
-        Box::new(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, HUB_R).expect("a finite radius")],
-            ids: Vec::new(),
-            on: None,
-        })),
-    );
-    let hub_e = insert(
-        &mut doc,
-        Box::new(Node::Extrude {
-            profile: hub_p.into(),
-            distance: len(HUB_H),
-            slide: pncad::document::straight(),
-        }),
-    );
+    let hub = LoopProgram::circle(0.0, 0.0, HUB_R)?;
+    let hub = prism(&mut rec, hub, length(HUB_H)?)?;
 
     // One blade, reaching from inside the hub out to the tip.
     let blade = LoopProgram::rectangle(
@@ -176,84 +128,47 @@ fn build_doc(tol: Tol) -> Recipe {
         0.0,
         BLADE_R1 - BLADE_R0,
         2.0 * BLADE_T,
-    )
-    .expect("finite sides");
-    let blade_p = insert(
-        &mut doc,
-        Box::new(Node::Profile(ProfileProgram {
-            loops: vec![blade],
-            ids: Vec::new(),
-            on: None,
-        })),
-    );
-    let blade_e = insert(
-        &mut doc,
-        Box::new(Node::Extrude {
-            profile: blade_p.into(),
-            distance: len(BLADE_H),
-            slide: pncad::document::straight(),
-        }),
-    );
+    )?;
+    let blade = prism(&mut rec, blade, length(BLADE_H)?)?;
 
     // The blade seated `BLADE_Z0` up the hub, so its base sinks into the
     // hub's slab.
-    let seated = crate::world::against(
-        &doc,
-        hub_e,
-        blade_e,
-        crate::world::slides([0.0, 0.0, BLADE_Z0]),
-        tol,
-    );
-    doc = seated.doc;
+    let on_hub = Operand::Var(rec.doc().node_space(hub).ok_or("the hub's space")?);
+    let seat = Placed::unmated(slides([0.0, 0.0, BLADE_Z0]));
+    let seated = rec.insert(Node::place(blade, on_hub.clone(), seat.bundle()))?;
 
     // **The count and the step, one parameter.** The index's count IS
     // `blades`; the step is `turn / scalar(blades)` through the
     // grammar's Count→Scalar promotion. Nothing downstream has to be
     // told the blades moved.
-    let k = VarName::from_static("k");
-    doc = apply(
-        &doc,
-        &pncad::pattern::index_decl(k.clone(), pe("blades"), None),
-        tol,
-    )
-    .expect("the blade index declares")
-    .doc;
+    let k = rec.declare(
+        VarName::from_static("k"),
+        index_def(blades.clone(), None::<&VarId>),
+    )?;
     // The ring: blade `k` spun `scalar(k)·turn/scalar(blades)` about the
     // hub's axis, the `z` of the space both stand in.
-    let space = doc.node_space(hub_e).expect("the hub is in a space");
-    let ring = pncad::pattern::bolt_circle(
-        &doc,
+    let group = rec.insert(bolt_circle(
+        rec.doc(),
         &k,
-        pe("blades"),
-        pncad::document::BodyRead::plain(Operand::Node(seated.placement)),
-        Operand::Var(space),
-        pncad::pattern::RingAxis::Target(TargetAxis::Z),
-    )
-    .expect("the blade count is a count");
-    let group = insert(&mut doc, Box::new(ring));
+        blades,
+        BodyRead::plain(Operand::Node(seated)),
+        on_hub,
+        RingAxis::Target(TargetAxis::Z),
+    )?)?;
     // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The blades are the binder's yield: what the union outside
     // `{k in 0..blades: …}` reads whole.
-    let binder = doc.var_named("k").expect("the blade index");
-    doc = apply(
-        &doc,
-        &pncad::pattern::yields_edit(binder, &doc.outputs(group)),
-        tol,
-    )
-    .expect("the blades yield")
-    .doc;
-    let solid = insert(
-        &mut doc,
-        Box::new(Node::Union {
-            members: Bodies::Spelled(vec![
-                pncad::document::Spell::One(hub_e.into()),
-                pncad::document::Spell::all(group),
-            ]),
-        }),
-    );
-    Recipe { doc, group, solid }
+    rec.apply(yields_edit(k, &rec.doc().outputs(group)))?;
+    let solid = rec.insert(Node::Union {
+        members: Bodies::Spelled(vec![Spell::One(hub.into()), Spell::all(group)]),
+    })?;
+    Ok(Recipe {
+        doc: rec.finish()?.doc,
+        group,
+        solid,
+    })
 }
 
 /// The document's own final body, read back.
@@ -265,7 +180,7 @@ fn body_of(ev: &Evaluation<f64>, at: RecipeNodeId) -> Body<f64> {
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    let r = build_doc(tol);
+    let r = build_doc(tol).expect("the impeller is written");
     let cancel = CancelToken::new();
     let opts = EvalOptions::default();
 

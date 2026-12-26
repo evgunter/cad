@@ -44,17 +44,21 @@
 // is exactly the shape a GUI form has, where the draft is canonical
 // whatever the picker shows.
 
-use pncad::document::{Bodies, FrameMove, Operand, TargetAxis, corner_frame, moved_frame, save};
-use pncad::prelude::AuthoredNode;
+use std::error::Error;
+
+use pncad::document::{
+    Bodies, FrameMove, Operand, Recording, TargetAxis, corner_frame, moved_frame, save,
+};
 use pncad::prelude::{
-    CancelToken, CurveKind, CurveKindSet, DEG, Dimension, Doc, DocEdit, EntityKind, EvalOptions,
-    Evaluation, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind, SurfaceKindSet, WrittenLength,
-    all_edges, apply, evaluate, select_where,
+    CancelToken, CurveKind, CurveKindSet, DEG, Dimension, Doc, DocEdit, EditError, EntityKind,
+    EvalOptions, Evaluation, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind,
+    SurfaceKindSet, WrittenLength, all_edges, apply, evaluate, select_where,
 };
 use pncad::topo::Body;
 
 use crate::scalar::Scalar;
+use crate::world::{on_axis, prism, product_in_world};
 use crate::{SceneBody, TourStop, View};
 use pncad::document::Orientation;
 use pncad::geom_core::{Tol, Vec3};
@@ -232,90 +236,44 @@ fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
         .expect("nothing stops the run")
 }
 
-/// A document being authored.
-struct Author {
-    doc: Doc<ProfileProgram>,
-}
-
-impl Author {
-    fn new(label: &str, tol: Tol) -> Self {
-        Self {
-            doc: Doc::empty_derived(label, tol),
-        }
-    }
-
-    fn insert(&mut self, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
-        let edit = DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        };
-        let applied = apply(&self.doc, &edit, tol).expect("the edit applies");
-        self.doc = applied.doc;
-        applied.record.minted.expect("insert mints an id")
-    }
-
-    /// A placement applied by [`crate::world`]; returns the placement.
-    fn placed(&mut self, placed: crate::world::Placed) -> RecipeNodeId {
-        self.doc = placed.doc;
-        placed.placement
-    }
-}
-
-/// **The die's SOURCE SOLID**, as recipe nodes: the sharp cube, and
-/// the cube with its 21 pips cut. Everything above the blends —
-/// which is the stage BOTH dice start from, this scene's filleted one
-/// and `diechamfer`'s chamfered one — so the two panels differ in the
-/// verb and in nothing else.
-fn cube_node(a: &mut Author, tol: Tol) -> RecipeNodeId {
-    // ---- the sharp cube, [0, L]³ ----
-    let cube_p = a.insert(
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap()],
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    a.insert(
-        Node::Extrude {
-            profile: cube_p.into(),
-            distance: len(L),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    )
+/// **The die's SOURCE SOLID**, as recipe nodes: the sharp cube
+/// `[0, L]³`, and the cube with its 21 pips cut ([`pipped_node`]).
+/// Everything above the blends — which is the stage BOTH dice start
+/// from, this scene's filleted one and `diechamfer`'s chamfered one —
+/// so the two panels differ in the verb and in nothing else.
+fn cube_node(rec: &mut Recording<'_, ProfileProgram>) -> Result<RecipeNodeId, Box<dyn Error>> {
+    let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)])?;
+    Ok(prism(rec, square, len(L))?)
 }
 
 /// The 21 pips, cut from `cube` in one certified group operation —
 /// the second half of the shared source solid.
-fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
+fn pipped_node(
+    rec: &mut Recording<'_, ProfileProgram>,
+    cube: RecipeNodeId,
+    tol: Tol,
+) -> Result<RecipeNodeId, Box<dyn Error>> {
     // ---- the master ball, poled along its own +y ----
-    let ball_p = a.insert(
-        Node::Profile(ProfileProgram {
-            loops: vec![half_disc()],
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    let ball = a.insert(
-        Node::Revolve {
-            profile: ball_p.into(),
-            // The pole axis: the meridian's own +y through (0, 0).
-            axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::turn_over(4).expect("a quarter turn"),
-            )
-            .into(),
-            // A full turn, in the degrees this document is written in.
-            angle: ang(360.0),
-        },
-        tol,
-    );
+    let ball_p = rec.insert(Node::Profile(ProfileProgram {
+        loops: vec![half_disc()],
+        ids: Vec::new(),
+        on: None,
+    }))?;
+    let ball = rec.insert(Node::Revolve {
+        profile: ball_p.into(),
+        // The pole axis: the meridian's own +y through (0, 0).
+        axis: pncad::document::Pose2Def::moved(
+            pncad::document::SketchAxis::X,
+            [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            Formula::turn_over(4)?,
+        )
+        .into(),
+        // A full turn, in the degrees this document is written in.
+        angle: ang(360.0),
+    })?;
 
     // ---- 21 placements, unioned into ONE cutting tool ----
     // The 21 placements are the MEMBERS of ONE `Node::Union`, which is
@@ -337,37 +295,29 @@ fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
     // read off its corner at the origin: the edge up its `z` and the
     // corner along its `x`.
     let own = corner_frame(
-        &a.doc,
+        rec.doc(),
         &Operand::from(cube),
         [0.0; 3],
         [0.0, 0.0, L],
         [L, 0.0, 0.0],
         &EvalOptions::default(),
-        &pncad::document::CancelToken::new(),
+        &CancelToken::new(),
         tol,
-    )
-    .expect("the cube has its corner at its own origin");
-    let members: Vec<RecipeNodeId> = placements()
+    )?;
+    let members = placements()
         .into_iter()
         .map(|p| {
             let frame = moved_frame(own.clone(), &p.moves());
-            let placed = crate::world::on_axis(&a.doc, ball, frame, p.slide(), p.orient(), tol);
-            a.placed(placed)
+            Ok(on_axis(rec, ball, frame, p.slide(), p.orient())?.into())
         })
-        .collect();
-    let tool = a.insert(
-        Node::Union {
-            members: Bodies::spelled(members.into_iter().map(Into::into).collect()),
-        },
-        tol,
-    );
-    a.insert(
-        Node::Subtract {
-            from: cube.into(),
-            tool: tool.into(),
-        },
-        tol,
-    )
+        .collect::<Result<_, EditError>>()?;
+    let tool = rec.insert(Node::Union {
+        members: Bodies::spelled(members),
+    })?;
+    Ok(rec.insert(Node::Subtract {
+        from: cube.into(),
+        tool: tool.into(),
+    })?)
 }
 
 /// **The source solid as BODIES** — `(sharp cube, pipped cube)` off
@@ -380,10 +330,15 @@ fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
 /// about an absent node.) What it can share is the model above the
 /// blends, and this is that door.
 pub fn source_bodies(tol: Tol) -> (Body<f64>, Body<f64>) {
-    let mut a = Author::new("die-source", tol);
-    let cube = cube_node(&mut a, tol);
-    let pipped = pipped_node(&mut a, cube, tol);
-    let ev = eval(&a.doc, tol);
+    let source = || -> Result<_, Box<dyn Error>> {
+        let empty = Doc::empty_derived("die-source", tol);
+        let mut rec = Recording::start(&empty, tol);
+        let cube = cube_node(&mut rec)?;
+        let pipped = pipped_node(&mut rec, cube, tol)?;
+        Ok((rec.finish()?.doc, cube, pipped))
+    };
+    let (doc, cube, pipped) = source().expect("the die's source solid is written");
+    let ev = eval(&doc, tol);
     (body_at(&ev, cube, tol), body_at(&ev, pipped, tol))
 }
 
@@ -395,19 +350,20 @@ pub fn source_bodies(tol: Tol) -> (Body<f64>, Body<f64>) {
 /// "every plane–sphere rim" that re-ran on every edit would silently
 /// grow under an upstream change, which is the staleness the freeze
 /// exists to prevent (`pncad::select` module docs).
-fn build(tol: Tol) -> Die {
-    let mut a = Author::new(DOC_LABEL, tol);
+fn build(tol: Tol) -> Result<Die, Box<dyn Error>> {
+    let empty = Doc::empty_derived(DOC_LABEL, tol);
+    let mut rec = Recording::start(&empty, tol);
     // Every geometric selection in this file runs over EDGES.
     let edges = Selector::of(NamePat::of_kind(EntityKind::Edge));
 
-    let cube = cube_node(&mut a, tol);
+    let cube = cube_node(&mut rec)?;
 
     // ---- the blank: EVERY edge of the cube, at one radius ----
     // No predicate needed — "all of them" has its own door.
-    let all_twelve = all_edges(&eval(&a.doc, tol), cube);
-    let blank = a.insert(Node::fillet(cube, len(R), all_twelve), tol);
+    let all_twelve = all_edges(&eval(rec.doc(), tol), cube);
+    let blank = rec.insert(Node::fillet(cube, len(R), all_twelve))?;
 
-    let pipped = pipped_node(&mut a, cube, tol);
+    let pipped = pipped_node(&mut rec, cube, tol)?;
 
     // ---- the surgery, both blends selected GEOMETRICALLY ----
     //
@@ -415,13 +371,13 @@ fn build(tol: Tol) -> Die {
     // CALLS (SELECT-DESIGN §§1-2). Both atoms are EXACT — they read the
     // carrier's enum tag — so they are total: no funnel, no margin, and
     // `expect` here is a statement about the atoms, not optimism.
-    let params = a.doc.var_env::<f64>();
+    let params = rec.doc().var_env::<f64>();
 
     // The twelve box edges: the only LINES in the pipped cube. Every
     // pip cavity contributes circles (its rim and its meridian
     // seam), so the carrier tag alone separates them.
     let box_edges = select_where(
-        &eval(&a.doc, tol),
+        &eval(rec.doc(), tol),
         pipped,
         &edges,
         &[GeomPred::CurveKind(CurveKindSet::just(CurveKind::Line))],
@@ -429,7 +385,7 @@ fn build(tol: Tol) -> Die {
         tol,
     )
     .expect("EXACT atoms are total");
-    let blanked = a.insert(Node::fillet(pipped, len(R), box_edges.clone()), tol);
+    let blanked = rec.insert(Node::fillet(pipped, len(R), box_edges.clone()))?;
 
     // The 21 pip rims: plane against sphere, UNORDERED across the edge
     // (the atom takes two SETS, not a left and a right). What this
@@ -439,7 +395,7 @@ fn build(tol: Tol) -> Die {
     // both sides and so no dihedral wedge to roll a ball into.
     // The exclusion is by DESCRIPTION, not by a hand-maintained omission.
     let rims = select_where(
-        &eval(&a.doc, tol),
+        &eval(rec.doc(), tol),
         blanked,
         &edges,
         &[GeomPred::AdjacentKinds(
@@ -450,16 +406,21 @@ fn build(tol: Tol) -> Die {
         tol,
     )
     .expect("EXACT atoms are total");
-    let composed = a.insert(Node::fillet(blanked, len(RIM_R), rims.clone()), tol);
+    let composed = rec.insert(Node::fillet(blanked, len(RIM_R), rims.clone()))?;
 
-    Die {
-        doc: a.doc,
+    Ok(Die {
+        doc: rec.finish()?.doc,
         blank,
         pipped,
         composed,
         box_edges: box_edges.len(),
         rims: rims.len(),
-    }
+    })
+}
+
+/// [`build`], whose every edit applies.
+fn built(tol: Tol) -> Die {
+    build(tol).expect("the die is written")
 }
 
 /// The recipe's bodies at any tour scalar — the scene's geometry is
@@ -499,7 +460,7 @@ const DOC_LABEL: &str = "die";
 /// is the die. Unlike the gallery's, it keeps the blank: a corpus
 /// exercises the node kinds a scene authors, and is not viewed.
 pub fn corpus_text(tol: Tol) -> String {
-    save(&in_world(build(tol), tol), tol).expect("the die document saves")
+    save(&in_world(&built(tol), tol), tol).expect("the die document saves")
 }
 
 /// This scene's recipe, as a document the GUI can open — **the
@@ -534,22 +495,21 @@ pub fn corpus_text(tol: Tol) -> String {
 /// the placement — not a chain length — and the product slot reads
 /// the placement's copy.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let die = build(tol);
-    let blank = die.blank;
-    apply(&in_world(die, tol), &DocEdit::DeleteNode { id: blank }, tol)
+    let die = built(tol);
+    let blank = DocEdit::DeleteNode { id: die.blank };
+    apply(&in_world(&die, tol), &blank, tol)
         .expect("nothing reads the blank, so it deletes")
         .doc
 }
 
 /// The composed die placed in the world as the product, the blank
 /// kept as an unread value.
-fn in_world(die: Die, tol: Tol) -> Doc<ProfileProgram> {
-    let placed = crate::world::place_in_world(&die.doc, die.composed, tol);
-    crate::world::set_product(&placed.doc, &[placed.placement.into()], tol)
+fn in_world(die: &Die, tol: Tol) -> Doc<ProfileProgram> {
+    product_in_world(&die.doc, die.composed, tol).expect("the die is placed")
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    let die = build(tol);
+    let die = built(tol);
     let ev = evaluate::<f64>(
         &die.doc,
         None,

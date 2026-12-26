@@ -58,14 +58,16 @@
 
 use pncad::analysis::AssertionVerdict;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-use pncad::prelude::{AuthoredNode, StableName};
+use pncad::pattern::{RowDirection, index_def, linear_pattern, yields_edit};
+use pncad::prelude::StableName;
 use std::collections::BTreeMap;
+use std::error::Error;
 
 use pncad::document::{
     AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Dimension, Doc, DocEdit, EvalOptions,
-    Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, Operand,
-    ProfileProgram, RecipeNodeId, SlotId, Spell, TargetAxis, ValuePayload, VarDecl, VarName, apply,
-    evaluate, measure, parse_formula,
+    Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, Operand, Placed,
+    ProfileProgram, RecipeNodeId, Recording, SlotId, Spell, TargetAxis, ValuePayload, VarDecl,
+    VarId, VarName, apply, evaluate, parse_formula,
 };
 // `probe_solids` is the only scene door pinned to the recording scalar
 // (see its note), and it rides the `probe` feature with it.
@@ -78,12 +80,11 @@ use pncad::select::{
 
 use crate::scalar::Scalar;
 
-/// An expression as a user would type it (`250 mm`, `3 deg`, `fins`),
+/// An expression as a user would type it (`250 mm`, `3 deg`),
 /// through the checking parser. A literal keeps the unit it is written
 /// in, so the panel opens on millimetres and degrees.
 fn pe(src: &str) -> Formula {
-    let params = BTreeMap::from([(VarName::from_static("fins"), Dimension::Count)]);
-    parse_formula(src, &params).expect("tour expression")
+    parse_formula(src, &BTreeMap::new()).expect("tour expression")
 }
 
 /// `metres`, written in millimetres.
@@ -96,6 +97,7 @@ fn deg(degrees: f64) -> Formula {
     pe(&format!("{degrees} deg"))
 }
 
+use crate::world::{prism, product_in_world, slides};
 use crate::{SceneBody, TourStop, View};
 use pncad::geom_core::Tol;
 
@@ -144,20 +146,6 @@ pub struct Recipe {
     claims: [RecipeNodeId; 2],
 }
 
-fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
-    let applied = apply(
-        doc,
-        &DocEdit::InsertNode {
-            node: Box::new(node),
-            fresh: Vec::new(),
-        },
-        tol,
-    )
-    .expect("insert node");
-    *doc = applied.doc;
-    applied.record.minted.expect("insert mints an id")
-}
-
 fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,
@@ -181,7 +169,7 @@ fn at_count(doc: &Doc<ProfileProgram>, n: usize, tol: Tol) -> Doc<ProfileProgram
 
 /// The scene's own document: fins sunk.
 pub fn scene_doc(tol: Tol) -> Recipe {
-    build_doc(tol, Seat::Sunk)
+    build_doc(tol, Seat::Sunk).expect("the heat sink is written")
 }
 
 /// The face `extrude`'s sweep ends on, as `body` carries it.
@@ -197,80 +185,33 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
 /// Builds the heat sink at five fins. Where a stored selection is
 /// needed — the fin's walls, the fillet's edges — it is taken
 /// from an evaluation of the document so far: evaluate, select, store.
-fn build_doc(tol: Tol, seat: Seat) -> Recipe {
-    let base_loops = vec![
-        LoopProgram::rectangle(BASE[0] / 2.0, BASE[1] / 2.0, BASE[0], BASE[1])
-            .expect("finite sides"),
-    ];
-    let fin_loops =
-        vec![LoopProgram::rectangle(FIRST[0], FIRST[1], FIN[0], FIN[1]).expect("finite sides")];
-    let mut doc: Doc<ProfileProgram> = Doc::empty_derived("heatsink", tol);
-    doc = apply(
-        &doc,
-        &DocEdit::DeclareVar {
-            name: VarName::from_static("fins"),
-            def: VarDecl::Free(FreeVar::Count { value: 5 }),
-        },
-        tol,
-    )
-    .expect("the fin count declares")
-    .doc;
-    let base_p = insert(
-        &mut doc,
-        Node::Profile(ProfileProgram {
-            loops: base_loops,
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    let base = insert(
-        &mut doc,
-        Node::Extrude {
-            profile: base_p.into(),
-            distance: mm(BASE[2]),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    );
+fn build_doc(tol: Tol, seat: Seat) -> Result<Recipe, Box<dyn Error>> {
+    let empty = Doc::empty_derived("heatsink", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let fins = rec.declare(
+        VarName::from_static("fins"),
+        VarDecl::Free(FreeVar::Count { value: 5 }),
+    )?;
+
+    let plate = LoopProgram::rectangle(BASE[0] / 2.0, BASE[1] / 2.0, BASE[0], BASE[1])?;
+    let base = prism(&mut rec, plate, mm(BASE[2]))?;
+
     let sink = match seat {
         Seat::Sunk => SINK,
         Seat::Flush => 0.0,
     };
-    let fin_p = insert(
-        &mut doc,
-        Node::Profile(ProfileProgram {
-            loops: fin_loops,
-            ids: Vec::new(),
-            on: None,
-        }),
-        tol,
-    );
-    let fin_e = insert(
-        &mut doc,
-        Node::Extrude {
-            profile: fin_p.into(),
-            distance: mm(FIN[2] + sink),
-            slide: pncad::document::straight(),
-        },
-        tol,
-    );
+    let foot = LoopProgram::rectangle(FIRST[0], FIRST[1], FIN[0], FIN[1])?;
+    let drawn = prism(&mut rec, foot, mm(FIN[2] + sink))?;
     // The fin is drawn on its own `xy`, and seated in the base's space.
-    let seated = crate::world::against(
-        &doc,
-        base,
-        fin_e,
-        crate::world::slides([0.0, 0.0, BASE[2] - sink]),
-        tol,
-    );
-    doc = seated.doc;
-    let seated = seated.placement;
+    let on_base = Operand::Var(rec.doc().node_space(base).ok_or("the base's space")?);
+    let up = Placed::unmated(slides([0.0, 0.0, BASE[2] - sink]));
+    let seated = rec.insert(Node::place(drawn, on_base.clone(), up.bundle()))?;
 
     // The draft: the walls that stand parallel to the way the fin is
     // pulled, which is the way its tip faces, each leaned about the line
     // it meets the plate's top face in.
-    let ev = eval(&doc, None, tol);
-    let tip = top_of(&ev, seated, fin_e);
+    let ev = eval(rec.doc(), None, tol);
+    let tip = top_of(&ev, seated, drawn);
     let walls = select_where(
         &ev,
         seated,
@@ -279,7 +220,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
             pull: tip.clone(),
             leans: LeanSet::of([Lean::Parallel]),
         }],
-        &doc.var_env::<f64>(),
+        &rec.doc().var_env::<f64>(),
         tol,
     )
     .expect("a box's walls are far from any lean");
@@ -290,11 +231,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         face: Operand::select(base, vec![top_of(&ev, base, base)]),
     }));
     let pull = RoleRead::through(deck.clone(), PoseRole::Normal);
-    let fin = insert(
-        &mut doc,
-        Node::draft(seated, walls.clone(), deck, pull, deg(DRAFT)),
-        tol,
-    );
+    let fin = rec.insert(Node::draft(seated, walls.clone(), deck, pull, deg(DRAFT)))?;
 
     // The least draft, asserted of the fin: a wall stands a quarter turn
     // from the tip, less its lean, so the wall furthest round from the
@@ -306,73 +243,43 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         a: Operand::select(fin, vec![tip.clone()]),
         b: Operand::select(fin, vec![wall]),
     });
-    let angles = measure(&doc, &to_tip.collect::<Vec<_>>(), tol).expect("the angles measure");
-    doc = angles.doc;
+    let angles = rec.measure(&to_tip.collect::<Vec<_>>())?;
     let furthest = angles
-        .measured
         .outputs
         .into_iter()
         .map(|angle| Formula::var(angle, Dimension::Angle))
         .reduce(|a, b| Formula::max(a, b).expect("two angles"))
         .expect("the fin has walls");
-    let least = Formula::sub(pe("turn/4"), furthest).expect("two angles");
-    let drafted = claim(
-        &mut doc,
-        least,
-        AssertionRelation::AtLeast,
-        deg(LEAST_DRAFT),
-        tol,
-    );
+    let drafted = rec.insert(Node::Assertion(Claim::Value {
+        value: Formula::sub(pe("turn/4"), furthest)?,
+        relation: AssertionRelation::AtLeast,
+        bound: deg(LEAST_DRAFT),
+    }))?;
 
     // One fin per value of `k = index(fins)`, fin `k` slid
     // `scalar(k)·PITCH` along the base's x.
-    let k = VarName::from_static("k");
-    doc = apply(
-        &doc,
-        &pncad::pattern::index_decl(k.clone(), pe("fins"), None),
-        tol,
-    )
-    .expect("the index declares")
-    .doc;
-    let binder = doc.var_named("k").expect("the index just declared");
-    let space = doc
-        .node_space(fin)
-        .expect("the drafted fin is in the base's space");
-    let group = insert(
-        &mut doc,
-        pncad::pattern::linear_pattern(
-            &k,
-            BodyRead::plain(Operand::Node(fin)),
-            Operand::Var(space),
-            &[(pncad::pattern::RowDirection::Axis(TargetAxis::X), mm(PITCH))],
-            None,
-        )
-        .expect("the pitch is a length"),
-        tol,
-    );
+    let fins = Formula::var(fins, Dimension::Count);
+    let k = rec.declare(VarName::from_static("k"), index_def(fins, None::<&VarId>))?;
+    let group = rec.insert(linear_pattern(
+        &k,
+        BodyRead::plain(Operand::Node(fin)),
+        on_base,
+        &[(RowDirection::Axis(TargetAxis::X), mm(PITCH))],
+        None,
+    )?)?;
     // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The fins are the binder's yield: what every reader outside
     // `{k in 0..fins: …}` reads whole.
-    doc = apply(
-        &doc,
-        &pncad::pattern::yields_edit(binder, &doc.outputs(group)),
-        tol,
-    )
-    .expect("the fins yield")
-    .doc;
-    let union = insert(
-        &mut doc,
-        Node::Union {
-            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::all(group)]),
-        },
-        tol,
-    );
+    rec.apply(yields_edit(k, &rec.doc().outputs(group)))?;
+    let union = rec.insert(Node::Union {
+        members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::all(group)]),
+    })?;
     // The plate's twelve edges on the unioned part: the union's edges
     // that came through from the plate's read.
     let edges = select(
-        &eval(&doc, None, tol),
+        &eval(rec.doc(), None, tol),
         union,
         &Selector::of(
             NamePat::of_kind(EntityKind::Edge)
@@ -380,37 +287,22 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         ),
     );
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
-    let solid = insert(&mut doc, Node::fillet(union, mm(R), edges), tol);
-    let pieces = [MeasurePrimitive::Solids {
+    let solid = rec.insert(Node::fillet(union, mm(R), edges))?;
+    let pieces = rec.measure(&[MeasurePrimitive::Solids {
         of: Operand::Node(solid),
-    }];
-    let pieces = measure(&doc, &pieces, tol).expect("the count measures");
-    doc = pieces.doc;
-    let pieces = Formula::var(pieces.measured.outputs[0], Dimension::Count);
-    let one_piece = claim(&mut doc, pieces, AssertionRelation::Equal, pe("1"), tol);
-    Recipe {
-        doc,
+    }])?;
+    let one_piece = rec.insert(Node::Assertion(Claim::Value {
+        value: Formula::var(pieces.outputs[0], Dimension::Count),
+        relation: AssertionRelation::Equal,
+        bound: pe("1"),
+    }))?;
+    Ok(Recipe {
+        doc: rec.finish()?.doc,
         draft: fin,
         group,
         solid,
         claims: [drafted, one_piece],
-    }
-}
-
-/// The assertion that `value` stands in `relation` to `bound`.
-fn claim(
-    doc: &mut Doc<ProfileProgram>,
-    value: Formula,
-    relation: AssertionRelation,
-    bound: Formula,
-    tol: Tol,
-) -> RecipeNodeId {
-    let claim = Claim::Value {
-        value,
-        bound,
-        relation,
-    };
-    insert(doc, Node::Assertion(claim), tol)
+    })
 }
 
 /// The document's two claims as this evaluation decides them.
@@ -559,17 +451,12 @@ pub(crate) fn probe_solids(tol: Tol) -> Vec<pncad::topo::Body<Probe>> {
 /// about this one.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
     let r = scene_doc(tol);
-    let placed = crate::world::place_in_world(&r.doc, r.solid, tol);
-    crate::world::set_product(
-        &placed.doc,
-        &[pncad::document::Operand::Node(placed.placement)],
-        tol,
-    )
+    product_in_world(&r.doc, r.solid, tol).expect("the heat sink is placed")
 }
 
 /// The flush document at five fins, and edited to seven.
 fn flush_fins(tol: Tol) {
-    let flush = build_doc(tol, Seat::Flush);
+    let flush = build_doc(tol, Seat::Flush).expect("the flush heat sink is written");
     let ev5 = eval(&flush.doc, None, tol);
     solidify(&flush, &ev5, 5, tol);
     claims_hold(&flush, &ev5);

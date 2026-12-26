@@ -18,13 +18,18 @@
 //! whole bundle.
 //!
 //! **The product** is what a document says it is about, and the scene
-//! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
-//! is its product until the scene sets it.
+//! says it: one copy in the world ([`product_in_world`]), or a `⊔` of
+//! several ([`set_product`]). Nothing is its product until the scene
+//! sets it.
+//!
+//! A scene writes its document as a [`Recording`]. A helper that adds to
+//! one takes it, and answers what it inserted: [`on_axis`], and
+//! [`prism`], a loop swept straight. The others answer a new document.
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Coord, Doc, DocEdit, Formula, Mate, Operand, Placed as Answer, ProfileProgram,
-    RecipeNodeId, TargetAxis, apply, stand,
+    BodyRead, Coord, Doc, DocEdit, EditError, Formula, LoopProgram, Mate, Node, Operand,
+    Placed as Answer, ProfileProgram, RecipeNodeId, Recording, TargetAxis, apply, stand, straight,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
@@ -49,7 +54,7 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> D
         [one] => one.clone(),
         several => {
             let insert = DocEdit::InsertNode {
-                node: Box::new(pncad::document::Node::Assemble {
+                node: Box::new(Node::Assemble {
                     members: pncad::document::Bodies::spelled(
                         several.iter().cloned().map(BodyRead::plain).collect(),
                     ),
@@ -85,7 +90,7 @@ pub fn replace_product(
     let held = doc
         .product()
         .and_then(|var| doc.operation_of(var))
-        .filter(|&at| matches!(doc.node(at), Some(pncad::document::Node::Assemble { .. })));
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })));
     let mut doc = doc.clone();
     if let Some(id) = held {
         doc = apply(&doc, &DocEdit::DeleteNode { id }, tol)
@@ -93,6 +98,55 @@ pub fn replace_product(
             .doc;
     }
     set_product(&doc, bodies, tol)
+}
+
+/// **`outline` drawn on its own `xy`, and swept `distance` along `z`**,
+/// signed: the extrude.
+///
+/// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+/// neither a profile nor an extrude has a constructor.
+///
+/// # Errors
+///
+/// The insert door's refusal.
+pub fn prism(
+    rec: &mut Recording<'_, ProfileProgram>,
+    outline: LoopProgram<Formula>,
+    distance: Formula,
+) -> Result<RecipeNodeId, EditError> {
+    let profile = rec.insert(Node::Profile(ProfileProgram {
+        loops: vec![outline],
+        ids: Vec::new(),
+        on: None,
+    }))?;
+    rec.insert(Node::Extrude {
+        profile: profile.into(),
+        distance,
+        slide: straight(),
+    })
+}
+
+/// **`doc` with one copy of `body` in the world as its product**, the
+/// copy where the body stands ([`stand`]).
+///
+/// # Errors
+///
+/// The edit that refuses.
+pub fn product_in_world(
+    doc: &Doc<ProfileProgram>,
+    body: impl Into<Operand>,
+    tol: Tol,
+) -> Result<Doc<ProfileProgram>, EditError> {
+    let mut rec = Recording::start(doc, tol);
+    let copy = rec.insert(Node::place(
+        BodyRead::plain(body.into()),
+        world(),
+        stand().bundle(),
+    ))?;
+    rec.apply(DocEdit::SetProduct {
+        product: Some(Operand::Node(copy)),
+    })?;
+    Ok(rec.finish()?.doc)
 }
 
 /// One copy of `body` in the world where it stands ([`stand`]).
@@ -173,18 +227,17 @@ pub fn turn(den: u64, neg: bool) -> Formula {
 /// axis the orientation puts the revolve's axis on, and its coordinate
 /// there — its spin about it the constant `0`.
 ///
-/// # Panics
+/// # Errors
 ///
-/// If an edit refuses.
+/// The insert door's refusal.
 pub fn on_axis(
-    doc: &Doc<ProfileProgram>,
+    rec: &mut Recording<'_, ProfileProgram>,
     revolve: RecipeNodeId,
     frame: Operand,
     slide: (TargetAxis, Formula),
     orient: pncad::document::Orientation,
-    tol: Tol,
-) -> Placed {
-    let space = space_of(doc, &frame);
+) -> Result<RecipeNodeId, EditError> {
+    let space = space_of(rec.doc(), &frame);
     let to = Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::through(frame.clone(), PoseRole::Z),
         along: RoleRead::through(frame, PoseRole::Z),
@@ -203,8 +256,16 @@ pub fn on_axis(
         }),
     };
     // The slide an axis mate leaves, written; its spin is the constant 0.
-    let placed = Answer::of(doc, vec![mate], vec![(Coord::slide(slide.0), slide.1)]);
-    written(doc, Operand::output(revolve, 0), space, placed, tol)
+    let placed = Answer::of(
+        rec.doc(),
+        vec![mate],
+        vec![(Coord::slide(slide.0), slide.1)],
+    );
+    rec.insert(Node::place(
+        BodyRead::plain(Operand::output(revolve, 0)),
+        space,
+        placed.bundle(),
+    ))
 }
 
 /// The world's space, as a placement's target reads it.
