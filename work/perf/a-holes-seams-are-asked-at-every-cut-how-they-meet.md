@@ -5,7 +5,7 @@ title: a hole's two seams are asked at every cut how their faces meet, and hold 
 status: open
 opened: 2026-12-26
 priority: P2
-cost: S
+cost: E
 refs: [an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer, every-cut-describes-every-recorded-skips-edges-again]
 ---
 
