@@ -30,9 +30,9 @@ face.
 
 **What to build.** One reading for the pair of surfaces, held by the operation
 beside the sections it carries (`boolean::section_table`), which both operands'
-chords take. As a plane split holds one conic for a wall (`chord_join::CutFace`), its
-reach has to serve every face of the pair that a chord runs in, and must be a
-fact of the pair, not of which chord asks first. The type can say it: a chord
+chords take. As a plane split chooses once for a wall (`chord_join::CutWall`), it is
+one choice for the pair, over everywhere that the pair's faces can meet, held
+(`[one-way.region]`). The type can say it: a chord
 that is handed a reading has nothing to make one from, and with this row built
 `SectionSource::OfChord` goes.
 

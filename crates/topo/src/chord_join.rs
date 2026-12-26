@@ -3448,8 +3448,8 @@ pub(crate) enum ApexRulingFault {
 /// holds no curve that runs so nearly along a ruling: rulings are off by more
 /// than the band on a far face, and the ellipse is held about a centre some
 /// `1/ε` away, where its own rounding is past the band
-/// ([`JoinError::SectionUnresolved`]). At ε = 1e-9 that is a lean of about
-/// 1e-9 over a wall 40 long
+/// ([`JoinError::SectionUnresolved`]). At ε = 1e-9 that is a lean of up to
+/// 2e-9 over a wall 40 long
 /// (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 pub(crate) struct CutWall<T: Real> {
     surface: geom::Surface<T>,

@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-25
 priority: P1
 branch: boxfinish/a-foots-reading-is-recorded-once
-closed: 2026-12-25
+closed: 2026-12-26
 ---
 
 
@@ -73,15 +73,16 @@ the split has to fix one base point for the surface as well as one reach.
 that the reach is read on either sign: a longer arm leaves `Zero` sooner, so a wider reach can turn a verdict that is
 in band today.
 
-## Closed (2026-12-25)
+## Closed (2026-12-26)
 
-A split holds one conic for a wall, whatever face or chord asks
-(`chord_join::CutFace`). At (0.7, 0.4) and (0.1, 0.4) the arcs join by their
+A split chooses what a plane cuts a wall in once, over every face on the wall
+that the plane crosses, and holds it (`chord_join::CutWall`,
+`[one-way.region]`). At (0.7, 0.4) and (0.1, 0.4) the arcs join by their
 statement at `f64`, and (0.7, 0.4) leaves equal records with the height over
 +-1e-6.
 
-One reading for the whole wall does not say what each face is cut in. On two
-short stretches of one cylinder 39 apart, a plane that leans by about the band
-runs along the rulings of each, and a reading over both reads an ellipse `1e9`
-long, or nothing. So each face reads that over its own reach, and only the conic
-is the wall's.
+The base point is the crossing vertex of least key, and the reach is the hull of
+the faces' covers from there. The wider reach does turn verdicts: a plane that
+leans off two short stretches of a long wall by about the band was cut along the
+rulings of each, two different curves for one wall, and is refused now
+(`a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused`).

@@ -1048,9 +1048,9 @@ numbers are cited from code.
 3. **Splitting an edge** divides its interval and keeps its carrier
    (`EdgeCurve::split_specs`): both pieces hold the one statement of the
    curve (`StatedCurve`). So do the chords cut from one reading of a
-   section, whichever way each runs. A plane split asks each face what it
-   is cut in over the face's own reach, and holds one conic for all the
-   faces of a wall. The join of two edges asks whether they hold one
+   section, whichever way each runs. A plane split chooses a wall's
+   section once, over every face on it that the plane crosses, and each face
+   takes its part (`[one-way.region]`). The join of two edges asks whether they hold one
    statement. That is no measurement, so a box joins them where its witness
    does (`src/stated_curve.rs` says which doors keep the statement). A
    spline can pass one point twice, so there it also reads that the two
@@ -1061,6 +1061,10 @@ numbers are cited from code.
    and some doors move each edge's curve by itself
    (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
    Two edges so made are walked, which a wide box can leave undecided.
+   *Not yet*: a plane that leans off a long wall's rulings by about the band
+   is refused, since no curve held today runs so nearly along a ruling. At
+   ε = 1e-9 that is a lean of up to 2e-9 over a wall 40 long
+   (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's
