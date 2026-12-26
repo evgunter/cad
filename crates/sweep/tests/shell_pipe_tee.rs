@@ -17,6 +17,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use sweep::test_support::slanted_hole::{drilled_at_a_slant, drilled_at_a_slant_volume};
 use sweep::test_support::{ball_poled_z, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, Body, BooleanResult, FaceKey};
 
@@ -390,51 +391,16 @@ fn a_drilled_rod_whose_seam_stands_clear_shells() {
     assert!(mesh.is_ok(), "it meshes: {:?}", mesh.map(|_| ()));
 }
 
-/// A run of radius 10 mm about `z`, 160 mm long, less a through rod of
-/// radius `hole` crossing it at `degrees`; the seams of the hole and of
-/// the run turned `spins` about their own axes.
-fn slanted(degrees: f64, hole: f64, spins: (f64, f64)) -> AtRestBody<f64> {
-    let still = Vec3::new(0.0, 0.0, 0.0);
-    let rod = |r, spin| {
-        let long = (-SLANT_HALF, SLANT_HALF);
-        placed(&rod_z(r, long), Vec3::unit_z(), spin, still)
-    };
-    let run = rod(BIG, spins.1);
-    let thin = placed(
-        &rod(hole, spins.0),
-        Vec3::unit_y(),
-        degrees.to_radians(),
-        still,
-    );
-    match topo::subtract(&run, &thin, Tol::witness()) {
-        Ok(BooleanResult::Body(u)) => u.body,
-        other => panic!("the cut builds: {other:?}"),
-    }
-}
-
-/// Half the length of a [`slanted`] run.
-const SLANT_HALF: f64 = 0.080;
-
-/// [`slanted`] with its seams at 0 shelled by `t`, against the wall's own
-/// volume: a hole of radius `r` slanted by `φ` takes `1/sin φ` of what it
-/// takes square, which is [`tee_volume`]'s arms of no length.
+/// [`drilled_at_a_slant`] with its seams at 0 shelled by `t`, against the
+/// wall's closed volume.
 fn a_slanted_hole_shells(degrees: f64, hole: f64, t: f64) {
-    let of = |inset: f64| {
-        let (big, half) = (BIG - inset, SLANT_HALF - inset);
-        let square = tee_volume(big, 0.0, hole + inset, 0.0, 0.0, 2.0);
-        PI * big * big * 2.0 * half + square / degrees.to_radians().sin()
-    };
+    let tol = Tol::witness();
     let label = format!("{degrees}°, a hole of {hole}, by {t}");
+    let of = |inset| drilled_at_a_slant_volume(degrees, hole, inset);
     let want = of(0.0) - of(t);
-    let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
-    shells(
-        &label,
-        &slanted(degrees, hole, (0.0, 0.0)),
-        t,
-        &[],
-        want,
-        rel,
-    );
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let body = drilled_at_a_slant(degrees, hole, (0.0, 0.0), tol);
+    shells(&label, &body, t, &[], want, rel);
 }
 
 /// **A hole at a shallow slant shells**: its loop on the run is long and
@@ -468,7 +434,8 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 /// the walls moved by 0.5 mm they are at 1.13 and 0.95.
 #[test]
 fn two_seams_that_pass_on_a_slanted_loop_refuse() {
-    let error = face_refusal("25°", &slanted(25.0, 0.0015, (0.6, 0.1)), 0.0005);
+    let body = drilled_at_a_slant(25.0, 0.0015, (0.6, 0.1), Tol::witness());
+    let error = face_refusal("25°", &body, 0.0005);
     assert!(
         matches!(
             error,

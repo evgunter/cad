@@ -1,7 +1,7 @@
 ---
 id: a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through
 kind: issue
-title: A shell whose moved loop runs clear of the old edge refuses with "There is no way through yet", where a thinner wall builds
+title: A shell whose seams pass each other can lose its moved loop first, and refuses with "There is no way through yet", where a thinner wall builds
 status: open
 opened: 2026-12-26
 priority: P2
@@ -17,12 +17,18 @@ at 0.1 rad, shelled by 2.5 mm, refuses:
 > kernel cannot state: the moved surface no longer meets the neighbour there.
 > There is no way through yet
 
-The refusal is right and its words are not. The two seams pass each other on
+This body is right to refuse, and its words are not. The two seams pass each other on
 the loop where `(1.5 + t)·sin 0.6 > (10 - t)·sin 0.1`, from `t = 0.23` mm, so
 at 2.5 mm the body has no edge between them to follow. A wall of 0.2 mm shells
 to the right volume, and so does a wall of 2.5 mm with both seams at 0. At
 0.5 and 1.5 mm the same body refuses `MovedCornersPass`, whose words name both
-ways out.
+ways out. Written to STEP and read back, the 2.5 mm body refuses
+`MovedCornersPass` too.
+
+**The verdict alone does not say that seams passed.** The same `NoBranch` comes
+from bodies whose seams keep their order, where the refusal itself is wrong:
+cause 4 of
+`work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
 
 `ReplaceFaceError::EdgeSection` with `SectionVerdict::NoBranch` is raised for
 the edge's section (`offset_derive::section_marched`) and is returned from
@@ -32,4 +38,6 @@ the corners finds no branch either.
 
 ## Done when
 
-The refusal names the ways out that exist, or says that the seams passed.
+Where the seams did pass, read as an order of its own and not off the verdict,
+the refusal says so and names the ways out. Where they did not, it does not say
+that they did.

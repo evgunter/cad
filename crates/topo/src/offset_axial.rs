@@ -3783,7 +3783,10 @@ fn param_on<T: Decide>(
 /// nearest the old span ([`keep_turn`], the rule an arc's re-authored
 /// sweep keeps in [`reauthor`]). A read span already nearest the old
 /// one is returned as read. Whether the span then runs forward is
-/// [`crate::replace_face::corners_in_order`]'s question.
+/// [`crate::replace_face::corners_in_order`]'s question. An arc of a
+/// marched loop has no old span to keep, since a corner can slide most of
+/// the way round, and is named by what it holds
+/// (`replace_face::on_its_turn`).
 fn on_the_old_turn<T: Decide>(
     carrier: &Curve3<T>,
     old_span: (T, T),
