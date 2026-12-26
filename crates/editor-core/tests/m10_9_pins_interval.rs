@@ -15,7 +15,7 @@
 //! `geom_brep::CertifyRead::MappedSource` — the carrier against the scaffold
 //! pushforward, an identity between two independently built objects —
 //! door open and door SHUT alike
-//! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
+//! (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
 //! is bounded by `profile::Gate::ArcSpan`, in the profile's validation.
 //!
 //! **Which tier these rows pin.** M10-9's — the shipped set with the

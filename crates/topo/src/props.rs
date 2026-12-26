@@ -10925,9 +10925,10 @@ pub trait AtRestPolicy:
     /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
     /// or a result of one solid reads nothing.
     ///
-    /// The door added no material: each solid of the result lies within
-    /// one of the operand's, so an overlap of two is the operand's, and
-    /// nothing is said of it.
+    /// An overlap of two solids that the operand held is the operand's, and
+    /// nothing is said of it. One that material the door added makes is new:
+    /// the door states what that material reaches
+    /// ([`crate::AddedMaterial`]), and it is handed back as stated.
     ///
     /// # Errors
     ///

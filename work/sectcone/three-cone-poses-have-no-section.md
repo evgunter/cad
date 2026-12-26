@@ -36,3 +36,11 @@ says why it cannot.
   touching a torus off its axis. The parallel pose's Boolean stops are
   `a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled` and
   `two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing`.
+
+## Evidence: import meets the first pose (2026-12-24, branch `importgate/polygon-bends`)
+
+A bend of a polygonal bar out of the first bend's plane can turn a side
+into two cones through one apex, tangent along it. No body of ours states
+it; a hand-written file does. STEP import reads the ruling itself, before
+it asks the section (`geom_brep::shared_ruling`), and only for a printed
+straight edge.
