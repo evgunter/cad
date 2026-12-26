@@ -1566,11 +1566,12 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 5] = [
+    pub(super) const SITES: [&str; 6] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
         "joint-step-unmeasured",
+        "joint-exit-held",
         "open-gap-skips-the-fits",
     ];
 
@@ -1603,6 +1604,13 @@ pub(super) mod mutants {
     /// `slow_side_joint_rows`').
     pub(in crate::pcurves) fn joint_step_unmeasured() -> bool {
         on("joint-step-unmeasured")
+    }
+
+    /// A spline joint's exit held to the chart's domain on a channel the
+    /// net closes in too, so that one past a seam is measured from the seam
+    /// (`decision::JointStep::reach`; its rows are `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_exit_held() -> bool {
+        on("joint-exit-held")
     }
 
     /// The fits' question asked of a definite gap alone, an open one

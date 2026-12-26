@@ -2362,9 +2362,9 @@ pub(crate) fn branches_astride_as<N: geom_core::decision::Names, T: Decide>(
 /// the gap on a channel bounds that channel's share from above, and can
 /// show it within ε, never past it: where the chart is slow beside the
 /// joint, or its channels run nearly along each other, a gap past the band
-/// there can be a step far within it. The distance from the exit to a point
-/// of the step, evaluated on the chart, bounds the length from below, as a
-/// path is no shorter than its chord. The two are one decision
+/// there can be a step far within it. The distance between two points of the
+/// step, evaluated on the chart, bounds the length from below, as a path is
+/// no shorter than its chord. The two are one decision
 /// ([`geom_core::k_stats::decide_measured`]).
 ///
 /// A free channel is held at the exit's value: its share is not asked, and
@@ -2393,53 +2393,92 @@ impl<T: Decide> JointStep<'_, T> {
         [self.entry.x - self.exit.x, self.entry.y - self.exit.y]
     }
 
-    /// The greatest distance from the exit to an evaluated point of the
-    /// step: a lower bound on the step's length.
+    /// A lower bound on the step's length: the greatest distance between
+    /// two of its points that lie on one lap of the chart.
     ///
-    /// The chart is read on its domain alone, as it bounds nothing off it.
-    /// On a closed channel a lift can carry the step past an end, where its
-    /// points are the ones a period back; on an open one the step is read
-    /// between its ends held to the domain.
+    /// **Every point is read by one rule, the exit and the entry too**: a
+    /// channel the net closes in carries the step on past its ends, and
+    /// what lies past an end is read a period back, on the next lap.
+    ///
+    /// **Points of two laps are never compared.** A period says that the
+    /// net's two sides are within ε at their control points
+    /// ([`geom_brep::spline_net_closes`]), and nothing of their weights: a
+    /// point of one side can stand off the same point of the other, by a
+    /// jump that is no part of the step. Between two points of one lap the
+    /// step does not leave the domain, so their distance is no longer than
+    /// it. A value at a domain end is on both laps, on each as that lap's
+    /// own end.
+    ///
+    /// **Where nothing is read, nothing is measured**, and the gap stays
+    /// open: a point that some member has past an end is on no lap, and a
+    /// step more than a period out of the domain is on none of the three
+    /// looked at.
+    ///
+    /// A channel that is open has no chart past its ends, so there the exit
+    /// and the entry are both held to the domain. That shortens the gap on
+    /// the channel, so what is measured is still within the stretch's bound.
     fn reach(&self) -> T {
         let domains = [
             self.net.knot_values_u().domain(),
             self.net.knot_values_v().domain(),
         ];
-        let held = |x: T, (lo, hi): (T, T)| x.max(lo).min(hi);
-        let from = [held(self.exit.x, domains[0]), held(self.exit.y, domains[1])];
-        let to: [T; 2] = core::array::from_fn(|axis| {
-            if self.free[axis] {
-                return from[axis];
-            }
-            let end = [self.entry.x, self.entry.y][axis];
-            match self.periods[axis] {
-                Some(_) => end,
-                None => held(end, domains[axis]),
-            }
-        });
-        let start = self.net.eval(from[0], from[1]);
-        // The copies of a value on `axis` that lie on the domain at every
-        // member; one that straddles an end is read at none.
-        let on_domain = |axis: usize, x: T| {
-            let shifts = self.periods[axis].map(|p| [p.times(1), p.times(-1)]);
+        let stated = |x: T, axis: usize| {
             let (lo, hi) = domains[axis];
-            core::iter::once(x)
-                .chain(shifts.into_iter().flatten().map(move |by| x + by))
-                .filter(move |x| {
-                    let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
-                    matches!(
-                        (ends(lo), ends(*x), ends(hi)),
-                        (Some((_, lo)), Some((a, b)), Some((hi, _))) if lo <= a && b <= hi
-                    )
-                })
+            match self.periods[axis] {
+                Some(_) => x,
+                None => x.max(lo).min(hi),
+            }
+        };
+        let from = [stated(self.exit.x, 0), stated(self.exit.y, 1)];
+        #[cfg(test)]
+        let from = if super::mint::mutants::joint_exit_held() {
+            core::array::from_fn(|axis| from[axis].max(domains[axis].0).min(domains[axis].1))
+        } else {
+            from
+        };
+        let to = [stated(self.entry.x, 0), stated(self.entry.y, 1)];
+        // The step's value on `axis` at part `k`, its two ends as they are
+        // stated.
+        let part = |axis: usize, k: u32| match k {
+            _ if self.free[axis] || k == 0 => from[axis],
+            STEP_PARTS => to[axis],
+            _ => {
+                let share = T::integer(k) / T::integer(STEP_PARTS);
+                from[axis] + (to[axis] - from[axis]) * share
+            }
+        };
+        // `x` on the lap `back` periods up, where every member is on the
+        // domain there.
+        let on_lap = |axis: usize, x: T, back: i32| {
+            let x = match self.periods[axis] {
+                Some(period) if back != 0 => period.moved(x, back),
+                _ => x,
+            };
+            let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+            let (lo, hi) = domains[axis];
+            match (ends(lo), ends(x), ends(hi)) {
+                (Some((_, lo)), Some((a, b)), Some((hi, _))) => (lo <= a && b <= hi).then_some(x),
+                _ => None,
+            }
+        };
+        let laps = |axis: usize| match self.periods[axis] {
+            Some(_) => -1..=1,
+            None => 0..=0,
         };
         let mut reach = T::zero();
-        for k in 1..=STEP_PARTS {
-            let share = T::integer(k) / T::integer(STEP_PARTS);
-            let at = |axis: usize| from[axis] + (to[axis] - from[axis]) * share;
-            for u in on_domain(0, at(0)) {
-                for v in on_domain(1, at(1)) {
-                    reach = reach.max(start.distance(self.net.eval(u, v)));
+        for lap_u in laps(0) {
+            for lap_v in laps(1) {
+                let points: Vec<_> = (0..=STEP_PARTS)
+                    .filter_map(|k| {
+                        let u = on_lap(0, part(0, k), lap_u)?;
+                        let v = on_lap(1, part(1, k), lap_v)?;
+                        Some(self.net.eval(u, v))
+                    })
+                    .collect();
+                for (i, p) in points.iter().enumerate() {
+                    for q in &points[i + 1..] {
+                        reach = reach.max(p.distance(*q));
+                    }
                 }
             }
         }

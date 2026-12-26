@@ -346,7 +346,9 @@ const ROW_PARTS: u32 = 4;
 /// the chart's sup stretch along the axis ([`crate::stretch_ends`]) shows
 /// the rows within the band, and two points of the rows at one parameter
 /// show them apart. The stretch alone shows nothing past the band, where the
-/// chart is slow beside that end.
+/// chart is slow beside that end. A parameter past an end names no row of
+/// the chart: the end cell's polynomials, carried on, stand in for one, and
+/// it is refused wherever the stretch does not show it at the end.
 ///
 /// **Both ends are asked before either refuses**, in turn
 /// ([`read_in_turn`], under `IsoRow::WhichEnd`). On a net closed along the
@@ -835,7 +837,8 @@ mod tests {
                     let got = iso_boundary_row(&net, axis, end, band);
                     let recorded = scope.finish();
                     let (row, fixed) = got.unwrap_or_else(|e| panic!("{axis:?} {last}: {e}"));
-                    assert!(fixed.equals_exactly(end), "{axis:?} {last}: {fixed:?}");
+                    let same = |a: T, b: T| a.structure_ends() == b.structure_ends();
+                    assert!(same(fixed, end), "{axis:?} {last}: {fixed:?}");
                     let want = match axis {
                         ChartAxis::U => boundary_iso_u(&net, last),
                         ChartAxis::V => boundary_iso_v(&net, last),
@@ -843,7 +846,7 @@ mod tests {
                     .unwrap();
                     assert!(
                         (row.control().iter().zip(want.control()))
-                            .all(|(a, b)| a.equals_exactly(*b))
+                            .all(|(a, b)| same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z))
                     );
                     assert!(recorded.escalations.is_empty(), "{axis:?} {last}");
                 }

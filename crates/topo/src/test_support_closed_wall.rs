@@ -171,7 +171,7 @@ fn charted(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, Fac
 }
 
 /// The generator at `u`, stated as the wall's own iso line there.
-fn generator(
+pub(crate) fn generator(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
     axis: ChartAxis,
