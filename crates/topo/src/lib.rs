@@ -1084,8 +1084,21 @@ pub mod test_support {
         crate::side_reader::each_aim_report(body, band)
     }
 
+    /// The ray through `aim` along `dir`, against the solid holding `face`, read
+    /// as an aimed ray is (`side_reader`).
+    pub fn ray_along<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        aim: geom_core::Point3<T>,
+        dir: geom_core::Vec3<T>,
+        band: geom_core::Band,
+    ) -> String {
+        crate::side_reader::ray_along_report(body, face, aim, dir, band)
+    }
+
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
-    /// `normal` (`side_reader`): the probes aim it at and about an edge.
+    /// `normal`, so 10° off it (`side_reader`): the probes aim it at and about
+    /// an edge.
     pub fn ray_at<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,

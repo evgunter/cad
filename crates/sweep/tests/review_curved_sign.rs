@@ -151,16 +151,23 @@ struct Read {
     says: String,
 }
 
+/// What the ray through `aim` along `along` reads.
 fn read<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: topo::FaceKey,
     aim: Point3<T>,
-    n: Vec3<f64>,
+    along: Vec3<f64>,
     band: Band,
 ) -> Read {
-    let c = T::from_f64;
+    let along = [along.x, along.y, along.z].map(T::from_f64);
+    let along = Vec3::new(along[0], along[1], along[2]);
+    logged(|| topo::test_support::ray_along(body, face, aim, along, band))
+}
+
+/// What a ray's report `says`, with what it leaves on the record.
+fn logged(says: impl FnOnce() -> String) -> Read {
     let frame = Bracket::open();
-    let says = topo::test_support::ray_at(body, face, aim, Vec3::new(c(n.x), c(n.y), c(n.z)), band);
+    let says = says();
     let log = frame.finish();
     Read {
         side: if says.contains("Side(In)") {
@@ -217,6 +224,8 @@ enum Aims {
     /// Within ε of the edge, its faces' crossings 8 to 13 ε along the ray
     /// from there: shallow to both.
     Shallow,
+    /// Within K·ε of the edge, at a sine of 1e-5 to 1e-1 to it.
+    Slight,
 }
 
 /// A box of an aim: where, along what, which way the ray runs, and whether
@@ -255,6 +264,19 @@ fn aimed(
                 span: (a.min(b), a.max(b)),
                 along,
                 ray: ray.normalize(),
+            }
+        }
+        Aims::Slight => {
+            let mut off = || (18.0 * rnd() - 9.0) * eps;
+            let (a, b) = (off(), off());
+            let sine = 10f64.powf(-1.0 - 4.0 * rnd());
+            let turn = core::f64::consts::TAU * rnd();
+            let half = eps * 10f64.powf(1.0 - 5.0 * rnd());
+            Aimed {
+                at: f.point + f.normal * a + f.into * b,
+                span: (-half, half),
+                along,
+                ray: (tau + (f.normal * turn.cos() + f.into * turn.sin()) * sine).normalize(),
             }
         }
         Aims::Shallow => {
@@ -409,6 +431,16 @@ fn a_box_of_rays_shallow_to_a_curved_edge_holds_its_members() {
     agrees(boxes_against_members(Aims::Shallow, draws), 3000);
 }
 
+/// **The same at a sine of 1e-5 to 1e-1 to the edge.** Rounding leaves the
+/// place where such a ray passes nearest open by up to thousands of ε. Red
+/// where the search asks for that place to a share of ε: members then settle
+/// nowhere where their box does.
+#[test]
+fn a_box_of_rays_at_a_slight_sine_to_a_curved_edge_holds_its_members() {
+    let draws = test_utils::fuzz::scaled(1500) as usize;
+    agrees(boxes_against_members(Aims::Slight, draws), 500);
+}
+
 /// The crossings of the ray from `q` along `ray`, started at advance
 /// `start`, each its span and its count: `None` where the ray refuses or
 /// meets a place it reads nothing at.
@@ -541,7 +573,8 @@ fn a_shallow_ray_reads_a_cut_cylinders_edge_at_one_place() {
         0.486_777_805_926_726_65,
         2.095_846_218_264_23,
     );
-    let ray = Vec3::new(
+    // The ray is 10° off this normal, and 7° from the edge.
+    let normal = Vec3::new(
         0.714_515_484_265_352_9,
         0.157_635_523_754_524_64,
         -0.681_629_418_669_473_8,
@@ -558,7 +591,7 @@ fn a_shallow_ray_reads_a_cut_cylinders_edge_at_one_place() {
     let face = frames.iter().find(near).expect("the cut's edge").face;
     for k in -10..=10 {
         let by = f64::from(k) * 7e-4 * tol.eps();
-        let r = read(&at, face, q + into * by, ray, band);
+        let r = logged(|| topo::test_support::ray_at(&at, face, q + into * by, normal, band));
         assert_eq!(
             (r.side, r.open.len()),
             (Some(false), 0),

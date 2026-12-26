@@ -38,8 +38,9 @@ also run away from the edge: 674 of 6,088 clean boxes wholly in band of a
 10:1 ellipse read clear of it where every sampled member met it.
 
 **On main**: a cylinder cut at 40°, aimed at (-0.11422507577557063,
-0.48677780592672665, 2.09584621826423) along (0.7145154842653529,
-0.15763552375452464, -0.6816294186694738). The edge's one passage was read
+0.48677780592672665, 2.09584621826423) by an aimed ray, which is 10° off the
+normal it is given, here (0.7145154842653529, 0.15763552375452464,
+-0.6816294186694738). The edge's one passage was read
 at two places 10 ε apart. The box ±0.007 ε answered Out, and its member at
 -0.007 ε grazed.
 

@@ -920,11 +920,6 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<Aimed, PointInSolidError> {
-    let at = crate::census::witness(aim);
-    let shell = body
-        .get_face(face)
-        .ok_or(PointInSolidError::CorruptFace { face })?
-        .shell;
     // The ray is scratch: no output keeps its aim, and only the
     // crossings it reads decide.
     let (b1, b2) = normal.orthonormal_basis();
@@ -932,10 +927,26 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
-    let ball = query.ball(aim)?;
     // The aim squared: the face's normal is unit only to its carrier's
     // convention, and the ray's advance is in metres.
-    let dir = -UnitVec3::squared(out);
+    ray_through(body, query, (face, aim), -UnitVec3::squared(out), band)
+}
+
+/// **The ray through `aim` along `dir`**, read as [`aimed_ray`] reads its own,
+/// which this casts.
+fn ray_through<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    query: &mut QueryFaces<'_, '_, T>,
+    (face, aim): (FaceKey, Point3<T>),
+    dir: UnitVec3<T>,
+    band: Band,
+) -> Result<Aimed, PointInSolidError> {
+    let at = crate::census::witness(aim);
+    let shell = body
+        .get_face(face)
+        .ok_or(PointInSolidError::CorruptFace { face })?
+        .shell;
+    let ball = query.ball(aim)?;
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);
     let read = query
@@ -1183,8 +1194,9 @@ pub(crate) fn edge_rays_report(body: &Body<f64>, offsets: &[f64], band: Band) ->
 }
 
 /// **One ray aimed at `aim` on `face`** of the solid holding it, at the
-/// aimed incidence to `normal`, read as an aimed ray is: the probes aim
-/// it at and about an edge.
+/// aimed incidence to `normal`, so 10° off it, read as an aimed ray is: the
+/// probes aim it at and about an edge. [`ray_along_report`] casts a ray along a
+/// direction as it is given.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1192,6 +1204,34 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     aim: Point3<T>,
     normal: Vec3<T>,
     band: Band,
+) -> String {
+    probe(body, face, band, |query| {
+        aimed_ray(body, query, face, aim, normal, band)
+    })
+}
+
+/// **The ray through `aim` along `dir`**, against the solid holding `face`, read
+/// as an aimed ray is.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn ray_along_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    aim: Point3<T>,
+    dir: Vec3<T>,
+    band: Band,
+) -> String {
+    probe(body, face, band, |query| {
+        ray_through(body, query, (face, aim), UnitVec3::squared(dir), band)
+    })
+}
+
+/// What `cast` reads of the solid holding `face`, as text.
+#[cfg(any(test, feature = "test-support"))]
+fn probe<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    cast: impl FnOnce(&mut QueryFaces<'_, '_, T>) -> Result<Aimed, PointInSolidError>,
 ) -> String {
     let Some(solid) = body
         .get_face(face)
@@ -1205,7 +1245,7 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     };
     let mut query = QueryFaces::of(&sel, band);
     match sel.faces().iter().find_map(|&f| query.geo(f).err()) {
-        None => format!("{:?}", aimed_ray(body, &mut query, face, aim, normal, band)),
+        None => format!("{:?}", cast(&mut query)),
         Some(e) => format!("no geometry: {e:?}"),
     }
 }
