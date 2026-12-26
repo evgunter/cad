@@ -57,7 +57,7 @@ fn rims() -> [Rim; 3] {
             what: "the cone",
             partner: Surface::Cone {
                 frame: upright(R * cos / sin),
-                half_angle: geom::HalfAngle::fixture(RISE),
+                slope: geom::ConeSlope::fixture_half_angle(RISE),
             },
             rise: RISE,
         },

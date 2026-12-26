@@ -270,7 +270,7 @@ fn a_quarter_turn_less_a_quarter_turn_is_zero_by_theorem() {
                 -1e-3,
                 1e-3,
             );
-            env.bindings.insert(
+            env.bind(
                 var,
                 ParamValue::Continuous {
                     dim: Dimension::Angle,
@@ -735,7 +735,7 @@ fn read_with_w(text: &str) -> (Formula, f64) {
         .lower(&|name| (name.as_str() == "w").then_some((w, editor_core::VarKind::Length)))
         .unwrap();
     let mut env = VarEnv::<f64>::default();
-    env.bindings.insert(
+    env.bind(
         w,
         ParamValue::Continuous {
             dim: Dimension::Length,

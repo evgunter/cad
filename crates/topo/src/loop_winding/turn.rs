@@ -124,30 +124,41 @@ geom_core::decisions! {
 /// are, spread evenly over a loop of more. Each look measures every edge,
 /// so a loop that nothing reads costs this many times its edges, and not
 /// their square.
+///
+/// [`crate::clear_point`] is the same search over a spline face's sheet, with
+/// counts of its own.
+// work-bound: construction — where the search looks: another number finds another point, or none, or sees a second lobe of a loop that crosses itself, which refuses; and a refusal names another two edges
 const LOOKED: usize = 256;
 
 /// The chords that the search reads a curved edge as.
+// work-bound: unspendable — every chord is read, and which points are tried turns on how many
 const CHORDS: usize = 16;
 
 /// The middle of an edge, in shares of [`CHORDS`].
+// work-bound: unspendable — no loop: a place on an edge
 const MIDDLE: usize = CHORDS / 2;
 
 /// The places on an edge that a disc is grown at, in the same shares.
+// work-bound: unspendable — every place is tried, and which points are found turns on them
 const PLACES: [usize; 7] = [2, 4, 6, 8, 10, 12, 14];
 
 /// How often such a disc is grown: each time by half of what its centre
 /// still has beyond its radius.
+// work-bound: unspendable — every growing is made, and which points are found turns on how many
 const GROWN: usize = 6;
 
 /// On how many edges it is grown: the ones with the most room beside them.
 /// One of them suffices wherever a point half way from a straight edge's
 /// middle to the nearest other edge stands clear.
+// work-bound: construction — where the search looks: a lobe whose edges have less room than these is not seen, and a loop that crosses itself then reads a turn
 const GROWN_ON: usize = 16;
 
 /// From how many centres, of each turn, a point is moved on to where it
 /// stands farther from every edge, and how often its step is halved there.
+// work-bound: construction — which points the turn is read at: the deepest is always one, and one more can be the one that a box leaves undecided, which refuses
 const CLIMBS: usize = 4;
 /// See [`CLIMBS`].
+// work-bound: unspendable — every step is taken, and how far from the edges a point comes turns on how many
 const HALVED: usize = 24;
 
 /// One edge of a loop as a refusal names it ([`LoopTurnUnread`]).
@@ -1187,6 +1198,22 @@ impl EnclosedSum {
 fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
     let eps: S = band.zero_width().at();
     (length * eps + S::pi() * eps.powi(2) * S::integer(dropped)) * S::lit(lit!(2.0))
+}
+
+/// **Which way a loop turns, off twice its signed `area` alone**: the one
+/// that is past what a movement of the loop by less than ε can change it by
+/// (module docs), and `None` where neither is. For a reader that holds its
+/// loop as a polygon and so has its area and `length` in hand.
+///
+/// # Errors
+///
+/// The reading that did not decide, as an area over a box can leave it.
+pub(crate) fn turn_of_polygon<T: Decide>(
+    area: T,
+    length: T,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    turn_past(area, moved_area(length, 0, band), &TURNS)
 }
 
 /// Twice the area of a disc of ε: a loop that winds one way round the

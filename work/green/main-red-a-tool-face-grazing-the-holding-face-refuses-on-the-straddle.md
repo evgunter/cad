@@ -47,3 +47,23 @@ refusal, so its later cells are not measured there.
 Another test, at 1e-12 and from an earlier merge, refuses on the same
 predicate:
 `work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing.md`.
+
+## What a user meets: a shallow cut that touches a cylinder's rim (2026-12-25, BORDERS)
+
+A cylinder of radius 1 and height 1, less a block whose face goes through the
+bottom rim's point at azimuth 0.4 and leans psi off the wall's tangent plane
+there. On `61e3382bf6`, `f64`, the default ε, through a document: at psi 1e-4,
+1e-3 and 1.5e-3 it refuses on this straddle, on an extruded disc and on a full
+revolve. At 2e-3 and up it builds. The same face as a `Split` divides at 1e-3.
+
+| psi | Margin on the disc |
+|---|---|
+| 1e-4 | 5.8e-13 to 2.98e-8 |
+| 1e-3 | 8.3e-14 to 2.98e-8 |
+| 1.5e-3 | 1.8e-13 to 2.98e-8 |
+
+The lower end is the point's gap, zero for any purpose. The upper end is the gap
+lengthened by the foot's reach along the section ellipse (`Foot::gap_reading`),
+as the section above suspected, and that reach is wider than the band. It does
+not shrink with psi. The refusal says to move the parts, and the parts meet
+plainly. The reading is shared, so other poses will meet it.

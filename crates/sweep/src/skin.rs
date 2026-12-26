@@ -328,10 +328,11 @@ pub enum SkinError {
     },
     /// The loft's match does not decide its walls.
     Match(MatchError),
-    /// Two consecutive struts share a point on both sections of a slab,
-    /// so they are one line there and the wall between them has no width.
-    /// The wall opens in another slab, and that is not built: the slab's
-    /// one edge would be both struts.
+    /// Two consecutive struts of the author's list share a point on both
+    /// sections of a slab, one of them part way along a side, so they are
+    /// one edge there. An edge that ends part way along a side is named by
+    /// its strut, and this one would be both. Where both points are
+    /// vertices the vertices name it, and it is built.
     StrutsShareASlab {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -1726,7 +1727,7 @@ pub fn loft_geometry<L: SectionLoop>(
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     skin_strips(
         validated,
@@ -2297,7 +2298,11 @@ pub(crate) fn body_walls<T: SpanLocate>(
             lp.iter()
                 .map(|strip| {
                     if v_degree == 1 && strip.len() >= 3 {
-                        strip.windows(2).map(section_slab).collect()
+                        let any = strip.iter().find_map(RimCurve::side);
+                        strip
+                            .windows(2)
+                            .map(|pair| section_slab(pair, any))
+                            .collect()
                     } else {
                         skin_with(&strip_rows(strip)?, v_degree, &params, stated.as_ref())
                             .map(|w| vec![Arc::new(w)])
@@ -2313,17 +2318,22 @@ pub(crate) fn body_walls<T: SpanLocate>(
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
 /// and weights copied, a corner's being the [`row`] it gives beside the
 /// other, and the `u` knots `pair[0]`'s. So a section that is a corner
-/// between two slabs is written in each beside that slab's side. The pole
+/// between two slabs is written in each beside that slab's side. Where
+/// both are corners the slab has no wall there, and what is written, on the
+/// knots of the strip's `any` side, is on no face. The pole
 /// counts are checked and the `u` knots are not: [`compatible_strips`]
 /// refines a strip's curves onto one knot vector, and comparing two
 /// curves' knots here would read them as `f64` past the carrier's interim
 /// funnel (`scripts/gates/knots-f64-interim.sh`).
-fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+fn section_slab<T: SpanLocate>(
+    pair: &[RimCurve<T>],
+    any: Option<&NurbsCurve3<T>>,
+) -> Result<Arc<NurbsSurface<T>>, SkinError> {
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
-    let Some(side) = lower.side().or(upper.side()) else {
-        unreachable!("a slab's wall has a side on one of its sections ([`resolve`])")
+    let Some(side) = lower.side().or(upper.side()).or(any) else {
+        unreachable!("no strut is another's twin on every section ([`resolve`])")
     };
     let (lower, upper) = (row(lower, side)?, row(upper, side)?);
     let n = lower.control().len();
@@ -2435,7 +2445,7 @@ pub fn loft_parameters<L: SectionLoop>(
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
 }
@@ -2491,7 +2501,7 @@ pub fn sweep_geometry<L: SectionLoop>(
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
     let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &LoftMatch::InOrder, v_degree, tol)?;
+    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
     let one = cut_sections(&sides[..1], &struts);
     let compat = grid_rows(&compatible_strips(&swept_curves(&one[0], &places)?)?)?;
     // The carry's parameters are its station shares, `i / (stations −

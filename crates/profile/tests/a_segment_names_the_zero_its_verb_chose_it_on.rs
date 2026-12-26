@@ -104,6 +104,7 @@ fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
             Open.at(pt(lit(0.5), lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .line(lit(0.5) + lit(0.375).sqrt() + off, tol())?
+                .tangent()
                 .fillet_arc(
                     lit(0.125),
                     Center {
@@ -127,7 +128,12 @@ fn a_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
         |off| {
             Open.at(pt(lit(0.0), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol())?
-                .tangent_arc_to(pt(lit(1.0), off), tol())?
+                .arc_to(
+                    End {
+                        p: pt(lit(1.0), off),
+                    },
+                    tol(),
+                )?
                 .line_to(pt(lit(1.0), lit(1.0)), tol())?
                 .line_to(Start, tol())
         },

@@ -52,6 +52,11 @@ pub struct VerbOut<T: topo::AtRestPolicy, R> {
     /// verb states [`geom_core::WorkNeed::ONE`] where it answers, and one
     /// that comes to ask such a question joins its need there instead.
     pub need: geom_core::WorkNeed,
+    /// What the door's gate decided of the cells it made, against the
+    /// result's other solids ([`topo::MadeRead`]): empty where the door's
+    /// gate does not read them. A record of the body cites a row of these
+    /// by its place after [`Self::coincidences`].
+    pub made: topo::MadeRead,
 }
 
 /// **The boolean's record**: the fields of the kernel's `BooleanBody`
@@ -69,6 +74,8 @@ pub struct BooleanRecord<T: Real> {
     /// Per result face, and per discarded face, the operand faces whose
     /// area it holds.
     pub holdings: topo::Holdings,
+    /// The region each discard row of [`Self::naming`] lost.
+    pub lost: topo::LostRegions<T>,
 }
 
 /// **What the split produced**: its two sides, each a body or the
@@ -98,6 +105,9 @@ pub struct SplitOut<T: topo::AtRestPolicy> {
     /// The coincidences the split decided from values (its pinches), in
     /// the operand's keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// What each side's gate decided of the cells the cut made on it, above
+    /// then below ([`topo::SplitResult::made`]).
+    pub made: [topo::MadeRead; 2],
 }
 
 /// **What a two-operand verb produced**: the typed empty success, or a
@@ -253,6 +263,7 @@ impl<T: DoorScalar> Blend<T> {
             record: naming,
             coincidences,
             need: geom_core::WorkNeed::ONE,
+            made: topo::MadeRead::default(),
         })
     }
 }
@@ -340,6 +351,14 @@ impl Boolean {
                     coincidences,
                     verdicts,
                     holdings,
+                    lost,
+                    // A pair's crossings are read at the vertices its
+                    // result holds; only an n-ary run's judgements are
+                    // asked at another body's.
+                    dissolved: _,
+                    // Read by the door that ran it, which refuses an
+                    // overlap of two solids that a union joined.
+                    joined: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
@@ -348,9 +367,11 @@ impl Boolean {
                         naming,
                         verdicts,
                         holdings,
+                        lost,
                     },
                     coincidences,
                     need: geom_core::WorkNeed::ONE,
+                    made: topo::MadeRead::default(),
                 })
             }
         };
@@ -475,12 +496,14 @@ impl<T: DoorScalar> Split<T> {
             below,
             naming,
             coincidences,
+            made,
         } = split(operand, &self.plane, tol).map_err(VerbError::Split)?;
         Ok(SplitOut {
             above,
             below,
             record: naming,
             coincidences,
+            made,
         })
     }
 }
@@ -531,7 +554,12 @@ impl<T: DoorScalar> Shell<T> {
         // Exhaustive destructure, deliberately: a field grown onto
         // `Shelled` breaks this door at compile time instead of
         // silently vanishing in the move.
-        let Shelled { body, naming, need } = door
+        let Shelled {
+            body,
+            naming,
+            need,
+            made,
+        } = door
             .open(operand, *thickness, open, tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
@@ -540,6 +568,7 @@ impl<T: DoorScalar> Shell<T> {
             // The shell's offsets glue nothing a margin decided.
             coincidences: Vec::new(),
             need,
+            made,
         })
     }
 }
@@ -575,6 +604,7 @@ impl<T: DoorScalar> Draft<T> {
             // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
             need: geom_core::WorkNeed::ONE,
+            made: topo::MadeRead::default(),
         })
     }
 }

@@ -55,3 +55,15 @@ clips the tube's flat end: torus `3v1` and plane `5v3` across a spiric, Edge
 tube's end circle at about 170 degrees on the torus. On the plane it meets the
 chord that the flat end cuts, and the plane face turns by about 334 degrees.
 Which reading each lacks was not traced.
+
+## A donut that bulges out of a prism in two places (2026-12-25, from SCALAR)
+
+One more sound body that the question refuses, perhaps for the same reason: the
+donut `R = 1.5`, `r = 0.5`, united with a hexagonal prism along its axis. On main
+`40be0580752` at ε 1e-9, all faces and 65,536 pairs, it is
+`Uncertified { a: 3v1, b: 10v3, shared: Edge(27v1), arm: Departure }`, a prism
+plane and a torus face, after 126 s at the dev profile. The two torus faces alone
+are `Embedded`. Not traced to a cell, so whether the vertex is a reflex corner
+here is not known. It runs as
+`crates/sweep/examples/two_torus_regions_probe.rs` on
+`scalar/probe-two-torus-regions`.

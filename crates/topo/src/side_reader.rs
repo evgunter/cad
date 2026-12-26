@@ -48,11 +48,10 @@ geom_core::decisions! {
         /// is not.** The side a ray reads is the same for every ray
         /// from outside the body, on a shell whose every face's
         /// sense agrees with its traversal: check 6 refuses a face
-        /// where the two disagree, before any role is read, and a
-        /// curved face whose side it cannot read is the premise's
-        /// gap (`ValidationError::CurvedSenseInverted`'s
-        /// exemptions, the spline reading's including loops that bound no
-        /// one region, `crate::spline_trim::ChartSideUnread::NoOneRegion`). So where
+        /// where the two disagree, before any role is read, and a curved
+        /// face whose side it does not read, unless its loops encode none.
+        /// Those are the premise's gap, and
+        /// `ValidationError::CurvedSenseInverted` lists them. So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
@@ -94,9 +93,6 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
-        /// The two ends of a ray's enclosed distance from a line edge
-        /// disagree.
-        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.
@@ -904,7 +900,7 @@ enum Aimed {
 /// [`AIM_INCIDENCE`] to `normal`, turned off the coordinate planes
 /// ([`AIM_TURN`]), read off the sign of its count from a start a radius
 /// before the near end of the selection's ball about `aim`
-/// ([`selection_ball`]).
+/// ([`crate::solid_contain::selection_ball`]).
 ///
 /// The ray is its line through `aim` along `−out` and the advance it
 /// starts at, never a start point and a direction read back off it: the
@@ -960,6 +956,11 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             AIMED_ROWS.order(),
             band,
             RayHit::count,
+            |at, place| {
+                place
+                    .read(at, AIMED_ROWS, band)
+                    .map_err(|f| f.map(|e| Unread::Mark(SetAsideWhy::Crossing(e))))
+            },
             |a, b| {
                 a.pair_as(body, b, AIMED_ROWS.order(), band).map_err(|f| {
                     f.map(|(near, gap, far)| {
@@ -1004,7 +1005,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         },
     )
 }
-/// **The radius of each solid's ball about `aim`** ([`selection_ball`]):
+/// **The radius of each solid's ball about `aim`** ([`crate::solid_contain::selection_ball`]):
 /// an aimed ray from `aim` starts a radius before the ball's near end
 /// ([`aimed_ray`]), and the probes read the ball's scale off it. A solid
 /// with no face aims no ray, and reads as such: the ball is asked only of
@@ -1213,7 +1214,9 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
 /// `face`, its faces' order turned left by `turn` and reversed where
 /// `reversed` (an order permutation), each as `(from, to, count,
 /// sideless)` — a mark is sideless — or the fault the walk raised, as
-/// text: the probes read a whole ray's count off it.
+/// text. **It reads every place along the ray**, where a count reads only
+/// those it reaches ([`crate::ray_walk::Crossings::read_every_place`]), so
+/// a mark or a fault here may be one that no answer of the ray meets.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn ray_counts(
     body: &Body<f64>,
@@ -1241,7 +1244,7 @@ pub(crate) fn ray_counts(
     geos.rotate_left(turn % n);
     let ball = crate::solid_contain::selection_ball(body, sel.faces(), ray.line().origin, band)
         .map_err(|e| format!("{e:?}"))?;
-    let crossings = ray_crossings(
+    let mut crossings = ray_crossings(
         body,
         &crate::solid_contain::RayFaces::every(&geos),
         (ball, ray.line().dir, ray.start()),
@@ -1249,6 +1252,9 @@ pub(crate) fn ray_counts(
         AIMED_ROWS,
     )
     .map_err(|e| format!("{e:?}"))?;
+    crossings
+        .read_every_place(|at, place| place.read(at, AIMED_ROWS, band))
+        .map_err(|e| format!("{e:?}"))?;
     Ok(crossings
         .all()
         .into_iter()
@@ -1372,6 +1378,33 @@ mod pre_filter_tests {
         let body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let faces = body.faces().map(|(k, _)| k).collect();
         (body, faces)
+    }
+
+    /// **A ray aimed at some faces reads the edges of those faces, and no
+    /// other edge of the body**: beside a brick, another whose every edge
+    /// names a curve that is gone, which a read of it panics on, and
+    /// claims the two sides of one of the first brick's edges. Red for a
+    /// pass over the body's edges, which costs a body of many solids the
+    /// square of them: one that reads each edge, and one that passes over
+    /// those whose sides the ray does not cross.
+    #[test]
+    fn an_aimed_ray_reads_no_edge_off_its_selection() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let (mut body, faces) = brick_and_faces(tol);
+        let beside = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let grafted = crate::graft_disjoint_all_keyed(&mut body, &beside).expect("grafts");
+        let own: Vec<_> = body.edges().map(|(_, e)| (e.he_plus, e.he_minus)).collect();
+        for ((edge, _), (he_plus, he_minus)) in beside.edges().zip(own) {
+            let edge = grafted.edge(edge).expect("a graft maps every edge");
+            let record = body.get_edge_mut(edge).expect("the edge resolves");
+            record.curve = crate::geometry::CurveKey::default();
+            record.he_plus = he_plus;
+            record.he_minus = he_minus;
+        }
+        let sel = SolidFaces::select(&body, faces).expect("the faces select");
+        let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
+        assert!(matches!(read, Ok(Ok(Strict::Out))), "{read:?}");
     }
 
     /// The predicates an aimed ray logs.

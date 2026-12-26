@@ -127,20 +127,26 @@ pub(super) fn door_shape<T: Decide>(
             .ok_or(DoorRefusal::Invariant(
                 "a method read more roots than its degree allows",
             )),
-        Some(&(_, WindowOf::End(_, diag))) => Err(DoorRefusal::Escalated(diag)),
-        Some(&(_, WindowOf::Stretch(fault) | WindowOf::Root(_, fault))) => match fault {
-            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => {
-                Err(DoorRefusal::Escalated(diag))
+        Some(&(_, of, left)) => {
+            // The door refuses on it.
+            left.rests();
+            match of {
+                WindowOf::End(_, diag) => Err(DoorRefusal::Escalated(diag)),
+                WindowOf::Stretch(fault) | WindowOf::Root(_, fault) => match fault {
+                    MeetFault::Escalated(diag) | MeetFault::Touch(diag) => {
+                        Err(DoorRefusal::Escalated(diag))
+                    }
+                    MeetFault::Unsettled(why) => Ok(Err(why)),
+                    MeetFault::Contradiction { readings } => Err(DoorRefusal::Invariant(readings)),
+                    MeetFault::Desync
+                    | MeetFault::Unwalked(_)
+                    | MeetFault::Unsupported { .. }
+                    | MeetFault::SurfaceUnread { .. } => Err(DoorRefusal::Invariant(
+                        "a root door's method answered a window of no root door",
+                    )),
+                },
             }
-            MeetFault::Unsettled(why) => Ok(Err(why)),
-            MeetFault::Contradiction { readings } => Err(DoorRefusal::Invariant(readings)),
-            MeetFault::Desync
-            | MeetFault::Unwalked(_)
-            | MeetFault::Unsupported { .. }
-            | MeetFault::SurfaceUnread { .. } => Err(DoorRefusal::Invariant(
-                "a root door's method answered a window of no root door",
-            )),
-        },
+        }
     }
 }
 

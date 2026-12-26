@@ -5114,6 +5114,9 @@ fn rounds_at_the_wall(
     );
     let last = match **refusal {
         SsiError::CertificateLimb { limb, margin } => (limb, RoundMargin::Over(margin)),
+        SsiError::CertificateEscalated { limb, cause } if cause.edge_reach().above => {
+            (limb, RoundMargin::Over(cause.margin))
+        }
         SsiError::CertificateEscalated { limb, cause } => (limb, RoundMargin::InBand(cause.margin)),
         ref other => panic!("{at}: a limb's refusal stands: {other:?}"),
     };
@@ -5234,8 +5237,8 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
         .filter_map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(m) => Some(m),
-                    other => panic!("a point margin: {other:?}"),
+                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => Some(hi),
+                    other => panic!("a bound's two ends: {other:?}"),
                 }
             }
             RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,

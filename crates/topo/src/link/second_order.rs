@@ -214,7 +214,7 @@ pub(super) fn thorns<T: Decide>(
         // pair, so an agreement read past an unread pair would claim a
         // convexity no reading showed.
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let side = match climb_agreeing(
+        let side = match climb_agreeing::<T, _, _, _>(
             pairs,
             |(i, j)| {
                 let (ta, a) = vertex(i);

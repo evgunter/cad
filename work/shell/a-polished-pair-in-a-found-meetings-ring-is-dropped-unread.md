@@ -5,7 +5,7 @@ title: A polished pair whose point lies in a found meeting's ring is taken for t
 status: open
 opened: 2026-12-24
 priority: P1
-cost: M
+cost: H
 ---
 
 
