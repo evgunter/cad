@@ -1711,9 +1711,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
-    /// RESERVED empty slot: the solved witness assignment, filled by
-    /// the sketch solver `docs/DESIGN.md` `[open.sketch-solver]` adopts
-    /// when constraint-driven sketches have a consumer.
+    /// RESERVED empty slot, from the earlier form of the sketch
+    /// contract; it goes when `docs/DESIGN.md` `[sketches]` is built.
     pub witness: WitnessSlot,
     /// The node's input-content hash (spec D4) — the memo currency.
     pub content_key: ContentKey,
@@ -1956,9 +1955,8 @@ pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
-/// D2): no solver is in the tree, and `docs/DESIGN.md`
-/// `[open.sketch-solver]` adopts one when constraint-driven sketches
-/// have a consumer.
+/// D2): no solver is in the tree, and the stub goes when
+/// `docs/DESIGN.md` `[sketches]` is built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WitnessSlot {}
 
@@ -3402,10 +3400,8 @@ pub enum NodeErrorKind {
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
-    /// sketch solver is in the tree (`docs/DESIGN.md`
-    /// `[open.sketch-solver]`, which waits on constraint-driven
-    /// sketches having a consumer): the arm exists so the solver lands
-    /// as logic, not a schema change.
+    /// sketch solver is in the tree. The arm is the earlier form of the
+    /// refusal that `docs/DESIGN.md` `[sketches.drawing]` asks for.
     WitnessBifurcation(crate::witness::WitnessBifurcation),
     /// An `InstantiatePart` node could not produce its part's placed
     /// body (ASM-2A D-3). The reference names WHICH document was being
@@ -9380,10 +9376,6 @@ where
         node,
         &crate::param_source::definitions_of(doc),
         &|var| doc.selection(var),
-        &|var| {
-            doc.pick_path(doc.through_sources(var).read)
-                .map(|(_, path)| path)
-        },
         &slot_values,
         &nominal_values,
         input.payload(),
@@ -9835,13 +9827,6 @@ mod tag {
             AT = 1,
             FAMILY = 2,
         }
-        /// The word before a node's picked reads ([`crate::VarDef::Pick`]),
-        /// written only by a node holding one; then each picked read's
-        /// place among the node's body seats, its path's length and the
-        /// path, step by step.
-        pick {
-            READS = 1,
-        }
         /// What a constraint states: a mate or a value
         /// ([`crate::mate::ConstraintKind`]).
         constraint_kind {
@@ -10149,7 +10134,6 @@ fn content_key<'d, T>(
     node: &crate::node::Node<ProfileProgram>,
     defs: crate::param_source::Definitions<'_, '_>,
     selections: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Select>,
-    picks: &dyn Fn(crate::VarId) -> Option<Vec<crate::VarId>>,
     slot_values: &slots::SlotValues<T>,
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
@@ -10771,6 +10755,8 @@ where
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
     }
+    // A picked read's path is among the pose words
+    // (`wire::pose::key_words`), which go over every operand.
     let indexed: Vec<(usize, usize)> = node
         .body_reads()
         .into_iter()
@@ -10803,25 +10789,6 @@ where
             h.write_u64(keys.len() as u64);
             for key in keys {
                 h.write_u64(key.len() as u64);
-            }
-        }
-    }
-    // A pick of a pick reads by its whole path ([`Doc::pick_path`]): the
-    // inner pick can move where the outer one's own steps do not.
-    let picked: Vec<(usize, Vec<crate::VarId>)> = node
-        .body_reads()
-        .into_iter()
-        .enumerate()
-        .filter_map(|(place, (_, read))| picks(read.read).map(|path| (place, path)))
-        .collect();
-    if !picked.is_empty() {
-        h.write_tag(tag::pick::READS);
-        h.write_u64(picked.len() as u64);
-        for (place, path) in picked {
-            h.write_u64(place as u64);
-            h.write_u64(path.len() as u64);
-            for step in &path {
-                h.write_id(step.0);
             }
         }
     }

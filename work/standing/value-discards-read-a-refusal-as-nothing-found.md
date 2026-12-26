@@ -95,3 +95,13 @@ points before it, so the escalation is superseded by it.
 `turn` is gone. `Sweep::turn_in` reads a slope with no proved sign as no
 turn found, and that loses no refusal: the cell stays open, is halved, and
 escalates at the floor.
+
+## Read 2026-12-26 (nothing run)
+
+Some of the listed arms, by what the caller does with the `None` or `false`:
+
+- **Right to discard:** `locus.rs` `plane_cylinder_locus` and `cylinders_locus`: `None` goes to `definite_over_in_band`, which then raises the first in-band reading, so no refusal is lost. `certify.rs` `named_by_parallelism`: it only names a refusal already made. `link.rs` `off` and `at`: the `Err` is `AtTheAxis` (no value there), not a band reading. `stackup.rs` `stackup`: the same `derivative` error is pushed to `blockers` a few lines on.
+- **Refuses, but without its reading:** `props/curved.rs` `sphere_region_cover` turns a band reading into `SeamCover::Unresolved`, which `validate.rs` `census_finding` raises as `SeamRegionCoverUnresolved { face }`, with no margin.
+- **Still a loss:** `join.rs` `germ_side` (`Ok(Sign::Zero) | Err(_) => None`). `seam_germ_side` maps that `None` to `Rung::Passes`, so a germ in band is not even kept, and `Climb::Undecided` is then dropped as recorded above.
+- **Fixed or gone:** `join.rs` `holding_face_normal` now carries its refusal as `HoldingUnread`, and `seam_germ_side` ranks it. `census_finding` has no `Err` arm. `boolean/plane_eq.rs` is gone, and no `fn senses` or `fn cone_axial_window` is under `crates/topo/src`.
+- The other listed arms were not read.
