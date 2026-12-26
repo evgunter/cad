@@ -2,8 +2,9 @@
 id: main-red-two-bent-pipe-import-rows-are-over-the-one-second-bar
 kind: issue
 title: Main red on 12-26: two bent-pipe import rows are over the one-second bar
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: E
 ---
@@ -22,3 +23,9 @@ every run that tests `step-import` is red.
 
 **Done** when each is faster, or in the slow set beside the file's other eight,
 by whoever knows what it proves.
+
+## Closed (2026-12-26)
+
+Both went to the slow set in `e3d78f9f145`. Their cost was the search that
+`exch/stand-off-starts-from-the-closed-form` cuts short: on one 4-core box they
+now take 2.0 s and 0.45 s.
