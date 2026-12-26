@@ -16,6 +16,7 @@ use topo::{
     ValidationError, VertexKey,
 };
 
+use crate::census_asks_support;
 use crate::line_contact_support::circle;
 
 fn tol() -> Tol {
@@ -210,31 +211,12 @@ fn all_findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError
 /// [`all_findings`], but for the pairs in reach that it leaves unread, which
 /// [`unread`] names.
 fn findings(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<ValidationError> {
-    let mut found = all_findings(body, pairs);
-    found.retain(|e| !matches!(e, ValidationError::CensusUndecidable { .. }));
-    found
+    census_asks_support::read(all_findings(body, pairs))
 }
 
-/// The pairs that [`all_findings`] leaves unread: two faces by the kinds of
-/// their carriers, two solids as such.
+/// The pairs that [`all_findings`] leaves unread.
 fn unread(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<String> {
-    let kind = |x: topo::EntityId| match x {
-        topo::EntityId::Face(f) => format!("{:?}", body.face_surface(f).unwrap().kind()),
-        topo::EntityId::Solid(_) => "Solid".to_owned(),
-        x => format!("{x:?}"),
-    };
-    let mut out: Vec<_> = (all_findings(body, pairs).iter())
-        .filter_map(|e| match e {
-            ValidationError::CensusUndecidable { a, b, .. } => {
-                let mut pair = [kind(*a), kind(*b)];
-                pair.sort();
-                Some(pair.join("-"))
-            }
-            _ => None,
-        })
-        .collect();
-    out.sort();
-    out
+    census_asks_support::unread(body, &all_findings(body, pairs))
 }
 
 /// How far along a curve that bends as a half-unit circle a touch can be from
@@ -484,8 +466,8 @@ fn a_touch_joined_to_an_edges_end_is_the_end_vertexs() {
         let on_ball = (vertex_at(&body, near), line, body);
         let (body, arc, end) = disc_on_its_rim(|_| (2.0, 2.0), at.height());
         let top = top(&body, 1.0);
-        for (what, (vertex, (edge, face), body)) in
-            [("the ball", on_ball), ("the disc", (end, (arc, top), body))]
+        for (disc, (vertex, (edge, face), body)) in
+            [(false, on_ball), (true, (end, (arc, top), body))]
         {
             let by_vertex = [(Cell::Vertex(vertex), Cell::Face(face))];
             let by_edge = [(Cell::Edge(edge), Cell::Face(face))];
@@ -494,9 +476,10 @@ fn a_touch_joined_to_an_edges_end_is_the_end_vertexs() {
             // What is left unread, which `findings` drops: nothing about the
             // disc with the touch on record. The ball leans over the slab's
             // edge, and is read against the plane of the top beside it.
-            let (curved, disc) = match what {
-                "the ball" => ("Plane-Sphere", false),
-                _ => ("Cylinder-Plane", true),
+            let (what, curved) = if disc {
+                ("the disc", "Cylinder-Plane")
+            } else {
+                ("the ball", "Plane-Sphere")
             };
             let left = |curved_pairs: usize| {
                 let mut left = vec![curved; curved_pairs];
@@ -558,6 +541,10 @@ fn a_touch_whose_run_passes_over_the_faces_edge_is_that_edges() {
         let bound = edge_between(&body, p, q);
         let edges = (Cell::Edge(arc), Cell::Edge(bound));
         assert_eq!(findings(&body, &[edges]), [], "the touch {what} the face");
+        // A record of two edges says nothing of the faces beside them.
+        let mut left = vec!["Cylinder-Plane"; 4];
+        left.extend(["Plane-Plane", "Plane-Plane", "Solid-Solid"]);
+        assert_eq!(unread(&body, &[edges]), left, "the touch {what} the face");
         let stale = ValidationError::StaleContactDeclaration {
             declaration: StaleDeclaration::EdgeFace {
                 edge: arc,
@@ -926,6 +913,8 @@ fn a_touch_restated_on_an_arc_that_meets_the_edge_twice_stands() {
         let stale =
             |e: &ValidationError| matches!(e, ValidationError::StaleContactDeclaration { .. });
         assert!(!of_end.iter().any(stale), "the end at {x}: {of_end:?}");
+        let left = [["Cylinder-Plane"; 2], ["Plane-Plane"; 2]].concat();
+        assert_eq!(unread(&body, &[(end, line)]), left, "the end at {x}");
     }
 }
 

@@ -887,6 +887,8 @@ mod blend_value_decided_rows;
 mod bodies_that_touch_nowhere_hold_no_record;
 #[path = "bool5r1_probes.rs"]
 mod bool5r1_probes;
+#[path = "census_asks_support.rs"]
+mod census_asks_support;
 #[path = "census_reads_conic_records.rs"]
 mod census_reads_conic_records;
 #[path = "cert5_offgrid_knot_rational.rs"]

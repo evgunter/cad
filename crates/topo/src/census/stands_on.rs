@@ -26,9 +26,8 @@
 //! - **An edge of `W`** ([`edge_held`]). One that lies in `P` is a touch
 //!   along its length, and has to be on record as an edge ([`Held::edges`]).
 //!   Elsewhere its least height is at an end, or at the one trough of a
-//!   conic, which is an end's touch where the edge runs from it to that end
-//!   within the band ([`touch_end`]); a spline's inside has none where
-//!   [`rises`] proves it.
+//!   conic, which is an end's touch where an end is on `P` too
+//!   ([`trough_held`]); a spline's inside has none where [`rises`] proves it.
 //! - **The carrier's crests** toward `P` ([`crate::cover::crests_toward`]),
 //!   for a kind that has them, each off `W`, above `P`, on `W`'s boundary,
 //!   which the edges answer for, or joined to a touch of that boundary
@@ -61,7 +60,6 @@ use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::point::touch_end;
 use crate::body::Body;
 use crate::contain::FaceContainment;
 use crate::cover::{Trough, conic_trough, edge_cover, edge_end_point, trough_of};
@@ -189,8 +187,7 @@ impl<T: Decide> Over<T> {
 
 /// `W`'s boundary where it is on the plane: its vertices there, the edges
 /// lying in the plane, and the troughs on record that are no vertex.
-struct OnPlane<'a, T: Real> {
-    plane: &'a Surface<T>,
+struct OnPlane<T: Real> {
     vertices: BTreeMap<VertexKey, Point3<T>>,
     edges: BTreeSet<EdgeKey>,
     troughs: Vec<Point3<T>>,
@@ -198,7 +195,7 @@ struct OnPlane<'a, T: Real> {
     least: Option<T::Value>,
 }
 
-impl<T: Decide> OnPlane<'_, T> {
+impl<T: Decide> OnPlane<T> {
     /// Takes in a part of the boundary that is nowhere below `height`.
     fn lowers_to(&mut self, height: T::Value) {
         self.least = Some(self.least.map_or(height, |least| least.min(height)));
@@ -238,7 +235,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     held: &Held,
     band: Band,
 ) -> Shown {
-    let Ok(plane @ &Surface::Plane { frame }) = y.proven_face(f).surface() else {
+    let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
         return Err(Unshown::No);
     };
     let up = planar_axis(y, f, band).ok_or(Unshown::No)?.get();
@@ -246,7 +243,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         origin: frame.origin(),
         up,
     };
-    let (on, rises) = boundary(x, w, (plane, over), held, band)?;
+    let (on, rises) = boundary(x, w, over, held, band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
     };
@@ -274,15 +271,14 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
 /// `face`'s boundary read against the plane, refused where a part of it that
 /// is not on record is on the plane or below it, or does not read; and whether
 /// any of it is above.
-fn boundary<'a, T: geom_brep::ScalarLanes>(
+fn boundary<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    (plane, over): (&'a Surface<T>, Over<T>),
+    over: Over<T>,
     held: &Held,
     band: Band,
-) -> Shown<(OnPlane<'a, T>, bool)> {
+) -> Shown<(OnPlane<T>, bool)> {
     let mut on = OnPlane {
-        plane,
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
         troughs: Vec::new(),
@@ -349,7 +345,7 @@ fn vertex_held<T: Decide>(
     (v, p): (VertexKey, Point3<T>),
     over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<'_, T>,
+    on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown<bool> {
     on.lowers_to(over.height(p).without_tangent());
@@ -398,7 +394,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     e: EdgeKey,
     over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<'_, T>,
+    on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown {
     // cover-reader: namesake — the critical points of an edge's height, and no cover
@@ -430,38 +426,40 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     }
     // One that lies in the plane is off the record here.
     show(decide(StandsOnRead::EdgeMost, Margin::of(hi), band)? == Sign::Positive)?;
+    let mut stands_on_an_end = false;
     for end in both {
-        vertex_held(end, over, held, on, band)?;
+        stands_on_an_end |= !vertex_held(end, over, held, on, band)?;
     }
     if let Trough::Conic(conic) = trough.ok_or(Unshown::No)? {
         // cover-reader: namesake — a conic's least point, and no cover
         let trough = conic_trough(conic, over.up);
-        trough_held(body, e, trough, over, held, on, band)?;
+        if over.sign(trough, band)? == Sign::Zero && !stands_on_an_end {
+            trough_held(body, e, trough, held, on, band)?;
+        }
     }
     Ok(())
 }
 
 /// That the trough of a conic edge, the one inner point its height can be
-/// least at, is no touch off the record: below the plane, where the edge's
-/// own least height puts it off the edge; the touch of an end on record
-/// ([`touch_end`]: a record of the edge would be stale); a touch of an edge on
-/// record; or off the edge. Where whose touch it is does not read, no end
-/// holds it, and it is refused unless one of the others does.
+/// least at, is no touch off the record: a touch of an edge on record, or off
+/// the edge. It is asked where the trough is on the plane and neither end is.
+///
+/// Below the plane the edge's own least height puts the trough off the edge.
+/// With an end on the plane, and so on record, the trough is that end's touch
+/// (C5's end rule), and none of the edge is asked for: a conic's height
+/// only rises from its trough to its top, either way round, so on the way along
+/// the edge from the trough to that end it stays between their two heights.
+/// Where that way goes over the top, the edge's other end is met first on the
+/// other way round, no higher than this one, and so is on the plane and on
+/// record too, and the way to it does not go over the top.
 fn trough_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     trough: Point3<T>,
-    over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<'_, T>,
+    on: &mut OnPlane<T>,
     band: Band,
 ) -> Shown {
-    if over.sign(trough, band)? != Sign::Zero {
-        return Ok(());
-    }
-    if touch_end((body, e), on.plane, band).is_some_and(|v| on.vertices.contains_key(&v)) {
-        return Ok(());
-    }
     if held.edges.contains(&e) {
         on.troughs.push(trough);
         return Ok(());
@@ -565,7 +563,7 @@ fn ruling_between<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     surface: &Surface<T>,
-    on: &OnPlane<'_, T>,
+    on: &OnPlane<T>,
     band: Band,
 ) -> Shown {
     let points = on.points();
@@ -589,7 +587,7 @@ fn circle_between<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     surface: &Surface<T>,
     over: Over<T>,
-    on: &OnPlane<'_, T>,
+    on: &OnPlane<T>,
     band: Band,
 ) -> Shown {
     let (Surface::Torus { frame, .. } | Surface::Spindle { frame, .. }) = surface else {
