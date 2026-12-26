@@ -1053,6 +1053,16 @@ pub trait Real:
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
 
+    /// **`stored`'s value, moving as `self` moves**: for a combination of
+    /// values that are all one stored value, which over the reals is that
+    /// value and whose derivative is the combination's own, since values
+    /// that agree at this parameter need not agree beside it. At a scalar
+    /// with no tangent, `stored` itself; at a dual, `stored`'s value over
+    /// `self`'s tangent. There is no default, as for
+    /// [`Real::difference_dot`].
+    #[must_use]
+    fn with_value_of(self, stored: Self) -> Self;
+
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
     /// that axis, posed so their digits are their own** ([`AxisFoot`]).
@@ -3535,6 +3545,10 @@ impl Real for f64 {
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
         let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         v.map(|x| x / n)
+    }
+
+    fn with_value_of(self, stored: Self) -> Self {
+        stored
     }
 
     /// The double-double reading where it already holds the belly

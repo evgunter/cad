@@ -363,7 +363,7 @@ pub fn collapsed_sides<T: Real>(
 }
 
 /// **Whether a row of points is one stored point**: every point the
-/// first by the scalar's identity channel
+/// first by its value's identity channel, at a dual as at its base
 /// ([`geom_core::bit_identity::one_stored_point`]), and `false` for an
 /// empty row. The one reading of a collapsed side
 /// ([`spline_collapsed_row`]), and of a skin's pinned row, which the loft

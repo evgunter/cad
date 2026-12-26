@@ -108,6 +108,8 @@ mod a_closed_rider_lying_in_a_face;
 mod a_closed_spline_wall_cut_across_its_seam;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_collapsed_side_at_a_dual.rs"]
+mod a_collapsed_side_at_a_dual;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_cone_cap_whose_rim_overruns_its_crossing_is_refused.rs"]
