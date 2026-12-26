@@ -182,7 +182,9 @@ fn no_curve_is_answered_over_a_box_only_where_every_member_has_none() {
             let over = said(pair, Interval::from_bounds(lo, hi));
             assert_eq!(over, Said::Undecided, "{pair:?} over [{lo}, {hi}]");
         }
-        let in_band = 0.5 * (band().zero() + band().escalate());
+        // In band at any reach of one to five metres that a lean is levered
+        // over.
+        let in_band = 2.0 * band().zero();
         assert_ne!(said(pair, in_band), Said::None, "{pair:?} in band");
     }
 }
