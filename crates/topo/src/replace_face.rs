@@ -2609,8 +2609,26 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
     join: bool,
 ) -> Result<StagedMove, ReplaceFaceError<T>> {
     let mut staged = body.clone();
+    let taken = {
+        let mut work = staged.begin_surgery();
+        crate::cuts::TakenOff::of(&mut work, line.clone(), delta, band, tol)
+    };
+    let taken = match taken {
+        // The arcs that the cuts parted are stated on curves of their own, as
+        // an import states them. The walls moved by nothing state each on
+        // their own section, which runs on past an arc's ends.
+        Err(ReplaceFaceError::Join {
+            refusal: crate::boolean::JoinRefusal::CarrierUnsupported { .. },
+        }) => {
+            eprintln!("DBG restated");
+            staged = body.clone();
+            let still: Vec<(&[FaceKey], T)> = moves.iter().map(|&(f, _)| (f, T::zero())).collect();
+            offset_charts_staged(&mut staged, &still, band, tol, allowance, false)?;
+            crate::cuts::TakenOff::of(&mut staged.begin_surgery(), line, delta, band, tol)?
+        }
+        taken => taken?,
+    };
     let mut work = staged.begin_surgery();
-    let taken = crate::cuts::TakenOff::of(&mut work, line, delta, band, tol)?;
     let left: Vec<(Vec<FaceKey>, T)> = moves
         .iter()
         .map(|&(faces, d)| (taken.standing(faces), d))
@@ -2899,6 +2917,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         T::section_lane(),
     )?;
     let moved = corners.moved_points();
+    eprintln!("DBG lines {} moved {:?}", lines.len(), moved);
     if let Some(line) = crate::cuts::passed(body, lines, &motion, &moved, band) {
         return round_a_cut(body, moves, line, (band, tol), allowance, join);
     }
@@ -2922,6 +2941,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             let read_over = plan.read_over;
             end_derived(plan, on_loop.as_ref(), &moved, band, tol, T::spline_foot())?;
             if turned_over(plan, band)? {
+                eprintln!("DBG turned {:?} marched {} {:?}->{:?} span {:?} {:?} period {:?} old {:?} on_loop {:?} moved {:?} {:?}", plan.edge, plan.marched, plan.start, plan.end, plan.spec.param_start, plan.spec.param_end, plan.spec.carrier.period().map(|t| t.length()), body.proven_edge(plan.edge).certified().map(|c| (c.params(), c.carrier().eval(c.params().0), c.carrier().eval(c.params().1))), on_loop.as_ref().map(|o| (o.middle, o.others.clone())), moved.get(&plan.start), moved.get(&plan.end));
                 if let Some(wider) = past_the_loops_tip(plan, read_over, &moved)
                     && let Ok(mut again) = planned(plan.edge, &wider)
                     && again.refused.is_none()
