@@ -1666,7 +1666,9 @@ impl EulerOpError {
     /// disagree and the refusal is the kernel's limit: how the edge's two
     /// surfaces meet ([`geom_brep::CertifyError::of_the_pair`]), a chart
     /// image that rounding tips into the band, a chart image the gate has no
-    /// lane to derive or reads in band, and an edge that outlives a merge. Any other refusal of the act is a defect.
+    /// lane to derive (whatever its [`geom_brep::LaneGap`]) or reads in
+    /// band, and an edge that outlives a merge. Any other refusal of the act
+    /// is a defect.
     pub(crate) fn past_the_class_reading(&self) -> bool {
         match self {
             Self::OutlivesMerge { .. } => true,

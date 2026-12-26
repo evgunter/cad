@@ -289,8 +289,9 @@ pub enum EdgeInFaceGap {
     /// past the face's boundary, and no record names a crossing of the
     /// two, or one names an edge of the boundary the edge meets other
     /// than once ([`divide`]). Or the edge crosses the boundary at the
-    /// middle of a piece, where no record names the crossing
-    /// ([`holding`]).
+    /// middle of a piece, where no record names the crossing, and the
+    /// face holds the piece halfway from there to one of its ends
+    /// ([`holding`], which samples no other point).
     Unrecorded,
     /// A record names a crossing of the edge with an edge of the face's
     /// boundary whose meeting with it the curve-pair reader does not
@@ -1956,6 +1957,11 @@ struct Names {
 /// is divided first unless both its ends lie on `f` and no record
 /// names a crossing.
 ///
+/// Those points are a sample. A piece that crosses `f`'s boundary with no
+/// record naming the crossing can lie in `f` between them, and is then
+/// taken as out of `f`
+/// (`work/sectarms/an-edge-on-a-faces-boundary-at-three-sampled-points-is-taken-as-out-of-the-face.md`).
+///
 /// Where whether the carrier lies on `f`'s surface is in band, the
 /// edge's faces are read against `f` first ([`walls_inside`]): the
 /// reading matters only where both go into `f`'s material. Where they
@@ -2103,9 +2109,10 @@ fn holding<T: crate::props::AtRestPolicy>(
     // A middle on `f`'s boundary does not say that the piece is out of
     // `f`: the piece may cross the boundary there with no record naming
     // the crossing. It is asked again halfway to each of its ends. One on
-    // the boundary at all three runs along an edge of `f`, and lies in no
-    // interior: that is two edges on one locus, the census's to read
-    // (`CensusContact::EdgeEdgeOverlap`).
+    // the boundary at all three is taken to run along an edge of `f`: two
+    // edges on one locus, the census's to read
+    // (`CensusContact::EdgeEdgeOverlap`). Three points do not prove it: a
+    // boundary that touches the piece at just those reads the same.
     let beside = on_boundary.chunks_exact(2).flat_map(|piece| {
         let middle = geom::mid_param(piece[0], piece[1]);
         [piece[0], piece[1]].map(|end| geom::mid_param(end, middle))
