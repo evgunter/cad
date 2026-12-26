@@ -78,6 +78,7 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod series;
+mod spheroid_rim;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;

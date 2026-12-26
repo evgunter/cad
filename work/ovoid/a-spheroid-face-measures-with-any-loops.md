@@ -60,8 +60,15 @@ Checked on caps cut by a tilted plane against the double integral of
 `crates/geom-brep/src/props/quad/series.rs` already integrates by
 seventeen-coefficient Taylor jets, its last enclosed over the whole
 panel, halving a panel until that is of the integrand's rounding. The
-edge integral is the same rule on another integrand. `w` branches at
-`s² = κ²/(κ² − 1)`, about `1e-4` past the pole at 100:1, so panels
-crowd there: whether 128 of them do is to be measured first.
+edge integral is the same rule on another integrand
+(`crates/geom-brep/src/props/quad/spheroid_rim.rs`). `w` branches at
+`s² = κ²/(κ² − 1)`, about `5e-5` past the pole at 100:1, so panels crowd
+there. Measured on whole circles, ratios 1.5, 10 and 100 both ways: 27 to
+219 panels, at most 0.3 s in a dev build, enclosures at most `7e-14` wide
+over the greater of 1 and `c/a`, each holding an independent quadrature
+of the textbook's closed forms of `W`. `series.rs`'s own cap of 128 panels
+would not do.
 It reads brackets, so a scalar without a quadrature lane (a dual)
 refuses an edge aslant, typed, as it does every quadrature face.
+
+- 2026-12-26 — Built so far: the edge integral over a given circle. Not yet: the parallels' closed form in `measure`, the loops' sum in place of `latitudes`, the pull-back of an ellipse aslant, the face's own door to the quadrature, and what an edge within ε of a plane section adds to the area's stated error.

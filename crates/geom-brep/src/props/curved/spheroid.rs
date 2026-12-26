@@ -477,6 +477,11 @@ const HALVINGS: usize = 10;
 // work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const TERMS: u16 = 5;
 
+/// [`mean_stretch`] between two latitudes, each its sine and its cosine.
+pub(in crate::props) fn mean_between<T: Real>(ratio: T, lo: (T, T), hi: (T, T)) -> T {
+    mean_stretch(ratio, UnitLevel(lo.0, lo.1), UnitLevel(hi.0, hi.1))
+}
+
 /// **The mean over an iso rectangle of a spheroid's area element over its
 /// sphere's**, for `ratio = c/a` and the rectangle's two latitudes.
 ///
