@@ -253,3 +253,87 @@ fn a_blade_that_touches_its_floor_beside_its_tip_folds() {
         assert_eq!(read(false), "Concave, short", "{floor_is_spline}");
     }
 }
+
+#[test]
+fn drawn_probe() {
+    let mut rng = test_utils::fuzz::Rng::from_seed(20261226);
+    let e = band().zero();
+    for i in 0..1500 {
+        let degree = 1 + rng.below(3);
+        let closes = rng.below(3) == 0 && degree > 1;
+        let mut out: Vec<f64> = (0..=degree).map(|_| rng.log_uniform(0.5, 2.0)).collect();
+        let big = rng.log_uniform(3.0, 1e6) * e;
+        let mut up: Vec<f64> = (0..=degree)
+            .map(|_| big * rng.log_uniform(0.2, 1.0))
+            .collect();
+        if closes {
+            out[degree] = 0.0;
+            up[degree] = 0.0;
+        }
+        let dv = 1 + rng.below(4);
+        let ni = if dv == 1 {
+            1 + rng.below(3)
+        } else {
+            rng.below(3)
+        };
+        let mut inner: Vec<f64> = (0..ni)
+            .map(|_| rng.log_uniform(if i % 5 == 0 { 1e-3 } else { 0.1 }, 0.9))
+            .collect();
+        inner.sort_by(f64::total_cmp);
+        let low = if i % 5 == 0 {
+            1e-3
+        } else {
+            [0.02, 0.1, 0.3][rng.below(3)]
+        };
+        let mut at: Vec<f64> = (0..dv + ni - 1)
+            .map(|_| rng.log_uniform(low, 0.95))
+            .collect();
+        at.sort_by(f64::total_cmp);
+        let bulge = if rng.below(2) == 0 {
+            0.0
+        } else {
+            rng.range(-0.5, 1.0)
+        };
+        let mut knots = vec![0.0; degree + 1];
+        knots.extend(vec![1.0; degree + 1]);
+        let ruled = Wall {
+            knots,
+            degree,
+            out,
+            up,
+            across: Across::ruled(),
+        };
+        let wall = Wall {
+            across: Across::of(dv, &inner, &at, bulge),
+            ..ruled.clone()
+        };
+        let spline = rng.below(2) == 0;
+        // the real parting: sine at the edge times the wall's own extent there
+        let bern = |c: &[f64], x: f64| {
+            let mut c = c.to_vec();
+            while c.len() > 1 {
+                c = c.windows(2).map(|w| w[0] * (1.0 - x) + w[1] * x).collect();
+            }
+            c[0]
+        };
+        let first = (1.0 + wall.across.bulge[1] / wall.across.at[1], 1.0);
+        let real = (0..=200)
+            .map(|k| {
+                let x = f64::from(k) / 200.0;
+                let (o, u) = (bern(&wall.out, x), bern(&wall.up, x));
+                if o == 0.0 {
+                    0.0
+                } else {
+                    (first.0 * u / o).atan().sin() * o.hypot(u)
+                }
+            })
+            .fold(0.0, f64::max)
+            / e;
+        println!(
+            "DRAWN {i} {} | ruled {} | real {real:.3} closes {closes} spline {spline} dv {dv} inner {inner:?} at {at:?} bulge {bulge:.3}",
+            said::<f64>(&wall, spline, false, 1.0),
+            said::<f64>(&ruled, spline, false, 1.0)
+        );
+    }
+    panic!("shown");
+}
