@@ -29228,68 +29228,31 @@ mod curved_edge_edge {
         assert!(found.is_none(), "{found:?}");
     }
 
-    /// **A spline whose slope is off where two sheets meet proves nothing of
-    /// them** ([`super::run_sheets::keep_apart`]): the bulging cube under the
-    /// shallow slab, the cube's edge on a spline that leaves its line by 45°
-    /// and is back on it within ε, at each of the four places where the
-    /// bulge's slope is the slab's. The two solids overlap between them.
+    /// **A spline whose slope is off where two sheets meet does not part
+    /// them** ([`super::run_sheets::apart_at`]): the bulging cube under the
+    /// shallow slab, the cube's edge on one cubic that strays `0.4·ε` from its
+    /// line, up and then down, and leans some ε off it at each place where
+    /// the bulge's slope is the slab's. The two solids overlap between them.
+    ///
+    /// Asked of two short pieces at each such place. The proof of the whole run
+    /// gives up on it either way, for its bound on pairs, and says nothing.
     ///
     /// Red where a sheet is a normal crossed with the spline's own slope: the
-    /// cube's is then turned off the slab's just where the two are one, and the
-    /// solids pass.
+    /// cube's is then turned off the slab's where the two are one.
     #[test]
     fn a_slope_off_where_two_sheets_meet_does_not_part_them() {
         use geom_core::spline::KnotVector;
-        let (tol, slab) = (Tol::witness(), 0.1);
-        let (mut body, [a, b]) = bulges_under_a_slab(slab);
-        // The bulge's slope along the edge ([`bulges_beside`]'s net).
-        let bulge = |u: f64| {
-            let v = 1.0 - u;
-            2.0 * (4.0 * u * v.powi(3) - 8.0 * (u * v).powi(2) + 4.0 * u.powi(3) * v)
-        };
-        let places = [(0.0, 0.25), (0.5, 0.25), (0.5, 0.75), (1.0, 0.75)].map(|(low, high)| {
-            let (mut low, mut high) = (low, high);
-            for _ in 0..60 {
-                let mid = 0.5 * (low + high);
-                if bulge(mid) < slab {
-                    low = mid;
-                } else {
-                    high = mid;
-                }
-            }
-            low
-        });
-        let mut places = places.to_vec();
-        places.sort_by(f64::total_cmp);
-        // A cubic's extra slope `s` over `h` strays `4/27·s·h`.
-        let h = 0.3 * tol.eps();
+        let tol = Tol::witness();
+        let (mut body, [a, b]) = bulges_under_a_slab(0.1);
         let (v0, v1) = body.edge_vertices(a).unwrap();
         let [from, to] =
             [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
-        let forward = to.x > from.x;
-        let at = |u: f64| from + (to - from) * u;
-        let mut stations = vec![(0.0, 0.0)];
-        for &x in &places {
-            let u = if forward { x } else { 1.0 - x };
-            stations.extend([(u - h, 0.0), (u, 1.0), (u + h, 0.0)]);
-        }
-        stations.push((1.0, 0.0));
-        stations.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let tangent = |s: f64| (to - from) + Vec3::unit_z() * s;
-        let (mut points, mut knots) = (vec![from], vec![0.0; 4]);
-        for pair in stations.windows(2) {
-            let [(u, s), (w, r)] = [pair[0], pair[1]];
-            let third = (w - u) / 3.0;
-            points.extend([at(u) + tangent(s) * third, at(w) - tangent(r) * third]);
-            if w < 1.0 {
-                knots.extend([w, w]);
-            }
-        }
-        points.push(to);
-        knots.extend([1.0; 4]);
-        let weights = vec![1.0; points.len()];
-        let knots = KnotVector::clamped(knots, 3).unwrap();
-        let rim = geom::NurbsCurve3::new(knots, points, weights).unwrap();
+        // `z = c·u·(1 − u)·(u − 1/2)`, at most `0.0482·c` high.
+        let c = 8.0 * tol.eps();
+        let third = |k: f64, z: f64| from + (to - from) * (k / 3.0) + Vec3::unit_z() * z;
+        let points = vec![from, third(1.0, -c / 6.0), third(2.0, c / 6.0), to];
+        let knots = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
+        let rim = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
         let (f, g) = crate::readback::edge_sides(&body, a).unwrap().faces();
         let surface = |f| body.get_face(f).unwrap().surface;
         let spec = geom_brep::EdgeCurveSpec {
@@ -29312,8 +29275,32 @@ mod curved_edge_edge {
                 body.pcurves.insert(he, image);
             }
         }
-        assert_eq!(keeps_apart(&body, (a, b)), Err(a));
-        assert_eq!(keeps_apart(&body, (b, a)), Err(b));
+        // The bulge's slope along the edge ([`bulges_beside`]'s net).
+        let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
+        let runs_up = |e| {
+            let [p, q] = <[_; 2]>::from(body.edge_vertices(e).unwrap())
+                .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+            q.x > p.x
+        };
+        for (low, high) in [(0.0, 0.25), (0.5, 0.25), (0.5, 0.75), (1.0, 0.75)] {
+            let (mut low, mut high): (f64, f64) = (low, high);
+            for _ in 0..60 {
+                let mid = 0.5 * (low + high);
+                if bulge(mid) < 0.1 {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let piece = |e| {
+                let t = if runs_up(e) { low } else { 1.0 - low };
+                let half = 1e-3 * tol.eps();
+                (e, (t - half, t + half))
+            };
+            let one_way = runs_up(a) == runs_up(b);
+            let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), one_way);
+            assert!(!apart, "the sheets that meet at {low} are read apart");
+        }
     }
 
     /// **A straight edge that starts off its zero has its sides read at the

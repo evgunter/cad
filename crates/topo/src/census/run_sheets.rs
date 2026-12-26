@@ -90,6 +90,19 @@ pub(super) fn keep_apart<T: Real>(
     Ok(())
 }
 
+/// Whether the sheets of `a` over one piece of its parameters are shown apart
+/// from `b`'s over one of its own, for a row to ask at one place.
+#[cfg(test)]
+pub(super) fn apart_at(
+    body: &Body<f64>,
+    (a, ta): (EdgeKey, (f64, f64)),
+    (b, tb): (EdgeKey, (f64, f64)),
+    one_way: bool,
+) -> bool {
+    let [ea, eb] = [a, b].map(|e| Edge::of(body, e).unwrap());
+    ea.over(ta).sheets_apart(&eb.over(tb), one_way)
+}
+
 /// [`keep_apart`]'s half.
 struct RunApart<'a, T: Real> {
     body: &'a Body<T>,

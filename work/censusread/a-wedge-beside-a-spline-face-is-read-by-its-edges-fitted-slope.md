@@ -74,6 +74,8 @@ sheets by the faces' normals alone.
 - *Inside an edge*, no body shows a wrong answer. The sector of a spline face
   there is unread before the direction matters
   (`a-touch-inside-a-spline-faces-edge-is-unread`).
-- *In `run_sheets`*, a row of the reading alone shows it, and no body.
+- *In `run_sheets`*, the slope parted two sheets that meet. Only the proof's cap
+  on pairs (`MOST_PAIRS`) hid it: with the cap lifted, two solids that overlap
+  are proved apart after some 200000 pairs. No body reaches it under the cap.
 
 Left: `a-spline-edge-at-a-corner-on-a-crease-has-no-direction` (P3).

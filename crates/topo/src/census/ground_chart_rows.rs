@@ -124,6 +124,11 @@ fn image_through(ends: [(f64, f64); 2]) -> Pcurve<f64> {
 ///
 /// The true edge's direction is the chart's own: `S_u·a + S_v·b` along which
 /// the other face's residual does not change.
+///
+/// Red where the chart is taken to be flat, where the point's distance off it
+/// is left out, and where its arm is taken sixteen times as long. The error is
+/// conservative by a factor of about six at the closest pose drawn, so an arm
+/// four times as long still holds.
 #[test]
 fn the_error_beside_a_spline_face_holds_the_edge() {
     let mut rng = fuzz::start("the_error_beside_a_spline_face_holds_the_edge");
