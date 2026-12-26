@@ -208,9 +208,10 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
     }
 }
 
-/// **The pieces are known through a cut-in**: a ball of the tool pokes out
-/// of the block with no edge crossing it, so the op re-enters on operands
-/// whose faces it cut, and still tells the two bars apart.
+/// **The pieces are known where the op cuts a face in**: a ball of the tool
+/// pokes out of the block with no edge crossing it, so the op re-enters on a
+/// tool whose ball it cut, and still tells the two bars apart. The seat's own
+/// faces are not cut in, since only a sphere's are.
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
@@ -783,6 +784,91 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
             ),
             "{r}: {refused:?}"
         );
+    }
+}
+
+/// **A seat's face that merges with the other operand's keeps its piece**:
+/// a bridge whose top lies in the seat's plane, flush with the lower bar's
+/// beside the seat, so the two tops become one face, on either key.
+#[test]
+fn a_seat_merged_with_a_flush_bridge_still_refuses() {
+    for (what, a, b) in SEATS {
+        let two = bars::<f64>(a, b).body;
+        for z0 in [0.5, 1.0] {
+            let what = format!("{what}, bridge from {z0}");
+            let bridge = finished(prism::<f64>(U, z0, 0.5));
+            let last = op(BooleanOp::Union, &bridge, &two);
+            refuses_the_seat(&what, topo::Operand::B, &two, last);
+            let first = op(BooleanOp::Union, &two, &bridge);
+            refuses_the_seat(&what, topo::Operand::A, &two, first);
+        }
+    }
+}
+
+/// **A seat's face the output stage parts keeps its piece**: the target's
+/// tunnel has its apex line in the seat's plane, under the upper bar and
+/// beside the seat, and the cut parts that bar's bottom along the line, the
+/// seat falling to the face the parting made.
+#[test]
+fn a_seat_parted_along_a_tunnels_edge_still_refuses() {
+    let turn = |axis: Vec3<f64>, angle: f64| {
+        let about = geom_core::Point3::new(0.0, 0.0, 0.0);
+        let turned = geom_core::Affine3::rotation_about_axis(about, axis, angle);
+        geom_core::test_support::rigid(&turned, tol())
+    };
+    let tau = core::f64::consts::TAU;
+    // Drawn across `y` and `z`, run along `x`, then turned half about.
+    let tunnel = prism::<f64>(
+        &[(-3.4, 0.3, 0.0), (-2.6, 0.3, 0.0), (-3.0, 1.0, 0.0)],
+        -14.0,
+        18.0,
+    );
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(1.0, 1.0, 1.0), tau / 3.0)).unwrap();
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(0.0, 0.0, 1.0), tau / 2.0)).unwrap();
+    let [_, (what, a, b), _] = SEATS;
+    let two = bars::<f64>(a, b).body;
+    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+    let target = built(
+        "the tunnel",
+        op(BooleanOp::Subtract, &block, &finished(tunnel)),
+    );
+    refuses_the_seat(
+        what,
+        topo::Operand::B,
+        &two,
+        op(BooleanOp::Subtract, &target, &two),
+    );
+}
+
+/// **Two pieces that stand apart are joined, whatever the gap between their
+/// planes**: two round pins side by side, 0.02 apart, one's foot three
+/// tolerances above the other's top. They share no area at any height.
+#[test]
+fn two_pins_apart_with_planes_in_band_are_joined() {
+    const PIN: Outline = &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)];
+    const BESIDE: Outline = &[(1.0, 0.3, 1.0), (3.0, 0.3, 1.0)];
+    let block = finished(prism::<f64>(
+        &[
+            (-5.0, -5.0, 0.0),
+            (5.0, -5.0, 0.0),
+            (5.0, 5.0, 0.0),
+            (-5.0, 5.0, 0.0),
+        ],
+        -0.5,
+        3.0,
+    ));
+    for gap in [0.0, 3.0, -3.0, 9.0] {
+        let two = assembled([
+            prism(PIN, 0.0, 1.0),
+            prism(BESIDE, 1.0 + gap * tol().eps(), 1.0),
+        ]);
+        let out = built(
+            &format!("{gap} tolerances"),
+            op(BooleanOp::Subtract, &block, &two),
+        );
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
     }
 }
 

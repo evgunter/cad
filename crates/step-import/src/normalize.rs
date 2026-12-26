@@ -196,8 +196,10 @@ pub(crate) fn normalize_shell(
 ///   would be "inverted" is, face-locally, a legitimate statement of
 ///   the complementary region, so there is nothing left to refuse —
 ///   a file that misstates its region builds a body whose locus its
-///   own neighbours contradict, which the kernel's tier-3 gates and
-///   the oracle volume row catch. What DOES refuse here, typed, is
+///   own neighbours contradict. *Not yet* caught: the band this mints
+///   has its seam on the side the bit says, so tier 3 passes it, at
+///   the other region's volume
+///   (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). What DOES refuse here, typed, is
 ///   every unreadable winding: nothing is guessed.
 ///
 /// The minted seam generator is a ruling of the cylinder or the cone (a
