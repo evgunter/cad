@@ -35,7 +35,7 @@ fn an_edge_to_a_face_left_out_is_read() {
     let indexed = Indexed::fresh(&body, band());
     let (q, d) = (
         Point3::new(0.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(1.0, 0.1, 1.0)),
+        UnitVec3::along(Vec3::new(1.0, 0.1, 1.0)),
     );
     for (sel, reads) in [(&every, 6), (indexed.faces().unwrap(), 2)] {
         let mut query = QueryFaces::of(sel, band());
@@ -78,7 +78,7 @@ fn a_point_far_from_a_face_does_not_resolve_it() {
     assert_eq!(query.holding(Point3::new(0.0, 0.0, 0.0)).len(), 0);
     assert_eq!(query.holding(Point3::new(0.0, 0.0, 1.0)).len(), 1);
     assert_eq!(query.holding(Point3::new(1.0, 1.0, 1.0)).len(), 3);
-    let up = UnitVec3::squared(Vec3::new(0.1, 0.05, 1.0));
+    let up = UnitVec3::along(Vec3::new(0.1, 0.05, 1.0));
     query
         .along(&geom::Ray::new(Point3::new(0.0, 0.0, 0.0), up))
         .unwrap();
@@ -184,7 +184,7 @@ fn a_face_with_no_cover_is_never_left_out() {
     let indexed = Indexed::fresh(&body, band());
     let sel = indexed.faces().unwrap();
     let near = sel.near_boxes().unwrap();
-    let away = UnitVec3::squared(Vec3::new(1.0, 1.0, 1.0));
+    let away = UnitVec3::along(Vec3::new(1.0, 1.0, 1.0));
     for q in [[0.5, 0.5, 0.5], [9.0, 9.0, 9.0]].map(Point3::from_array) {
         assert_eq!(near.holding(q), [bad], "off every face with a box");
         assert!(near.along(&geom::Ray::new(q, away)).contains(&bad));
@@ -286,7 +286,7 @@ fn a_box_that_reaches_another_solid_records_as_its_point() {
         Interval::from_bounds(at - half, at + half),
     );
     let toward = |near: &crate::face_boxes::Near<f64>| {
-        near.along(&geom::Ray::new(q, UnitVec3::squared(SCHEDULE[0])))
+        near.along(&geom::Ray::new(q, UnitVec3::along(SCHEDULE[0])))
             .len()
     };
     assert_eq!(

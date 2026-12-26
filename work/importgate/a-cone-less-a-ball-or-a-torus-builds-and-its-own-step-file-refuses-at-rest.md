@@ -4,7 +4,7 @@ kind: issue
 title: Some cones less a ball or a torus build, and refuse at rest when their own STEP file is read back
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 cost: M
 ---
 
