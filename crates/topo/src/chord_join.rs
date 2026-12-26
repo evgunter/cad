@@ -5910,10 +5910,12 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
-    /// The edge the skip let stand in for a chord it dropped, where it
-    /// dropped one and the edge is not null scaffolding: the chord the
-    /// join mints in its place is a copy of it.
-    stands_in: Option<EdgeKey>,
+    /// The half between the two joined whose edge the skip let stand in
+    /// for a chord it dropped, where it dropped one and the edge is not
+    /// null scaffolding: the chord the join mints in its place is a copy
+    /// of that edge, and the loop left holding the half bounds the sliver
+    /// between the two.
+    stands_in: Option<HalfEdgeKey>,
 }
 
 impl JoinPlan {
@@ -5963,14 +5965,15 @@ impl JoinPlan {
         let (h1, _) = halves;
         let half = |he: HalfEdgeKey| body.get_half_edge(he).ok_or_else(|| corrupt_he(he));
         let skipped = match (&first, &second) {
-            (None, Some(_)) => Some(half(half(h1)?.prev)?.edge),
-            (Some(_), None) => Some(half(half(h1)?.next)?.edge),
+            (None, Some(_)) => Some(half(h1)?.prev),
+            (Some(_), None) => Some(half(h1)?.next),
             _ => None,
         };
         let stands_in = match skipped {
-            Some(edge) => {
+            Some(between) => {
+                let edge = half(between)?.edge;
                 let data = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-                matches!(data.curve(), CurveGeom::Certified(_)).then_some(edge)
+                matches!(data.curve(), CurveGeom::Certified(_)).then_some(between)
             }
             None => None,
         };
@@ -6372,11 +6375,11 @@ impl ChordJoiner {
                 Lone::First => (walled(first, e1), e2),
                 Lone::Second => (walled(second, e2), e1),
             };
-            self.log_mints(plan, &made)?;
+            self.log_mints(body, plan, &made)?;
             self.place_piece(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
-        self.log_mints(plan, &made)?;
+        self.log_mints(body, plan, &made)?;
         // A run of a ring walled off in an order nothing read: with both
         // chords minted, the new face is one of the ring's two pieces,
         // closed by the second chord, the first chord's plus half is on the
@@ -6398,9 +6401,51 @@ impl ChordJoiner {
                 .get_half_edge(outside)
                 .ok_or_else(|| corrupt_he(outside))?
                 .parent_loop;
-            self.rehome_rings(body, oldf, newf, remainder, tol)?;
+            match plan.stands_in {
+                Some(between) => {
+                    let sliver = body
+                        .get_half_edge(between)
+                        .ok_or_else(|| corrupt_he(between))?
+                        .parent_loop;
+                    self.leave_sliver(body, (oldf, newf), (sliver, remainder), tol)?;
+                }
+                None => self.rehome_rings(body, oldf, newf, remainder, tol)?,
+            }
         }
         Ok(minted)
+    }
+
+    /// **Ring re-homing past a chord that copies the segment's own edge**:
+    /// `sliver` is the loop left between the edge and its copy, which has
+    /// no area and holds no ring, so which piece keeps `oldf`'s rings is
+    /// known without a reading of any:
+    /// - `sliver` is `newf`'s, and they stay in `oldf`;
+    /// - `sliver` is `remainder` and `oldf`'s outer loop, and they go to
+    ///   `newf`, which is all the rest of `oldf`. A pierce ring is still
+    ///   read ([`Self::rehome_rings`]), since one at a pinch of the run
+    ///   waits for its own polygon.
+    ///
+    /// A `sliver` left in a ring of `oldf` leaves `newf` to be read, as
+    /// any division of a ring does.
+    fn leave_sliver<T: geom_brep::ScalarLanes>(
+        &mut self,
+        body: &mut Body<T>,
+        (oldf, newf): (FaceKey, FaceKey),
+        (sliver, remainder): (LoopKey, LoopKey),
+        tol: Tol,
+    ) -> Result<(), JoinError> {
+        if sliver != remainder {
+            return Ok(());
+        }
+        let old = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?;
+        if sliver == old.outer {
+            for ring in old.rings.clone() {
+                if !is_pierce_ring(body, ring)? {
+                    body.ring_move_minting(ring, newf, tol)?;
+                }
+            }
+        }
+        self.rehome_rings(body, oldf, newf, remainder, tol)
     }
 
     /// **What a join minted, each stated once**: `made`, each chord with
@@ -6415,8 +6460,20 @@ impl ChordJoiner {
     /// [`JoinError::SectionInvariant`] where the plan dropped a chord for
     /// an edge standing in and the join minted other than the one chord
     /// left.
-    fn log_mints(&mut self, plan: &JoinPlan, made: &[(EdgeKey, FaceKey)]) -> Result<(), JoinError> {
-        match (plan.stands_in, made) {
+    fn log_mints<T: Real>(
+        &mut self,
+        body: &Body<T>,
+        plan: &JoinPlan,
+        made: &[(EdgeKey, FaceKey)],
+    ) -> Result<(), JoinError> {
+        let stands_in = plan
+            .stands_in
+            .map(|he| {
+                let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+                Ok::<_, JoinError>(half.edge)
+            })
+            .transpose()?;
+        match (stands_in, made) {
             (Some(edge), &[(copy, _)]) => self
                 .copies
                 .push((copy, edge))

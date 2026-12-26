@@ -690,3 +690,31 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
         );
     }
 }
+
+/// **A half ball and the ball less a cap that touches the half's rim**:
+/// the cap's rim is a ring of the sphere's face, on neither side of the
+/// chord along the half's rim by any path that clears it, and it stays
+/// with the face since what the chord walls off has no area.
+///
+/// Red where that ring's side is read by a path.
+#[test]
+fn a_half_ball_and_a_ball_less_a_cap_on_its_rim_unite() {
+    let lean = 0.5f64;
+    let (half, less) = (cap(0.0), ball_volume(1.0) - cap(lean.cos()));
+    let ball = ball_at(1.0, 0.0, X);
+    let past =
+        |y: f64, turn: f64| rest("a half space", placed(&above_y(y), (X, turn), Vec3::zero()));
+    let a = made(topo::subtract(&ball, &past(0.0, PI / 2.0), tol()));
+    let b = made(topo::subtract(
+        &ball,
+        &past(lean.cos(), PI / 2.0 + lean),
+        tol(),
+    ));
+    for (op, out, want) in [
+        ("half ∪ rest", topo::union(&a, &b, tol()), less),
+        ("rest ∖ half", topo::subtract(&b, &a, tol()), less - half),
+        ("rest ∩ half", topo::intersect(&b, &a, tol()), half),
+    ] {
+        assert_body(op, out, want);
+    }
+}
