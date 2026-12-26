@@ -2,10 +2,11 @@
 id: a-ruled-vase-whose-ring-turns-does-not-re-import
 kind: issue
 title: A ruled vase whose middle section's sides turn, exported by us, does not come back: the importer builds no section of two spline walls where they are tangent
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: importgate/turned-ring
 ---
 
 Found by a review of PR 10888. No loft that main built before that PR has
