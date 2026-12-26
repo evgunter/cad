@@ -2055,3 +2055,33 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     assert!(found.flips.is_empty(), "{found:?}");
     assert!(found.moved > 0, "{found:?}");
 }
+
+#[test]
+fn zz_hist() {
+    let mut out = String::new();
+    for name in ["plate_param", "boss_union"] {
+        let cd = corpus::documents()
+            .into_iter()
+            .find(|cd| cd.name == name)
+            .unwrap();
+        let at: BTreeMap<VarId, f64> = continuous_vars(&cd.doc)
+            .iter()
+            .map(|(id, _)| (*id, 0.0))
+            .collect();
+        let d = replayed(&at, |opts| build(&cd.doc, opts).decisions).0;
+        let mut h: BTreeMap<String, usize> = BTreeMap::new();
+        for x in &d {
+            *h.entry(format!(
+                "{:?} {:?} {:?}",
+                x.predicate,
+                x.role,
+                x.off_record.map(|q| q.name)
+            ))
+            .or_default() += 1;
+        }
+        for (k, n) in h {
+            out += &format!("HIST {name} {k} = {n}\n");
+        }
+    }
+    panic!("{out}");
+}
