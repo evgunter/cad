@@ -111,3 +111,8 @@ PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's 
 - **Unit 4, a selection's arm** (`readreach/a-selections-arm`), stacked on PR 9980. Tier: single, full, since believing an enclosure takes more than reading it. It finds out first which makers still matter now that every read of ends is the door's.
 - It is the last P1 on the slate. The two lane rows are P2: they are opened, and a successor's unless the arm unit makes one cheap.
 - 11:25Z: the account's container limit refused unit 4's session (now archived; it never ran). The lane runs as an agent of this session instead, clone `/root/.local/share/cad-work/rr-arm`.
+
+## 2026-12-26 11:50Z: two rows of main turn on PR 9980 (READREACH orchestrator)
+
+- Hosted slow set on `20f46413c7`: geom-brep's `a_pair_translated_over_a_box_is_never_refused_as_a_miss` and `a_pair_over_a_box_wider_than_its_chart_is_never_refused_as_a_miss` (PR 10933) are red, and green on main alone (`2630c27c99`); run here on both trees. They expect a pair moved with its surface to stay undecided over a wide box, and it now certifies.
+- Asked of the lane: that the certificate holds every member, a new witness for what the rows guard, and the whole slow sets of geom-brep, topo and sweep. **The class**: the lane's selection was its own rows and the fast sets, so rows that main brought in with the merge, slow ones above all, were run by nobody.
