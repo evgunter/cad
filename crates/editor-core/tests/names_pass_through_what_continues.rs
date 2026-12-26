@@ -2413,6 +2413,10 @@ fn a_document_saved_before_the_mark_opens_and_refuses_by_name() {
         let fillet = run.fillet(&edge);
 
         let text = editor_core::persist::save(&run.doc, Tol::witness()).expect("saves");
+        // The mark's own older word is vocabulary that this build lacks.
+        let worded = text.replace("\"OfPart\"", "\"Copy\"");
+        assert_ne!(worded, text, "the premise: a mark is saved");
+        assert!(editor_core::persist::load(&worded, Tol::witness()).is_err());
         let (header, body) = text.split_once('\n').expect("a header line");
         let mut body: serde_json::Value = serde_json::from_str(body).unwrap();
         let [new, old] = [&edge, &bare].map(|n| serde_json::to_value(n).unwrap());
@@ -2440,7 +2444,11 @@ fn a_document_saved_before_the_mark_opens_and_refuses_by_name() {
         let Ok(Resolution::Failed(failed)) = resolve(ctx, read, &bare) else {
             panic!("the old spelling denotes nothing")
         };
-        assert_eq!(failed.offers, [edge.clone()], "the marked name is offered");
+        assert_eq!(
+            failed.offers,
+            std::slice::from_ref(&edge),
+            "the marked name is offered"
+        );
         run.apply(&DocEdit::Rebind {
             body: run.doc.output(copy, 0),
             from: bare,
