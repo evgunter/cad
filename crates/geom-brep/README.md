@@ -884,7 +884,9 @@ reader.
   the turn bound for any crease these do not decide (`contact`,
   `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
   on its faces within its tolerance and not by construction, so along one
-  only a crease is read and never a tangency.
+  only a crease is read and never a tangency. Two planes, and one surface
+  on both sides of the edge, are the exceptions: they touch the same
+  wherever the fit runs.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
