@@ -2,8 +2,10 @@
 id: a-profile-on-a-face-holds-that-faces-outline-or-a-hole
 kind: unit
 title: A profile drawn on a face holds that face's outline, or the hole through a named edge, lowered at each evaluation and its pieces named by source edge (FACELOOP U2)
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
+pr: 11597
 priority: P1
 cost: H
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
@@ -320,3 +322,27 @@ uncut edge's. So a profile that cites such a side by `edge_line` changes its
 name when the blend is put in or taken out.
 Next step: a row with that block, a profile on its cap, and the fillet
 suppressed and restored.
+
+## Closed
+
+2026-12-26. An entry of `ProfileProgram::loops` may be
+`LoopEntry::OfFace(FaceLoop)`, `Outline` or `Hole { edge }`
+(`crates/editor-core/src/face_loop.rs`), lowered at each lane by
+`eval/wire/face_loop.rs`. `crates/editor-core/tests/a_profile_holds_its_faces_own_loop.rs`
+holds the elbow, its union with the pipe, and the keyed elbow, one keyway and
+three.
+
+What the checks for the lane found:
+
+- **`BandCut(e)` is a side of a filleted face**, so a wall cites the edge
+  through it (`names::side_line`).
+- **A mirror does swap the corners of a loop of two sides**, filed as
+  `a-mirrored-faces-two-sided-loop-swaps-its-corners-names` (REFS).
+- **The memo key feels the edges' names**, and the first pass reads the
+  nominal bodies (`ProfileProgram::reads_a_face`). Both have tests.
+- **A wall over two arcs of one bore keeps its name** when a keyway joins the
+  arcs, since a joined edge is spelled by the edges it was made from.
+
+Filed too: `a-profile-holding-a-hole-cannot-move-to-another-body`. A refusal
+that the spec does not list is `PartlyOff`, where part of the hole's edge is
+no longer on the face.

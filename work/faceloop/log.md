@@ -69,3 +69,10 @@ form, the static doors and the lowering are the build's, in U2's row.
 which is being built. When a wall says its stretch follows PR 11176, which is
 still open: if Ev takes the alternative there, walls here say theirs always.
 (FACELOOP orchestrator)
+
+## 2026-12-26 — U2 built
+
+A profile drawn on a face holds its outline or a hole of it (PR 11597),
+stacked on the entry type's PR 11564. The click (VSEAM) and the Python
+spelling (PYDOOR) are open. Filed: moving a profile that holds a hole to
+another body (here), and the corners that a mirror swaps (REFS). (U2's lane)
