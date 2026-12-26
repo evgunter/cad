@@ -117,6 +117,10 @@ geom_core::decisions! {
     pub enum BooleanSiteRead {
         /// A corner's side moved by its slack disagrees with itself.
         CornerSideSlackStraddle,
+        /// An edge that the glue's record puts on a face stands clear of the
+        /// shared line, in its own face, by more than its tangent stands off
+        /// that face.
+        RecordedEdgeClear,
         /// Which side of a carrier a face's boundary is on.
         CoverSide,
         /// Which side of a carrier one point of a face's boundary is on.
@@ -688,6 +692,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::ScrewCrossing => {
+                "whether a screw's wall crosses its neighbour one way along an edge"
+            }
             R::ChangeNormal => {
                 "whether a face leaves its edge where the edge turns from convex to concave"
             }
@@ -702,7 +709,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RowPairings => {
                 "whether an edge's faces are read where many of their spline pieces end together"
             }
-            R::RowWay | R::RowSpan | R::RowSpanKept => return None,
+            R::RowWay | R::RowSpan | R::RowSpanKept | R::ScrewWay => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1752,6 +1759,18 @@ pub(crate) struct EdgeSplit {
     pub(crate) by: Cell,
 }
 
+/// **A vertex of one operand decided inside an edge of the other**
+/// ([`Mints::landed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::boolean) struct Landed {
+    /// The operand whose edge it is.
+    pub(in crate::boolean) edge_of: Operand,
+    /// The other operand's vertex.
+    pub(in crate::boolean) vertex: VertexKey,
+    /// The edge, `edge_of`'s own.
+    pub(in crate::boolean) edge: crate::entity::EdgeKey,
+}
+
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
@@ -1810,6 +1829,27 @@ impl Mints {
     ) -> impl Iterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)> + '_
     {
         self.splits[operand.index()].splits()
+    }
+
+    /// **Every vertex of an operand that an edge of the other was split
+    /// at**, both operands', each with the other's input edge: the landings
+    /// the sweep decided.
+    pub(in crate::boolean) fn landed(&self) -> Vec<Landed> {
+        [Operand::A, Operand::B]
+            .into_iter()
+            .flat_map(|edge_of| {
+                self.of(edge_of).filter_map(move |(parent, on, _)| {
+                    match self.minted_by(edge_of, on) {
+                        Some(Cell::Vertex(vertex)) => Some(Landed {
+                            edge_of,
+                            vertex,
+                            edge: self.root(edge_of, parent),
+                        }),
+                        Some(Cell::Edge(_) | Cell::Face(_)) | None => None,
+                    }
+                })
+            })
+            .collect()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies
@@ -4116,7 +4156,7 @@ impl EdgeCarrierSite {
 /// **The façade does not carry this rung, and that is a decision
 /// rather than an omission** (`scripts/payload-rung-sweep.py` names
 /// this rung; the disposition table cites this paragraph as its home).
-/// Both cases end in one recourse, parting the faces along the edge by
+/// Every case ends in one recourse, parting the faces along the edge by
 /// more than the input tolerance, so nothing a person does differs by
 /// case, and the refusal's sentence names it. A Rust caller can already
 /// name and match it, since `pncad` re-exports `topo` whole.
@@ -4135,6 +4175,11 @@ pub enum LineUnread {
     /// other or to the face for its side of them to be placed: a sliver
     /// or a thin wedge, within the input tolerance.
     Unplaced,
+    /// A face's edge, which the glue's record puts on a face of the other
+    /// operand, runs so near the line that the error of its own tangent
+    /// could turn it across: the tangent stands as far off its own face as
+    /// the edge stands from the line.
+    EdgeByLine,
     /// A face's edge reads on one side of a face of the other operand
     /// along its own extent and on the other at its point there: the two
     /// stand within the input tolerance of each other near the line.
@@ -4726,10 +4771,13 @@ pub enum BooleanError {
         /// What is not read there.
         gap: JunctionEndGap,
     },
-    /// A sweep event definitely lands on a CURVED face away from its
-    /// boundary, a vertex sits ON a curved surface, or a curved-carrier
-    /// edge cannot be cleared against a curved face, and the curved
-    /// PIERCE door cannot take it. That door takes a LINE, a CIRCLE or an
+    /// A sweep event definitely lands on a face away from its boundary, a
+    /// vertex sits ON a curved surface, or an edge cannot be cleared
+    /// against a face, and no PIERCE door takes it. The face can be flat:
+    /// an edge too far from the point its plane stores is not read against
+    /// it (`geom_brep::AnalyticRung3Refusal::PastReach`), and a trim is
+    /// unread beside a flat face's boundary too ([`TrimUnread`]). The
+    /// curved door takes a LINE, a CIRCLE or an
     /// ELLIPSE carrier definitely crossing a cylinder wall, a sphere, a
     /// torus or a cone (away from its apex: [`Self::CrossingAtConeApex`]),
     /// whose
@@ -4754,9 +4802,9 @@ pub enum BooleanError {
     ///
     /// A limit: a pierce the door takes not built (row 2).
     CurvedPierceUnsupported {
-        /// The operand whose edge met the curved face.
+        /// The operand whose edge met the face.
         operand: Operand,
-        /// The curved face (in the other operand).
+        /// The face, flat or curved (in the other operand).
         face: FaceKey,
         /// The edge.
         edge: EdgeKey,
@@ -6927,7 +6975,9 @@ impl BooleanError {
             Self::JoinUndecided(u) => u.refusal(),
             Self::LineMaterialUnread { why, .. } => Ok(match why {
                 LineUnread::Along | LineUnread::NoReference => Refusal::Limit,
-                LineUnread::Unplaced | LineUnread::Contradicted => Refusal::InBand,
+                LineUnread::Unplaced | LineUnread::EdgeByLine | LineUnread::Contradicted => {
+                    Refusal::InBand
+                }
             }),
             Self::VertexReadTwice { in_band, .. } => Ok(if in_band.is_some() {
                 Refusal::InBand
@@ -7267,7 +7317,7 @@ impl BooleanError {
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
-                "an edge of the {} operand touches or crosses a curved face of the \
+                "an edge of the {} operand touches or crosses a face of the \
                  other operand away from that face's edges, and the Boolean cannot yet \
                  settle where or whether it passes through. Recourse: \
                  {}",
@@ -7800,6 +7850,10 @@ impl BooleanError {
                     LineUnread::Unplaced => {
                         "one solid's faces about it lie within ε_input of each other or of the \
                          other solid's"
+                    }
+                    LineUnread::EdgeByLine => {
+                        "a face's edge leaves the shared vertex too close to that line for \
+                         its end direction to place"
                     }
                     LineUnread::Contradicted => {
                         "a face's edge reads on one side of a face of the other solid along \
