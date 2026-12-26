@@ -46,6 +46,7 @@ type Step = (usize, f64);
 
 /// **The fold of a box's boundary about an edge or a corner** (module
 /// docs).
+#[derive(Debug)]
 pub(crate) struct Fold {
     /// The edge's or corner's point.
     c: [f64; 3],
@@ -318,8 +319,8 @@ impl Fold {
     /// solution in `p(w)`, enclosed; none; or `None` where it proves
     /// neither, or the fold's image of `w` leaves `r`'s faces.
     ///
-    /// - One where the Krawczyk image lies strictly inside `w`; its
-    ///   enclosure is then narrowed by the image ([`narrow`]).
+    /// - One where the Krawczyk image lies strictly inside `w`, which
+    ///   encloses it.
     /// - None where the image misses `w`.
     pub(crate) fn read<T: CertifiedBounds>(
         &self,
@@ -338,12 +339,26 @@ impl Fold {
         if !(inside(k[0], w[0]) && inside(k[1], w[1])) {
             return None;
         }
+        Some(Read::One(self.image(k)?))
+    }
+
+    /// The enclosure `root` of the one solution in `p(w)`, narrowed by its
+    /// Krawczyk image over the plane ([`narrow`]).
+    pub(crate) fn narrowed<T: CertifiedBounds>(
+        &self,
+        s: (&Surface<T>, &Surface<T>),
+        w: [Interval; 2],
+        root: Box3,
+    ) -> Box3 {
+        let Some(from) = meet_sides(w, self.over(root)) else {
+            return root;
+        };
         let held = narrow(
-            k,
+            from,
             |q| meet_sides(q, self.krawczyk(s, q, &self.sectors(q)?)?),
             stalled,
         );
-        Some(Read::One(self.image(held)?))
+        self.image(held).map_or(root, |q| root.meet_sound(q))
     }
 
     /// Whether the face held at `face` (an axis, and whether at its high
