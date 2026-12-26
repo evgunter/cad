@@ -64,7 +64,7 @@ to be closed there.
   0.5 s beside the signed radius. Beside the norm it takes it to 5 s and costs
   width (one leaf at ± 5e-6 becomes two), so it is not in without it. The cure is
   built, on branch
-  `boxfinish/a-radius-with-a-tolerance-certifies` at ec269f0db8: `center_arc` takes
+  `boxfinish/a-radius-with-a-tolerance-certifies` at 7ea0eb15c8: `center_arc` takes
   the length that `seg::axis_of` decides with the axis, on either side of either
   axis, and the norm where there is none. `EndpointStart` goes, and the document
   then stops earlier, in the pair pass:
