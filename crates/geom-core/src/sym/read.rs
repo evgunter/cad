@@ -88,7 +88,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Against, Decide, Decided, OpenSign, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
@@ -252,7 +252,7 @@ pub(super) fn read(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, OpenSign>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -269,7 +269,7 @@ pub(super) fn read_first_order(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, OpenSign>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -370,7 +370,7 @@ fn read_in(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, OpenSign>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     if !opens(sess, node) {
         return None;
     }
@@ -418,7 +418,7 @@ fn unsettled(
     sess: &mut Session,
     x: Interval,
     against: Against,
-) -> Option<Result<Decided, OpenSign>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     // read-door: door — the intersection's own reading, unsettled
     match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
@@ -445,7 +445,7 @@ fn unsettled(
 /// alone reads it. That covers the `Zero` of a reading that asks for no
 /// sign ([`Against`]): the value did not answer it, so an end that does is
 /// a method's.
-fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
+fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<SettledSign> {
     // read-door: door — the intersection with a method's enclosure
     let decided = x.sign_within(against).ok()?;
     // read-door: door — a zero across a moved bracket, on the method alone
@@ -1083,7 +1083,7 @@ mod tests {
     }
 
     /// The margin decided at its own scalar, as a decision site asks it.
-    fn decided(m: S) -> Result<Decided, OpenSign> {
+    fn decided(m: S) -> Result<SettledSign, OpenSign> {
         m.sign_within(band())
     }
 

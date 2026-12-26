@@ -54,7 +54,7 @@ fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
 /// The profile `steps` draws, on `frame` or free.
 fn drawn(steps: Vec<ProgramStep<Formula>>, frame: Option<VarId>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: frame.map(|frame| DrawnOn {
             frame: Operand::Var(frame),
@@ -288,7 +288,7 @@ fn redrawn(
 ) -> DocEdit<ProfileProgram> {
     DocEdit::SetProgram {
         node: profile,
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: vec![kept],
         fresh: Vec::new(),
     }
@@ -848,7 +848,7 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
     let (doc, face) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![beside],
+            loops: vec![beside.into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(on),

@@ -157,7 +157,7 @@ fn top_of(ev: &Evaluation<f64>, foot: RecipeNodeId) -> StableName {
 /// One loop, drawn on the document's own `xy`.
 fn profile(outline: LoopProgram<Formula>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     })
@@ -264,7 +264,7 @@ pub fn document(tol: Tol) -> Result<Recipe, EditError> {
     let hub = rec.draw_on_face(
         ear.into(),
         outer,
-        vec![about_the_pin(HUB_R)],
+        vec![about_the_pin(HUB_R).into()],
         OnFace::nearest(),
         (&EvalOptions::default(), &CancelToken::new()),
     )?;

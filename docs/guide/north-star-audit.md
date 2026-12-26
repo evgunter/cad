@@ -37,7 +37,7 @@ There is one row for each stop of the tour, in the tour's order.
 | 10 | `diecomposed` | **YES** | — | — |
 | 11 | `diechamferblank` | **YES** | — | — |
 | 12 | `diechamfer` | **YES** | — | — |
-| 13 | `lily` (15 bodies) | YES\* | — | no Python test yet. The scene sweeps its two short leaves along a spline through points of an arc, and a document would sweep the arc itself |
+| 13 | `lily` (13 bodies) | YES\* | — | no Python test yet |
 | 14 | `budfillet` | **YES** | — | — |
 | 15 | `klein` | **YES** | — | — |
 | 16 | `tiltedcut` | **YES** | — | — |
