@@ -1514,17 +1514,30 @@ impl AskedReading {
         )
     }
 
-    /// An end in the band's gap against a plane face, or a spline's against
-    /// any: with no vertex there, where the crossing lands on its edge.
+    /// An end's window against a plane face, or a spline's against any: with
+    /// no vertex there, where the crossing lands on its edge. `None` for a
+    /// window that is no end's.
     pub(super) fn of_plane_end(
-        at: (super::reduce::EdgeEnds, geom_brep::curve_pair::SpanEnd),
-        diag: Indeterminate,
-    ) -> Self {
-        Self::of_end(
-            at,
-            diag,
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+    ) -> Option<Self> {
+        Self::of_window_end(
+            why,
+            named,
             BooleanDecision::Crossing(CrossingDecision::OnEdge),
         )
+    }
+
+    fn of_window_end(
+        why: &geom_brep::curve_face::CrossWhy,
+        named: super::reduce::EdgeEnds,
+        crossing: BooleanDecision,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::CrossWhy;
+        match why {
+            CrossWhy::End { end, diag, .. } => Some(Self::of_end((named, *end), *diag, crossing)),
+            CrossWhy::Pose(_) | CrossWhy::Method { .. } => None,
+        }
     }
 
     /// A line's or a conic's end in the band's gap against a curved face:

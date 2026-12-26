@@ -7379,7 +7379,6 @@ fn crossing_refused<T: Decide>(
             .map_or(Ok(SpanVerdict::Unsettled), escalate),
         WhyReading::End(why) => AskedReading::of_wall_end(&why, named, (line, surface.kind()))
             .map_or(Ok(SpanVerdict::Unsettled), escalate),
-        )),
         WhyReading::ZeroBand | WhyReading::MethodTangency | WhyReading::Limit => {
             Ok(SpanVerdict::Unsettled)
         }
