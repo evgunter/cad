@@ -1049,9 +1049,8 @@ fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing()
 /// **A bar over the edges of what it lies on.** Its long bottom edges cross
 /// a support's rim more than once, so uniting the parts splits each of them
 /// again and again: a piece is split off a piece. A block that holds the
-/// bar's end alone is named. One that holds the bar's whole length keeps a
-/// support's top in two pieces, and refuses
-/// (`work/borders/a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug.md`).
+/// bar's end alone is named. So is one that holds the bar's whole length,
+/// which keeps each support's top in two pieces, one on either side of the bar.
 ///
 /// *Breaks if* a piece of a piece is given two parents, which panics: the
 /// record of its split says the piece before it, and the tool's edge it is
@@ -1071,12 +1070,7 @@ fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
         let clear = [[1.6, 2.5], [-0.4, 0.4], [0.1, 0.3]];
         Fused::of_boxes("dprime3-bar", parts, clear).names(label);
         let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
-        for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
-            assert!(
-                why.contains("a piece of a face held as several borders no recorded discard"),
-                "{label}: {why}"
-            );
-        }
+        Fused::of_boxes("dprime3-bar-wide", parts, wide).names(label);
     }
 }
 

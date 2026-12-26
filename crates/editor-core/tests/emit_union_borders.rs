@@ -1245,6 +1245,116 @@ fn the_pair_boolean_names_its_pieces_by_the_same_rule() {
     }
 }
 
+/// What a cut leaves of each face of its tool that `of` names, as
+/// [`splits`] gives them: `parts` put together as an `Assemble`, in every
+/// order, and cut from the block `[x, y, z]`, labelled `block`.
+///
+/// Each is checked against the union that holds the same pieces: the parts,
+/// and four slabs that cover all of the plane but the block, each showing the
+/// block's wall on its side and labelled `block` too. So a face of the tool
+/// at a height in `z` is left by the union where the cut leaves it.
+fn cut_by_parts(
+    at: &str,
+    parts: &[(&'static str, Mem)],
+    [x, y, z]: [(f64, f64); 3],
+    of: &[&str],
+) -> BTreeMap<String, Vec<Vec<String>>> {
+    let far = (-9.0, 9.0);
+    // Each slab at heights of its own, so that no two share a plane.
+    let slab = |x, y, k: f64| ("block", b(x, y, (z.0 - k, z.1 - z.0 + 3.0 * k)));
+    let mut members = parts.to_vec();
+    members.push(("block", b(x, y, (z.0, z.1 - z.0))));
+    members.extend([
+        slab((far.0, x.0), far, 0.01),
+        slab((x.1, far.1), far, 0.02),
+        slab(far, (far.0, y.0), 0.03),
+        slab(far, (y.1, far.1), 0.04),
+    ]);
+    let mut out = None;
+    for order in permutations(&(0..parts.len()).collect::<Vec<_>>()) {
+        let label = format!("cut_{at}");
+        let (doc, ids) = placed(ProfileDoc::empty_derived(&label, Tol::witness()), &members);
+        let labels = ids.iter().zip(&members).map(|(&id, (l, _))| (id, *l));
+        let labels: BTreeMap<RecipeNodeId, &str> = labels.collect();
+        let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let (doc, seat) = insert(
+            doc,
+            Node::Assemble {
+                members: editor_core::Bodies::spelled(
+                    ordered.iter().map(|&id| id.into()).collect(),
+                ),
+            },
+        );
+        let block = ids[parts.len()];
+        let (doc, cut) = insert(doc, PairOp::Subtract.node(block, seat));
+        let all = [&ordered[..], &ids[parts.len() + 1..]].concat();
+        let (doc, union) = crate::fixture::union_over(doc, &all);
+        let ev = run(&doc);
+        let [cut, union] = [cut, union].map(|n| {
+            assert!(
+                failure(&ev, n).is_none(),
+                "{at} {order:?}: {:?}",
+                failure(&ev, n)
+            );
+            let mut found = splits(&ev, &doc, n, &labels);
+            found.retain(|parent, _| of.contains(&parent.as_str()));
+            found
+        });
+        assert_eq!(cut, union, "{at} {order:?}: the cut against the union");
+        let first = out.get_or_insert_with(|| cut.clone());
+        assert_eq!(cut, *first, "{at} {order:?}: the parts' order");
+    }
+    out.expect("one order at least")
+}
+
+/// **A face of a cut's tool is divided by what the fusing of its parts took
+/// of it and what the cut left out of it, as one.** A bar lies across a
+/// plate and a block is cut by the two, so the plate's top is left on each
+/// side of the bar. Where the bar's strip runs out past the block, the strip
+/// and all of the top beyond the block touch, and are one obstacle: each piece
+/// cites the bar's side and every wall of the block that it meets. Where the
+/// block holds the plate's width the strip touches nothing beyond it, and
+/// what lies past a wall of the block along the bar borders one piece alone.
+///
+/// *Breaks if* the fold that fused the tool is not read (the cut then
+/// refuses, or cites a wall of the block alone), or its regions and the cut's
+/// are read apart.
+#[test]
+fn a_tools_face_is_divided_by_the_fusing_and_the_cut_together() {
+    let plate = ("plate", b((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.2)));
+    let bar = ("bar", b((-2.0, 2.0), (-0.2, 0.2), (0.2, 0.2)));
+    let parts = [plate, bar];
+    for (at, x, walls) in [
+        ("beyond_neither_end", (-1.2, 1.3), &[][..]),
+        ("beyond_one_end", (-1.2, 0.3), &["block:x=0.30"][..]),
+        (
+            "beyond_both_ends",
+            (-0.9, -0.3),
+            &["block:x=-0.90", "block:x=-0.30"][..],
+        ),
+    ] {
+        let sides = [
+            ("bar:y=-0.20", "block:y=-0.40"),
+            ("bar:y=0.20", "block:y=0.40"),
+        ];
+        let mut want: Vec<Vec<String>> = sides
+            .map(|(bar, along)| {
+                let mut piece = [w(&[bar]), w(walls)].concat();
+                piece.extend((!walls.is_empty()).then(|| along.to_owned()));
+                piece.sort();
+                piece
+            })
+            .to_vec();
+        want.sort();
+        let got = cut_by_parts(at, &parts, [x, (-0.4, 0.4), (0.1, 0.3)], &["plate:z=0.20"]);
+        assert_eq!(
+            got,
+            BTreeMap::from([("plate:z=0.20".to_owned(), want)]),
+            "{at}"
+        );
+    }
+}
+
 /// The tied-prongs block (`resolve_group_membership`'s fixture): a
 /// 4×4×4 block with a U-shaped fork cut through it, whose two slot
 /// ceilings are ONE face of the fork, so the block's table ties them.

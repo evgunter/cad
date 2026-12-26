@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::holdings::{Held, Holdings};
 use super::nary::ToolMaterial;
 use super::ops::{BooleanBody, FusedEdge, FusedTool, KilledSplits, OperandKeys};
-use super::{BooleanError, Cell, Operand, OperandRecords};
+use super::{BooleanError, Cell, Operand, OperandRecords, ToolFold, ToolStep};
 use crate::body::Body;
 use crate::coincidence::{Backing, RowCell};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
@@ -35,7 +35,8 @@ use slotmap::Key;
 /// tool with their keys and each group's material grafted in beside them.
 /// The material's records are each group's, the standing solids' own, and
 /// `riding`, the tool's records between solids that stay apart, read onto
-/// the material's keys.
+/// the material's keys. Beside them, each group's fold, whose edges are
+/// given in the material's keys ([`fold_of`]).
 ///
 /// # Errors
 ///
@@ -48,13 +49,18 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     mut folded: Vec<(ToolMaterial<T>, Through)>,
     riding: &OperandRecords,
     tol: geom_core::Tol,
-) -> Result<(T::Finished, OperandRecords, Through), BooleanError> {
+) -> Result<Assembled<T>, BooleanError> {
     let unread = || BooleanError::JoinDesync { what: UNREAD };
     if standing.is_empty() && folded.len() == 1 {
         let (material, mut through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
         let records = through.onto_material(riding, fused.contacts().carried(), &fused.body)?;
-        return Ok((fused.body.clone(), records, through));
+        return Ok(Assembled {
+            body: fused.body.clone(),
+            records,
+            through,
+            folds: vec![fold_of(material, Some)],
+        });
     }
     let mut body = crate::carve::solids_alone(tool, standing).map_err(|_| {
         BooleanError::ClassificationInvariant {
@@ -62,6 +68,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         }
     })?;
     let (mut through, mut records) = Through::standing(&body, standing_records);
+    let mut folds = Vec::with_capacity(folded.len());
     for (material, th) in folded {
         let fused: &Body<T> = &material.body().body;
         let keys = crate::graft_disjoint_all_keyed(&mut body, fused)?;
@@ -71,6 +78,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             &material.body().contacts().carried(),
             &mut records,
         )?;
+        folds.push(fold_of(material, |e| keys.edge(e)));
     }
     let records = through.onto_material(riding, records, &body)?;
     let held = records
@@ -95,7 +103,72 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     ) {
         return Err(BooleanError::JoinDesync { what: UNHELD });
     }
-    Ok((body, records, through))
+    Ok(Assembled {
+        body,
+        records,
+        through,
+        folds,
+    })
+}
+
+/// [`assembled`]'s answer.
+pub(super) struct Assembled<T: AtRestPolicy> {
+    /// The material.
+    pub(super) body: T::Finished,
+    /// Its records.
+    pub(super) records: OperandRecords,
+    /// Its read-back to the tool.
+    pub(super) through: Through,
+    /// The folds that made it.
+    folds: Vec<ToolFold<T>>,
+}
+
+impl<T: AtRestPolicy> Assembled<T> {
+    /// **`out`, the cut by the material, stated as the cut by `tool`**
+    /// ([`Through::restate`]), with what the fusing lost
+    /// ([`super::LostRegions::fused`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Through::restate`].
+    pub(super) fn restate(
+        self,
+        out: &mut BooleanBody<T>,
+        tool: &Body<T>,
+    ) -> Result<(), BooleanError> {
+        let Self {
+            through, mut folds, ..
+        } = self;
+        through.restate(out, tool)?;
+        for (_, e) in folds.iter_mut().flat_map(|fold| &mut fold.edges) {
+            *e = through.edge(*e);
+        }
+        out.lost.fused_by(folds);
+        Ok(())
+    }
+}
+
+/// `material`'s fold, each edge it ended with given by `key`.
+fn fold_of<T: AtRestPolicy>(
+    material: ToolMaterial<T>,
+    key: impl Fn(EdgeKey) -> Option<EdgeKey>,
+) -> ToolFold<T> {
+    let last: &Body<T> = &material.body().body;
+    let edges = last
+        .edges()
+        .filter_map(|(e, _)| Some((e, key(e)?)))
+        .collect();
+    let step = |step: super::NaryStep<T>| ToolStep {
+        body: crate::FinishedBody::into_body(step.body.body),
+        naming: step.body.naming,
+        lost: step.body.lost.reversed(),
+        holdings: step.holdings,
+        parts: step.parts,
+    };
+    ToolFold {
+        steps: material.steps.into_iter().map(step).collect(),
+        edges,
+    }
 }
 
 /// [`Through::images`]'s answer.
@@ -966,7 +1039,7 @@ impl Through {
     /// [`BooleanError::JoinDesync`] where a row or a holding names a cell
     /// of the material that is no cell of `tool`, or a record cites one of
     /// the material's records that carries none of the tool's.
-    pub(super) fn restate<T: AtRestPolicy>(
+    fn restate<T: AtRestPolicy>(
         &self,
         out: &mut BooleanBody<T>,
         tool: &Body<T>,
@@ -1309,7 +1382,7 @@ mod tests {
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         )
         .records;
-        let (fused, _, through) = crate::boolean::nary::tool_material::<f64>(
+        let material = crate::boolean::nary::tool_material::<f64>(
             &tool,
             &records.carried(),
             SweepStrategy::Realized,
@@ -1317,7 +1390,7 @@ mod tests {
         )
         .expect("the tool reads as its material")
         .expect("its solids rest on each other");
-        (tool, fused, through)
+        (tool, material.body, material.through)
     }
 
     /// **A hop onto a tool's edge ends the walk there**, whatever hop the

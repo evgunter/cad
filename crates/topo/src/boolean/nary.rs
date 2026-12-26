@@ -1778,7 +1778,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<(T::Finished, OperandRecords, super::material::Through)>, BooleanError> {
+) -> Result<Option<super::material::Assembled<T>>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
     let Some(parts) = tool_parts::<T>(b, records, tol)? else {
         return Ok(None);
@@ -1863,17 +1863,16 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    let Some((fused, records_b, through)) = tool_material::<T>(b, &inputs.records_b, sweep, tol)?
-    else {
+    let Some(material) = tool_material::<T>(b, &inputs.records_b, sweep, tol)? else {
         return Ok(None);
     };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
-        &fused,
+        &material.body,
         &BooleanInputs {
             records_a: inputs.records_a.clone(),
-            records_b,
+            records_b: material.records.clone(),
         },
         None,
         sweep,
@@ -1882,13 +1881,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     // Every `B` key the cut cites is the material's: a refusal in the
     // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
     .map_err(|mut refused| {
-        refused.read_back_b(&through);
+        refused.read_back_b(&material.through);
         refused
     })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, b)?;
+    material.restate(&mut out, b)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 
