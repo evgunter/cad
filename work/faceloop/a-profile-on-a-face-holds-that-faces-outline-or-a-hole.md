@@ -2,11 +2,12 @@
 id: a-profile-on-a-face-holds-that-faces-outline-or-a-hole
 kind: unit
 title: A profile drawn on a face holds that face's outline, or the hole through a named edge, lowered at each evaluation and its pieces named by source edge (FACELOOP U2)
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
+branch: faceloop/face-loops
 ---
 
 
