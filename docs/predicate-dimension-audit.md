@@ -1676,18 +1676,19 @@ Flagged, NOT fixed here (dispositions):
     (an arc's `t1 − t0`: a whole turn or none at a tie) is a reading
     of the decision, so an enclosure caller that forms one would need
     the side logged at its own band, as `pcurve_chart_cut_side` is.
-  - `geom_core::Period::run_from` (`period_run_behind`, a `k_stats::respell`
-    under this row): the side of `from` on which `near`'s copy of `to`
-    about `from` lies, which decides whether the run is that copy's gap
-    or a period more. A tie on a point takes the zero run, as
-    `at_or_above`'s closed end does; a tie on an enclosure astride `from`
-    takes the hull of both runs, held to `[0, P]`, so it encloses every
-    run of its points. A point lift is not folded onto `from`, so a `to`
-    a hair behind `from` runs a hair short of a turn. Its readers
-    (`topo::chord_join`'s oriented arcs and arc middles, `topo::shell`'s
-    half-turn test) form an extent off it at `f64`, where the side is a
-    float difference's sign and is exact; over an enclosure the hull
-    holds it.
+  - `geom_core::Period::run_from` and `run_end` (`period_run_behind`, a
+    `k_stats::respell` under this row): the sides of `from` on which
+    copies `to + k·P` lie, walked out from `k = 0` to the least copy not
+    behind `from`, whose gap is the run and which is the run's end. A side
+    decided zero or undecided counts as ahead: a point there runs nothing,
+    and an enclosure runs `[0, P]` and ends anywhere in it from `from`, so
+    each holds its members' own. The readers form extents and ends off it:
+    `topo::chord_join` (an oriented arc's stored end, a chord arc's
+    middle), `topo::shell`'s half-turn test, `topo::touch_arc` (how far a
+    course runs) and `geom_brep`'s `curve_pair::kind` (a span's ends about
+    a meeting). At `f64` the side is a float difference's sign and is
+    exact; over an enclosure the wide answer holds what the side leaves
+    open.
   - `geom::Azimuth::near` (`azimuth_near_cut_side`): which of the angle
     window's two `atan2` formulas, equal modulo a turn, reads the
     direction, before `Period::near` renames the read. A harmonic's
