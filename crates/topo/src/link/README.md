@@ -101,8 +101,9 @@ point inside the edge and in the wedge of material at it alike, with no error.
 There are four such kinds: both sides lie on one surface; the two are tangent
 along the edge; one has no tangent plane at `p`, a cone's apex; and one is a
 spline face, which has no bound here on how its normal turns. *Not yet* the
-faces' own beside a spline face: a sheet there that crosses can read as one
-that touches, or the other way
+faces' own beside a spline face. Such a body gets a wrong answer both ways: a
+pocket whose keel sags out through its block passes where the fit lifts the
+keel's slope, and one that arches inside is a crossing where the fit lowers it
 ([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).
 Where the faces are of a kind that can say and the reading does not decide, the
 edge has no direction (`CurvedUnread::EdgeDirection`).
@@ -114,12 +115,12 @@ sine between their planes, `Δ` the difference of their second fundamental
 forms. The edge is where `g` is zero. Where `Δ` takes both signs, that is two
 curves which cross at `p`, along the two lines on which `Δ` is zero, and the
 edge is a half of one of them. So its direction is one of the four half-lines.
-Where `Δ` does not take both signs (a wall and its tangent plane), the faces do
-not cross there to second order. The edge is one that they are tangent along,
-and its own tangent stands. `Δ` is decided to: `λ`, the
-smaller of its two extremes over the unit directions, makes a gap `λL²/2` over
-the edge's extent `L` that is read against the band, less what the planes part
-by.
+`Δ` has to be decided to take both signs: `λ`, the smaller of its two extremes
+over the unit directions, makes a gap `λL²/2` over the edge's extent `L` that is
+read against the band, less what the planes part by. Where it is not, the edge
+has no direction. The edge is then too short for its faces to tell one, or the
+faces are tangent all along it (a wall and its tangent plane) and it is not
+described as such an edge, which the kinds above are read by.
 
 - *The error.* Turning a unit `u` with `Δ(u, u) = 0` by `δ` in the plane moves
   `Δ(u, u)` by `2Λδ`, `Λ = |Δ(u, u⊥)| = √(λ₁|λ₂|)`. So a stretch `L` out the
@@ -202,8 +203,9 @@ edge, `κρ·l`, which is of the first order
 The band that stands does not cover it at a small `θ`. And *not yet* the faces'
 direction beside a spline face, as above.
 
-A spline has no bend to give, so no reading at the second order takes one:
-its certificate says how far it strays and not how it curves. A cusp, a horn
+A spline has no bend to give, whichever direction it is read by, so no reading
+at the second order takes one: its certificate says how far it strays and not
+how it curves. A cusp, a horn
 and a sheet that ends at a spline along the ray refuse. A pair of sheets needs
 only the direction, as below.
 

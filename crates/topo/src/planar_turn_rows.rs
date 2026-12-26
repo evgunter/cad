@@ -792,68 +792,246 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     assert!(!covered(&leaning(0.5, 1.4), 0, &[3]));
 }
 
-#[test]
-fn zz_planar_mutants() {
-    for m in 0..=13 {
-        crate::census::curved::MUT.with(|c| c.set(m));
-        crate::census::curved::OLD_WAY.with(|c| c.set(m == 1));
-        if std::panic::catch_unwind(|| a_slit_on_a_spline_bent_back_is_the_gates::<f64>()).is_err()
-        {
-            println!("mutant {m}: RED a_slit_on_a_spline_bent_back_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| a_face_thinner_than_a_movement_refuses::<f64>()).is_err() {
-            println!("mutant {m}: RED a_face_thinner_than_a_movement_refuses");
-        }
-        if std::panic::catch_unwind(|| a_face_wider_than_a_movement_is_read::<f64>()).is_err() {
-            println!("mutant {m}: RED a_face_wider_than_a_movement_is_read");
-        }
-        if std::panic::catch_unwind(|| a_figure_of_eight_crosses_itself::<f64>()).is_err() {
-            println!("mutant {m}: RED a_figure_of_eight_crosses_itself");
-        }
-        if std::panic::catch_unwind(|| a_touch_is_the_gates::<f64>()).is_err() {
-            println!("mutant {m}: RED a_touch_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| a_slit_is_the_gates::<f64>()).is_err() {
-            println!("mutant {m}: RED a_slit_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| a_slit_on_an_arc_is_the_gates::<f64>()).is_err() {
-            println!("mutant {m}: RED a_slit_on_an_arc_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| a_loop_along_itself_in_part_is_no_slit::<f64>()).is_err() {
-            println!("mutant {m}: RED a_loop_along_itself_in_part_is_no_slit");
-        }
-        if std::panic::catch_unwind(|| an_enclosed_edge_is_read::<f64>()).is_err() {
-            println!("mutant {m}: RED an_enclosed_edge_is_read");
-        }
-        if std::panic::catch_unwind(|| a_slit_may_run_along_several_edges::<f64>()).is_err() {
-            println!("mutant {m}: RED a_slit_may_run_along_several_edges");
-        }
-        if std::panic::catch_unwind(|| a_slit_parts_from_itself_by_less_than_a_movement::<f64>())
-            .is_err()
-        {
-            println!("mutant {m}: RED a_slit_parts_from_itself_by_less_than_a_movement");
-        }
-        if std::panic::catch_unwind(|| a_slit_on_an_ellipse_is_the_gates::<f64>()).is_err() {
-            println!("mutant {m}: RED a_slit_on_an_ellipse_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| a_slit_on_a_spline_is_refused_at_its_tips_too::<f64>())
-            .is_err()
-        {
-            println!("mutant {m}: RED a_slit_on_a_spline_is_refused_at_its_tips_too");
-        }
-        if std::panic::catch_unwind(|| a_slit_with_a_strut_is_the_gates::<f64>()).is_err() {
-            println!("mutant {m}: RED a_slit_with_a_strut_is_the_gates");
-        }
-        if std::panic::catch_unwind(|| two_edges_that_run_one_way_are_no_slit::<f64>()).is_err() {
-            println!("mutant {m}: RED two_edges_that_run_one_way_are_no_slit");
-        }
-        if std::panic::catch_unwind(|| a_run_covers_an_edge_in_every_place::<f64>()).is_err() {
-            println!("mutant {m}: RED a_run_covers_an_edge_in_every_place");
-        }
-        if std::panic::catch_unwind(|| a_loop_that_encloses_nothing_refuses::<f64>()).is_err() {
-            println!("mutant {m}: RED a_loop_that_encloses_nothing_refuses");
-        }
-        println!("mutant {m} done");
+/// Review probe. Each lobe is a closed carrier over `0..end` from the one
+/// vertex P at the origin: A runs P..x, C runs P back to y, B is the spur x..y,
+/// y < x, so the loop goes once round the lobe. Returns the body, the loop of
+/// all lobes, and its edges.
+fn lobes(of: &[(Curve3<f64>, f64, f64, f64)]) -> (Body<f64>, crate::LoopKey, Vec<EdgeKey>) {
+    use crate::euler::{MefSite, MevSite};
+    let origin = of[0].0.eval(0.0);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(origin, FaceSense::ALONG).unwrap();
+    let mut at: Option<crate::HalfEdgeKey> = None;
+    let mut arms = Vec::new();
+    for (c, end, x, y) in of {
+        assert!((c.eval(0.0) - origin).norm() < 1e-12 && (c.eval(*end) - origin).norm() < 1e-12);
+        let mut arm = |t: f64| {
+            let site = match at {
+                None => MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                Some(he) => MevSite::Fan { he1: he, he2: he },
+            };
+            let made = body.mev_line(site, c.eval(t), tol()).unwrap();
+            at.get_or_insert(made.he_plus);
+            made
+        };
+        arms.push((arm(*x), arm(*y)));
     }
-    panic!("the table is above");
+    let mut spurs = Vec::new();
+    for (a, c) in &arms {
+        let site = MefSite::Chords {
+            he1: a.he_minus,
+            he2: c.he_minus,
+        };
+        spurs.push(body.mef_chord(site, tol()).unwrap());
+    }
+    let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+    for &face in &faces {
+        body.set_face_surface(
+            face,
+            FaceSurface::New {
+                surface: flat(),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    }
+    let chart = body.get_face(faces[0]).unwrap().surface;
+    let mut edges = Vec::new();
+    for (k, (c, end, x, y)) in of.iter().enumerate() {
+        let back = c.reversed();
+        for (edge, carrier, span) in [
+            (arms[k].0.edge, c, (0.0, *x)),
+            (spurs[k].edge, &back, (-*x, -*y)),
+            (arms[k].1.edge, &back, (-*end, -*y)),
+        ] {
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(chart),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
+                param_start: span.0,
+                param_end: span.1,
+            };
+            body.set_edge_curve(edge, spec, tol()).unwrap();
+            edges.push(edge);
+        }
+    }
+    let n = 3 * of.len();
+    let all = body
+        .loops
+        .keys()
+        .find(|&l| {
+            cycle(&body, l).len() == n
+                && cycle(&body, l)
+                    .iter()
+                    .all(|&h| edges.contains(&body.get_half_edge(h).unwrap().edge))
+        })
+        .unwrap();
+    (body, all, edges)
+}
+
+fn probe(name: &str, of: &[(Curve3<f64>, f64, f64, f64)]) {
+    let (body, all, edges) = lobes(of);
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let is_slit = |set: &[CensusContact]| {
+        let mut handed = Coincidences::default();
+        for c in set {
+            handed.hand_on(SelfTouch {
+                contact: c.clone(),
+                witness: String::new(),
+            });
+        }
+        crate::validate::is_slit(&body, all, &handed, band)
+    };
+    let covered: Vec<_> = edges
+        .iter()
+        .map(|&e| {
+            let others: Vec<_> = edges.iter().copied().filter(|&o| o != e).collect();
+            // only those of its own lobe overlap it
+            let k = edges.iter().position(|&x| x == e).unwrap() / 3;
+            let own: Vec<_> = others
+                .into_iter()
+                .filter(|o| edges.iter().position(|x| x == o).unwrap() / 3 == k)
+                .collect();
+            crate::census::runs_along_whole(&body, e, &own, band)
+        })
+        .collect();
+    println!("{name}: covered [A,B,C].. {covered:?} (truth: only B)");
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    println!(
+        "  turn {}",
+        format!("{:?}", body.planar_loop_winding(all, normal, band))
+            .chars()
+            .take(160)
+            .collect::<String>()
+    );
+    let (errors, touches) = f64::tier_3(&body);
+    println!(
+        "  touches {touches:?}; is_slit by them {}",
+        is_slit(&touches)
+    );
+    let mut every = Vec::new();
+    for k in 0..of.len() {
+        for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+            let (a, b) = (edges[3 * k + i], edges[3 * k + j]);
+            every.push(CensusContact::EdgeEdgeOverlap {
+                a: a.min(b),
+                b: a.max(b),
+            });
+        }
+    }
+    println!(
+        "  is_slit were each true overlap handed on: {}",
+        is_slit(&every)
+    );
+    let face = body.faces().find(|(_, f)| f.outer == all).map(|(k, _)| k);
+    println!("  the loop {all:?} on face {face:?}");
+    for e in &errors {
+        println!(
+            "  ERR {}",
+            format!("{e:?}").chars().take(200).collect::<String>()
+        );
+    }
+}
+
+#[test]
+fn review_probe_bodies() {
+    use core::f64::consts::{PI, TAU};
+    // Ellipse lobe, from its vertex nearest the origin.
+    let ellipse = |side: f64, b: f64, up: f64| {
+        Curve3::ellipse(
+            Point3::new(side, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, up),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(b),
+            Vec3::new(-side, 0.0, 0.0),
+        )
+        .unwrap()
+    };
+    let drop = |side: f64, up: f64| {
+        let points = [(0.0, 0.0), (2.4 * side, -up), (2.4 * side, up), (0.0, 0.0)]
+            .map(|(x, y)| Point3::new(x, y, 0.0))
+            .to_vec();
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap(),
+        ))
+    };
+    let e = |c| (c, TAU, PI + 0.3, PI - 0.3);
+    let d = |c| (c, 1.0, 0.55, 0.45);
+    probe("one ellipse", &[e(ellipse(1.0, 0.5, 1.0))]);
+    probe(
+        "eight of ellipses",
+        &[e(ellipse(1.0, 0.5, 1.0)), e(ellipse(-1.0, 0.5, -1.0))],
+    );
+    probe(
+        "two ellipses one way",
+        &[e(ellipse(1.0, 0.5, 1.0)), e(ellipse(-1.0, 0.5, 1.0))],
+    );
+    probe("one drop", &[d(drop(1.0, 1.0))]);
+    probe("eight of drops", &[d(drop(1.0, 1.0)), d(drop(-1.0, 1.0))]);
+    probe(
+        "two drops one way",
+        &[d(drop(1.0, 1.0)), d(drop(-1.0, -1.0))],
+    );
+    for k in [20.0, 40.0] {
+        probe(
+            &format!("ellipse {k} eps half thick"),
+            &[e(ellipse(1.0, k * tol().eps(), 1.0))],
+        );
+    }
+}
+
+/// A ring of no width once round an ellipse: out by A and G, back by B and H,
+/// split at P on both ways, at X on the way out and at Y on the way back.
+#[test]
+fn review_probe_ring() {
+    use core::f64::consts::{PI, TAU};
+    for b in [1.0, 0.95, 0.9, 0.8, 0.5] {
+        for d in [0.05, 0.1, 0.3] {
+            let (x, y) = (PI + d, PI - d);
+            // Each edge is held from P where it has an end there.
+            let ways = [(0.0, x), (x, TAU), (TAU, y), (y, 0.0)];
+            let at = |t: f64| ((t).cos(), b * t.sin());
+            let outline: Vec<_> = ways.iter().map(|w| at(w.0)).collect();
+            let mut s = sheet::<f64>(&outline, false);
+            for (i, (from, to)) in ways.into_iter().enumerate() {
+                let up = if to > from { 1.0 } else { -1.0 };
+                let e = Curve3::ellipse(
+                    Point3::origin(),
+                    Vec3::new(0.0, 0.0, up),
+                    geom_core::Size::fixture(1.0),
+                    geom_core::Size::fixture(b),
+                    Vec3::new(1.0, 0.0, 0.0),
+                )
+                .unwrap();
+                set_on(&mut s, i, &e, (up * from, up * to));
+            }
+            for base in [true, false] {
+                crate::census::probe_base(base);
+                let (errors, touches) = f64::tier_3(&s.body);
+                let mut kinds: Vec<_> = errors
+                    .iter()
+                    .map(|e| {
+                        format!("{e:?}")
+                            .split([' ', '{'])
+                            .next()
+                            .unwrap()
+                            .to_string()
+                    })
+                    .collect();
+                kinds.sort();
+                kinds.dedup();
+                println!(
+                    "ring b {b} past {d} {}: {} of the turn, {} touches; all: {kinds:?}",
+                    if base { "slopes" } else { "places" },
+                    of_the_turn(errors).len(),
+                    touches.len()
+                );
+            }
+            crate::census::probe_base(false);
+        }
+    }
 }
