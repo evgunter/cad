@@ -28,15 +28,25 @@ the zero of a long line or arc, one of the two sliding or turning.
 The answers agreed with the members' in all 176. Where a member leaves it open too no box about it can
 close by this reading. The eight are the finding.
 
-**A pose of the eight.** The unit circle about the origin, its angle from `+y` towards `-x`, over
-`(-3.113178678366828e-5, 1.409391565476268e-5)`; and a circle of radius 2 in the same plane about
-`(0, -0.9999999999589250, 0)`, over angles of ±0.5 from its zero direction. That direction is `+y` turned
-by ±8.624178474699935e-6. The larger circle is the first of the pair.
+**The eight, which a cure can win.** The short arc is of the unit circle about the origin. The long one is of
+the radius `R`, over ±0.5 rad about its top, in the same plane, its centre at `(0, 1 - d - R, 0)`. Angles run
+from `+y` towards `-x`.
+
+| `R` | `d`, m | the short arc, rad | what the box moves | first of the pair |
+|---|---|---|---|---|
+| 0.5 | 2.1518806443769484e-10 | -1.080290e-05 to 1.375694e-05 | the long arc turns by ±5.154522477809607e-6 | short |
+| 2 | -4.107501316251164e-11 | -3.113179e-05 to 1.409392e-05 | the long arc turns by ±8.624178474699935e-6 | long |
+| 2 | 1.4392591006797813e-11 | -3.420150e-05 to -1.223333e-05 | the short arc slides along `x` by ±2.8018954663990565e-5 m and along `y` by ±1.1679687485686046e-11 m | short |
+| 0.5 | 2.682336479172604e-10 | -1.574153e-05 to 1.474217e-05 | the long arc turns by ±1.3595244327991559e-5 | short |
+| 2 | 5.092645766781027e-11 | -1.311066e-05 to 2.951624e-05 | the short arc slides along `x` by ±1.795552919332878e-5 m | long |
+| 2 | -1.2132311687667092e-10 | 3.094238e-06 to 3.933410e-05 | the long arc turns by ±4.551581148346042e-6 | long |
+| 0.5 | -2.2742421650575395e-10 | -8.600496e-06 to 2.035089e-05 | the long arc turns by ±7.306883718716331e-6 | short |
+| 2 | 6.343087986829372e-11 | -2.455668e-05 to 1.691545e-05 | the long arc turns by ±1.2873504419050747e-5 | short |
 
 **Not known**: whether a smaller box decides it, and whether any document meets it. Not looked at: a
 line's run, splines, ellipses. The reverse is
 `a-member-can-leave-an-ends-run-open-in-a-box-that-closes`.
 
-**First step**: the pose above over halved boxes.
+**First step**: the first of them over halved boxes.
 
 **Closes when** a box whose members all decide an end's run decides it as they do, or a smaller one does.
