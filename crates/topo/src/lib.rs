@@ -1572,8 +1572,9 @@ pub mod test_support {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
         let decision = decision_key;
         let key = match err {
-            BooleanError::Escalated { decision: d, .. }
-            | BooleanError::CurvedPierceEscalated { decision: d, .. } => decision(*d),
+            BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. } => {
+                decision(asked.decision())
+            }
             BooleanError::SpheresMeet { .. } => {
                 decision(BooleanDecision::Sphere(SphereQuestion::Nested))
             }
@@ -1956,21 +1957,21 @@ pub(crate) mod vertex_section;
 
 pub use body::Body;
 pub use boolean::{
-    Accumulated, AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
-    BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
-    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal,
-    Cell, Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords,
-    DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin,
-    EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
-    GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, HoldsContacts, JOIN_LEVER,
-    JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap, KilledSplits,
-    LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions, LostStretch,
-    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
-    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandEdge,
-    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
-    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt, SectorRead,
-    SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
+    Accumulated, AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody,
+    BooleanDecision, BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming,
+    BooleanOp, BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion,
+    CarryRefusal, Cell, Coincide, CompletedPolygonPair, Contact, ContactKind, ContactPairError,
+    ContactRecords, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
+    EdgeJoin, EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool,
+    Fusions, GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, HoldsContacts,
+    JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow, JunctionEndGap,
+    KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion, LostRegions,
+    LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun,
+    NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand,
+    OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken,
+    PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts,
+    RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, SectionUnbuilt,
+    SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
     ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
     SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal, TrimUnread,
     UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
