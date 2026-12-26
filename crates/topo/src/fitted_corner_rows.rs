@@ -6,20 +6,21 @@
 //! origin, all its faces planes. An edge out of the origin is a straight
 //! spline that starts off along another way, in or out of its faces, and is
 //! back on its line within `4/9·h`, `h` a tenth of ε: certified as the meeting
-//! of its two faces, as every such edge is.
+//! of its two faces, as every such edge is. What a cut makes of it is asked by
+//! each engine's own rows of this name.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::star::{Departure, ground};
-use crate::test_support_fixtures::{brick, describe_as_intersections, prism_z, split_plane};
-use crate::{AtRestBody, Body, BooleanError, BooleanResult, EdgeKey};
+use crate::test_support_fixtures::{describe_as_intersections, prism_z};
+use crate::{AtRestBody, Body, EdgeKey};
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Band, Point3, Tol, Vec3};
+use geom_core::{Band, Point3, Tol, Vec3};
 
-type V = Vec3<f64>;
+pub(crate) type V = Vec3<f64>;
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
@@ -51,7 +52,7 @@ fn out_of_the_origin(body: &Body<f64>, axis: V) -> (EdgeKey, bool) {
 
 /// The prism, one metre high, each edge that `hooks` names a spline that
 /// leaves the origin along its `way`.
-fn prism(hooks: &[(V, V)]) -> AtRestBody<f64> {
+pub(crate) fn prism(hooks: &[(V, V)]) -> AtRestBody<f64> {
     let end = at(CORNER);
     let mut body: Body<f64> =
         prism_z(&[(0.0, 0.0), (1.0, 0.0), (end.x, end.y)], 0.0, 1.0, tol()).body;
@@ -97,7 +98,7 @@ fn prism(hooks: &[(V, V)]) -> AtRestBody<f64> {
 
 /// Base edges whose splines start off past their neighbour at the corner, or
 /// out of the base: one of them, the other, and both.
-fn hooked() -> [Vec<(V, V)>; 3] {
+pub(crate) fn hooked() -> [Vec<(V, V)>; 3] {
     let (x, y) = (at(0.0), at(CORNER));
     let (past, before) = (at(CORNER + 0.3), at(-0.3));
     [
@@ -107,81 +108,30 @@ fn hooked() -> [Vec<(V, V)>; 3] {
     ]
 }
 
-fn volume(body: &AtRestBody<f64>) -> f64 {
+pub(crate) fn volume(body: &AtRestBody<f64>) -> f64 {
     let to = crate::test_support::pinned_resolution(tol());
     let read = crate::mass_properties(body, tol(), to);
     read.unwrap().enclosure.volume
 }
 
-/// The brick six wide and three deep, its top's middle the origin and its
-/// top's outward normal along `m`.
-fn under(m: V) -> AtRestBody<f64> {
-    let body: Body<f64> = brick((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0), tol());
-    let m = m.normalize();
-    let axis = V::unit_z().cross(m).normalize();
-    let turn = Affine3::rotation_about_axis(Point3::origin(), axis, m.z.acos());
-    let turn = geom_core::test_support::rigid(&turn, tol());
-    let body = crate::transform_rigid(&body, &turn).unwrap();
-    crate::finish::finish(crate::Built::of(body), tol()).unwrap()
+/// The planes that the prism is cut by, through its hooked corner: each one's
+/// normal, and the volume it leaves behind it. One touches the corner alone,
+/// and one rises through the prism from it, under `z = x/2 + 3y/10`, which stays
+/// inside: the base's area by the height over its centroid. Neither runs between
+/// an edge and its spline's slope, where the spline itself crosses the plane
+/// inside the band and the crossing refuses before any corner is read.
+pub(crate) fn cuts() -> [(V, f64); 2] {
+    let end = at(CORNER);
+    let below = whole() * (0.5 + 0.5 * end.x + 0.3 * end.y) / 3.0;
+    [
+        (V::new(1.0, 1.0, 1.0), 0.0),
+        (V::new(-0.5, -0.3, 1.0), below),
+    ]
 }
 
-/// **A prism cut through its hooked corner has the volumes of the straight
-/// one**, by a plane and by a brick's face: one that touches the corner alone,
-/// and one that rises through the prism from it. Neither runs between an edge
-/// and its spline's slope, where the spline itself crosses the plane inside
-/// the band and the crossing refuses before any corner is read.
-///
-/// Red where a corner takes the splines' slopes: the base's corner reads
-/// turned inside out, and the split and all three Booleans refuse, some of
-/// them as broken invariants of the kernel's own.
-#[test]
-fn a_corner_of_hooked_splines_is_cut_as_the_straight_one() {
-    let end = at(CORNER);
-    let whole = end.y / 2.0;
-    // Under `z = x/2 + 3y/10`, which stays inside the prism: the base's area
-    // by the height over its centroid.
-    let below = whole * (0.5 + 0.5 * end.x + 0.3 * end.y) / 3.0;
-    let mut wrong = Vec::new();
-    for hooks in hooked() {
-        let body = prism(&hooks);
-        for (m, outside) in [
-            (V::new(1.0, 1.0, 1.0), 0.0),
-            (V::new(-0.5, -0.3, 1.0), below),
-        ] {
-            let plane = split_plane(Point3::origin(), m, tol());
-            let part = |part: &crate::SplitPart<f64>| part.body().map_or(0.0, volume);
-            let got = crate::split(&body, &plane, tol()).map(|s| [part(&s.below), part(&s.above)]);
-            let is = |got: f64, want: f64| (got - want).abs() < 1e-7;
-            if !got
-                .as_ref()
-                .is_ok_and(|&[b, a]| is(b, outside) && is(a, whole - outside))
-            {
-                wrong.push(format!("{hooks:?}, {m:?}, split: {got:?}"));
-            }
-            let brick = under(m);
-            let of = |got: Result<BooleanResult<f64>, BooleanError>| {
-                got.map(|got| got.body().map_or(0.0, |b| volume(&b.body)))
-            };
-            for (op, got, want) in [
-                ("∩", of(crate::intersect(&body, &brick, tol())), outside),
-                (
-                    "∖",
-                    of(crate::subtract(&body, &brick, tol())),
-                    whole - outside,
-                ),
-                (
-                    "∪",
-                    of(crate::union(&body, &brick, tol())),
-                    108.0 + whole - outside,
-                ),
-            ] {
-                if !got.as_ref().is_ok_and(|&v| is(v, want)) {
-                    wrong.push(format!("{hooks:?}, {m:?}, {op}: {got:?}, not {want}"));
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+/// The prism's volume.
+pub(crate) fn whole() -> f64 {
+    at(CORNER).y / 2.0
 }
 
 /// **A hooked edge's departure is its line's**, at both its ends, and so is

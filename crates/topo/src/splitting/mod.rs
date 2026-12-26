@@ -80,6 +80,8 @@ pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
 #[cfg(test)]
+mod fitted_corner_rows;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gap_end_rows;
 mod order;
