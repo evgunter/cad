@@ -132,7 +132,13 @@ outside, and 0.5 and 0.9 zeros inside, reads a touch, so the walk refuses
 `Escalated`, as `outline_apart` already does there (its `OutlineRead::Side`
 is the refusal named); 20 zeros decides. The area is real in all five.
 `from_computed_rows::the_interior_witness_enters_as_computed` moves by
-three decisions (kept 1652 → 1655), a count.
+three decisions (kept 1652 → 1655), a count. At `241324fe6762` clippy and
+the gates are green; `topo`'s lib tests were read to 3,781 of 6,693 (a
+50-minute cap, slow set included), red only on these two beside main's own
+`offer_rows::every_withdrawn_tolerance_stays_withdrawn`
+(`work/green/main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency.md`)
+and `square_search::the_square_wall_arm_agrees_with_the_traced_section`,
+which passes alone. `topo`'s integration tests were not run.
 
 Options:
 
