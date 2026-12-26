@@ -332,12 +332,17 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
-use geom_core::k_stats::{
-    self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, Pick, Says, SearchSite,
-    Unanswered, Wanting, mark_search, read_candidate, steer_at,
+use geom_brep::curve_pair::{
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetingKind, Meetings, Parting, Span as CarrierSpan,
 };
-use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
+use geom_core::SizedPass;
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, OneSided, Pick, Says,
+    SearchSite, Unanswered, Wanting, mark_search, read_candidate, steer_at,
+};
+use geom_core::ladder::{
+    Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_any, climb_evidence,
+};
 use geom_core::one_line::on_one_line;
 use geom_core::{
     Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Tol,
@@ -497,6 +502,34 @@ geom_core::decisions! {
         RaysNear,
         /// Which way round one edge leaves a point from another, far from it.
         RaysRound,
+        /// Another straight edge overlaps one along its line, asked of every
+        /// other edge together.
+        LineHeld,
+        /// The wedges of two edges on one curve overlap, asked of every pair
+        /// and every sheet together.
+        WedgesOverlap,
+        /// Two faces' boundaries share a run, asked of every pair of their
+        /// edges together.
+        RunShared,
+        /// Two flat faces on one plane share interior, asked of every corner
+        /// and every pair of sides together.
+        PlanarShared,
+        /// Two faces on one carrier share interior, asked of the pieces of
+        /// their boundaries together.
+        PiecesShared,
+        /// Two faces on one carrier share interior, asked of the places they
+        /// meet at and then of their boundaries' pieces.
+        FacesShared,
+        /// A search finds a place where two faces' interiors meet.
+        PlaceMeets,
+        /// A vertex of one solid is strictly inside another, asked of every
+        /// vertex together.
+        VertexInside,
+        /// Of vertices none of which is inside, one is outside.
+        VertexOutside,
+        /// A search finds a place where two flat faces rest on each other
+        /// over an area.
+        PlaceRests,
     }
 }
 
@@ -963,6 +996,10 @@ const BACKSTOP_REACHES: SearchSite = SearchSite::new(
 const BACKSTOP_SOLIDS: SearchSite = SearchSite::new(
     "census_backstop_solids",
     "the later solids whose extents meet a solid's",
+);
+const PASSED_VERTICES: SearchSite = SearchSite::new(
+    "census_passed_vertex",
+    "the vertices passed over by another finding's word",
 );
 const FLUSH_PAIRS: SearchSite = SearchSite::new(
     "census_flush_pairs",
@@ -2511,7 +2548,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
     };
     match crate::boolean::rest_pair_verdict(body, fa, body, fb, band) {
         Ok(crate::contact::RestVerdict::Rest(_)) => {}
-        Ok(_) => return Ok(Ok(Sign::Zero)),
+        Ok(_) => return Ok(Ok(meets_sign(false))),
         // A refusal in band is on the attempt's frame, which the door reads.
         Err(_) => return Ok(Err(AttemptEnd::Unsettled)),
     }
@@ -2533,8 +2570,8 @@ fn ends_the_question(refusal: &ChartRegionError) -> bool {
 /// The region door's answer as a question of the reader door says it.
 fn area_sign(overlap: crate::chart_region::ChartOverlap) -> Sign {
     match overlap {
-        crate::chart_region::ChartOverlap::PositiveArea => Sign::Positive,
-        crate::chart_region::ChartOverlap::Empty => Sign::Zero,
+        crate::chart_region::ChartOverlap::PositiveArea => meets_sign(true),
+        crate::chart_region::ChartOverlap::Empty => meets_sign(false),
     }
 }
 
@@ -3851,7 +3888,11 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
 /// ([`edges_overlap`]), against every other line edge
 /// rather than the sweep's candidates. `pair[0]` not a line edge reads
 /// `true`: nothing says its line is clear. One edge that overlaps answers,
-/// whatever another leaves undecided.
+/// whatever another leaves undecided ([`climb_any`]).
+///
+/// One question, [`CensusRead::LineHeld`], whose answer is all that comes
+/// back: an edge read as overlapping over a box overlaps at every member, and
+/// a no is every edge's.
 ///
 /// # Errors
 ///
@@ -3868,17 +3909,16 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     };
     let others = edges.iter().filter(|e| !pair.contains(&e.key));
     // any-climb: pin — an_undecided_edge_leaves_the_line_held_by_another
-    climb(Answering::Any, others, |eb| {
-        match edges_overlap(body, ea, eb, band) {
-            Ok(Some(_)) => Rung::Answers(()),
-            Ok(None) => Rung::Passes,
-            Err(why) => geom_core::ladder::Kept::of(why)
-                .map(|why| ([ea.key, eb.key], why))
-                .into(),
-        }
-    })
-    .into_reading()
-    .map(|held| held.is_some())
+    climb_any(
+        CensusRead::LineHeld,
+        others,
+        |eb| {
+            edges_overlap(body, ea, eb, band)
+                .map(|overlap| overlap.is_some())
+                .map_err(|why| ([ea.key, eb.key], why))
+        },
+        |(_, why)| Ok(Refusal::Margin(*why)),
+    )
 }
 
 /// The escalation a reading pushed where it returned escalated: the
@@ -4159,12 +4199,13 @@ fn wedges_overlap_at<P, T: Decide>(
 }
 
 /// **[`line_wedges`]' ladder**: over the pairs, and within each over its
-/// probes ([`climb`], [`Answering::Any`]: every wedge holding another's
+/// probes ([`climb_any`]: every wedge holding another's
 /// probe strictly inside is a definite overlap, a true fault whichever
-/// pair it is). The pair's index is a witness its callers read only to
+/// pair it is). One question, [`CensusRead::WedgesOverlap`]. The pair's
+/// index is on no record: its callers read it only to
 /// name the fault's edges (`ValidationError::CoincidentWedgesOverlap`,
 /// `BooleanError::LineWedges`), so which overlapping pair answers does
-/// not matter to them. `wedge(pair, side)` reads one of a pair's two wedges,
+/// not matter to them. No pair asks nothing. `wedge(pair, side)` reads one of a pair's two wedges,
 /// `probes` a wedge's three directions, and `inside` whether a direction
 /// lies strictly inside a wedge. A pair or a probe read in band refuses
 /// only where no later one overlaps, each refusal kept by its standing
@@ -4176,37 +4217,35 @@ fn wedges_overlap<P, W, D>(
     probes: impl Fn(&W) -> [D; 3],
     inside: impl Fn(&W, D) -> Result<bool, WedgeRefusal>,
 ) -> Result<Option<usize>, (usize, WedgeRefusal)> {
-    let kept = |e: (usize, WedgeRefusal)| Rung::refused(e, |e| e.1.refusal(), Err);
-    // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
-    let climbed = climb(Answering::Any, pairs.iter().enumerate(), |(i, pair)| {
-        let a = match wedge(pair, 0) {
-            Ok(a) => a,
-            Err(r) => return kept((i, r)),
-        };
-        let b = match wedge(pair, 1) {
-            Ok(b) => b,
-            Err(r) => return kept((i, r)),
-        };
-        let held = probes(&b)
-            .into_iter()
-            .map(|v| (&a, v))
-            .chain(probes(&a).into_iter().map(|v| (&b, v)));
-        // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
-        let inner = climb(Answering::Any, held, |(w, v)| {
-            Rung::holds(inside(w, v).map_err(|r| (i, r)), (), |e| e.1.refusal())
-        });
-        match inner {
-            Climb::Answered { answer: Ok(()), .. } => Rung::Answers(Ok(i)),
-            Climb::Answered { answer: Err(e), .. } => Rung::Aborts(Err(e)),
-            Climb::Undecided(e) => kept(e),
-            Climb::Passed => Rung::Passes,
-        }
-    });
-    match climbed {
-        Climb::Answered { answer, .. } => answer.map(Some),
-        Climb::Passed => Ok(None),
-        Climb::Undecided(e) => Err(e),
+    if pairs.is_empty() {
+        return Ok(None);
     }
+    let mut which = None;
+    // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
+    let overlaps = climb_any(
+        CensusRead::WedgesOverlap,
+        pairs.iter().enumerate(),
+        |(i, pair)| {
+            which = Some(i);
+            let a = wedge(pair, 0).map_err(|r| (i, r))?;
+            let b = wedge(pair, 1).map_err(|r| (i, r))?;
+            let held = probes(&b)
+                .into_iter()
+                .map(|v| (&a, v))
+                .chain(probes(&a).into_iter().map(|v| (&b, v)));
+            // any-climb: pin — a_probe_inside_answers_past_one_in_band
+            let inner = climb(Answering::Any, held, |(w, v)| {
+                Rung::holds(inside(w, v).map_err(|r| (i, r)), (), |e| e.1.refusal())
+            });
+            match inner {
+                Climb::Answered { answer, .. } => answer.map(|()| true),
+                Climb::Undecided(e) => Err(e),
+                Climb::Passed => Ok(false),
+            }
+        },
+        |e| e.1.refusal(),
+    )?;
+    Ok(which.filter(|_| overlaps))
 }
 
 /// Whether `face`'s surface slot is pending: the reading the normal doors'
@@ -8804,9 +8843,9 @@ fn crossing_run<T: Decide>(
             CensusRead::EdgesBeside,
             Margin::of(past),
             band,
-            "the pair is refused on the readings held, whatever this one says",
+            "a proof: not shown, the pair is refused on the readings held",
         );
-        if beside.shows_positive() {
+        if beside.prunes(SizedPass::Positive).is_some() {
             return nowhere;
         }
     }
@@ -9886,7 +9925,8 @@ fn corners_clear<T: Decide>(
     y: &FaceGeo<T>,
     band: Band,
 ) -> Result<(), Wanting> {
-    let why = "a corner not past the band leaves the pair to the other readings";
+    let why = "a proof: two faces not shown apart are left to the other readings, on what was \
+               wanting";
     let corner = |p: Point3<T>| {
         let height = Margin::of(geom::plane_offset(y.origin, y.normal, p));
         k_stats::one_sided(CensusRead::CornerOffPlane, height, band, why)
@@ -9895,16 +9935,17 @@ fn corners_clear<T: Decide>(
         return Err(Wanting::default());
     };
     let corners: Vec<_> = corners.into_iter().map(corner).collect();
-    let sides = [Sign::Positive, Sign::Negative];
-    let all_on = |side| corners.iter().all(|c| c.shows() == Some(side));
+    let sides = [SizedPass::Positive, SizedPass::Negative];
+    let on = |c: &OneSided, side| c.prunes(side).is_some();
+    let all_on = |side| corners.iter().all(|c| on(c, side));
     if sides.into_iter().any(all_on) {
         return Ok(());
     }
     let may_come_to = |side| {
         corners.iter().all(|c| match c.undecided() {
-            Some(c) if side == Sign::Positive => c.edge_reach().above,
+            Some(c) if side == SizedPass::Positive => c.edge_reach().above,
             Some(c) => c.edge_reach().below,
-            None => c.shows() == Some(side),
+            None => on(c, side),
         })
     };
     let mut wanting = Wanting::default();
@@ -10910,17 +10951,37 @@ fn rest_witness<T: crate::props::AtRestPolicy>(
     facing: Facing,
     band: Band,
 ) -> bool {
-    let Some(lane) = region else {
-        return false;
-    };
     if planar_face(geo, fa).is_none() || planar_face(geo, fb).is_none() {
         return false;
     }
-    meeting_witness(body, geo, (fa, fb), facing, band, |met| {
+    rest_place(body, geo, region, (fa, fb), facing, band) == Ok(true)
+}
+
+/// [`rest_witness`]'s question of two planar faces, [`CensusRead::PlaceRests`].
+/// A region reading that certifies no point at a place, undecided or not, is a
+/// place that does not serve, so `false` is no certificate; nor is it where
+/// the pass holds no region door, and nothing is asked.
+///
+/// # Errors
+///
+/// As [`meeting_witness`].
+fn rest_place<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    region: Option<T::RegionLane>,
+    (fa, fb): (FaceKey, FaceKey),
+    facing: Facing,
+    band: Band,
+) -> Result<bool, InteriorsUnread> {
+    let Some(lane) = region else {
+        return Ok(false);
+    };
+    let serves = |met: &MeetingAt<T>| {
         let along = shared_middles(body, geo, met, facing, band);
         !along.is_empty() && lane.shares_along(body, fa, body, fb, met.q, &along, band)
-    })
-    .is_ok()
+    };
+    let asked = (CensusRead::PlaceRests, serves);
+    meeting_witness(body, geo, (fa, fb), facing, band, asked)
 }
 
 /// **The middle of each sector two faces' cones at a meeting may share**:
@@ -11036,7 +11097,7 @@ enum InteriorReport {
 }
 
 /// **Whether two faces on one carrier share interior**
-/// (`CensusRead::SharesInterior`, Positive where they do): the question
+/// (`CensusRead::SharesInterior`, yes or no): the question
 /// [`same_side_overlap`] and [`aligned_area`] put, read in turn through the
 /// reader door. The region door's two frame orders, the faces' own reading
 /// where either order refused in a way that reading decides, and the
@@ -11126,7 +11187,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                 }
                 InteriorReading::Separation => {
                     if faces_apart((body, fa.key), (body, fb.key), &[], sweep_pad(band), band) {
-                        Ok(Ok(Sign::Zero))
+                        Ok(Ok(meets_sign(false)))
                     } else {
                         // A smaller box's covers are smaller, and may stand apart.
                         ended(AttemptEnd::Unsettled, Report::NotApart)
@@ -11158,9 +11219,9 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
 }
 
 /// Whether two faces' interiors meet, as a question of the reader door says
-/// it.
+/// it: a yes or a no, as a `bool` answer is recorded ([`k_stats::Answer`]).
 const fn meets_sign(meet: bool) -> Sign {
-    if meet { Sign::Positive } else { Sign::Zero }
+    if meet { Sign::Positive } else { Sign::Negative }
 }
 
 /// Whether the region door's area gate rejected the sign it decided
@@ -11279,7 +11340,7 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
                 }
                 RecordReading::Faces => {
                     match face_interiors_meet(body, geo, fa, fb, facing, band) {
-                        Ok(false) => Ok(Ok(Sign::Zero)),
+                        Ok(false) => Ok(Ok(meets_sign(false))),
                         // No answer, at any member: each reads the meeting the box does.
                         Ok(true) => ended(AttemptEnd::Unread, None),
                         Err(why) => ended(why.ending(), None),
@@ -12369,7 +12430,11 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
         .collect()
 }
 #[cfg(test)]
+mod curved_attempt_rows;
+#[cfg(test)]
 mod held_tangent_touch_rows;
+#[cfg(test)]
+mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
 #[cfg(test)]
@@ -14827,44 +14892,69 @@ pub(crate) enum Probe {
 
 /// **The material test of one ordering**: each of `vertices`, the
 /// vertices of `inner`, placed against `outer`'s material by `place`, in
-/// turn. Every vertex strictly inside says the same, so any answers
-/// ([`Answering::Any`]). The vertex is a witness its consumer reads only to
-/// name in `ValidationError::InstanceInterference`, where any vertex
-/// decided strictly inside is a true one; a vertex `exempt` names is passed; a refusal is
-/// kept by its standing (`PointInSolidError::refusal`) with its reason
-/// ([`Undecided::of_point_in_solid`]), and one of the whole query stops
-/// the probe with its reason.
+/// turn. Two questions, the second asked where the first says no:
+///
+/// - **whether one lies strictly inside** ([`CensusRead::VertexInside`],
+///   [`climb_any`]). Every vertex strictly inside says the same. The vertex is
+///   on no record: its consumer reads it only to name in
+///   `ValidationError::InstanceInterference`, where any vertex decided strictly
+///   inside is a true one. A vertex not placed is kept by its standing
+///   (`PointInSolidError::refusal`), and refuses with its reason
+///   ([`Undecided::of_point_in_solid`]) where none is inside, though another
+///   lies outside: it may be inside itself. A refusal of the whole query stops
+///   the probe with its reason;
+/// - **whether one lies outside** ([`CensusRead::VertexOutside`]), which parts
+///   [`Probe::Clear`] from [`Probe::AllOn`]. Every vertex is placed by then, so
+///   it reads nothing more.
+///
+/// A vertex `exempt` names is passed where it is not placed, on the word of
+/// the finding that stands for it. A member may yet read it inside. Its
+/// escalation stays on the record, and where it left none it is named there as
+/// a candidate left unread ([`PASSED_VERTICES`]).
 pub(crate) fn probe_vertices<P: Copy>(
     vertices: &[(VertexKey, P)],
     mut place: impl FnMut(P) -> Result<SolidContainment, crate::solid_contain::PointInSolidError>,
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
-    let (mut out_seen, mut any) = (false, false);
-    // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
-    let climbed = climb(Answering::Any, vertices, |&(v, p)| {
-        any = true;
-        match place(p) {
-            Ok(SolidContainment::In) => Rung::Answers(Ok(v)),
-            Ok(placed) => {
-                out_seen |= placed == SolidContainment::Out;
-                Rung::Passes
-            }
-            Err(_) if exempt(v) => Rung::Passes,
-            Err(e) => {
-                geom_core::ladder::rung_or_abort(e.refusal(), Undecided::of_point_in_solid(&e), Err)
-            }
-        }
-    });
-    match climbed {
-        Climb::Answered { answer: Ok(v), .. } => Probe::In(v),
-        Climb::Answered {
-            answer: Err(why), ..
-        }
-        | Climb::Undecided(why) => Probe::Refused(why),
-        Climb::Passed if !any => Probe::NoVertex,
-        Climb::Passed if out_seen => Probe::Clear,
-        Climb::Passed => Probe::AllOn,
+    if vertices.is_empty() {
+        return Probe::NoVertex;
     }
+    let (mut inside, mut outside) = (None, false);
+    // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
+    let read = climb_any(
+        CensusRead::VertexInside,
+        vertices.iter().enumerate(),
+        |(at, &(v, p))| match place(p) {
+            Ok(SolidContainment::In) => {
+                inside = Some(v);
+                Ok(true)
+            }
+            Ok(placed) => {
+                outside |= placed == SolidContainment::Out;
+                Ok(false)
+            }
+            Err(why) if exempt(v) => {
+                if !matches!(why.refusal(), Ok(Refusal::Margin(_))) {
+                    read_candidate(PASSED_VERTICES, [at, 0], || (CandidateRead::Unread, ()));
+                }
+                Ok(false)
+            }
+            Err(why) => Err(why),
+        },
+        crate::solid_contain::PointInSolidError::refusal,
+    );
+    match read {
+        Err(why) => return Probe::Refused(Undecided::of_point_in_solid(&why)),
+        Ok(held) => {
+            if let Some(v) = inside.filter(|_| held) {
+                return Probe::In(v);
+            }
+        }
+    }
+    let Ok(outside) = k_stats::asked_bare(CensusRead::VertexOutside, || {
+        Ok::<_, core::convert::Infallible>(outside)
+    });
+    if outside { Probe::Clear } else { Probe::AllOn }
 }
 
 /// **Whether vertex `v`'s touch against `outer` was answered in band**:
@@ -18521,6 +18611,10 @@ fn exact_curved_face<T: Real>(body: &Body<T>, f: FaceKey) -> bool {
 /// `Ok(false)` where no pair does; unread where none does and a reading
 /// escalated ([`InteriorsUnread::Undecided`]) or refused
 /// ([`InteriorsUnread::Unbuilt`]).
+///
+/// One question, [`CensusRead::RunShared`]. Its one caller, [`flush_pairs`],
+/// goes on from yes or no and asks no more of the run, so one that is
+/// another pair's at a member of a box is the same answer.
 fn shared_edge_run<T: geom::StoresFoot>(
     body: &Body<T>,
     ea: &BTreeSet<EdgeKey>,
@@ -18528,15 +18622,13 @@ fn shared_edge_run<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<bool, InteriorsUnread> {
     let pairs = ea.iter().flat_map(|&a| eb.iter().map(move |&b| (a, b)));
-    search_meeting(pairs, |(a, b)| {
+    search_meeting(CensusRead::RunShared, pairs, |(a, b)| {
         let mut read = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
-        meeting_rung(
-            match curved::interiors_meeting(body, a, b, band, &mut read) {
-                Some(Some(m)) => Ok(m.overlap),
-                Some(None) => Ok(false),
-                None => Err(escalated_since(&read, 0)),
-            },
-        )
+        match curved::interiors_meeting(body, a, b, band, &mut read) {
+            Some(Some(m)) => Ok(m.overlap),
+            Some(None) => Ok(false),
+            None => Err(escalated_since(&read, 0)),
+        }
     })
 }
 
@@ -18603,41 +18695,32 @@ fn meeting_rung(
 }
 
 /// **The search for a meeting**, the one ladder [`shared_edge_run`],
-/// [`planar_interiors_meet`] and [`shared_interior_witness`] read their
+/// [`planar_interiors_meet`] and [`meeting_witness`] read their
 /// probes through: any probe that meets answers, past a probe kept ahead
-/// of it ([`climb`], [`Answering::Any`]: one meeting is a meeting), and
-/// what it read is [`meeting_found`]'s.
+/// of it ([`climb_any`]: one meeting is a meeting). One question, `name`,
+/// each reader's own. The three ends are apart on the record: a meeting is
+/// yes, every probe read and none meeting is no, and a probe left undecided
+/// with none meeting is no answer.
 fn search_meeting<I>(
+    name: CensusRead,
     probes: impl IntoIterator<Item = I>,
-    read: impl FnMut(I) -> Rung<Result<bool, InteriorsUnread>, InteriorsUnread>,
+    read: impl FnMut(I) -> Result<bool, InteriorsUnread>,
 ) -> Result<bool, InteriorsUnread> {
     // any-climb: pin — an_unbuilt_reading_outranks_an_undecided_one_in_either_order
-    meeting_found(climb(Answering::Any, probes, read))
-}
-
-/// What a search for a meeting read: its answer (a meeting, or a
-/// refusal it stopped on), `Ok(false)` where every reading passed, and
-/// the ranked kept refusal ([`Evidence`]) otherwise.
-fn meeting_found(
-    climbed: Climb<Result<bool, InteriorsUnread>, InteriorsUnread>,
-) -> Result<bool, InteriorsUnread> {
-    match climbed {
-        Climb::Answered { answer, .. } => answer,
-        Climb::Passed => Ok(false),
-        Climb::Undecided(why) => Err(why),
-    }
+    climb_any(name, probes, read, |why| why.refusal())
 }
 
 /// A probe of [`planar_interiors_meet`]: a vertex of one face against
 /// the other, or an edge of each.
 enum PlanarProbe<'g, T: Real> {
-    /// `x`'s vertex `v` against `y`, their cones read about `axis`, `x`'s
-    /// own outward normal.
+    /// `x`'s vertex `v`, at `p`, against `y`, their cones read about `axis`,
+    /// `x`'s own outward normal.
     Corner {
         x: &'g FaceGeo<T>,
         axis: Vec3<T>,
         y: &'g FaceGeo<T>,
         v: VertexKey,
+        p: Point3<T>,
     },
     Sides(&'g EdgeGeo<T>, &'g EdgeGeo<T>),
 }
@@ -18648,13 +18731,20 @@ enum PlanarProbe<'g, T: Real> {
 /// quadrant), or at a vertex of one on the other's boundary their cones
 /// share material ([`RayReader::corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
-/// certificate that they do not, but for one case.
+/// certificate that they do not, but for one case. One question,
+/// [`CensusRead::PlanarShared`].
 ///
 /// **Not yet** (`work/scalar/a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it.md`):
 /// a cone is read from one cell of the face at the point ([`face_cone`]). Where
 /// more than one holds it (a corner of the face on another of its own edges)
 /// the rest of what the face holds there is missed, and a meeting whose every
 /// corner is at such a point is answered `Ok(false)`.
+///
+/// **What refuses before the question leaves nothing on the record**, here a
+/// face that is no polygon, one with no normal and a corner with no point
+/// ([`InteriorsUnread::Unbuilt`]). Each is read off the arenas and no margin,
+/// so every member of a box refuses with it. A corner with no point refuses
+/// the pair, whatever another probe would find.
 ///
 /// **Two sides whose lines cross can read as a run** ([`Meeting::Overlap`]),
 /// which is no crossing, and the certificate stands without it. The two are
@@ -18682,21 +18772,21 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     };
     let (out_a, out_b) = (outward(fa)?, outward(fb)?);
     let mut read = PairFindings::of(EntityId::Face(fa.key), EntityId::Face(fb.key));
-    let corners = [(fa, out_a, fb), (fb, out_b, fa)]
-        .into_iter()
-        .flat_map(|(x, axis, y)| {
-            (x.boundary.iter()).map(move |&v| PlanarProbe::Corner { x, axis, y, v })
-        });
+    let mut corners = Vec::new();
+    for (x, axis, y) in [(fa, out_a, fb), (fb, out_b, fa)] {
+        for &v in &x.boundary {
+            let p = *geo.vmap.get(&v).ok_or(InteriorsUnread::Unbuilt)?;
+            corners.push(PlanarProbe::Corner { x, axis, y, v, p });
+        }
+    }
     let sides = geo.sides_of(fa.key).flat_map(|ea| {
         geo.sides_of(fb.key)
             .map(move |eb| PlanarProbe::Sides(ea, eb))
     });
-    search_meeting(corners.chain(sides), |probe| {
-        meeting_rung(match probe {
-            PlanarProbe::Corner { x, axis, y, v } => {
-                let Some(&p) = geo.vmap.get(&v) else {
-                    return Rung::Aborts(Err(InteriorsUnread::Unbuilt));
-                };
+    let probes = corners.into_iter().chain(sides);
+    search_meeting(CensusRead::PlanarShared, probes, |probe| {
+        match probe {
+            PlanarProbe::Corner { x, axis, y, v, p } => {
                 match contain(body, y.plane(), p, band, &mut read) {
                     None => Err(InteriorsUnread::Undecided),
                     Some(FaceContainment::Out) => Ok(false),
@@ -18722,7 +18812,7 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
                 Some(Some(Meeting::Overlap(..)) | None) => Ok(false),
                 None => Err(InteriorsUnread::Undecided),
             },
-        })
+        }
     })
 }
 
@@ -18738,6 +18828,16 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
 /// shared interior (`work/atrest/an-in-band-lens-reads-as-shared-interior.md`),
 /// loud rather than silent. Two circular arcs bounding a lens shallower
 /// than the zero meet in one touch, by C5, and read `false`.
+///
+/// **One question of two attempts** ([`CensusRead::FacesShared`]), so that a
+/// search left undecided over a box does not stay open on the record where the
+/// pieces decide. What it rests on is that the two say one fact: a place found
+/// is a point that both interiors reach, up to the band, and the pieces decide
+/// whether there is any. The search says yes or passes on. A search that finds
+/// no place says nothing about the faces, so it is never a no here, and a
+/// kernel's fault that it meets is the pair's refusal. The two
+/// are read against each other at a point, near a tangency and near a shared
+/// corner (`a_place_found_is_never_a_meeting_the_pieces_deny`).
 fn face_interiors_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -18750,16 +18850,52 @@ fn face_interiors_meet<T: geom_brep::ScalarLanes>(
         (Some(x), Some(y)) if x.polygon && y.polygon => {
             planar_interiors_meet(body, geo, x, y, facing, band)
         }
-        _ => match shared_interior_witness(body, geo, fa, fb, facing, band) {
-            Ok(SharedInterior) => Ok(true),
-            Err(_) => arc_interiors_meet(body, geo, fa, fb, facing, band),
-        },
+        _ => faces_shared(
+            || shared_interior_witness(body, geo, fa, fb, facing, band),
+            || arc_interiors_meet(body, geo, fa, fb, facing, band),
+        ),
     }
+}
+
+/// [`face_interiors_meet`]'s question over its two attempts: `place`, which
+/// finds one or passes on, then `pieces`, whose refusal is the pair's. A
+/// kernel's fault met by the first ends it ([`InteriorsUnread::NormalFault`]).
+fn faces_shared(
+    place: impl Fn() -> Result<SharedInterior, NoPlace>,
+    pieces: impl Fn() -> Result<bool, InteriorsUnread>,
+) -> Result<bool, InteriorsUnread> {
+    let place = || match place() {
+        Ok(SharedInterior) => Ok(true),
+        // It built no answer, and is never the last attempt: the pieces are.
+        Err(NoPlace::NoneFound) => Err(InteriorsUnread::Unbuilt),
+        Err(NoPlace::Unread(why)) => Err(why),
+    };
+    let attempts: [&dyn Fn() -> Result<bool, InteriorsUnread>; 2] = [&place, &pieces];
+    k_stats::ask_in_turn(
+        CensusRead::FacesShared,
+        attempts,
+        |attempt| attempt().map(Answered::<bool, ()>::bare),
+        |why| match why.refusal() {
+            Err(Aborts) => Err(Aborts),
+            standing => Ok(crate::ray_walk::ending_of(standing)),
+        },
+    )
+    .map(|answered| answered.answer)
 }
 
 /// A certificate that two faces' interiors meet
 /// ([`shared_interior_witness`]).
 struct SharedInterior;
+
+/// Why [`shared_interior_witness`] certifies no meeting. Neither says that the
+/// faces are apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoPlace {
+    /// Every probe was read, and the faces meet at none.
+    NoneFound,
+    /// The faces meet at no probe that was read, and one was not.
+    Unread(InteriorsUnread),
+}
 
 /// A place two faces' interiors meet at, as [`meeting_witness`] read it:
 /// the point, and where it lies on each face.
@@ -18792,11 +18928,11 @@ enum WitnessProbe<T: Real> {
 /// Every probe is a sufficient witness up to the band, and none is
 /// necessary: a crossing the meeting reader parts holds two cones that
 /// share a sector however shallow the lens beside it, so a lens within
-/// the band reads as a meeting here. A search that finds none is unread
-/// here, and [`arc_interiors_meet`] decides the pair: [`InteriorsUnread::Undecided`]
-/// where a reading escalated (the escalations are dropped with the
-/// search, as [`planar_interiors_meet`] drops its own), and
-/// [`InteriorsUnread::Unbuilt`] otherwise. A seam's midpoint, which
+/// the band reads as a meeting here. A search that finds none says nothing of
+/// the faces, and [`arc_interiors_meet`] decides the pair: every probe was read
+/// ([`NoPlace::NoneFound`]), or one was not ([`NoPlace::Unread`], its
+/// escalations dropped with the search, as [`planar_interiors_meet`] drops its
+/// own). A seam's midpoint, which
 /// its face holds on both sides, reads the whole plane.
 fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -18805,21 +18941,35 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     facing: Facing,
     band: Band,
-) -> Result<SharedInterior, InteriorsUnread> {
-    meeting_witness(body, geo, (fa, fb), facing, band, |_| true)
+) -> Result<SharedInterior, NoPlace> {
+    let asked = (CensusRead::PlaceMeets, |_: &MeetingAt<T>| true);
+    match meeting_witness(body, geo, (fa, fb), facing, band, asked) {
+        Ok(true) => Ok(SharedInterior),
+        Ok(false) => Err(NoPlace::NoneFound),
+        Err(why) => Err(NoPlace::Unread(why)),
+    }
 }
 
 /// **[`shared_interior_witness`]'s search, each place it finds the faces to
 /// meet at handed to `serves`**: the first that serves is the witness, and
 /// one that does not is passed over.
+///
+/// One question, `name`, each caller's own. Which place served is on no
+/// record and does not come back. `false` says that no place was found, and
+/// is no certificate that the faces are apart. It is a no on the record,
+/// where a search left undecided is no answer.
+///
+/// # Errors
+///
+/// No place was found and a probe was left unread.
 fn meeting_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (fa, fb): (FaceKey, FaceKey),
     facing: Facing,
     band: Band,
-    mut serves: impl FnMut(&MeetingAt<T>) -> bool,
-) -> Result<SharedInterior, InteriorsUnread> {
+    (name, mut serves): (CensusRead, impl FnMut(&MeetingAt<T>) -> bool),
+) -> Result<bool, InteriorsUnread> {
     let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
     let edges = |f| body.proven_face(f).edge_set();
     let (edges_a, edges_b) = (edges(fa), edges(fb));
@@ -18843,9 +18993,8 @@ fn meeting_witness<T: geom_brep::ScalarLanes>(
             .iter()
             .flat_map(|&ea| edges_b.iter().map(move |&eb| WitnessProbe::Pair(ea, eb))),
     );
-    // No witness found, and none kept, is no certificate either way.
-    let found = search_meeting(probes, |probe| {
-        meeting_rung(match probe {
+    search_meeting(name, probes, |probe| {
+        match probe {
             WitnessProbe::At(x, at, y, q) => {
                 meets_at(body, geo, (x, at), (y, facing), q, band, &mut read).map(|met| {
                     met.is_some_and(|on_y| {
@@ -18886,13 +19035,8 @@ fn meeting_witness<T: geom_brep::ScalarLanes>(
                     None => Err(escalated_since(&read, before)),
                 }
             }
-        })
-    });
-    match found {
-        Ok(true) => Ok(SharedInterior),
-        Ok(false) => Err(InteriorsUnread::Unbuilt),
-        Err(why) => Err(why),
-    }
+        }
+    })
 }
 
 /// The parameters `met`, the meetings of `x` and `y`, cuts each at: every
@@ -18952,6 +19096,13 @@ fn cuts_of<T: Decide>(
 /// into one touch, their lens within the band's zero, are that touch
 /// here too: the certificate holds up to that zero.
 ///
+/// **One question** ([`CensusRead::PiecesShared`]), its cuts and its pieces
+/// together. A cut left unread leaves the pieces about it longer than they
+/// should be. A piece whose middle lies inside both faces shares interior
+/// there however long it is, so a yes answers past such a cut. A no does not:
+/// one half of a piece may be in and the other, with its middle, out, so the
+/// cut refuses with the pieces.
+///
 /// Unread: [`InteriorsUnread::Undecided`] where a reading escalated, and
 /// [`InteriorsUnread::Unbuilt`] where an edge is not read, the meeting
 /// reader refuses a pair, a face has no edges, or a containment or cone
@@ -18963,6 +19114,29 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     facing: Facing,
     band: Band,
+) -> Result<bool, InteriorsUnread> {
+    k_stats::ask(
+        CensusRead::PiecesShared,
+        || {
+            pieces_shared(body, geo, (fa, fb), facing, band, |x, y| {
+                curved::meet_unlogged(x, y, MeetingAsked::Whether, band)
+            })
+            .map(Answered::<bool, ()>::bare)
+        },
+        crate::ray_walk::AttemptRefusal::ending,
+    )
+    .map(|answered| answered.answer)
+}
+
+/// [`arc_interiors_meet`]'s reading, whole, `meet` reading where a span of
+/// each meet.
+fn pieces_shared<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (FaceKey, FaceKey),
+    facing: Facing,
+    band: Band,
+    meet: impl Fn(&CarrierSpan<'_, T>, &CarrierSpan<'_, T>) -> Result<Meetings<T>, MeetRefusal<T>>,
 ) -> Result<bool, InteriorsUnread> {
     let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
     // What the cuts' readings kept, ranked with the pieces' own: no cut
@@ -18991,7 +19165,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     for (i, (_, x)) in sa.iter().enumerate() {
         for (j, (_, y)) in sb.iter().enumerate() {
             let (x, y) = x.joined_with(y, band);
-            match curved::meet_unlogged(&x, &y, MeetingAsked::Whether, band) {
+            match meet(&x, &y) {
                 Ok(met) => {
                     let (on_x, on_y) = cuts_of(&met, &x, &y);
                     cuts_a[i].extend(on_x);
@@ -19049,7 +19223,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             })
         });
     let steps: Vec<_> = steps.collect();
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_piece_inside_answers_past_one_in_band
     let climbed = climb_evidence(Answering::Any, steps, |(side, i, piece)| {
         let (x, y, (e, s)) = match side {
             0 => (fa, fb, &sa[i]),
@@ -32315,7 +32489,7 @@ mod link_faces_ranking {
 /// later unbuilt one reports `Undecided`. A meeting answers past both.
 #[cfg(test)]
 mod interiors_ranking {
-    use super::{InteriorsUnread, meeting_rung, search_meeting};
+    use super::{CensusRead, InteriorsUnread, search_meeting};
 
     #[test]
     fn an_unbuilt_reading_outranks_an_undecided_one_in_either_order() {
@@ -32325,21 +32499,22 @@ mod interiors_ranking {
             [Err(Unbuilt), Err(Undecided)],
         ] {
             assert_eq!(
-                search_meeting(order, meeting_rung),
+                search_meeting(CensusRead::PlaceMeets, order, |read| read),
                 Err(Unbuilt),
                 "{order:?}: the limit is the refusal"
             );
         }
         assert_eq!(
             search_meeting(
+                CensusRead::PlaceMeets,
                 [Err(Undecided), Err(Unbuilt), Ok(false), Ok(true)],
-                meeting_rung
+                |read| read
             ),
             Ok(true),
             "a later meeting answers past both"
         );
         assert_eq!(
-            search_meeting([Ok(false), Ok(false)], meeting_rung),
+            search_meeting(CensusRead::PlaceMeets, [Ok(false), Ok(false)], |read| read),
             Ok(false),
             "every reading apart certifies apart"
         );
