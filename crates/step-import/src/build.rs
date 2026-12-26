@@ -933,7 +933,7 @@ fn read_section(
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
     // construction reads no digit the file printed but its sense
-    // ([`brought_into_the_box`]).
+    // ([`at_its_stored_point`]).
     let canonical;
     let planes = plane_normals(sa, sb).is_some();
     let seed = if planes {
@@ -961,19 +961,19 @@ fn read_section(
         band,
     )?;
     Ok(section.map(|carrier| match carrier {
-        Curve3::Line(line) if planes => Curve3::Line(brought_into_the_box(line)),
+        Curve3::Line(line) if planes => Curve3::Line(at_its_stored_point(line)),
         carrier => carrier,
     }))
 }
 
-/// **A line that its surfaces state, its stored point brought into the
+/// **A line that its surfaces state, held at the point stored for it, in the
 /// session box** ([`geom_core::stored_point::of_line`]). The session-box
 /// door asks a line's stored point
 /// ([`geom_brep::session_box::stored_past_reach`]), and a slender cone's
 /// apex, a cylinder's axis point moved out to its wall or the point nearest
 /// the origin of a line past a corner can stand outside the box while the
 /// edge is in it; a line with an edge in the box has a point there.
-fn brought_into_the_box(line: geom::Line<f64>) -> geom::Line<f64> {
+fn at_its_stored_point(line: geom::Line<f64>) -> geom::Line<f64> {
     geom::Line {
         origin: geom_core::stored_point::of_line(line.origin, line.dir.get()),
         dir: line.dir,
@@ -1956,7 +1956,7 @@ fn deferred_carrier(
 ///
 /// A ruling is held at the point the surface states, the cylinder's axis
 /// point moved out to the wall or the cone's apex, or in the session box
-/// where that is outside it ([`brought_into_the_box`]): `p` gives its azimuth
+/// where that is outside it ([`at_its_stored_point`]): `p` gives its azimuth
 /// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<f64>>; 2] {
     let Some(frame) = surface.frame() else {
@@ -1972,7 +1972,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> [Option<Curve3<
     // A direction not unit to rounding has no ruling to offer.
     let ruling = |origin, dir| {
         geom_core::UnitVec3::stated(dir)
-            .map(|dir| Curve3::Line(brought_into_the_box(geom::Line { origin, dir })))
+            .map(|dir| Curve3::Line(at_its_stored_point(geom::Line { origin, dir })))
     };
     // The column, and the parallel's radius and its height along the axis.
     let (column, (radius, height)) = match *surface {
