@@ -155,15 +155,15 @@ fn why(doc: &ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
     error.kind.clone()
 }
 
-/// The slot, on a 6 by 2 plate: `start` at (0, 0), a leg to (6, 0), a half
-/// turn about (6, 1) to (6, 2), a leg to (0, 2) and a half turn home.
+/// The slot, on a 6 by 2 plate: `start` at (0, 0), a leg to (6, 0), an arc
+/// about (5.25, 1) to (6, 2), a leg to (0, 2) and an arc home.
 fn slot() -> LoopF {
     LoopProgram::Chain(vec![
         start(len2([0.0, 0.0])),
         to(len2([6.0, 0.0])),
-        arc(ProgramTarget::Point(len2([6.0, 2.0]).into()), 1.0),
+        arc(ProgramTarget::Point(len2([6.0, 2.0]).into()), 0.5),
         to(len2([0.0, 2.0])),
-        arc(ProgramTarget::Start, 1.0),
+        arc(ProgramTarget::Start, 0.5),
     ])
 }
 
@@ -206,7 +206,7 @@ fn a_read_of_an_earlier_loop_is_where_the_replay_puts_it() {
     let stand = |doc: &ProfileDoc| [1, 2, 3].map(|loop_| centre(doc, p, loop_));
     for (is, was) in stand(&doc)
         .into_iter()
-        .zip([[6.0, 1.0], [6.0, 2.0], [0.0, 0.0]])
+        .zip([[5.25, 1.0], [6.0, 2.0], [0.0, 0.0]])
     {
         close_to(is, was);
     }
@@ -226,7 +226,7 @@ fn a_read_of_an_earlier_loop_is_where_the_replay_puts_it() {
     );
     for (is, was) in stand(&moved)
         .into_iter()
-        .zip([[6.0, 2.0], [6.0, 4.0], [0.0, 0.0]])
+        .zip([[4.5, 2.0], [6.0, 4.0], [0.0, 0.0]])
     {
         close_to(is, was);
     }
@@ -252,7 +252,7 @@ fn a_profile_that_reads_itself_evaluates_at_every_scalar() {
     let on_the_arc = walls(&doc, body).into_iter().filter(|(at, _)| at[0] > 5.0);
     let radii: Vec<f64> = on_the_arc
         .map(|(at, radius)| {
-            close_to(at, [6.0, 1.0]);
+            close_to(at, [5.25, 1.0]);
             radius
         })
         .collect();
@@ -488,7 +488,7 @@ fn a_seam_fillet_alone_refuses_the_first_pieces_start() {
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: read.into(),
                 winding: ArcSweep::Ccw,
-                target: ProgramTarget::Point(len2([1.0, 4.0]).into()),
+                target: ProgramTarget::Point(len2([3.4, 3.2]).into()),
             }),
         ];
         steps.extend(closing);
@@ -595,7 +595,7 @@ fn a_read_in_a_block_counts_the_copy() {
     let (outer, p) = insert(doc.clone(), row(Def::centre(leg(at(0, 2)))));
     assert_eq!(
         xs(&outer, p),
-        [6.0; 3],
+        [5.25; 3],
         "an earlier loop's piece, at every copy"
     );
 
@@ -710,10 +710,12 @@ fn a_line_along_a_copy_is_read_at_its_count() {
             }),
         })
     };
-    let (doc, rows) = insert(doc, framed(vec![each(k, body)]));
+    let plate = LoopProgram::polygon([(-2.0, -1.0), (5.0, -1.0), (5.0, 2.0), (-2.0, 2.0)])
+        .expect("finite corners");
+    let (doc, rows) = insert(doc, framed(vec![plate, each(k, body)]));
     let disc = circle(len2([9.0, 0.0]), 0.5);
     let (doc, turned) = insert(doc, framed(vec![disc]));
-    let line = PieceRead::new(program(&doc, rows).ids[0][1], LEG)
+    let line = PieceRead::new(program(&doc, rows).ids[1][1], LEG)
         .at(k, Formula::var(which, Dimension::Count));
     let revolve = Node::Revolve {
         profile: turned.into(),
