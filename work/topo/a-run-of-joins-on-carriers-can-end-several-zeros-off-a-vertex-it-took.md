@@ -14,7 +14,7 @@ Found by the review of PR 11488, 2026-12-26. It is on main too.
 
 **What happens.** Where a pair does not fix two edges' locus, the join reads each edge on the other's carrier, over its whole length (`one_carrier`, `crates/topo/src/boolean/edge_join.rs`). `join_all` then joins vertex after vertex, and each reading is of the two edges as the last join left them. Nothing reads the vertices that earlier joins of the run took. So each join can be within the band, and the edge that is left not be.
 
-**Measured.** A chord between two records of one plane, as a bow whose vertices are joined from the middle out, one end and then the other, each a further half of the run away and 0.15 zeros off the line as it stands. The worst vertex taken ends 5.5 zeros off the edge that is left at eps 1e-9, and 7.6 at 1.37e-12.
+**Measured.** A chord between two records of one plane, as a bow whose vertices are joined from the middle out, one end and then the other, each a further half of the run away and 0.15 zeros off the line as it stands. The worst vertex taken ends 5.5 zeros off the edge that is left at eps 1e-9, 7.6 at 1.37e-12, and 3.1 at 1e-6.
 
 Pinned by `boolean::edge_join::pair_carrier::a_run_joined_outward_by_turns_ends_zeros_off_a_vertex_it_took` (topo), which names this row. The test chooses the order of the joins. `join_all` takes them in the vertices' arena order, and no door is known to make such a bow.
 

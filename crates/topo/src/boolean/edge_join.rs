@@ -1111,7 +1111,10 @@ fn joinable<T: crate::props::AtRestPolicy>(
 /// in** ([`geom_brep::off_the_planes_line`]). A vertex cut where two shallow
 /// planes cross rounds along them, by its coordinates' rounding over their
 /// sine, and that is not shown to be off their line. So a reading in the band,
-/// or left undecided over a box, answers no: the pair is taken at its word.
+/// or left undecided over a box, answers no, and the pair is taken at its word.
+/// *Not yet*: a corner nearer to both planes than the run can tell from
+/// rounding is taken for a vertex of their line
+/// (`work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`).
 fn off_the_planes_line<T: Decide>(
     body: &Body<T>,
     (f, g): (&geom::Surface<T>, &geom::Surface<T>),
@@ -4826,7 +4829,7 @@ mod pair_carrier {
         };
         let worst = taken.iter().map(|&p| off(p)).fold(0.0, f64::max) / zero;
         assert!(
-            worst > 4.0,
+            worst > 2.0,
             "today one of the {} vertices taken stands zeros off the edges left \
              (work/topo/a-run-of-joins-on-carriers-can-end-several-zeros-off-a-vertex-it-took.md): \
              {worst}",

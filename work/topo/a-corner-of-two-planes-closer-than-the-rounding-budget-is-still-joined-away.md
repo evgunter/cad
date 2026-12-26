@@ -1,7 +1,7 @@
 ---
 id: a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away
 kind: issue
-title: At the least tolerances, a corner between two planes that part there by less than the run's rounding budget is still joined away, and tier 3 passes the body
+title: At the least tolerances, a corner between two planes that part there by less than rounding can move a stored vertex is still joined away, and tier 3 passes the body
 status: open
 opened: 2026-12-26
 priority: P2
@@ -10,15 +10,29 @@ design: true
 refs: [a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner, 11488]
 ---
 
-What PR 11488 leaves of the first row in `refs`. Measured by its lane, 2026-12-26.
+What PR 11488 leaves of the first row in `refs`. The body is the same: the right solid to within eps, with a corner of two faces' outline gone, tier 3 green.
 
-**What is left.** The join keeps a corner between two planes that barely part only where a vertex of the two edges is shown to stand off the line that the planes meet in (`geom_brep::off_the_planes_line`). That reading trusts a vertex's distances from the two planes no further than the run's rounding budget for the lengths that it reads, which is geom-core's README, "Re-posing, never charging". So where every vertex is nearer to both planes than about 36 unit roundoffs of the longest length, the corner is not shown, and the join takes it, as it did before.
+## The bound
 
-- **At eps 1.37e-12**, about the least that a run admits, that is 0.3 eps at a length of 100. A slab 200 long, its top leaning 0.3 eps per unit, against a floor whose outline is (0.3, 0), (0, 0.5), (0.3, 1): 10 vertices for 11, tier 3 green. Five more outlines within 0.6 of the planes' line lose their corners the same way. With a slab of 50, and with an outline that starts at x = 1, no pose tried does.
-- **At eps 1e-9** the same length gives 4e-4 eps, and at 1e-6 it gives 4e-7 eps. No pose tried at either loses a corner.
+The join takes two edges that store one pair of planes for one line, unless a vertex is shown to stand off the line that the planes meet in (`geom_brep::off_the_planes_line`). A vertex that two shallow planes cut is off that line by its rounding over their sine `s`, so the reading must not call that a corner. And a stored vertex does not say how it rounded: one cut out of an edge 1800 long rounds at that length, though it stands near every origin, and the edge may be gone. So the length is the session box's diagonal, `D`.
 
-**Why it is not simply a tighter reading.** A vertex cut where two shallow planes cross stands off them by rounding alone. Over 220 poses at each eps, where one line is cut in halves and in thirds, the most that rounding gave was 1.4 eps of the 10 that would show a corner. So the reading has room, and none that a site may take: that README lets no site hold a bound of its own.
+Let `o` be how far apart the vertex's feet on the two planes are, and `R` the run's rounding reach. It stands `o / s` off their line, and the reading is `o / max(s, D / R)`. It shows a corner past `K·eps`. By `R`'s definition `eps·D / R` is `ADMISSION_FLOOR / (K - 1)`, so where `s` is under `D / R`:
 
-**The solid is within eps of the right one**, as in the first row in `refs`. What is wrong is the outline of two faces.
+- **a corner is kept where `o` is over `K / (K - 1) · ADMISSION_FLOOR`**, which is 1.37e-11 m at any eps. `o` is at most about eps between two planes that such an edge certifies on;
+- **so a corner that stands `f·eps` between the planes is kept from eps = 1.37e-11 / f on.** At 1e-9 that is every corner over 0.014 eps, and at 1e-6 every one over 1.4e-5 eps. At 1.37e-12, about the least eps that a run admits, it is none;
+- **a vertex that is joined away can stand up to 1.37e-11 m / s off the planes' line.** That is `K·eps·(D / R) / s`.
 
-P2, below that row: it needs a run near the least tolerance, and two faces nearer to each other than a part of that.
+## Why no better threshold cures it
+
+At the least eps the numbers stored are the same in both cases: a vertex a little off two planes that are nearly one. A stray of rounding that is kept is a cut that main joins, and a corner that is lost is this row. Two shorter lengths were tried in PR 11488:
+
+- the lengths that the reading itself reads. Rightly joined edges stay apart where the body is wide: a top 1800 long whose crossing passes near the origin (`one_line_of_two_shallow_planes_is_one_edge::a_wide_shallow_top_planed_in_two_halves_is_the_top_planed_at_once`). And by the review's count that length still lost the corner in 18 of 25 poses at 1.37e-12;
+- the body's own extent. The same cut is lost once the body has been trimmed.
+
+## The way out
+
+The corner would have to say where it came from: that something other than the two planes placed it, or that they did. Nothing stored says so today, and `[ev]` PR 11426 weighs what such an edge should state.
+
+**The rows that pin the corners stand down** where the reading cannot show them (`test_utils::vacuity::stood_down`), decided from the reach.
+
+P2: it needs a run within about 50 times the least tolerance, and two faces nearer to each other than 1.4e-11 m.

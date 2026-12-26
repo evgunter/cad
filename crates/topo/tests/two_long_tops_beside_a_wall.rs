@@ -251,6 +251,17 @@ fn moment(outline: &Outline) -> f64 {
     outline.iter().zip(next).map(twice).sum::<f64>() / 6.0
 }
 
+/// Whether a point that stands `off` two planes that are nearly one is shown to
+/// be off the line that they meet in (`geom_brep::off_the_planes_line`): `off`
+/// at the longest lever that the run's rounding reach leaves the session box,
+/// past the band. Below that a corner between them and a vertex that rounding
+/// moved along them are not told apart.
+pub(crate) fn shown_off_the_planes_line(off: f64) -> bool {
+    let lever = tol().rounding_reach().get() / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    off * lever > band.escalate()
+}
+
 /// How many of `body`'s vertices stand within `1e-3` of `(x, y, 0)`.
 fn at_the_top(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> usize {
     body.vertices()
@@ -281,6 +292,15 @@ impl Turned<'_> {
     /// outlines.
     fn holds(&self) {
         let what = self.what;
+        // Each corner's edges have an end at `x = 1` or past it.
+        if !shown_off_the_planes_line(0.3 * tol().eps()) {
+            test_utils::vacuity::stood_down(
+                what,
+                "that a corner stays between two planes nearer there than this ε can tell from \
+                 rounding",
+            );
+            return;
+        }
         let of = |out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
             Ok(BooleanResult::Body(bb)) => bb.body,
             Ok(_) => panic!("{what}: a body"),

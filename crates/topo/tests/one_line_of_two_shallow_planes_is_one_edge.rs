@@ -1,10 +1,11 @@
 //! **The join of two edges between two planes, from both sides**
-//! (`boolean/edge_join.rs`, `on_the_planes_line`): what is one line is one
+//! (`boolean/edge_join.rs`, `off_the_planes_line`): what is one line is one
 //! edge whatever frame it is computed in and however shallow the planes
 //! cross, and what is a corner stays.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use crate::two_long_tops_beside_a_wall::shown_off_the_planes_line;
 use geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
 use topo::test_support::finished;
 use topo::{AtRestBody, BooleanResult};
@@ -105,6 +106,52 @@ fn a_shallow_top_planed_in_two_halves_is_the_top_planed_at_once() {
     assert!(wrong.is_empty(), "eps {eps:e}: {wrong:#?}");
 }
 
+/// **So is a top far wider than its crossing stands from any origin.** The
+/// block runs 900 either side of the crossing, and the crossing passes within
+/// 3 of the world's origin and of both planes'. The shared vertex is cut out
+/// of an edge that long, so it rounds by an ulp of 900 and not of 3, and
+/// nothing that the pair and its three vertices store says so. Red where the
+/// reading takes the vertex's rounding for one of its own lengths: the vertex
+/// stays, or the second cut refuses. The second row trims the block to 5
+/// either side between the two cuts, so that no vertex of the body is far off
+/// by the time the join reads it.
+#[test]
+fn a_wide_shallow_top_planed_in_two_halves_is_the_top_planed_at_once() {
+    let eps = tol().eps();
+    let mut wrong = Vec::new();
+    for trimmed in [false, true] {
+        for slope in [100.0 * eps, 1000.0 * eps] {
+            for k in 1..3 {
+                let half = 900.0;
+                let block = |x: (f64, f64), y: (f64, f64), z: (f64, f64), lean: f64| {
+                    let square = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+                    over(&square, z, lean, &turn(k))
+                };
+                let what = format!("slope {slope:e}, turn {k}, trimmed {trimmed}");
+                let top = block((-half, half), (0.0, 3.0), (-5.0, 0.0), slope);
+                let once = |y| block((-half - 10.0, half + 10.0), y, (0.0, 5.0), 0.0);
+                let whole = cut(&what, &top, &once((-1.0, 4.0)));
+                assert_eq!(whole.vertices().count(), 10, "{what}: planed at once");
+                let mut first = cut(&what, &top, &once((-1.0, 1.1)));
+                if trimmed {
+                    for x in [(5.0, half + 10.0), (-half - 10.0, -5.0)] {
+                        first = cut(&what, &first, &block(x, (-1.0, 4.0), (-9.0, 9.0), 0.0));
+                    }
+                }
+                match topo::subtract(&first, &once((1.1, 4.0)), tol()) {
+                    Ok(BooleanResult::Body(bb)) if bb.body.vertices().count() == 10 => {}
+                    Ok(BooleanResult::Body(bb)) => {
+                        wrong.push(format!("{what}: {} vertices", bb.body.vertices().count()));
+                    }
+                    Ok(_) => panic!("{what}: a body"),
+                    Err(e) => wrong.push(format!("{what}: {e}")),
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "eps {eps:e}: {wrong:#?}");
+}
+
 /// **Two halves planed at two heights within the band meet the top on two
 /// lines.** The second tool stands `0.6ε` above the first, so the floor is one
 /// plane, and the top, which rises by `1e-4` per unit, meets the second
@@ -113,7 +160,15 @@ fn a_shallow_top_planed_in_two_halves_is_the_top_planed_at_once() {
 /// edge is drawn across from the first's.
 #[test]
 fn two_halves_planed_an_in_band_step_apart_keep_the_corner_between() {
-    let (eps, slope) = (tol().eps(), 1e-4);
+    let (step, slope) = (0.6 * tol().eps(), 1e-4);
+    if !shown_off_the_planes_line(step) {
+        test_utils::vacuity::stood_down(
+            "two_halves_planed_an_in_band_step_apart_keep_the_corner_between",
+            "that a corner stays between two halves cut at heights nearer than this ε can tell \
+             from rounding",
+        );
+        return;
+    }
     let flat = RigidMotion::identity();
     let block = [(-5.0, 0.0), (5.0, 0.0), (5.0, 3.0), (-5.0, 3.0)];
     let block = over(&block, (-5.0, 0.0), slope, &flat);
@@ -122,21 +177,28 @@ fn two_halves_planed_an_in_band_step_apart_keep_the_corner_between() {
         over(&square, (z, 5.0), 0.0, &flat)
     };
     let half = cut("the first half", &block, &tool(-1.0, 1.1, 0.0));
-    let both = cut("the second half", &half, &tool(1.1, 4.0, 0.6 * eps));
+    let both = cut("the second half", &half, &tool(1.1, 4.0, step));
     assert_eq!(topo::validate_geometric(&both, tol()), Ok(()));
     assert_eq!(both.vertices().count(), 11, "ten, and the corner between");
 }
 
 /// **Every corner of a floor against a leaning top stays, whichever side of
 /// the planes' own line it is on**, with a hole across that line and without,
-/// turned and not. The top leans `0.3ε` per unit over 100 and crosses the
+/// turned and not. The top leans `0.3ε` per unit over 200 and crosses the
 /// floor's plane at `x = 0`. Where only the corner is on that line, its
 /// neighbours say that the two edges are not, and where only its neighbours
-/// are, the corner does. The outlines run far enough from it to show at the least ε
-/// (`work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`).
+/// are, the corner does.
 #[test]
 fn corners_on_either_side_of_the_planes_own_line_stay() {
     let eps = tol().eps();
+    if !shown_off_the_planes_line(0.3 * 0.3 * eps) {
+        test_utils::vacuity::stood_down(
+            "corners_on_either_side_of_the_planes_own_line_stay",
+            "that a corner stays between two planes nearer there than this ε can tell from \
+             rounding",
+        );
+        return;
+    }
     let area = |o: &Outline| {
         let next = o.iter().cycle().skip(1);
         o.iter()
@@ -147,27 +209,27 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
     let rows: [(&str, &Outline, bool); 5] = [
         (
             "over the own line",
-            &[(0.8, 0.0), (-0.8, 0.5), (0.8, 1.0)],
+            &[(0.4, 0.0), (-0.4, 0.5), (0.4, 1.0)],
             false,
         ),
         (
             "three edges",
-            &[(0.7, 0.0), (1.2, 0.3), (0.6, 0.6), (0.9, 1.0)],
+            &[(0.2, 0.0), (0.6, 0.3), (0.1, 0.6), (0.3, 1.0)],
             false,
         ),
         (
             "a hole across the own line",
-            &[(0.8, 0.0), (1.1, 0.5), (0.8, 1.0)],
+            &[(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)],
             true,
         ),
         (
             "the turn on the own line",
-            &[(0.8, 0.0), (0.0, 0.5), (0.8, 1.0)],
+            &[(0.3, 0.0), (0.0, 0.5), (0.3, 1.0)],
             false,
         ),
         (
             "its neighbours on the own line",
-            &[(0.0, 0.0), (0.8, 0.5), (0.0, 1.0)],
+            &[(0.0, 0.0), (0.5, 0.5), (0.0, 1.0)],
             false,
         ),
     ];
@@ -179,10 +241,10 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
             } else {
                 turn(k)
             };
-            let slab = [&[(-100.0, 0.0)], turns, &[(-100.0, 1.0)]].concat();
+            let slab = [&[(-200.0, 0.0)], turns, &[(-200.0, 1.0)]].concat();
             let back: Vec<_> = turns.iter().rev().take(turns.len() - 1).copied().collect();
             let wall = [&[turns[0], (3.0, 0.0), (3.0, 1.0)][..], &back].concat();
-            let mut want = area(&slab) + area(&wall) - 0.3 * eps * 100.0 * 100.0 / 2.0;
+            let mut want = area(&slab) + area(&wall) - 0.3 * eps * 200.0 * 200.0 / 2.0;
             let mut a = over(&slab, (-1.0, 0.0), 0.3 * eps, &turn);
             if hole {
                 let square = [(-0.2, 0.4), (0.2, 0.4), (0.2, 0.6), (-0.2, 0.6)];
@@ -196,7 +258,7 @@ fn corners_on_either_side_of_the_planes_own_line_stay() {
             let corners = 8 + turns.len() + if hole { 8 } else { 0 };
             assert_eq!(out.vertices().count(), corners, "{what}: its vertices");
             let got = topo::test_support::volume_at(&what, &out, tol(), eps.max(1e-9)).volume;
-            // The lean's part under the wall is a few ε, and a sum over 100
+            // The lean's part under the wall is a few ε, and a sum over 200
             // rounds.
             assert!(
                 (got - want).abs() <= 10.0 * eps + 1e-9,
