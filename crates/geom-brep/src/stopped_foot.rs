@@ -34,7 +34,7 @@ use geom::{
     SurfaceProjection, SurfaceProjectionRun,
 };
 use geom_core::decision::Names;
-use geom_core::{Band, Decide, Margin, Sign};
+use geom_core::{Band, Decide, Margin, MarginDiag, Sign};
 
 /// A run's best iterate as the door reads it: its distance and its
 /// residual along each parameter.
@@ -135,10 +135,10 @@ impl<I> FootOn<I> {
 }
 
 /// How `value` reads at `band`, under `row`.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum Reading {
-    /// It decides, with this sign.
-    Decides(Sign),
+    /// It decides, with this sign and the margin it decided on.
+    Decides(Sign, MarginDiag),
     /// It is a number inside the band, which the band leaves undecided.
     InBand,
     /// It is no number the band can read (a `NaN`, a poisoned margin).
@@ -148,7 +148,7 @@ enum Reading {
 /// `value` read at `band`, under `row`: the one decision this door takes.
 fn reading<N: Names, T: Decide>(row: N, value: T, band: Band) -> Reading {
     match crate::dihedral::decide_reported(row, Margin::of(value), band) {
-        Ok(decided) => Reading::Decides(decided.sign),
+        Ok(decided) => Reading::Decides(decided.sign, decided.margin),
         Err(cause) => {
             if N::erase(cause).margin.is_invalid() {
                 Reading::Unreadable
@@ -161,12 +161,25 @@ fn reading<N: Names, T: Decide>(row: N, value: T, band: Band) -> Reading {
 
 /// Whether `value` decides with a sign in `signs` at `band`, under `row`.
 fn reads<N: Names, T: Decide>(row: N, value: T, band: Band, signs: &[Sign]) -> bool {
-    matches!(reading(row, value, band), Reading::Decides(sign) if signs.contains(&sign))
+    matches!(reading(row, value, band), Reading::Decides(sign, _) if signs.contains(&sign))
 }
 
 /// Whether `distance` decides within the band's zero, under `row`.
 pub(crate) fn stopped_within<N: Names, T: Decide>(row: N, distance: T, band: Band) -> bool {
     reads(row, distance, band, &[Sign::Zero])
+}
+
+/// The margin `distance` decides past the band on, under `row`, or `None`
+/// where it does not decide past it.
+pub(crate) fn stopped_past<N: Names, T: Decide>(
+    row: N,
+    distance: T,
+    band: Band,
+) -> Option<MarginDiag> {
+    match reading(row, distance, band) {
+        Reading::Decides(Sign::Positive, margin) => Some(margin),
+        Reading::Decides(..) | Reading::InBand | Reading::Unreadable => None,
+    }
 }
 
 /// Whether `iterate` reads as a foot (module docs): its distance
@@ -213,7 +226,7 @@ fn pressed<N: Names, I: Iterate>(iterate: &I, band: Band, row: N) -> bool {
             Along::Free(r) => reads(row, *r, band, &[Sign::Zero]),
             Along::Edge(fall) => matches!(
                 reading(row, *fall, band),
-                Reading::Decides(Sign::Zero | Sign::Negative) | Reading::InBand
+                Reading::Decides(Sign::Zero | Sign::Negative, _) | Reading::InBand
             ),
         })
 }

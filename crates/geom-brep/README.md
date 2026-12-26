@@ -126,10 +126,11 @@ it:
 2. **It lies on both surfaces between the samples.** The curve is put
    into the surface's equation, or, on a spline, compared with its image
    there. The whole result is bounded in certification arithmetic (C9).
-   **Limbs 1 and 2 on a spline chart are the certificate of the chart's
-   pcurve row** (C4), for the row that the one image function returns
-   (below). That bound holds at the samples too, so there limb 1 is read
-   only where the bound refuses, to tell the curve's miss from its image's.
+   On a spline the image is the chart's pcurve row, from the one image
+   function (below). **Limbs 1 and 2 on a spline chart are that row's
+   certificate** (C4). Its bound holds at the samples too, so there limb 1
+   is read only where the bound refuses, to tell the curve's miss from its
+   image's.
    *Not yet*: the mint runs that proof a second time for the half-edge
    (`work/ssi/a-half-edges-row-proves-again-what-its-edge-proved.md`).
 3. **It is the only branch near.** In a tube round the carrier, an
@@ -466,10 +467,26 @@ arcs meet.
     inside the face, where each side that it reaches is an edge of the
     face.
   - Two spline walls are read with what their faces share handed in from
-    the topology: each side that both hold over its whole length, whatever
-    part of it their edges cover, since the reading is over the two whole
-    charts; along any other side, each edge that runs along a side of
-    both, or the stretch of it that does; and each corner.
+    the topology: each side of either that the other holds over the whole
+    of it, whatever part of it their edges cover, since the reading is over
+    the two whole charts; along any other side, each edge that runs along a
+    side of both, or the stretch of it that does; and each corner, of both
+    or of one where it stands on a side of the other.
+    *Not yet*: a corner on a side whose edge has a spline carrier is not
+    handed in
+    ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
+    and a corner near one of the other's corners and not at it refuses
+    before the guard is asked
+    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
+    or in it
+    ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
+  - What is set aside beside a shared edge leaves no strip of the side
+    unread. A shared edge that ends within the band's zero of the side's
+    own end is taken to run to it, and what the walls may stand apart
+    over the strip is charged with the strip's length. It is needed
+    because an edge's image ends where its map's value does, which can be a
+    rounding short of the side's end. Today's means is the charge in
+    `ssi/pair.rs`, `side_ends`.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
@@ -1298,6 +1315,13 @@ stores the intent, which is the base and the distance, beside a fit
 - **A question about geometry reads the fit.** Certifying at rest reads
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
+
+**A screw's wall is stored the same way** (`crates/sweep/README.md`
+`[sweep.screw]`): it describes the screw and the curve that it moves.
+Its certificate bounds one span of the turn and shows the others
+congruent, and what is asked of the wall is read off its flat section
+(`geom::surfaces::screw_fit`). A stage that reads one the general way is
+reported (`geom::surfaces::screw`).
 
 *Not yet*: any other description. The blend along a general spine would
 be the next, and what it describes is decided (C8;

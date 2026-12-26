@@ -54,10 +54,16 @@ struct Writer<'a> {
     /// The file's stated uncertainty, which a spiric's spline is
     /// certified within a quarter of (`edge_curve`'s `Spiric` arm).
     eps: f64,
+    /// The run's own tolerance, which a screw's wall is certified at.
+    tol: Tol,
     /// The worst spiric approximation bound emitted so far, in metres;
     /// `None` until a spiric edge is written. The header states it
     /// ([`write_document`]).
     spiric_bound: Option<f64>,
+    /// The worst certified distance of a screw's wall from the surface
+    /// written for it, in metres; `None` until one is written. The header
+    /// states it.
+    screw_bound: Option<f64>,
 }
 
 /// `#id` reference list: `#1, #2, #3`.
@@ -100,14 +106,16 @@ fn run_length_knots(
 }
 
 impl<'a> Writer<'a> {
-    fn new(body: &'a AtRestBody<f64>, eps: f64) -> Self {
+    fn new(body: &'a AtRestBody<f64>, eps: f64, tol: Tol) -> Self {
         Self {
+            tol,
             body,
             next_id: 0,
             data: String::new(),
             shared: SharedIds::default(),
             eps,
             spiric_bound: None,
+            screw_bound: None,
         }
     }
 
@@ -698,21 +706,30 @@ impl<'a> Writer<'a> {
             // entity when every weight is exactly 1.0, otherwise the
             // `RATIONAL_B_SPLINE_SURFACE` complex instance.
             Surface::Nurbs(ref payload) => self.b_spline_surface(payload)?,
-            // An approximating surface refuses TYPED, and does not
-            // print its fit. Printing the fit would be a lie of
-            // omission in the file: AP214 has no way to carry "this
-            // B-spline stands in for an offset, to within ε", so the
-            // importer would read an exact surface where the kernel
-            // holds an approximation, and the certificate — the only
-            // thing that makes the fit honest — would be gone. What
-            // STEP should carry for a described offset is its own
-            // conversation (AP214 has OFFSET_SURFACE); until it
-            // happens, the refusal is the truthful export.
-            Surface::Approx(_) => {
-                return Err(StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: surface.kind().name(),
-                });
+            // A screw's wall has no STEP entity, as a spiric has none:
+            // AP214 sweeps along a line and about an axis and by no
+            // screw. So its fit is written, at the bound that its
+            // certificate proves and the FILE states, and only where
+            // that is within the file's own uncertainty. An offset
+            // refuses TYPED: AP214 has OFFSET_SURFACE for it, so a
+            // B-spline in its place would drop a surface that the format
+            // can say.
+            Surface::Approx(ref wall) => {
+                let Some(bound) = self.screw_strays(surface_key, wall) else {
+                    return Err(StepExportError::UnsupportedSurface {
+                        face: face_key,
+                        kind: surface.kind().name(),
+                    });
+                };
+                if bound > self.eps || bound.is_nan() {
+                    return Err(StepExportError::UnsupportedSurface {
+                        face: face_key,
+                        kind: "a screw's wall whose fit is further from it than the file's \
+                               uncertainty",
+                    });
+                }
+                self.screw_bound = Some(self.screw_bound.map_or(bound, |worst| worst.max(bound)));
+                self.b_spline_surface(wall.fit())?
             }
             // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
             // of an ellipse arc, whose printer is not written yet.
@@ -741,6 +758,22 @@ impl<'a> Writer<'a> {
             "ADVANCED_FACE('', ({}), #{surface_id}, {same_sense})",
             refs(&bounds)
         )))
+    }
+
+    /// How far a screw's wall is from its fit, in metres: the bound of its
+    /// slot's certificate where that was derived on this very wall, and of
+    /// one derived here where a door moved it since. `None` on an offset.
+    fn screw_strays(&self, slot: topo::SurfaceKey, wall: &geom::ApproxSurface<f64>) -> Option<f64> {
+        let slot = self.body.surface_slot(slot)?;
+        let read = slot.screw()?;
+        let held = slot.screw_certificate().filter(|_| read.at.is_some());
+        match held {
+            Some(certificate) => Some(certificate.hull_sup),
+            None => {
+                geom_brep::certify_screw(wall.description(), wall.fit(), wall.window(), self.tol)
+                    .map_or(Some(f64::INFINITY), |c| Some(c.hull_sup))
+            }
+        }
     }
 
     /// `CLOSED_SHELL` over the shell's faces (stored order), each face
@@ -861,7 +894,7 @@ pub(crate) fn write_document(
         }
         None => tol.eps(),
     };
-    let mut w = Writer::new(body, eps);
+    let mut w = Writer::new(body, eps, tol);
 
     // Geometry + topology.
     let breps = w.solid_breps(&name, tol)?;
@@ -935,16 +968,22 @@ pub(crate) fn write_document(
     let organization = quoted(&options.organization, "organization")?;
     let originating = quoted(&options.originating_system, "originating system")?;
     // The file states its own approximation budget. Every other
-    // printer emits an exact native entity, so this sentence appears
-    // exactly when a spiric was written and names the WORST bound over
-    // the file's spiric edges — one number a reader can hold the whole
-    // document to.
-    let description = match w.spiric_bound {
-        None => String::from("''"),
-        Some(bound) => quoted(
-            &format!("spiric edges approximated to {bound:e} m"),
-            "spiric approximation note",
-        )?,
+    // printer emits an exact native entity, so a sentence appears
+    // exactly when a spiric or a screw's wall was written and names the
+    // WORST bound over the file's own — one number of each kind that a
+    // reader can hold the whole document to.
+    let notes: Vec<String> = [
+        ("spiric edges", w.spiric_bound),
+        ("screw walls", w.screw_bound),
+    ]
+    .into_iter()
+    .filter_map(|(what, bound)| Some(format!("{what} approximated to {:e} m", bound?)))
+    .map(|note| quoted(&note, "approximation note"))
+    .collect::<Result<_, _>>()?;
+    let description = if notes.is_empty() {
+        String::from("''")
+    } else {
+        notes.join(", ")
     };
     Ok(format!(
         "ISO-10303-21;\n\
@@ -1001,7 +1040,11 @@ mod tests {
     /// records before it).
     fn emitted(curve: &NurbsCurve3<f64>) -> String {
         let body = empty();
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_curve(curve.knots_f64_interim(), curve.control(), curve.weights())
             .expect("a validated curve prints");
         w.data
@@ -1101,7 +1144,11 @@ mod tests {
         .expect("a validated bilinear patch");
         // Record pins, both arms (the curve pins' idiom).
         let body = empty();
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_surface(&patch).expect("non-rational arm emits");
         assert!(
             w.data.contains(
@@ -1119,7 +1166,11 @@ mod tests {
             vec![1.0, 2.0, 1.0, 1.0],
         )
         .expect("a rational patch");
-        let mut w = Writer::new(&body, geom_core::Tol::witness().eps());
+        let mut w = Writer::new(
+            &body,
+            geom_core::Tol::witness().eps(),
+            geom_core::Tol::witness(),
+        );
         w.b_spline_surface(&rational).expect("rational arm emits");
         assert!(
             w.data.contains(
