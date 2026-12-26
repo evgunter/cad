@@ -16360,6 +16360,22 @@ fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyErr
 // work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 const INCIDENCE_SAMPLES: u32 = 64;
 
+/// How far `p` stands off a cylinder's wall: a round one's `|‖w‖ − r|`
+/// ([`wall_gap`]), and a floor on an elliptic one's
+/// ([`crate::elliptic_stand_off`]).
+fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
+    match *wall {
+        Surface::Cylinder { frame, radius } => {
+            let (_, w) = crate::implicit::axial_radial(p, frame.origin(), frame.axis());
+            wall_gap(radius.get(), w)
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            crate::elliptic_stand_off(frame, section, p).abs()
+        }
+        _ => unreachable!("cylinder_miss: the caller matched a cylinder"),
+    }
+}
+
 /// The exact distance of `p` from an analytic curved chart: the sphere's
 /// and the cylinder's `|‖w‖ − R|`, `w` the point's offset from the centre
 /// or the axis ([`wall_gap`]), the double cone's `|elevation|`
@@ -16369,7 +16385,7 @@ const INCIDENCE_SAMPLES: u32 = 64;
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
 /// reading [`incidence_over_span_as`] decides. An elliptic cylinder's is
 /// a floor too, the distance itself to first order
-/// ([`crate::implicit::elliptic_distance_floor`]).
+/// ([`crate::elliptic_stand_off`]).
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
@@ -16397,14 +16413,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let (origin, normal) = (frame.origin(), frame.axis());
             ((p - origin).dot(normal) / normal.norm()).abs()
         }
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            let (_, w) = crate::implicit::axial_radial(p, origin, axis);
-            wall_gap(radius.get(), w)
-        }
-        Surface::EllipticCylinder { frame, section } => {
-            crate::implicit::elliptic_distance_floor(frame, section, p)
-        }
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => cylinder_miss(surface, p),
         // The incidence test refuses a spheroid before it asks
         // ([`incidence_chart`]).
         Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {

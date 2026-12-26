@@ -332,10 +332,9 @@ pub fn line_wall_roots<T: Decide>(
     // The window that the roots are read in, `span` either side of the datum.
     let window = (T::zero() - span, span);
     let wall = (wall, radius);
-    wall_roots(
-        super::pose::off_the_wall(line, wall, window, band),
-        || super::pose::line_wall_read(line, wall, (T::zero(), span), window, band),
-    )
+    wall_roots(super::pose::off_the_wall(line, wall, window, band), || {
+        super::pose::line_wall_read(line, wall, (T::zero(), span), window, band)
+    })
 }
 
 /// **[`line_wall_roots`] on an elliptic cylinder's wall**: the same rungs

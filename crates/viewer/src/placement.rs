@@ -7554,8 +7554,10 @@ mod side_tests {
             let centred = [S::Cone, S::Sphere, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let ringed =
-                turned && ![S::Cylinder, S::EllipticCylinder].map(face).contains(&shape);
+            let ringed = turned
+                && ![S::Cylinder, S::EllipticCylinder]
+                    .map(face)
+                    .contains(&shape);
             let circle = shape == edge(C::Circle);
             let round = circle || shape == edge(C::Ellipse);
             let lined = round || shape == edge(C::Line) || shape == EDGE;
