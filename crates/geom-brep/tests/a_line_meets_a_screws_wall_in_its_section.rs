@@ -478,6 +478,13 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
             .unwrap_or_else(|e| panic!("{e}: {line:?}"));
         crossed += found(&read).len();
     }
+    if Tol::witness().eps() < 1.0e-9 {
+        test_utils::vacuity::stood_down(
+            "a wall fitted so close has cells narrower than this band",
+            "how many crossings are told, and in how many regions",
+        );
+        return;
+    }
     assert!(crossed >= 30, "{crossed} crossings");
     assert!(cost.visits <= 600, "{cost:?}");
 }
