@@ -74,7 +74,7 @@ witness. Following a solution along the path of edits is banned, because
 the result would then depend on how the document was reached.
 
 *Not yet built:* this section
-(`work/doctail/a-sketch-has-no-constraint-solver.md`). What the code
+(`work/sketching/a-sketch-has-no-constraint-solver.md`). What the code
 holds today is the document's side of an earlier form of it, which goes
 with the build: opaque bytes per node (`WitnessDatum`), the edits
 `ReWitness` and `ReWitnessBulk`, and a refusal that nothing constructs

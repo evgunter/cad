@@ -41,7 +41,7 @@ What follows from the split, each held by a type:
 
 ## Sketch editing (G2)
 
-*Not yet built* (`work/doors/the-viewer-has-no-sketcher.md`).
+*Not yet built* (`work/sketching/the-viewer-has-no-sketcher.md`).
 **Sketching is the profile editor**, with drawn numbers and relations
 (DESIGN `[sketches]`), and not a document of its own. It drafts steps and
 relations together, and committing them is one recipe edit. A clicked

@@ -1626,8 +1626,8 @@ placement's alone.
 [intrinsic.no-guess], [loud-failure].
 
 *Not yet built:* this section
-(`work/doctail/a-sketch-has-no-constraint-solver.md`,
-`work/doors/the-viewer-has-no-sketcher.md`). How it is kept is
+(`work/sketching/a-sketch-has-no-constraint-solver.md`,
+`work/sketching/the-viewer-has-no-sketcher.md`). How it is kept is
 `crates/editor-core/README.md` (W1–W9).
 
 **A number that was drawn is not a number that was meant, and the
