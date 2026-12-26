@@ -87,6 +87,14 @@ fn split(doc: ProfileDoc, bored: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
+/// Whether `line` is the seam of an extruded wall, a tool's own included.
+fn is_a_walls_seam(line: &StableName) -> bool {
+    match line.path.first() {
+        Some(RoleSeg::From { of, .. }) => is_a_walls_seam(of),
+        first => matches!(first, Some(RoleSeg::LateralEdge(_))),
+    }
+}
+
 /// `sense` of the crossing of `edge` read against the other half: a seam names
 /// its other side, and any other line runs out where it ran in.
 fn other_half(edge: &StableName, sense: Sense) -> Sense {
@@ -178,7 +186,7 @@ fn a_plane_through_the_bores_meeting_names_both_halves() {
     let alone = below
         .keys()
         .chain(above.keys())
-        .filter(|(line, _)| !shared(line) && !format!("{line:?}").contains("LateralEdge"));
+        .filter(|(line, _)| !shared(line) && !is_a_walls_seam(line));
     let alone: Vec<_> = alone.collect();
     let [(rim, one), (again, other)] = alone[..] else {
         panic!("the rim has cusps {alone:?}");

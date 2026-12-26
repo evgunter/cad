@@ -73,6 +73,8 @@ const HELD_BY_NEITHER: &str = "a split's crossing vertex holds neither one piece
 const JOINS_LEAD_ELSEWHERE: &str = "the joins of a split's edge that ends twice at one crossing \
                                     do not lead from the edge they kept to a piece that the \
                                     crossing cut";
+const ONE_END_OF_BOTH: &str = "an edge of a split's half holds both pieces of the edge it crosses, \
+                               and has one end alone at the crossing";
 
 const fn refuse(what: &'static str) -> NamingError {
     NamingError::Emission { what }
@@ -185,7 +187,14 @@ impl SplitCrossings {
             let there = if leaves == runs_its_way { end } else { start };
             return Ok(there.0 == v);
         }
-        Ok([start, end].contains(&(v, at)))
+        let ends_here = [start, end].contains(&(v, at));
+        // It holds both pieces, and one of them passes the crossing's other
+        // copy: which one ends at `v` is on no record.
+        let holds_both = half.holder(pieces.ends) == half.holder(pieces.starts);
+        if ends_here && holds_both && start.0 != end.0 {
+            return Err(refuse(ONE_END_OF_BOTH));
+        }
+        Ok(ends_here)
     }
 
     /// **Whether live edge `e` of `half`, both ends of which are copies of the

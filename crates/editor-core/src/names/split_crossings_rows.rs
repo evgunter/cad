@@ -90,6 +90,21 @@ fn a_piece_cut_again_ends_where_the_first_cut_left_it() {
     assert_eq!(read, [Leaves, Enters, Enters, Leaves]);
 }
 
+/// **So does a later split of the piece after it**: `r` is cut at `s`, and the
+/// piece `c` that starts there then at `q`. *Breaks if* a split of a piece that
+/// has a key of its own is not read as one of the operand edge.
+#[test]
+fn a_later_piece_cut_again_is_a_piece_of_the_operand_edge() {
+    let (r, c, d) = (e(1), e(2), e(3));
+    let (a, b, s, q, s2, q2) = (v(1), v(2), v(3), v(4), v(5), v(6));
+    let below = half(&[(r, [own(a), own(s)]), (d, [(q2, q), own(b)])], &[]);
+    let above = half(&[(c, [(s2, s), own(q)])], &[]);
+    let at = SplitCrossings::of([(r, [a, b])], [(r, s, c), (c, q, d)], [below, above]);
+    let read = [(0, s, s), (0, q2, q), (1, s2, s), (1, q, q)]
+        .map(|(slot, w, src)| at.sense(slot, w, (r, src)).unwrap());
+    assert_eq!(read, [Leaves, Enters, Enters, Leaves]);
+}
+
 /// **An edge that closes at the crossing holds both pieces there**: `r` is
 /// closed at its own vertex `a`, cut at `s` and joined back through `a`. The
 /// half touches the plane from `Inside`, and the other, which holds a vertex
@@ -152,6 +167,35 @@ fn a_rim_from_cusp_to_cusp_enters_at_one_and_leaves_at_the_other() {
             assert_eq!(read, said, "{kept:?} kept, `q` with `r`: {with}");
             assert_eq!(at.sense(1, v(7), (r, s)).unwrap(), Outside);
         }
+    }
+}
+
+/// **Joins that lead to an edge the crossing did not cut refuse**, though that
+/// edge ends at the crossing: `y` stands where the piece `c` should. *Breaks if*
+/// the way that the last edge runs is taken for a piece's.
+#[test]
+fn joins_that_end_at_the_crossing_on_no_piece_of_it_refuse() {
+    let (r, c, q, y) = (e(1), e(2), e(3), e(4));
+    let (a, b, s, near, far) = (v(1), v(2), v(3), v(5), v(6));
+    let operand = [(r, [a, b]), (q, [a, b]), (y, [b, s])];
+    let holds = half(&[(q, [(near, s), (far, s)])], &[(b, y, q), (a, r, q)]);
+    let at = SplitCrossings::of(operand, [(r, s, c)], [holds, half(&[], &[])]);
+    for w in [near, far] {
+        assert!(refuses(&at.sense(0, w, (r, s))), "{w:?}");
+    }
+}
+
+/// **An edge that holds both pieces and has one end alone at the crossing
+/// refuses**: which of the two that end is of is on no record. *Breaks if* it
+/// is read as a touch from `Inside`, as an edge that closes there is.
+#[test]
+fn an_edge_of_both_pieces_with_one_end_at_the_crossing_refuses() {
+    let (r, c) = (e(1), e(2));
+    let (a, b, s, t, far) = (v(1), v(2), v(3), v(4), v(5));
+    for ends in [[(t, s), own(far)], [own(far), (t, s)]] {
+        let holds = half(&[(r, ends)], &[(b, c, r)]);
+        let at = SplitCrossings::of([(r, [a, b])], [(r, s, c)], [holds, half(&[], &[])]);
+        assert!(refuses(&at.sense(0, t, (r, s))), "{ends:?}");
     }
 }
 
