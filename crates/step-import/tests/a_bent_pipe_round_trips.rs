@@ -1292,18 +1292,17 @@ fn a_rod_whose_wall_folds_back_on_itself_is_refused_at_rest() {
 #[test]
 fn a_torus_stated_twice_and_facing_both_ways_is_said_to_be_one() {
     let eps = tol().eps();
-    let refused = read(&a_rod_folded_back(5.0 * eps * 1e3, 1e5 * eps)).expect_err("no body");
+    let refused = read(&a_rod_folded_back(5.0 * eps * 1e3, 1e3 * eps)).expect_err("no body");
     let said = refused.render();
     assert!(said.contains("state twice"), "{said}");
 }
 
-/// A bar whose side is two arcs of radius 1 m and 1 m and a thousand ε more,
+/// A bar whose side is two arcs of radius 1 m and `near` more,
 /// tangent where they meet, bent round an axis, so that the side is two tori
 /// about one axis; its other sides are square to that axis or round it. It is
-/// written at an uncertainty of a thousand ε, **which leaves undecided
+/// written at an uncertainty of `near`, **which leaves undecided
 /// whether the two tori are one**, and which the run tells apart.
-fn a_bar_of_two_near_arcs() -> String {
-    let near = 1e3 * tol().eps();
+fn a_bar_of_two_near_arcs(near: f64) -> String {
     let on = |c: Vec2<f64>, r: f64, a: f64| Point2::new(c.x + r * a.cos(), c.y + r * a.sin());
     let (origin, r) = (Vec2::new(0.0, 0.0), 1.0);
     let joint = on(origin, r, 0.5);
@@ -1340,7 +1339,9 @@ fn a_bar_of_two_near_arcs() -> String {
 /// Mutant: `healed` not set by the snap.
 #[test]
 fn a_wall_that_import_moved_is_read_at_the_files_band() {
-    let text = a_bar_of_two_near_arcs();
+    // Far past the run's band, and no less than the sweep builds at a fine ε.
+    let near = (1e3 * tol().eps()).max(1e-4);
+    let text = a_bar_of_two_near_arcs(near);
     let back = read(&text).unwrap_or_else(|e| panic!("{}", e.render()));
     assert_eq!(faces_of(&back)["face torus"], 2);
 
@@ -1357,7 +1358,7 @@ fn a_wall_that_import_moved_is_read_at_the_files_band() {
     let point = named(entity(&named(&text[last..])));
     let stated = entity(&point);
     let x = stated.split(['(', ',']).nth(3).unwrap().trim();
-    let aside = x.parse::<f64>().unwrap() - 300.0 * tol().eps();
+    let aside = x.parse::<f64>().unwrap() - 0.3 * near;
     let moved = text.replace(
         &format!("\n{point} = {stated}"),
         &format!("\n{point} = {}", stated.replace(x, &format!("{aside:?}"))),

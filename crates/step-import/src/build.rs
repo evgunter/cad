@@ -1576,17 +1576,17 @@ impl<'a> SharedBeside<'a> {
                 format!("{names} read tangent at the file's band and not at the run's"),
                 crate::snap::UNCATALOGUED_LANE,
             )
-        } else if own || (nearest.is_some() && !legs) {
-            (
-                format!("a tangency of {names} along no curve that the edge lies on"),
-                TANGENT_LANE,
-            )
         } else if legs {
             (
                 format!(
                     "a tangency of {names} along no circle of theirs (they read neither as \
                      tangent about one axis nor as sharing a section circle)"
                 ),
+                TANGENT_LANE,
+            )
+        } else if own || nearest.is_some() {
+            (
+                format!("a tangency of {names} along no curve that the edge lies on"),
                 TANGENT_LANE,
             )
         } else {
@@ -4642,11 +4642,13 @@ mod tests {
     fn the_arcs_of_one_circle_take_one_curve_however_unequal() {
         let tol = geom_core::Tol::witness();
         let eps_band = geom_core::Band::linear(tol).unwrap();
-        let file = FileBand::new(2e-3, tol).unwrap();
         let (bend, _) = bend_and_ball(0.0);
         // The ball's centre outside the spine by what puts its two circles
-        // 0.3 mm to either side of the origin.
-        let (half, tube) = (3e-4_f64, 0.25_f64);
+        // `half` to either side of the origin: 0.3 mm, and at a coarse ε
+        // what makes the ball a hundred ε wider than the tube.
+        let tube = 0.25_f64;
+        let half = (200.0 * eps_band.zero() * tube).sqrt().max(3e-4);
+        let file = FileBand::new(7.0 * half, tol).unwrap();
         let ball = Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(1.0 - 1f64.hypot(half), 0.0, 0.0),
