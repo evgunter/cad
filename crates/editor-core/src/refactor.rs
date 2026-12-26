@@ -4725,7 +4725,7 @@ pub fn split(
                 reread(doc, var, heir_read(key))
             }
         };
-        let write = seat_write(remainder.doc(), node, slot, value);
+        let write = repointed(remainder.doc(), node, slot, value);
         rem_apply(&mut remainder, write)?;
         if doc.selection(var).is_some() && !reauthored.contains_key(&var) {
             let fresh = read_at(remainder.doc(), node, slot);
@@ -6331,7 +6331,7 @@ pub fn flatten(
             } else {
                 continue;
             };
-            let write = seat_write(current.doc(), id, slot, value);
+            let write = repointed(current.doc(), id, slot, value);
             step(&mut current, write)?;
             if doc.selection(var).is_some_and(|s| reads_copy(s.body.read))
                 && !reauthored.contains_key(&var)
@@ -6420,15 +6420,43 @@ pub fn flatten(
     })
 }
 
-/// **The edit re-pointing `node`'s operand `slot` at `read`**, read
-/// there through the role or at the indices it is read through now
+/// **The edit re-pointing `node`'s operand `slot` at `read`**: what the
+/// seat holds with the variable it reads replaced and nothing else, its
+/// role, its indices and the members it leaves out kept
 /// ([`crate::Node::seat_read`]).
+///
+/// An entry of a spelled list that reads all of its variable is a splice
+/// exactly where that is a family a binder yields (D10 `[repetition]`), so
+/// the list is written whole ([`DocEdit::SetMembers`]) where that changes;
+/// one that reads a member at its indices is one body whatever it reads.
 fn repointed(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     slot: crate::OperandSlot,
     read: crate::Operand,
 ) -> DocEdit<ProfileProgram> {
+    let family = match &read {
+        crate::Operand::Var(var) => Some(*var),
+        crate::Operand::Node(id) => doc.outputs(*id).first().copied(),
+        crate::Operand::Output { node, port } => doc.output(*node, *port),
+        _ => None,
+    }
+    .is_some_and(|var| doc.family_through_sources(var));
+    if let crate::OperandSlot::Member(i) = slot
+        && let Some(mut entries) = crate::continuation::spelled(doc, node)
+        && let Some(entry) = entries.get_mut(i)
+    {
+        let spliced = entry.reads.is_splice();
+        let one_member = !spliced && entry.reads.read().is_indexed();
+        if !one_member && spliced != family {
+            let held = entry.kept.read().clone();
+            entry.kept = crate::Spell::of(crate::BodyRead { read, ..held }, family);
+            return DocEdit::SetMembers {
+                node,
+                members: crate::Bodies::Spelled(entries.into_iter().map(|e| e.kept).collect()),
+            };
+        }
+    }
     let value = match doc.node(node).and_then(|held| held.seat_read(slot)) {
         Some(held) => held.over(read).into(),
         None => read.into(),
@@ -6438,58 +6466,6 @@ fn repointed(
         slot: crate::SlotId::Operand(slot),
         value,
         fresh: Vec::new(),
-    }
-}
-
-/// [`repointed`], except at a spelled list's member, where the
-/// entry is a splice exactly when its new read is a family a binder
-/// yields (D10 `[repetition]`), so the list is written whole
-/// ([`DocEdit::SetMembers`]) where that changes.
-fn seat_write(
-    doc: &ProfileDoc,
-    node: RecipeNodeId,
-    slot: crate::OperandSlot,
-    read: crate::Operand,
-) -> DocEdit<ProfileProgram> {
-    let set = |read| repointed(doc, node, slot, read);
-    let crate::OperandSlot::Member(i) = slot else {
-        return set(read);
-    };
-    let family = match &read {
-        crate::Operand::Var(var) => Some(*var),
-        crate::Operand::Node(id) => doc.outputs(*id).first().copied(),
-        crate::Operand::Output { node, port } => doc.output(*node, *port),
-        _ => None,
-    }
-    .is_some_and(|var| doc.family_through_sources(var));
-    if matches!(doc.node(node), Some(Node::Subtract { .. })) {
-        return set(read);
-    }
-    let Some(members) = crate::continuation::spelled(doc, node) else {
-        return set(read);
-    };
-    if members
-        .get(i)
-        .is_none_or(|entry| entry.reads.is_splice() == family)
-    {
-        return set(read);
-    }
-    let entry = crate::BodyRead::plain(read);
-    DocEdit::SetMembers {
-        node,
-        members: crate::Bodies::Spelled(
-            members
-                .into_iter()
-                .enumerate()
-                .map(|(at, held)| {
-                    if at == i {
-                        crate::Spell::of(entry.clone(), family)
-                    } else {
-                        held.kept
-                    }
-                })
-                .collect(),
-        ),
     }
 }
 

@@ -449,7 +449,7 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
              address, the strut and the section, is not carried by the word: a parameter the \
              number reads moves it, or `DocEdit.set_loft_sections` writes the match"
             )
-        } else if word == "section" || word == "member" {
+        } else if matches!(word, "section" | "member" | "cut") {
             format!(
                 "`{word}` addresses one entry of a list a node reads, and its position is not \
              carried by the word: `DocEdit.set_members` writes the list whole"
@@ -5262,12 +5262,14 @@ impl DocEdit {
     /// unlosable. The `bind_*_param` trio is where they are edited.
     ///
     /// **An operand is a slot too** (D10, one door): at an operand's
-    /// word — an extrude's `profile`, a boolean's `a`, a transform's
-    /// `input` — the value is a read, whatever the node's constructor
+    /// word — an extrude's `profile`, a subtract's `from`, a placement's
+    /// `source` — the value is the read that the node's constructor
     /// takes there: a `NodeId` (its output in that seat), a `Var`, a
     /// `PoseDef`, a `RoleRead`, a `PickRead` or a member `xs[i]`. The
     /// node reads it from then on, in place of what it read, the role and
-    /// the indices of that read included. At a
+    /// the indices of that read included. The names that a blend's
+    /// `selection`, a shell's `open` and a draft's `walls` take in their
+    /// constructors are not taken here. At a
     /// scalar slot a node is read through its output, as a `Var` is.
     ///
     /// Refuses typed on `EditError`: `unknown_node`, `unknown_slot`
@@ -5282,14 +5284,22 @@ impl DocEdit {
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {
         let slot = slot_from_text(slot)?;
+        // A placement reads its body through a source, as its constructor
+        // writes it.
+        let source = slot == d::SlotId::Operand(d::OperandSlot::Source);
+        let seated = |read: d::SeatRead| match read {
+            d::SeatRead::Whole(read) if source => d::BodyRead::plain(read).sourced().into(),
+            d::SeatRead::Body(read) if source => read.sourced().into(),
+            read => read.into(),
+        };
         let value = match (value, slot.dimension()) {
-            (SlotValueArg::Node(node), _) => d::Operand::Node(node.0).into(),
+            (SlotValueArg::Node(node), _) => seated(d::Operand::Node(node.0).into()),
             (SlotValueArg::Line(line), _) => d::Operand::from(line.inner).into(),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
-                d::Operand::Var(var.0).into()
+                seated(d::Operand::Var(var.0).into())
             }
-            (SlotValueArg::Pose(pose), _) => pose.read().into(),
-            (SlotValueArg::Body(body), _) => body.read().into(),
+            (SlotValueArg::Pose(pose), _) => seated(pose.read().into()),
+            (SlotValueArg::Body(body), _) => seated(body.read().into()),
             (SlotValueArg::Slot(arg), Some(dim)) => d::SlotValue::Formula(arg.formula(py, dim)?),
             // An expression at an operand is the kernel's refusal to
             // make, with the dimension it was offered: written at its

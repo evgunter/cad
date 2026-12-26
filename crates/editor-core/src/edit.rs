@@ -39,8 +39,7 @@ use geom_core::Tol;
 pub enum SlotValue {
     /// An expression, lowered to the variable the slot reads.
     Formula(Formula),
-    /// A read of a variable as written, whole: with the role or the
-    /// indices the seat reads it through ([`crate::SeatRead`]).
+    /// A read of a variable as written, with its role or its indices.
     Read(crate::SeatRead),
 }
 
@@ -310,7 +309,8 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     /// (a read there is the formula of one variable). At an operand
     /// ([`SlotId::Operand`]) it is a read as an insert writes one there
     /// ([`crate::SeatRead`]), which replaces the read held whole, its role
-    /// and its indices included. It is lowered to a variable of the
+    /// and its indices included; a splice stays one, less the members it
+    /// leaves out already ([`crate::Spell`]). It is lowered to a variable of the
     /// slot's kind ([`SlotId::kind`]; [`EditError::SlotVarKind`]
     /// otherwise) that is live, and the rewritten node passes the checks
     /// the insert door makes of a node's reads: DM5's distinctness and
@@ -1408,8 +1408,8 @@ fn lower_reads<P: crate::program::ProfilePayload>(
                 (crate::OperandSlot::Input, Some(kind)) => crate::SlotKind::Is(kind),
                 _ => node.seat_kind(slot),
             };
-            let role = node.seat_role(slot);
-            let var = lower_seat(doc, lowering, spoken, slot, (read, role), expected)?;
+            let read = (read, node.seat_role(slot));
+            let var = lower_seat(doc, lowering, spoken, slot, read, expected)?;
             reads.push(var);
             Ok(var)
         },
@@ -1419,7 +1419,8 @@ fn lower_reads<P: crate::program::ProfilePayload>(
 
 /// **The read of one operand seat as the doors write it**, a node's
 /// insert and the slot door alike ([`lower_operand`]): `read`, through
-/// `role`, lowered to a variable of a kind `expected` admits. A line's
+/// `role`, lowered to a variable of the kind that offers the role, or read
+/// plainly of a kind `plain` admits. A line's
 /// numbers read the edit's fresh table, as a slot's do. A read through a
 /// role reads the kind the role yields, refused where the seat takes no
 /// such kind.
@@ -1429,8 +1430,9 @@ fn lower_seat<P: crate::program::ProfilePayload>(
     spoken: &impl Fn() -> SpokenNode,
     slot: crate::OperandSlot,
     (read, role): (&crate::Operand, Option<crate::pose::PoseRole>),
-    expected: crate::SlotKind,
+    plain: crate::SlotKind,
 ) -> Result<VarId, EditError> {
+    let expected = role.map_or(plain, |role| crate::SlotKind::Is(role.of()));
     let var = match read {
         crate::Operand::Pose2(def) if slot == crate::OperandSlot::AxisLine => {
             mint_pose2(doc, lowering, spoken, def)?
@@ -1460,13 +1462,13 @@ fn lower_number<P: crate::program::ProfilePayload>(
     slot: SlotId,
     read: &crate::SeatRead,
 ) -> Result<VarId, EditError> {
-    use crate::operand::ReadPart;
-    let (of, found) = match &read.part {
-        ReadPart::Whole => return lower_operand(doc, spoken, slot, &read.read, slot.kind()),
-        ReadPart::Role(role) => (role.of(), role.kind()),
-        ReadPart::Member(_) => (VarKind::Bodies, VarKind::Body),
+    let (read, role, at) = read.parts();
+    let (of, found) = match role {
+        None if at.is_empty() => return lower_operand(doc, spoken, slot, read, slot.kind()),
+        None => (VarKind::Bodies, VarKind::Body),
+        Some(role) => (role.of(), role.kind()),
     };
-    let var = lower_operand(doc, spoken, slot, &read.read, crate::SlotKind::Is(of))?;
+    let var = lower_operand(doc, spoken, slot, read, crate::SlotKind::Is(of))?;
     Err(EditError::SlotVarKind {
         var: Box::new(doc.spoken_var(var)),
         node: spoken(),
@@ -1503,17 +1505,11 @@ pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
     seat: crate::OperandSlot,
     side: &crate::pose::RoleRead<crate::Operand>,
 ) -> Option<crate::pose::RoleRead<VarId>> {
-    let expected = match side.role {
-        Some(role) => {
-            crate::pose::role_kind(role.of(), role, seat.kind())?;
-            crate::SlotKind::Is(role.of())
-        }
-        None => seat.kind(),
-    };
     // Whoever reads this drops the refusal, so the node it would name is
     // no placement's.
     let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
-    let read = lower_operand(doc, &spoken, SlotId::Operand(seat), &side.read, expected).ok()?;
+    let read = (&side.read, side.role);
+    let read = lower_seat(doc, &Lowering::none(), &spoken, seat, read, seat.kind()).ok()?;
     Some(crate::pose::RoleRead {
         read,
         role: side.role,
@@ -8735,7 +8731,6 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
     read: &crate::SeatRead,
     fresh: &[FreshEntry],
 ) -> Result<EditRecord, EditError> {
-    use crate::operand::ReadPart;
     let Some(current) = new.nodes.get(&node).cloned() else {
         return Err(EditError::UnknownNode {
             id: SpokenNode::absent(node),
@@ -8748,12 +8743,8 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
         });
     }
     let spoken = || doc.spoken(node);
-    let (role, indices) = match &read.part {
-        ReadPart::Whole => (None, &[][..]),
-        ReadPart::Role(role) => (Some(*role), &[][..]),
-        ReadPart::Member(at) => (None, at.as_slice()),
-    };
-    // An index the seat holds already may read a deleted variable.
+    let (read, role, indices) = read.parts();
+    // An index may read a deleted variable that the node reads already.
     let lowering = Lowering::start(new, fresh)?.rewriting(doc, &current);
     let mut rewritten = current;
     if let Some(held) = rewritten.seat_role_mut(slot) {
@@ -8769,11 +8760,8 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
             slot: SlotId::Index { seat: slot, k: 0 },
         });
     }
-    let expected = match role {
-        Some(role) => crate::SlotKind::Is(role.of()),
-        None => rewritten.seat_kind(slot),
-    };
-    let var = lower_seat(new, &lowering, &spoken, slot, (&read.read, role), expected)?;
+    let plain = rewritten.seat_kind(slot);
+    let var = lower_seat(new, &lowering, &spoken, slot, (read, role), plain)?;
     for (at, held) in rewritten.operand_rows_mut() {
         if at == slot {
             *held = var;

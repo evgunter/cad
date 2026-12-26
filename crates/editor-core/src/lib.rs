@@ -224,7 +224,7 @@ pub use node::{
     StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
 pub use operand::{
-    Bodies, BodyRead, Operand, OperandSlot, ReadPart, SeatRead, SlotKind, Spell, key_covers,
+    Bodies, BodyRead, Operand, OperandSlot, SeatRead, SlotKind, Spell, key_covers,
 };
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};

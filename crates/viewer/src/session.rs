@@ -6844,9 +6844,11 @@ impl DocSession {
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
         match self.repicked(slot, pick) {
-            Ok(read) if slot == OperandSlot::Frame => self.commit_written(
-                crate::combine::draw_on_write(self.committed_doc(), node, read.read),
-            ),
+            Ok(read) if slot == OperandSlot::Frame => {
+                let frame = read.parts().0.clone();
+                let doc = self.committed_doc();
+                self.commit_written(crate::combine::draw_on_write(doc, node, frame))
+            }
             Ok(read) => self.commit_written(crate::combine::repick_write(node, slot, read)),
             Err(refusal) => OpOutcome::refused(refusal),
         }

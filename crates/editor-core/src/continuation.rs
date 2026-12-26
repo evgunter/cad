@@ -20,10 +20,10 @@
 //! it as its one operand, so its readers still read one body. A
 //! selection, a source and a body seat (a split's or a mirror's body, a
 //! cut's target) are handed it too, each spelling a member. What reads a
-//! body or a family whole — a measure's or a clearance's seat, a list that
-//! is one family, the product slot — has no member read, so a member that
-//! would land there refuses typed ([`SpliceFault`]), and nothing is
-//! deleted. A cut no one reads hands nothing and refuses nothing.
+//! body or a family whole — a measure's or a clearance's seat, a family that
+//! a list reads or splices in, the product slot — has no member read, so a
+//! member that would land there refuses typed ([`SpliceFault`]), and nothing
+//! is deleted. A cut no one reads hands nothing and refuses nothing.
 //!
 //! **A member handed to a list that shows its family less that member
 //! rejoins the family** ([`rejoin`]): `[…xs less xs[k], r]`, `r` deleted
@@ -63,7 +63,7 @@ use crate::edit::{DocEdit, EditError, Recording};
 use crate::names::{Carries, RoleSeg, StableName};
 use crate::node::{Node, RecipeNodeId, SlotId};
 use crate::operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead};
-use crate::var::{VarDef, VarId, VarKind};
+use crate::var::{VarDef, VarId};
 use crate::{Doc, Formula};
 
 /// **The one body a list of operands continues**: its one operand where
@@ -271,7 +271,7 @@ struct Kept {
 pub enum SpliceFault {
     /// `reader` would be handed one member of a family at `seat`, which
     /// reads a body or a family whole (a measure's or a clearance's
-    /// seat, a list that is one family).
+    /// seat, a family that a list reads or splices in).
     MemberAtSeat {
         /// The reader.
         reader: RecipeNodeId,
@@ -494,7 +494,7 @@ fn handed<P: crate::program::ProfilePayload>(
             }
             // A source is read as it is: its definition is handed over.
             Some(VarDef::Source(_)) if touches(var) => {
-                source_survives(doc, dead, var)?.then_some(Operand::Var(var))
+                source_survives(doc, dead, var, false)?.then_some(Operand::Var(var))
             }
             _ if touches(var) => None,
             _ => Some(Operand::Var(var)),
@@ -619,6 +619,7 @@ fn reaches_directly<P>(doc: &Doc<P>, dead: &Dead, var: VarId, sources: &mut Vec<
 
 /// **Whether the source `var` still reads a body once `dead` is
 /// deleted**: what its holder reads stands for a live body ([`live`]).
+/// `member` where its reader reads one member of it.
 ///
 /// # Errors
 ///
@@ -628,15 +629,18 @@ fn source_survives<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
     var: VarId,
+    member: bool,
 ) -> Result<bool, SpliceFault> {
     let Some(body) = doc.source_holder(var) else {
         return Ok(false);
     };
     match live(doc, dead, body.read)? {
         None => Ok(false),
-        Some(now) if body.is_indexed() && now.is_member() => Err(SpliceFault::MemberOfAMember {
-            node: doc.operation_of(body.read).unwrap_or(RecipeNodeId::WORLD),
-        }),
+        Some(now) if (member || body.is_indexed()) && now.is_member() => {
+            Err(SpliceFault::MemberOfAMember {
+                node: doc.operation_of(body.read).unwrap_or(RecipeNodeId::WORLD),
+            })
+        }
         Some(_) => Ok(true),
     }
 }
@@ -746,8 +750,9 @@ fn hand<P: crate::program::ProfilePayload>(
         // ([`source_handover`]), and the names in it are rebound after.
         let mut sources = Vec::new();
         if !reaches_directly(doc, dead, var, &mut sources) {
+            let member = node.body_read(seat).is_some_and(BodyRead::is_indexed);
             for source in sources {
-                if !source_survives(doc, dead, source)? {
+                if !source_survives(doc, dead, source, member)? {
                     lost.insert(seat);
                 }
             }
@@ -762,7 +767,7 @@ fn hand<P: crate::program::ProfilePayload>(
                             node: doc.operation_of(read.read).unwrap_or(n),
                         });
                     }
-                    if now.is_member() && seat.kind() != crate::SlotKind::Is(VarKind::Body) {
+                    if now.is_member() && node.family_read(seat).is_some() {
                         return Err(SpliceFault::MemberAtSeat { reader: n, seat });
                     }
                     Some(Seat {

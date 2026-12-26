@@ -1170,6 +1170,20 @@ impl<S: crate::expr::Slot> BodyRead<S> {
 }
 
 impl BodyRead<crate::Formula> {
+    /// **This read as a placement reads it** (VARIABLES VR4): through a
+    /// source, written in place unless it is one already. The index of a
+    /// member read stays the placement's own.
+    #[must_use]
+    pub fn sourced(self) -> Self {
+        Self {
+            read: match self.read {
+                read @ Operand::Source(_) => read,
+                read => Operand::source(Self::plain(read)),
+            },
+            at: self.at,
+        }
+    }
+
     /// **One member of the family `read`, at the index values `member`**
     /// written as counts (`xs[i]`); the plain read where `member` is
     /// empty. The one spelling of a member read at known values.
@@ -1433,153 +1447,120 @@ impl From<crate::SitedRef> for Operand {
     }
 }
 
-/// **A read as an author writes it at an operand seat, whole**: what is
-/// read, and the part of it the seat reads. The slot door writes one
-/// ([`crate::SlotValue::Read`]), and it is every read an insert writes at
-/// a seat: a pose seat's [`crate::pose::RoleRead`], a body seat's
-/// [`BodyRead`] and any other seat's [`Operand`] each convert into it.
+/// **A read as an author writes it at one operand seat, whole**, in the
+/// form that an insert writes it in there: what the slot door takes
+/// ([`crate::SlotValue::Read`]). A list's splice is an entry and no read
+/// ([`Spell`]); [`crate::DocEdit::SetMembers`] writes one.
 ///
-/// Serialized as the read it is written as at an insert: bare,
-/// `{"read": …, "role": …}` or `{"read": …, "at": [...]}`.
+/// Serialized as the form it holds.
 #[derive(Debug, Clone, PartialEq)]
-pub struct SeatRead {
-    /// What is read.
-    pub read: Operand,
-    /// Which part of it.
-    pub part: ReadPart,
-}
-
-/// **The part of what it reads that a seat takes** ([`SeatRead`]).
-#[derive(Debug, Clone, PartialEq)]
-pub enum ReadPart {
-    /// All of it.
-    Whole,
-    /// A coarser pose, through this role ([`crate::pose::RoleRead`]).
-    Role(crate::pose::PoseRole),
-    /// One member of a family, or at a splice a row of it, at these
-    /// indices ([`BodyRead::at`]).
-    Member(Vec<crate::Formula>),
+pub enum SeatRead {
+    /// All of what is read.
+    Whole(Operand),
+    /// A pose, through a role.
+    Pose(crate::pose::RoleRead<Operand>),
+    /// One member of a family, or at a splice a row of it, at its indices.
+    Body(BodyRead<crate::Formula>),
 }
 
 impl SeatRead {
-    /// **This read re-pointed to `read`**, the part of it the seat takes
-    /// kept: how an edit that follows a read to where it went writes it.
+    /// **This read re-pointed to `read`**, its role or its indices kept: how
+    /// an edit that follows a read to where it went writes it.
     #[must_use]
-    pub fn over(self, read: impl Into<Operand>) -> Self {
-        Self {
-            read: read.into(),
-            ..self
+    pub fn over(self, read: Operand) -> Self {
+        match self {
+            Self::Whole(_) => Self::Whole(read),
+            Self::Pose(held) => Self::Pose(crate::pose::RoleRead { read, ..held }),
+            Self::Body(held) => Self::Body(BodyRead { read, ..held }),
+        }
+    }
+
+    /// What is read, the role it is read through, and the indices it is
+    /// read at.
+    #[must_use]
+    pub fn parts(&self) -> (&Operand, Option<crate::pose::PoseRole>, &[crate::Formula]) {
+        match self {
+            Self::Whole(read) => (read, None, &[]),
+            Self::Pose(held) => (&held.read, held.role, &[]),
+            Self::Body(held) => (&held.read, None, &held.at),
         }
     }
 }
 
 impl<R: Into<Operand>> From<R> for SeatRead {
     fn from(read: R) -> Self {
-        Self {
-            read: read.into(),
-            part: ReadPart::Whole,
-        }
+        Self::Whole(read.into())
     }
 }
 
 impl From<crate::pose::RoleRead<Operand>> for SeatRead {
     fn from(read: crate::pose::RoleRead<Operand>) -> Self {
-        Self {
-            read: read.read,
-            part: read.role.map_or(ReadPart::Whole, ReadPart::Role),
+        match read.role {
+            Some(_) => Self::Pose(read),
+            None => Self::Whole(read.read),
         }
     }
 }
 
 impl From<BodyRead<crate::Formula>> for SeatRead {
     fn from(read: BodyRead<crate::Formula>) -> Self {
-        let part = if read.is_indexed() {
-            ReadPart::Member(read.at)
+        if read.is_indexed() {
+            Self::Body(read)
         } else {
-            ReadPart::Whole
-        };
-        Self {
-            read: read.read,
-            part,
+            Self::Whole(read.read)
         }
     }
 }
 
 impl serde::Serialize for SeatRead {
     fn serialize<Z: serde::Serializer>(&self, ser: Z) -> Result<Z::Ok, Z::Error> {
-        use serde::ser::SerializeStruct as _;
-        if matches!(self.part, ReadPart::Whole) {
-            return self.read.serialize(ser);
+        match self {
+            Self::Whole(read) => read.serialize(ser),
+            Self::Pose(read) => read.serialize(ser),
+            Self::Body(read) => read.serialize(ser),
         }
-        let mut st = ser.serialize_struct("SeatRead", 2)?;
-        st.serialize_field("read", &self.read)?;
-        match &self.part {
-            ReadPart::Whole => {}
-            ReadPart::Role(role) => st.serialize_field("role", role)?,
-            ReadPart::Member(at) => st.serialize_field("at", at)?,
-        }
-        st.end()
     }
 }
 
-/// Told apart by the first key, in one forward pass, as [`BodyRead`]'s
-/// and [`crate::pose::RoleRead`]'s forms are: no [`Operand`] is a map
-/// whose first key is `read`, `role` or `at`.
+/// One forward pass, no retry (`persist::refusal`'s premise): a map whose
+/// first key is `read`, `role` or `at` is a read in parts, and any other
+/// is the bare read, handed on whole ([`Prepended`]). No [`Operand`] has a
+/// key of those names.
 impl<'de> serde::Deserialize<'de> for SeatRead {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
         use serde::de::value::MapAccessDeserializer;
         use serde::de::{Error as _, MapAccess, Visitor};
 
-        const KEYS: [&str; 3] = ["read", "role", "at"];
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Parts {
+            read: Operand,
+            role: Option<crate::pose::PoseRole>,
+            at: Option<Vec<crate::Formula>>,
+        }
 
         struct Written;
 
         impl<'de> Visitor<'de> for Written {
             type Value = SeatRead;
             fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str(
-                    "a read, a read through its role (`{\"read\": …, \"role\": …}`) or a read \
-                     of a member (`{\"read\": …, \"at\": [...]}`)",
-                )
+                f.write_str("a read, alone or with its `role` or its indices `at`")
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<SeatRead, A::Error> {
                 let first = map.next_key::<String>()?;
-                if !first.as_deref().is_some_and(|key| KEYS.contains(&key)) {
-                    let rest = Prepended { first, rest: map };
-                    return <Operand as serde::Deserialize>::deserialize(
-                        MapAccessDeserializer::new(rest),
-                    )
-                    .map(SeatRead::from);
+                let in_parts = matches!(first.as_deref(), Some("read" | "role" | "at"));
+                let map = MapAccessDeserializer::new(Prepended { first, rest: map });
+                if !in_parts {
+                    return <Operand as serde::Deserialize>::deserialize(map).map(SeatRead::Whole);
                 }
-                let (mut read, mut part) = (None, None);
-                let mut next = first;
-                while let Some(key) = next {
-                    match key.as_str() {
-                        "read" if read.is_none() => read = Some(map.next_value::<Operand>()?),
-                        "role" if part.is_none() => part = Some(ReadPart::Role(map.next_value()?)),
-                        "at" if part.is_none() => {
-                            let at: Vec<crate::Formula> = map.next_value()?;
-                            if at.is_empty() {
-                                return Err(A::Error::invalid_length(
-                                    0,
-                                    &"at least one index (a plain read is written bare)",
-                                ));
-                            }
-                            part = Some(ReadPart::Member(at));
-                        }
-                        key if KEYS.contains(&key) => {
-                            return Err(A::Error::custom(
-                                "a read is written once, with one of `role` and `at`",
-                            ));
-                        }
-                        other => return Err(A::Error::unknown_field(other, &KEYS)),
-                    }
-                    next = map.next_key::<String>()?;
+                let Parts { read, role, at } = serde::Deserialize::deserialize(map)?;
+                match (role, at) {
+                    (Some(role), None) => Ok(crate::pose::RoleRead::through(read, role).into()),
+                    (None, Some(at)) if !at.is_empty() => Ok(BodyRead::indexed(read, at).into()),
+                    _ => Err(A::Error::custom(
+                        "a read in parts has a role, or at least one index, and not both",
+                    )),
                 }
-                Ok(SeatRead {
-                    read: read.ok_or_else(|| A::Error::missing_field("read"))?,
-                    part: part.ok_or_else(|| A::Error::missing_field("role` or `at"))?,
-                })
             }
         }
 

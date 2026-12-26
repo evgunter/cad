@@ -4397,16 +4397,8 @@ impl<P> Node<P, crate::Formula> {
         target: impl Into<crate::Operand>,
         constraints: Vec<crate::mate::Constraint<crate::Formula>>,
     ) -> Self {
-        let crate::BodyRead { read, at } = source.into();
-        let source = crate::BodyRead {
-            read: match read {
-                read @ crate::Operand::Source(_) => read,
-                read => crate::Operand::source(crate::BodyRead::plain(read)),
-            },
-            at,
-        };
         Node::Place {
-            source,
+            source: source.into().sourced(),
             target: target.into(),
             constraints,
         }

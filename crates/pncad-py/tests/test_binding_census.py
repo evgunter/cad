@@ -2622,7 +2622,6 @@ NOT_BOUND = {
     # `DocEdit.set_param` what the node's constructor takes there, a
     # `RoleRead` or `op[i]` where it reads a part.
     "SeatRead": SHAPE,
-    "ReadPart": SHAPE,
     # The kernel's operator choice: Python picks the node instead —
     # `Node.union`, `Node.intersect`, `Node.subtract` — so there is no
     # operator value to pass.

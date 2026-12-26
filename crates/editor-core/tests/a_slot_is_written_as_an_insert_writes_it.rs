@@ -9,7 +9,7 @@ use crate::corpus::eval;
 use crate::fixture::{self, ang, fname, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    Applied, AuthoredNode, BodyRead, CapEnd, Dimension, DocEdit, EditError, Formula, FreeVar,
+    Applied, AuthoredNode, BodyRead, CapEnd, Dimension, DocEdit, EditError, Expr, Formula, FreeVar,
     FreshEntry, Node, Operand, OperandSlot, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
     SeatRead, SlotId, SlotKind, SlotValue, StableName, VarDecl, VarKind, apply,
 };
@@ -68,12 +68,13 @@ fn deleted(doc: &ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
     run.finish().expect("the action finishes").doc
 }
 
-/// The node `read` reads at `seat` of `node`, and through which role.
+/// What `node` reads at `seat`, through which role, and at which indices,
+/// as written.
 fn seated(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     seat: OperandSlot,
-) -> (Operand, Option<PoseRole>, usize) {
+) -> (Operand, Option<PoseRole>, Vec<Formula>) {
     let held = doc.node(node).expect("the reader stays");
     let var = (held.operand_rows().into_iter())
         .find_map(|(at, var)| (at == seat).then_some(var))
@@ -81,7 +82,9 @@ fn seated(
     (
         doc.written_operand(var),
         held.seat_role(seat),
-        held.body_read(seat).map_or(0, |read| read.at.len()),
+        (held.body_read(seat).into_iter().flat_map(|read| &read.at))
+            .map(|&index| doc.written(&Expr::var(index, Dimension::Count)))
+            .collect(),
     )
 }
 
@@ -217,7 +220,8 @@ fn a_delete_hands_a_body_seat_the_member_its_node_continues() {
                 seated(&direct, twin, seat),
                 "{what}, {seat:?}"
             );
-            assert_eq!(seated(&after, reader, seat).2, 1, "{what}: one index");
+            let at = seated(&after, reader, seat).2;
+            assert_eq!(at, [Formula::count(1)], "{what}: member 1");
             let ev = eval::<f64>(&after);
             assert!(
                 fixture::own_failure(&ev, reader).is_none(),
@@ -319,7 +323,7 @@ fn the_slot_door_writes_a_read_whole() {
     let onto = written(&doc, split, tool, through(PoseRole::Xy))
         .expect("a plane slot reads a frame's xy")
         .doc;
-    let on_the_frame = |role| (Operand::Var(frame), Some(role), 0);
+    let on_the_frame = |role| (Operand::Var(frame), Some(role), Vec::new());
     assert_eq!(seated(&onto, split, tool), on_the_frame(PoseRole::Xy));
     let turned = written(&onto, split, tool, through(PoseRole::Yz))
         .expect("and its yz")
@@ -376,11 +380,14 @@ fn the_slot_door_writes_a_read_whole() {
         .doc;
     let held = |doc: &ProfileDoc| seated(doc, split, target);
     let out = |doc: &ProfileDoc, node| Operand::Var(doc.output(node, 0).expect("a body"));
-    assert_eq!(held(&one), (out(&one, family), None, 1));
+    assert_eq!(
+        held(&one),
+        (out(&one, family), None, vec![Formula::count(1)])
+    );
     let plain = written(&one, split, target, read(single))
         .expect("a body read whole")
         .doc;
-    assert_eq!(held(&plain), (out(&plain, single), None, 0));
+    assert_eq!(held(&plain), (out(&plain, single), None, Vec::new()));
 
     // At a number.
     let block = (doc.ids().into_iter())
@@ -401,7 +408,11 @@ fn the_slot_door_writes_a_read_whole() {
 #[test]
 fn a_member_written_reads_the_edits_fresh_table() {
     let Scene {
-        doc, family, split, ..
+        doc,
+        family,
+        single,
+        split,
+        ..
     } = scene();
     let which = BodyRead::indexed(family, vec![Formula::fresh(0, Dimension::Count)]);
     let edit = |value: SeatRead| DocEdit::SetParam {
@@ -421,8 +432,12 @@ fn a_member_written_reads_the_edits_fresh_table() {
         .and_then(|node| node.body_read(OperandSlot::Target))
         .expect("the target");
     assert_eq!(held.at, [index]);
-    let refused = apply(&doc, &edit(read(split).into()), Tol::witness());
-    assert!(refused.is_err(), "an entry nothing reads");
+    let refused = apply(&doc, &edit(read(single).into()), Tol::witness());
+    assert!(
+        matches!(refused, Err(EditError::FreshUnread { index: 0 })),
+        "an entry nothing reads: {:?}",
+        refused.map(|held| held.record)
+    );
 }
 
 /// **A read is serialized as the insert's is**, whichever part of what it
@@ -436,11 +451,16 @@ fn a_seat_read_is_serialized_as_an_inserts_is() {
         (SeatRead::from(read(node)), as_json(&read(node))),
         (role.clone().into(), as_json(&role)),
         (member.clone().into(), as_json(&member)),
+        // An index list with nothing in it is a read of all of it.
+        (
+            SeatRead::Body(BodyRead::indexed(read(node), Vec::new())),
+            as_json(&read(node)),
+        ),
     ] {
         let json = as_json(&seat);
         assert_eq!(json, inserted);
         let back: SeatRead = serde_json::from_str(&json).expect("reads back");
-        assert_eq!(back, seat);
+        assert_eq!(back.parts(), seat.parts());
     }
     for broken in [
         r#"{"read": {"Node": "3:0000000000000007"}}"#,
@@ -466,7 +486,7 @@ fn as_json(value: &impl serde::Serialize) -> String {
 ///
 /// Red if the re-point writes the pose and not its role: each refuses.
 #[test]
-fn a_split_and_its_inline_carry_a_role() {
+fn a_split_its_inline_and_a_flatten_carry_a_role() {
     let (doc, block) = slab(empty("role_across_a_cut"));
     let (doc, copy) = fixture::place(doc, block);
     let edge = fixture::prism_edges(&doc, block, 4)[4].clone();
@@ -502,4 +522,246 @@ fn a_split_and_its_inline_carry_a_role() {
         "{:?}",
         ev.node_error(image)
     );
+}
+
+/// **A flatten carries the index of a member that a reader reads of the
+/// copies**: two placements of each member of a family, the outer one
+/// flattened, whose member 1 a union, an assemble, a cut's tools, a mirror
+/// and a split each read. Each then reads member 1 of the inner copies.
+///
+/// Red if an entry of a list becomes the whole family, or a seat's index is
+/// dropped.
+#[test]
+fn a_flatten_carries_the_index_of_a_member() {
+    let (doc, family) = family("index_across_a_flatten");
+    let each = |doc: ProfileDoc, of: RecipeNodeId, target: Operand| {
+        let k = doc.var_named("k").expect("the family's index");
+        let member = BodyRead::indexed(of, vec![Formula::var(k, Dimension::Count)]);
+        let bundle = editor_core::Placed::identity().bundle();
+        let (doc, copies) = fixture::insert(doc, Node::place(member, target, bundle));
+        (fixture::yielded(doc, copies), copies)
+    };
+    let (doc, space) = fixture::insert(doc, Node::Space);
+    let space = Operand::Var(doc.outputs(space)[0]);
+    let (doc, inner) = each(doc, family, space);
+    let (doc, outer) = each(doc, inner, Operand::Var(editor_core::VarId::WORLD));
+    let one = || BodyRead::member(outer, &[1]);
+    let top = || fixture::plane(Operand::select(one(), vec![cap(family)]));
+    let listed = || editor_core::Bodies::spelled(vec![one(), BodyRead::member(outer, &[0])]);
+    let readers: [(&str, OperandSlot, AuthoredNode); 5] = [
+        (
+            "a union",
+            OperandSlot::Member(0),
+            Node::Union { members: listed() },
+        ),
+        (
+            "an assemble",
+            OperandSlot::Member(0),
+            Node::Assemble { members: listed() },
+        ),
+        (
+            "a cut's tools",
+            OperandSlot::Cut(0),
+            Node::Subtract {
+                from: BodyRead::member(outer, &[0]),
+                tool: editor_core::Bodies::one(one()),
+            },
+        ),
+        (
+            "a mirror",
+            OperandSlot::Body,
+            Node::Mirror {
+                body: one(),
+                plane: top().into(),
+            },
+        ),
+        (
+            "a split",
+            OperandSlot::Target,
+            Node::Split {
+                target: one(),
+                tool: top().into(),
+            },
+        ),
+    ];
+    for (what, seat, node) in readers {
+        let (doc, reader) = fixture::insert(doc.clone(), node);
+        let flat = editor_core::flatten(&doc, outer, Tol::witness())
+            .unwrap_or_else(|error| panic!("{what}: {error}"))
+            .doc;
+        let held = flat.node(reader).expect("the reader stays");
+        assert!(held.family_read(seat).is_none(), "{what}: one body");
+        let body = held.body_read(seat).expect("a body seat");
+        assert_eq!(
+            flat.through_sources(body.read).read,
+            flat.output(inner, 0).unwrap(),
+            "{what}"
+        );
+        assert_eq!(seated(&flat, reader, seat).2, [Formula::count(1)], "{what}");
+    }
+}
+
+/// **A mate's side and a value's direction or axis take a role at the slot
+/// door**, as the bundle's own doors write one. Red if the door drops it, or
+/// refuses the seat.
+#[test]
+fn a_constraints_seats_take_a_role() {
+    use editor_core::{Coord, Mate, MateSense, Orientation, Placed, Sensed, TargetAxis, VarId};
+    let (doc, block) = slab(empty("roles_in_a_bundle"));
+    let (doc, copy) = fixture::place(doc, block);
+    let world = || Operand::Var(VarId::WORLD);
+    let still = Placed::identity().bundle();
+    let (doc, base) = fixture::insert(doc, Node::datum(world(), still.clone()));
+    let frame = Operand::Var(doc.output(base, 0).expect("its frame"));
+    let along = |role| RoleRead::through(frame.clone(), role);
+    let moves = vec![
+        (Coord::SlideAlong(along(PoseRole::Z)), len(1.0)),
+        (Coord::slide(TargetAxis::X), len(0.0)),
+        (Coord::slide(TargetAxis::Y), len(0.0)),
+        (Coord::SpinAbout(along(PoseRole::Z)), ang(0.5)),
+    ];
+    let bundle = Placed::of(&doc, Vec::new(), moves).bundle();
+    let (doc, moved) = fixture::insert(doc, Node::datum(world(), bundle));
+    let (doc, mated) = fixture::insert(doc, Node::datum(world(), still));
+    let own = Operand::Var(doc.output(mated, 0).expect("its frame"));
+    let mate = Mate {
+        on: RoleRead::through(own, PoseRole::Xy),
+        to: fixture::plane(Operand::select(read(copy), vec![cap(block)])).into(),
+        sensed: Some(Sensed {
+            sense: MateSense::Same,
+            orient: Orientation::default(),
+        }),
+    };
+    let (doc, _) = fixture::mated(doc, mated, mate, &[]);
+    let mut kinds = 0;
+    for node in [moved, mated] {
+        for (seat, _) in doc.node(node).expect("live").operand_rows() {
+            let onto = match seat {
+                OperandSlot::Along { .. } | OperandSlot::About { .. } => along(PoseRole::X),
+                OperandSlot::Side { side, .. } if side == editor_core::MateSide::To => {
+                    along(PoseRole::Xy)
+                }
+                _ => continue,
+            };
+            kinds += 1;
+            let doc = written(&doc, node, seat, onto.clone())
+                .unwrap_or_else(|error| panic!("{seat:?}: {error}"))
+                .doc;
+            let held = seated(&doc, node, seat);
+            assert_eq!((held.0, held.1), (onto.read, onto.role), "{seat:?}");
+        }
+    }
+    assert_eq!(kinds, 3, "a slide, a spin and a side");
+}
+
+/// **A seat whose index reads a deleted variable is re-pointed still**, its
+/// index kept as it stands; a variable that the node does not read is refused
+/// there once deleted. Red if the door asks an index that the node holds
+/// already to be live.
+#[test]
+fn a_seat_whose_index_reads_a_deleted_variable_is_re_pointed() {
+    let Scene {
+        doc, family, split, ..
+    } = scene();
+    let count = |doc: ProfileDoc, name: &'static str| {
+        let name = editor_core::VarName::from_static(name);
+        let def = VarDecl::Free(FreeVar::Count { value: 1 });
+        let doc = fixture::step(
+            doc,
+            DocEdit::DeclareVar {
+                name: name.clone(),
+                def,
+            },
+        )
+        .0;
+        let var = doc.var_named(name.as_str()).expect("declared");
+        (doc, var)
+    };
+    let (doc, which) = count(doc, "which");
+    let (doc, other) = count(doc, "other");
+    let at = |var| BodyRead::indexed(family, vec![Formula::var(var, Dimension::Count)]);
+    let target = OperandSlot::Target;
+    let doc = written(&doc, split, target, at(which))
+        .expect("a member")
+        .doc;
+    let gone = [which, other].into_iter().fold(doc, |doc, var| {
+        fixture::step(doc, DocEdit::DeleteVar { var: var.into() }).0
+    });
+    let held = gone.node(split).and_then(|node| node.seat_read(target));
+    let again = held.expect("the seat").over(read(family));
+    let doc = written(&gone, split, target, again).expect("it stands").doc;
+    let index = doc
+        .node(split)
+        .and_then(|node| Some(node.body_read(target)?.at.clone()));
+    assert_eq!(index, Some(vec![which]));
+    let refused = written(&gone, split, target, at(other));
+    assert!(
+        matches!(refused, Err(EditError::SlotUnresolvedVar { .. })),
+        "{:?}",
+        refused.map(|held| held.record)
+    );
+}
+
+/// **A delete that would hand a member where no read spells one refuses in
+/// the plan**: `zs` is a fillet of member 1 for each `k`, so what reads all
+/// of `zs`, spliced in a list or as a cut's tools, would read a member where
+/// it reads a family, and what reads `zs[1]`, a member of a member.
+///
+/// Red if the plan writes the read, which the door then refuses in words that
+/// say nothing of the delete.
+#[test]
+fn a_delete_refuses_a_member_where_a_family_is_read() {
+    use editor_core::continuation::{SpliceFault, splice};
+    let (doc, family) = family("member_refused");
+    let strut = fixture::prism_edges(&doc, family, 4)[2].clone();
+    let k = doc.var_named("k").expect("the family's index");
+    let wider = Formula::mul(fixture::scalar_of(k), len(0.1)).expect("a length");
+    let radius = Formula::add(len(0.1), wider).expect("a length");
+    let member = |of, at| BodyRead::member(of, &[at]);
+    let (doc, zs) = fixture::insert(doc, Node::fillet(member(family, 1), radius, vec![strut]));
+    let doc = fixture::yielded(doc, zs);
+    let all = || editor_core::Bodies::Spelled(vec![editor_core::Spell::all(zs)]);
+    let seat = |seat| move |reader| SpliceFault::MemberAtSeat { reader, seat };
+    let of_a_member = |_| SpliceFault::MemberOfAMember { node: zs };
+    let readers: [(AuthoredNode, &dyn Fn(RecipeNodeId) -> SpliceFault); 5] = [
+        (
+            Node::Union { members: all() },
+            &seat(OperandSlot::Member(0)),
+        ),
+        (
+            Node::Union {
+                members: editor_core::Bodies::Family(zs.into()),
+            },
+            &seat(OperandSlot::Members),
+        ),
+        (
+            Node::Subtract {
+                from: member(family, 0),
+                tool: all(),
+            },
+            &seat(OperandSlot::Cut(0)),
+        ),
+        (
+            Node::Union {
+                members: editor_core::Bodies::one(member(zs, 1)),
+            },
+            &of_a_member,
+        ),
+        (
+            Node::place(
+                member(zs, 1),
+                Operand::Var(editor_core::VarId::WORLD),
+                editor_core::Placed::identity().bundle(),
+            ),
+            &of_a_member,
+        ),
+    ];
+    for (node, fault) in readers {
+        let (doc, reader) = fixture::insert(doc.clone(), node);
+        let refused = splice(&doc, zs).map(|plan| plan.map(|plan| plan.edits));
+        match refused {
+            Err(why) => assert_eq!(why, fault(reader)),
+            Ok(plan) => panic!("{reader:?}: {plan:?}"),
+        }
+    }
 }
