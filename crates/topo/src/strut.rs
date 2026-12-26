@@ -50,8 +50,6 @@ pub(crate) struct StrutPrune {
     /// Where the other end is free too: that end, and the loop the
     /// strut alone makes, which the first delete leaves a lone vertex.
     pub(crate) lone: Option<(VertexKey, LoopKey)>,
-    /// The face the strut lies in.
-    pub(crate) face: FaceKey,
 }
 
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
@@ -167,7 +165,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             toward_free,
             free,
             lone,
-            face,
         })
     }
 
@@ -323,6 +320,65 @@ mod tests {
             describe_pending_as(&mut body, &surface);
             let plan = body.plan_strut_prune(seed.face, lone.he_plus, band);
             assert_eq!(plan.map(|plan| plan.free), Err(want));
+        }
+    }
+
+    /// **A ring of one edge goes with both its vertices from any surface,
+    /// unless the chart needs one of them**, by whichever half it is asked.
+    /// The sphere has a pole at one end of the edge, in the band of it, and
+    /// past it. What goes is the edge, its ends and its ring, and nothing
+    /// else changes.
+    ///
+    /// Red where the end that the ring is left lone at is not asked, and
+    /// where a curved face keeps the ring.
+    #[test]
+    fn a_ring_of_one_edge_goes_unless_the_chart_needs_an_end() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let ringed = || {
+            let (mut body, _, _, strut) = ops_strutted(tol);
+            let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+            let lone = crate::euler::MevSite::Lone { r#loop: ring };
+            let edge = body
+                .mev_line(lone, Point3::new(3.0, 0.0, 0.0), tol)
+                .unwrap();
+            (body, ring, edge)
+        };
+        let cells = |b: &Body<f64>| {
+            [
+                b.loops.len(),
+                b.edges.len(),
+                b.vertices.len(),
+                b.points.len(),
+            ]
+        };
+        for (off, stays) in [(0.0, true), (5.0, true), (11.0, false)] {
+            let (mut body, ring, edge) = ringed();
+            describe_pending_as(&mut body, &poled(off * band.zero()));
+            let face = body.get_loop(ring).unwrap().face;
+            for toward in [edge.he_plus, edge.he_minus] {
+                let mut body = body.clone();
+                let was = cells(&body);
+                let plan = body.plan_strut_prune(face, toward, band);
+                if stays {
+                    assert_eq!(
+                        plan.map(|p| p.free),
+                        Err(StrutRefusal::Curved),
+                        "{off} ε off"
+                    );
+                    continue;
+                }
+                let outline = body.get_face(face).unwrap().outer;
+                let kept = body.get_loop(outline).unwrap().boundary;
+                let gone = body.prune_strut(&plan.unwrap()).unwrap();
+                assert_eq!(gone.len(), 2, "both its ends");
+                assert_eq!(
+                    cells(&body),
+                    [was[0] - 1, was[1] - 1, was[2] - 2, was[3] - 2]
+                );
+                assert_eq!(body.get_loop(outline).unwrap().boundary, kept);
+                assert_eq!(crate::validate(&body), Ok(()));
+            }
         }
     }
 }
