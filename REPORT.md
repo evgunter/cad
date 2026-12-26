@@ -7,8 +7,8 @@ their output on both heads: `probes-11538/` on this branch.
 
 No body I built is wrong, and nothing that main builds is lost: of 426 random
 specs main builds 249 and head builds 315. No MAJOR. The fixes asked for are in
-words, in rows and in what is filed: the same three causes still refuse ordinary
-drilled rods, one of them at a wall of 0.1 mm, with sentences that are false.
+words, in rows and in what is filed: two of the three causes still refuse some ordinary
+drilled rods, some at walls of 0.1 and 0.2 mm, with sentences that are false.
 
 ## Findings
 
@@ -17,10 +17,10 @@ drilled rods, one of them at a wall of 0.1 mm, with sentences that are false.
 **1. `past_its_reading` tests the corners alone, and a loop's tip between them
 can still stand outside the ball.** `replace_face.rs`. DEMONSTRATED, sure.
 Run of R 10 mm less a hole of r 1 mm at 20°, hole seams at 0.296 rad, three run
-seams from 0, wall **0.1 mm**: it shells at 2 of 10 poses that I turned the whole
+seams, one of them at `y = 0`, wall **0.1 mm**: it shells at 2 of 10 poses that I turned the whole
 body to, and refuses `MovedCornersPass` at the other 8. The seams stand 0.296 rad
-apart on both walls, since both lie on `y`-lines through the axis or the hole's
-own turn. Traced at pose 0.6: the ball's radius is 3.335 mm, the corners stand
+apart round the loop on both walls, since the run's meets the loop at `y = 0`
+whatever the wall. Traced at pose 0.6: the ball's radius is 3.335 mm, the corners stand
 3.272 and 2.941 mm from its centre, and the section comes back as an open arc
 whose two ends are on the ball, 0.27 mm apart. The ball cut the tip off, and the
 tip is inside the edge. What is left is the rest of the loop, so the edge's feet
@@ -52,9 +52,8 @@ and from STEP, at every run length. 30.5° and 30.7° build, and so do t = 2.4 a
 2.55, so the sentence is false too (t = 2.45 refuses). Traced: `read_ends` seeks
 the corner's foot from the old end's (0.6866) and stops at the turn's end, 1.0,
 with a gap of 0.54 mm; the true foot is at 1.00645, gap 1e-12. This is the third
-cause again, one step earlier than `on_its_turn` can act. The window is narrow:
-one of 77 cases in a coarser sweep of 22° to 59° would have to land on it, and
-none did. The body's "with both seams at 0 they shell at every wall" holds of its
+cause again, one step earlier than `on_its_turn` can act. The window is narrow: all 77
+cases of a coarser sweep, 22° to 59.6°, build. The body's "with both seams at 0 they shell at every wall" holds of its
 five angles only.
 
 **4. The new row's premise is wrong for part of what it covers.**
@@ -63,12 +62,13 @@ refusal is right and its words are not". DEMONSTRATED, likely. The same
 `NoBranch` sentence comes where no seam passes another: 48.65°, r 2, t 2.5, seams
 −1.05 and −3.07 (0.68 rad apart); 57.3°, r 1, off 0.5, t 2.5, seams 0.83 and 0.011
 (0.95 rad); 54.2°, r 1, t 1.5, seams −0.47 and 0.031; a tapered hole at 37°,
-r 1.5, t 2. Those bodies exist, so the refusal is wrong and not only its words,
+r 1.5, t 2 (this one's order by a check that ignores the taper). By that order
+those bodies exist, so the refusal is wrong and not only its words,
 and "or says that the seams passed" in *Done when* would make it false.
 
 **5. Three parts of the change can be taken out with every row that I ran still
 green.** DEMONSTRATED on the PR's three unit rows and on the bodies of its native
-sweep rows (I did not run the whole suites on mutants), likely:
+sweep rows (I did not run the whole suites on mutants), likely for those:
 - `runs_forward`'s new "less than a turn" half, which every offset door now asks;
 - `on_loop`'s landed corners;
 - `on_loop`'s other arcs' middles.
@@ -109,12 +109,12 @@ always the answer.
 
 ## The claims
 
-1. **Held.** 315 bodies built on head from random specs, plus 96 in the angle
-   sweeps: each within 1e-7 of a quadrature over the hole's disc that uses no
+1. **Held.** 315 bodies built on head from random specs, plus 95 in the angle
+   sweeps: each within 1e-7 (and the kernel's own pad) of a quadrature over the hole's disc that uses no
    kernel code (typically 1e-10), and tier 3 green. Up to 40 points each about the
    moved loops, half of them at the tips, all placed on the right side by
    `point_in_solid`. Covered: 15° to 90°, r 0.5 to 8.5 mm, offset axes, one to
-   four seams on either part at any angle, tees and crosses, blind and tapered
+   four seams on the hole and one to three on the run, at any angle, tees and crosses, blind and tapered
    holes, a cone, two holes, opened shells, single walls moved in and out.
 2. **Fell at the function, held on every body** (finding 6). Near a touch and past
    both crossings it refuses.
@@ -123,7 +123,7 @@ always the answer.
    apex and a closed carrier's crossing: read, not run.
 4. **Held** that it is not believed wrongly and that it ends: it reads once more
    and never loops. **Fell** as a mend: finding 1.
-5. **Held** that a wrong arc refuses, for one to four seams on each part.
+5. **Held** that a wrong arc refuses, for the seam counts above.
    49 bodies whose seams pass or meet all refuse, and still do with either half of
    the test, or either part of `others`, removed: what stands behind catches them.
    It also refuses right arcs: findings 1 and 2.
@@ -160,9 +160,9 @@ always the answer.
 
 - *Reported*: the 15 refusals, the false sentence at 60°, the import that refuses
   at 25°, and that the mutants ran before the last merges.
-- *Silent*: that the three causes are mended in part (findings 1 to 3). The row to
-  be closed says "Three readings were off, each its own cause", and nothing filed
-  keeps what is left of the second and third.
+- *Silent*: that the first and third causes are mended in part (findings 1 to 3).
+  The row that this work answers says "Three readings were off, each its own
+  cause", and nothing filed keeps what is left of the third.
 
 ## Rubric
 
@@ -203,7 +203,7 @@ matter most are marked.**
   and `kept_root`'s is where the "first crossing" claim outruns it. Likely.
 - Q4. `corners_in_order`'s comment says that each door names its ends on the old
   edge's turn first. For an open arc of a loop no door does (finding 1). Likely.
-- Q7. `plan_edge` grows a `corners` slice that three of its four callers pass as
+- Q7. `plan_edge` grows a `corners` slice that every call but one passes as
   `&[]`, for a second pass that re-plans the whole edge. Unsure.
 - Q3. `a_loops_arc_is_named_where_it_is_its_own` ends by asserting `runs_forward`
   against `own > 0.0`, which no arc in its table can use to test the turn. Sure.
@@ -224,6 +224,6 @@ wrong sign in the prober; those were run again, and only the second run is kept.
 
 Isolation: I opened none of the places that the brief closes.
 
-Start 14:16 UTC, end 16:48 UTC, 2026-12-26: past the two hours, most of it
+Start 14:16 UTC, end 16:47 UTC, 2026-12-26: past the two hours, most of it
 builds. Tokens, from my own transcript a few calls before the end: input 102, output
 54048, cache write 2717231, cache read 7585094.
