@@ -347,8 +347,9 @@ impl StepExportError {
                 )?;
                 if at.is_some() {
                     f.write_str(
-                        ". Recourse: export at a larger uncertainty, move the body \
-                         nearer the origin, or export the body's mesh as STL",
+                        ". Recourse: export at a larger uncertainty, or export the \
+                         body's mesh as STL. A body far from the origin can also \
+                         be moved nearer it, where a finer uncertainty is met",
                     )?;
                 }
                 Ok(())

@@ -192,8 +192,8 @@ pub use curves::{
     Sought, SpeedsBySpan, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past,
     compose_chain, conic_period, crest_roots, ellipse_level_clearance, jet_product,
     level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
-    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
-    spiric_sixth_derivative, spiric_window, spiric_window_rate_bounds, transcendental,
+    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
+    spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};

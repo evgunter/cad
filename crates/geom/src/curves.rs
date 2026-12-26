@@ -1993,49 +1993,6 @@ pub fn spiric_radial<T: Real>(major: T, minor: T, offset: T, c: T) -> (T, T) {
     (rho, (rho.powi(2) - offset.powi(2)).sqrt())
 }
 
-/// **The sixth derivative of the spiric `C(v)`**, in metres per radian to
-/// the sixth: what the distance from a quintic interpolant is proportional
-/// to (STEP export's certificate). At an enclosure of a parameter window
-/// it encloses the derivative over the window.
-///
-/// `C⁽⁶⁾ = m·f⁽⁶⁾ − axis·(r·sin v)`, and `f` follows from its square:
-/// Leibniz's rule on `f·f = ρ² − d²`, for each `k ≥ 1`, gives
-///
-/// ```text
-/// f·f⁽ᵏ⁾ = ½·( Σ_{j=0..k} C(k,j)·ρ⁽ʲ⁾ρ⁽ᵏ⁻ʲ⁾ − Σ_{j=1..k−1} C(k,j)·f⁽ʲ⁾f⁽ᵏ⁻ʲ⁾ )
-/// ```
-///
-/// Off-regime data (`ρ ≤ |d|`) yields poison.
-pub fn spiric_sixth_derivative<T: Real>(
-    frame: &Frame<T>,
-    ring: &crate::RingTorus<T>,
-    offset: T,
-    v: T,
-) -> Vec3<T> {
-    let r = ring.minor_radius();
-    let ((s, c), m) = azimuth::basis(frame, v);
-    let (rho0, f0) = spiric_radial(ring.major_radius(), r, offset, c);
-    let (rs, rc) = (r * s, r * c);
-    let rho = [rho0, -rs, -rc, rs, rc, -rs, -rc];
-    let mut f = [f0; 7];
-    for k in 1..=6_u32 {
-        let of = |a: &[T; 7], from: u32, to: u32| {
-            let mut sum = T::zero();
-            let mut choose = 1;
-            for j in 0..=k {
-                if (from..=to).contains(&j) {
-                    let pair = a[j as usize] * a[(k - j) as usize];
-                    sum = sum + pair * T::integer(choose);
-                }
-                choose = choose * (k - j) / (j + 1);
-            }
-            sum
-        };
-        f[k as usize] = (of(&rho, 0, k) - of(&f, 1, k - 1)) / (f0 * T::integer(2));
-    }
-    m * f[6] - frame.axis() * rs
-}
-
 impl<T: SpanLocate> Curve3<T> {
     /// **The clamped net a reader of the span `(t0, t1)` reads**: a
     /// clamped spline's own net, whatever the span; a periodic cubic's
@@ -2355,53 +2312,6 @@ mod tests {
         ];
         for c in &open {
             assert!(c.period().is_none(), "{c:?} does not repeat");
-        }
-    }
-
-    /// **The spiric's sixth derivative is its second's fourth
-    /// difference**, over a turn of an oval well clear of its pinch and one
-    /// near it, on a frame off the axes; and an enclosure of a window holds
-    /// the derivative at the window's points.
-    #[test]
-    fn a_spirics_sixth_derivative_is_its_seconds_fourth_difference() {
-        use geom_core::{Bounds as _, Interval, scalar_map::Included as _};
-        let frame = Frame::new(
-            Point3::new(1.0, 2.0, 3.0),
-            Vec3::new(0.6, 0.0, 0.8),
-            Vec3::new(0.0, 1.0, 0.0),
-        );
-        let ring = crate::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness());
-        let over_ring = crate::RingTorus::fixture_at(3.0, 1.0, geom_core::Tol::witness());
-        for offset in [0.5, -1.5] {
-            let carrier = Curve3::Spiric {
-                frame,
-                ring,
-                offset,
-            };
-            for k in 0..24 {
-                let t = f64::from(k) * TAU / 24.0;
-                let h = 0.01;
-                let at = |k: f64| carrier.deriv2(t + k * h);
-                let differenced = (at(2.0) - at(1.0) * 4.0 + at(0.0) * 6.0 - at(-1.0) * 4.0
-                    + at(-2.0))
-                    * h.powi(-4);
-                let closed = spiric_sixth_derivative(&frame, &ring, offset, t);
-                let gap = (closed - differenced).norm();
-                assert!(
-                    gap <= 0.02 * (1.0 + closed.norm()),
-                    "d = {offset}, v = {t}: {closed:?} against {differenced:?}"
-                );
-                let over = spiric_sixth_derivative::<Interval>(
-                    &frame.included(),
-                    &over_ring,
-                    Interval::from_f64(offset),
-                    Interval::from_bounds(t - h, t + h),
-                );
-                for (enclosure, x) in [(over.x, closed.x), (over.y, closed.y), (over.z, closed.z)] {
-                    let ends = enclosure.ends().expect("the window is in regime");
-                    assert!(ends.lo() <= x && x <= ends.hi(), "d = {offset}, v = {t}");
-                }
-            }
         }
     }
 

@@ -28,8 +28,12 @@ certified bound must be a quarter of the uncertainty):
 
 An arc clear of the pinch is untouched: over `v ∈ [−0.89, 0.89]` each of
 these takes 128 intervals at 1.37e-12. The refusal is typed and true
-(`UnsupportedCurve`, "spiric: export tolerance not met"). No body of ours
-is known to meet it.
+(`UnsupportedCurve`, "spiric: export tolerance not met").
+
+No body of ours is known to meet it, since a whole turn is not what a cut
+leaves. The Boolean splits the ovals of a full torus cut in two at
+`v = ±π/2`, so its edges span half a turn, and a torus cut at
+`|d| = 0.987·(R − r)` exported at 1.37e-12 (PR 11425's review).
 
 **What would close it.** Nodes graded towards the peak. The certificate
 (`certified_error`) already holds on any cells; the interpolation on uneven
