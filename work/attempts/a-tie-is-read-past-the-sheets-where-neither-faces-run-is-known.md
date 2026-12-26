@@ -14,14 +14,19 @@ Left by `a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds`
 ## What is left
 
 `star::run::face_run` says how far a face runs along a corner's divider. It
-gives `None` for:
+gives `None`, at one value as over a box, for:
 
-- a spiric edge (an askew cut through a torus) that leaves the vertex itself,
-  and a spline that leaves it with a first piece bent back over the ray;
+- a spiric edge (an askew cut through a torus) that leaves the vertex itself;
+- a spline or a spiric that is still astride the ray at the vertex once its
+  window is halved twelve times: one that is tangent to the ray there, or that
+  comes within a four thousandth of its length of the vertex;
 - on a curved face, a circle or an ellipse that leaves the vertex and comes back
   to the ray, seen square to the tangent plane: the face is seen folded there;
-- an edge with no cover, null scaffolding among them;
-- an edge whose meeting is not placed ahead of the vertex, over a box.
+- a curved face whose ray meets no edge, as one straight round a whole cylinder;
+- an edge with no cover, null scaffolding among them.
+
+Over a box alone, also for an edge whose meeting is not placed ahead of the
+vertex, and for a spline whose window is no two points, which is not halved.
 
 One known run is enough, since the least of the two sheets' is taken. Where
 neither is known, `link::Cone::end_on_sheets` reads the side at the probe's

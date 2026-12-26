@@ -142,7 +142,7 @@ struct Ray<T: Real> {
 /// How often a curved edge's window is halved at the most: until what may meet
 /// the ray lies ahead of its start, and the farthest of it within twice the
 /// nearest.
-// work-bound: a reach past it — the run is not known, or known less closely
+// work-bound: cap — a window that still reaches the ray's start is not read, and the run is `None`; one ahead of it is met no nearer than its cover, a looser bound that a further halving would tighten
 const HALVED: u32 = 12;
 
 impl<T: Decide> Ray<T> {
@@ -387,7 +387,7 @@ impl<T: Decide> Ray<T> {
             points.map(|q| self.sees(q)).fold(None, hull)?
         } else {
             // cover-reader: two-sided — a curved edge of a face, as a ray in its tangent plane can meet it: a looser cover meets a ray the edge misses, or meets it nearer, and bounds the face's run (`face_run`) from below by less; the bound from above is the farthest meeting any edge can have, so the run lies between the two whatever the cover adds
-            let cover = curve.cover_over(of).ok()?;
+            let cover = crate::cover::arc_cover(curve, window).ok()?;
             (
                 cover.range_along(self.p, self.across),
                 cover.range_along(self.p, self.d),
@@ -412,7 +412,7 @@ impl<T: Decide> Ray<T> {
             return ahead.then(|| exits.push(Exit { along, met: false }));
         };
         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: where a window is cut, which the reading chooses
-        let mid = T::from_f64(lo + (hi - lo) / 2.0);
+        let mid = T::from_f64(geom_core::bracket_mid((lo, hi)));
         let cut = End {
             point: curve.eval(mid),
             at_start: false,

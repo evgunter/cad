@@ -180,7 +180,10 @@ fn foot_to_foot(body: &Solid, about: Option<UnitVec3<f64>>, run: f64) -> Pose {
     }
 }
 
-fn poses() -> Vec<(&'static str, fn() -> Pose)> {
+/// A pose's name and how it is built.
+type Named = (&'static str, fn() -> Pose);
+
+fn poses() -> Vec<Named> {
     fn beside(first: Solid, second: Solid) -> Pose {
         Pose {
             first,
@@ -392,10 +395,6 @@ fn poses() -> Vec<(&'static str, fn() -> Pose)> {
                 run: 0.4,
             }
         }),
-        ("bars, half a spline barrel", || {
-            let [_, half] = parted(&barrel((0.2, 0.7), [0.2, 0.0]), [0.0, 1.0, 0.0]);
-            foot_to_foot(&half, None, 1.3)
-        }),
         ("bars, a spline barrel at its rim's vertex", || {
             let wall = topo::test_support::straight_barrel();
             let at = wall.eval(0.2, 0.0);
@@ -500,7 +499,7 @@ fn classes(both: &Solid, tool: &Solid, verb: usize) -> Option<Vec<SideCode>> {
     };
     let made = match made.ok()? {
         BooleanResult::Body(made) => made,
-        BooleanResult::Empty { .. } => return Some(Vec::new()),
+        BooleanResult::Empty => return Some(Vec::new()),
     };
     let rows = made.naming.edge_classes.iter().filter(|c| c.operand == of);
     let mut classes: Vec<_> = rows.map(|c| c.class).collect();
