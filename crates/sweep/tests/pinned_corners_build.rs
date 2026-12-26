@@ -238,7 +238,9 @@ fn collapsed_sides(l: &Lofted<f64>) -> usize {
 /// The control rows of `net` beside its `u` sides that are one point, each
 /// a row across the sections: beside a pinned corner, where each section
 /// puts the arc's control point next to it.
-pub(crate) fn rows_beside_corners(net: &geom::NurbsSurface<f64>) -> Vec<Vec<Point3<f64>>> {
+pub(crate) fn rows_beside_corners<T: geom_core::Real>(
+    net: &geom::NurbsSurface<T>,
+) -> Vec<Vec<Point3<T>>> {
     let (nu, nv) = net.control_counts();
     let row = |iu: usize| net.control()[iu * nv..(iu + 1) * nv].to_vec();
     [(0, 1), (nu - 1, nu - 2)]
@@ -763,6 +765,40 @@ fn a_tangent_held_through_a_cubic_solve_stays_one_point() {
         2,
         "the two quarter walls' control points beside the joint"
     );
+}
+
+/// **A held tangent is one expression at `Sym`**: the turn about the tangent
+/// at the apex writes the second section's control point beside it as another
+/// expression than the first's, and the wall holds the two as the one.
+#[test]
+fn a_held_tangent_is_one_expression_at_a_symbolic_scalar() {
+    type S = geom_core::Sym<f64>;
+    let tol = Tol::witness();
+    let ms = [0.0, 0.4].map(|a: f64| turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -a));
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (held, _) = geom_core::sym::with_session(budget, || {
+        let l = loft_body::<S>(
+            &sweep::test_support::lift_sections::<S>(&vec![dee(); 2]),
+            &sweep::test_support::lift_places::<S>(&places(&ms, tol), tol),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+        (l.side_faces[0][1].iter().flatten().flatten())
+            .map(|&f| match l.body.face_surface(f).unwrap() {
+                geom::Surface::Nurbs(net) => rows_beside_corners(net)
+                    .iter()
+                    .map(|row| one_stored_row(row))
+                    .collect(),
+                other => panic!("a lofted wall is a spline, got {other:?}"),
+            })
+            .collect::<Vec<Vec<bool>>>()
+    });
+    assert_eq!(held, [[true], [true]], "the control points beside the apex");
 }
 
 /// **A tangent that a run of slabs lets go of a little at a time is let go
