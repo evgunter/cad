@@ -895,7 +895,7 @@ fn the_load_door_reads_every_slots_variable() {
     let w = doc.var_named("w").expect("declared");
     let text = save(&doc, Tol::witness()).expect("saves");
     let measured = crate::wire::doctored(&text, |wire| {
-        wire["snapshot"]["nodes"][pattern.0.to_string()]["Place"]["source"]["at"][0] =
+        wire["snapshot"]["nodes"][pattern.0.to_string()]["Place"]["source"]["at"][0]["count"] =
             serde_json::json!(w.0);
     });
     match load(&measured, Tol::witness()) {

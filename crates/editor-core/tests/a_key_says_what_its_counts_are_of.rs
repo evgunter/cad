@@ -225,13 +225,13 @@ fn a_members_key_does_not_turn_about_with_its_familys_indices() {
 
     // Each count written again is of the index at its place now.
     let set = |doc: ProfileDoc, k, value| {
-        let edit = DocEdit::SetParam {
+        let edit = DocEdit::SetStructuralParam {
             node: list,
             slot: SlotId::Index {
                 seat: OperandSlot::Member(0),
                 k,
             },
-            value: SlotValue::Formula(count(value)),
+            expr: count(value),
             fresh: Vec::new(),
         };
         step(doc, edit).0
@@ -540,9 +540,9 @@ fn a_split_and_an_inline_carry_a_key() {
     let (gone, _) = step(apart, DocEdit::DeleteVar { var: j.into() });
     stays(&gone, None);
 
-    let (doc, u) = declared(nest, "u", BodyRead::plain(xs));
+    let (doc, _, cells) = grid(nest, block, ["p", "q"]);
+    let (doc, u) = declared(doc, "u", BodyRead::plain(xs));
     let (doc, _) = placed(insert(doc, less_through(u, vec![count(1), count(1)])));
-    let (doc, _, cells) = grid(doc, block, ["p", "q"]);
     let (doc, _) = step(doc, redefined(u, cells));
     let (doc, _) = step(doc, DocEdit::DeleteNode { id: xs });
     let (doc, _) = step(doc, DocEdit::DeleteVar { var: j.into() });
@@ -703,8 +703,9 @@ impl Took {
     }
 }
 
-/// **Which member each keyed read of `doc` names**, by its place; `None` where evaluation finds that its key names
-/// none, and no row for a reader whose evaluation says nothing of it.
+/// **Which member each keyed read of `doc` names**, by its place; `None`
+/// where evaluation finds that its key names none, and no row for a reader
+/// whose evaluation says nothing of it.
 fn named(doc: &ProfileDoc) -> BTreeMap<Site, Option<Took>> {
     let ev = run(doc);
     // Whether the evaluation of `node` read what it reads.
@@ -930,6 +931,15 @@ fn random_edits_leave_each_read_its_member_or_none() {
             let Ok(applied) = doc.apply(&edit, Tol::witness()) else {
                 continue;
             };
+            // Over four indices a family is 81 copies, and a union of them
+            // is the whole of the run.
+            let deep = |&var: &VarId| {
+                let over = applied.doc.family_indices(var);
+                over.is_some_and(|over| over.len() > 3)
+            };
+            if applied.doc.var_ids().iter().any(deep) {
+                continue;
+            }
             doc = applied.doc;
             landed += 1;
             let repointed = match &edit {
