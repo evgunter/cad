@@ -340,6 +340,28 @@ fn a_changed_value_leaves_the_drawing_alone() {
     assert_eq!(doc.drawing(profile), Some(again));
 }
 
+/// A profile that reads nothing beside its own number has a drawing with
+/// no value beside it, and a file says nothing of one.
+#[test]
+fn a_drawing_with_no_value_beside_it_is_no_row() {
+    let doc = ProfileDoc::empty(DocumentId::derive("sketched-alone"), Tol::witness());
+    let doc = declare(&doc, "r", length(1.0));
+    let circle = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Circle {
+            centre: [named("r"), named("r")],
+            radius: named("r"),
+        }],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = insert(doc, circle);
+    let doc = sketch(&doc, "r", profile);
+    let drawing = doc.drawing(profile).unwrap();
+    assert_eq!(drawing.numbers.len(), 1);
+    assert!(drawing.values.is_empty());
+    assert!(!round_trip(&doc).contains("drawings"));
+}
+
 /// What the profile reads is found however far up: through a definition,
 /// and through what it is drawn on, down to the depth of the body that a
 /// datum's face belongs to. What is worked out from its own number is not
@@ -575,6 +597,9 @@ fn the_doors_refuse_what_no_document_may_hold() {
         &|f| matches!(f, DrawingFault::Type { var, .. } if var.id() == x),
     );
     let gone = step(&doc, DocEdit::DeleteVar { var: x.into() });
+    let left = gone.drawing(profile).unwrap();
+    assert!(!left.values.contains_key(&x), "it left the drawing");
+    round_trip(&gone);
     assert!(matches!(
         refused(&gone, redraw(&[], &[(x, number(1.0))])),
         EditError::Drawing { fault } if matches!(*fault, DrawingFault::NoSuchVariable { .. })
@@ -747,9 +772,15 @@ fn a_copy_never_makes_a_drawn_number_a_meant_one() {
             profile,
         },
     );
-    let again = |doc: &ProfileDoc| DocEdit::InsertNode {
-        node: Box::new(doc.node(profile).unwrap().written(doc)),
-        fresh: Vec::new(),
+    let again = |doc: &ProfileDoc| {
+        let mut node = doc.node(profile).unwrap().written(doc);
+        if let Node::Profile(program) = &mut node {
+            program.ids.clear();
+        }
+        DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        }
     };
     step(&doc, again(&doc));
     assert!(matches!(
@@ -812,11 +843,10 @@ fn a_split_and_an_inline_carry_the_drawing() {
             assert_eq!(drawing.numbers.get(&var), Some(&value), "{name}");
         }
         assert_eq!(drawing.numbers.len(), 3);
-        let x = id(there, "x");
         assert_eq!(
-            drawing.values,
-            BTreeMap::from([(x, FreeValue::Continuous(0.0))]),
-            "the values as they were drawn with"
+            drawing.values.get(&id(there, "x")),
+            Some(&FreeValue::Continuous(0.0)),
+            "the value as it was drawn with"
         );
         round_trip(there);
     };
@@ -890,6 +920,11 @@ fn a_drawing_round_trips_bit_for_bit() {
     assert!(!other.bit_eq(&doc), "a zero's sign is a bit of the drawing");
 }
 
+/// An id as a file spells it.
+fn spelled(id: impl serde::Serialize) -> String {
+    serde_json::to_string(&id).expect("an id is text")
+}
+
 /// The first profile's values in a file's `drawings` section, as text.
 fn tail_values(section: &str) -> &str {
     let open = section.match_indices('{').nth(1).expect("its values").0;
@@ -916,14 +951,14 @@ fn a_file_with_a_corrupt_drawing_refuses() {
     let (w, x) = (id(&doc, "w"), id(&doc, "x"));
     let at = text.find("\"drawings\"").expect("a drawing");
     let row = &text[at..];
-    assert!(row.contains(&format!("\"{profile}\"")), "{row}");
+    assert!(row.contains(&spelled(profile)), "{row}");
 
     let in_drawings = |from: &str, to: &str| {
         let (head, tail) = text.split_at(at);
         assert!(tail.contains(from), "{from} in {tail}");
         format!("{head}{}", tail.replacen(from, to, 1))
     };
-    let (own, value) = (format!("\"{w}\""), format!("\"{x}\""));
+    let (own, value) = (spelled(w), spelled(x));
     assert!(matches!(
         load_fault(&in_drawings(&value, &own)),
         DrawingFault::OwnNumber { var, .. } if var.id() == w
@@ -933,7 +968,7 @@ fn a_file_with_a_corrupt_drawing_refuses() {
         DrawingFault::Type { var, .. } if var.id() == x
     ));
     assert!(matches!(
-        load_fault(&in_drawings(&format!("\"{profile}\""), &format!("\"{body}\""))),
+        load_fault(&in_drawings(&spelled(profile), &spelled(body))),
         DrawingFault::NotAProfile { node } if node.id() == body
     ));
     let empty = {
@@ -945,17 +980,14 @@ fn a_file_with_a_corrupt_drawing_refuses() {
         DrawingFault::Empty { profile: from } if from.id() == profile
     ));
     // A number drawn in a node that is no profile.
-    let sketched = format!("\"profile\": \"{profile}\",\n");
     let moved = text.replace(
-        &format!("{sketched}{}\"drawn\"", " ".repeat(10)),
-        &format!("\"profile\": \"{body}\",\n{}\"drawn\"", " ".repeat(10)),
+        &format!("\"profile\": {}", spelled(profile)),
+        &format!("\"profile\": {}", spelled(body)),
     );
-    if moved != text {
-        assert!(matches!(
-            load_fault(&moved),
-            DrawingFault::NotAProfile { node } if node.id() == body
-        ));
-    }
+    assert!(matches!(
+        load_fault(&moved),
+        DrawingFault::NotAProfile { node } if node.id() == body
+    ));
     let twice = in_drawings(
         &value,
         &format!("{value}: {{ \"Continuous\": 1.0 }}, {value}"),

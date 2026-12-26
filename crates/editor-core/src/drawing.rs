@@ -457,3 +457,60 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::test_support::len;
+    use crate::{
+        Dimension, DocEdit, DocumentId, DrawingFault, Formula, FreeVar, LoopProgram, Node,
+        ProfileDoc, ProfileProgram, Sketched, Var, VarDecl, VarName, WrittenDef,
+    };
+    use geom_core::Tol;
+
+    /// No door and no file writes a number that is not finite, so a
+    /// document that holds one is one that this crate wrote wrong, and it
+    /// is not saved.
+    #[test]
+    fn a_number_drawn_nowhere_is_a_fault() {
+        let tol = Tol::witness();
+        let apply =
+            |doc: &ProfileDoc, edit| crate::apply(doc, &edit, tol).expect("the edit applies");
+        let name = VarName::from_static("r");
+        let doc = ProfileDoc::empty(DocumentId::derive("drawn-nowhere"), tol);
+        let def = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0));
+        let declare = DocEdit::DeclareVar {
+            name: name.clone(),
+            def,
+        };
+        let doc = apply(&doc, declare).doc;
+        let circle = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: Formula::named(name.clone(), Dimension::Length),
+            }],
+            ids: Vec::new(),
+            on: None,
+        });
+        let insert = DocEdit::InsertNode {
+            node: Box::new(circle),
+            fresh: Vec::new(),
+        };
+        let applied = apply(&doc, insert);
+        let profile = applied.record.minted.expect("a node");
+        let sketch = DocEdit::Sketch {
+            var: name.clone().into(),
+            profile,
+        };
+        let mut doc = apply(&applied.doc, sketch).doc;
+        let var = doc.var_named(name.as_str()).expect("declared");
+        let drawn = f64::NAN;
+        let number = *doc.sketched(var).expect("sketched");
+        let written = WrittenDef::Sketched(Sketched { drawn, ..number });
+        doc.vars_mut().insert(var, Var::written(written));
+        assert!(matches!(
+            doc.drawing_fault(),
+            Some(DrawingFault::NonFinite { var: at, .. }) if at.id() == var
+        ));
+        assert!(crate::save(&doc, tol).is_err());
+    }
+}
