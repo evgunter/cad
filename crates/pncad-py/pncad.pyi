@@ -2050,11 +2050,14 @@ class TraceTarget:
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `x` is `x`."""
+        """The point along the heading whose sketch `x` is `x`, for a
+        `line_to` alone. The piece's end has that `x`, to the bit. A
+        heading that meets it behind the pen, or outside the session box,
+        or never, refuses at `evaluate`, as does a pen standing on it."""
 
     @staticmethod
     def at_y(y: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `y` is `y`."""
+        """The same for the sketch's `y`."""
 
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 

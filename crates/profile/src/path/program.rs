@@ -587,6 +587,11 @@ impl<T: Real> ArcData<T> {
 /// `free fn` rows are for the complete-loop program forms, which are
 /// free functions rather than methods on a tip; `path` re-exports
 /// them so their public paths are the module's own.
+///
+/// `spelled` rows are for a step that another verb's typed method
+/// records, told apart from that verb's by its argument's type
+/// (`line_to(AtX(c))`): the arms alone, and no method, since the one
+/// that spells it is declared on the other verb's row.
 macro_rules! transition_table {
     (
         // The witness's identifier comes from the INVOCATION so that the
@@ -623,6 +628,15 @@ macro_rules! transition_table {
                         arms {
                             $fst0:ident $(( $fb0:pat ))? => $farm0:expr
                             $(, $fst:ident $(( $fb:pat ))? => $farm:expr)*
+                            $(,)?
+                        }
+                    }
+                )*
+                $(
+                    spelled {
+                        arms {
+                            $sst0:ident $(( $sb0:pat ))? => $sarm0:expr
+                            $(, $sst:ident $(( $sb:pat ))? => $sarm:expr)*
                             $(,)?
                         }
                     }
@@ -719,6 +733,9 @@ macro_rules! transition_table {
                 )*$(
                     (DynTip::$fst0 $(($fb0))?, Step::$name $bind) => $farm0,
                     $( (DynTip::$fst $(($fb))?, Step::$name $bind) => $farm, )*
+                )*$(
+                    (DynTip::$sst0 $(($sb0))?, Step::$name $bind) => $sarm0,
+                    $( (DynTip::$sst $(($sb))?, Step::$name $bind) => $sarm, )*
                 )*)*
                 (other, unusable) => Err(ReplayErrorKind::Transition {
                     state: other.state(),
@@ -767,6 +784,7 @@ macro_rules! transition_table {
                     $( Verb::$name => &[
                         $( TipState::$st0, $( TipState::$st, )* )*
                         $( TipState::$fst0, $( TipState::$fst, )* )*
+                        $( TipState::$sst0, $( TipState::$sst, )* )*
                     ], )*
                 }
             }
@@ -1291,6 +1309,15 @@ transition_table! {
             /// departure ([`PathError::NonpositiveLeg`]); and, closing, a
             /// seam that turns by nothing and is not declared
             /// ([`PathError::SeamTurnWithinTolerance`]).
+            ///
+            /// A target of one coordinate, [`AtX`](super::AtX) or
+            /// [`AtY`](super::AtY), lies on every ray that meets it, so
+            /// nothing is checked against the ray: the leg runs to where
+            /// they meet ([`Step::LineToCoordinate`]). It refuses a tip on
+            /// the coordinate already
+            /// ([`PathError::CoordinateAtDeparture`]), and a heading that
+            /// does not meet it ahead, inside the session box
+            /// ([`PathError::CoordinateUnreached`]).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn line_to [
                 <Tgt: super::LineTarget<T, F, HasAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out
@@ -1300,6 +1327,25 @@ transition_table! {
             arms {
                 DirectedPlain(p0) => do_line_to(p0, target, tol),
                 DirectedIncoming(p0) => do_line_to(p0, target, tol),
+            }
+        }
+    }
+
+    #[doc = " Spelled `line_to(AtX(c))` or `line_to(AtY(c))`, at a tip whose direction is"]
+    #[doc = " bound. The leg's end keeps the written coordinate, and the other one is"]
+    #[doc = " where the heading meets it."]
+    verb LineToCoordinate {
+        #[doc = " Which coordinate of the leg's end is written."]
+        axis: super::CoordinateAxis,
+        #[doc = " The written coordinate."]
+        at: T,
+    } = "line_to(coordinate)"
+        means "Draws a straight leg along the tip's heading, to where it meets a written x or y."
+        bind { axis, at } rows {
+        spelled {
+            arms {
+                DirectedPlain(p0) => do_line_to_coordinate(p0, axis, at, tol),
+                DirectedIncoming(p0) => do_line_to_coordinate(p0, axis, at, tol),
             }
         }
     }
@@ -2278,6 +2324,7 @@ impl<T: Real> Step<T> {
             Step::Turn(delta) => Step::Turn(f(delta)),
             Step::Line(len) => Step::Line(f(len)),
             Step::LineTo(t) => Step::LineTo(t.fixture_at(&f)),
+            Step::LineToCoordinate { axis, at } => Step::LineToCoordinate { axis, at: f(at) },
             Step::ArcTo(spec) => Step::ArcTo(spec.fixture_at(&f)),
             Step::EllipseTo {
                 c,
@@ -2701,7 +2748,8 @@ impl core::fmt::Display for Refused {
 /// A verb the state HAS a row for was refused on its arc spec, so the
 /// clause names the arc-spec modes that row admits ([`arc_specs_at`]),
 /// each with its target forms, after what a mode that takes a direction
-/// needs first ([`super::words::Heading`]); otherwise it names the verbs the state
+/// needs first ([`super::words::Heading`]); a verb that a direction would
+/// admit is told that; otherwise it names the verbs the state
 /// takes in the refusal's [`Vocabulary`], and a closed loop takes none.
 #[derive(Clone, Copy, Debug)]
 pub struct Takes(Refused);
@@ -2759,6 +2807,9 @@ impl core::fmt::Display for Takes {
                 )?;
             }
             return Ok(());
+        }
+        if let Some(heading) = verb.and_then(|verb| super::words::Heading::first(verb, state)) {
+            return write!(f, "{heading}");
         }
         let mut takes = state
             .verbs()
@@ -3076,6 +3127,17 @@ where
             tol,
         )?)),
     }
+}
+
+fn do_line_to_coordinate<T: Decide, F: Flavor>(
+    p: PartialPath<T, HasPos<F>, HasAng>,
+    axis: super::CoordinateAxis,
+    at: T,
+    tol: Tol,
+) -> Applying<T> {
+    Ok(Applied::Tip(DynTip::DirectedPoint(
+        p.line_to_coordinate(axis, at, tol)?,
+    )))
 }
 
 fn do_ellipse_to<T: Decide, F: Flavor, A>(

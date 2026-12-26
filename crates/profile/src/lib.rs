@@ -199,15 +199,15 @@ pub use path::program::{
 pub use path::words::ReadAs;
 pub use path::{
     Ahead, Along, Arc, ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent,
-    Arriving, ArrivingRadius, ArrivingVia, Bearing, Bulge, Center, ChainShape, Closer,
-    CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End, EndsAt,
-    EscalatedAt, FilletArrival, FilletFrom, FilletIncoming, FilletTo, FormLowered, FormTarget,
-    FromForm, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, Line, LineTarget,
-    OntoTarget, Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, Pose, Radius, Recourse, Schedule, Scheduled, Settles,
-    ShapeFault, ShapeFaultKind, Start, StartAlong, StepForm, StraightTarget, Stretched, Sweep,
-    ToForm, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse,
-    path_shape, rectangle,
+    Arriving, ArrivingRadius, ArrivingVia, AtX, AtY, Bearing, Bulge, Center, ChainShape, Closer,
+    CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal, CornerWindow, Deferral,
+    DirectionBoundBy, EllipseLeg, End, EndsAt, EscalatedAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FormLowered, FormTarget, FromForm, HalfTurnRadius, Joint, JointKind,
+    Leg, LegFit, LeveredTurn, Line, LineTarget, OntoTarget, Open, OpenPath, OrderFault,
+    PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, Pose,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StartAlong,
+    StepForm, StraightTarget, Stretched, Sweep, ToForm, TurnLever, Via, chain_shape, chain_so_far,
+    chain_states, circle, circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude

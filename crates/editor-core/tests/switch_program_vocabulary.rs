@@ -240,6 +240,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|kind| ProgramStep::LineTo(target_witness(*kind))),
     );
+    // The two targets that `line_to` lowers to a verb of the kernel's own.
+    steps.extend([
+        ProgramStep::LineTo(ProgramTarget::AtX(len(3.25))),
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.25))),
+    ]);
     steps.extend(
         ArcMode::ALL
             .iter()
@@ -577,7 +582,13 @@ fn every_table_verb_is_a_document_program() {
             authored.len()
         );
         for (i, (step, verb)) in authored.iter().zip(lifted.iter()).enumerate() {
-            let from = variant_name(&format!("{step:?}"));
+            // `line_to` a coordinate is its own verb in the kernel's table.
+            let from = match step {
+                ProgramStep::LineTo(ProgramTarget::AtX(_) | ProgramTarget::AtY(_)) => {
+                    "LineToCoordinate".to_owned()
+                }
+                step => variant_name(&format!("{step:?}")),
+            };
             let to = variant_name(&format!("{verb:?}"));
             assert_eq!(
                 to,
@@ -709,6 +720,7 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
         | profile::Step::FilletOne { .. }
         | profile::Step::FarEndTo(_)
@@ -802,6 +814,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::LineTo(_)
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
@@ -1384,6 +1397,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
             target(t, arg == A::TargetX)
         }
+        (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at,
+            },
+            A::TargetX,
+        )
+        | (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::Y,
+                at,
+            },
+            A::TargetY,
+        ) => Some(*at),
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),

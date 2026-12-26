@@ -365,7 +365,8 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,
-        // No target the step ends on: a binder, a leg by length, a
+        // No target the step ends on: a binder, a leg by length or to
+        // one coordinate, a
         // pending fillet, a fused step whose spec is its INCOMING arc,
         // a close, a complete loop; or one with no `Start` spelling, a
         // far-end anchor, a round corner ending at its arc or on an arc
@@ -379,6 +380,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
         | Step::ArcFillet { .. }
         | Step::FilletOne { .. }

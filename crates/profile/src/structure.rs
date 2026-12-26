@@ -459,6 +459,7 @@ impl RoleList {
             V::At | V::Angle | V::Toward | V::Tangent | V::Cusp | V::Turn => Self::Bind,
             V::Line
             | V::LineTo
+            | V::LineToCoordinate
             | V::ArcTo
             | V::EllipseTo
             | V::ArcOnto

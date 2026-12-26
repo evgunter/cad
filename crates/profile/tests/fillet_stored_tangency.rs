@@ -699,14 +699,14 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
 /// verdict, its constructed joints, and each vertex and stored arc field
 /// as the bits they are stored as. What moved at a re-derivation is said
 /// in the PR that moved it, never here.
-const GOLDEN_DEFAULT: u64 = 0x9ef9_6e0c_39b0_0c40;
+const GOLDEN_DEFAULT: u64 = 0xb8f4_877d_fe80_4aab;
 /// The same at `CAD_TOLERANCE_EPS=1e-6`, where `arc x arc c=0.3
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
-const GOLDEN_1E6: u64 = 0x9da2_5737_b811_a9f0;
+const GOLDEN_1E6: u64 = 0xeec4_afbb_caf9_85db;
 /// The same at the least ε (`.config/least-eps`), over its 46 loops (main
 /// built 47 at 1e-12, on a reach about 1.5 times this run's).
-const GOLDEN_LEAST: u64 = 0xbd8f_8c8f_2a85_7e37;
+const GOLDEN_LEAST: u64 = 0xfa38_12f5_f40a_177c;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the

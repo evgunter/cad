@@ -18,6 +18,7 @@
 //! replay's is held cell by cell against it (`tests/arc_spec_census.rs`)
 //! and over random chains (`tests/chain_shape_random.rs`).
 
+use super::CoordinateAxis;
 use super::order::{self, OrderFault};
 use super::program::{ArcData, ArcMode, PenAt, Step, TargetKind, TipState, Verb, arc_specs_at};
 use super::schedule::{Schedule, Scheduled, Settles};
@@ -255,6 +256,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     Line,
     /// `line_to`.
     LineTo(K),
+    /// `line_to` a written coordinate, and which one.
+    LineToCoordinate(CoordinateAxis),
     /// `arc_to`.
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
@@ -304,6 +307,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => Verb::Turn,
             Self::Line => Verb::Line,
             Self::LineTo(_) => Verb::LineTo,
+            Self::LineToCoordinate(_) => Verb::LineToCoordinate,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
@@ -379,6 +383,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => StepForm::Turn,
             Self::Line => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(target(t)),
+            Self::LineToCoordinate(axis) => StepForm::LineToCoordinate(axis),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
@@ -411,6 +416,7 @@ impl<T: Real> Step<T> {
             Self::Turn(_) => StepForm::Turn,
             Self::Line(_) => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(t.kind()),
+            Self::LineToCoordinate { axis, .. } => StepForm::LineToCoordinate(*axis),
             Self::ArcTo(spec) => StepForm::ArcTo(spec.into()),
             Self::EllipseTo {
                 winding, target, ..
@@ -1139,7 +1145,7 @@ fn walk_step(
             walk.tangent = step == StepForm::Tangent;
             S::DirectedIncoming
         }
-        (_, StepForm::Line) => {
+        (_, StepForm::Line | StepForm::LineToCoordinate(_)) => {
             let along = walk.along(state);
             walk.leg(i, Seg::Straight, along);
             S::DirectedPoint

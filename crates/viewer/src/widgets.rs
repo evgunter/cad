@@ -77,14 +77,14 @@ use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
-    arc_specs_at,
+    ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, SpecForms, Step, Target, TargetKind,
+    TipState, arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, side_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, axis_label, side_label,
     target_kind_meaning, winding_label,
 };
 use crate::props;
@@ -2872,19 +2872,31 @@ pub(crate) fn target_fields(
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
     ];
-    let (driven, read) = (args.driven(row), args.read_as());
-    let drops = |option: TargetKind| match option {
-        TargetKind::Point => None,
-        TargetKind::Start | TargetKind::StartArriving => closes_a_path(read)
-            .or_else(|| drops_driven(&driven, &coordinates, &[], option.phrase())),
-    };
-    let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
-    combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
-        for &option in TargetKind::ALL {
-            let says = (option.phrase(), target_kind_meaning(option));
-            offer(ui, (admitted, &drops), &mut kind, option, says);
+    let read = args.read_as();
+    let choice = |option: TargetKind| {
+        let refused = match option {
+            TargetKind::Point => None,
+            TargetKind::Start | TargetKind::StartArriving => closes_a_path(read),
+        };
+        ArgChoice {
+            label: option.phrase(),
+            meaning: target_kind_meaning(option).to_owned(),
+            refused,
         }
-    });
+    };
+    let holds = |option: TargetKind| match option {
+        TargetKind::Point => coordinates.to_vec(),
+        TargetKind::Start | TargetKind::StartArriving => Vec::new(),
+    };
+    arg_picker(
+        ui,
+        ("path_target", salt),
+        (args, row),
+        admitted,
+        &mut kind,
+        TargetKind::ALL,
+        (choice, holds),
+    );
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
@@ -2900,6 +2912,51 @@ pub(crate) fn target_fields(
 pub(crate) struct Admitted<'a, V> {
     state: TipState,
     admits: Box<dyn Fn(V) -> bool + 'a>,
+}
+
+/// **One choice of a picker that changes which arguments a step has**
+/// ([`arg_picker`]).
+struct ArgChoice<'a> {
+    /// The choice as it is picked.
+    label: &'a str,
+    /// What it says on hover.
+    meaning: String,
+    /// Why it is not taken here, where something but the tip and the
+    /// step's expressions says so.
+    refused: Option<String>,
+}
+
+/// **A picker whose choice changes which arguments row `row` has**: the
+/// one door of these, so each states what the step holds under a choice,
+/// and one that would drop an expression is greyed ([`drops_driven`]).
+fn arg_picker<'a, V: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    id: impl core::hash::Hash + core::fmt::Debug,
+    (args, row): (&dyn ArgDoors, usize),
+    admitted: Option<&Admitted<'_, V>>,
+    chosen: &mut V,
+    options: &[V],
+    (choice, holds): (impl Fn(V) -> ArgChoice<'a>, impl Fn(V) -> Vec<StepArg>),
+) {
+    let (was, driven) = (*chosen, args.driven(row));
+    let least = widest(ui, options.iter().map(|&option| choice(option).label));
+    combo(ui, id, choice(was).label, least).show_ui(ui, |ui| {
+        for &option in options {
+            let ArgChoice {
+                label,
+                meaning,
+                refused,
+            } = choice(option);
+            let drops = |_| {
+                refused.clone().or_else(|| {
+                    (!driven.is_empty())
+                        .then(|| drops_driven(&driven, &holds(was), &holds(option), label))
+                        .flatten()
+                })
+            };
+            offer(ui, (admitted, &drops), chosen, option, (label, &meaning));
+        }
+    });
 }
 
 /// One picker choice: offered when the lattice takes it here (or when
@@ -3008,24 +3065,26 @@ pub(crate) fn arc_fields(
         Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
         None => sketch::fresh_arc(mode),
     };
-    let (driven, has) = (args.driven(row), sketch::arc_args(spec, second));
-    let drops = |mode: ArcMode| {
-        (!driven.is_empty())
-            .then(|| {
-                let now = sketch::arc_args(&fresh(mode), second);
-                drops_driven(&driven, &has, &now, mode.phrase())
-            })
-            .flatten()
-    };
     let read = args.read_as();
-    let least = widest(ui, ArcMode::ALL.iter().map(|mode| mode.phrase()));
-    combo(ui, ("arc_mode", salt), mode.phrase(), least).show_ui(ui, |ui| {
-        for &option in ArcMode::ALL {
-            let hover = arc_mode_hover(option, read);
-            let says = (option.phrase(), hover.as_str());
-            offer(ui, (modes.as_ref(), &drops), &mut mode, option, says);
-        }
-    });
+    let choice = |option: ArcMode| ArgChoice {
+        label: option.phrase(),
+        meaning: arc_mode_hover(option, read),
+        refused: None,
+    };
+    let was = &*spec;
+    let holds = |option: ArcMode| match option == before {
+        true => sketch::arc_args(was, second),
+        false => sketch::arc_args(&fresh(option), second),
+    };
+    arg_picker(
+        ui,
+        ("arc_mode", salt),
+        (&*args, row),
+        modes.as_ref(),
+        &mut mode,
+        ArcMode::ALL,
+        (choice, holds),
+    );
     if mode != before {
         *spec = fresh(mode);
     }
@@ -3196,6 +3255,40 @@ pub(crate) fn path_step_fields(
             number_arg(ui, args, row, StepArg::DirY, "dy", dy);
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
+        Step::LineToCoordinate { axis, at } => {
+            let before = *axis;
+            // The coordinate of the leg's end that is written.
+            let written = |axis| match axis {
+                CoordinateAxis::X => StepArg::TargetX,
+                CoordinateAxis::Y => StepArg::TargetY,
+            };
+            arg_picker(
+                ui,
+                ("coordinate_axis", salt),
+                (&*args, row),
+                None,
+                axis,
+                &[CoordinateAxis::X, CoordinateAxis::Y],
+                (
+                    |axis| ArgChoice {
+                        label: axis_label(axis),
+                        meaning: format!("Runs along the heading to where {axis} is this"),
+                        refused: None,
+                    },
+                    |axis| vec![written(axis)],
+                ),
+            );
+            // The two coordinates do not share a number, as the arc modes
+            // do not ([`arc_fields`]).
+            if *axis != before
+                && let Step::LineToCoordinate { at: fresh, .. } =
+                    sketch::fresh_step(pncad::profile::Verb::LineToCoordinate)
+            {
+                *at = fresh;
+            }
+            let label = axis.to_string();
+            number_arg(ui, args, row, written(*axis), &label, at);
+        }
         // A `fillet_one` is no row's step (`sketch::offered_verbs`), so its
         // two sides have no fields.
         Step::Fillet { radius } | Step::FilletOne { radius, .. } => {

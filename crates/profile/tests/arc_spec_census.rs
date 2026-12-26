@@ -20,8 +20,9 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::{every_state, prefix, way_in};
 use profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, Bearing, FilletFrom, FilletTo, Pose, ReplayError,
-    ReplayErrorKind, SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
+    ArcData, ArcMode, ArcSide, ArcSweep, Bearing, CoordinateAxis, FilletFrom, FilletTo, Pose,
+    ReplayError, ReplayErrorKind, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    arc_specs_at, replay,
 };
 
 /// One step of `verb` with numbers that are not degenerate anywhere in
@@ -38,6 +39,10 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
         Verb::Turn => Step::Turn(0.5),
         Verb::Line => Step::Line(2.0),
         Verb::LineTo => Step::LineTo(Target::Point(p)),
+        Verb::LineToCoordinate => Step::LineToCoordinate {
+            axis: CoordinateAxis::X,
+            at: 3.0,
+        },
         Verb::EllipseTo => Step::EllipseTo {
             c: p,
             along: Vec2::new(1.0, 0.0),
@@ -295,11 +300,10 @@ fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
         assert_eq!(refused.step(), leg_end.len(), "{refused}");
         // A fused verb has a row there, so its refusal lists the specs
         // that row takes.
-        let no_row = matches!(step.verb(), Verb::Line | Verb::Fillet | Verb::FilletArc);
-        let named: &[&str] = if no_row {
-            &["Tangent"]
-        } else {
-            &["first continue smoothly (`tangent`)", "Center(Point"]
+        let named: &[&str] = match step.verb() {
+            Verb::Fillet | Verb::FilletArc => &["Tangent"],
+            Verb::Line => &["first continue smoothly (`tangent`)"],
+            _ => &["first continue smoothly (`tangent`)", "Center(Point"],
         };
         for named in named {
             assert!(refused.to_string().contains(named), "{refused}");
