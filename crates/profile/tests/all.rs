@@ -55,6 +55,8 @@ mod common;
 
 #[path = "a_boxed_rectangle_validates.rs"]
 mod a_boxed_rectangle_validates;
+#[path = "a_centre_arcs_radius_reaches_its_start.rs"]
+mod a_centre_arcs_radius_reaches_its_start;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
 #[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]

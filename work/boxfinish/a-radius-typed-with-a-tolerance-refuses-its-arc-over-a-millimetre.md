@@ -52,6 +52,22 @@ to be closed there.
    `split_half_tan`'s own choice between two spellings of one number, on the sign
    of `along`, which nothing decides.
 
+**Narrowed to 2 and 3** (BOXFINISH's orchestrator, 2026-12-25). 1 waits on the
+profile row, which holds its three documents.
+
+**Tried, 2026-12-26, and neither is enough alone.**
+- **The signed radius (2)**: the start is reached as a form and `EndpointStart`
+  goes. The `Center` document then stops earlier, in the pair pass, at
+  `Gate::ArcSpan` ± 1.3e-5, where the readings hold the magnitude of a side's
+  length as well. It certifies at the widths it did (one leaf at ± 5e-6, two at
+  ± 1e-5) and no wider. So it waits on 1. With its centre off both axes no axis
+  is decided, and it stops at `MappedSource`, 1.9e-5, as before.
+- **The quarter-tangent over a held length (3)**, in a scratch copy, the root taken
+  of the chord's square over the square of `σ·across`, or of the radius: one
+  evaluation of either document falls from about 27 s to 0.5 s, with 2 in for the
+  `Center` one. The tangent document builds over ± 1e-3 with nothing open, and
+  its leaf is then refused as `Parted` from ± 1e-5 up. What parts was not traced.
+
 **The time.** The `Center` and the tangent documents take 27 s and 26 s to
 evaluate once at ± 1e-6, where the others take under 1 s. In 28 samples of the
 two, all stood in `certify::run_checks` under `Sym`'s `decide_sign`, expanding the
