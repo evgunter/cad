@@ -58,6 +58,7 @@
 //! interval arithmetic, whatever the scalar.
 
 mod contact;
+mod line;
 mod measure;
 mod span;
 
@@ -967,6 +968,8 @@ pub struct ScrewNet {
     slack: (f64, f64),
     /// [`Self::stretch`]'s answer.
     stretch: OnceLock<Option<WallStretch>>,
+    /// The section's spans as a line is read against them ([`line`]).
+    parts: OnceLock<Option<Vec<line::Part>>>,
 }
 
 impl ScrewNet {
@@ -1035,6 +1038,7 @@ impl ScrewNet {
         let by = point(net_sup) * Interval::integer(2 * DEGREE);
         Ok(Self {
             stretch: OnceLock::new(),
+            parts: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,

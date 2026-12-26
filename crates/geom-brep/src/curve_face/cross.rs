@@ -2056,7 +2056,7 @@ fn line_patch_method<T: Decide>(
     on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    use super::line_patch::{PatchRefusal, read};
+    use super::line_patch::{PatchRefusal, read_on};
     let door = Door::SplineFace;
     let whole = |fault| {
         Unrested::over(Undecided {
@@ -2064,10 +2064,10 @@ fn line_patch_method<T: Decide>(
             why: CrossWhy::Method { door, fault },
         })
     };
-    let (&geom::Curve3::Line(line), Some(chart)) = (span.carrier(), surface.spline_chart()) else {
+    let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(whole(MeetFault::Desync));
     };
-    let (found, unread) = match read(&line, span.params(), chart, band) {
+    let (found, unread) = match read_on(&line, span.params(), surface, band) {
         Ok(found) => (found, Vec::new()),
         Err(PatchRefusal::Stretches { found, unread }) => (found, unread),
         Err(PatchRefusal::Whole(fault)) => return Err(whole(fault)),
