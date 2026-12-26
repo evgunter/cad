@@ -113,19 +113,19 @@ fn assert_refused(
     (operand, vertex): (Operand, VertexKey),
     (face, read): (FaceKey, VertexFaceRead),
 ) {
-    let (BooleanError::Escalated { decision, diag }
-    | BooleanError::CurvedPierceEscalated { decision, diag, .. }) = err
+    let (BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. }) = err
     else {
         panic!("{what}: an escalation: {err:?}");
     };
+    let (decision, diag) = (asked.decision(), asked.reading());
     let end = EndAtFace {
         operand,
         vertex,
         face,
         read,
     };
-    assert_eq!(*decision, BooleanDecision::EdgeEnd(end), "{what}: {err:?}");
-    assert_the_ends_own(what, diag);
+    assert_eq!(decision, BooleanDecision::EdgeEnd(end), "{what}: {err:?}");
+    assert_the_ends_own(what, &diag);
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
         text.contains(&format!(
@@ -136,14 +136,11 @@ fn assert_refused(
         "{what}: {text}"
     );
     // The words the vertex's own refusal has, on this reading.
-    let vertexs = BooleanError::Escalated {
-        decision: BooleanDecision::Coincidence(read.question(), DeclarationRead::Moot),
-        diag: *diag,
-    };
-    let own = BooleanError::Escalated {
-        decision: *decision,
-        diag: *diag,
-    };
+    let vertexs = BooleanError::escalated_on(
+        BooleanDecision::Coincidence(read.question(), DeclarationRead::Moot),
+        diag,
+    );
+    let own = BooleanError::escalated_on(decision, diag);
     let said = |e: &BooleanError| e.render(geom_brep::recourse::Reading::Build);
     assert_eq!(said(&own), said(&vertexs), "{what}");
     let cited: Vec<_> = err.site().iter().map(|e| (e.side, e.key)).collect();
@@ -334,13 +331,12 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
         Tol::witness(),
     );
     let (sections, _) = crate::boolean::glue::section_door(
-        &y,
-        &other,
+        &crate::face_boxes::Indexed::fresh(&y, band()),
+        &crate::face_boxes::Indexed::fresh(&other, band()),
         &crate::boolean::Glue::none(),
         <f64 as crate::props::AtRestPolicy>::ssi_lane(),
         band(),
-    )
-    .unwrap();
+    );
     let declared = crate::boolean::GluedPairs {
         sections,
         ..Default::default()
@@ -385,7 +381,7 @@ fn a_windowed_end_names_no_vertex() {
             diag,
         };
         match super::crossing_refused(why, (&line, named), &surface, &super::door_escalates) {
-            Err(BooleanError::Escalated { decision, .. }) => decision,
+            Err(BooleanError::Escalated(asked)) => asked.decision(),
             other => panic!("{end:?}: {other:?}"),
         }
     };

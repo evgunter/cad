@@ -81,6 +81,8 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_cut_makes_a_finer_pose.rs"]
+mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_door_reads_what_it_made.rs"]
@@ -1020,6 +1022,8 @@ mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
+#[path = "a_split_through_two_crossing_bores_is_named.rs"]
+mod a_split_through_two_crossing_bores_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1225,6 +1229,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_turned_lofts_sensitivity.rs"]
+mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]

@@ -139,14 +139,6 @@ impl<T: Real> SeamRim<T> {
             _ => None,
         }
     }
-
-    /// The rim's own unit tangent at `p`, a point of it, of either sense.
-    pub(super) fn tangent(&self, p: Point3<T>, down: Vec3<T>) -> Vec3<T> {
-        match *self {
-            Self::Line { dir, .. } => dir,
-            Self::Circle { center, .. } => down.cross(p - center).normalize(),
-        }
-    }
 }
 
 /// **The crossing of two rims' offsets, over one line of the face**: the
@@ -154,18 +146,122 @@ impl<T: Real> SeamRim<T> {
 /// `ρ` about `foot` and the other rim crossing `along` square at `a`: the
 /// line itself, or the two circles' common chord. `ρ` and `a` are affine
 /// in the offset, so `less = ρ − a` and `more = ρ + a` are.
-struct Crossing<T: Real> {
+pub(super) struct Crossing<T: Real> {
     foot: Point3<T>,
     along: Vec3<T>,
     across: Vec3<T>,
-    less: T,
-    more: T,
+    pub(super) less: T,
+    pub(super) more: T,
 }
 
 impl<T: Real> Crossing<T> {
     fn point(&self) -> Point3<T> {
         let a = (self.more - self.less) / T::from_f64(2.0);
         self.foot + self.along * a + self.across * (self.less * self.more).sqrt()
+    }
+
+    /// Both points the two carriers cross at, `None` of which is read where
+    /// they certainly do not; two that touch, or may, are read at the touch.
+    pub(super) fn both(&self) -> [Point3<T>; 2] {
+        let a = (self.more - self.less) / T::from_f64(2.0);
+        let zero = T::zero();
+        let h = (self.less.max(zero) * self.more.max(zero)).sqrt();
+        let on = self.foot + self.along * a;
+        [on + self.across * h, on - self.across * h]
+    }
+}
+
+/// **Where the first rim's offset at `w[0]` crosses the second's at `w[1]`**,
+/// in the plane square to `down`, on the side of `vertex`; `None` for two
+/// lines.
+pub(super) fn crossing<T: Real>(
+    rims: [SeamRim<T>; 2],
+    w: [T; 2],
+    down: Vec3<T>,
+    vertex: Point3<T>,
+) -> Option<Crossing<T>> {
+    let two = T::from_f64(2.0);
+    let sided = |foot: Point3<T>, across: Vec3<T>| {
+        // copysign-mint: asked — the vertex's side of the line of centres; the census renders no
+        // such atom on its documents, none of which rounds this corner
+        across * T::one().copysign((vertex - foot).dot(across))
+    };
+    match rims {
+        [SeamRim::Circle { .. }, SeamRim::Line { .. }] => {
+            crossing([rims[1], rims[0]], [w[1], w[0]], down, vertex)
+        }
+        [
+            SeamRim::Line { origin, dir, out },
+            SeamRim::Circle {
+                center,
+                radius,
+                out: grows,
+            },
+        ] => {
+            let height = (origin - center).dot(out) + w[0];
+            let rho = radius + grows * w[1];
+            Some(Crossing {
+                foot: center,
+                along: out,
+                across: sided(center, dir),
+                less: rho - height,
+                more: rho + height,
+            })
+        }
+        [
+            SeamRim::Circle {
+                center: c1,
+                radius: r1,
+                out: g1,
+            },
+            SeamRim::Circle {
+                center: c2,
+                radius: r2,
+                out: g2,
+            },
+        ] => {
+            let (r1, r2) = (r1 + g1 * w[0], r2 + g2 * w[1]);
+            let (along, d) = (c2 - c1).direction_and_length();
+            Some(Crossing {
+                foot: c1,
+                along,
+                across: sided(c1, down.cross(along)),
+                less: (r1 + r2 - d) * (d - r1 + r2) / (two * d),
+                more: (d + r1 - r2) * (d + r1 + r2) / (two * d),
+            })
+        }
+        [SeamRim::Line { .. }, SeamRim::Line { .. }] => None,
+    }
+}
+
+/// [`crossing`]'s point, two lines' too.
+pub(super) fn crossing_point<T: Real>(
+    rims: [SeamRim<T>; 2],
+    w: [T; 2],
+    down: Vec3<T>,
+    vertex: Point3<T>,
+) -> Point3<T> {
+    match (crossing(rims, w, down, vertex), rims) {
+        (
+            None,
+            [
+                SeamRim::Line {
+                    origin: o1,
+                    dir: d1,
+                    out: n1,
+                },
+                SeamRim::Line {
+                    origin: o2,
+                    out: n2,
+                    ..
+                },
+            ],
+        ) => {
+            let (o1, o2) = (o1 + n1 * w[0], o2 + n2 * w[1]);
+            o1 + d1 * ((o2 - o1).dot(n2) / d1.dot(n2))
+        }
+        (Some(c), _) => c.point(),
+        (None, _) => unreachable!("only two lines have no crossing over a circle's centre"),
     }
 }
 
@@ -190,89 +286,12 @@ impl<T: Real> Seam<T> {
     /// The rims' crossing at the offset `w`, on the vertex's side; `None`
     /// for two lines.
     fn crossing(&self, w: T) -> Option<Crossing<T>> {
-        let two = T::from_f64(2.0);
-        let sided = |foot: Point3<T>, across: Vec3<T>| {
-            // copysign-mint: asked — the vertex's side of the line of centres; the census renders no
-            // such atom on its documents, none of which rounds this corner
-            across * T::one().copysign((self.vertex - foot).dot(across))
-        };
-        match self.rims {
-            [
-                SeamRim::Line { origin, dir, out },
-                SeamRim::Circle {
-                    center,
-                    radius,
-                    out: grows,
-                },
-            ]
-            | [
-                SeamRim::Circle {
-                    center,
-                    radius,
-                    out: grows,
-                },
-                SeamRim::Line { origin, dir, out },
-            ] => {
-                let height = (origin - center).dot(out) + w;
-                let rho = radius + grows * w;
-                Some(Crossing {
-                    foot: center,
-                    along: out,
-                    across: sided(center, dir),
-                    less: rho - height,
-                    more: rho + height,
-                })
-            }
-            [
-                SeamRim::Circle {
-                    center: c1,
-                    radius: r1,
-                    out: g1,
-                },
-                SeamRim::Circle {
-                    center: c2,
-                    radius: r2,
-                    out: g2,
-                },
-            ] => {
-                let (r1, r2) = (r1 + g1 * w, r2 + g2 * w);
-                let (along, d) = (c2 - c1).direction_and_length();
-                Some(Crossing {
-                    foot: c1,
-                    along,
-                    across: sided(c1, self.down.cross(along)),
-                    less: (r1 + r2 - d) * (d - r1 + r2) / (two * d),
-                    more: (d + r1 - r2) * (d + r1 + r2) / (two * d),
-                })
-            }
-            [SeamRim::Line { .. }, SeamRim::Line { .. }] => None,
-        }
+        crossing(self.rims, [w; 2], self.down, self.vertex)
     }
 
     /// Where the two rims' offsets at `w` cross, in the shared face.
     fn over(&self, w: T) -> Point3<T> {
-        match (self.crossing(w), self.rims) {
-            (
-                None,
-                [
-                    SeamRim::Line {
-                        origin: o1,
-                        dir: d1,
-                        out: n1,
-                    },
-                    SeamRim::Line {
-                        origin: o2,
-                        out: n2,
-                        ..
-                    },
-                ],
-            ) => {
-                let (o1, o2) = (o1 + n1 * w, o2 + n2 * w);
-                o1 + d1 * ((o2 - o1).dot(n2) / d1.dot(n2))
-            }
-            (Some(c), _) => c.point(),
-            (None, _) => unreachable!("only two lines have no crossing over a circle's centre"),
-        }
+        crossing_point(self.rims, [w; 2], self.down, self.vertex)
     }
 
     /// **The factors whose signs say the rims' offsets cross at `w`**
@@ -309,6 +328,12 @@ impl<T: Real> Seam<T> {
                 .unwrap_or_default(),
             [SeamRim::Line { .. }, SeamRim::Line { .. }] => Vec::new(),
         }
+    }
+
+    /// Where the two rims' carriers cross again, off the vertex: `None` for
+    /// two lines.
+    pub(super) fn crosses_again(&self) -> Option<Point3<T>> {
+        self.crossing(self.ends[0].out).map(|c| c.both()[1])
     }
 
     /// Where the bands' trims on the shared face cross: the seam's start.

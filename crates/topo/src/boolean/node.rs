@@ -109,7 +109,8 @@ enum Placed {
 /// crossing is listed at the ruling sweep's point, which the march's
 /// node cube about the tangency's Krawczyk zero held in every pose
 /// measured, a measurement and no guard: under `2·10⁻³` of the band,
-/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]). A
+/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]) and
+/// the wall reads its carrier. A
 /// reading off a face is a desync.
 ///
 /// What holds a cone node near an edge is the pierce before this pass,
@@ -396,7 +397,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
-    pairs: &[super::glue::FacePair],
+    pairs: &[crate::face_boxes::OfferedPair],
     (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
@@ -988,7 +989,7 @@ pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] on [`super::Coincide::Sectors`] where a
+/// [`BooleanError::Escalated`] on [`super::Coincide::Sectors`] where a
 /// ray reading is in band; a desync where the node's arc ends are other
 /// than one per ray, or `dir` runs along two of its rays or none.
 pub(super) fn apex_arc<T: Decide>(
@@ -1006,11 +1007,9 @@ pub(super) fn apex_arc<T: Decide>(
     let j = node
         .ray_running(dir, arm, band)
         .map_err(|refused| match refused {
-            geom_brep::SiteRefusal::Escalated(margin) => BooleanError::coincidence(
-                super::Coincide::Sectors,
-                super::DeclarationRead::Moot,
-                margin.reading(),
-            ),
+            geom_brep::SiteRefusal::Escalated(margin) => {
+                super::refusal_routes::AskedReading::of_apex_node(&margin).raise()
+            }
             geom_brep::SiteRefusal::Desync(what) => desync(what),
             geom_brep::SiteRefusal::Unwalked(_) => desync("a node's ray reading walks no piece"),
         })?

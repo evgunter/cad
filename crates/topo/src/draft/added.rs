@@ -469,7 +469,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> 
         let own = |wall: &super::Wall<T>| wall.faces.iter().copied().find(of);
         let walls = || self.plan.walls.iter();
         let turned = walls()
-            .filter_map(|wall| wall.turned_over(before, after, x, self.band))
+            .filter_map(|wall| wall.turned_over(before, after, x, self.band).ok()?)
             .find(of);
         let astride = |wall: &&super::Wall<T>| {
             let from = x - wall.pivot;

@@ -2851,9 +2851,10 @@ impl ValidationError {
             | Self::LoopTurnUncertified { .. }
             | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
-            | Self::SplineSideUnread { .. }
+            | Self::CurvedSideUnread { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::SeamRegionCoverUnresolved { .. }
+            | Self::TorusFaceOutsideItsLoops { .. }
             | Self::ChartSingularityNotAVertex { .. }
             | Self::SheetApexReached { .. }
             | Self::ChartSingularityUndecided { .. }
@@ -3586,6 +3587,10 @@ pub(crate) mod standing_tests {
         (
             "SheetApexReached",
             "no lane reads a spindle face's side at an apex; end the face there",
+        ),
+        (
+            "TorusFaceOutsideItsLoops",
+            "no gate shows yet that such a face stays clear; a wrong sense is reversed",
         ),
         (
             "ChordScale",

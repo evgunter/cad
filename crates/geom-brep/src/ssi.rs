@@ -2179,13 +2179,40 @@ pub fn implicit_pair_marches() -> usize {
 /// test builds.
 fn count_march() {
     #[cfg(any(test, feature = "test-support"))]
-    MARCHES.with(|n| n.set(n.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        MARCHES.with(|n| n.set(n.get() + 1));
+    }
 }
 
 /// Counts one mint toward [`charted_nurbs_mints`]; nothing outside test builds.
 fn count_mint() {
     #[cfg(any(test, feature = "test-support"))]
     CHART_MINTS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(test)]
+mod counter_rows {
+    use geom_core::k_stats::{Got, replay_or_derive, run_replayable};
+
+    /// **Serving a held value counts no march**, though the check derives
+    /// it again: a release build does not.
+    #[test]
+    fn the_check_of_a_held_value_counts_no_march() {
+        let marches = super::implicit_pair_marches;
+        let derived = core::cell::Cell::new(0);
+        let derive = || {
+            super::count_march();
+            derived.set(derived.get() + 1);
+        };
+        let before = marches();
+        let ((), record) = run_replayable(derive);
+        let once = marches();
+        assert_eq!(once, before + 1, "the premise");
+        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        assert!(matches!(got, Got::Held(())), "the premise");
+        assert_eq!(derived.get(), 2, "the premise: the check derives again");
+        assert_eq!(marches(), once);
+    }
 }
 
 impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
@@ -2576,7 +2603,7 @@ impl DomainField {
 /// [`SsiError::TraceUnresolved`]'s ending. A short branch with a length
 /// is given the fit's samples by halving, so what is left is a touch or
 /// a branch along the slab, which is the slab's, the caller's box
-/// (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
+/// (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
 pub(crate) const TRACE_UNRESOLVED_RECOURSE: &str =
     "Recourse: name a slab that holds the intersection clear of its faces";
 

@@ -4540,7 +4540,6 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         target,
         &target_table,
         &body,
-        tol,
     )
     .map_err(NodeErrorKind::Naming)?;
     // Each half is its own output with its own names (N1, the scope).
@@ -5577,13 +5576,23 @@ fn judged_at(
 /// **A fold step's row in member space** (DM4, "A row names member
 /// cells"): each cell, named in the node's own space `own_read` by its
 /// collapsed fold name, is the member cells it is made of
-/// ([`names::member_cells`]). A point decided on a cell keeps
-/// [`topo::Relation::OnCarrier`] where the point is one member vertex
-/// and the cell one member cell, in the order the step read them; every
-/// other point decided on a cell is the [`topo::Relation::Meet`] of the
-/// member cells, sorted. `step` is the place of the member the step
-/// folds in, and `read_keyed` the read of the member that the fold keys
-/// by a variable.
+/// ([`names::member_cells`]).
+///
+/// **Of a cell merged of several, those that hold the contact.** The row says
+/// where the contact lies, and a wall that an earlier cut made one face of two
+/// halves holds a tool's edge in one of them, or in both. The step does not
+/// say which. The rows `judged` do, each pair's own about its members as they
+/// stand: a merged cell keeps those of its cells that a row of the same site
+/// names with the rest of this one. It keeps all of them where no judged row
+/// does. Where what is left is what a judged row says, the step's restates it.
+///
+/// **The relation** stays as the step read it where a member's own vertex or
+/// edge lies on one member cell, in the order read. Any other row that a
+/// vertex or an edge is in is the [`topo::Relation::Meet`] of the member
+/// cells, sorted.
+///
+/// `step` is the place of the member the step folds in, and `read_keyed` the
+/// read of the member that the fold keys by a variable.
 ///
 /// # Errors
 ///
@@ -5594,8 +5603,8 @@ fn judged_at(
 /// For a row whose cells are not named in the node's own space, the
 /// only space a fold step's rows are named in; for a row other than a
 /// `Meet` that is not two cells, as only a `Meet` holds more
-/// (`topo::Coincidence::more`); or for a decision other than a
-/// point's on a cell whose cells are not one member cell each: a fold
+/// (`topo::Coincidence::more`); or for a decision between two faces
+/// that are not one member cell each: a fold
 /// step runs with the pairwise verdicts given (`topo::nary_boolean`),
 /// so a carrier pair's row is the judgement's and no step returns one.
 fn in_member_space(
@@ -5603,13 +5612,14 @@ fn in_member_space(
     own_read: crate::VarId,
     step: u32,
     read_keyed: impl Fn(crate::VarId) -> crate::VarId,
-) -> Result<crate::coincide::NamedCoincidence, names::NamingError> {
+    judged: &[crate::coincide::NamedCoincidence],
+) -> Result<FoldRow, names::NamingError> {
     use crate::coincide::NamedCell;
-    let spelled = row
+    let mut slots = row
         .cells
         .iter()
         .map(|cell| match cell {
-            NamedCell::Entity { input, name } if *input == own_read => names::member_cells(name),
+            NamedCell::Entity { input, name } if *input == own_read => names::member_slots(name),
             _ => unreachable!(
                 "fold step {step}'s row names {cell:?}, outside the node's own read \
                  {own_read:?}, though a fold step's rows are named in its two operands' tables, \
@@ -5621,23 +5631,45 @@ fn in_member_space(
         input: read_keyed(by),
         name,
     };
+    let small = |cell: &NamedCell| match cell {
+        NamedCell::Entity { name, .. } => Some(name.kind).filter(|&k| k != names::EntityKind::Face),
+        _ => None,
+    };
+    let lies = row.relation == topo::Relation::OnCarrier
+        && row.cells.iter().any(|cell| small(cell).is_some());
+    if lies || row.relation == topo::Relation::Meet {
+        let said = saying_so(row.site, &slots, entity, judged);
+        if !said.is_empty() {
+            let named = |cell: &_| {
+                let cell = entity(Clone::clone(cell));
+                said.iter().any(|&j| judged[j].cells.contains(&cell))
+            };
+            slots
+                .iter_mut()
+                .flatten()
+                .for_each(|slot| slot.retain(named));
+            if slots.iter().flatten().all(|slot| slot.len() == 1) {
+                return Ok(FoldRow::Restates(said));
+            }
+        }
+    }
+    let spelled: Vec<Vec<_>> = slots.iter().map(|slots| names::flat(slots)).collect();
     let single = |cells: &[(crate::VarId, names::StableName)]| match cells {
         [one] => Some(one.clone()),
         _ => None,
     };
     let origin = crate::coincide::RowOrigin::Fold { step };
-    let point = |cell: &NamedCell| matches!(cell, NamedCell::Entity { name, .. } if name.kind == names::EntityKind::Vertex);
-    let two = |a: Vec<_>, b: Vec<_>, relation| match (single(&a), single(&b)) {
-        (Some(a), Some(b)) => Ok(crate::coincide::NamedCoincidence {
+    let two = |a: Vec<_>, b: Vec<_>| match (single(&a), single(&b)) {
+        (Some(a), Some(b)) => Ok(FoldRow::Decided(crate::coincide::NamedCoincidence {
             cells: vec![entity(a), entity(b)],
-            relation,
             origin,
             ..row.clone()
-        }),
+        })),
         (a, b) => unreachable!(
-            "fold step {step} decided {relation:?} between cells made of several member \
+            "fold step {step} decided {:?} between cells made of several member \
              cells ({a:?}, {b:?}), though a step runs with the pairwise verdicts given and \
-             decides no carrier pair itself"
+             decides no carrier pair itself",
+            row.relation
         ),
     };
     let meet = |spelled: Vec<Vec<_>>| {
@@ -5647,8 +5679,8 @@ fn in_member_space(
             (row.margin, row.discharge),
             origin,
         )
+        .map(FoldRow::Decided)
     };
-    // A meeting is every member cell its cells are made of.
     if row.relation == topo::Relation::Meet {
         return meet(spelled);
     }
@@ -5661,33 +5693,58 @@ fn in_member_space(
             row.cells.len()
         )
     };
-    match row.relation {
-        // A point the step decided on a cell: one member vertex on one
-        // member cell as read, else the meeting of every member cell
-        // both are made of.
-        topo::Relation::OnCarrier if point(&row.cells[0]) => match (single(&p), single(&x)) {
-            (Some(v), Some(_)) if v.1.kind == names::EntityKind::Vertex => {
-                two(p, x, topo::Relation::OnCarrier)
+    let on = match (small(&row.cells[0]), small(&row.cells[1])) {
+        (Some(kind), _) => Some((kind, &p, &x)),
+        (None, Some(kind)) => Some((kind, &x, &p)),
+        (None, None) => None,
+    };
+    match on {
+        Some((kind, lies, holds)) => {
+            let a_members_own = single(lies).is_some_and(|(_, name)| name.kind == kind);
+            if a_members_own && single(holds).is_some() {
+                two(p, x)
+            } else {
+                meet(vec![p, x])
             }
-            _ => meet(vec![p, x]),
-        },
-        // A join of two lines, neither within the other and one of them
-        // made of several: every member cell that lies along the joined
-        // edge.
-        topo::Relation::SameOriented
-            if row.site == topo::DecisionSite::CarrierJoin
-                && (single(&p).is_none() || single(&x).is_none()) =>
-        {
-            meet(vec![p, x])
         }
-        // Any other `OnCarrier` is a carrier pair's (a sphere's centre
-        // on a cylinder's axis, `CoaxialSphere`), which a fold step does
-        // not decide: it runs with the pairwise judgement's verdicts
-        // given (`topo::nary_boolean`), and a carrier pair's row is
-        // the judgement's. So no cell of one is widened, and a step
-        // that returns one made of several cells is a kernel bug.
-        _ => two(p, x, row.relation),
+        // A carrier pair, which a step does not decide (Panics).
+        None => two(p, x),
     }
+}
+
+/// The rows of `judged`, by place, that say of their own two members what a
+/// fold step's row at `site` says of the cells `slots`
+/// ([`names::member_slots`]): each names a cell of every slot, and none but
+/// the slots'.
+fn saying_so(
+    site: topo::DecisionSite,
+    slots: &[Vec<Vec<names::MemberCell>>],
+    entity: impl Fn(names::MemberCell) -> crate::coincide::NamedCell,
+    judged: &[crate::coincide::NamedCoincidence],
+) -> Vec<usize> {
+    let slots: Vec<Vec<_>> = slots
+        .iter()
+        .flatten()
+        .map(|slot| slot.iter().cloned().map(&entity).collect())
+        .collect();
+    if slots.iter().all(|slot| slot.len() == 1) {
+        return Vec::new();
+    }
+    let says = |row: &crate::coincide::NamedCoincidence| {
+        row.site == site
+            && slots
+                .iter()
+                .all(|slot| row.cells.iter().any(|c| slot.contains(c)))
+            && row
+                .cells
+                .iter()
+                .all(|c| slots.iter().any(|slot| slot.contains(c)))
+    };
+    let places = judged.iter().enumerate();
+    places
+        .filter(|(_, row)| says(row))
+        .map(|(j, _)| j)
+        .collect()
 }
 
 /// **The union's and the intersect's lowering** (DM4): the kernel's
@@ -6330,11 +6387,14 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 }
                 #[cfg(any(test, feature = "test-support"))]
                 let as_named = named.clone();
-                let spelled = in_member_space(named, own_read, members[joined].place, read_keyed)
+                let place = members[joined].place;
+                let spelled = in_member_space(named, own_read, place, read_keyed, &coincidences)
                     .map_err(NodeErrorKind::Naming)?;
                 #[cfg(any(test, feature = "test-support"))]
-                crate::test_support::record_fold_row(&as_named, &spelled);
-                fold_rows.push(FoldRow::Decided(spelled));
+                if let FoldRow::Decided(spelled) = &spelled {
+                    crate::test_support::record_fold_row(&as_named, spelled);
+                }
+                fold_rows.push(spelled);
             }
         }
         let carried_in = steps[..step].last().map_or_else(
@@ -7315,7 +7375,8 @@ pub fn loft_section_planes(
 /// [`loft_section_planes`] has its planes: the edges of its body that run
 /// between two sections' own points, each flattened from the lower
 /// section's end or the upper's. A strut through several slabs is an edge
-/// in each at v-degree 1, and two that are one edge are said once. Empty
+/// in each at v-degree 1, one whose walls turn is an edge for each piece
+/// it is parted into, and two that are one edge are said once. Empty
 /// for a node that is no loft, or one that `evaluation` has no body of.
 #[doc(hidden)]
 #[must_use]
@@ -7324,7 +7385,7 @@ pub fn loft_struts(
     evaluation: &super::Evaluation<f64>,
     node: RecipeNodeId,
 ) -> Vec<Vec<Point3<f64>>> {
-    use crate::names::{EntityKey, RoleSeg as R};
+    use crate::names::{EntityKey, Qualifier, RoleSeg as R};
     // The chords that a strut that is no straight line is drawn in.
     const CHORDS: u32 = 16;
     let built = || {
@@ -7339,10 +7400,15 @@ pub fn loft_struts(
     let Some((body, names)) = built() else {
         return Vec::new();
     };
-    // A sub-arc joint is a seam inside a wall, and no strut.
+    // A sub-arc joint is a seam inside a wall, and no strut. A piece of a
+    // strut has the strut's name, and its ends after it.
     let strut = |path: &[R]| {
+        let whole = match path {
+            [whole @ .., R::Fragment(Qualifier::Ends(_))] => whole,
+            whole => whole,
+        };
         matches!(
-            path,
+            whole,
             [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
         )
     };
@@ -7687,7 +7753,7 @@ mod written_loops_tests {
 mod union_row_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{in_member_space, joins_one_line, judged_at, member_ranks, refused_at};
+    use super::{FoldRow, in_member_space, joins_one_line, judged_at, member_ranks, refused_at};
     use crate::coincide::{NamedCell, NamedCoincidence, RowOrigin};
     use crate::names::{CapEnd, EntityKind, RoleSeg, Sense, StableName};
     use crate::{RecipeNodeId, VarId};
@@ -7723,6 +7789,15 @@ mod union_row_tests {
     /// Member `m`'s entity of `kind`, a cap role at `end`.
     fn member(m: u64, kind: EntityKind, end: CapEnd) -> StableName {
         name(kind, RecipeNodeId::new(0, m), vec![RoleSeg::Cap(end)])
+    }
+
+    /// The row that a step's own is, in member space.
+    fn decided<E: core::fmt::Debug>(spelled: Result<FoldRow, E>) -> NamedCoincidence {
+        match spelled.unwrap() {
+            FoldRow::Decided(row) => row,
+            FoldRow::Restates(at) => panic!("restates the judged rows {at:?}"),
+            FoldRow::Structure => panic!("structure"),
+        }
     }
 
     /// **A fold row is the member cells that meet** (DM4, "A row names
@@ -7763,7 +7838,7 @@ mod union_row_tests {
         };
         for end in [CapEnd::Start, CapEnd::End] {
             let cap = member(2, EntityKind::Face, end);
-            let r = in_member_space(
+            let r = decided(in_member_space(
                 row(
                     in_own(crossing(
                         from(union, 1, e.clone()),
@@ -7774,8 +7849,8 @@ mod union_row_tests {
                 own,
                 2,
                 |by| by,
-            )
-            .unwrap();
+                &[],
+            ));
             assert_eq!(
                 r.relation,
                 topo::Relation::Meet,
@@ -7802,7 +7877,7 @@ mod union_row_tests {
             }],
         );
         let v = member(4, EntityKind::Vertex, CapEnd::Start);
-        let r = in_member_space(
+        let r = decided(in_member_space(
             row(
                 in_own(from(union, 4, v.clone())),
                 in_own(crossing(seam, from(union, 3, top.clone()))),
@@ -7810,8 +7885,8 @@ mod union_row_tests {
             own,
             3,
             |by| by,
-        )
-        .unwrap();
+            &[],
+        ));
         assert_eq!(
             (r.relation, r.cells),
             (
@@ -7825,7 +7900,7 @@ mod union_row_tests {
             ),
             "a member vertex on a seam's crossing meets the seam's faces and the face"
         );
-        let r = in_member_space(
+        let r = decided(in_member_space(
             row(
                 in_own(from(union, 4, v.clone())),
                 in_own(from(union, 1, e.clone())),
@@ -7833,8 +7908,8 @@ mod union_row_tests {
             own,
             1,
             |by| by,
-        )
-        .unwrap();
+            &[],
+        ));
         assert_eq!(
             (r.relation, r.cells),
             (topo::Relation::OnCarrier, vec![cell(4, v), cell(1, e)]),
@@ -7849,9 +7924,68 @@ mod union_row_tests {
             )
         };
         assert!(
-            in_member_space(on_itself, own, 3, |by| by).is_err(),
+            in_member_space(on_itself, own, 3, |by| by, &[]).is_err(),
             "a meeting of one cell is refused"
         );
+    }
+
+    /// **Of a wall made of two halves, a row names those that hold the contact**,
+    /// as the judged rows say. Member 3's edge lies in member 1's wall, whose
+    /// halves an earlier step left one face.
+    #[test]
+    fn a_fold_row_names_the_halves_of_a_wall_that_hold_the_contact() {
+        let union = RecipeNodeId::new(0, 9);
+        let own = VarId::new(1, 9);
+        let of = |input, name| NamedCell::Entity { input, name };
+        let cell = |m, n: &StableName| of(VarId::new(1, m), n.clone());
+        let edge = member(3, EntityKind::Edge, CapEnd::Start);
+        let [near, far] = [CapEnd::Start, CapEnd::End].map(|end| member(1, EntityKind::Face, end));
+        let halves = [&near, &far].map(|half| from(union, 1, half.clone()));
+        let wall = name(
+            EntityKind::Face,
+            union,
+            vec![RoleSeg::Merged(halves.to_vec())],
+        );
+        let at = |site, row| NamedCoincidence { site, ..row };
+        let lies = |a, b| at(topo::DecisionSite::LineOnCurvedFace, row(a, b));
+        let step = |judged: &[NamedCoincidence]| {
+            let row = lies(of(own, from(union, 3, edge.clone())), of(own, wall.clone()));
+            in_member_space(row, own, 3, |by| by, judged)
+        };
+        let in_half = |half: &StableName| lies(cell(3, &edge), cell(1, half));
+        let all = {
+            let mut all = vec![cell(1, &near), cell(1, &far), cell(3, &edge)];
+            all.sort();
+            all
+        };
+
+        let other = at(topo::DecisionSite::ArcOnFace, in_half(&far));
+        let one = step(&[other.clone(), in_half(&near)]);
+        assert!(
+            matches!(&one, Ok(FoldRow::Restates(at)) if *at == [1]),
+            "the edge in one half is what the judged row says, and the other site's says nothing"
+        );
+        let both = decided(step(&[in_half(&near), in_half(&far)]));
+        assert_eq!(
+            (both.relation, &both.cells),
+            (topo::Relation::Meet, &all),
+            "the edge in both"
+        );
+        let neither = decided(step(&[other]));
+        assert_eq!(neither.cells, all, "no judged row says which");
+        // An edge that the fold minted between two faces of member 2, both
+        // pieces of one: its one member cell is no edge, so the two meet.
+        let face = from(union, 2, member(2, EntityKind::Face, CapEnd::Start));
+        let seam = vec![RoleSeg::Seam {
+            a: face.clone().into(),
+            b: face.into(),
+        }];
+        let seam = of(own, name(EntityKind::Edge, union, seam));
+        let on = of(own, from(union, 1, near.clone()));
+        let minted = decided(in_member_space(lies(seam, on), own, 3, |by| by, &[]));
+        assert_eq!(minted.relation, topo::Relation::Meet);
+        assert!(minted.cells.contains(&cell(1, &near)));
+        assert_eq!(minted.cells.len(), 2);
     }
 
     /// **A carrier pair's row is never a fold step's**: an `OnCarrier`
@@ -7879,7 +8013,7 @@ mod union_row_tests {
             in_own(from(union, 3, member(3, EntityKind::Face, CapEnd::End))),
             in_own(merged),
         );
-        let _ = in_member_space(pair, own, 3, |by| by);
+        let _ = in_member_space(pair, own, 3, |by| by, &[]);
     }
 
     /// **A join of a line with itself is structure, and a join of two
@@ -7910,9 +8044,7 @@ mod union_row_tests {
         assert!(!joins_one_line(&joined(edge(1), edge(2))));
         let two = joined(merged([1, 2]), merged([1, 3]));
         assert!(!joins_one_line(&two));
-        let Ok(spelled) = in_member_space(two, own, 3, |by| by) else {
-            panic!("two lines joined are a row")
-        };
+        let spelled = decided(in_member_space(two, own, 3, |by| by, &[]));
         let cells = [1, 2, 3].map(|m| NamedCell::Entity {
             input: VarId::new(1, m),
             name: member(m, EntityKind::Edge, CapEnd::Start),

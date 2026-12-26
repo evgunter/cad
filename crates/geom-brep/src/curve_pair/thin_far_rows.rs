@@ -1,5 +1,5 @@
 //! **A thin, far ellipse's level reads no definite verdict against the
-//! truth** (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+//! truth** (`work/curve/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 //! The level `F` that the coplanar subdivision and the window read
 //! ([`super::pose`]'s `Level`) divides by the squared semi-axes, so its
 //! rounding read as a length through the larger semi-axis grows with the
