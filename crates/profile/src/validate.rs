@@ -3830,6 +3830,46 @@ mod pair_question_rows {
             }
         }
     }
+
+    /// **An ellipse arc's pair leaves the pair's own verdict and none of the
+    /// planar reader's**, over a box as at a member: half an ellipse and a
+    /// line that is clear of it; and one that crosses it, which says how
+    /// beside. *Not yet*: over a box, the reader leaves one reading open
+    /// beside the answer
+    /// (`work/ovoid/a-boxed-line-beside-an-ellipse-arc-leaves-its-own-point-open.md`).
+    ///
+    /// Red with the reader asked outside the question.
+    #[test]
+    fn an_ellipse_arcs_pair_leaves_one_answer() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        fn record<T: StoresFoot>(x: T, band: Band) -> (bool, geom_core::k_stats::Recorded) {
+            let k = T::from_f64;
+            let half = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(k(0.0), k(0.0)),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u: k(2.0),
+                semi_v: k(1.0),
+                sweep: T::pi(),
+            });
+            let arc = seg((k(2.0), k(0.0)), (k(-2.0), k(0.0)), half, band);
+            let line = seg((x, k(0.5)), (x, k(3.0)), Segment::Line, band);
+            let (got, left) = judged(arc, line, band);
+            (got.is_ok(), left)
+        }
+        let boxed = Interval::from_bounds(3.0 - 1e-3, 3.0 + 1e-3);
+        let (clear, over) = record(boxed, band);
+        assert!(clear && over.verdicts.len() == 1, "{over:?}");
+        for x in [3.0 - 1e-3, 3.0, 3.0 + 1e-3] {
+            let (clear, left) = record(x, band);
+            assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
+            assert_eq!(over.verdicts, left.verdicts, "{x}");
+        }
+        let (clear, left) = record(0.5, band);
+        assert!(
+            !clear && left.verdicts.len() == 2 && left.escalations.is_empty(),
+            "{left:?}"
+        );
+    }
 }
 
 /// **A box that places a point in a loop leaves every member's answer and
