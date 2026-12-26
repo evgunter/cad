@@ -2,12 +2,14 @@
 id: a-spheroid-face-tessellates-within-its-own-sizing-theorem
 kind: unit
 title: A spheroid face tessellates on the sphere's chart and pole fans, sized by its own pinned worst-triangle theorem
-status: dispatched
+status: closed
+branch: ovoid/spheroid-mesh
 opened: 2026-11-22
 priority: P0
 cost: M
+closed: 2026-12-26
+pr: 11524
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
 ---
 
 
@@ -59,3 +61,12 @@ without a constant the README does not class, **stop and report**.
 - 2026-12-24 — Two facts from the spheroid kind (PR 10328), true off the surface, that this unit meets:
   - **The residual's size is no distance.** At the band it is the distance `δ` to first order. Farther outside it is between `δ/(a/c + c/a)` and `δ`. Farther inside it is at least `δ`, so as a clearance it is on the unsafe side.
   - **The inverse is no foot.** A point `δ` off the surface reads the place on its ray from the centre, up to `(a/c + c/a)/2 · δ` from it: 5δ at 10:1. So a point within ε can read a place outside ε. The azimuth is exact. A door that needs a foot brings its own.
+
+- 2026-12-26 — **The check-first.** The sphere has no sizing of its own for the fan: its steps read the latitude nearest the equator and one radius, which would not hold at a prolate pole. The spheroid's steps read both ends of the face's latitudes, and a pole is an end, so the fan is held by the same theorem. It needs no constant.
+- 2026-12-26 — **The last bullet is not met here.** This unit lands before the revolve, so its bodies are a sphere's stretched by test support. The revolve's own go to `a-spheroid-face-is-read-by-every-reader-at-rest`, which lands last. What the lattice leaves on the table is `a-spheroids-lattice-is-finer-than-its-own-bound-asks` (TESSLANE).
+
+## Closed
+
+2026-12-26, PR 11524. Left: the revolve's own bodies, on
+`a-spheroid-face-is-read-by-every-reader-at-rest`; the lattice's losses, on
+TESSLANE's `a-spheroids-lattice-is-finer-than-its-own-bound-asks`.
