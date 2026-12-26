@@ -1262,7 +1262,9 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// rim's operand first and `VertexOnCurvedFace` with the rod first at
 /// `z = y/2`; at `z = 0`, from one zero off to ten either side,
 /// `VertexOnVertex` (to four zeros) or `Containment` (past them) with the
-/// rim's operand first and `Crossing(OnEdge)` with the rod first
+/// rim's operand first and, with the rod first, `EdgeEnd` on the cap's
+/// plane: the rod's end in the band's gap of that plane, read as its
+/// vertex's since PR 10851, where it read `Crossing(OnEdge)` before
 /// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
@@ -1327,7 +1329,10 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                 let by_order = if what.ends_with("z = y/2") && (0.5..10.0).contains(&k.abs()) {
                     Some("Coincidence(VertexOnCurvedFace, Moot)")
                 } else if what != "the steep end" && (1.0..=10.0).contains(&k.abs()) {
-                    Some("Crossing(OnEdge)")
+                    // The rod's end in the band's gap of the cap's plane,
+                    // read as its vertex's since PR 10851 (it read
+                    // `Crossing(OnEdge)` before).
+                    Some("EdgeEnd(EndAtFace { operand: A, ")
                 } else {
                     None
                 };
@@ -1337,10 +1342,15 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
                     } else {
                         "VertexOnVertex"
                     };
-                    assert_eq!(
-                        [kinds[0].as_deref(), kinds[1].as_deref()],
-                        [Some(rim_first), Some(rod_first)],
-                        "{cut}, {op}: the rim's operand first, then the rod"
+                    let got = [kinds[0].as_deref(), kinds[1].as_deref()];
+                    assert!(
+                        got[0] == Some(rim_first)
+                            && got[1].is_some_and(|g| g == rod_first
+                                || (rod_first.starts_with("EdgeEnd")
+                                    && g.starts_with(rod_first)
+                                    && g.ends_with("read: Plane })"))),
+                        "{cut}, {op}: the rim's operand first, then the rod: got {got:?}, \
+                         want {rim_first} and {rod_first}"
                     );
                 } else if kinds[0] != kinds[1] {
                     unlike.push(format!("{cut}, {op}: {kinds:?}"));
