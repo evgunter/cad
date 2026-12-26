@@ -789,8 +789,33 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
-    let c = product_coefficients((x, 1), (y, 1), |a, b| Vector([a * b]))?;
-    Some(c.into_iter().map(|v| v.0[0]).collect())
+    Some(row_product_terms(x, y)?.collect())
+}
+
+/// **[`row_product`]'s coefficients in order, each formed as it is asked
+/// for**, so a caller that keeps a short row outside the heap allocates
+/// nothing. Each is the grids' fold of one coefficient
+/// (`product_coefficients`), term by term in ascending index of `x`: the
+/// same operations on the same operands
+/// (`tests::a_rows_product_folds_as_the_reference_at_every_scalar`). `None`
+/// for an empty row.
+pub fn row_product_terms<'a, T: Real>(
+    x: &'a [T],
+    y: &'a [T],
+) -> Option<impl Iterator<Item = T> + 'a> {
+    let (p, q) = (x.len().checked_sub(1)?, y.len().checked_sub(1)?);
+    #[cfg(test)]
+    tests::PRODUCTS.with(|n| n.set(n.get() + 1));
+    let weights = AxisWeights::of(p, q);
+    Some((0..=p + q).map(move |k| {
+        let term = |i: usize| {
+            let product = x[i] * y[k - i];
+            weights.pair(i, k - i).map_or(product, |w| product * w)
+        };
+        let first = k.saturating_sub(q);
+        let sum = (first + 1..=k.min(p)).fold(term(first), |sum, i| sum + term(i));
+        weights.divisor(k).map_or(sum, |d| sum / d)
+    }))
 }
 
 /// The Bernstein product of the grids `a` and `b` under the bilinear
@@ -809,8 +834,8 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// grid its coefficients and its `v` count: coefficient `(k, l)` is
 /// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
 /// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` for an empty grid. The coefficients are borrowed as their
-/// caller holds them, so a row of scalars is not copied into a grid.
+/// ascending `b` index (D9). `None` for an empty grid. A curve's row states
+/// its own fold, the same one ([`row_product_terms`]).
 ///
 /// **`compose`'s `bern_mul_row` states the same product with the other
 /// association**: a memoized outward quotient weight per term, on
