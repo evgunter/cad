@@ -65,3 +65,24 @@ measures the pair could say which of the two it is.
 The shape to copy is `editor_core::Quieting`: the measure, its two references, `= 0`, and the edits that author it. Where the dropped mate held a contact that the rest of the bundle leaves, the fault carries the claim that says it and the sentence is rendered from it. Where the kernel cannot state one, the clause goes.
 
 Not checked: whether the mate layer can name the two cells where it refuses.
+
+## 2026-12-25 — the one mate is named (PR 11087)
+
+The fault carries `finer`, the kind of the one mate and the order that the
+mates are taken in, and the recourse begins with it: "where they cross, write
+one flag mate in their place, each side constraint 1's plane cut by
+constraint 2's plane". Python reads `finer_kind` and `finer_order`, and
+`Doc.finer_mate` writes the mate.
+
+Left: which freedom is fixed twice, two mates that contradict, and the
+assertion that the recourse advises.
+
+Of the two that contradict, `Doc.finer_mate` and the kernel's `finer_mate`
+measure the pair, and say that they face opposite ways, that an axis is not
+square to the plane, or that no copy holds both (`mate::NoFinerMate`). The
+refusal itself is the edit door's, which reads no geometry, so it states its
+condition ("where the axis is square to the plane") and does not check it.
+
+Owed as well: where the bundle leaves a freedom beside the one mate, the
+refusal says that a slide or a spin is left, and not which value to write for
+it (`Coord.slide()` beside a flag mate, `Coord.spin()` beside a pivot).

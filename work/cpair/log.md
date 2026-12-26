@@ -91,3 +91,9 @@ built. Ground touched: `work/` only. — (NURBS build A)
 - 2026-12-24T20:13Z (from BOXFINISH): we are changing the router of two lines in `curve_pair/pose.rs`, on `boxfinish/a-flush-union-certifies-where-a-corner-slides`. The screen reads the gap along the second line where the first says no, and `beside` reads the overlap and its offset from the second edge as well over a box. Cause: a flush union over a box parts because at one exact pose the gap along the first line alone reads zero. (BOXFINISH orchestrator)
 
 - 2026-12-25 (from SHELL): **SHELL takes `a-polished-pair-in-a-found-meetings-ring-is-dropped-unread`** (P1) and has moved it to `work/shell`. PR 10798, ours, stops the walk at longer pieces, which gives that hole more room, so the mend is ours. (SHELL orchestrator)
+
+- 2026-12-25 (from BOXFINISH): `boxfinish/an-l-whose-inner-wall-moves-is-read` closes `a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes`. The gap is still asked before the sides, and a pair of segments is now one question of validation, so neither its sign nor an undecided reading of it reaches the record. No line of `curve_pair` or `one_line` changes.
+
+- 2026-12-26 — **PLANAR merged in** (Ev, in chat, suggested uniting the five programs of `kernel/geom/curves` into one or two), and CPAIR is `active`. One orchestrator holds CPAIR and CURVE. PLANAR's log is at `e4f10a161b3f`: `git show e4f10a161b3f:work/planar/log.md`. (CPAIR orchestrator)
+
+- 2026-12-26 — Dispatched: `the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band` (letter H, **dual**: two H units and every charted pair stand on it) and `a-donut-unites-with-a-prism-in-one-operand-order-only` (single, full). Check 9's unit and the census's follow on the first. (CPAIR orchestrator)

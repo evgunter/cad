@@ -314,9 +314,7 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let r = radial(w, axis);
@@ -324,7 +322,7 @@ fn outward(
             // − axis·sin α)` at `v < 0`, whose point lies along
             // `−radial(u)`.
             let tilt = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };
-            r * (half_angle.cos() / r.norm()) - axis * (tilt * half_angle.sin())
+            r * (slope.cos() / r.norm()) - axis * (tilt * slope.sin())
         }
         S::Sphere { frame, .. } => {
             let center = frame.origin();
@@ -359,12 +357,10 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = split(p - apex, axis);
-            let (s, c) = (half_angle.sin(), half_angle.cos());
+            let (s, c) = (slope.sin(), slope.cos());
             // The meridian section is two rays from the apex,
             // `t·(s, ±c)`, `t ≥ 0` in `(ρ, h)`.
             [1.0, -1.0]
@@ -2285,8 +2281,8 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 }
 
 /// **A ringless cone face near its apex meshes sound**
-/// (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
-/// one step up from `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
+/// (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
+/// one step up from `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
 /// T1's cone and its box at `s = 0.03` ([`t1_toward_the_apex`]): A ∩ B
 /// and B ∩ A keep no ring, and at `δ = 5·10⁻³` the mesh passes
 /// `check_mesh` and is the body's. With the cone arm reading the ear

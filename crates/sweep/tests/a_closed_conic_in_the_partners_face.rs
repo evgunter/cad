@@ -283,7 +283,7 @@ fn a_boss_on_a_plate_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
             assert!(
                 v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
                 "{what}: [{}, {}] against {want}",
@@ -1985,10 +1985,7 @@ fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: topo::BooleanDecision::ArcCylinderRoots,
-                    ..
-                })
+                Err(BooleanError::CurvedPierceEscalated { asked, .. }) if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
             ),
             "{op}: {:?}",
             got.map(|_| "a body")

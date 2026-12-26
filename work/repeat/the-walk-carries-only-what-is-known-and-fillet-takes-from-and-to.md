@@ -5,14 +5,23 @@ title: The walk carries only what is known; fillet(from, r, to) and arc_onto(tar
 status: parked
 opened: 2026-12-08
 priority: P1
-cost: X
-points: 40
-blocked_on: [continue-to-and-the-bare-leg-end-rows-retire, tangent-arc-to-retires-into-arc-to-end]
+cost: M
+blocked_on: [arc-onto-names-its-arrival-direction-in-its-target, the-entry-is-one-value-start-p, one-fillet-verb-draws-every-piece-at-its-own-step, the-four-fillet-verbs-and-their-arrival-states-retire, the-tip-is-five-shapes-and-the-walk-holds-nothing-else]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 
 
-Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev, 2026-12-08). Read §2's "The state is what is known so far about …" paragraph, the Fillet section, §2a item 6, §4 item 1 and §5 Representation first: they are the spec.
+**Cut into five units on 2026-12-26**, in this order:
+
+1. `arc-onto-names-its-arrival-direction-in-its-target` and `the-entry-is-one-value-start-p`, beside each other;
+2. `one-fillet-verb-draws-every-piece-at-its-own-step`, which starts at the same time;
+3. `the-four-fillet-verbs-and-their-arrival-states-retire`, stacked on it, and landing with it;
+4. `the-tip-is-five-shapes-and-the-walk-holds-nothing-else`.
+
+What is left on this row is the independent audit and the last of "Done
+when". The rest of the body is the whole design's list, to check against.
+
+Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev, 2026-12-08). Read §2's "The state is what is known so far about …" paragraph, the Fillet section, §2a item 6, §4 item 1 and §5 Representation first: they are the spec.
 
 ## What changes
 
@@ -38,7 +47,9 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 - **Checked rows.**
   - `line_to(q)` is allowed from any tip whose outgoing bearing is bound.
   - `Bulge`, `Via` and `Center` arcs, `arc_onto` and a fused incoming arc are allowed at a bound bearing and refuse with `DepartureOffDirection`.
-  - The junction check runs at the piece leaving the corner, using that piece's own arm. The seam check uses the arriving leg only. Validation reads the lesser of the two legs' arms, so the two would disagree beside a short leg: `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two` is Ev's choice, and comes first.
+  - The junction check stands outside the steps, and reads each joint, the
+    seam's too, off its two drawn pieces over the lesser of their arms
+    (Ev, PR 11353).
 - **Pieces.**
   - `along` draws RunIn and Arc. `ends_at`, the arc arrivals and `along(Start)` draw RunIn, Arc and RunOut.
   - Every piece is filled at its own step. `RoleList` is keyed on the step's written form.
@@ -66,9 +77,8 @@ Parked until `[ev]` PR 8631 is signed off and SMOOTH's three units below land. B
 
 ## Sequencing and ground
 
-- It waits on SMOOTH's `arc-to-gains-the-end-mode`, `continue-to-and-the-bare-leg-end-rows-retire` and `tangent-arc-to-retires-into-arc-to-end`.
-- SMOOTH's `the-fused-verbs-take-end-and-radius-at-every-directed-tip` and `a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it` are reshaped by this ruling: there are no separate fused verbs, and `line_to` is checked from any bound bearing. Announced on smooth's log.
-- It crosses PROFILE's `crates/profile/src/path*`, BORDERS' and TALLY's `eval/`, DOCTAIL's and SELFREF's `program.rs`, TRACE's `trace.rs`, PYDOOR's `crates/pncad-py`, and CHROME's and VSEAM's `viewer/src/sketch.rs`. It is persist ground: announce on the away channel before landing.
-- Priced at 40 points by hand: three cuts across eight programs' ground, a persisted step-set change with re-blessed goldens, and two surfaces. Cut it into units before dispatch. The verb collapse and the state types are one cut, the levers and checked rows another, and the surfaces a third.
-- Review: dual FULL on Opus 5.5 (Fable unavailable).
-- `a-close-to-start-lists-a-leg-it-never-draws` closes with it, since `CloseTo` is deleted.
+It crosses PROFILE's `crates/profile/src/path*`, BORDERS' and TALLY's
+`eval/`, DOCTAIL's and SELFREF's `program.rs`, TRACE's `trace.rs`,
+PYDOOR's `crates/pncad-py`, and CHROME's and VSEAM's
+`viewer/src/sketch.rs`. It is persist ground: announce on the away
+channel before each landing.

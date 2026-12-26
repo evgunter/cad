@@ -121,11 +121,10 @@ the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
 as a member's is: one outside the family's range is unresolved and typed,
-and the members that stay keep their own keys and names. Every reader
-of a `Bodies` takes any of these. *Not yet:* a family less a member
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`). A list of one builds that body, and an empty
-one builds the typed empty body, so a family whose count reaches 1 or 0
-still builds. *Not yet:* naming a written-out list so that several
+and the members that stay keep their own keys and names. Every reader of
+a `Bodies` takes any of these. A list of one builds that body, and an
+empty one builds the typed empty body, so a family whose count reaches 1
+or 0 still builds. *Not yet:* naming a written-out list so that several
 readers share it
 (`work/selfref/a-written-out-list-of-bodies-cannot-be-named.md`).
 
@@ -174,7 +173,7 @@ parents. This is why:
 - **A row names member cells.** One the fold minted is spelled as the
   member cells it is made of, so one fact has one spelling. Its relation
   is `Meet`, the carriers sharing a point; `OnCarrier` stays only for
-  one member vertex on one member cell.
+  one member's own vertex or edge on one member cell.
 - **A step builds the same body and rows from a verdict it is handed as
   from one it decides.**
 

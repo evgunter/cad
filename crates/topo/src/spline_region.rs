@@ -40,15 +40,17 @@
 //! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
+use core::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
+use geom_core::SizedPass;
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
 use crate::body::Body;
-use crate::chain_parity::{ChainSideUnread, Side};
+use crate::chain_parity::{ChainSideUnread, Pending, Side};
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
@@ -68,15 +70,17 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a cap that stands
+/// How many times a kept cell is quartered at most. It stands
 /// behind the band's own floor ([`Patch::extent`]): it is met first only
 /// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
 /// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
 /// unsettled with no word of which: its callers hold one `None` for a
 /// reading that stopped on no decision in band.
+// work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).
+// work-bound: unsettled — as `CELL_DEPTH`: two faces not shown apart are glued; every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_VISITS: usize = 1 << 13;
 
 /// The work one reading may do before it stands unsettled: bounds on
@@ -111,7 +115,7 @@ impl Caps {
 pub(super) fn spline_face_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Result<(CurvedPlacement, Option<Foot>), ContainError> {
     // Reached on a face the caller read as a spline chart (the curved
@@ -187,6 +191,79 @@ pub(super) fn spline_chart_placement<T: Decide>(
     }
 }
 
+/// A chart's Bézier cells and a face's trim over them.
+type CellsAndTrim<V> = (Vec<Patch<V>>, Trim<V>);
+
+/// **What of a spline face's chart lies off the face**, read box by box for
+/// a walk over the chart ([`geom_brep::curve_face::spline_face::OffTheFace`]).
+/// The trim is read once, where a first box is asked about.
+pub(super) struct OffTheTrim<'b, T: Decide> {
+    body: &'b Body<T>,
+    face: FaceKey,
+    chart: &'b NurbsSurface<T>,
+    band: Band,
+    read: OnceCell<Option<CellsAndTrim<T::Value>>>,
+    /// The boxes read in band, which their halves replace.
+    pending: RefCell<Pending>,
+}
+
+impl<'b, T: Decide> OffTheTrim<'b, T> {
+    /// `face`'s, on its `chart`.
+    pub(super) fn of(
+        body: &'b Body<T>,
+        face: FaceKey,
+        chart: &'b NurbsSurface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            body,
+            face,
+            chart,
+            band,
+            read: OnceCell::new(),
+            pending: RefCell::default(),
+        }
+    }
+
+    /// Whether the whole chart box `[u, v]` is decided `Out` of the trim
+    /// ([`Trim::place`]): every piece of every loop is clear of it past the
+    /// band, in metres along the surface, in each copy a period apart, and
+    /// it lies outside. So one that holds any of the boundary, a whole hole
+    /// say, is not off. `false` where the trim is not read.
+    pub(super) fn holds(&self, [u, v]: [(f64, f64); 2]) -> bool {
+        let read = self.read.get_or_init(|| {
+            let cells = bezier_cells(&self.chart.value_view())?;
+            let trim = Trim::of(
+                self.body,
+                self.face,
+                self.chart,
+                &cells,
+                PIECE_VISITS,
+                self.band,
+            )?;
+            Some((cells, trim))
+        });
+        let Some((cells, trim)) = read else {
+            return false;
+        };
+        let side = self.pending.borrow_mut().read(
+            || trim.place(cells, Rect { u, v }, self.band),
+            |side| match side {
+                Side::Near(why) => why.in_band(),
+                Side::In | Side::Out => None,
+            },
+        );
+        matches!(side, Side::Out)
+    }
+
+    /// The walk answered, so whatever box was read in band was settled by
+    /// its halves. Without this the readings in band stand, beside the
+    /// walk's refusal.
+    pub(super) fn answered(self) {
+        self.pending.into_inner().past();
+    }
+}
+
 /// **A foot in a spline face's trim**: its chart point, and the margin
 /// its distance from the query was decided within the band at, the
 /// decision that puts the query on the face.
@@ -218,7 +295,7 @@ pub(crate) fn read<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
 ) -> Reading {
     read_capped(body, face, chart, q, band, Caps::READ)
@@ -298,7 +375,7 @@ fn read_capped<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     chart: &NurbsSurface<T>,
-    q: Point3<T>,
+    q: Point3<T::Value>,
     band: Band,
     caps: Caps,
 ) -> Reading {
@@ -309,14 +386,9 @@ fn read_capped<T: Decide>(
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
-    carrier_walk(
-        &on_chart,
-        &cells,
-        q.map(Real::without_tangent),
-        band,
-        caps,
-        |rect| trim.place(&cells, rect, band),
-    )
+    carrier_walk(&on_chart, &cells, q, band, caps, |rect| {
+        trim.place(&cells, rect, band)
+    })
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,
@@ -416,6 +488,7 @@ fn carrier_walk<T: Decide<Value = T>>(
 }
 
 /// The cells [`none_within`] may visit before it proves nothing.
+// work-bound: cap — nothing is proved: a point in a solid refuses as `RegionRayExhausted`, and a ray is left to another ray, each of which that answers agrees
 const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within
@@ -450,9 +523,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
             SplineRegionRead::Ball,
             Margin::of(cell.floor(c).value() - r),
             band,
-            "a cell not shown past the ball is placed against the trim, or quartered",
+            "a proof: a member's cell past the ball has every part past it, and a refusal rests on \
+             what was not shown",
         );
-        if past.shows_positive() {
+        if past.prunes(SizedPass::Positive).is_some() {
             continue;
         }
         wanting.note(&past);

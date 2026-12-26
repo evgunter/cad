@@ -332,7 +332,7 @@ fn a_member_reading_a_family_whole_is_rebuilt_when_any_member_moves() {
         doc,
         Node::Assemble {
             members: Bodies::Spelled(vec![
-                editor_core::Spell::All(BodyRead::plain(tall)),
+                editor_core::Spell::all(BodyRead::plain(tall)),
                 editor_core::Spell::One(BodyRead::indexed(tall, vec![var(k)])),
             ]),
         },

@@ -12,7 +12,9 @@ use geom_core::{Decide, Lit, Real, lit};
 pub(crate) const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
 
 /// The most pieces an edge's span is halved into: past it the count is no
-/// longer its `f64`, and a parameter has no more bits to cut.
+/// longer its `f64`. [`FINEST_PIECE`] ends the halving first on any edge
+/// shorter than some `7·10¹³` ε.
+// work-bound: floor — a piece is `2⁻⁵²` of its edge, and `FINEST_PIECE` has ended the halving before it on any edge shorter than some `7·10¹³` ε
 pub(crate) const MOST_PIECES: u64 = 1 << 52;
 
 /// An upper bound on the length of `carrier` over `span`.

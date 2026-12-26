@@ -255,7 +255,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         .expect("the pitch is a length"),
         tol,
     );
-    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The fins are the binder's yield: what every reader outside
@@ -270,7 +270,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     let union = insert(
         &mut doc,
         Node::Union {
-            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::All(group.into())]),
+            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::all(group)]),
         },
         tol,
     );
