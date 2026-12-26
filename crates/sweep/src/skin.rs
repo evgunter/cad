@@ -1427,13 +1427,9 @@ fn skin_with<T: SpanLocate>(
         }
         at += if lane.is_some() { 3 } else { 4 };
     }
-    // Either door is the `w > 0` door (and the count door). Where no row's
-    // weight was solved for, the wall is over one column of them.
-    match constant.into_iter().collect::<Option<Vec<T>>>() {
-        Some(column) => NurbsSurface::over_one_column(knots_u, knots_v, control, &column),
-        None => NurbsSurface::new(knots_u, knots_v, control, weights),
-    }
-    .map_err(built)
+    // `NurbsSurface::new` is the `w > 0` door (and the count door), and
+    // sees where the weights are one column.
+    NurbsSurface::new(knots_u, knots_v, control, weights).map_err(built)
 }
 
 // ---------------------------------------------------------------------
@@ -2356,23 +2352,13 @@ fn section_slab<T: SpanLocate>(
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
     let knots_v =
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-    let control = (0..n)
-        .flat_map(|i| [lower.control()[i], upper.control()[i]])
-        .collect();
-    let (below, above) = (lower.held_weights(), upper.held_weights());
-    let knots_u = lower.knot_values().clone();
-    let one_column = below
-        .iter()
-        .zip(above)
-        .all(|(a, b)| a.same_in_every_channel(*b));
-    if one_column {
-        NurbsSurface::over_one_column(knots_u, knots_v, control, below)
-    } else {
-        let weights = below.iter().zip(above).flat_map(|(a, b)| [*a, *b]);
-        NurbsSurface::new(knots_u, knots_v, control, weights.collect())
-    }
-    .map(Arc::new)
-    .map_err(built)
+    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.held_weights()[i]);
+    let (control, weights) = (0..n)
+        .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
+        .unzip();
+    NurbsSurface::new(lower.knot_values().clone(), knots_v, control, weights)
+        .map(Arc::new)
+        .map_err(built)
 }
 
 /// **What v-parameters will a loft put my sections at?** — the

@@ -416,8 +416,8 @@ mod tests {
         let (_, net) = trim_in_cover(vec![chord(0.6, 1.4)], &held([end, end]), band()).unwrap();
         assert_eq!(laid(&net), (0.0, 2.0));
         let member = NurbsSurface::<f64>::new(
-            shape.knots_u_f64_interim().clone(),
-            shape.knots_v_f64_interim().clone(),
+            shape.knot_values_u().clone(),
+            shape.knot_values_v().clone(),
             shape.control().to_vec(),
             (0..nu * nv)
                 .map(|k| at(k / nv, [Interval::point(1.0), Interval::point(1.2)]).lo())
