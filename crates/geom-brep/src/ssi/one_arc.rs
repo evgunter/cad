@@ -104,8 +104,8 @@ use super::boundary::{
 };
 use super::certify::ChartWindow;
 use super::enclose::{
-    Box3, ChartPhi, JetOrder, NurbsBoxes, UvWindow, implicit_enclosure,
-    implicit_gradient_enclosure, implicit_sign_enclosure, refused_box,
+    Box3, ChartPhi, FormOver, JetOrder, NurbsBoxes, UvWindow, implicit_enclosure,
+    implicit_gradient_enclosure, refused_box,
 };
 use super::exhaust::UvRect;
 use super::section::{SectionReader, magnitude, sign};
@@ -1434,16 +1434,16 @@ fn face_walk<T: CertifiedBounds>(
     let (i, j) = ((k + 1) % 3, (k + 2) % 3);
     let mut budget = *walk.pieces;
     let walked = bisect_within([(whole, 0)], &mut budget, |(x, depth)| {
-        if sign(implicit_sign_enclosure(s1, x)).is_some()
-            || sign(implicit_sign_enclosure(s2, x)).is_some()
-        {
+        let f1 = FormOver::of(s1, x);
+        if sign(f1.sign).is_some() {
             return Step::Settled;
         }
-        let grads = [
-            implicit_gradient_enclosure(s1, x),
-            implicit_gradient_enclosure(s2, x),
-        ];
-        let image = image_with(s1, s2, x, (i, j), grads);
+        let f2 = FormOver::of(s2, x);
+        if sign(f2.sign).is_some() {
+            return Step::Settled;
+        }
+        let grads = [f1.gradient(), f2.gradient()];
+        let image = image_with(x, (i, j), grads, || [f1.at_centre(), f2.at_centre()]);
         let face = walk.folds.as_ref().map(|&(_, hi, _)| (k, hi));
         match image.and_then(|k| classify(x, (i, j), k)) {
             Some(Krawczyk::One(root)) => {
@@ -1589,24 +1589,31 @@ fn image<T: CertifiedBounds>(
         implicit_gradient_enclosure(s1, x),
         implicit_gradient_enclosure(s2, x),
     ];
-    image_with(s1, s2, x, ij, grads)
+    let c = x.center();
+    let mid = Box3::between(c, c);
+    image_with(x, ij, grads, || {
+        [s1, s2].map(|s| implicit_enclosure(s, mid))
+    })
 }
 
-/// [`image`], given the pair's gradients over `x`.
-fn image_with<T: CertifiedBounds>(
-    s1: &Surface<T>,
-    s2: &Surface<T>,
+/// [`image`] over `x`, given the pair's gradients over it and their values
+/// at its centre. `None` too where `x` has width along its held axis, since
+/// its centre stands for no one face there.
+fn image_with(
     x: Box3,
     (i, j): (usize, usize),
     [g1, g2]: [[Interval; 3]; 2],
+    at_centre: impl FnOnce() -> [Interval; 2],
 ) -> Option<(Interval, Interval)> {
     let (xi, xj) = (side(x, i), side(x, j));
     if !(xi.is_certified() && xj.is_certified()) {
         return None;
     }
-    let (mi, mj) = (xi.middle()?, xj.middle()?);
-    let m = with_side(with_side(x, i, pt(mi)), j, pt(mj));
-    let (f1, f2) = (implicit_enclosure(s1, m), implicit_enclosure(s2, m));
+    side(x, 3 - i - j).ends().and_then(Ends::point)?;
+    // The very point `at_centre` is read at.
+    let c = x.center();
+    let m = [c.x, c.y, c.z];
+    let (mi, mj) = (m[i], m[j]);
     let jac = [[g1[i], g1[j]], [g2[i], g2[j]]];
     if !jac.iter().flatten().all(|v| v.is_certified()) {
         return None;
@@ -1622,6 +1629,7 @@ fn image_with<T: CertifiedBounds>(
     if !det.is_finite() || det == 0.0 {
         return None;
     }
+    let [f1, f2] = at_centre();
     let y = [[d / det, -b / det], [-c / det, a / det]].map(|row| row.map(pt));
     let (di, dj) = (xi - pt(mi), xj - pt(mj));
     let row = |r: usize, m: f64| {
