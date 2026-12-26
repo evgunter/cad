@@ -75,3 +75,12 @@ component is zero as a function:
 that no construction decided: a distance is `√(u²)`, which the tier writes `|u|` (the rods' axes are one).
 Writing the sign at one site parts it from those. So the unit writes none, and `u − |u|` is still what stops the ball
 over ±1e-3, and the cone's `Envelope` holds a magnitude whose maker was not found.
+
+## Plain rules with a dial of their own (2026-12-26)
+
+The folds cost the die 52 s for 3.7 s when they were first timed. 50 of those were one reading of check 6's,
+which walked a ball's seam out and back and asked it for a zero that no attempt proves; PR 11279 took the question away.
+What is left is an identity that no attempt proves, asked again in each: the closed form is wider than the
+atom, so the two kept-atom attempts paid for it twice more (`EnvelopeRead::MapResidual` on the tube's elbow). So the
+folds are `SymRules::trig_of_asin`, on in the shipped rules and shut in the kept-atom masks. A zero that needs
+a fold and a kept atom together is not proved.

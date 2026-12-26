@@ -31,6 +31,14 @@ turns about an axis through the origin and then translates, and `less` is
 `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`
 panics with the same words (its way there was not traced).
 
+**Four more slow rows of `sweep` panic so** (2026-12-26, their ways there not
+traced). They meet a cone's apex with a ball, a rod or a cone, and a ball with a turned rod:
+
+- `a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order`
+- `a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order`
+- `a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order`
+- `the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod`
+
 **What happens**: `Held::agreed` (`crates/geom-core/src/ladder.rs`) panics
 with "a point ladder's rung left a reading over a box (climb_agreeing says
 what T owes)". The way there is `boolean_op` → `through_the_join` →
