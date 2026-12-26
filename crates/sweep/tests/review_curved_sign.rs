@@ -291,10 +291,11 @@ fn numbers(seed: u64) -> impl FnMut() -> f64 {
 }
 
 /// `draws` boxes about each body's edges: how many rays answer with nothing
-/// open, how many whole questions do, and each member of those that answers
-/// another side, refuses or leaves something open, or of a whole question
-/// leaves another record. One ray's own verdicts are not compared, since no
-/// leaf holds them (`review_band_rays`).
+/// open, how many whole questions a leaf would certify, and each member of
+/// those that answers another side or refuses, or leaves something open, or of
+/// a whole question leaves another record. One ray's own verdicts are not
+/// compared, since no leaf holds them (`review_band_rays`). A whole question
+/// that no leaf would certify still holds its members to its side.
 fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -330,16 +331,22 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
                 if over.side.is_none() || !over.open.is_empty() {
                     return;
                 }
-                certified[asked] += 1;
+                // A leaf certifies where its middle leaves the box's record.
+                let middle = one(0.5);
+                let certifies = middle.open.is_empty() && middle.verdicts == over.verdicts;
+                certified[asked] += usize::from(asked == 0 || certifies);
                 for g in [0.5, 0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
                     let m = one(g);
-                    let recorded = asked == 0 || m.verdicts == over.verdicts;
-                    if m.side == over.side && m.open.is_empty() && recorded {
+                    let alike = match asked {
+                        0 => m.open.is_empty(),
+                        _ => !certifies || m.open.is_empty() && m.verdicts == over.verdicts,
+                    };
+                    if m.side == over.side && alike {
                         continue;
                     }
                     bad.push(format!(
-                        "{} {} [{:.3}, {:.3}] ε at {g}, asked {asked}, along {ray:?} by {along:?} from {q:?}: {:?} for {:?}, {} open, {}",
-                        BODIES[which], f.label, lo / eps, hi / eps, m.side, over.side, m.open.len(),
+                        "{} {} [{:.3}, {:.3}] ε at {g}, asked {asked}, along {ray:?} by {along:?} from {q:?}: {:?} for {:?}, open {:?}, {}",
+                        BODIES[which], f.label, lo / eps, hi / eps, m.side, over.side, m.open,
                         m.says.chars().take(200).collect::<String>()
                     ));
                 }
