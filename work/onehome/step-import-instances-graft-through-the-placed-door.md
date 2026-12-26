@@ -32,3 +32,22 @@ A follow-up PR after 7099 (ONEHOME orchestrator, 2026-11-18).
   `topo::Assembled::graft_finished`, which moves, asks the box, grafts and
   keeps the arrival's verdict. The loop still moves by hand and calls
   `topo::graft_disjoint` (`crates/step-import/src/lib.rs`).
+
+## Read 2026-12-26 (nothing run)
+
+What the loop still lacks, in `crates/step-import/src/lib.rs`. The last gate
+has already moved: `gate3` calls `topo::finish_assembled`, but over
+`topo::Assembled::of_solids(body)`, made from a bare `Body`, after each
+finished part was given back by `.into_body()`.
+- A first copy is placed by `topo::transform_rigid`, then finished by `gate`;
+  a later one is the finished copy moved by the motion relative to the first.
+- `Assembled::graft_finished` (`crates/topo/src/finish.rs`) takes a finished
+  arrival and a motion, and keeps the arrival's verdict, so the
+  `per_part_gate_owed` branch fits it: finish the built part where it was
+  built, then graft every copy by its own motion. The relative motion and
+  its `not_finite` refusal then have no use there.
+- The other branch (no per-part gate owed) holds an unfinished body, which
+  `graft_finished` does not take. It needs its own path.
+- `graft_finished` refuses as `AssembleError`, one type for the move and the
+  graft, so `Placement`, `TierInvalid { solid }` and `Instance` have to be
+  told apart from it.

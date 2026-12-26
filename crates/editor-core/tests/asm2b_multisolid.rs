@@ -386,55 +386,18 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// the mint gives the part's nodes or steps other ids; the VOLUME bits
 /// and the solid count beside it are id-free, which is the half of this
 /// row that is about geometry.
-/// INTENT-LITERALS PR C moved it — a node's id is minted from slots
-/// holding variable ids — and only it. INTENT stage 2 C moved it again
-/// (the world placements are nodes of their own, and a part's names
-/// reach an instance under its placement's copy) with the volume bits
-/// and the solid count held. INTENT stage 3 B moved it once more — an
-/// instance is its own placement, so a part's names reach it with no
-/// copy wrapper of the assembly's, and the world is scheduled nowhere,
-/// so every node's position in the order is one earlier — again
-/// holding both. INTENT stage 3 C moved both: each instance is pinned
-/// by a mate whose frame is read off its own edge and vertex, so its
-/// bundle's selections are names of the evaluation, and the second
-/// copy's pose at x = 5 is re-composed from the world read's lengths
-/// and angles, which rounds — the volume lands one ulp above 2.
-/// INTENT stage 3 D moved the digest alone: the part's extrude has no
-/// side and its profile no frame, and its copy stands by `mate::stand`'s
-/// plane mate where C's world pin held it, so their mint preimages, and every id and
-/// name drawn after them, moved; the volume bits and the solid count
-/// held.
-///
-/// FLUX's spiric-budget unit moved the volume back to exactly 2, the
-/// digest held: each face is read about a vertex of its own shell
-/// rather than the world origin, so the second copy's faces at x = 5
-/// carry no lever of 5 m into the sum. Measured merging main at
-/// `be82e5ad6b` into D, the two moves add: D's digest, main's volume.
-///
-/// D′1 moved the digest alone: each construction defines its space
-/// beside its body, so every id and name drawn after one moved; the
-/// volume bits and the solid count held.
-///
-/// D′2 moved the digest alone: each instance is pinned by values on the
-/// world's axes rather than a mate read off its geometry, so its
-/// bundle's constraints, and every id and name drawn after them, moved;
-/// the volume bits and the solid count held.
-///
-/// D′3 moved the digest alone: an instance's copy carries its part's
-/// names verbatim, with no layer naming the instance, and the document's product
-/// is a `⊔` of its two copies, a node the ids after it count; the
-/// volume bits and the solid count held.
 ///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
 /// msolve14 posture), and every row's volume bits are the same.
-// Re-measured when a placement came to read its body through a source
-// it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
+///
+/// To take it again: run the row at each of the three ε and copy the
+/// digest its failure prints, with the volume bits and the solid count
+/// unmoved.
 const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 17_883_205_110_766_293_039),
-    ("1e-6", 9_077_399_503_172_850_497),
-    ("least", 17_228_918_796_442_647_451),
+    ("1e-9", 14_224_058_689_771_229_693),
+    ("1e-6", 14_072_356_338_988_709_685),
+    ("least", 3_632_355_010_387_791_391),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

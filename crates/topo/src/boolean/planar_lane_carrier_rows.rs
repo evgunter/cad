@@ -356,7 +356,7 @@ fn an_arc_touching_a_plane_inside_the_face_escalates() {
     let (b, _) = brick_face((0.5, 3.0), (1.0, 4.0), Vec3::new(0.0, -1.0, 0.0));
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
     match sweep_a(&a, &b) {
-        Err(BooleanError::Escalated { diag, .. }) => assert_eq!(
+        Err(BooleanError::Escalated(diag)) => assert_eq!(
             diag.predicate,
             Some(geom_brep::CompositeRead::PastTheBand.erased()),
             "the composite's reading escalates"
@@ -405,7 +405,7 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
     let (b, _) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
     let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
     match sweep_declared(&a, &b, &declared) {
-        Err(BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { .. }) => {}
+        Err(BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }) => {}
         other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
 }

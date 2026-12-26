@@ -1318,6 +1318,13 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
+        // No region reader takes a spheroid yet.
+        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
+            crate::solid_contain::PointInSolidError::KindUnsupported {
+                face,
+                kind: surface.kind(),
+            },
+        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
@@ -1599,6 +1606,12 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
             }
             geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
+            }
+            geom::Surface::Spheroid { .. } => {
+                return Err(crate::solid_contain::PointInSolidError::KindUnsupported {
+                    face,
+                    kind: surface.kind(),
+                });
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None

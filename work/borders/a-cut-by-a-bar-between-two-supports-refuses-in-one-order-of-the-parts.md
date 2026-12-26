@@ -42,3 +42,16 @@ divided and a later one took on.
 ## Done when
 
 Every order of both scenes builds, with one set of names.
+
+## Read 2026-12-26 (nothing run)
+
+`UNREAD` does not say which reader failed: `material.rs` gives the same words
+from `assembled`, `lost_after`, `Through::of`, `Through::absorb`,
+`Through::read_again`, `Through::restate` and `Through::respell`. So the "Why"
+above holds only as one candidate.
+Two kinds of failure are under it. In `Through::of` a face of a step's result
+has no entry in the holders or a record cites no place. In `restate` and
+`respell` a cell of the material did not read back: `Through::face`, `edge` and
+`vertex` return an unknown key unchanged, and it is refused only later, by
+`held_by(tool)` or `tool.get_face`. Next step: give each site its own words, or
+log the site, and run the one order that refuses.

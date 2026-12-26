@@ -30,14 +30,13 @@ fn a_file_holding_a_split_half_part_refuses_unreadable() {
         },
     );
     let text = save(&doc, Tol::witness()).expect("saves");
-    let at = text.find('{').expect("the JSON body follows the id header");
-    let (header, body) = text.split_at(at);
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body).expect("the body parses");
     let mut doctored = 0;
     doctor(&mut body, &mut doctored);
     assert_eq!(doctored, 1, "the block's extrude, {block:?}");
     let old = format!(
-        "{header}{}",
+        "{header}\n{}",
         serde_json::to_string_pretty(&body).expect("prints")
     );
     let refusal = load(&old, Tol::witness()).err();

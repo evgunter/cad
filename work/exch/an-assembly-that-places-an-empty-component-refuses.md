@@ -19,3 +19,12 @@ The transform places a component whose representation holds no solid. It
 governs nothing, so it can be skipped and reported. What must keep
 refusing is a placement whose component does hold geometry and is not
 reached.
+
+## Read 2026-12-26 (nothing run)
+
+The refusal is the last check of `resolve_instances`
+(`crates/step-import/src/entities.rs`): any relationship whose `used` flag was never
+set refuses. The check looks at the flag alone and not at whether the placed
+representation holds a solid, so an empty component and a component that was
+missed get the same words. The relationship keeps its `rep` (`Edge::rep`, the
+representation placed), which is what a test for the difference would read.

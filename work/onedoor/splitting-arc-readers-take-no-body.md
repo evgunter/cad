@@ -34,3 +34,17 @@ citing this row. Moving the arc readers out of `splitting` takes
 ## 2026-12-24 — what is left of `order.rs` (PR 10682)
 
 The split's join no longer orders its crossings, so `exact_band`, `in_plane_frame`, `lex_cmp` and `sort_indices_by_point` are gone, and `SplitPlane` with them. What is left there for arm 1 is `sort_along_line`, `sort_along` and the runs they read, which take keys and a band.
+
+## Read 2026-12-26 (nothing run)
+
+Two of the ties to topo listed on 2026-12-16 are small. `SpiricOval`
+(`spiric_oval.rs`) holds only `geom` types and a scalar, and names no
+`crate::` path, so it can move with the arcs. The `SurfaceKey` in
+`spiric_arc.rs` is only passed on to `containment::arc_crossings`, which
+uses it as an identity: the arc and the ray's plane are both keyed by it,
+so that the reading takes them as on one face. geom-brep's own
+`Charted::held` takes a `SurfaceKey`, so the type is no obstacle. The
+larger tie is `crate::rows`: that module imports the read
+enums of topo's engines (`CensusRead`, `ContainRead`, `LoopRead`,
+`TorusRegionRead` and others), so `ArcRows` has to be split out of it
+before `pieced_arc` can leave.

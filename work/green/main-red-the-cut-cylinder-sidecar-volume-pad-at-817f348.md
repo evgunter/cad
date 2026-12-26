@@ -37,3 +37,11 @@ same 1405.8347308498753.
     nonuniform_loft: want KERNEL_VOLUME_PAD_MM3=2.3832787595286703E-5, sidecar has ["2.4128847068520073E-5"]
     swept_elbow: want KERNEL_VOLUME_MM3=1178109327.1662161, sidecar has ["1178109327.1662164"]
     swept_elbow: want KERNEL_VOLUME_PAD_MM3=1.55431223447522E-5, sidecar has ["1.7046561015447784E-5"]
+
+**2026-12-26, on `export/spiric-fourth-order` merged with main
+`a3abb4f5e6b`.** The row is red still, and so is
+`step-export::all export::committed_fixtures_are_byte_golden`, at
+`swept_elbow.step`: cap `DIRECTION`s and points differ from the committed
+file in their last one or two digits. The body holds no spiric and that
+branch changes the spiric's arm alone, so the drift reads as main's, with
+`swept_elbow`'s volume above; it was not run on main itself.

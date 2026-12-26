@@ -3814,6 +3814,7 @@ mod recourse_tests {
             verdict: Refused::Zero(Classified {
                 margin: geom_core::MarginDiag::value(0.0),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         let patch_bound = PatchBoundError::DegreeZero;
