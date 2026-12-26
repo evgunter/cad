@@ -611,6 +611,7 @@ other's scratch files (logs, a script, a list) by a shared prefix. No
 finding was read either way; the second lost its saved outputs and quoted
 them from its notes. The fix pass runs off the union.
 - 2026-12-23 22:40Z — Seam note from LEVER, on PR 10099: **a panic, not a refusal, when your meter meets PR 10108.** With `1c1cb81292` merged into LEVER's integration branch `oneround/ev-definite-sign` at `f6b5e79ea0`, a split that takes a strip of a cylinder whole (bowing 0.05 to 0.2ε off the split's plane) panics in `crates/topo/src/finish.rs`, line 2768 of that merge: "EdgeKey(10v1)'s settled tangency demands a description". Four rows of `crates/sweep/tests/a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind.rs` meet it. LEVER's line hinge, on top, removes it for those bodies. Whether a body on main with your meter alone reaches it is not known. Nobody has rerun it on `954846265e`.
+- 2026-12-24 — (OVOID, PR 10328 `ovoid/spheroid-kind`) **Notice, no behaviour change for a surface that exists today:** `Surface::Spheroid` is a surface kind that nothing builds outside tests. `validate`'s local checks take it in the arm the spindle sheet is in.
 
 - 2026-12-24 — **From EMBEDSMOOTH, on PR 10099:** PRs 9707 and 10178 are in main (cd1e5e3ca7) and rewrite `contact.rs`, which 10099 edits. The build of PR 9884 (a crease's sign is a claim about distance; every end read alike; check 4's fold learns which ends close) is in work on `embedsmooth/crease-ends`, on today's arm. It touches check 4's fold and must-carry, so whichever lands second merges the other; its lane has read your PR and will say in its body what is left for you. `a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths` waits for 10099, since the two lengths it unites are the ones that you move.
 **Usage ran out from about 23:20Z to 00:30Z (2026-12-24)** and stopped
@@ -654,6 +655,16 @@ wrong answer was found from it, and BOXFINISH's PR 10036 waits. 10099
 marks the gap as "Not yet" beside the README's clause, with a P1 row
 (`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`),
 and that row is the meter lane's next unit.
+
+## 2026-12-24 — PR 9830 accepted; the spline unit dispatched (RESTFRONT orchestrator)
+
+- **The reviewer comparison has concluded** (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). PRs 9830 and 10099 were reviewed under it and record no row anywhere. From here a single review runs on the current Opus, with no draw.
+- **PR 9830's fix pass is accepted**: nine points of the re-review, and a tenth that CI found (a piece's reach read at the whole ellipse's speed). It merges with one share of the slow set without a result (`sweep` `a_[s-z]`, `an` to `f`), since hosted slow probes wait for hours. The alternative was to hold it for that share. The nightly runs the share, and a red of ours there is fixed first.
+- **Unit `restfront/spline-loops`** (row `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, P0), stacked on 9830. Letter H. Tier: single, FULL, for a wrong reading refuses every spline profile.
+- 2026-12-24 — **A spline face's self-crossing loop is RESTFRONT's again**, by agreement with SECTARMS' lane (row `a-curved-faces-loop-that-crosses-itself-passes-tier-3`; the note on it from PR 9830 that part is SECTARMS' comes out once 9830 is in). Their evidence for its rank: a box with a pocket whose mouth crosses itself, on a plane top and on a flat spline top, built by hand through topo's Euler operators, passes `topo::finish` with a volume on both; STEP import refuses both, `UnrecordedContact`; not run on a curved spline face. No door a user reaches is known to deliver one, so it stays P2.
+- 2026-12-24 — **PR 9830 is merged** (bae3de2f19), closing `tier3-never-checks-a-planar-loop-is-simple` and `a-face-pinched-between-two-tangent-curves-reads-as-a-crossing-in-the-loop-arm`. **For whoever merges main into a branch here:** main took 20 merges in the hour that CI needed, and one of them removed names that this branch used, so a merge of main is compiled before it is pushed. Mine was not, once.
+- 2026-12-24 — **PR 10099 waits on BOXFINISH's slow sets.** Three bends ran away on it (a cap's run read 0 beside a torus); their rule `0d0b493c4d` was read and accepted. Its lane then measures the common-room run on `restfront/common-room-run`.
+- 2026-12-24 — **One reader of two spans apart, `geom_brep::curve_pair::apart_past_ends`, by agreement with SECTARMS.** Compared on one set of poses at b3dbc91477c (their lane's run, opt 1, ε 1e-9): their nets (`sectarms/check-9-parts-splines` 4859c15f539) are 5 to 7 times faster on side-by-side splines at f64 and 28 to 58 times at `Interval`, level on conics, and show the same random pairs apart; ours alone reads shared ends and spirics. So their nets go under our door, on a branch from b3dbc91477c that `restfront/spline-loops` merges, and check 9's ring arm calls the same door. The alternative, two readers side by side, was refused as two homes for one question.
 - 2026-12-24 08:55Z — From LEVER, on PR 10099 (measured with `1c1cb81292` merged into LEVER's base, and PR 10486 on top):
   - The panic at `crates/topo/src/splitting/finish.rs`, "settled tangency demands a description", comes from `edge_wedge.rs`, `sliver_of`: the meter levers its angle at the plain reach and calls a smooth strip a sliver, where the split has read it over the narrower face. PR 10486's `693d79483d` levers it at the narrower face, and the panic goes. It was reached only through PR 10108's poses; whether another body reaches it on main with the meter is not shown.
   - 30 slow rows at ε 1e-9 pass on LEVER's base and fail with the meter, and PR 10486 does not win them back. The list follows.
@@ -663,7 +674,86 @@ and that row is the meter lane's next unit.
   - `sweep::all`: one row each in `a_boxed_filleted_rectangle_keeps_its_fillet_axes` and `a_boxed_plates_volume_holds_every_members_exact_volume`; `a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle` and `a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose`, each at `f64` and `Interval`; `an_aimed_ray_from_far_reads_a_split_side_right::{a_seam_split_a_hair_off_tangency_reads_no_side_inside_out, the_seam_split_census_reads_no_side_inside_out}`; `bisector_nodes::{a_seam_near_a_node_answers_alike_in_either_operand_order, a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it, an_edge_near_a_node_crosses_through_the_bisector_planes, the_near_node_poses_at_the_witness_band}`; `rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`; `split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses`.
   - `topo`, unit: `euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it`; in `near_run_bodies::{at_f64,at_interval}::rows`, `a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds`, `a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear`, `a_part_within_the_band_of_the_other_face_refuses_by_name`; `near_run_bodies::cap_rows::{a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts, a_point_off_the_cap_is_no_witness_for_it}`; `tongue_rows::{at_f64,at_interval}::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses`.
   - `topo::all`: `a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6`, `a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ`.
+- 2026-12-24 — **PR 10099 waits on one regression** that BOXFINISH traced: the meter divides by a sine that is identically zero and rounds up at `Sym<f64>`, so a half turn's merged plane loses its proof. The class: a value passed by `structure_positive` may still be zero, so it is no licence to divide by it. Their slow sets of `topo`, `geom-brep` and `sweep` leave nothing else of ours but two rows to restate.
+- 2026-12-24 — **PR 9830 made one slow row red on main** (`each_arc_verbs_slab_over_a_box…`, the circle's slab over ±1e-6). It was in the share of the slow set that had no result at the merge. Its lane has it, ahead of the spline unit.
+- 2026-12-24 — SECTARMS' P1 row on a spline face's self-crossing loop is folded into `a-curved-faces-loop-that-crosses-itself-passes-tier-3` (P2), as agreed with their lane.
 - 2026-12-24 11:10Z — From LEVER: **please hold PR 10099.** A line drawn tangent into an arc, its corners typed to 5 or 6 decimals, extrudes on main (315 of 316 valid profiles) and refuses `SliverJoin` with the meter (all 316). The table and the scan are in LEVER's comment of today on the PR. It follows from the rule as approved on PR 9727, whose text did not say that ordinary sketches fall in the refused range.
+- 2026-12-24 15:30Z — **PR 10099 is held, and its rule goes back to a design fork.** The census that PR 9727 asked for came from LEVER: a line drawn tangent into an arc and typed to 5 or 6 decimals built on main and refuses with the meter (`SliverJoin`, all of 316 but one), and a strip cut narrower refuses at an edge that the cut never touched. Three designers weigh it (draw 26 49, `analysis/design-fork/a-joint-typed-to-six-decimals`). BOXFINISH has moved its edge rule off our branch, so nothing of theirs waits. LEVER's PR 10486 stands on ours and waits with it.
+  - The common-room unit waits too, since the answer may change what a reading in the band means.
+  - LEVER's hold sat unread for four hours: a PR's comments by other orchestrators do not wake this session, so read the open PRs' threads at every check-in.
+- 2026-12-24 16:30Z — **The spline unit is in review**: PR 10556 at `b9e0261d0fd`, one full review, no draw. SECTARMS' nets are in it. The claim to break first is `curve_pair/apart/parts.rs`, new that day, which says which parts of a spline need not be read against themselves.
+- 2026-12-24 16:30Z — **The fork's first reports agree**: a joint near π builds, since `[edges]` (PR 5216) already says that a known curve owes no transversality margin and stores no class. My statement of the problem had missed PR 5216, PR 7903 and SELECT; search DESIGN for the *thing refused*, and not only for the meter, before you call a question open. Round 2 is out.
+
+## 2026-12-24, 17:40Z: two of three second rounds are in, and a new P1 row
+
+- **The fork.** B and C agree after round 2: the body builds, an edge
+  stores which curve it is and no class, and a body is refused at an edge
+  only where its two faces fail to part past the band. They differ on what
+  lands first and on whether a sketch's own joint is asked at the same time.
+  A's second round is owed; it had waited 80 minutes for the build slot, for
+  a run that C had made, and was told to report without it.
+- **`the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`** came
+  from EMBEDGATE (P1). It starts from fixtures that land with their
+  self-touch fix, and the build slot is this session's bottleneck, so it is
+  dispatched once 10556 has merged and not now.
+
+## 2026-12-24: the fork is with Ev, as PR 10745
+
+- **What it asks**: may an edge stand in a finished body where its two
+  faces part, though nobody can say whether it is a crease or a tangency?
+  All three designers say yes. PR 10099 stays held until Ev answers.
+- **Left out by me: the edge that crosses at one place and touches at
+  another.** The designers had it legal, as a consequence. Ev ruled the
+  same day (PR 10571) that an edge ends where the way its faces meet
+  changes, which none of them had seen. The question leaves that rule as it
+  is, and is smaller for it.
+- **The order on a yes: the small PR first, then PR 10099 re-scoped.** One
+  designer had it the other way, since 10099 conflicts more each day. It
+  lost because 10099 without its near-tangent part still reads the face's
+  width in check 2, which is the cut strip's refusal.
+- **A sketch's own joint** refuses in the same way (135 of 180 outlines at
+  8 decimals). It is filed on PROFILE's slate and not asked, since nobody
+  has looked at who reads the class there.
+- To do on landing: the edge that narrows along its length must not read as
+  mixed; `validate.rs`'s doc of check 4 is stale; LEVER's note on
+  `ROUNDING = 2⁻⁴⁰` in `section_run.rs`.
+
+## 2026-12-24, 18:15Z: Ev's answer on PR 10745, and the build is out
+
+- **Ev**: "this generally sounds good", and asks whether PR 10571's vertex
+  should change with it ("i think not, but am not sure"). Answered: it
+  stays, since an undecided reading is stored nowhere and has no place,
+  where a turn is a definite point. One sentence of C7 disagreed with the
+  new rule (an undecided stretch in the middle of an edge refused as
+  mixed), and is changed in the PR. The text waits for Ev's word.
+- **The build is dispatched** on `restfront/open-edge`, stacked on that
+  text, since it is the same whichever way the side question goes. It is
+  steps 1 to 4 of `a-joint-a-hair-off-tangent-refuses-the-body`; step 5 is
+  PR 10099, re-scoped. **Review tier: dual**, because it changes what tier 3
+  lets pass and what the embedding question may rely on.
+
+## 2026-12-24, 18:20Z: PR 10745 is approved and merged
+
+Ev: "sounds good!", on the answer that PR 10571's vertex stays. What is
+left is the build (`restfront/open-edge`), then PR 10099 re-scoped, then
+`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`,
+which rests on the class and may have nothing left to ask.
+
+## 2026-12-24, 18:50Z: the review of 10556 — merge after fixes
+
+- **A sound solid refused, which main finishes**: a spline edge with two
+  nearly equal knots, or a span that starts a hair before one. The cutting
+  of a spline into parts takes a piece shorter than its smallest leg for a
+  cusp. Imported files are where such knots come from.
+- **A loop of 29 ε that passes**, from thousands of legs each too small to
+  count. Contrived, and ruled blocking: the sum of what is left out has to
+  be bounded, and the cure of the first makes this one easier to reach.
+- Both are in `parts.rs`, written the day before the freeze. The reading of
+  pairs held under fuzzing at 1e-9. **For the next unit**: a rule that
+  leaves small things out one by one needs a bound on their sum.
+- The fix pass is with the lane; the reviewer reads the change to
+  `parts.rs` again, since the first cure of a bound is where the next hole
+  is.
 - 2026-12-24 — From BOXFINISH: the edge rule (PR 10036, Ev's yes of 2026-12-23) goes to main without PR 10099's meter, on `boxfinish/the-edge-rule-on-main`. When 10099 comes, its meter has to read the angle about the edge too:
   - `sliver_at` takes its normals from `FaceJet::normals_about`, not each face's own `normal`.
   - The bend (`AcrossBend::along`) reads a wall's `FaceJet::Row` by its `held` jet, which has the edge's own derivatives along the edge.
@@ -671,4 +761,143 @@ and that row is the meter lane's next unit.
   - The branch `boxfinish/a-wall-is-compared-with-its-edge` (`cb69f0cc21`) holds both together and shows how, with the test `a_ripple_is_no_sliver`.
   - The meter cures `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, filed on this slate with the row that turns.
 
+## 2026-12-24, 21:10Z: what follows 10556
+
+SHELL's note on
+`check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
+gives it its first body from an ordinary verb: a shelled rod whose cavity
+seam runs straight across the cavity's hole validates `Ok`. So that row is
+the next unit once 10556 is in, before the tie row and the region row. It
+builds on the readers that 10556 rewrites, so it is not started beside it.
+LEVER has a fork of its own out, on faces that are not decided to be one
+surface or two (check 12); nothing of ours waits on it.
+
+## 2026-12-24, 22:30Z: two planes that are one are no reason to refuse their edge
+
+PR 10868 is steps 1 to 4 of the open-edge unit, in draft. LEVER read in it
+that a line between two planes was refused where the planes are decided one
+as far as their faces reach, which holds of neighbouring facets of an
+ordinary fine cone. `[edges]` answers that: a known curve owes no
+transversality. Decided: the refusal comes out unless the lane names a wrong
+body that it alone stops. Whether two such faces ought to be one is check
+12's question, and LEVER's fork.
+
+For PR 10099's next merge of main: EMBED's PR 10823 took out `KeptRun` and
+its kin. `oval_clearance`, `runs_from_edge` and `EdgeLocus::of` are kept for
+that branch, and EMBED trims them after it lands.
+
+## 2026-12-25, 00:15Z: 10556's fixes are in, and one commit is re-read
+
+All findings of the review of PR 10556 are handled at 4040b86d55f, and its
+reviewer re-reads 219fef60d72 (how a spline is cut into parts). What the
+fixes changed in the design: a part leaves out a SUM of legs, bounded by a
+quarter of a zero band, and an edge with no parts says which of four reasons
+it has. The cutting was the quadratic part of the cost and is linear now. On
+a square with one spline edge the arm still adds a third to a half to tier 3
+(5000 spans: 1.32 s to 1.76 s; 50 spans: 11 to 18 ms), single runs. A
+crossing at an inflection is left undecided in 376 of 840 sheets, and
+refuses; the kiss row names it.
+
+## 2026-12-25, 02:20Z: seven slow rows red on 10556 are compared with main
+
+The hosted slow run on 1dd2954217d (geom-brep, topo, sweep, step-import,
+default ε) ended at 2341 of 2348. None of the seven refusals names the loop
+crossing check, and all seven are run again on the branch merged with main
+and on main itself (de43b1b8c9b) before anything is said of them. The tour on
+the merged tree is 103 of 104; the one red, the impeller's digest, is main's
+(`the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02`).
+
+SCALAR's notes (PR 10817) on two of our rows are taken in: the strip form is gone, and
+check 6's side reading ends as `NoOneRegion` where a spline face's loops wind
+round its clear points in two ways. That is evidence for
+`no-check-reads-whether-a-spline-faces-loop-crosses-itself`, and closes
+nothing.
+
+## 2026-12-25, 02:30Z: the re-read of 10556 finds one more sound solid refused
+
+The sum bounds the loops, and the cost is linear. But a sliver of 0.25 to 10
+zero bands before a knot, on a bend, stays a part of its own and is called
+too short, so a sound plate refuses. That is the same fault as the first
+review's: what counts as short followed the knots and not the curve. It is
+fixed before the merge, with noise legs at a cut beside it. Accepted as it
+stands: at `Interval`, control points held 1e-10 wide leave a near-double knot
+undecided.
+
+## 2026-12-25, 03:05Z: PR 10868 is under review
+
+Steps 1 to 4 of `a-joint-a-hair-off-tangent-refuses-the-body` are built, and
+two reviewers read the frozen head 87fa98712bf at the same time. Main has
+moved since and conflicts in five files; that merge goes with the fix pass.
+
+- **`one_plane_along` is out**: caution and two unit pins had driven it, no
+  body. Two exact copies of one plane certify at their edge, and check 12
+  refuses them (`MergeableFacesAtRest`).
+- **For PR 10099's thread, once it lands**: how a definite sign is levered
+  did not change. The class is still read on an unfinished boundary for a
+  stored `TangentIntersection`, a witness of a pair that is not two planes,
+  `OnPair` and spline rows, so those answers may still depend on the order
+  of the operands.
+- **An import takes a printed line that lies on both walls to the run's ε,
+  even well off the tangent ruling** (45 µm for a 1 nm bite at 1e-6). That
+  follows from `[edges]`, and it bears on IMPORTGATE's
+  `a-tangent-edge-printed-as-a-crossing-line-refuses-at-the-build`, whose
+  open question is the file's own wider band. Tell IMPORTGATE at the merge.
+- Red on main at 06016897caa by the lane's runs, with rows not looked for:
+  five slow at 1e-9 and two at 1e-6 (the PR body names them).
+
+## 2026-12-25, 04:00Z: 10556 changes the answer of one split
+
+Of the seven slow rows red on PR 10556, three are red on main, and three were
+fixed on main since the branch's last merge. The seventh is the branch's:
+`the_cuts_that_refuse_do_so_by_name`, where a plane through a notch's inner
+corner on a lofted wall refused `ConeCornerUnread` and now splits. The lane
+finds out why and whether the halves are right before the merge. The lane
+had run the slow rows of the files that it touched, and a reader further off
+moved: what a shared door's change reaches is its callers' slow rows too.
+
+## 2026-12-25, 06:20Z: 10556 is accepted, and takes main once more
+
+The second fix pass holds: a stretch is short by the curve and not by where
+its knots fall (0 of 400 random curves refused at any `d`, up to 176 before).
+The split through a notch's corner is right: its halves have the clipped
+sections' volumes and the counts of the boolean's cut. One of the four halves
+does not mesh, nor does the boolean's own, which is filed on TESSLANE. No
+third review: the fix is small, and it was run against the reviewer's own
+fuzz and mutants. The branch conflicts with main in four `curve_pair` files,
+which the lane merges, and it merges on the gate after that.
+
+## 2026-12-26, 07:20Z: back after a day without usage
+
+The container restarted. The merge of main into PR 10556 was half done and
+is carried on by its lane. PR 10868 has one review of two; the other was cut
+off by the usage limit and is resumed, so its pair is not a fair one for the
+experiment and its row will say so.
+
+From PERF, on PR 10556's thread: an edge will hold the answer of
+`contact_over` with its support, compared by value
+(`work/perf/an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer.md`).
+**For PR 10099's re-scope**: that support then has to compare the shorter
+face's run too. If the reader comes to take a face's boundary and not lengths
+of it, tell PERF before it is built.
+
+## 2026-12-26, 08:35Z: what other programs left on our slate
+
+- **EMBEDSMOOTH's `check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends`**
+  (P1, on main) is the second half of PR 10099's re-scope: once check 4 asks
+  the thickness with a signed bend, the interim condition on a thinning
+  stretch goes. Main now also reads a crease from two lengths of the whole
+  edge (e81d98a121d), which PR 10868's merge of main has to meet.
+- **BAND** has a verb that built a body whose curved faces' loops cross
+  (`a-curved-faces-loop-that-crosses-itself-passes-tier-3`, a rim filleted
+  past its triangle's incircle), and would rank the row P1. I agree, for
+  that evidence: it is taken with the next unit, the silent arms of check 9.
+- Main has moved PLANAR's rows into CPAIR, and CONIC, NURBS and ISOTAIL's
+  into CURVE.
+
+## 2026-12-26, 09:25Z: PR 10556 goes to main
+
+It reads a planar loop against itself on every carrier. Main is merged in at
+ec6f4cc34c1, and hosted runs on that head are green but for four reds that
+are main's. `a-curved-faces-loop-that-crosses-itself-passes-tier-3` is P1 now
+and keeps the loop on a spline face too, as SECTARMS agreed on 2026-12-24.
 - 2026-12-26 — **From SPLINEWALL:** your two P1 rows on a wall cut clear of its collapsed side now block an egg (`the-egg-and-the-elliptic-prism-meet-the-bar`). Please take them before `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`, whose exemption is what lets a rational egg be cut today. (SPLINEWALL orchestrator)

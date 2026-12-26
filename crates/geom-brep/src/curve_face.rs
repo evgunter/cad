@@ -99,6 +99,8 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
+    /// Any span against a spheroid's face: no lane yet.
+    Spheroid,
 }
 
 /// How [`route`] reads a pair of kinds.
@@ -118,7 +120,7 @@ pub struct Route {
 #[must_use]
 pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Periodic, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spheroid, Spindle, Torus};
     let built = |door, note| Route {
         door,
         implemented: true,
@@ -176,6 +178,10 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
         (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spindle) => unbuilt(
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
+        ),
+        (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+            Door::Spheroid,
+            "a span against a spheroid's face, which has no lane yet",
         ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
@@ -612,8 +618,10 @@ pub(crate) fn widened<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
 /// of a span near a whole turn, and at each turn of a longer one; on any
 /// other carrier, the window as spelled. A copy misses where the span
 /// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
-/// span's least speed: the window is the escalation wider than its
-/// meetings); a gap in band keeps it, as that end's escalation on the
+/// span's least speed: a window is the escalation wider than its
+/// meetings, but for the line × spline patch arm's, which is their reach
+/// alone, so one that misses may hold a meeting within the band's zero of
+/// an end); a gap in band keeps it, as that end's escalation on the
 /// span. A window a period or wider is the whole span, and so is every
 /// window where the span has no escalation ([`escalation_reach`]).
 pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> Vec<(T, T)> {
@@ -664,7 +672,10 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
 
 /// **A window that meets the span, held to it**: inside the span, and
 /// never shorter than the escalation's `reach` at an end it touches or
-/// stands past by a gap in band. Each side is a bound, and no end is
+/// stands past by a gap in band. A window inside the span stays where it
+/// stands, one of no width too: a reader may pass over a stretch by where
+/// its window is (`topo`'s `spline_crossings`), so a window moved is a
+/// crossing lost. Each side is a bound, and no end is
 /// chosen: over a box whose window stands on one end and past it at
 /// different members, a choice would answer the hull of the two ends,
 /// which is the whole span.

@@ -232,8 +232,8 @@ fn a_chord_that_fails_certification_on_a_spline_wall_names_the_certification() {
 /// through the fitted lane, which `set_edge_curve` does not carry. The
 /// door describes the edge, and drops the elements of the joints into and
 /// out of its halves, which were read across a point and are the
-/// described edge's to decide: the two
-/// `MissingCache` findings stand, beside the refusal the wall's
+/// described edge's to decide. The one finding is why the two rows are
+/// missing: the refusal the wall's
 /// re-derivation meets — the circle is no arc rim of the chart, and a
 /// circle the door places at the vertex leaves the wall, so the wall's
 /// incidence read shows it off the chart and the minting pass could not
@@ -286,11 +286,9 @@ fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
         "no joint beside the described edge keeps what it was read as"
     );
     let findings = validate_pcurves(&body, band());
-    let mut missing: Vec<HalfEdgeKey> = Vec::new();
     let mut why = Vec::new();
     for f in &findings {
         match *f {
-            topo::PcurveMintError::MissingCache { half_edge } => missing.push(half_edge),
             topo::PcurveMintError::Certify {
                 half_edge,
                 ref error,
@@ -304,13 +302,10 @@ fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
             {
                 why.push(half_edge);
             }
-            ref other => panic!("only the gaps and why they are gaps, got {other:?}"),
+            ref other => panic!("only why the rows are missing, got {other:?}"),
         }
     }
-    missing.sort();
-    let mut want = vec![null.he_plus, null.he_minus];
-    want.sort();
-    assert_eq!(missing, want);
+    let want = [null.he_plus, null.he_minus];
     assert!(
         matches!(why.as_slice(), [he] if want.contains(he)),
         "the wall's re-derivation reads the described circle off the chart: {findings:?}"

@@ -1076,11 +1076,11 @@ impl<T: Decide> Body<T> {
         if !stand {
             self.drop_rows(ring_halves);
         }
-        crate::pcurves::apply_site_rows(self, rows, None);
         // A re-described edge keeps its carrier, so its rows stand.
         for (edge, curve) in described {
             self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
+        crate::pcurves::apply_site_rows(self, rows, None);
         let killed_shell = if cross_shell {
             // Shell fusion: f2's surviving faces re-home into f1's
             // shell — appended in their surviving f2-shell list order
