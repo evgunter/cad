@@ -1493,8 +1493,10 @@ fn a_bolt_seats_head_up_whichever_way_its_axis_runs() {
         let doc = pncad::document::Doc::empty_derived("bolt", tol);
         let plate = Node::Profile(ProfileProgram {
             loops: vec![
-                viewer::test_support::rectangle_loop([-0.025, -0.025], 0.05, 0.05),
-                pncad::document::LoopProgram::circle(0.0, 0.0, HOLE).expect("a circle"),
+                viewer::test_support::rectangle_loop([-0.025, -0.025], 0.05, 0.05).into(),
+                pncad::document::LoopProgram::circle(0.0, 0.0, HOLE)
+                    .expect("a circle")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

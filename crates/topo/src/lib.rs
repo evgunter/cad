@@ -213,6 +213,7 @@ mod over_base_review_rows;
 pub use over_base::OverBase;
 pub mod cover;
 mod draft;
+pub(crate) mod edges_apart;
 pub mod entity;
 pub mod euler;
 pub mod euler_kill;
@@ -350,6 +351,7 @@ pub(crate) mod ring_path;
 #[cfg(test)]
 mod row_walk_proofs;
 pub mod rows;
+pub mod screw_turns;
 mod seat;
 pub use seat::Seat;
 pub(crate) mod sector_face;
@@ -563,8 +565,8 @@ pub mod test_support {
     /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
     /// this thread: a row reads it about the finish it just ran.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn offset_reads() -> (usize, usize) {
-        crate::validate::offset_read_tally::take()
+    pub fn approx_reads() -> (usize, usize) {
+        crate::validate::approx_read_tally::take()
     }
 
     /// **An approximating slot at `T` holding the `f64` fit's
@@ -892,8 +894,6 @@ pub mod test_support {
         barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, round_barrel,
         straight_barrel,
     };
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -911,6 +911,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -1951,10 +1953,10 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, EdgeTurn, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod crease_run;
 mod wedge_reach;
-pub use crease_run::{EdgeRun, EdgeTurn, PartingRefusal, PartingStopped};
+pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
 
@@ -2017,7 +2019,8 @@ pub use census::{
     CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
     census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
     census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
-    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
+    line_segments_fold, line_segments_meet, line_segments_overlap, record_at_rest,
+    with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -2059,8 +2062,8 @@ pub use geom_brep::{
     Structural, SurfacePair,
 };
 pub use geometry::{
-    ApproxRead, CurveKey, HeldOffset, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot,
-    UncertifiedApprox,
+    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewWallRead, SurfaceKey,
+    SurfaceMiss, SurfaceSlot, UncertifiedApprox,
 };
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
@@ -2157,7 +2160,6 @@ pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
 pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, SectionEndReading, SectionPinMiss,
-    TangentArc,
 };
 pub use clearance::ClearanceRead;
 pub use contain::ContainRead;
@@ -2199,7 +2201,10 @@ pub use one_record::OneRecordRead;
 pub use pcurves::{PcurveJointRead, PcurveMintRead, PcurveSiteRead, RingPlaceRead};
 pub use pieces::PieceSortError;
 pub use query::PoseQueryRead;
-pub use query::{CurveKind, CurveKindSet, RimBreak, RimError, SurfaceKind, SurfaceKindSet};
+pub use query::{
+    CurveKind, CurveKindSet, EdgeTurnSet, Listed, RimBreak, RimError, SetOf, SurfaceKind,
+    SurfaceKindSet, TurnUnread,
+};
 pub use readback::{
     CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
 };
