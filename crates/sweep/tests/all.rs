@@ -1631,6 +1631,8 @@ mod a_knife_edge_fillet_builds_where_its_ball_is_defined;
 
 #[path = "review_a_corner_bodies.rs"]
 mod review_a_corner_bodies;
+#[path = "review_a_shafts.rs"]
+mod review_a_shafts;
 #[path = "corners_along_one_tangent.rs"]
 mod corners_along_one_tangent;
 

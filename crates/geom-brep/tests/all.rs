@@ -247,6 +247,8 @@ mod r2_probe_sphere_polar;
 mod review_two_doors_1;
 #[path = "review_a_corner_oracle.rs"]
 mod review_a_corner_oracle;
+#[path = "review_a_second_read.rs"]
+mod review_a_second_read;
 #[path = "section_acceleration_review.rs"]
 mod section_acceleration_review;
 #[path = "section_bounds.rs"]
