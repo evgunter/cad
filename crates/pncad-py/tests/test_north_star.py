@@ -336,14 +336,16 @@ class TestHeatsinkFins(unittest.TestCase):
 
 
 class TestSoapdish(unittest.TestCase):
-    """Tour scenes `soapdish4x2` and `soapdish6x3`
-    (demos/tour/src/soapdish.rs), a slotted plate with a grid of pegs.
+    """Tour scene `soapdish` (demos/tour/src/soapdish.rs), a slotted
+    plate with a grid of pegs.
 
     The pegs are the scene's own grid, over the same two counts. The
-    slots are written out one by one, where the scene repeats one loop
-    inside the profile: Python has no door for that
-    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`), so
-    each count is its own document rather than an edit of one."""
+    slots are written out one by one, at numbers worked out here, where
+    the scene repeats one loop inside the profile: Python has no door
+    for that
+    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`). So
+    the slots do not follow an edit to `slots`, as the scene's do, and
+    each pair of counts is a document of its own."""
 
     LENGTH, WIDTH, THICKNESS = 110.0, 75.0, 4.0
     SLOT, RIM = 5.0, 8.0
@@ -373,21 +375,23 @@ class TestSoapdish(unittest.TestCase):
         doc.apply(
             DocEdit.declare_var(
                 VarName("pitch"),
-                VarDecl.defined(doc.parse_formula(f"{self.LENGTH} mm / scalar(slots + 1)")),
+                VarDecl.defined(
+                    doc.parse_formula(f"{self.LENGTH + self.SLOT} mm / scalar(slots + 1)")
+                ),
             )
         )
-        pitch = self.LENGTH / (slots + 1)
+        pitch = (self.LENGTH + self.SLOT) / (slots + 1)
         outline = rectangle(
             (self.LENGTH / 2 * mm, self.WIDTH / 2 * mm), self.LENGTH * mm, self.WIDTH * mm
         )
         sketch = doc.insert(
-            Node.profile([outline, *(self.slot(pitch * (k + 1)) for k in range(slots))])
+            Node.profile([outline, *(self.slot(pitch * (k + 1) - self.SLOT / 2) for k in range(slots))])
         )
         plate = doc.insert(Node.extrude(sketch, -self.THICKNESS * mm))
 
         row_pitch = doc.parse_formula(f"{self.WIDTH} mm / scalar(rows)")
         centre = (
-            doc.parse_formula("pitch / 2"),
+            doc.parse_formula(f"(pitch - {self.SLOT} mm) / 2"),
             doc.parse_formula(f"{self.WIDTH} mm / scalar(rows) / 2"),
         )
         foot = doc.insert(Node.profile(circle(centre, self.PEG / 2 * mm)))
@@ -405,8 +409,7 @@ class TestSoapdish(unittest.TestCase):
             return math.pi * d**2 / 4
 
         cut = self.SLOT * (self.WIDTH - 2 * self.RIM - self.SLOT) + disc(self.SLOT)
-        # `soapdish6x3` is the same document at larger counts and is slow
-        # here, so the second pair is a cheaper one that moves both.
+        # The scene's own counts, and a cheaper pair that moves both.
         for slots, rows in ((4, 2), (2, 3)):
             with self.subTest(slots=slots, rows=rows):
                 doc, dish = self.build(slots, rows)

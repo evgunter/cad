@@ -20,5 +20,4 @@ With it goes `plate.rs`, which inserts an assertion and matches it back out of t
 `demos/tour/src/soapdish.rs` writes its whole document in one `Recording`, in a function that returns a `Result`, and it reads well: `declare` and `insert` answer the ids, each refusal goes up with `?`, and there is no `insert` helper. An index is declared by `declare(name, index_def(count, after))`, whose id is then the block's index, the grid's index and the yields' binder, so nothing is looked up by name. What does not fit yet:
 
 - **The helpers of `world.rs` take and return a `Doc`**, so the scene places its copy for the gallery after `finish`. As this row says, they would take a `&mut Recording`.
-- **A formula is parsed against `rec.doc().var_scope()`**, so each argument is `formula(rec.doc(), "…")?` and is bound before the call that uses `rec` mutably, where Python writes `doc.parse_formula("…")`.
-- **The start is borrowed**, so a document written from nothing needs a named empty one to start from.
+- **A formula is parsed against a scope** (`rec.doc().var_scope()`). The scene declares every variable first, takes the scope once, and closes over it, so no formula borrows `rec`. A scene that declares as it goes takes the scope again each time.

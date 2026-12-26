@@ -11,30 +11,29 @@
 //!   plate's profile, repeated by [`LoopProgram::Each`] over
 //!   `k = index(slots)`: one profile, one extrude, no boolean;
 //! - **the pegs are bodies standing on the plate**, so they are one peg
-//!   copied by [`pncad::pattern::grid`] over `rib = index(slots + 1)`
-//!   and `row = index(rows)`, unioned with the plate.
+//!   seated on the first rib and copied by [`pncad::pattern::grid`] over
+//!   `rib = index(slots + 1)` and `row = index(rows)`, unioned with the
+//!   plate.
 //!
-//! `slots` and `rows` are document parameters, and `pitch`, the distance
-//! from slot to slot, is defined by `slots`. A plate with `slots` slots has
-//! `slots + 1` ribs, and the document says so, so an edit to `slots`
-//! moves the slots, adds the ribs' pegs and keeps every peg on the
-//! middle of its rib. The scene edits `slots`, then `rows`, and holds
-//! the volume, the face count and the genus at each to their closed
-//! forms in the two counts ([`Closed`]).
-//!
-//! The scene also tries one slot and one row, and more slots than the
-//! plate has room for ([`counts_at_their_limits`]).
+//! `slots` and `rows` are document parameters. The plate keeps its
+//! length, and `pitch`, the distance from slot to slot, is defined so
+//! that the `slots + 1` ribs are equally wide, the two at the ends
+//! among them. So one edit to `slots` moves the slots, adds the new
+//! ribs' pegs and keeps every peg on the middle of its rib. The scene
+//! edits `slots`, then `rows`, and holds the dish at each to what the
+//! two counts and the dimensions say it is ([`Closed`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use std::collections::BTreeMap;
 use std::error::Error;
 
 use pncad::document::{
-    Bodies, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula, FreeValue,
-    FreeVar, LoopProgram, Node, NodeErrorKind, Operand, ParseError, ProfileProgram, ProgramTarget,
-    RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply, evaluate,
-    parse_formula, straight,
+    Bodies, CancelToken, Coord, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation,
+    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, ParseError, Placed, ProfileProgram,
+    ProgramTarget, RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply,
+    evaluate, parse_formula, straight,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{IndexRead, RowDirection, grid, index_def, yields_edit};
@@ -46,16 +45,15 @@ use pncad::trace::Chain;
 
 use crate::{SceneBody, TourStop, View};
 
-/// The tray's lengths, in millimetres, each a document parameter under
-/// its name.
+/// The tray's lengths, in millimetres, each a document parameter.
 const LENGTH: f64 = 110.0;
 const WIDTH: f64 = 75.0;
 const THICKNESS: f64 = 4.0;
 /// The slots' width, and the rim of plate left past each end of one.
-const SLOT: f64 = 5.0;
+const SLOT_WIDTH: f64 = 5.0;
 const RIM: f64 = 8.0;
 /// The pegs' diameter and height.
-const PEG: f64 = 5.0;
+const PEG_DIAMETER: f64 = 5.0;
 const PEG_HEIGHT: f64 = 6.0;
 
 /// The document's named lengths, in millimetres.
@@ -63,39 +61,128 @@ const LENGTHS: [(&str, f64); 7] = [
     ("length", LENGTH),
     ("width", WIDTH),
     ("thickness", THICKNESS),
-    ("slot", SLOT),
+    ("slot_width", SLOT_WIDTH),
     ("rim", RIM),
-    ("peg", PEG),
+    ("peg_diameter", PEG_DIAMETER),
     ("peg_height", PEG_HEIGHT),
 ];
 
-/// The two counts, `(slots, rows)`, at the first build and after each
-/// edit: one edit to `slots`, then one to `rows`.
-const COUNTS: [(i64, i64); 3] = [(4, 2), (6, 2), (6, 3)];
+/// The two counts as first built: `slots`, and `rows` of pegs.
+const SLOTS: i64 = 4;
+const ROWS: i64 = 2;
 
-/// Enough slots that neighbours run into each other: `pitch` is under
-/// the width of one.
-const MERGED: i64 = 22;
-
-/// The recipe, and its dish: the plate and its pegs, one body.
-struct Recipe {
-    doc: Doc<ProfileProgram>,
-    dish: RecipeNodeId,
+/// The recipe, and the node that is the whole dish.
+pub struct Recipe {
+    pub doc: Doc<ProfileProgram>,
+    pub dish: RecipeNodeId,
 }
 
-/// `text` read over the document's named variables, as a person types it.
-fn formula(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseError> {
-    parse_formula(text, &doc.var_scope())
+/// The dish at `slot_count` slots and `row_count` rows of pegs.
+///
+/// # Errors
+///
+/// What the document's doors refuse.
+pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box<dyn Error>> {
+    let empty = Doc::empty_derived("soapdish", tol);
+    let mut rec = Recording::start(&empty, tol);
+    let name = VarName::from_static;
+
+    // The dimensions and the two counts.
+    for (length, mm) in LENGTHS {
+        let written = FreeVar::written_length(WrittenLength::in_unit(mm, MM));
+        rec.declare(name(length), VarDecl::Free(written))?;
+    }
+    for (count, value) in [("slots", slot_count), ("rows", row_count)] {
+        rec.declare(name(count), VarDecl::Free(FreeVar::Count { value }))?;
+    }
+
+    // What follows from them: `slots + 1` ribs with a slot between each
+    // two fill the length, and an index for each repetition.
+    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+    // a formula is parsed against a scope taken out of the document by
+    // hand, and a binder's first index has to name a type for the index
+    // it does not come after (`None::<&VarId>`).
+    let given = rec.doc().var_scope();
+    let pitch = parse_formula("(length + slot_width) / scalar(slots + 1)", &given)?;
+    rec.declare(name("pitch"), VarDecl::defined(pitch))?;
+    let slots = parse_formula("slots", &given)?;
+    let k = rec.declare(name("k"), index_def(slots, None::<&VarId>))?;
+    let ribs = parse_formula("slots + 1", &given)?;
+    let rib = rec.declare(name("rib"), index_def(ribs, None::<&VarId>))?;
+    let rows = parse_formula("rows", &given)?;
+    let row = rec.declare(name("row"), index_def(rows, Some(&rib)))?;
+    let scope = rec.doc().var_scope();
+    let formula = |text: &str| parse_formula(text, &scope);
+
+    // The plate, its top on the sketch's plane: one outline, and one
+    // slot for each `k`.
+    let outline = LoopProgram::Rectangle {
+        centre: [formula("length / 2")?, formula("width / 2")?],
+        width: formula("length")?,
+        height: formula("width")?,
+    };
+    let each_slot = LoopProgram::Each {
+        index: k.count_read(),
+        body: Box::new(slot(&scope)?),
+    };
+    let plate = prism(&mut rec, vec![outline, each_slot], formula("-thickness")?)?;
+
+    // One peg about its own origin, seated on the plate's top in the
+    // middle of the first rib's first row.
+    let foot = LoopProgram::Circle {
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::zero(Dimension::Length),
+        ],
+        radius: formula("peg_diameter / 2")?,
+    };
+    let peg = prism(&mut rec, vec![foot], formula("peg_height")?)?;
+    let on_plate = Operand::Var(rec.doc().node_space(plate).ok_or("the plate's space")?);
+    let seat = Placed::unmated(vec![
+        (
+            Coord::slide(TargetAxis::X),
+            formula("(pitch - slot_width) / 2")?,
+        ),
+        (
+            Coord::slide(TargetAxis::Y),
+            formula("width / scalar(rows) / 2")?,
+        ),
+    ]);
+    let seated = rec.insert(Node::place(peg, on_plate.clone(), seat.bundle()))?;
+
+    // That peg for each rib and each row.
+    let along = RowDirection::Axis(TargetAxis::X);
+    let across = RowDirection::Axis(TargetAxis::Y);
+    let pegs = rec.insert(grid(
+        (&rib, (along, formula("pitch")?)),
+        (&row, (across, formula("width / scalar(rows)")?)),
+        seated.into(),
+        on_plate,
+        None,
+    )?)?;
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // the grid's yield and its splice are written by hand.
+    let yields = rec.doc().outputs(pegs);
+    rec.apply(yields_edit(rib, &yields))?;
+
+    let dish = rec.insert(Node::Union {
+        members: Bodies::Spelled(vec![Spell::One(plate.into()), Spell::all(pegs)]),
+    })?;
+    Ok(Recipe {
+        doc: rec.finish()?.doc,
+        dish,
+    })
 }
 
-/// The slot over index `k`: straight sides `slot` apart about the line
-/// `x = pitch·(k + 1)`, a tangent half-circle at each end.
-fn slot(doc: &Doc<ProfileProgram>) -> Result<LoopProgram<Formula>, ParseError> {
-    let left = formula(doc, "pitch * scalar(k + 1) - slot / 2")?;
-    let middle = formula(doc, "pitch * scalar(k + 1)")?;
-    let right = formula(doc, "pitch * scalar(k + 1) + slot / 2")?;
-    let low = formula(doc, "rim + slot / 2")?;
-    let high = formula(doc, "width - rim - slot / 2")?;
+/// The slot over index `k`: straight sides `slot_width` apart, a rib
+/// before it, and a tangent half-circle at each end.
+fn slot(scope: &BTreeMap<VarName, Dimension>) -> Result<LoopProgram<Formula>, ParseError> {
+    let formula = |text: &str| parse_formula(text, scope);
+    let left = formula("pitch * scalar(k + 1) - slot_width")?;
+    let middle = formula("pitch * scalar(k + 1) - slot_width / 2")?;
+    let right = formula("pitch * scalar(k + 1)")?;
+    let low = formula("rim + slot_width / 2")?;
+    let high = formula("width - rim - slot_width / 2")?;
     Ok(Chain::at(right.clone(), low.clone())
         .line_to(ProgramTarget::Point([right, high.clone()]))
         .tangent()
@@ -109,81 +196,6 @@ fn slot(doc: &Doc<ProfileProgram>) -> Result<LoopProgram<Formula>, ParseError> {
         .tangent()
         .arc_about([middle, low], ArcSweep::Ccw, ProgramTarget::StartArriving)
         .into_loop())
-}
-
-/// The dish at `slots` slots and `rows` rows of pegs.
-fn document(slots: i64, rows: i64, tol: Tol) -> Result<Recipe, Box<dyn Error>> {
-    let empty = Doc::empty_derived("soapdish", tol);
-    let mut dish = Recording::start(&empty, tol);
-    let name = VarName::from_static;
-
-    for (length, mm) in LENGTHS {
-        let written = FreeVar::written_length(WrittenLength::in_unit(mm, MM));
-        dish.declare(name(length), VarDecl::Free(written))?;
-    }
-    for (count, value) in [("slots", slots), ("rows", rows)] {
-        dish.declare(name(count), VarDecl::Free(FreeVar::Count { value }))?;
-    }
-    // `slots` slots leave `slots + 1` ribs, each one pitch of the length.
-    let pitch = formula(dish.doc(), "length / scalar(slots + 1)")?;
-    dish.declare(name("pitch"), VarDecl::defined(pitch))?;
-
-    // The plate, its top on the sketch's plane: one outline, and one
-    // slot for each `k`.
-    let count = formula(dish.doc(), "slots")?;
-    let k = dish.declare(name("k"), index_def(count, None::<&VarId>))?;
-    let outline = LoopProgram::Rectangle {
-        centre: [
-            formula(dish.doc(), "length / 2")?,
-            formula(dish.doc(), "width / 2")?,
-        ],
-        width: formula(dish.doc(), "length")?,
-        height: formula(dish.doc(), "width")?,
-    };
-    let slots = LoopProgram::Each {
-        index: k.count_read(),
-        body: Box::new(slot(dish.doc())?),
-    };
-    let down = formula(dish.doc(), "-thickness")?;
-    let plate = prism(&mut dish, vec![outline, slots], down)?;
-
-    // One peg, standing on the plate's top in the middle of the first
-    // rib's first row, and its grid over the ribs and the rows.
-    let foot = LoopProgram::Circle {
-        centre: [
-            formula(dish.doc(), "pitch / 2")?,
-            formula(dish.doc(), "width / scalar(rows) / 2")?,
-        ],
-        radius: formula(dish.doc(), "peg / 2")?,
-    };
-    let up = formula(dish.doc(), "peg_height")?;
-    let peg = prism(&mut dish, vec![foot], up)?;
-    let ribs = formula(dish.doc(), "slots + 1")?;
-    let rib = dish.declare(name("rib"), index_def(ribs, None::<&VarId>))?;
-    let rows = formula(dish.doc(), "rows")?;
-    let row = dish.declare(name("row"), index_def(rows, Some(&rib)))?;
-    let rib_pitch = formula(dish.doc(), "pitch")?;
-    let row_pitch = formula(dish.doc(), "width / scalar(rows)")?;
-    let on_plate = dish.doc().node_space(plate).ok_or("the plate's space")?;
-    let pegs = dish.insert(grid(
-        (&rib, (RowDirection::Axis(TargetAxis::X), rib_pitch)),
-        (&row, (RowDirection::Axis(TargetAxis::Y), row_pitch)),
-        peg.into(),
-        Operand::Var(on_plate),
-        None,
-    )?)?;
-    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
-    // the grid's yield and its splice are written by hand.
-    let yields = dish.doc().outputs(pegs);
-    dish.apply(yields_edit(rib, &yields))?;
-
-    let whole = dish.insert(Node::Union {
-        members: Bodies::Spelled(vec![Spell::One(plate.into()), Spell::all(pegs)]),
-    })?;
-    Ok(Recipe {
-        doc: dish.finish()?.doc,
-        dish: whole,
-    })
 }
 
 /// `loops` drawn on their own `xy` and extruded by the signed
@@ -205,47 +217,67 @@ fn prism(
     })
 }
 
-/// `doc` with the count `name` set to `n`: one edit.
-fn with_count(
-    doc: &Doc<ProfileProgram>,
+/// `recipe` with the count `name` set to `value`: one edit.
+///
+/// # Errors
+///
+/// The edit door's refusal.
+pub fn with_count(
+    recipe: &Recipe,
     name: &'static str,
-    n: i64,
+    value: i64,
     tol: Tol,
-) -> Doc<ProfileProgram> {
+) -> Result<Recipe, EditError> {
     let edit = DocEdit::SetVarValue {
         var: VarName::from_static(name).into(),
-        value: FreeValue::Count(n),
+        value: FreeValue::Count(value),
     };
-    apply(doc, &edit, tol).expect("the count edits").doc
+    let doc = apply(&recipe.doc, &edit, tol)?.doc;
+    Ok(Recipe { doc, ..*recipe })
 }
 
-fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) -> Evaluation<f64> {
+/// `recipe` evaluated, reusing what `prior` holds.
+///
+/// # Errors
+///
+/// Where the run is stopped, which nothing here does.
+pub fn eval(
+    recipe: &Recipe,
+    prior: Option<&Evaluation<f64>>,
+    tol: Tol,
+) -> Result<Evaluation<f64>, Box<dyn Error>> {
     evaluate::<f64>(
-        doc,
+        &recipe.doc,
         prior.map(|ev| ev as _),
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
     )
-    .expect("nothing stops the run")
+    .map_err(|_| "the run was stopped".into())
 }
 
 /// The dish as built: the union's one body, finished as the evaluation
 /// left it.
-fn dish(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) -> AtRestBody<f64> {
-    let value = ev
-        .value(r.dish)
-        .unwrap_or_else(|| panic!("the dish builds: {:?}", ev.stand(r.dish).err()));
-    match value.payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol).at_f64().clone(),
-        _ => panic!("the dish is one body, got {:?}", value.payload),
+///
+/// # Errors
+///
+/// The refusal of the node that did not build.
+pub fn dish_of(
+    recipe: &Recipe,
+    ev: &Evaluation<f64>,
+    tol: Tol,
+) -> Result<AtRestBody<f64>, Box<dyn Error>> {
+    if let Some(error) = ev.node_error(recipe.dish) {
+        return Err(error.spoken(&recipe.doc, ev).to_string().into());
     }
+    let value = ev.value(recipe.dish).ok_or("the dish has no value")?;
+    let body = value.payload.one_body().flatten().ok_or("no one body")?;
+    Ok(crate::world::in_its_space(body, tol).at_f64().clone())
 }
 
 /// **What a dish of `slots` slots and `rows` rows of pegs is**, from the
 /// dimensions alone.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Closed {
+pub struct Closed {
     /// The plate less its slots, and the pegs standing on it, in m³.
     volume: f64,
     /// The plate's six faces; four walls to a slot; and to a peg its
@@ -253,21 +285,57 @@ struct Closed {
     faces: i64,
     /// Each slot is one hole through the dish.
     genus: i64,
+    /// Where every vertex stands, in mm: the plate's corners, the four
+    /// ends of each slot's straight sides on the top and the underside,
+    /// and the two ends of each peg's half-circles at its foot and top.
+    vertices: Vec<[f64; 3]>,
 }
 
 impl Closed {
     #[allow(clippy::cast_precision_loss)]
-    fn of(slots: i64, rows: i64) -> Self {
+    pub fn of(slots: i64, rows: i64) -> Self {
         let round = |d: f64| PI * d * d / 4.0;
-        let straight = WIDTH - 2.0 * RIM - SLOT;
-        let cut = SLOT * straight + round(SLOT);
-        let pegs = (slots + 1) * rows;
+        let straight = WIDTH - 2.0 * RIM - SLOT_WIDTH;
+        let cut = SLOT_WIDTH * straight + round(SLOT_WIDTH);
+        let ribs = slots + 1;
+        let pegs = ribs * rows;
         let mm3 = THICKNESS * (LENGTH * WIDTH - slots as f64 * cut)
-            + pegs as f64 * PEG_HEIGHT * round(PEG);
+            + pegs as f64 * PEG_HEIGHT * round(PEG_DIAMETER);
+
+        // The ribs share out what the slots leave of the length.
+        let rib_width = (LENGTH - slots as f64 * SLOT_WIDTH) / ribs as f64;
+        let rib_start = |i: i64| i as f64 * (rib_width + SLOT_WIDTH);
+        let mut vertices = Vec::new();
+        let mut upright = |x: f64, y: f64, z: [f64; 2]| {
+            vertices.extend(z.map(|z| [x, y, z]));
+        };
+        for x in [0.0, LENGTH] {
+            for y in [0.0, WIDTH] {
+                upright(x, y, [-THICKNESS, 0.0]);
+            }
+        }
+        for slot in 0..slots {
+            let left = rib_start(slot) + rib_width;
+            for x in [left, left + SLOT_WIDTH] {
+                for y in [(WIDTH - straight) / 2.0, (WIDTH + straight) / 2.0] {
+                    upright(x, y, [-THICKNESS, 0.0]);
+                }
+            }
+        }
+        for rib in 0..ribs {
+            let axis = rib_start(rib) + rib_width / 2.0;
+            for row in 0..rows {
+                let y = (row as f64 + 0.5) * WIDTH / rows as f64;
+                for x in [axis - PEG_DIAMETER / 2.0, axis + PEG_DIAMETER / 2.0] {
+                    upright(x, y, [0.0, PEG_HEIGHT]);
+                }
+            }
+        }
         Self {
             volume: mm3 * 1e-9,
             faces: 6 + 4 * slots + 3 * pegs,
             genus: slots,
+            vertices,
         }
     }
 
@@ -276,7 +344,7 @@ impl Closed {
     /// # Panics
     ///
     /// If `body` is anything else.
-    fn holds(&self, what: &str, body: &AtRestBody<f64>) {
+    pub fn holds(&self, what: &str, body: &AtRestBody<f64>) {
         let volume = body
             .measure(crate::printed())
             .unwrap_or_else(|e| panic!("{what}: the volume is measured: {e}"))
@@ -296,105 +364,76 @@ impl Closed {
             (self.faces, self.genus),
             "{what}: (faces, genus)"
         );
+        let stands: Vec<_> = body.vertex_points().map(|(_, p)| p).collect();
+        assert_eq!(stands.len(), self.vertices.len(), "{what}: vertices");
+        for want in &self.vertices {
+            let [x, y, z] = want.map(|mm| mm * 1e-3);
+            assert!(
+                stands
+                    .iter()
+                    .any(|p| (p.x - x).hypot(p.y - y).hypot(p.z - z) <= 1e-12),
+                "{what}: no vertex stands at {want:?} mm"
+            );
+        }
     }
 }
 
 /// This scene's recipe at its first counts, as a document the GUI can
 /// open, the dish placed in the world.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let (slots, rows) = COUNTS[0];
-    let r = document(slots, rows, tol).expect("the dish is written");
-    let placed = crate::world::place_in_world(&r.doc, r.dish, tol);
+    let recipe = document(SLOTS, ROWS, tol).expect("the soap dish is written");
+    let placed = crate::world::place_in_world(&recipe.doc, recipe.dish, tol);
     crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
 }
 
-/// **The counts a person tries next**: one slot and one row, which is a
-/// dish like any other, and so many slots that they run together, which
-/// the plate's profile refuses, naming the two slots by their members.
-fn counts_at_their_limits(r: &Recipe, tol: Tol) {
-    let at = |slots, rows| {
-        let doc = with_count(&with_count(&r.doc, "slots", slots, tol), "rows", rows, tol);
-        let ev = eval(&doc, None, tol);
-        (Recipe { doc, ..*r }, ev)
-    };
-    let (one, ev) = at(1, 1);
-    Closed::of(1, 1).holds("one slot, one row", &dish(&one, &ev, tol));
-
-    let (merged, ev) = at(MERGED, 1);
-    let error = ev
-        .node_error(merged.dish)
-        .expect("slots that overlap build no dish");
-    assert!(
-        matches!(error.kind, NodeErrorKind::RepeatedProfile { .. }),
-        "the refusal is the repeated slots' own: {:?}",
-        error.kind
-    );
-    println!(
-        "   one slot and one row build at their closed form; {MERGED} slots do not: {}",
-        error.spoken(&merged.doc, &ev)
-    );
-}
-
-/// The stops: the dish as first built, and after both edits.
+/// The dish as first built, drawn, once both edits hold.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    let (slots, rows) = COUNTS[0];
-    let mut r = document(slots, rows, tol).expect("the dish is written");
-    let mut ev = eval(&r.doc, None, tol);
-    Closed::of(slots, rows).holds("the dish as built", &dish(&r, &ev, tol));
-    let mut stops = vec![stop(COUNTS[0], &r, &ev, "cold evaluation".to_owned(), tol)];
-
-    let mut story = Vec::new();
-    for (name, (slots, rows)) in [("slots", COUNTS[1]), ("rows", COUNTS[2])] {
-        let n = if name == "slots" { slots } else { rows };
-        r.doc = with_count(&r.doc, name, n, tol);
-        ev = eval(&r.doc, Some(&ev), tol);
-        // The plate reads `slots` and no `rows`: its profile and its
-        // extrude are what the second edit reuses.
-        let kept = if name == "slots" { 0 } else { 2 };
-        assert_eq!(ev.reused, kept, "what the edit {name} -> {n} reuses");
-        let what = format!("{name} -> {n}");
-        Closed::of(slots, rows).holds(&what, &dish(&r, &ev, tol));
-        story.push(format!(
-            "{what} in one edit: recomputed {} node(s), reused {}",
-            ev.recomputed, ev.reused
-        ));
-    }
-    counts_at_their_limits(&r, tol);
-    stops.push(stop(COUNTS[2], &r, &ev, story.join("; "), tol));
-    stops
+    vec![stop(tol).expect("the soap dish is written, edited and built")]
 }
 
-fn stop(
-    counts: (i64, i64),
-    r: &Recipe,
-    ev: &Evaluation<f64>,
-    recomputed: String,
-    tol: Tol,
-) -> TourStop {
-    let (slots, rows) = counts;
-    let closed = Closed::of(slots, rows);
-    let name: &'static str = match counts {
-        (4, 2) => "soapdish4x2",
-        _ => "soapdish6x3",
-    };
-    TourStop {
-        name,
-        caption: format!("soap dish ({slots} slots, {rows} rows of pegs)"),
-        // One panel: the dish after the edits.
-        montage: counts == COUNTS[2],
+fn stop(tol: Tol) -> Result<TourStop, Box<dyn Error>> {
+    let first = document(SLOTS, ROWS, tol)?;
+    let ev = eval(&first, None, tol)?;
+    let body = dish_of(&first, &ev, tol)?;
+    let closed = Closed::of(SLOTS, ROWS);
+    closed.holds("the dish as first built", &body);
+
+    // More slots: everything is worked out again but the peg, its
+    // sketch and its extrude, which read no count.
+    let more_slots = with_count(&first, "slots", 6, tol)?;
+    let ev_slots = eval(&more_slots, Some(&ev), tol)?;
+    assert_eq!((ev_slots.recomputed, ev_slots.reused), (5, 2), "slots -> 6");
+    Closed::of(6, ROWS).holds("slots -> 6", &dish_of(&more_slots, &ev_slots, tol)?);
+
+    // More rows: the plate reads no `rows`, so its sketch and its
+    // extrude are kept too, and the seat, the grid and the union are not.
+    let more_rows = with_count(&more_slots, "rows", 3, tol)?;
+    let ev_rows = eval(&more_rows, Some(&ev_slots), tol)?;
+    assert_eq!((ev_rows.recomputed, ev_rows.reused), (3, 4), "rows -> 3");
+    Closed::of(6, 3).holds("rows -> 3", &dish_of(&more_rows, &ev_rows, tol)?);
+
+    Ok(TourStop {
+        name: "soapdish",
+        caption: "soap dish — slots in its sketch, pegs in a grid".to_owned(),
+        montage: true,
         story: "a draining soap dish from ONE recipe document: the slots are one loop repeated \
                 inside the plate's profile, the pegs one body laid out as a grid on the ribs \
                 between them, and the same `slots` parameter counts both",
         ops: "Profile(rectangle, each k in 0..slots { slot }) -> Extrude; Profile(circle) -> \
-              Extrude -> pattern::grid(rib in 0..slots + 1, row in 0..rows) -> Union; then \
-              DocEdit::SetVarValue on `slots`, and on `rows`",
+              Extrude -> Place (the first rib's first row) -> pattern::grid(rib in 0..slots + 1, \
+              row in 0..rows) -> Union; then DocEdit::SetVarValue on `slots`, and on `rows`",
         delta: 5e-5,
         note: Some(format!(
-            "{recomputed}. V = {:.4} cm^3, {} faces and genus {}, each the closed form in the two \
-             counts",
+            "{SLOTS} slots and {ROWS} rows of pegs: V = {:.4} cm^3, {} faces, genus {}, and every \
+             vertex where the dimensions put it. slots -> 6 in one edit recomputed {} node(s) and \
+             reused {}, rows -> 3 recomputed {} and reused {}, and each holds the same closed forms",
             closed.volume * 1e6,
             closed.faces,
-            closed.genus
+            closed.genus,
+            ev_slots.recomputed,
+            ev_slots.reused,
+            ev_rows.recomputed,
+            ev_rows.reused,
         )),
         view: View {
             elev: 38.0,
@@ -402,9 +441,9 @@ fn stop(
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain(name, [0.45, 0.68, 0.62], dish(r, ev, tol).into_body())
-                .named(ev, r.dish)
-                .of_node(ev, r.dish, tol),
+            SceneBody::plain("soapdish", [0.45, 0.68, 0.62], body.into_body())
+                .named(&ev, first.dish)
+                .of_node(&ev, first.dish, tol),
         ],
-    }
+    })
 }

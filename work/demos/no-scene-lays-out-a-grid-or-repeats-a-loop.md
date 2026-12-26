@@ -16,7 +16,7 @@ Found by the DEMOS audits of 2026-12-26 (read-only: from the code and the tests'
 
 ## Closed
 
-2026-12-26. The tour's last stops, `soapdish4x2` and `soapdish6x3` (`demos/tour/src/soapdish.rs`), are one document: a draining soap dish whose slots are one loop repeated by `LoopProgram::Each` inside the plate's profile, and whose pegs are one body laid out by `pncad::pattern::grid`. `slots` counts the slots, and `slots + 1` the ribs that the pegs stand on. No existing scene had room: `projectbox`, which has vents and bosses, is built on the kernel and has no document, and the fins of `heatsink` are a row that another row of this slate tapers.
+2026-12-26. The stop `soapdish` (`demos/tour/src/soapdish.rs`) is one document: a draining soap dish whose slots are one loop repeated by `LoopProgram::Each` inside the plate's profile, and whose pegs are one body laid out by `pncad::pattern::grid`. `slots` counts the slots, and `slots + 1` the ribs that the pegs stand on. No existing scene had room: `projectbox`, which has vents and bosses, is built on the kernel and has no document, and the fins of `heatsink` are a row that another row of this slate tapers.
 
 Filed from it:
 

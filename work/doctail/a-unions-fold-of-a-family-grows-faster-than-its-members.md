@@ -43,4 +43,4 @@ Moved from WIRECOST to DOCTAIL on 2026-11-20, by `git mv`, when WIRECOST merged 
 | 6 | 21 | 93 | 1.5 s |
 | 9 | 30 | 132 | 2.5 s to 3.5 s |
 
-The union is nearly all of it: with no peg row the plate takes 16 ms. In 25 stack samples of the union at 80 pegs, 17 were in the gate of a fold step (`topo::boolean::ops::gate`), 13 of them in `tier3_local_checks_marked`. So here the cost is the check of the whole accumulated body at every step, `work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`'s cost, and neither of the two candidates above.
+With five slots and no peg row the whole evaluation takes 16 ms, so the union is nearly all of it. In 25 stack samples taken during the union at 9 slots and 80 pegs, 17 were in the gate of a fold step (`topo::boolean::ops::gate`), 13 of them in `tier3_local_checks_marked`. So at that size most of the sampled time went to the check of each step's result. The samples do not say how that share grows with the pegs, and they do not rule out the two candidates above. The same gate is the subject of `work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`.

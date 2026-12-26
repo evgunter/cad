@@ -57,6 +57,6 @@ replaced by it.
 - The value read (`evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)`, then the node's body in its space) is re-written in about nine scenes.
 
 - 2026-12-26, from the `soapdish` stop (`demos/tour/src/soapdish.rs`), written in one `Recording`, so its insert is one call:
-  - **Text to a formula** is `parse_formula(text, &rec.doc().var_scope())`, where Python has `doc.parse_formula(text)`. The scene wraps it in a helper.
+  - **Text to a formula** is `parse_formula(text, &rec.doc().var_scope())`, where Python has `doc.parse_formula(text)`. The scene takes the scope by hand, and again once it has declared more variables.
   - **A binder's first index** is `index_def(count, None::<&VarId>)`: with no index before it, the caller has to name a type that nothing uses.
   - **A profile and its extrude** are two struct literals with `ids: Vec::new()`, `on: None` and `slide: straight()`, so the scene has a `prism` helper.

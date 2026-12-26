@@ -18,4 +18,4 @@ A perforated plate, a grille or a pegboard is a grid of holes in one sketch. The
 
 It is not one that a person would think of, the refusal does not mention it, and it names a hole by one running number. So when `cols` is edited, the name of the hole at row 1, column 0 denotes another hole, where a name keyed `(row, col)`, as `pncad::pattern::grid` keys a body, would stay.
 
-**Wanted**: a block over two indices of one binder, its members keyed by both. Until then the refusal's recourse could give the spelling above.
+**Wanted**: a block over two indices of one binder, its members keyed by both. `a-block-over-an-outer-index-keeps-its-inner-index` is the neighbour: it asks whether a block over a binder's outer index takes the inner one too, and the two want one answer. Until then the refusal's recourse could give the spelling above.

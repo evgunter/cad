@@ -81,7 +81,7 @@ says how it is built and what its numbers are held to.
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
 | `clevis` | half a part, mirrored and joined to itself |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
-| `soapdish4x2` / `soapdish6x3` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
+| `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
