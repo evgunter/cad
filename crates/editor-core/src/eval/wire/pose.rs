@@ -1662,7 +1662,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::PoseQueryRead::UnitNorm.erased()),
+            predicate: topo::PoseQueryRead::UnitNorm.erased(),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);

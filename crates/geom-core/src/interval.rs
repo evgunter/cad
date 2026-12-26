@@ -319,18 +319,18 @@ impl Interval {
     /// computation behind it.
     #[must_use]
     pub fn from_certified<T: CertifiedBounds>(x: T) -> Self {
-        let cap = if x.certified_bracket().is_some() {
-            Decoration::Def
-        } else {
-            Decoration::Trv
-        };
+        // Asked once where it certifies: a symbolic value's ends cost a
+        // read of its expression.
+        if let Some(e) = x.certified_bracket() {
+            return Self::at_most_defined(e.lo(), e.hi());
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
         )]
         let ends = x.unasked_ends();
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
-        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Trv))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -534,6 +534,12 @@ impl Neg for Interval {
 impl Real for Interval {
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
+    }
+
+    // owed(equal-wide-enclosures-are-read-as-one-value-by-six-readers) — Real::same_number at
+    //   Interval: an enclosure wider than a point is read as its copy's, and another real may hold it
+    fn same_number(self, other: Self) -> bool {
+        self.ends() == other.ends()
     }
 
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
@@ -1569,13 +1575,6 @@ impl Bounds for Interval {
 impl crate::real::CertifiedEnclosure for Interval {
     fn bracket_read(self) -> Interval {
         self
-    }
-
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
