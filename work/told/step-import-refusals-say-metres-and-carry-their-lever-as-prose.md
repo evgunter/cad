@@ -61,3 +61,11 @@ lists the crate until its number arms are done (TOLD's
 ## Merged from step-export-refusals-say-metres-and-carry-their-lever-as-prose
 
 `step-export` has one such line, `crates/step-export/src/writer.rs:1081` at the census's head, and no recourse written as prose.
+
+## Read 2026-12-26 (nothing run)
+
+What the four lines are now. In `error.rs` one writes ε_in itself, the run's coincidence distance, and the other a margin that falls inside ε_in; both use `{:e}`. In `snap.rs` both are `format!` strings handed to `unsolved` (the distance a relation's constructions leave, and how far a surface was moved), so the number is text before the refusal is built. Those two need a payload that holds the number before `Told` can reach them.
+
+The recourses are built the same way: `ambiguous_ending` (`interpret.rs`) returns a `String` with a metre offer for ε_in inside it, spelled through `geom_core::Readable`. Pattern A does not match it, so the census undercounts here.
+
+`step-export`'s one line is not a refusal. `writer.rs` writes "spiric edges approximated to {bound:e} m" into the exported file's own description, which has no reader's notation. It likely needs no conversion.

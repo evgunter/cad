@@ -1120,6 +1120,25 @@ impl<T: Real> LeverBounds<T> {
         }
     }
 
+    /// **How far a ray runs before it leaves a region**, off the places it can
+    /// leave by: `least` the nearest any of them can be, `met` the nearest one
+    /// that every value the ray stands for leaves by, and `farthest` the
+    /// farthest one that only some may. `None` where the ray has nowhere to
+    /// leave by. The run is never past `met`; where no place is every value's,
+    /// it is never past the farthest.
+    #[must_use]
+    pub fn first_exit(least: T, met: Option<T>, farthest: Option<T>) -> Option<Self> {
+        let below = Lever::of_consumed_extent(least);
+        Some(match (met, farthest) {
+            (Some(_), None) => Self::Exact(below),
+            (Some(above), Some(_)) | (None, Some(above)) => Self::Between {
+                below,
+                above: Lever::of_consumed_extent(above),
+            },
+            (None, None) => return None,
+        })
+    }
+
     /// The bounds on the lesser of two lengths: each bound the lesser of
     /// the two's, exact where both are.
     #[must_use]
@@ -1688,6 +1707,27 @@ impl<T: geom_core::Decide> Spread<T> {
                 above: Lever::of_consumed_extent(norm / self.least),
             }
         })
+    }
+}
+
+impl<T: geom_core::Decide> Spread<T> {
+    /// **`held`, or the far side along a unit direction where that is less**
+    /// ([`Self::far_side`]). Where only some of the values the direction stands
+    /// for lie in the wedge (`holds` is false), or the far side is not bounded
+    /// for all of them, it bounds the length from below alone: a value outside
+    /// has all of `held`.
+    #[must_use]
+    pub fn within(self, held: LeverBounds<T>, holds: bool) -> LeverBounds<T> {
+        let one = T::one();
+        match self.far_side(one).filter(|_| holds) {
+            Some(run) => held.min(run),
+            None => LeverBounds::Between {
+                below: Lever::of_consumed_extent(
+                    one / self.at(LeverSide::Below).max(one / held.below().length()),
+                ),
+                above: held.above(),
+            },
+        }
     }
 }
 

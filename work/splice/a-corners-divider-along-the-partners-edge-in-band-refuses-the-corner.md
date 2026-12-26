@@ -19,8 +19,10 @@ along `z` at `(0.3, 0.1)` builds, 11.631373. **The same rod subtracted
 again refuses**:
 `Escalated { decision: Coincidence(SectorSide, Moot), .. }` on
 `geom_brep::EntersRead::Enters`, its margin -1.5e-6 at ε 1e-6 and 2.9e-9
-at 1e-9. At 1e-12 the cylinder refuses `CurvedSectorSideUnsupported`, which
-is not followed.
+at 1e-9. At 1e-12 the cylinder is undecided at
+`PierceCurvature`, on `BoundSideRead::SectorSideCurved`, with no upper
+margin (`CurvedSectorSideUnsupported` until 341c34bfe2e, which reads a
+charge at a lever that is a bound as undecided); that is not followed.
 
 A ball of radius 1 at the origin, by the rod at `(0.3, 0)`, refuses the
 same reading at 1e-12 (margin 1.4e-12; 6.0e-12 with the rod
@@ -66,3 +68,18 @@ them by construction), or by an overlap read on the undivided sectors.
 Past this corner the pose may meet
 `the-uncut-shell-witness-reads-no-curved-face-interior`, which stopped it
 in a run whose sector readings were loosened by hand.
+
+## Read 2026-12-26 (nothing run)
+
+Where could a divider be chosen with the partner's bounds in hand? In
+`pair_sectors` (`crates/topo/src/boolean/sectors.rs`): it walks both stars
+first, holds both, and only then refines each (`Star::refine`) and builds the
+sectors.
+
+- `Star::walk` itself knows no partner, and `corner_shape` gives it `n × b̂`
+  for a straight corner, so the ray square to the seam is fixed there.
+- What `pair_sectors` hands to `refine` are the partner's faces (`datums_of`),
+  not its bounds, so a redraw here needs the partner's bounds as well.
+- `work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`
+  is the same choice of ray against a plane; its fix as written (away from the
+  datum's trace) does not see an edge.

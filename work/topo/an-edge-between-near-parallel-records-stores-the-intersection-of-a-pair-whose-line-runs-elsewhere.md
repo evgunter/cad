@@ -2,10 +2,11 @@
 id: an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere
 kind: issue
 title: An edge between two near-parallel plane records stores Intersection of their pair, whose own line runs a unit away, certified within band
-status: dispatched
+status: open
 opened: 2026-12-11
 priority: P1
 cost: M
+design: true
 branch: topo/near-parallel-edge
 ---
 
@@ -31,12 +32,48 @@ Pinned by `two_long_tops_beside_a_wall::the_cut_floors_edge_stores_the_pair_of_t
 
 ## Which door minted it
 
-**Not yet traced; that is this row's first step.**
-- In A, the edge at x = 1 ran between the leaning top and the wall's face x = 1, a pair whose line is the edge.
-- A minus B leaves a sliver of B's face x = 1, 3e-10 tall, between the top's corner and the floor, which the result does not hold.
-- So the edge was re-described as the top against the floor where that sliver went; the floor's record then became the level top's in the output merge.
-- The door that re-describes an edge across a vanished in-band sliver as the intersection of its new neighbours is the candidate.
+**`describe_edges` (`crates/topo/src/boolean/ops.rs`), called by `Body::merge_coplanar_faces` for the boundary of the faces that it kept.** Traced on 2026-12-26 on `a9d6ccf026`, at eps 1e-9, by printing each stored `Intersection` of two near-parallel planes with its backtrace, and what `describe_edges` read at the edge. The prints are not committed.
+
+| Step of A minus B | What edge 3v5 stores |
+|---|---|
+| from A, up to the merge | `Intersection {7v1, 11v1}`: the leaning top and the wall's face x = 1, whose line is the edge |
+| the output merge puts the floor (the tool's bottom) on the level top's record 14v1, then calls `describe_edges` on the kept faces' boundaries | `Intersection {7v1, 14v1}`, minted here |
+| `describe_minted_edges`, the pass over the seam edges after the merge | the same again, from the same function |
+
+- **No door of its own handles the 3e-10 sliver.** The edge comes to the merge still naming the wall's face, which it no longer borders, and is described from the two faces that it lies between now.
+- **What the function reads is the angle, and not where the pair's line is.** `seam_reading` levers the sine (3e-10) at the faces' reach (52.0), which gives 15.6 eps, past the band: `Transverse`. That arm mints `Intersection` with the chord's midpoint as its witness.
+- **What certifies it reads the edge against each plane by itself.** The chord is within 3e-10 of both, so it passes. Nothing on the way compares the chord with the pair's line. The distance between them is an offset under eps divided by the sine, so a small sine puts no bound on it that is near eps.
+
+## Other doors
+
+**A split does the same.** The slab and the wall alone, split by the plane z = 0: the lower half's edge at x = 1 stores `Intersection` of the leaning top and the section, whose line is 1.0 from the edge. It is minted by `describe_section_boundary` (`crates/topo/src/splitting/finish.rs`), which makes the same reading and takes the same arm.
+
+**How long the slab is decides whether the edge is reached.** Run at eps 1e-9, for the subtraction and the split alike:
+
+| Slab length | Result |
+|---|---|
+| 1, 2 | builds, with no edge between two near-parallel planes |
+| 5, 10, 20, 31, 33 | refuses: the slab's far corner is in band of the cutting plane |
+| 40 | refuses in the merge, `Neighbours(Parallel)` undecided |
+| 50, 200 | builds, with the edge 1.0 from its pair's line |
+
+A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge.
+
+**Found by reading, and not run.** These also mint or keep an `Intersection` on the angle, or on incidence, with no reading of where the pair's line is. The search was for `reask_pair`, `reask_on`, `into_intersection` and `seam_intersection` in `crates/`, and for `Intersection {` in `crates/topo/src`. Not every hit of the last was followed (`replace_face.rs`, `offset_axial.rs`, `boolean/join.rs` and `chord_join.rs` were not), so the list may be short.
+
+- `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `boolean/edge_join.rs`, `shell.rs` and `offset_restate.rs`;
+- `boolean/slit.rs` `part`, which states the pair of the floor and the wall, with no reading of the angle either;
+- `Body::one_record` and the graft (`boolean/combine.rs`), which name a stored one by new keys and certify it again.
+
+**One reader takes the pair for the line.** `boolean/edge_join.rs` joins two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers, because two planes that cross share one line. Where two such edges stand on two lines, that reason fails. No body that reaches it is known.
 
 ## Fix
 
-Owed: a description for an edge between two near-parallel records that names where the edge is (its rest locus, or a chart or on-pair description), not the pair's intersection; or the door refuses where the pair's line does not pass through the edge's vertices within band.
+**Owed: what an edge stores where its two faces definitely part and the line where their planes cross is not the edge.** It is an open design question. The text that an answer has to agree with, or change:
+
+- DESIGN `[edges]`: every two-surface edge is an `Intersection`, and a witness certifies its reading at rest;
+- `crates/geom-brep/README.md`, "Edge descriptions": tier 3 refuses any other description where the surfaces definitely cross (`TransverseNotIntrinsic`);
+- `crates/topo/README.md` `[topo.one-record.rest]`: two records at an edge are their intersection;
+- DESIGN `[topology.tiers]`: this body's boundary is legal, and it passes tier 3 at volume 103.
+
+Two open PRs change code on this path. PR 10868 (`restfront/open-edge`) changes `describe_edges` and certifies a line between two planes at any angle by incidence alone. PR 11333 (`lever/faces-stay-two`) lets undecided neighbours stand, which is where length 40 refuses today.

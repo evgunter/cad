@@ -47,6 +47,7 @@ from pncad import (
     Lean,
     ContentPin,
     CurveKind,
+    EdgeTurn,
     End,
     CheckFinding,
     Maintenance,
@@ -292,6 +293,10 @@ undrafted: GeomPred = GeomPred.face_lean(evaluate(doc).all_faces(upright)[0], Le
 undercut: GeomPred = GeomPred.face_lean(
     evaluate(doc).all_faces(upright)[0], [Lean.Against, Lean.Both]
 )
+
+# A turn rule: one way, or a set of them.
+convex: GeomPred = GeomPred.edge_turn(EdgeTurn.Convex)
+sharp: GeomPred = GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])
 
 # A three-section loft: the first section and each later one with its
 # station, a chain of moves in the first section's own axes; the
