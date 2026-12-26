@@ -2841,7 +2841,9 @@ mod torus_rows {
 /// side its record holds it on ([`ReadBack::tangent_side`]), and is not
 /// measured: the edge lies in both faces, so on the curve they touch
 /// along, and the wall is on that one side of `f`'s surface everywhere
-/// else. `Some` where both go in, with whether either face is
+/// else. A touch along a curve that one operand brings with it is on no
+/// such record, and is read by the `Tangent` table of the two faces
+/// ([`super::tangent_table_along`]). `Some` where both go in, with whether either face is
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
@@ -2855,7 +2857,7 @@ mod torus_rows {
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
 fn walls_inside<
-    T: geom_brep::ScalarLanes,
+    T: crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
 >(
     body: &Body<T>,
@@ -2991,6 +2993,23 @@ fn walls_inside<
             // a plane, and two sheets bent alike are not read further: it
             // refuses `Tangent`. A wall bending away leaves the face's
             // material alone.
+            Sign::Zero if floor_flat && !matches!(curve.carrier(), geom::Curve3::Line(_)) => {
+                // Along a curve, the two faces' own `Tangent` table says
+                // it, as it does of a touch that a body holds at rest. An
+                // earlier step of a fold made this one, so no glue of this
+                // operation names it.
+                use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+                let along = (curve.carrier(), (t0, t1));
+                flat[k] = true;
+                match super::tangent_table_along(body, [wall, f], along, band) {
+                    Ok(TangentVerdict::Touch(_)) => false,
+                    Ok(TangentVerdict::Ruled(TangentRuling::Row {
+                        row: TangentRow::Overlap | TangentRow::SensesAligned,
+                        ..
+                    })) => true,
+                    _ => return Err(refused(EdgeInFaceGap::Tangent)),
+                }
+            }
             Sign::Zero => {
                 let (Some(wall_bend), Some(floor_bend), geom::Curve3::Line(_)) = (
                     bend_across(surface(wall), mid, tangent),

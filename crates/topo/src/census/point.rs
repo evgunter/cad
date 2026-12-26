@@ -769,8 +769,8 @@ enum WallUnread {
 /// `[topology.tiers]`). A cylinder,
 /// a cone or a sphere that holds a whole circle is turned about the circle's
 /// axis, and it meets the circle's plane there alone, as a second plane does:
-/// so where such a wall is not tangent, the side it leaves to at one point is
-/// its side at every point, and it does not come back. A torus holds circles
+/// so where such a wall is not tangent, which is asked first, the side it
+/// leaves to at one point is its side at every point, and it does not come back. A torus holds circles
 /// that it is not turned about, and is read where it is tangent only.
 ///
 /// Two walls that both leave upward may still have the material below them,
@@ -786,12 +786,6 @@ fn circle_wall<T: crate::props::AtRestPolicy>(
     use super::TableSide;
     let table = |why| WallUnread::Unread(CensusUnsupportedCause::ContactLane(why));
     let wall = body.face_of_linked(half);
-    match super::table_side(body, wall, face, along, band).map_err(table)? {
-        TableSide::Clear => return Ok(Sign::Positive),
-        TableSide::Behind => return Ok(Sign::Negative),
-        TableSide::NotTangent => {}
-        TableSide::InBand(why) => return Err(WallUnread::InBand(why)),
-    }
     let turned = matches!(
         body.proven_face(wall).surface(),
         Ok(geom::Surface::Plane { .. }
@@ -799,33 +793,43 @@ fn circle_wall<T: crate::props::AtRestPolicy>(
             | geom::Surface::Cone { .. }
             | geom::Surface::Sphere { .. })
     );
-    if !turned {
-        return Err(WallUnread::Unread(circle_no_lane()));
+    if turned {
+        let unread = |why| {
+            WallUnread::Touch(match why {
+                super::WedgeRefusal::Inside(_) | super::WedgeRefusal::Undecided(_) => {
+                    TouchUnread::InBand
+                }
+                super::WedgeRefusal::Unread(_, why) => why,
+            })
+        };
+        let at = along.0.eval(along.1.0);
+        let w = super::curved_edge_at(body, edge, along.1.0)
+            .and_then(|e| super::wedge(body, &e, at, band))
+            .map_err(unread)?;
+        let up = crate::separating::planar_axis(body, face, band)
+            .ok_or_else(|| WallUnread::Unread(circle_no_lane()))?
+            .get();
+        if super::strictly_inside(&w, -up, band).map_err(unread)? {
+            return Ok(Sign::Negative);
+        }
+        let sheet = if body.proven_edge(edge).record().he_plus == half {
+            w.own
+        } else {
+            w.next
+        };
+        match super::wall_leaves(sheet.dot(up), w.arm, band)
+            .map_err(|why| WallUnread::InBand(why.erased()))?
+        {
+            Sign::Zero => {}
+            leaves => return Ok(leaves),
+        }
     }
-    let unread = |why| {
-        WallUnread::Touch(match why {
-            super::WedgeRefusal::Inside(_) | super::WedgeRefusal::Undecided(_) => {
-                TouchUnread::InBand
-            }
-            super::WedgeRefusal::Unread(_, why) => why,
-        })
-    };
-    let at = along.0.eval(along.1.0);
-    let w = super::curved_edge_at(body, edge, along.1.0)
-        .and_then(|e| super::wedge(body, &e, at, band))
-        .map_err(unread)?;
-    let up = crate::separating::planar_axis(body, face, band)
-        .ok_or_else(|| WallUnread::Unread(circle_no_lane()))?
-        .get();
-    if super::strictly_inside(&w, -up, band).map_err(unread)? {
-        return Ok(Sign::Negative);
+    match super::table_side(body, wall, face, along, band).map_err(table)? {
+        TableSide::Clear => Ok(Sign::Positive),
+        TableSide::Behind => Ok(Sign::Negative),
+        TableSide::NotTangent => Err(WallUnread::Unread(circle_no_lane())),
+        TableSide::InBand(why) => Err(WallUnread::InBand(why)),
     }
-    let sheet = if body.proven_edge(edge).record().he_plus == half {
-        w.own
-    } else {
-        w.next
-    };
-    super::wall_leaves(sheet.dot(up), w.arm, band).map_err(|why| WallUnread::InBand(why.erased()))
 }
 
 /// Whether curved `edge` is decided to meet edge `bound` nowhere: neither
