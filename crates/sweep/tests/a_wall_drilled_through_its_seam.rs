@@ -645,3 +645,24 @@ fn a_ball_drilled_clear_of_its_seam_with_two_corners_at_a_pole_builds() {
 fn a_ball_drilled_through_its_seam_with_two_corners_at_a_pole_builds() {
     two_corners_at_a_pole_build(Hole::OnTheSeam);
 }
+
+/// **A ball's face with three corners at each pole builds**, and with three at
+/// the one and two at the other, and check 6 names it turned.
+///
+/// *Breaks if* only a pole passed once or twice is read, or a turned face
+/// passes whose loops close under either bit.
+#[test]
+fn a_ball_with_three_corners_at_a_pole_builds() {
+    use BooleanOp::Union;
+    let fins = [
+        (Union, 20.0, [-2.0, 2.0]),
+        (Union, 80.0, TOP),
+        (Union, 140.0, TOP),
+        (Union, 200.0, FOOT),
+        (Union, 260.0, FOOT),
+    ];
+    for steps in [&fins[..4], &fins[..]] {
+        let solid = notched_ball(Hole::None, steps);
+        turned_is_named(&format!("{} fins", steps.len()), &solid);
+    }
+}
