@@ -1436,6 +1436,38 @@ fn a_straight_channels_box_reads_each_slot_as_its_linear_part() {
     }
 }
 
+/// **A harmonic channel's box is never empty, and holds a sub-span's**: at a
+/// crest and at a trough, where the end's own value reads a rounding past the
+/// amplitude, over a point, over a stretch and over a part of it. Red where an
+/// end is held to the amplitude on its own side alone.
+#[test]
+fn a_harmonic_channels_box_at_a_crest_is_not_empty() {
+    let mut rng = test_utils::fuzz::start("a harmonic channel's box at a crest");
+    let mut past = [0, 0];
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let (r, at) = (rng.range(0.1, 3.0), rng.range(-3.0, 3.0));
+        let (a, b) = (r * at.cos(), r * at.sin());
+        for (k, crest) in [at, at + core::f64::consts::PI].into_iter().enumerate() {
+            let value = a * crest.cos() + b * crest.sin();
+            past[k] += usize::from(value.abs() > a.hypot(b));
+            let of = [0.0, a, b, 0.0];
+            let ulps = 4.0 * f64::EPSILON * r;
+            let (lo, hi) = coefficient_span(of, crest, crest);
+            assert!(lo <= hi, "{of:?} at {crest}: {lo} to {hi}");
+            // The stretch runs past the crest or ends at it.
+            let (from, to) = (crest - rng.range(0.0, 0.5), crest + rng.range(0.0, 0.5));
+            for (t0, t1) in [(from, to), (from, crest), (to, crest)] {
+                let whole = coefficient_span(of, t0, t1);
+                assert!(
+                    whole.0 <= lo + ulps && hi <= whole.1 + ulps,
+                    "{of:?}: {whole:?} over {t0} to {t1} does not hold {lo} to {hi}"
+                );
+            }
+        }
+    }
+    assert!(past.iter().all(|&n| n > 0), "past the amplitude: {past:?}");
+}
+
 /// **A spline carrier's own interval is its held knots' domain**, so at a
 /// dual its ends move as the end knots do. Red where the ends are read off
 /// the bare `f64` vector.

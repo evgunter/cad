@@ -48,3 +48,19 @@ Whether typing a value into a bound field changes the variable (as
 `edit depth` does), asks, or unbinds and says so ("distance no longer
 follows depth"). Either way the row should not silently drop the
 binding.
+
+## Read 2026-12-26 (nothing run)
+
+- The unbinding is written down as intended: the doc comment of
+  `DocSession::set_slot` (`crates/viewer/src/session.rs`) says "the slot reads
+  a literal of it, whatever it read before. A number over an expression
+  replaces the expression". Only a drag over one is refused
+  (`DocSession::begin_gesture`).
+- After the edit, `offer_after` opens an offer to read a variable of EQUAL
+  value (`DocSession::offered`). A trial value differs from the old variable's,
+  so that offer does not name it, and nothing on this path says what the
+  slot read before.
+- `set_slot` has the slot's old read in hand before it commits
+  (`committed_doc().slot(node, slot)`), so any of the three answers above can
+  be decided there. The same number typed with its unit goes through
+  `set_slot_expression`, which would need the same.

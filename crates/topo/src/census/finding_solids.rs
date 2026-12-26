@@ -104,6 +104,7 @@ pub fn census_finding_solids<T: Real>(
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
+        | E::ScrewCertification { .. }
         | E::ApproxLaneUnsupported { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
@@ -154,6 +155,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::FaceRegionUnbuilt { .. }
         | E::RingWoundWithFace { .. }
         | E::LoopsNotShownApart { .. }
         | E::LoopPlaceUnread { .. }

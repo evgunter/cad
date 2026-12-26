@@ -2,10 +2,13 @@
 id: run-with-a-prior-evaluation-has-seven-private-copies
 kind: issue
 title: run(doc, prior, ...) has seven private copies across editor-core's suites and no shared home
-status: open
+status: closed
 opened: 2026-09-15
 priority: P4
 cost: E
+branch: embedsmooth/quick-fixtures
+closed: 2026-12-26
+pr: 11463
 ---
 
 
@@ -50,3 +53,10 @@ the next lane to touch these suites will not re-derive the census by
 accident.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed
+
+`fixture::run_after(doc, prior, opts)` is the one home, and
+`fixture::run_with_prior` calls it. The class had grown to eighteen
+copies, and all of them are gone. The options that two pairs shared are
+`fixture::parallel` and `fixture::idealized`.
