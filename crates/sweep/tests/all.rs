@@ -396,6 +396,8 @@ mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 mod a_wall_seam_takes_the_column_it_lies_on;
 #[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
 mod a_wall_with_a_short_and_a_long_ruling;
+#[path = "a_wide_corner_crossed_at_its_divider.rs"]
+mod a_wide_corner_crossed_at_its_divider;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
