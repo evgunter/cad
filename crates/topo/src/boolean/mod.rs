@@ -6276,15 +6276,13 @@ pub enum BooleanError {
     },
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
-    /// edge of that face with both ends free, a ring of its own
-    /// (`slit::close_struts`, `crate::strut`'s `StrutRefusal::Curved`), or
-    /// a chart cut's piece is one (`slit::close_cuts`). Deleting it leaves
-    /// a lone vertex, whose bridge to the outline is a line chord, which
-    /// lies in no curved face. A strut whose free end is a singular point of
-    /// the face's chart stops here too: the chart needs its vertex there. A
-    /// construction gap, with no lever.
+    /// edge of that face (`slit::close_struts`, `crate::strut`'s
+    /// `StrutRefusal::Curved`), or a chart cut's piece is one
+    /// (`slit::close_cuts`), and the edge can't go: a free end of it is a
+    /// singular point of the face's chart, which needs its vertex there, or
+    /// it is the face's whole outline. A construction gap, with no lever.
     ///
-    /// A limit: a lone strut's deletion from a curved face not built
+    /// A limit: such a strut's deletion from a curved face not built
     /// (row 2).
     CurvedFaceClosesAcrossSlit {
         /// The curved face, in the result's keys.
@@ -8317,8 +8315,8 @@ impl BooleanError {
                 f,
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
-                 an edge whose ends meet no other, or that ends at a pole of the face's \
-                 chart, is not yet deleted from a curved face. {}",
+                 an edge that is the face's whole outline, or that ends at a pole of the \
+                 face's chart, is not yet deleted from a curved face. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::RecordedEdgeUngluedFace {

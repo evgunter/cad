@@ -4157,7 +4157,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             );
             // The loop the kef leaves on the survivor: across a closed
             // edge that is the whole of both its loops, a lone vertex,
-            // which `mekr` then `kev` delete with its ring.
+            // which goes with its ring.
             let Some(claim) = proven(&self.edges, edge_key, EntityId::Edge).claim(dying_he) else {
                 unreachable!(
                     "{dying_he:?}'s edge {edge_key:?} does not claim it: on a tier-1-valid body \
@@ -4189,7 +4189,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 )
             };
             if let crate::entity::LoopBoundary::Empty { vertex: lone } = kept.boundary {
-                self.delete_lone_ring(rep, kept_loop, tol)?;
+                self.delete_lone_ring(rep, kept_loop);
                 group.killed_vertices.push(lone);
             }
         }
@@ -4278,7 +4278,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     })?;
                 #[cfg(test)]
                 tear_before_kev(self, toward_free, edge_key);
-                let deleted = self.prune_strut(&plan, tol)?;
+                let deleted = self.prune_strut(&plan)?;
                 group.killed_edges.push(edge_key);
                 group.killed_vertices.extend(deleted);
                 continue;

@@ -1265,9 +1265,9 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
-/// ends free in a face that is no plane, or its free end where the face's
-/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has a free
+/// end where the face's chart is singular, or is the whole outline of a
+/// face that is no plane ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is its
@@ -1307,7 +1307,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
                         what: "a strut the zip kept with both ends free is its face's outline",
                     },
                 })?;
-        let vertices = body.prune_strut(&plan, tol)?;
+        let vertices = body.prune_strut(&plan)?;
         closed.push(ClosedStrut::Pruned {
             face,
             edge,
@@ -1532,7 +1532,7 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
                         what: "a chart cut's piece with both ends free is its face's outline",
                     },
                 })?;
-            let vertices = body.prune_strut(&plan, tol)?;
+            let vertices = body.prune_strut(&plan)?;
             closed.push(ClosedStrut::Pruned {
                 face,
                 edge,
