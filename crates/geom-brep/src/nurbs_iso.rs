@@ -605,8 +605,8 @@ mod tests {
         ];
         for (net, u) in nets.iter().flat_map(|n| [(n, 0.3), (n, 0.5), (n, 0.8)]) {
             let plain = NurbsSurface::new(
-                s.knots_u_f64_interim().clone(),
-                s.knots_v_f64_interim().clone(),
+                s.knot_values_u().clone(),
+                s.knot_values_v().clone(),
                 s.control().to_vec(),
                 net.to_vec(),
             )
@@ -617,8 +617,8 @@ mod tests {
                 let mut w = net.map(c);
                 w[k] = Dual64::variable(net[k]);
                 let dual = NurbsSurface::new(
-                    geom_core::spline::Knots::from(s.knots_u_f64_interim().clone()).fixture_at(c),
-                    geom_core::spline::Knots::from(s.knots_v_f64_interim().clone()).fixture_at(c),
+                    s.knot_values_u().fixture_at(c),
+                    s.knot_values_v().fixture_at(c),
                     s.control().iter().map(|p| p.map(c)).collect(),
                     w.to_vec(),
                 )
