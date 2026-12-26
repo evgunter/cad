@@ -42,3 +42,11 @@ The argument by which `stand` parts two faces (`crates/topo/src/census/one_carri
 ## Owed
 
 The glue, the merge and the census ask whether the kind has one sheet at a point, as the pierce does, or the door says which sheet, in the chart. `one_sheeted` is the pierce's own today, and a second reader should share it.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on this checkout: `one_sheeted` has one caller, in `vtxfac.rs`, and `merge_faces::pair_continues` takes `held_pair_decided`'s verdict with no question about the kind.
+
+Why the crossing poses can read Unread and not Parted, from `one_carrier::stand`: `Probe::Boundaries` parts the pair only where every edge pair was decided not to meet and every loop of either face had a vertex decided `Out` (`parted_by_boundaries`). So Unread means that at least one edge pair stopped undecided, or that some loop had no vertex decided `Out`. Which of the two happened in these poses needs a run.
+
+It also means that nothing in `stand` guards against a wrong Parted. It never asks the kind, so a crossing pair whose edge pairs all decide and whose vertices are all outside is answered `Parted` by `Probe::Boundaries`. That is the argument the module docs give, which needs one sheet. The fix therefore has to reach `stand` as well as its readers.

@@ -53,11 +53,11 @@ The descent's own limit: a struct inside the struct is not followed.
 
 ## Merged from `boolean-decision-and-contradiction-are-rungs-under-boolean-error` (2026-12-24)
 
-Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
+Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::decision` (a struct payload, so the sweep does not see it), with `SectorRung` and `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
 
 ## Merged from `clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors` (2026-12-24)
 
-`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`).
+`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`). `sweep::EllipseOffAxis` under `RevolveError::EllipseUnbuilt` (what puts an ellipse arc off its axis) owes the same.
 
 ## Merged from `wedge-check-is-a-rung-under-sliver-dihedral` (2026-12-24)
 
@@ -73,7 +73,7 @@ Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one
 
 ## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
 
-`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `NoParts` (with `geom_brep::curve_pair::PartsUnread`), `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
 
 ## `LoopTurnWhy`, under `LoopTurnUndecided` (2026-12-24)
 

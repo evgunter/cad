@@ -183,14 +183,15 @@ own closed forms, until
   (`Gate::ContactAtSharedVertex`).
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
-so such a profile has one loop, and no sweep takes an ellipse arc. Each
-refuses by name as unbuilt. An arc that is flat to the band is a line, and
+so such a profile has one loop, and no sweep builds an ellipse arc's wall.
+A revolve about one of the ellipse's own axes picks a spheroid for it, and
+no body with one
+[is finished yet](../../work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md).
+Each refuses by name as unbuilt. An arc that is flat to the band is a line, and
 its loop is read as any other. The rows are
 [containment](../../work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
-the revolved wall, [centred on the
-axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
-and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+the revolved wall [about any other axis](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
 The verb that draws an ellipse arc is `ellipse_to`
 (`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
 ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its

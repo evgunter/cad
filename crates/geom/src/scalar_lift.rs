@@ -276,6 +276,10 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
+            Surface::Spheroid { frame, radii } => Surface::Spheroid {
+                frame: frame_of(frame),
+                radii: radii.lifted(w),
+            },
             Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
                 ring: ring.lifted(w),
@@ -374,7 +378,7 @@ macro_rules! walked_by_lifted {
     )*};
 }
 
-walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet);
+walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet, SpheroidRadii);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {

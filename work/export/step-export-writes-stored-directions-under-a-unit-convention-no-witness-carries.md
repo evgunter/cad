@@ -2,10 +2,12 @@
 id: step-export-writes-stored-directions-under-a-unit-convention-no-witness-carries
 kind: issue
 title: step-export's direction and axis2_placement emit stored carrier directions as unit by convention, with no witness carrying it
-status: open
+status: closed
 opened: 2026-11-20
 priority: P3
 cost: E
+closed: 2026-12-26
+branch: export/easy-step
 ---
 
 
@@ -23,3 +25,7 @@ and `axis2_placement` takes the `Frame`, so that writer reads the witness.
 printer behind it still take a bare `Vec3`. What is left is to read their
 other callers: each passes a witnessed direction, or the convention is
 recorded at the claim site.
+
+## Closed
+
+2026-12-26, branch `export/easy-step`. `direction` and the placement printer take `UnitVec3`, so no caller can hand one a bare vector. The callers were an elementary surface's frame, a line, a conic and the file's own axes. All but one already held the witness; a conic's in-plane direction did not reach its reader as one, so `geom::Conic::principal_unit` hands it out, beside `axis_unit`. No byte of the committed fixtures moved.

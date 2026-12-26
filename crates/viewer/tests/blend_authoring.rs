@@ -582,6 +582,10 @@ fn a_pattern_targets_lost_member_drops_its_picks() {
     assert_eq!(names.len(), BOX_EDGES, "the lost member's twelve edges");
     assert_eq!(*kept, 0);
     assert_eq!(blend(&tools).count(), 0, "no name no body has is held");
+    assert!(
+        blend(&tools).fillet_op(len(BLEND)).is_err(),
+        "and nothing is left to commit"
+    );
 }
 
 /// **A body with no edges loads nothing and says so**, rather than

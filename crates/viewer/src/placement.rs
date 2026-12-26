@@ -112,8 +112,8 @@
 //!
 //! # Survival
 //!
-//! Tool state survives a picked reference vanishing (GQ7's recorded
-//! constraint): [`PlacementEditor::reconcile`] re-reads each held pick against
+//! Tool state survives a picked reference vanishing:
+//! [`PlacementEditor::reconcile`] re-reads each held pick against
 //! the landed pair and **empties the seat of each lost pick**, typed
 //! ([`PlacementEvent::PickLost`]) — the seated tools' rule
 //! ([`crate::seats`]). No pick moves between seats.
@@ -1959,6 +1959,7 @@ impl Shape {
                 S::Cylinder => "cylindrical",
                 S::Cone => "conical",
                 S::Sphere => "spherical",
+                S::Spheroid => "spheroidal",
                 S::Torus | S::Spindle => "ring-shaped",
                 S::Nurbs | S::Approx => "freeform",
             },
@@ -7533,10 +7534,10 @@ mod side_tests {
 
         /// How a mate of `kind` reads `shape`, `None` where it does not.
         fn reads(kind: VarKind, shape: Shape) -> Option<HowRead> {
-            let turned = [S::Cylinder, S::Cone, S::Torus, S::Spindle]
+            let turned = [S::Cylinder, S::Cone, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
-            let centred = [S::Cone, S::Sphere, S::Torus, S::Spindle]
+            let centred = [S::Cone, S::Sphere, S::Spheroid, S::Torus, S::Spindle]
                 .map(face)
                 .contains(&shape);
             let ringed = turned && shape != face(S::Cylinder);
@@ -7585,20 +7586,20 @@ mod side_tests {
             match kind {
                 VarKind::Plane => "a flat face",
                 VarKind::Axis => {
-                    "a cylindrical, conical or ring-shaped face, or a straight, round or \
-                     elliptical edge"
+                    "a cylindrical, conical, spheroidal or ring-shaped face, or a straight, round \
+                     or elliptical edge"
                 }
                 VarKind::Point => {
-                    "a conical, spherical or ring-shaped face, or a round or elliptical edge, or a \
-                     vertex"
+                    "a conical, spherical, spheroidal or ring-shaped face, or a round or \
+                     elliptical edge, or a vertex"
                 }
                 VarKind::Direction => {
-                    "a flat, cylindrical, conical or ring-shaped face, or a straight, round or \
-                     elliptical edge"
+                    "a flat, cylindrical, conical, spheroidal or ring-shaped face, or a straight, \
+                     round or elliptical edge"
                 }
                 VarKind::Flag => "a flat face, and a flat face, or a straight edge",
                 VarKind::Pivot => {
-                    "a flat, conical or ring-shaped face, or a round edge, and a vertex"
+                    "a flat, conical, spheroidal or ring-shaped face, or a round edge, and a vertex"
                 }
                 VarKind::Frame => "a straight, round or elliptical edge, and a vertex",
                 other => panic!("no mate is {other}"),
@@ -7615,6 +7616,7 @@ mod side_tests {
                 Some(Surface(S::Cylinder)) => ("cylindrical face", "cylindrical faces"),
                 Some(Surface(S::Cone)) => ("conical face", "conical faces"),
                 Some(Surface(S::Sphere)) => ("spherical face", "spherical faces"),
+                Some(Surface(S::Spheroid)) => ("spheroidal face", "spheroidal faces"),
                 Some(Surface(S::Torus | S::Spindle)) => ("ring-shaped face", "ring-shaped faces"),
                 Some(Surface(S::Nurbs | S::Approx)) => ("freeform face", "freeform faces"),
                 Some(Curve(C::Line)) => ("straight edge", "straight edges"),

@@ -18,7 +18,7 @@ Found by EMBED's one-plane lane (`embed/one-plane`), measuring turned balls at
 `crate::common::bulge((0, -1), (0, 1), (0, 0))` computes at `f64`, one ulp
 under a semicircle's 1), lifted with `T::from_f64` and placed on
 `SketchPlane::xy()`, panics in `sweep::swept::register_placed_carrier_end`
-(`placed_segment_spec_about`, `revolve::full::build_wire`):
+(`placed_segment_spec`, `revolve::full::build_wire`):
 `SymRegistration::Contradicted` on "a placed arc's carrier end from its
 placed sketch carrier end" (`geom_core::real`'s `handle`, the debug
 assertion). The same profile with the bulge written `1.0` builds, and the

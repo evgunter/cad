@@ -66,9 +66,10 @@ use pncad::profile::path::program::{
 };
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, PathErrorKind, PathNoCornerReason,
-    ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane, SpecForms, Step,
-    Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
+    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, PathErrorKind,
+    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane,
+    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open,
+    replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -125,6 +126,10 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
         Verb::Turn => Step::Turn(0.0),
         Verb::Line => Step::Line(0.01),
         Verb::LineTo => Step::LineTo(target),
+        Verb::LineToCoordinate => Step::LineToCoordinate {
+            axis: CoordinateAxis::X,
+            at: 0.01,
+        },
         Verb::ArcTo => Step::ArcTo(arc),
         Verb::EllipseTo => Step::EllipseTo {
             c: Point2::origin(),
@@ -335,9 +340,9 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// ([`Self::step`]), taken to draw a row's fields and to preview; a
 /// step written in the view comes back through [`Self::written`],
 /// which keeps every argument the view did not move as it was written.
-/// A step that lowers against the pen — a trace's crossing or heading,
-/// a written coordinate along a heading — has no view outside an
-/// evaluation, and is held, shown and committed as written.
+/// A step that lowers against the pen — to a trace's crossing, or along
+/// its heading — has no view outside an evaluation, and is held, shown
+/// and committed as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeldStep(LoopProgram<Formula>);
 
@@ -503,9 +508,9 @@ impl HeldStep {
     }
 
     /// **Whether the step lowers against the pen its prefix leaves** —
-    /// heads along a trace, or runs to a trace's crossing or a written
-    /// coordinate — read off its shape: only an evaluation replays the
-    /// prefix such a step reads.
+    /// heads along a trace, or runs to its crossing
+    /// ([`pncad::document::pen_run`]) — read off its shape: only an
+    /// evaluation replays the prefix such a step reads.
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         pncad::document::pen_run(self.shape()).is_some()
@@ -3721,6 +3726,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::LineTo(_)
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
@@ -3748,7 +3754,9 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => &[(LegPlace::Ends, false)],
+        Verb::LineTo | Verb::LineToCoordinate | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
+            &[(LegPlace::Ends, false)]
+        }
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3912,6 +3920,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
         | Step::CloseTo
@@ -3983,6 +3992,7 @@ impl<'a> Shared<'a> {
             | Step::Cusp
             | Step::Turn(_)
             | Step::Line(_)
+            | Step::LineToCoordinate { .. }
             | Step::LineTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
@@ -4044,6 +4054,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
         | Step::FarEndTo(_)
         | Step::CloseTo
@@ -4522,7 +4533,12 @@ impl Site {
         });
         let last_straight = (1..before.len())
             .rev()
-            .filter(|&k| matches!(before[k], Step::Line(_) | Step::LineTo(_)))
+            .filter(|&k| {
+                matches!(
+                    before[k],
+                    Step::Line(_) | Step::LineTo(_) | Step::LineToCoordinate { .. }
+                )
+            })
             .find_map(|k| pen(&before[..k]).zip(pen(&before[..=k])))
             .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
             .filter(|length| length.is_finite() && *length > 0.0);
@@ -4632,7 +4648,7 @@ impl Site {
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = match step {
-            Step::LineTo(_) => self.bound,
+            Step::LineTo(_) | Step::LineToCoordinate { .. } => self.bound,
             _ => false,
         };
         let target = self.target(placing, ahead);
@@ -4758,6 +4774,16 @@ impl Site {
             Step::Line(len) => *len = size,
             Step::LineTo(at) | Step::ArcOnto(at) => {
                 point(0, at);
+            }
+            // The coordinate that the heading covers more of.
+            Step::LineToCoordinate { axis, at } => {
+                let end = self.landing(grid, target);
+                let level = self.heading.is_none_or(|[dx, dy]| dx.abs() >= dy.abs());
+                (*axis, *at) = if level {
+                    (CoordinateAxis::X, end.x)
+                } else {
+                    (CoordinateAxis::Y, end.y)
+                };
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
             Step::ArcTo(arc) => spec(0, arc),
