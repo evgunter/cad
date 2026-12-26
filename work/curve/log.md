@@ -9,3 +9,5 @@
   - `greville-linear-precision-hull-has-five-homes`: single, of style. `a-spline-window-restriction-has-four-spellings`: single, full; its four forks are internal and are decided here once its measurements are in.
   - PR 10386, CONIC's, finished and never merged, is brought up to main by the azimuth lane.
   - Four lanes run on the orchestrator's machine and three in one cloud session, to hold down the account's number of sessions. (CURVE orchestrator)
+
+- 2026-12-26 — **From TALLY, a crossing on this program's ground** (PR 11397): `within_reach` (`curve_face/pose.rs`) reads a stored frame out to the session box's diagonal, 3,464 m, where it stopped at the box's half width, and its lever is the farthest the span's cover stands from the stored point. The diagonal is the least rounding reach of an admitted run, so it holds at every ε. `the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down` stays open for levers past it, and says so.

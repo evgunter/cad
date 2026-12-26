@@ -3327,9 +3327,9 @@ pub enum AnalyticRung3Refusal {
     /// the same fact).
     CarrierEnclosure(crate::CarrierEnclosureRefusal),
     /// **The operand's stored frame read past the rounding's reach**: the
-    /// carrier's lever from the point the surface stores, in the largest
-    /// coordinate, is not decided within the `reach` inside which the stored
-    /// frame's own rounding fits the band
+    /// carrier's lever from the point the surface stores, the farthest its
+    /// cover stands from it, is not decided within the `reach` inside which
+    /// the stored frame's own rounding fits the band
     /// ([`crate::curve_face::pose::within_reach`]). There a reading of the
     /// carrier on or off the surface reads the frame's rounding, not the
     /// stored numbers, so none is taken.

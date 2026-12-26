@@ -4726,10 +4726,13 @@ pub enum BooleanError {
         /// What is not read there.
         gap: JunctionEndGap,
     },
-    /// A sweep event definitely lands on a CURVED face away from its
-    /// boundary, a vertex sits ON a curved surface, or a curved-carrier
-    /// edge cannot be cleared against a curved face, and the curved
-    /// PIERCE door cannot take it. That door takes a LINE, a CIRCLE or an
+    /// A sweep event definitely lands on a face away from its boundary, a
+    /// vertex sits ON a curved surface, or an edge cannot be cleared
+    /// against a face, and no PIERCE door takes it. The face can be flat:
+    /// an edge too far from the point its plane stores is not read against
+    /// it (`geom_brep::AnalyticRung3Refusal::PastReach`), and a trim is
+    /// unread beside a flat face's boundary too ([`TrimUnread`]). The
+    /// curved door takes a LINE, a CIRCLE or an
     /// ELLIPSE carrier definitely crossing a cylinder wall, a sphere, a
     /// torus or a cone (away from its apex: [`Self::CrossingAtConeApex`]),
     /// whose
@@ -4754,9 +4757,9 @@ pub enum BooleanError {
     ///
     /// A limit: a pierce the door takes not built (row 2).
     CurvedPierceUnsupported {
-        /// The operand whose edge met the curved face.
+        /// The operand whose edge met the face.
         operand: Operand,
-        /// The curved face (in the other operand).
+        /// The face, flat or curved (in the other operand).
         face: FaceKey,
         /// The edge.
         edge: EdgeKey,
@@ -7277,7 +7280,7 @@ impl BooleanError {
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
-                "an edge of the {} operand touches or crosses a curved face of the \
+                "an edge of the {} operand touches or crosses a face of the \
                  other operand away from that face's edges, and the Boolean cannot yet \
                  settle where or whether it passes through. Recourse: \
                  {}",

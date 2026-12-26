@@ -984,20 +984,22 @@ pub(super) fn within<T: ScalarLanes>(
 /// **The reach within which a surface's stored frame is read**: past it,
 /// the frame's own rounding (its rotation's at the lever) can move the
 /// surface by more than the band, so a reading on or off it reads that
-/// rounding. The session box (`geom_core::tolerance::SESSION_BOX_EXTENT`),
-/// which every admitted run's rounding reach covers; the one place it is
-/// compared. The swap to the run's own reach, handed down from a `Tol`, is
-/// ONEROUND's
-/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`),
-/// and `conic/far-touch`'s door beside its lever table converts with it.
-pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+/// rounding. The session box's diagonal: the farthest two points of the box
+/// stand apart, and the least rounding reach of an admitted run
+/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// lever is read from above, off the span's cover, so a conic or a spiric
+/// whose cover stands past its points can be refused short of the reach. A
+/// surface stored farther off than that is admitted at a larger ε and is
+/// refused here all the same, until the run's own reach is handed down
+/// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// The one place it is compared.
+pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_DIAGONAL;
 
 /// **Whether the within-band reader may read `span` against `surface`'s
 /// stored frame**: the span's lever from the point the surface stores, the
-/// largest coordinate's distance from it over the span (the span's middle
-/// point's, plus half the span's arc length), decided within
-/// [`STORED_FRAME_REACH`] (`EdgeFacePose::StoredFrameReach`). A surface
-/// that stores no frame reads nothing here.
+/// farthest its cover stands from it ([`crate::extent::cover_far`]), decided
+/// within [`STORED_FRAME_REACH`] (`EdgeFacePose::StoredFrameReach`). A
+/// surface that stores no frame reads nothing here.
 ///
 /// # Errors
 ///
@@ -1010,11 +1012,7 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let Some(frame) = surface.frame() else {
         return Ok(());
     };
-    let carrier = span.carrier();
-    let (t0, t1) = span.params();
-    let p = carrier.eval(geom::mid_param(t0, t1)) - frame.origin();
-    let arc = crate::extent::edge_arc_sup(carrier, t0, t1).length();
-    let lever = p.x.abs().max(p.y.abs()).max(p.z.abs()) + arc * T::from_f64(0.5);
+    let lever = crate::extent::cover_far(span.carrier(), span.params(), frame.origin());
     let reach = T::from_f64(STORED_FRAME_REACH);
     match geom_core::k_stats::prove(EdgeFacePose::StoredFrameReach, Margin::of(reach - lever)) {
         Ok(Sign::Positive | Sign::Zero) => Ok(()),

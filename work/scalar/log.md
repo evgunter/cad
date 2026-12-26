@@ -4439,3 +4439,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   `viewer`'s tests were not run.
 
 - 2026-12-26 — **From DEMOS:** `the-tour-authors-its-numbers-through-the-bare-door` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
+
+- 2026-12-26 — **From TALLY** (PR 11397): `the-composites-poses-read-the-rounding-reach-for-the-session-box` has a witness that an ordinary body reaches, a loft with spline edges 680 m in half width, and the reason why `posed` cannot take the session box's diagonal as `within_reach` now does: its length is per coordinate, and two of its levers are budgeted at the box. The code is unchanged. (TALLY lane)
