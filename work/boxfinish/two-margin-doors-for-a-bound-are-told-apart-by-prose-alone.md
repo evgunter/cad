@@ -39,3 +39,16 @@ caller of `Margin::less` has been read for which it holds.
 Split from
 [the reading at both ends](a-reading-at-both-ends-of-its-reach-is-spelled-in-six-places.md),
 found by PR 11007's review.
+
+## Read 2026-12-26 (nothing run)
+
+Which callers hold which? A text search of `crates/*/src`, test rows left out, for `.less(` with an
+`f64` on a `Margin` finds these, so not a list proved whole:
+
+- `SectionChoice::held_past` (`crates/geom-brep/src/pair_section.rs`): `band.escalate()`, a constant.
+- `not_passed_by` (`crates/geom/src/curves/on_carrier.rs`): `band.zero()`, a constant.
+- `Margin::less_reach` and `Margin::plus_reach` (`crates/geom-core/src/predicate.rs`): a `Reach`.
+
+`Margin::less_unsettled` has one caller, in `crates/topo/src/boolean/ops/interior_cuts.rs`.
+None of these holds a bare `f64` that can grow. What this search did not read is `TwoEnds::less`,
+`TwoEnds::reaching`, `Margin::of_one_sign`, and any margin built through a helper of another name.

@@ -57,7 +57,7 @@ disallowed-methods = [
     # harmonic into that statement through them. With `plane_basis` and
     # `semi_axes` they state the centre form, so they are counted with the
     # centre's reads, and leave with them
-    # (`work/conic/the-centre-forms-transitional-doors-leave-with-the-frame.md`).
+    # (`work/curve/the-centre-forms-transitional-doors-leave-with-the-frame.md`).
     { path = "geom::Conic::principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
     { path = "geom::Conic::running_principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
     { path = "geom::Conic::harmonic_in_parameter", reason = "a harmonic stated about the centre in the principal frame: form it from the conic's position (semi_diameters, height_along, along)" },

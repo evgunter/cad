@@ -14,7 +14,7 @@ branch: spiricarm/horn-cusp-copy-from-lift
 
 
 Filed by TESSLIE (`tesslie/horn-cusp-copy`), split off the props half of
-`work/tesslie/the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift.md`,
+`work/tesslane/the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift.md`,
 on SPIRICARM's slate because the torus sheet lanes of
 `crates/geom-brep/src/props/curved.rs` are SPIRICARM's. The mesh half
 landed on that branch: `topo::chart::Chart::poles` now lists a horn's
@@ -74,7 +74,7 @@ Viable answers, none chosen:
 From the TESSLIE review of PR 8837. The row's own finding is the same
 fact read twice: two implementations of one logic, which is P1. The
 answer is already given by the parent row
-(`work/tesslie/the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift.md`):
+(`work/tesslane/the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift.md`):
 topo hands props the copy it decided. Options 1 and 2 above are two
 ways to plumb that one answer, and the implementer picks between them.
 Option 3 would close the row as not a defect, and both the filing lane

@@ -20,28 +20,17 @@ use std::sync::Arc;
 use crate::corpus;
 use crate::fixture::{Recorder, len};
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Denotation, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Formula,
-    Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, ResolveError, RoleSeg,
-    SlotId, SplitHalf, SplitSide, StableName, ValuePayload, VarId, all_edges, apply, denotation,
-    names::EntityKey, names::Entry, product,
+    Denotation, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Formula, Node, NodeError,
+    NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, ResolveError, RoleSeg, SlotId, SplitHalf,
+    SplitSide, StableName, ValuePayload, VarId, all_edges, apply, denotation, names::EntityKey,
+    names::Entry, product,
 };
 use geom_core::{Dual, Tol};
 use topo::{Body, BooleanResult, transform_rigid};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
-    eval_after(doc, None)
-}
-
-fn eval_after(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
+    crate::fixture::run_after(doc, None, &EvalOptions::default())
 }
 
 /// The unit box `[0, 1]³`.
@@ -263,7 +252,7 @@ fn a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet() {
             members: editor_core::Bodies::spelled(vec![port(split, h).into(), other.into()]),
         });
         let rounded = r.insert(Node::fillet(port(split, h), len(RADIUS), selection.clone()));
-        let ev = eval_after(&r.doc, Some(&first));
+        let ev = crate::fixture::run_after(&r.doc, Some(&first), &EvalOptions::default());
         assert!(
             corpus::failures(&ev).is_empty(),
             "{h:?}: {:?}",
@@ -584,7 +573,7 @@ fn a4_every_refusal_is_typed() {
     )
     .expect("an index's count edit")
     .doc;
-    let ev = eval_after(&lowered, Some(&ev));
+    let ev = crate::fixture::run_after(&lowered, Some(&ev), &EvalOptions::default());
     assert!(ev.built(pat).is_ok(), "the family is Ok at two");
     assert!(
         matches!(
@@ -673,7 +662,7 @@ fn a5_the_content_key_separates_the_halves_and_the_instances() {
     )
     .expect("a structural edit")
     .doc;
-    let again = eval_after(&edited, Some(&ev));
+    let again = crate::fixture::run_after(&edited, Some(&ev), &EvalOptions::default());
     assert_eq!(again.recomputed, 1, "the read alone");
     assert_eq!(again.reused, r.doc.len() - 1, "nothing upstream moves");
     let framed = |ev: &Evaluation<f64>, id| match &ev.value(id).expect("a value").payload {

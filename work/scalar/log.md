@@ -4437,3 +4437,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   `main-red-partners-along-the-face-reads-an-edge-out-where-its-germ-is-on`,
   not bisected: whether a PR of SCALAR's did it is not known. The 146 rows left and
   `viewer`'s tests were not run.
+
+- 2026-12-26 — **From DEMOS:** `the-tour-authors-its-numbers-through-the-bare-door` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)

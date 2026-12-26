@@ -444,10 +444,7 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
-  *Not yet*: a vertex against the inside of a face, and a vertex on a
-  plane, read such an edge by measuring it and not from the glue's record
-  (`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`);
-  an edge lying in a spline, cone or spindle face is on it only by a glue
+  *Not yet*: an edge lying in a spline, cone or spindle face is on it only by a glue
   (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
   and the condition on its own faces is relied on and not checked
   (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
@@ -797,11 +794,22 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
-  that meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and a loop against itself
-  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  handed over. A spline edge that turns back within the band's escalation
+  of one place is undecided, as the band cannot tell it from a cusp. So
+  is one with two knots nearer each other than its control points are
+  held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
+  runs between the two is not read. And so may be one that crosses itself
+  by a loop under a hundred ε in radius: the walk finds the crossing, but
+  not at an angle that it can prove.
+  *Not yet*, where a spline edge of the loop meets another, or itself,
+  inside both at no angle: a kiss, a crossing where neither bends to a
+  side, or either with a second meeting so near that the two hardly leave
+  the band between; and, at the least ε, a crossing close beside a narrow
+  crease. Tier 3 refuses the loop undecided
+  (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
+  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
+  where neither has a vertex
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   *Not yet*, off the plane: two cycles that meet so, on a spline chart only
   on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
