@@ -3139,7 +3139,7 @@ fn graze_outcome(
 
 /// **The ties the carry met**, read as it reads them
 /// ([`geom_brep::CarriedComponent::holds`]: within a branch's pad and in
-/// its tube's pieces, on the marched branches alone): how many cut ends
+/// its pieces, on the marched branches alone): how many cut ends
 /// lie on another marched branch than their own, and how many cut
 /// components have both their cut ends on one other, which only the
 /// witness tells apart (`PairSection::ended_by`).

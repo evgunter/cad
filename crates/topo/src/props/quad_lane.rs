@@ -2913,7 +2913,7 @@ mod tests {
             };
             let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
             let arc = geom::NurbsCurve3::new(knots, points(3), vec![1.0; 3]);
-            let lap = geom::PeriodicNurbs3::new((0..8).map(f64::from).collect(), points(8), 8.0);
+            let lap = geom::PeriodicNurbs3::new(3, (0..8).map(f64::from).collect(), points(8), 8.0);
             for (carrier, spans) in [
                 (Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())), 1),
                 (Curve3::Periodic(std::sync::Arc::new(lap.unwrap())), 8),

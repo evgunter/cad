@@ -82,19 +82,16 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     // directly, 200k samples.
     //
     // The march runs at ε = 1e-9, handed to `trace_deviation`
-    // explicitly, on the 1×2 trace (`ImplicitChartR2`). Its own deviation
-    // measures 2.41e-9 m at u = 0.533, at the section's curvature zero,
-    // where the `h_fit ∝ (ε/κ³)^¼` rung unbinds and only the residual
-    // test holds the step. That test reads the one residual `f∘S`, which
-    // does not see the wall pcurve's timing along the track. The retired
-    // ℝ⁴ trace read `S − P` and measured 1.31e-10 m here
-    // (work/sectarms/the-implicit-chart-march-does-not-read-its-pcurves-timing.md).
-    // The door then refines the trace where the certificate, at the
-    // ambient band, refuses it:
-    // - on a band whose zero is above that deviation nothing is refined,
-    //   and the scan reads the march's own within ±7%;
-    // - at ε 1e-9 the certificate refuses limb 2 and one round brings the
-    //   pair below it (measured 2.13e-10 m);
+    // explicitly, on the 1×2 trace (`ImplicitChartR2`). That trace reads
+    // the one residual `f∘S`, which does not see the wall pcurve's timing
+    // along the track
+    // (work/sectarms/the-implicit-chart-march-does-not-read-its-pcurves-timing.md),
+    // so what holds the pair is the fit and the certificate, both at the
+    // ambient band. The carrier is stored on the spans that bring it
+    // within a share of ε of the branch, and limb 2 halves those whose
+    // pair stands past ε, so the deviation is a share of the band's ε:
+    // - at ε 1e-6 it measures 4.15e-8 m;
+    // - at ε 1e-9 it measures 5.79e-10 m;
     // - at ε 1e-12 the halving runs into the step budget on limb 1 before
     //   it reaches the span at the curvature zero. The carrier is then
     //   off the wall past the band there, so the wall has no image of it
@@ -125,13 +122,12 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     }
     let (max, u_at_max) = trace_deviation(&w, 1e-9, 200_000);
     eprintln!("[review] inflected-wall fit deviation: {max:.3e} m at u = {u_at_max:.4}");
-    let march = 2.41e-9;
     // Each case pins its own reading within ±7%, so a deviation that
-    // grows, refined or not, goes red at every ε.
-    let (want, case) = if band().zero() > 1.1 * march {
-        (march, "unrefined: the band's zero is above the march's own")
+    // grows goes red at every ε.
+    let (want, case) = if band().zero() > 1e-7 {
+        (4.15e-8, "at the wide band")
     } else {
-        (2.13e-10, "refined by one round")
+        (5.79e-10, "at 1e-9")
     };
     assert!(
         (0.93 * want..=1.07 * want).contains(&max),

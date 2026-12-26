@@ -39,7 +39,7 @@
 //!      `H ≤ 2ρ/κ` with `κ = ‖C″⊥‖/‖C′‖²` and the cubic rung on `‖C‴⊥‖`,
 //!      and on the state, whose bending on a chart lane holds the wall
 //!      pcurve's.
-//!    - The eventual cubic fit's between-sample error within
+//!    - The between-sample error of the cubic through the samples within
 //!      [`SSI_STEP_DEVIATION`]·ε on the carrier (`H ≤ (24δε/κ³)^¼`).
 //!    - The domain's diagonal.
 //!    - The restart: twice the last step kept.
@@ -153,9 +153,10 @@ use crate::dihedral::{decide, decide_positive};
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
+use super::refine::FEWEST_SAMPLES;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
-use super::{SSI_FIT_DEGREE, SsiError, TraceDecision};
+use super::{SsiError, TraceDecision};
 
 /// The site `SSI_MARCH_MUTANT` names at compile time, which then takes
 /// the reading the march's rows hold it against ([`mutant`]).
@@ -467,12 +468,13 @@ pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
 /// about tolerance.
 pub const SSI_STEP_RELATIVE: f64 = 0.1;
 
-/// The share of ε the *between-sample* error of the eventual cubic fit
-/// may consume — the second, separately-named step cap.
+/// The share of ε the *between-sample* error of the cubic through the
+/// samples, which the fit reads the branch from (`super::fit`), may
+/// consume — the second, separately-named step cap.
 ///
 /// Hoffmann's relative heuristic alone is not enough here, and saying
 /// why matters: it keeps the *approximant* honest, but our samples are
-/// then handed to a cubic fitting stack whose product must be within ε
+/// then handed to a fitting stack whose product must be within ε
 /// of the locus **between** them (C2.2). The rung holds a step of `h`
 /// metres to `h⁴·‖C⁗‖/4! ≤ δ·ε`, with `‖C⁗‖ ≈ κ³` for a curve of
 /// slowly-varying curvature: `h ≤ (24·δ·ε/κ³)^¼`. That is the remainder
@@ -1224,9 +1226,9 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 /// nearer (D9): the chart lane's [`NODE_SETTLE_FLOOR`] is the section's
 /// reach across a sample, `|∇φ|` times that distance, and this the
 /// distance itself, at the same count. It is the current means, not a
-/// principle: the fit's knots stand at the samples, so the arc's last
-/// span ends this near the node, and a span that short is the one the
-/// cube absorbs.
+/// principle: the carrier is graded down to the last sample
+/// (`Fitted::graded`), so the arc's last span ends this near the node, and
+/// a span that short is the one the cube absorbs.
 ///
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
@@ -2275,7 +2277,7 @@ where
 /// already covered the component.
 ///
 /// The steps are the curvature's against ε, no longer than the
-/// domain's diagonal. A trace with fewer samples than the cubic fit
+/// domain's diagonal. A trace with fewer samples than the fit
 /// needs is given them where it is fitted, by halving
 /// ([`super::refine::fit_minimum`]). Written for the ℝ³ state alone:
 /// the plane × NURBS lane knows its branches' ends before it marches and
@@ -2339,7 +2341,7 @@ where
     // without repeating the seed.
     states.extend_from_slice(&fwd.states[1..]);
     let longest_step = Real::max(fwd.longest_step, bwd.longest_step);
-    if states.len() <= SSI_FIT_DEGREE && arc_length(sys, &states) <= 0.0 {
+    if states.len() < FEWEST_SAMPLES && arc_length(sys, &states) <= 0.0 {
         return Err(SsiError::TraceUnresolved {
             samples: states.len(),
             step: longest_step,

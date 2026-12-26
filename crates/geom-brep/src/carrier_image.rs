@@ -1345,7 +1345,8 @@ fn lands(rectangle: [(f64, f64); 2], a: &Foot, b: &Foot) -> Option<(usize, f64)>
 fn chain_degree<T: geom_core::Real>(carrier: &Curve3<T>) -> usize {
     match carrier {
         Curve3::Nurbs(net) => net.degree().max(IMAGE_DEGREE),
-        // A periodic carrier is a cubic, as its clamped view is.
+        // As its clamped view's.
+        Curve3::Periodic(loop_) => loop_.degree().max(IMAGE_DEGREE),
         _ => IMAGE_DEGREE,
     }
 }
@@ -1393,7 +1394,7 @@ where
 /// The Greville abscissae of a clamped knot list: one per control point,
 /// the first and last the domain's ends exactly, and a knot of full
 /// multiplicity exactly itself.
-fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
+pub(crate) fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
     let n = knots.len() - degree - 1;
     (0..n)
         .map(|j| {

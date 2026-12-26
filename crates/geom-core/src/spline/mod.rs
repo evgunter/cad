@@ -71,7 +71,7 @@ pub mod weight_scale;
 pub mod weights;
 
 pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
-pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
+pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment, split_restrict};
 pub use built::{Built, Fact};
 pub use compose::{
     BernsteinSpans, ComposeError, ComposedCurve, ComposedSpans, CompositeForm, CurveCertData,

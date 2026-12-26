@@ -18,6 +18,12 @@
 //! difference of its ends' angles. The pieces' turnings sum to the
 //! loop's, a whole number of turns where the loop closes.
 //!
+//! About an axis the convex set need not be a box. Where a piece comes as
+//! smaller boxes that cover it, it misses the axis where they all lie on one
+//! side of a plane through the axis ([`Channel::beside`]): the half-space
+//! there is convex, and holds the piece. A box square to the world reaches
+//! an axis askew to it well before the piece in it does.
+//!
 //! **The ends are read at `f64`**, uncertified: a piece's end is `C(t)`
 //! evaluated, within its evaluation rounding of the true point, and the
 //! rectangle puts the stretch at least the chain's rung from the centre
@@ -280,6 +286,32 @@ impl Channel {
     }
 }
 
+impl Channel {
+    /// Whether every one of `parts` lies strictly on `toward`'s side of the
+    /// plane through the axis square to `toward`'s direction from it, a
+    /// certified sign as [`Self::clear`]'s is. Any `toward` is sound. Never
+    /// about a core, about which no half-plane is a convex set of ℝ³, and
+    /// never where there are no parts.
+    fn beside(self, parts: &[Box3], toward: Point3<f64>) -> bool {
+        let Self::Axis(frame) = self else {
+            return false;
+        };
+        let point = Vec3::new(lift(toward.x), lift(toward.y), lift(toward.z));
+        let [x, y] =
+            in_plane(&frame, point).map(|c| c.ends().map(|c| geom::mid_param(c.lo(), c.hi())));
+        let (Some(x), Some(y)) = (x, y) else {
+            return false;
+        };
+        !parts.is_empty()
+            && parts.iter().all(|b| {
+                let [p, q] = in_plane(&frame, Vec3::new(b.x, b.y, b.z));
+                (p * lift(x) + q * lift(y))
+                    .ends()
+                    .is_some_and(|s| s.lo() > 0.0)
+            })
+    }
+}
+
 /// The box `b`'s offset from `frame`'s origin along its polar factor's
 /// `u` and `v` ([`crate::ssi::residual::certified_frame`]).
 fn in_plane(frame: &geom::Frame<f64>, b: Vec3<Interval>) -> [Interval; 2] {
@@ -314,7 +346,9 @@ fn channels(surface: &Surface<f64>) -> Vec<Channel> {
 
 /// **The winding of the closed carrier over `span` about `surface`**,
 /// read over `pieces` (module docs), which tile the span in order and
-/// whose walk runs round the component once.
+/// whose walk runs round the component once. `parts` holds, piece by piece,
+/// boxes that cover what the piece's box holds of the carrier and of the
+/// section, where the caller has them, and is empty where it has none.
 ///
 /// # Errors
 ///
@@ -324,6 +358,7 @@ pub(crate) fn winding(
     carrier: &Curve3<f64>,
     (lo, hi): (f64, f64),
     pieces: &[Piece],
+    parts: &[Vec<Box3>],
 ) -> Result<Winding, WindsRefusal> {
     let chans = channels(surface);
     if chans.is_empty() {
@@ -341,7 +376,7 @@ pub(crate) fn winding(
     let mut turns = [0i64; 2];
     for (k, &chan) in chans.iter().enumerate() {
         let mut total = 0.0;
-        for &(enclosure, _, (a, b)) in pieces {
+        for (i, &(enclosure, _, (a, b))) in pieces.iter().enumerate() {
             let delta = {
                 let from = chan.azimuth(net.eval(a)).near(0.0);
                 chan.azimuth(net.eval(b)).near(from) - from
@@ -349,7 +384,11 @@ pub(crate) fn winding(
             if !delta.is_finite() {
                 return Err(WindsRefusal::NotFinite);
             }
-            if !chan.clear(enclosure) || delta.abs() > TRUSTED_TURN {
+            let beside = || {
+                let toward = net.eval(geom::mid_param(a, b));
+                parts.get(i).is_some_and(|p| chan.beside(p, toward))
+            };
+            if delta.abs() > TRUSTED_TURN || !(chan.clear(enclosure) || beside()) {
                 return Err(WindsRefusal::Unseparated);
             }
             total += delta;
@@ -622,7 +661,7 @@ mod tests {
             let rho = big_r + r * v.cos();
             Point3::new(rho * u.cos(), rho * u.sin(), r * v.sin())
         };
-        let read = |c: &Curve3<f64>| winding(&torus(), c, (0.0, 1.0), &pieces(c, 1e-9));
+        let read = |c: &Curve3<f64>| winding(&torus(), c, (0.0, 1.0), &pieces(c, 1e-9), &[]);
         let longitude = polygon(64, |s| on(s, 0.3));
         let twice = polygon(128, |s| on(2.0 * s, 0.3));
         let meridian = polygon(64, |s| on(0.4, s));
@@ -683,7 +722,7 @@ mod tests {
             let spans = if what == "a null loop" { 32 } else { 64 };
             assert_eq!(pieces.len(), spans, "{what}: one box a knot span");
             assert_eq!(
-                winding(&torus(), &c, (0.0, 1.0), &pieces),
+                winding(&torus(), &c, (0.0, 1.0), &pieces, &[]),
                 Ok(Winding {
                     about_axis: want.0,
                     about_core: want.1,
@@ -693,7 +732,7 @@ mod tests {
         }
         let meridian = polygon(64, |s| on(0.4, s));
         assert_eq!(
-            winding(&torus(), &meridian, (0.0, 1.0), &chain(&meridian, 0.6)),
+            winding(&torus(), &meridian, (0.0, 1.0), &chain(&meridian, 0.6), &[]),
             Err(WindsRefusal::Unseparated),
             "a meridian's boxes padded past the tube's radius reach the core"
         );
@@ -714,12 +753,12 @@ mod tests {
             Point3::new(0.5 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
         });
         assert_eq!(
-            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 1e-9)).map(Winding::essential),
+            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 1e-9), &[]).map(Winding::essential),
             Ok(true),
             "a ring round the wall"
         );
         assert_eq!(
-            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 0.6)),
+            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 0.6), &[]),
             Err(WindsRefusal::Unseparated),
             "boxes past the radius"
         );
@@ -732,7 +771,7 @@ mod tests {
             Point3::new(0.5 * half(s).cos(), 0.5 * half(s).sin(), 0.0)
         });
         assert_eq!(
-            winding(&wall, &back, (0.0, 1.0), &pieces(&back, 1e-9)),
+            winding(&wall, &back, (0.0, 1.0), &pieces(&back, 1e-9), &[]),
             Err(WindsRefusal::Unordered),
             "a path out and back along one arc"
         );
@@ -740,14 +779,14 @@ mod tests {
             Point3::new(0.5 * half(s).cos(), 0.5 * half(s).sin(), 0.1 * s.sin())
         });
         assert_eq!(
-            winding(&wall, &thin, (0.0, 1.0), &pieces(&thin, 1e-9)),
+            winding(&wall, &thin, (0.0, 1.0), &pieces(&thin, 1e-9), &[]),
             Ok(Winding::default()),
             "a thin loop over the half ring"
         );
         let mut gap = pieces(&ring, 1e-9);
         gap.remove(7);
         assert_eq!(
-            winding(&wall, &ring, (0.0, 1.0), &gap),
+            winding(&wall, &ring, (0.0, 1.0), &gap, &[]),
             Err(WindsRefusal::Untiled),
             "a span no piece covers"
         );
@@ -762,9 +801,46 @@ mod tests {
             }
         });
         assert_eq!(
-            winding(&wall, &poisoned, (0.0, 1.0), &pieces(&ring, 1e-9)),
+            winding(&wall, &poisoned, (0.0, 1.0), &pieces(&ring, 1e-9), &[]),
             Err(WindsRefusal::NotFinite),
             "a carrier point that is not a number"
+        );
+    }
+
+    /// **A piece whose box reaches the axis is read by its parts, where
+    /// they lie on one side of it** (module docs): the ring round the wall,
+    /// each piece's box padded past the radius and its parts the narrow
+    /// boxes of the pieces beside it. Twelve either way is 140° of the ring,
+    /// which a plane through the axis leaves on one side; twenty is 230°,
+    /// which none does; and a part that holds the axis stands on no side of
+    /// it. Red where the parts are not read, where one part on the side is
+    /// taken for all, and where a part that reaches the side is taken for
+    /// one that lies on it.
+    #[test]
+    fn a_piece_is_read_by_its_parts_on_one_side_of_the_axis() {
+        let ring = polygon(64, |s| {
+            Point3::new(0.5 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
+        });
+        let (wide, narrow) = (pieces(&ring, 0.6), pieces(&ring, 1e-9));
+        let beside = |reach: usize| -> Vec<Vec<Box3>> {
+            let around = |k: usize| k + 64 - reach..=k + 64 + reach;
+            (0..64)
+                .map(|k| around(k).map(|i| narrow[i % 64].0).collect())
+                .collect()
+        };
+        assert_eq!(
+            winding(&wall(), &ring, (0.0, 1.0), &wide, &beside(12)).map(Winding::essential),
+            Ok(true)
+        );
+        assert_eq!(
+            winding(&wall(), &ring, (0.0, 1.0), &wide, &beside(20)),
+            Err(WindsRefusal::Unseparated)
+        );
+        let itself: Vec<Vec<Box3>> = wide.iter().map(|(b, ..)| vec![*b]).collect();
+        assert_eq!(
+            winding(&wall(), &ring, (0.0, 1.0), &wide, &itself),
+            Err(WindsRefusal::Unseparated),
+            "each piece's one part holds the axis"
         );
     }
 
@@ -796,7 +872,7 @@ mod tests {
             "the runs test fails and a gate holds"
         );
         assert_eq!(
-            winding(&wall(), &c, (0.0, 1.0), &p),
+            winding(&wall(), &c, (0.0, 1.0), &p, &[]),
             Ok(Winding::default()),
             "the pinched loop reads null"
         );
@@ -821,7 +897,7 @@ mod tests {
             "the runs test holds and no gate does"
         );
         assert_eq!(
-            winding(&wall(), &c, (0.0, 1.0), &p),
+            winding(&wall(), &c, (0.0, 1.0), &p, &[]),
             Ok(Winding::default()),
             "the loop reads null"
         );
@@ -861,7 +937,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            winding(&wall(), &c, (0.0, 1.0), &p),
+            winding(&wall(), &c, (0.0, 1.0), &p, &[]),
             Err(WindsRefusal::Unordered),
             "a three-box null loop"
         );
@@ -879,7 +955,7 @@ mod tests {
         p[0].0.x = refused;
         p[0].0.y = Interval::from_bounds(-1.0, 1.0);
         assert_eq!(
-            winding(&wall(), &ring, (0.0, 1.0), &p),
+            winding(&wall(), &ring, (0.0, 1.0), &p, &[]),
             Err(WindsRefusal::Unseparated),
             "a refused side"
         );

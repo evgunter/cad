@@ -194,6 +194,7 @@ fn a_transversal_pose_builds_in_both_poses() {
     // The operands' area: the cylinder's wall and caps, and the ball's
     // sphere.
     let area = 2.0 * PI * r * (z1 - z0) + 2.0 * PI * r * r + 4.0 * PI * big * big;
+    let parts = transversal_parts();
     for (label, c, s) in [
         ("direct", c.clone(), s.clone()),
         ("re-posed twin", posed(&c), posed(&s)),
@@ -206,31 +207,23 @@ fn a_transversal_pose_builds_in_both_poses() {
         if let Some(off) = crate::cylinder_sphere_frame::at_its_volume(
             label,
             got,
-            transversal_union_volume(),
+            parts.iter().sum(),
             crate::cylinder_sphere_frame::Ends::Sound,
             crate::cylinder_sphere_frame::pad_ceiling(area),
-            &TRANSVERSAL_PAD_GUARDS,
+            parts,
         ) {
             panic!("{off}");
         }
     }
 }
 
-/// Regression guards on the transversal union's volume half-width,
-/// `(ε, width)`, not soundness bounds: four times the widest measured
-/// over both poses (debug, 2026-11-11), rounded up: `5.354e-6` at ε
-/// 1e-6, `7.907e-9` at 1e-9; and `4.539e-11` at the least ε (debug,
-/// 2026-12-19). Any other ε reads the resolution ceiling alone.
-const TRANSVERSAL_PAD_GUARDS: [(&str, f64); 3] =
-    [("1e-6", 2.2e-5), ("1e-9", 3.2e-8), ("least", 1.9e-10)];
-
-/// The transversal pose's union, independently of the kernel: the
-/// cylinder `r = 1`, `z ∈ [−2, 2]`, and the ball of radius `1.5` about
-/// `(0.6, 0, 0)`, their common part sliced along the cylinder's axis,
-/// each slice the lens of the unit disc and the ball's disc
-/// `0.6` off it (`cylinder_sphere_frame::lens`), by adaptive
-/// Gauss–Kronrod.
-fn transversal_union_volume() -> f64 {
+/// The volumes of the transversal pose's parts, independently of the
+/// kernel: the part the cylinder `r = 1`, `z ∈ [−2, 2]`, and the ball of
+/// radius `1.5` about `(0.6, 0, 0)` share, the cylinder's rest and the
+/// ball's. The common part is sliced along the cylinder's axis, each
+/// slice the lens of the unit disc and the ball's disc `0.6` off it
+/// (`cylinder_sphere_frame::lens`), by adaptive Gauss–Kronrod.
+fn transversal_parts() -> [f64; 3] {
     use crate::cylinder_sphere_frame::{gk, lens};
     use core::f64::consts::PI;
     let big = 1.5_f64;
@@ -241,7 +234,11 @@ fn transversal_union_volume() -> f64 {
         1e-13,
         24,
     );
-    PI * 4.0 + 4.0 / 3.0 * PI * big.powi(3) - common
+    [
+        common,
+        PI * 4.0 - common,
+        4.0 / 3.0 * PI * big.powi(3) - common,
+    ]
 }
 
 /// **A curved face of the transversal pose with its sense bit flipped

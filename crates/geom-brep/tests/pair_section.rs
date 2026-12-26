@@ -298,7 +298,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
 }
 
 /// **The general rung carries through its door**: a marched loop is a
-/// periodic cubic with its certificate, the witness's foot on it;
+/// periodic spline with its certificate, the witness's foot on it;
 /// without the door the carrying refuses by the scalar's name. Seated
 /// at a parameter it is the same carrier over the span from there to a
 /// turn on, as a circle is, its certificate the loop's own; at its base
@@ -326,7 +326,7 @@ fn the_general_rung_carries_through_its_door() {
     );
     assert!(
         matches!(**c.carrier(), Curve3::Periodic(_)) && c.carrier().period().is_some(),
-        "a closed fitted loop is a periodic cubic: {:?}",
+        "a closed fitted loop is a periodic spline: {:?}",
         c.carrier().kind()
     );
     let witness = section.counted().expect("a counted section")[0]
@@ -1275,7 +1275,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
 /// **A tilted plane's loops carry through the march**, matched to the
 /// count: two closed loops round the axis (`2s < 0.5`), two round the
 /// tube, one null loop on the near tube circle and one on the far, each
-/// a certified periodic cubic; and a plane square to the axis is the
+/// a certified periodic spline; and a plane square to the axis is the
 /// closed form's, its two circles carried whole with no march.
 #[test]
 fn a_tilted_plane_carries_its_loops_through_the_march() {

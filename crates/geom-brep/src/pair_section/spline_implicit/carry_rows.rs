@@ -546,14 +546,14 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let form = reading.form().clone();
-    let out = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+    let out = super::Whole::read(reading, |r| Ok(r.read_all().expect("the pair reads whole")))
         .expect("the pass reads");
     let wide = Band::linear_at(Tol::witness(), 0.1 / Tol::witness().k()).expect("a band");
     let partner = super::Bracketed {
         surface: &p,
         form: &form,
     };
-    let section = super::listed(pose.clone(), partner, out, None, wide).expect("the arcs list");
+    let section = super::listed(&pose, partner, out, None, wide).expect("the arcs list");
     let Components::Counted(components) = section.components() else {
         panic!("a whole reading lists its components");
     };
@@ -783,7 +783,7 @@ fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let form = reading.form().clone();
-    let mut read = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+    let mut read = super::Whole::read(reading, |r| Ok(r.read_all().expect("the pair reads whole")))
         .expect("the pass reads");
     let [region] = read.regions.as_mut_slice() else {
         panic!("the rim is one side region");
@@ -793,7 +793,7 @@ fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
         surface: &p,
         form: &form,
     };
-    let section = super::listed(pose.clone(), partner, read, None, band()).expect("it lists");
+    let section = super::listed(&pose, partner, read, None, band()).expect("it lists");
     let carrier = one_listed(&section);
     assert!(
         matches!(
@@ -855,7 +855,7 @@ fn rows_read_off_another_pass_than_the_outcomes_refuse() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let got = super::Whole::read(reading, |r| {
-        let mut out = r.all().expect("the pair reads whole");
+        let mut out = r.read_all().expect("the pair reads whole");
         assert_eq!(out.boundary.len(), 1, "the rim is one side region");
         out.boundary.clear();
         Ok(out)

@@ -610,8 +610,7 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
                 "the measured body",
                 &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
                 Tol::witness(),
-            )
-            .volume,
+            ),
             topo::test_support::pinned_volume(
                 "the measured body",
                 &topo::test_support::finished(
@@ -620,12 +619,20 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
                     Tol::witness(),
                 ),
                 Tol::witness(),
-            )
-            .volume,
+            ),
         );
+        // A file that settles later moves points at its second trip, each
+        // within ε, and its volume by at most the surface they lie on
+        // times that.
+        let moved = match settles {
+            AtTheSecondTrip => 0.0,
+            AtTheThirdTrip | WithinTheBand => v1.surface_area * Tol::witness().get().eps,
+        };
         assert!(
-            (v1 - v2).abs() <= 4.0 * f64::EPSILON * v1.abs(),
-            "{name}: volume across the wire, to summation order: {v1} vs {v2}"
+            (v1.volume - v2.volume).abs() <= 4.0 * f64::EPSILON * v1.volume.abs() + moved,
+            "{name}: volume across the wire, to summation order: {} vs {}",
+            v1.volume,
+            v2.volume
         );
         // **The fixed point is our own output's**: the build rebuilds
         // every cache from the description, so the export of the wild
@@ -664,12 +671,17 @@ fn wild_bodies_are_a_fixed_point_of_our_own_dialect() {
 }
 /// `text`, our own export of `name`, read back and written out again.
 fn round_trip(name: &str, text: &str) -> String {
+    exported(name, &reimported(name, text))
+}
+
+/// `text`, our own export of `name`, read back.
+fn reimported(name: &str, text: &str) -> topo::Body<f64> {
     let Ok(StepImport::Solid { body, .. }) =
         import_step(text, &ImportOptions::default(), Tol::witness())
     else {
         panic!("{name}: every re-import must be a solid");
     };
-    exported(name, &body.into_body())
+    body.into_body()
 }
 
 /// `body`, the import of `name`, written out.
@@ -683,8 +695,13 @@ fn exported(name: &str, body: &topo::Body<f64>) -> String {
 
 /// **A file whose export never settles stays within its band**
 /// ([`Settles::WithinTheBand`]): over [`DRIFT_TRIPS`] round trips no trip
-/// moves a printed point by more than ε, and none leaves one more than ε
-/// from the first export's.
+/// moves a point of an edge by more than ε, and none leaves one more than ε
+/// from the first re-import's.
+///
+/// The points are the edges', each read at the same shares of its span
+/// ([`edge_points`]), and not the printed control points: a trip slides an
+/// edge's end along its curve, and a control point of a long span stands
+/// off the curve and slides farther than the curve does.
 #[test]
 fn an_export_that_never_settles_stays_within_its_band() {
     if !wild_scale_gate("an_export_that_never_settles_stays_within_its_band") {
@@ -695,12 +712,14 @@ fn an_export_that_never_settles_stays_within_its_band() {
         .iter()
         .filter(|(_, settles)| matches!(settles, WithinTheBand))
     {
-        let mut last = exported(name, &solid(name).0);
-        let origin = printed_points(&last);
+        let mut body = reimported(name, &exported(name, &solid(name).0));
+        let origin = edge_points(&body);
+        assert!(!origin.is_empty(), "{name}: edges to read");
+        let mut was = origin.clone();
         for k in 1..=DRIFT_TRIPS {
-            let text = round_trip(name, &last);
-            let (was, is) = (printed_points(&last), printed_points(&text));
-            assert_eq!(origin.len(), is.len(), "{name}: the points trip {k} prints");
+            body = reimported(name, &exported(name, &body));
+            let is = edge_points(&body);
+            assert_eq!(origin.len(), is.len(), "{name}: the edges of trip {k}");
             let far = |from: &[geom_core::Point3<f64>]| {
                 from.iter()
                     .zip(&is)
@@ -711,11 +730,23 @@ fn an_export_that_never_settles_stays_within_its_band() {
             assert!(step <= eps, "{name}: trip {k} moves a point {step:e} m");
             assert!(
                 drift <= eps,
-                "{name}: trip {k} leaves a point {drift:e} m from the first export's"
+                "{name}: trip {k} leaves a point {drift:e} m from the first re-import's"
             );
-            last = text;
+            was = is;
         }
     }
+}
+
+/// Every edge of `body` read at 33 even shares of its span, its ends among
+/// them, in the arena's order.
+fn edge_points(body: &topo::Body<f64>) -> Vec<geom_core::Point3<f64>> {
+    body.edges()
+        .filter_map(|(_, e)| body.get_curve_geom(e.curve)?.certified())
+        .flat_map(|c| {
+            let (t0, t1) = c.params();
+            (0..=32).map(move |k| c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0))
+        })
+        .collect()
 }
 
 /// **A file less exact than it declares is refused with how far off it is
@@ -772,18 +803,6 @@ fn a_file_less_exact_than_it_declares_names_the_uncertainty_that_reads_it() {
 /// band `[tolerance.boundary]` promises is the body's; that the drift of a
 /// printed sample stays in it is measured here and promised nowhere.
 const DRIFT_TRIPS: usize = 13;
-
-/// The points of a Part 21 text's `CARTESIAN_POINT` records, in order.
-fn printed_points(text: &str) -> Vec<geom_core::Point3<f64>> {
-    text.lines()
-        .filter(|l| l.contains("CARTESIAN_POINT("))
-        .map(|l| {
-            let at = l.rsplit_once('(').unwrap().1.trim_end_matches([')', ';']);
-            let x: Vec<f64> = at.split(',').map(|x| x.trim().parse().unwrap()).collect();
-            geom_core::Point3::new(x[0], x[1], x[2])
-        })
-        .collect()
-}
 
 // ---- Row 3: the refusals -------------------------------------------
 
