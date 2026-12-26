@@ -649,8 +649,8 @@ fn a_ball_drilled_through_its_seam_with_two_corners_at_a_pole_builds() {
 /// **A ball's face with three corners at each pole builds**, and with three at
 /// the one and two at the other, and check 6 names it turned.
 ///
-/// *Breaks if* only a pole passed once or twice is read, or a turned face
-/// passes whose loops close under either bit.
+/// *Breaks if* a lone loop that passes both poles is read only where it passes
+/// neither more than twice.
 #[test]
 fn a_ball_with_three_corners_at_a_pole_builds() {
     use BooleanOp::Union;
