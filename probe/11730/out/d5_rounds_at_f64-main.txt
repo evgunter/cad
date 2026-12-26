@@ -1,0 +1,36 @@
+
+running 1 test
+F64 corner45 +0.187532: valid true faces 6 edges 12 digest f89636c6839add9d
+F64 corner45 -0.142304: valid true faces 6 edges 12 digest e9987b481d1baab1
+F64 corner45 -0.121896: valid true faces 6 edges 12 digest b87fcc5ed99520b9
+F64 corner45 +0.151965: valid true faces 6 edges 12 digest b86af4cd5e692831
+F64 corner45 +0.028506: valid true faces 6 edges 12 digest 977c09a471a22335
+F64 corner135 -0.103568: valid true faces 7 edges 15 digest d592cc75941a72f5
+F64 corner135 +0.000752: valid true faces 7 edges 15 digest 5256f67f66d42fd5
+F64 corner135 +0.037714: valid true faces 7 edges 15 digest d985c1561f1ac8ab
+F64 corner135 -0.051929: valid true faces 7 edges 15 digest 2b815611b6a2772f
+F64 corner135 -0.143341: valid true faces 7 edges 15 digest b5b94d46bef691f5
+F64 square_turned +0.109843: valid true faces 7 edges 15 digest 8a26dddc179c5bff
+F64 square_turned +0.081558: valid true faces 7 edges 15 digest f751f4692f4d1e53
+F64 square_turned -0.088105: valid true faces 7 edges 15 digest aea27e1db6bb4a63
+F64 square_turned -0.044079: valid true faces 7 edges 15 digest fd5cac9d4d471b35
+F64 square_turned -0.056760: valid true faces 7 edges 15 digest 47620ece28065065
+F64 plane_cylinder -0.015830: valid true faces 6 edges 12 digest 9d6512788c155f85
+F64 plane_cylinder +0.002088: valid true faces 6 edges 12 digest ed85cc6454fe1ca5
+F64 plane_cylinder -0.125743: valid true faces 6 edges 12 digest 38a5415320231875
+F64 plane_cylinder +0.130609: valid true faces 6 edges 12 digest cceb09ba28aad585
+F64 plane_cylinder -0.085663: valid true faces 6 edges 12 digest 2555def91593fb7d
+F64 near1.0 -0.181275: valid true faces 7 edges 15 digest 01cb971b26462345
+F64 near1.0 +0.018372: valid true faces 7 edges 15 digest 1ad02bce4ea69d79
+F64 near1.0 -0.124447: valid true faces 7 edges 15 digest 0f55e169c2f3424d
+F64 near1.0 +0.033745: valid true faces 7 edges 15 digest 2608b6c745f09acb
+F64 near1.0 +0.053925: valid true faces 7 edges 15 digest 4ddf78bd3354e34d
+F64 near2.0 -0.097362: valid true faces 7 edges 15 digest 42bb1e2696670ff1
+F64 near2.0 +0.105033: valid true faces 7 edges 15 digest 158dadec96262f3b
+F64 near2.0 -0.063762: valid true faces 7 edges 15 digest b5c65cbf7a9a4ce9
+F64 near2.0 +0.152084: valid true faces 7 edges 15 digest f58eb07db53fc573
+F64 near2.0 +0.037846: valid true faces 7 edges 15 digest 2f0023818215c4ef
+test d5_rounds_at_f64 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.29s
+

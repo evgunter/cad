@@ -1,0 +1,12 @@
+PARTS near0.9:1e-3: nominal 1373 steps, box 1367, box escalations 0, first difference at 290
+   nominal 290 > topo::CoverRead::HoldsPoint Zero Choice
+   box 290 > geom_brep::WedgeRead::Wedge Zero Choice
+PARTS near0.9:1e-5: nominal 1373 steps, box 1373, box escalations 0, first difference at 1373
+PARTS near0.5:1e-6: nominal 1373 steps, box 1373, box escalations 0, first difference at 1373
+PARTS near1.0:1e-6: nominal 1373 steps, box 1364, box escalations 0, first difference at 285
+   nominal 285 > geom_brep::ReachRead::FoldBinds Zero Choice
+   box 285 > topo::CoverRead::HoldsPoint Zero Choice
+PARTS tangent_arc:1e-5: a run refused: Some("Extrude(Op { source: DescriptionUncertified { edge: Minted, error: Escalated { check: MappedSource, sample: 3, cause: Indeterminate { margin: MarginDiag(En
+PARTS corner45:1e-3: nominal 1127 steps, box 1125, box escalations 0, first difference at 408
+   nominal 408 > geom_brep::ContactRead::Touch Zero Choice
+   box 408 > geom_brep::ReachRead::FoldBinds Positive Choice
