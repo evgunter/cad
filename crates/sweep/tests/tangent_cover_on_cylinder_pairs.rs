@@ -499,14 +499,12 @@ fn a_rod_continuing_the_capsules_wall_past_its_joint_builds_but_from_it() {
             let got = topo::union(a, b, tol());
             if pose == "from the joint" || pose == "into the half ball" {
                 assert!(
-                    matches!(
-                        got,
-                        Err(BooleanError::CurvedPierceUnsupported { .. }
-                            | BooleanError::CurvedPierceEscalated {
-                                decision: topo::BooleanDecision::ArcCylinderRoots,
-                                ..
-                            })
-                    ),
+                    matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. }))
+                        || matches!(
+                            got,
+                            Err(BooleanError::CurvedPierceEscalated { asked, .. })
+                                if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
+                        ),
                     "{label}: refuses at the crossing layer, got {got:?}"
                 );
                 continue;

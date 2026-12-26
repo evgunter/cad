@@ -2,10 +2,11 @@
 id: the-delete-gesture-cannot-hand-over-a-pose-read-through-a-role
 kind: issue
 title: The delete gesture refuses where a reader takes a pose through a role: the seat's rewrite carries no role
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: doctail/slot-role
 ---
 
 Found building the draft's document tests (PR 10322). A chamfered block is

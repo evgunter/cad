@@ -413,6 +413,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. } => true,
@@ -826,6 +827,26 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             open: Vec::new(),
         },
         "hollowed",
+    );
+    // One side leaned about the box's top.
+    let faces = pncad::select::all_faces(session.evaluation().expect("landed"), block);
+    let (caps, sides): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+    run(
+        &mut session,
+        SessionOp::AddDraft {
+            target: block,
+            walls: vec![sides[0].clone()],
+            neutral: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            pull: viewer::session::PullSense::AgainstTheNormal,
+            angle: ang(0.03),
+        },
+        "leaned",
     );
     run(
         &mut session,

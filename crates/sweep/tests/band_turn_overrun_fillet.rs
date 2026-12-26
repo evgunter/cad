@@ -1326,15 +1326,16 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
 
 /// **The needle through the surgery**: two requested edges turning
 /// `180° − ε` on the shared face (`band_turn_overrun_verdict`'s needle,
-/// which never mitres). The fillet builds the overrun at the oracle at
+/// which mitres only where its two feet are one within the band). The fillet builds the overrun at the oracle at
 /// `10°`, `3°` and `1°`, and at `0.3°` and `0.1°` refuses
 /// `FOOT_INSIDE_A_FACE` at the turn, the far band's trimline meeting the
 /// near band's face before its end face. At `0.03°` the default band
-/// escalates on the turn's own gap, and at `0.01°` the far band
-/// definitely reaches a face it does not round (`sweep::blend::BlendDecision::FaceClearance`
-/// decided negative). A run whose band is coarser may escalate a build
-/// on another reading away from the turn too; one whose band is finer
-/// refuses at the turn's foot there instead. Every outcome is pinned at
+/// escalates on the turn's own gap, and at `0.01°` the two feet are one within
+/// it and the turn is a mitre, held to a closed form. The reach used to refuse
+/// it, for a window that ran on to the body's far end, and at a coarser band
+/// built the same mitre at a smaller radius. A run whose band is coarser may
+/// escalate a build on another reading away from the turn too; one whose band
+/// is finer refuses at the turn's foot there instead. Every outcome is pinned at
 /// the default band.
 #[test]
 fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
@@ -1349,21 +1350,38 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
         ));
         let what = format!("the needle at {eps}°");
         let v = turn_vertex(&body, edges);
-        let line = match filleted(&body, &edges, D, &what) {
+        // At a coarser band a flatter turn mitres too, and tier 3′ does not
+        // read two edges that near parallel
+        // (`work/cpair/a-bend-and-a-taper-of-2e-4-half-angle-refuse-at-the-edge-pair-basin.md`).
+        let built = if band.zero() > 1e-9 && eps < 1.0 {
+            fillet_edges(&at_rest(&body, tol()), &edges, D, tol()).map_err(|e| e.error)
+        } else {
+            filleted(&body, &edges, D, &what)
+        };
+        let line = match built {
             Ok(out) => {
+                // Where the two feet are one within the band the turn is a
+                // mitre: at the flattest alone, but at a coarser band.
+                let mitres =
+                    (out.coincidences.iter()).any(|r| r.relation == topo::Relation::CommonFoot);
                 assert!(
-                    eps >= 1.0,
+                    eps >= 1.0 || mitres,
                     "{what}: builds where the far foot is inside a face"
                 );
-                assert!(
-                    out.coincidences
-                        .iter()
-                        .all(|r| r.relation != topo::Relation::CommonFoot),
-                    "{what}: the needle never mitres"
-                );
-                let want = taken_on(&halves_of(&body), &body, &edges, D);
+                // A mitre's two bands are prisms cut by planes, each its
+                // section's area times its length at the section's centroid:
+                // by hand, to 40 digits. The oracle's overlap of two bands
+                // this near parallel is 2e-8 off that.
+                let want = match eps {
+                    _ if !mitres => taken_on(&halves_of(&body), &body, &edges, D),
+                    0.3 => 0.120_161_851_140_400_72,
+                    0.1 => 0.120_162_342_722_387_56,
+                    0.03 => 0.120_162_398_640_081_84,
+                    0.01 => 0.120_162_403_555_927_8,
+                    _ => panic!("{what}: mitres where the feet stand apart"),
+                };
                 assert_delta(&body, &out.body, want, 1e-11, &what);
-                "builds"
+                if mitres { "mitres" } else { "builds" }
             }
             Err(
                 e @ BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::FootInsideAFace { vertex }),
@@ -1426,7 +1444,7 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
                 "refuses at the turn",
                 "refuses at the turn",
                 "escalates at the turn",
-                "refuses clearance"
+                "mitres"
             ],
             "the needle at the default band"
         );

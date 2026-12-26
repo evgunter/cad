@@ -2280,8 +2280,8 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 }
 
 /// **A ringless cone face near its apex meshes sound**
-/// (`work/tesslie/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
-/// one step up from `work/tesslie/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
+/// (`work/tesslane/a-cone-face-near-its-apex-meshes-an-edge-of-four-triangles.md`,
+/// one step up from `work/tesslane/two-faces-cutting-one-ear-of-a-shared-chord-chain-leave-a-four-use-edge.md`).
 /// T1's cone and its box at `s = 0.03` ([`t1_toward_the_apex`]): A ∩ B
 /// and B ∩ A keep no ring, and at `δ = 5·10⁻³` the mesh passes
 /// `check_mesh` and is the body's. With the cone arm reading the ear
