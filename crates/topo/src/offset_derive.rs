@@ -1135,9 +1135,10 @@ fn running_alike<T: Decide>(
 /// feet of the points where they were then all stand on one side of it.
 /// Nothing where either has no centre.
 pub(crate) fn centre_moved<T: Decide>(old: &Curve3<T>, new: &Curve3<T>) -> Vec3<T> {
-    /// How many of a closed spline's points stand for its centre.
+    /// How many of a closed spline's points stand for its centre: enough that
+    /// where a march starts its loop does not show in it.
     // work-bound: construction — where the feet are looked for: another number carries them a little otherwise, and the curve they are read on is certified after
-    const ABOUT: i64 = 8;
+    const ABOUT: i64 = 32;
     let centre = |c: &Curve3<T>| match c {
         Curve3::Circle(circle) => Some(circle.frame().origin()),
         Curve3::Ellipse(ellipse) => Some(ellipse.frame().origin()),

@@ -393,28 +393,40 @@ fn a_rim_across_a_balls_seam_is_told_as_the_seam() {
     let ball = along_x(&ball, [4.02, 2.85, 0.8]);
     let operand = at_rest::<f64>(less(block(), ball.clone()));
     let side = |body: &Body<f64>| facing(body, [0.0, 1.0, 0.0], [0.5, 3.0, 0.5]);
-    for degrees in [-12.0, 12.0] {
-        let error = refusal(&operand, &[side(&operand)], 1.63, degrees);
-        assert!(
-            matches!(error, DraftError::NeighbourUnserved {
-                wall,
-                kind: geom::SurfaceKind::Sphere,
-                why: NeighbourLimit::AcrossSeam,
-                ..
-            } if wall == side(&operand)),
-            "{degrees}: {error:?}"
-        );
-        assert!(error.to_string().contains("draft the wall first"));
+    let drafted_first = |degrees: f64| {
         let plain = at_rest::<f64>(block());
-        let first = draft_faces(
-            &plain,
-            &[side(&plain)],
-            from_level(1.63, degrees * DEG),
-            tol(),
-        );
+        let walls = [side(&plain)];
+        let first = draft_faces(&plain, &walls, from_level(1.63, degrees * DEG), tol());
         let first: &Body<f64> = &first.unwrap().body;
-        less(first.clone(), ball.clone());
-    }
+        at_rest::<f64>(less(first.clone(), ball.clone()))
+    };
+    // Outward, the rim stops short of the seam.
+    let out = draft_faces(
+        &operand,
+        &[side(&operand)],
+        from_level(1.63, 12.0 * DEG),
+        tol(),
+    );
+    let measured = |body: &Done<f64>| {
+        topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .volume
+    };
+    volume_is::<f64>(&out.unwrap().body, measured(&drafted_first(12.0)));
+    // Inward, it would run over it.
+    let degrees = -12.0;
+    let error = refusal(&operand, &[side(&operand)], 1.63, degrees);
+    assert!(
+        matches!(error, DraftError::NeighbourUnserved {
+            wall,
+            kind: geom::SurfaceKind::Sphere,
+            why: NeighbourLimit::AcrossSeam,
+            ..
+        } if wall == side(&operand)),
+        "{degrees}: {error:?}"
+    );
+    assert!(error.to_string().contains("draft the wall first"));
+    drafted_first(degrees);
     // The wall comes in beside the bump's seam, and still crosses the ball.
     let ball = along_x(&ball_poled_y(0.32, Vec3::zero(), tol()), [4.05, 1.49, 0.92]);
     let operand = at_rest::<f64>(with(block(), ball));

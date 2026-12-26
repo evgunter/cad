@@ -656,11 +656,7 @@ impl<T: Real> DraftError<T> {
                     }
                     NeighbourLimit::Method(what) => f.write_str(what)?,
                 }
-                // A cutter meets the turned wall in the same open conic.
                 let recourse = match why {
-                    NeighbourLimit::Section(crate::SectionVerdict::OpenConic { .. }) => {
-                        Q::Crosses.lever()
-                    }
                     NeighbourLimit::Scalar(_) => "draft the body at f64",
                     _ => WALL_FIRST,
                 };

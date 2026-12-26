@@ -571,9 +571,8 @@ fn a_wall_that_leaves_a_dimple_behind_refuses() {
 }
 
 /// **A cone the turned wall would cut in an open curve**: past the angle
-/// of the cone's own side the section is a hyperbola, which no edge is
-/// made of. Drafting first is no way through, since the cut would meet the
-/// same curve, and the refusal does not offer it.
+/// of the cone's own side the section is a hyperbola, which the draft makes
+/// no edge of. A cut makes one, so drafting first is the way through.
 #[test]
 fn a_cone_cut_in_a_hyperbola_refuses() {
     let body = less(block::<f64>(), cone(0.9));
@@ -592,7 +591,7 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
         ),
         "{error:?}"
     );
-    names(&error, wall, "use an angle nearer to zero");
+    names(&error, wall, "draft the wall first");
     let plain = at_rest(block::<f64>());
     let first = draft_faces(
         &plain,
@@ -601,8 +600,8 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
         tol(),
     );
     let first = first.unwrap();
-    let cut = topo::subtract(&first.body, &at_rest(cone::<f64>(0.9)), tol());
-    assert!(cut.is_err(), "the cut serves, so the refusal can offer it");
+    let first: &Body<f64> = &first.body;
+    less(first.clone(), cone(0.9));
 }
 
 /// A ball whose poles are on the old wall: the wall uncovers one.
