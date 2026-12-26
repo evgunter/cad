@@ -1894,12 +1894,17 @@ fn a_recorded_arrival_direction_is_lifted_and_compared_by_each_number() {
                 LoopProgram::Chain(vec![ProgramStep::ArcOnto(stored)]),
                 "{target:?}"
             );
-            lifted.push(program);
+            // A whole program's equality is the comparison by bits.
+            lifted.push(ProfileProgram {
+                loops: vec![program],
+                ids: Vec::new(),
+                on: None,
+            });
         }
     }
     for (i, a) in lifted.iter().enumerate() {
-        for b in &lifted[i + 1..] {
-            assert_ne!(a, b);
+        for (j, b) in lifted.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} and {b:?}");
         }
     }
 }

@@ -31,7 +31,6 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
   - `Walk::resolve` and `Walk::land`;
   - `Walk::bound_arrival`, `Scheduled::trails` and `Core::bound_run_out`;
   - `Core::pending`;
-  - `Walk::onto_start_drawn`;
   - `Settles::Retrim`, `Due::Retrim` and `Core::first_seg`;
   - `FilletConstruction::arrival`;
   - `Incoming::arm`;
@@ -56,7 +55,7 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
   - `continues` is read off after the close by the whole-loop lowering; its one reader is `ProfilePartition::add_loop`.
 - **Editor.** `AlongTrace` names its own face and crossing (`trace.rs` stops carrying `reached`). `Start`'s direction after a plain-point entry is the §1b read `Heading { first piece }`.
 - **Surfaces.**
-  - Python: `fillet(from_, r, to, /)`, the `Ahead` token, and `Line.along` / `Line.ends_at` / `Arc.center` / `Arc.radius` / `Arc.via`. The `PathRadiusArrival*`, `PathViaArrival*` and onto classes are deleted.
+  - Python: `fillet(from_, r, to, /)`, the `Ahead` token, and `Line.along` / `Line.ends_at` / `Arc.center` / `Arc.radius` / `Arc.via`. The `PathRadiusArrival*` and `PathViaArrival*` classes are deleted.
   - GUI: one `Verb::Fillet`, with `from` and `to` pickers. `fresh_step` seeds a complete `to` from the prefix replay's tip.
 - **Saved documents** are not migrated (LQ7a). The goldens and `tests/corpus` are re-blessed, and the PR lists what moved. The far-end side's name moves from `{to-step, Leg}` to `{fillet, RunOut}`.
 - **Docs that describe the code** change with it:
