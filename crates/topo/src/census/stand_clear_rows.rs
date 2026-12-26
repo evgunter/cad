@@ -320,10 +320,15 @@ fn cap_and_block<T: crate::props::AtRestPolicy>(
     (body, [cap, block.bottom.face])
 }
 
-/// **Two faces shown apart over a box are apart at every member**, whatever the
-/// proof read past ([`faces_apart`]): the crest of a sphere's face toward a flat
-/// one is on the face at some members and off it at others, about where the rim
-/// passes it. Red where a crest that no reading places is taken as off the face.
+/// **Two faces shown apart over a box are apart at every member**, and nothing
+/// the proof read past is dropped with it ([`stand_clear`]). A sphere's face and
+/// a flat one toward which its crest is on the face at some members and off it
+/// at others, or far inside with the flat face cutting into it. Red where the
+/// crest is taken as off the face.
+///
+/// A crest that no reading places stays on the face. Taken as off, it would
+/// lose nothing here: it is unplaced where the box holds a member that puts it
+/// on the rim, and the rim reaches as far there.
 #[test]
 fn a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member() {
     use geom_core::test_support::members::{Tally, trial};
@@ -338,14 +343,23 @@ fn a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member() {
         });
         (read.then_some(()), left)
     }
+    // Of the boxes shown apart, those with the crest on the face at some members.
+    let mut mixed = 0;
     let mut tally = Tally::default();
-    for n in 0..test_utils::fuzz::scaled(60) {
-        let rim = rng.range(0.2, 0.95);
+    for n in 0..test_utils::fuzz::scaled(36) {
+        let rim = rng.range(0.2, 0.9);
         // The rim's own lean, past which the crest is on the face, and the box
         // of the block's about it.
         let edge = rim.acos();
-        let half = [EPS, 1e-7, 1e-4, 1e-2, 0.1][rng.below(5)];
-        let lean = edge + half * rng.range(-3.0, 3.0);
+        let was = tally.answered;
+        let half = [EPS, 1e-7, 1e-4, 1e-3, 1e-2][rng.below(5)];
+        // One in three leans well past the rim's, the crest far inside the face.
+        let inside = n % 3 == 0;
+        let lean = if inside {
+            edge + rng.range(0.1, 0.5)
+        } else {
+            edge + half * rng.range(-3.0, 3.0)
+        };
         // How far the face reaches toward the block.
         let reach = |lean: f64| {
             if lean >= edge {
@@ -354,15 +368,21 @@ fn a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member() {
                 (edge - lean).cos()
             }
         };
-        let gap = [-3.0, 0.5, 5.0, 30.0, 1e3, 1e6][rng.below(6)] * EPS;
-        let at = reach(lean + half * [-1.0, 0.0, 1.0][n % 3]) + gap;
+        // About where the proofs begin to hold, past the pads and by the box.
+        let gap = rng.range(0.0, 60.0) * EPS + half * [0.0, 0.03, 0.3, 1.0, 3.0][rng.below(5)];
+        let at = if inside {
+            // Into the face, and past all that its rim reaches.
+            1.0 - rng.range(0.1, 0.9) * (1.0 - (lean - edge).cos())
+        } else {
+            reach(lean + half * [-1.0, 0.0, 1.0][n / 3 % 3]) + gap
+        };
         trial(
             &mut tally,
             (half, tol),
             |x| {
                 let budget = SymBudget {
-                    max_terms: 4096,
-                    max_degree: 128,
+                    max_terms: 64,
+                    max_degree: 8,
                 };
                 geom_core::sym::with_session(budget, || {
                     let x = Interval::from_bounds(lean, lean) + x;
@@ -381,7 +401,16 @@ fn a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member() {
             },
             || format!("rim {rim}, leaning {lean} ± {half:e}, {gap:e} off"),
         );
+        let on = |x: f64| lean + x >= edge;
+        if tally.answered > was {
+            mixed += usize::from(on(half) && !on(-half));
+        }
     }
-    println!("{tally:?}, {} with something dropped", dropped.get());
-    tally.answers_alike(&test_utils::fuzz::replay(), 10);
+    println!(
+        "{tally:?}, {mixed} with the crest on and off, {} with something dropped",
+        dropped.get()
+    );
+    assert_eq!(dropped.get(), 0, "{}", test_utils::fuzz::replay());
+    assert!(mixed > 0, "{tally:?} {}", test_utils::fuzz::replay());
+    tally.answers_alike(&test_utils::fuzz::replay(), 6);
 }
