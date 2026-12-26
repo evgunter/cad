@@ -1,5 +1,5 @@
 //! **A loft cut in two by a plane, and its halves united**
-//! (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`): both halves
+//! (`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`): both halves
 //! build and their volumes add to the loft's; their union is the loft.
 //! And a half against bricks that hold its cut face in one of theirs.
 

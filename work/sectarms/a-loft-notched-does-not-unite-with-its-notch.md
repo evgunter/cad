@@ -16,7 +16,7 @@ cap.
 The brick is subtracted from a loft and intersected with it, both of which
 build, and the union of the two results refuses. A loft cut by one level or
 upright plane unites
-(`work/splice/a-loft-cut-in-two-does-not-unite-again.md`, *What unites now*),
+(`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`, *What unites now*),
 and this is the third of the cuts that row asks for.
 
 The lofts have three stations at z 0, 1 and 2, degree 2: half widths 1, 1.2

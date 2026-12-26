@@ -23,7 +23,7 @@ first pair, at ε 1e-6, 1e-9 and 1.37e-12, on both lofts tried: a square barrel 
 
 This was seen on a local tree with PRs 10392, 10706, 10489, 10732, 10458 and
 10531 together, where the same lofts cut once in z unite. Main stops the
-pieces earlier, as `work/splice/a-loft-cut-in-two-does-not-unite-again.md`
+pieces earlier, as `work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`
 says.
 
 ## Cause

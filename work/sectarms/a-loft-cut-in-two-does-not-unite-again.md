@@ -130,7 +130,7 @@ meet 14. Halves that don't match were not run:
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
-    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
+    (`work/sectarms/a-loft-cut-twice-does-not-unite-again.md`). Answered for
     unions in steps: the guard is handed a side that two walls share whole
     (`spline_known::whole_side`). One n-ary union still refuses.
 16. **Two lofts built apart that share a wall**, in the join
