@@ -1,0 +1,1456 @@
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07e..da80c58c9 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,7 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_11743"
++path = "tests/review_11743.rs"
+diff --git a/crates/step-import/src/chart.rs b/crates/step-import/src/chart.rs
+index 074c0a921..a5f4020a8 100644
+--- a/crates/step-import/src/chart.rs
++++ b/crates/step-import/src/chart.rs
+@@ -1262,3 +1262,6 @@ mod review_outerness {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod review_11743;
+diff --git a/crates/step-import/src/chart/review_11743.rs b/crates/step-import/src/chart/review_11743.rs
+new file mode 100644
+index 000000000..f0bcb72d7
+--- /dev/null
++++ b/crates/step-import/src/chart/review_11743.rs
+@@ -0,0 +1,534 @@
++//! Review probes on the reader itself. Each prints.
++#![allow(
++    clippy::all,
++    clippy::pedantic,
++    clippy::print_stdout,
++    clippy::unwrap_used,
++    clippy::expect_used,
++    clippy::panic
++)]
++use super::{OuternessRefusal, image, infer_outer, uv_of};
++use crate::interpret::{FileBand, file_band};
++use geom::{NurbsSurface, Surface};
++use geom_core::spline::KnotVector;
++use geom_core::{Point3, Tol, Vec3};
++use test_utils::fuzz::Rng;
++
++fn knots(n: usize, d: usize) -> KnotVector {
++    let mut k = vec![0.0; d + 1];
++    let spans = n - d;
++    k.extend((1..spans).map(|i| i as f64 / spans as f64));
++    k.extend(vec![1.0; d + 1]);
++    KnotVector::clamped(k, d).unwrap()
++}
++fn net(
++    nu: usize,
++    nv: usize,
++    du: usize,
++    dv: usize,
++    f: impl Fn(f64, f64) -> Point3<f64>,
++) -> Surface<f64> {
++    let p = (0..nu)
++        .flat_map(|i| {
++            (0..nv).map(move |j| (i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64))
++        })
++        .map(|(u, v)| f(u, v))
++        .collect();
++    Surface::Nurbs(std::sync::Arc::new(
++        NurbsSurface::new(knots(nu, du), knots(nv, dv), p, vec![1.0; nu * nv]).unwrap(),
++    ))
++}
++fn drawn(s: &Surface<f64>, c: &[(f64, f64)], per: usize) -> Vec<Point3<f64>> {
++    (0..c.len())
++        .flat_map(|i| {
++            let (a, b) = (c[i], c[(i + 1) % c.len()]);
++            (0..per).map(move |k| {
++                let f = k as f64 / per as f64;
++                (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
++            })
++        })
++        .map(|(u, v)| {
++            s.eval(
++                if u > 1.0 {
++                    u - 1.0
++                } else if u < 0.0 {
++                    u + 1.0
++                } else {
++                    u
++                },
++                v,
++            )
++        })
++        .collect()
++}
++fn fb() -> FileBand {
++    FileBand::new(Tol::witness().eps(), Tol::witness()).unwrap()
++}
++
++/// Star polygon about c, radii random, ccw.
++fn star(r: &mut Rng, c: (f64, f64), lo: f64, hi: f64) -> Vec<(f64, f64)> {
++    let n = 3 + r.below(6);
++    (0..n)
++        .map(|i| {
++            let a = (i as f64 + r.range(0.1, 0.9)) / n as f64 * core::f64::consts::TAU;
++            let q = r.range(lo, hi);
++            (c.0 + q * a.cos(), c.1 + q * a.sin())
++        })
++        .collect()
++}
++
++/// Random walls, a random outer bound and 1 to 3 holes, every order and turn:
++/// the answer against the truth.
++#[test]
++fn truth() {
++    let mut r =
++        Rng::from_seed(11743 + std::env::var("RV_SEED").map_or(0, |s| s.parse::<u64>().unwrap()));
++    let (mut right, mut wrong, mut refused) =
++        (0, 0, std::collections::BTreeMap::<String, usize>::new());
++    let mut both = std::collections::BTreeMap::<String, usize>::new();
++    let trials = std::env::var("RV_TRIALS").map_or(60, |s| s.parse().unwrap());
++    for t in 0..trials {
++        let t0 = std::time::Instant::now();
++        let kind = t % 4;
++        let (a, b, c, sk) = (
++            r.range(-0.4, 0.4),
++            r.range(-0.4, 0.4),
++            r.range(1.0, 7.0),
++            if kind == 1 { r.range(1.0, 6.0) } else { 0.0 },
++        );
++        let s = match kind {
++            // rough, skewed, closed tube, folded like an S
++            0 | 1 => net(6, 5, 3, 2, |u, v| {
++                Point3::new(u * 2.0 + sk * v, v, a * (c * u).sin() + b * (c * v).cos())
++            }),
++            2 => net(9, 4, 3, 2, |u, v| {
++                let th = u * core::f64::consts::TAU;
++                let q = 1.0 + 0.4 * a * (3.0 * th).cos();
++                if u == 0.0 || u == 1.0 {
++                    Point3::new(1.0 + 0.4 * a, 0.0, v * 1.5)
++                } else {
++                    Point3::new(q * th.cos(), q * th.sin(), v * 1.5)
++                }
++            }),
++            _ => net(7, 4, 3, 2, |u, v| {
++                Point3::new((6.0 * u).sin(), v * 1.5, 0.1 * u + 0.3 * u)
++            }),
++        };
++        let centre = (if kind == 2 { r.range(0.0, 1.0) } else { 0.5 }, 0.5);
++        let outer: Vec<(f64, f64)> = if kind == 2 || r.unit() < 0.5 {
++            star(&mut r, centre, 0.36, 0.46)
++        } else {
++            vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
++        };
++        // star with few corners may have chords near the centre: holes kept near the middle
++        let n = 1 + r.below(3);
++        let mut rings = vec![outer.clone()];
++        for i in 0..n {
++            let at = (
++                centre.0 - 0.06 + 0.06 * i as f64,
++                centre.1 + r.range(-0.01, 0.01),
++            );
++            let mut h = star(&mut r, at, 0.012, 0.024);
++            h.reverse();
++            rings.push(h);
++        }
++        let turn = r.unit() < 0.5;
++        if turn {
++            for q in &mut rings {
++                q.reverse();
++            }
++        }
++        let at = r.below(rings.len());
++        rings.swap(0, at);
++        // is the truth a truth? centres in the outer star, whose triangle chord may miss
++        let inside = |p: (f64, f64)| {
++            let mut w = false;
++            for i in 0..outer.len() {
++                let (a, b) = (outer[i], outer[(i + 1) % outer.len()]);
++                if (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) / (b.1 - a.1) * (b.0 - a.0)
++                {
++                    w = !w
++                }
++            }
++            w
++        };
++        if !rings
++            .iter()
++            .enumerate()
++            .all(|(i, q)| i == at || q.iter().all(|&p| inside(p)))
++        {
++            continue;
++        }
++        let pts: Vec<_> = rings.iter().map(|q| drawn(&s, q, 16)).collect();
++        match infer_outer(&s, &pts, fb()) {
++            Ok(i) if i == at => right += 1,
++            Ok(_) => {
++                wrong += 1;
++                println!("WRONG kind {kind} trial {t}");
++            }
++            Err(e) => {
++                *refused
++                    .entry(
++                        format!("kind {kind} {e:?} decided={}", e.decided())
++                            .chars()
++                            .take(60)
++                            .collect(),
++                    )
++                    .or_default() += 1;
++            }
++        }
++        if t0.elapsed().as_secs_f64() > 2.0 {
++            println!(
++                "SLOW kind {kind} trial {t} lean {sk:.2}: {:?}",
++                t0.elapsed()
++            );
++        }
++        // the same with one hole's turn wrong
++        let mut bad = pts.clone();
++        let j = (at + 1) % bad.len();
++        bad[j].reverse();
++        let got = infer_outer(&s, &bad, fb());
++        *both
++            .entry(format!(
++                "one turned: {}",
++                match got {
++                    Ok(i) if i == at => "Ok(outer)".into(),
++                    Ok(_) => "Ok(a hole)".to_string(),
++                    Err(e) => format!("{e:?}").chars().take(30).collect(),
++                }
++            ))
++            .or_default() += 1;
++    }
++    println!("right {right} wrong {wrong} refused {refused:?}\n{both:?}");
++}
++
++/// The gap a containment is read at, on a wall whose rulings lean: the
++/// hole's first point stands `g` metres off the leaning side `u = 0`.
++#[test]
++fn a_leaning_chart() {
++    for lean in [0.0f64, 1.0, 3.0, 5.0] {
++        let s = net(4, 4, 2, 2, |u, v| {
++            Point3::new(
++                2.0 * u + lean * v,
++                v,
++                0.01 * (u * (1.0 - u) + v * (1.0 - v)),
++            )
++        });
++        for gap in [0.5, 2.0, 5.0, 20.0] {
++            let g = gap * Tol::witness().eps();
++            // measured: the first point's distance from the side, over a fine walk of it
++            let far = |u: f64| {
++                (0..=20000)
++                    .map(|k| 0.499 + 0.002 * k as f64 / 20000.0)
++                    .map(|v| (s.eval(u, 0.5) - s.eval(0.0, v)).norm())
++                    .fold(f64::INFINITY, f64::min)
++            };
++            let slope = far(1e-4) / 1e-4;
++            let u = g / slope;
++            let got = infer_outer(
++                &s,
++                &[
++                    drawn(&s, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 4),
++                    drawn(&s, &[(u, 0.5), (0.2, 0.55), (0.2, 0.45)], 4),
++                ],
++                fb(),
++            );
++            println!("lean {lean} true gap {gap} eps -> {got:?}");
++        }
++    }
++}
++
++/// How long one foot takes on a leaning wall, and what it answers.
++#[test]
++fn leaning_times() {
++    for (nu, nv, d) in [(2, 3, 2), (4, 4, 2)] {
++        for lean in [0.0f64, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 20.0] {
++            let s = net(nu, nv, d.min(nu - 1), d, |u, v| {
++                Point3::new(
++                    2.0 * u + lean * v,
++                    v,
++                    0.01 * (u * (1.0 - u) + v * (1.0 - v)),
++                )
++            });
++            let (mut worst, mut sum, mut none) = (0.0f64, 0.0, 0);
++            for k in 0..12 {
++                let (u, v) = match k % 3 {
++                    0 => (k as f64 / 12.0, 0.0),
++                    1 => (0.0, k as f64 / 12.0),
++                    _ => (0.41 + 0.01 * k as f64, 0.37),
++                };
++                let t = std::time::Instant::now();
++                if uv_of(&s, s.eval(u, v), Some(fb().band())).is_none() {
++                    none += 1;
++                }
++                let e = t.elapsed().as_secs_f64();
++                worst = worst.max(e);
++                sum += e;
++            }
++            println!(
++                "{nu}x{nv} lean {lean}: mean {:.1} ms, worst {:.1} ms, no foot {none} of 12",
++                sum / 12.0 * 1e3,
++                worst * 1e3
++            );
++        }
++    }
++}
++
++/// A leaning wall whose bound curves between two samples of it: a sound hole beside it.
++#[test]
++fn a_leaning_chart_beside_a_curved_side() {
++    for lean in [0.0, 1.0, 3.0] {
++        let s = net(4, 4, 2, 2, |u, v| {
++            Point3::new(
++                2.0 * u + lean * v,
++                v,
++                0.01 * (u * (1.0 - u) + v * (1.0 - v)),
++            )
++        });
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        for k in 0..20 {
++            // the bottom side is an arc dipping to v = 0.1 in the middle, sampled at 16.
++            let dip = |u: f64| 0.1 + 1.6 * (u - 0.5) * (u - 0.5);
++            let mut outer: Vec<Point3<f64>> = (0..16)
++                .map(|i| i as f64 / 16.0)
++                .map(|u| s.eval(u, dip(u)))
++                .collect();
++            for (a, b) in [
++                ((1.0, 0.5), (1.0, 1.0)),
++                ((1.0, 1.0), (0.0, 1.0)),
++                ((0.0, 1.0), (0.0, 0.5)),
++            ] {
++                outer.extend(
++                    (0..16)
++                        .map(|i| i as f64 / 16.0)
++                        .map(|f| s.eval(a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)),
++                );
++            }
++            let u = 0.3 + 0.02 * k as f64;
++            let p = (u, dip(u) + 1e-4);
++            let hole = drawn(&s, &[p, (0.45, 0.6), (0.55, 0.6)], 16);
++            let got = infer_outer(&s, &[outer, hole], fb());
++            *tally.entry(format!("{got:?}")).or_default() += 1;
++        }
++        println!("lean {lean}: {tally:?}");
++    }
++}
++
++/// Edges that wave faster than sixteen samples see, on a flat chart.
++#[test]
++fn a_side_that_waves_between_its_samples() {
++    let s = net(4, 4, 2, 2, |u, v| {
++        Point3::new(2.0 * u, 2.0 * v, 0.1 * (u * (1.0 - u) + v * (1.0 - v)))
++    });
++    for amp in [0.001, 0.01, 0.05, 0.2] {
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        for k in 0..40 {
++            // 16 waves over the side: every sample reads the mean line.
++            let side = |u: f64| 0.3 + amp * (32.0 * core::f64::consts::PI * u).sin();
++            let mut outer: Vec<Point3<f64>> = (0..16)
++                .map(|i| i as f64 / 16.0)
++                .map(|u| s.eval(u, side(u)))
++                .collect();
++            for (a, b) in [
++                ((1.0, 0.3), (1.0, 1.0)),
++                ((1.0, 1.0), (0.0, 1.0)),
++                ((0.0, 1.0), (0.0, 0.3)),
++            ] {
++                outer.extend(
++                    (0..16)
++                        .map(|i| i as f64 / 16.0)
++                        .map(|f| s.eval(a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)),
++                );
++            }
++            let u = 0.3 + 0.01 * k as f64;
++            // both long sides stand steeper than any wave but the last row's, so the hole is clear of the side
++            let hole = drawn(
++                &s,
++                &[(u, side(u) + 0.004), (u - 0.004, 0.8), (u + 0.004, 0.8)],
++                16,
++            );
++            *tally
++                .entry(format!("{:?}", infer_outer(&s, &[outer, hole], fb())))
++                .or_default() += 1;
++        }
++        println!("waves of {amp}: {tally:?}");
++    }
++}
++
++/// A tube whose two ends stand `gap` apart, with a ring across the seam.
++#[test]
++fn nearly_closed() {
++    for gap in [0.0, 0.4, 0.99, 1.5, 5.0, 9.0, 11.0, 30.0, 1000.0] {
++        let g = gap * Tol::witness().eps();
++        let s = net(9, 3, 3, 1, |u, v| {
++            let th = u * core::f64::consts::TAU;
++            let (x, y) = if u == 1.0 {
++                (1.0, g)
++            } else if u == 0.0 {
++                (1.0, 0.0)
++            } else {
++                (th.cos(), th.sin())
++            };
++            Point3::new(x, y, v)
++        });
++        let outer = [
++            (0.0, 0.0),
++            (0.5, 0.0),
++            (0.999999, 0.0),
++            (0.999999, 1.0),
++            (0.5, 1.0),
++            (0.0, 1.0),
++        ];
++        let across = [(0.8, 0.1), (1.2, 0.1), (1.2, 0.9), (0.8, 0.9)];
++        let seam = [(0.9, 0.3), (0.9, 0.6), (1.1, 0.6), (1.1, 0.3)];
++        let clear = [(0.3, 0.3), (0.3, 0.6), (0.6, 0.6), (0.6, 0.3)];
++        println!(
++            "gap {gap} eps: seam point {:?}; across/seam {:?}; whole/clear {:?}",
++            uv_of(&s, s.eval(0.0, 0.5), Some(fb().band())),
++            infer_outer(&s, &[drawn(&s, &across, 16), drawn(&s, &seam, 16)], fb()),
++            infer_outer(&s, &[drawn(&s, &outer, 16), drawn(&s, &clear, 16)], fb())
++        );
++    }
++}
++
++/// A wall one of whose sides is one point (a spline tip), whole and closed.
++#[test]
++fn a_tip() {
++    let sector = net(5, 4, 2, 2, |u, v| {
++        Point3::new(
++            v * (1.5 * u).cos(),
++            v * (1.5 * u).sin(),
++            v * (1.0 - 0.3 * v),
++        )
++    });
++    println!(
++        "tip foot {:?}",
++        uv_of(&sector, sector.eval(0.7, 0.0), Some(fb().band()))
++    );
++    let outer = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
++    // stated as a file does: three sides, no edge at the tip.
++    let mut pts = drawn(&sector, &outer, 16);
++    pts.truncate(48);
++    for (n, h) in [
++        ("mid", [(0.4, 0.5), (0.4, 0.7), (0.6, 0.7), (0.6, 0.5)]),
++        (
++            "near the tip",
++            [(0.9, 0.03), (0.9, 0.05), (0.95, 0.05), (0.95, 0.03)],
++        ),
++    ] {
++        println!(
++            "tip, hole {n}: {:?}",
++            infer_outer(&sector, &[pts.clone(), drawn(&sector, &h, 16)], fb())
++        );
++    }
++    // cut a little off the tip
++    let outer = [(1.0, 1e-5), (1.0, 1.0), (0.0, 1.0), (0.0, 1e-5)];
++    println!(
++        "tip cut off at 1e-5: {:?}",
++        infer_outer(
++            &sector,
++            &[
++                drawn(&sector, &outer, 16),
++                drawn(
++                    &sector,
++                    &[(0.4, 0.5), (0.4, 0.7), (0.6, 0.7), (0.6, 0.5)],
++                    16
++                )
++            ],
++            fb()
++        )
++    );
++}
++
++/// The time one sample's foot takes, and one face's inference.
++#[test]
++fn times() {
++    let mut r = Rng::from_seed(7);
++    for (nu, nv, d) in [
++        (3, 2, 1),
++        (5, 5, 2),
++        (10, 10, 3),
++        (20, 20, 3),
++        (40, 40, 3),
++        (80, 20, 3),
++    ] {
++        let j: Vec<f64> = (0..nu * nv).map(|_| r.range(-0.01, 0.01)).collect();
++        let s = net(nu, nv, d.min(nu - 1), d.min(nv - 1), |u, v| {
++            let k = (u * (nu - 1) as f64).round() as usize * nv
++                + (v * (nv - 1) as f64).round() as usize;
++            Point3::new(
++                2.0 * u,
++                2.0 * v,
++                0.3 * (4.0 * u).sin() * (3.0 * v).cos() + j[k],
++            )
++        });
++        let outer = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
++        let mut rings = vec![drawn(&s, &outer, 16)];
++        for i in 0..6 {
++            let c = (0.12 + 0.15 * i as f64, 0.5);
++            rings.push(drawn(
++                &s,
++                &[
++                    (c.0 - 0.04, c.1 - 0.1),
++                    (c.0 - 0.04, c.1 + 0.1),
++                    (c.0 + 0.04, c.1 + 0.1),
++                    (c.0 + 0.04, c.1 - 0.1),
++                ],
++                16,
++            ));
++        }
++        let samples: usize = rings.iter().map(Vec::len).sum();
++        let t = std::time::Instant::now();
++        for q in &rings {
++            let _ = image(&s, q, fb().band());
++        }
++        let first = t.elapsed();
++        let got = infer_outer(&s, &rings, fb());
++        println!(
++            "{nu}x{nv} deg {d}: {samples} samples, image {first:?}, image+infer {:?} -> {got:?}",
++            t.elapsed()
++        );
++    }
++}
++
++/// A wall that touches itself where the outer bound runs, and one passing near itself.
++#[test]
++fn folded() {
++    // a ribbon that crosses itself; outer the whole sheet, a hole clear of the crossing
++    let k = |v: Vec<f64>, d| KnotVector::clamped(v, d).unwrap();
++    let w = NurbsSurface::new(
++        k(vec![0., 0., 0., 0., 1., 1., 1., 1.], 3),
++        k(vec![0., 0., 1., 1.], 1),
++        [(-1.0, 0.0), (3.0, 2.0), (-3.0, 2.0), (1.0, 0.0)]
++            .iter()
++            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
++            .collect(),
++        vec![1.0; 8],
++    )
++    .unwrap();
++    let s = Surface::Nurbs(std::sync::Arc::new(w));
++    let outer = drawn(&s, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], 16);
++    let hole = |c: (f64, f64)| {
++        drawn(
++            &s,
++            &[
++                (c.0 - 0.03, 0.4),
++                (c.0 - 0.03, 0.6),
++                (c.0 + 0.03, 0.6),
++                (c.0 + 0.03, 0.4),
++            ],
++            16,
++        )
++    };
++    for c in [0.5, 0.05, 0.9] {
++        println!(
++            "crossing ribbon, hole at {c}: {:?}",
++            infer_outer(&s, &[outer.clone(), hole((c, 0.5))], fb())
++        );
++    }
++    let _ = (
++        OuternessRefusal::NotOnChart,
++        Vec3::new(0.0, 0.0, 0.0),
++        file_band(1e-9, Tol::witness()),
++    );
++}
+diff --git a/crates/step-import/tests/review_11743.rs b/crates/step-import/tests/review_11743.rs
+new file mode 100644
+index 000000000..92a535a1e
+--- /dev/null
++++ b/crates/step-import/tests/review_11743.rs
+@@ -0,0 +1,887 @@
++//! Review probes for the reading of a spline wall's bounds. Each prints.
++#![allow(
++    clippy::all,
++    clippy::pedantic,
++    dead_code,
++    clippy::unwrap_used,
++    clippy::expect_used,
++    clippy::panic,
++    clippy::print_stdout
++)]
++
++use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
++use profile::{Profile, RawLoop, SketchPlane};
++use std::collections::BTreeMap;
++use step_import::{ImportOptions, StepImport, import_step};
++use sweep::test_support as ts;
++use test_utils::fuzz::Rng;
++use topo::{AtRestBody, Body, BooleanResult};
++
++fn tol() -> Tol {
++    Tol::witness()
++}
++fn at_rest(b: &Body<f64>) -> AtRestBody<f64> {
++    ts::at_rest(b, tol())
++}
++
++pub fn read(text: &str) -> Result<Body<f64>, String> {
++    let r = std::panic::catch_unwind(|| import_step(text, &ImportOptions::default(), tol()));
++    match r {
++        Err(_) => Err("PANIC".into()),
++        Ok(Ok(StepImport::Solid { body, .. })) => Ok(body.into_body()),
++        Ok(Ok(_)) => Err("not one solid".into()),
++        Ok(Err(e)) => Err(e.render()),
++    }
++}
++pub fn volume(b: &Body<f64>) -> f64 {
++    let b = at_rest(b);
++    [tol().eps().max(1e-10), 1e-8, 1e-6, 1e-4]
++        .into_iter()
++        .find_map(|r| {
++            std::panic::catch_unwind(|| topo::test_support::volume_at("m", &b, tol(), r)).ok()
++        })
++        .map_or(f64::NAN, |m| {
++            if m.volume_pad > 1e-8 {
++                println!("(pad {:.1e})", m.volume_pad);
++            }
++            m.volume
++        })
++}
++pub fn census(b: &Body<f64>) -> String {
++    format!("{:?}", topo::test_support::arena_counts(b))
++}
++
++fn exported(b: &Body<f64>) -> Result<String, String> {
++    step_export::step_string(&at_rest(b), &step_export::StepOptions::default(), tol())
++        .map_err(|e| format!("{e:?}"))
++}
++
++/// Text ops: entities by id.
++#[derive(Clone)]
++pub struct File {
++    head: String,
++    pub data: BTreeMap<u64, String>,
++    tail: String,
++}
++impl File {
++    pub fn of(text: &str) -> Self {
++        let from = text.find("\n#").unwrap() + 1;
++        let to = from + text[from..].find("ENDSEC;").unwrap();
++        let data = text[from..to]
++            .split_inclusive(";\n")
++            .map(|e| {
++                let (id, body) = e.trim().split_once('=').unwrap();
++                (
++                    id.trim().trim_start_matches('#').parse().unwrap(),
++                    body.trim().trim_end_matches(';').to_owned(),
++                )
++            })
++            .collect();
++        Self {
++            head: text[..from].into(),
++            data,
++            tail: text[to..].into(),
++        }
++    }
++    pub fn text(&self) -> String {
++        let b: String = self
++            .data
++            .iter()
++            .map(|(i, e)| format!("#{i} = {e};\n"))
++            .collect();
++        format!("{}{b}{}", self.head, self.tail)
++    }
++    pub fn refs(&self, id: u64) -> Vec<u64> {
++        self.data[&id]
++            .split('#')
++            .skip(1)
++            .map(|s| {
++                let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
++                s[..end].parse().unwrap()
++            })
++            .collect()
++    }
++    fn is(&self, id: u64, k: &str) -> bool {
++        self.data[&id].starts_with(k)
++    }
++    /// Every spline face with several bounds: face, bounds.
++    pub fn ringed(&self) -> Vec<(u64, Vec<u64>)> {
++        self.data
++            .keys()
++            .filter_map(|&id| {
++                if !self.is(id, "ADVANCED_FACE") {
++                    return None;
++                }
++                let refs = self.refs(id);
++                let (s, b) = refs.split_last()?;
++                (b.len() > 1 && self.data[s].contains("B_SPLINE_SURFACE")).then(|| (id, b.to_vec()))
++            })
++            .collect()
++    }
++    pub fn set_bounds(&mut self, face: u64, bounds: &[u64]) {
++        let list: Vec<String> = bounds.iter().map(|b| format!("#{b}")).collect();
++        let old = self.data[&face].clone();
++        let (f, t) = (old.find("(#").unwrap(), old.find("),").unwrap());
++        self.data.insert(
++            face,
++            format!("{}({}{}", &old[..f], list.join(","), &old[t..]),
++        );
++    }
++    pub fn unstated(mut self) -> Self {
++        for e in self.data.values_mut() {
++            *e = e.replace("FACE_OUTER_BOUND", "FACE_BOUND");
++        }
++        self
++    }
++    pub fn all_stated(mut self) -> Self {
++        let r = self.ringed();
++        for (_, bs) in r {
++            for b in bs {
++                let e = self.data.get_mut(&b).unwrap();
++                if e.starts_with("FACE_BOUND") {
++                    *e = e.replacen("FACE_BOUND", "FACE_OUTER_BOUND", 1);
++                }
++            }
++        }
++        self
++    }
++    /// flips the orientation flag of a bound
++    pub fn flip(&mut self, b: u64) {
++        let e = self.data.get_mut(&b).unwrap();
++        *e = if e.contains(".T.") {
++            e.replace(".T.", ".F.")
++        } else {
++            e.replace(".F.", ".T.")
++        };
++    }
++    pub fn mark(&mut self, b: u64, outer: bool) {
++        let e = self.data.get_mut(&b).unwrap();
++        *e = e.replace("FACE_OUTER_BOUND", "FACE_BOUND");
++        if outer {
++            *e = e.replacen("FACE_BOUND", "FACE_OUTER_BOUND", 1);
++        }
++    }
++}
++
++fn loft(sections: &[(f64, [(f64, f64); 4])], deg: usize) -> Result<AtRestBody<f64>, String> {
++    let s: Vec<_> = sections
++        .iter()
++        .map(|(z, c)| {
++            Profile::new(
++                SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)),
++                vec![RawLoop::polygon(c.map(|(x, y)| Point2::new(x, y)))],
++            )
++            .validate(tol())
++            .map_err(|e| format!("{e:?}"))
++        })
++        .collect::<Result<_, _>>()?;
++    let l = sweep::loft_profiles(&s, &sweep::LoftMatch::InOrder, deg, tol())
++        .map_err(|e| format!("loft {e:?}"))?;
++    Ok(at_rest(&l.body))
++}
++fn moved(b: &AtRestBody<f64>, about: Vec3<f64>, by: f64, to: Vec3<f64>) -> AtRestBody<f64> {
++    let t = Affine3::translation(to) * Affine3::rotation_about_axis(Point3::origin(), about, by);
++    at_rest(&topo::transform_rigid(b, &geom_core::test_support::rigid(&t, tol())).unwrap())
++}
++#[derive(Clone, Copy, Debug)]
++enum Op {
++    Cut,
++    Join,
++}
++fn op(a: &AtRestBody<f64>, b: &AtRestBody<f64>, o: Op) -> Result<Body<f64>, String> {
++    let r = std::panic::catch_unwind(|| match o {
++        Op::Cut => topo::subtract(a, b, tol()),
++        Op::Join => topo::union(a, b, tol()),
++    })
++    .map_err(|_| "op panic".to_string())?;
++    match r {
++        Ok(BooleanResult::Body(r)) => Ok((*r.body).clone()),
++        Ok(_) => Err("no body".into()),
++        Err(e) => Err(format!("{e:?}").chars().take(90).collect()),
++    }
++}
++
++fn jitter(r: &mut Rng, z: f64, s: f64) -> (f64, [(f64, f64); 4]) {
++    let k = r.range(0.75, 1.3);
++    let mut j = |x: f64, y: f64| {
++        (
++            s * k * x + r.range(-0.12, 0.12),
++            s * k * y + r.range(-0.12, 0.12),
++        )
++    };
++    (z, [j(-1.0, -0.8), j(1.0, -0.8), j(1.0, 0.8), j(-1.0, 0.8)])
++}
++
++fn wall_body(r: &mut Rng, seed: u64) -> Result<AtRestBody<f64>, String> {
++    match seed % 3 {
++        0 => loft(
++            &[
++                jitter(r, -1.2, 1.0),
++                jitter(r, 0.0, 1.0),
++                jitter(r, 1.3, 1.0),
++            ],
++            2,
++        ),
++        1 => loft(
++            &[
++                jitter(r, -1.4, 1.0),
++                jitter(r, -0.5, 1.0),
++                jitter(r, 0.4, 1.0),
++                jitter(r, 1.4, 1.0),
++            ],
++            3,
++        ),
++        _ => {
++            // swept along a wavy spline
++            let k = geom_core::spline::KnotVector::clamped(
++                vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
++                3,
++            )
++            .unwrap();
++            let p = vec![
++                Point3::new(0.0, 0.0, -1.3),
++                Point3::new(r.range(-0.4, 0.4), r.range(-0.4, 0.4), -0.4),
++                Point3::new(r.range(-0.4, 0.4), r.range(-0.4, 0.4), 0.5),
++                Point3::new(r.range(-0.3, 0.3), r.range(-0.3, 0.3), 1.4),
++            ];
++            let path = geom::NurbsCurve3::new(k, p, vec![1.0; 4]).map_err(|e| format!("{e:?}"))?;
++            let sec = vec![profile::ProfileLoop::polygon(
++                [(-0.9, -0.7), (0.9, -0.7), (0.9, 0.7), (-0.9, 0.7)]
++                    .map(|(x, y)| Point2::new(x, y)),
++            )];
++            let b = sweep::sweep_body::<f64>(
++                &sec,
++                SketchPlane::xy_at(Point3::new(0.0, 0.0, -1.3)),
++                &path,
++                7,
++                3,
++                tol(),
++            )
++            .map_err(|e| format!("sweep {e:?}"))?;
++            Ok(at_rest(&b.body))
++        }
++    }
++}
++
++/// A native body drawn by `seed`: a wall body with 1 to 3 flat-sided posts,
++/// blind pockets, through holes or bosses, on one side or several.
++fn native(seed: u64) -> Result<(String, Body<f64>), String> {
++    let mut r = Rng::from_seed(0x1174_3000 + seed);
++    let mut b = wall_body(&mut r, seed)?;
++    let n = 1 + (seed as usize / 3) % 3;
++    let mut what = format!("fam{} n{n}", seed % 3);
++    let mut out = None;
++    for i in 0..n {
++        let o = if r.unit() < 0.7 { Op::Cut } else { Op::Join };
++        let through = matches!(o, Op::Cut) && r.unit() < 0.3;
++        let (w, h) = (r.range(0.03, 0.22), r.range(0.03, 0.22));
++        let len = if through { 4.0 } else { 1.7 };
++        let post = at_rest(&ts::brick(
++            (-w, w),
++            (-h, h),
++            (if through { -4.0 } else { 0.45 }, len),
++            tol(),
++        ));
++        let lean = r.range(-0.35, 0.35);
++        let z = -0.75 + 0.7 * i as f64 + r.range(-0.1, 0.1);
++        let post = moved(
++            &post,
++            Vec3::new(0.0, 0.0, 1.0),
++            r.range(0.0, 3.0),
++            Vec3::new(0.0, 0.0, 0.0),
++        );
++        let post = moved(
++            &post,
++            Vec3::new(0.0, 1.0, 0.0),
++            1.5707 + lean,
++            Vec3::new(0.0, r.range(-0.3, 0.3), z),
++        );
++        what += &format!(" {o:?}{}", if through { "T" } else { "" });
++        let next = op(&b, &post, o)?;
++        b = at_rest(&next);
++        out = Some(next);
++    }
++    Ok((what, out.unwrap()))
++}
++
++fn threads<T: Send>(n: u64, f: impl Fn(u64) -> T + Sync) -> Vec<(u64, T)> {
++    let next = std::sync::atomic::AtomicU64::new(0);
++    let out = std::sync::Mutex::new(Vec::new());
++    std::thread::scope(|s| {
++        for _ in 0..4 {
++            std::thread::Builder::new()
++                .stack_size(64 << 20)
++                .spawn_scoped(s, || {
++                    loop {
++                        let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++                        if i >= n {
++                            break;
++                        }
++                        let t = f(i);
++                        out.lock().unwrap().push((i, t));
++                    }
++                })
++                .unwrap();
++        }
++    });
++    let mut v = out.into_inner().unwrap();
++    v.sort_by_key(|x| x.0);
++    v
++}
++
++/// Writes each native body's file, and reads it back in four statings.
++#[test]
++fn survey() {
++    let n: u64 = std::env::var("RV_N").map_or(24, |s| s.parse().unwrap());
++    let from: u64 = std::env::var("RV_FROM").map_or(0, |s| s.parse().unwrap());
++    let dir = std::env::var("RV_DIR").unwrap();
++    std::fs::create_dir_all(&dir).unwrap();
++    let rows = threads(n, |i| {
++        let seed = from + i;
++        let (what, b) = match native(seed) {
++            Ok(x) => x,
++            Err(e) => {
++                return (
++                    format!(
++                        "seed {seed} UNBUILT {}",
++                        e.chars().take(110).collect::<String>()
++                    ),
++                    0,
++                );
++            }
++        };
++        let text = match exported(&b) {
++            Ok(t) => t,
++            Err(e) => return (format!("seed {seed} {what} NO EXPORT {e}"), 0),
++        };
++        let want = volume(&b);
++        std::fs::write(format!("{dir}/{seed:04}.step"), &text).unwrap();
++        std::fs::write(format!("{dir}/{seed:04}.vol"), format!("{want:?}")).unwrap();
++        let f = File::of(&text);
++        let rings: Vec<usize> = f.ringed().iter().map(|r| r.1.len()).collect();
++        let mut line = format!("seed {seed} {what} bounds{rings:?}");
++        let mut rev = f.clone().unstated();
++        for (face, mut bs) in rev.ringed() {
++            bs.reverse();
++            rev.set_bounds(face, &bs);
++        }
++        for (how, t) in [
++            ("asis", text.clone()),
++            ("unsaid", f.clone().unstated().text()),
++            ("reversed", rev.text()),
++            ("allouter", f.clone().all_stated().text()),
++        ] {
++            let t0 = std::time::Instant::now();
++            match read(&t) {
++                Ok(g) => {
++                    let v = volume(&g);
++                    let ok = (v - want).abs()
++                        < (30.0 * tol().eps())
++                            .max(if tol().eps() < 1e-11 { 1e-6 } else { 2e-9 } * want);
++                    line += &format!(
++                        " | {how} {} {:.1}s{}",
++                        if ok { "ok" } else { "WRONG-VOLUME" },
++                        t0.elapsed().as_secs_f64(),
++                        if census(&g) == census(&b) {
++                            ""
++                        } else {
++                            " census-differs"
++                        }
++                    );
++                }
++                Err(e) => {
++                    line += &format!(
++                        " | {how} REFUSED {}",
++                        e.chars().take(260).collect::<String>()
++                    )
++                }
++            }
++        }
++        (line, 1)
++    });
++    for (_, (l, _)) in &rows {
++        println!("{l}");
++    }
++    println!("built {} of {n}", rows.iter().map(|r| r.1.1).sum::<u32>());
++}
++
++/// Reads a directory of files written by `survey`.
++#[test]
++fn read_dir() {
++    let dir = std::env::var("RV_DIR").unwrap();
++    let mut fs: Vec<_> = std::fs::read_dir(&dir)
++        .unwrap()
++        .map(|e| e.unwrap().path())
++        .filter(|p| p.extension().is_some_and(|x| x == "step"))
++        .collect();
++    fs.sort();
++    let rows = threads(fs.len() as u64, |i| {
++        let p = &fs[i as usize];
++        let text = std::fs::read_to_string(p).unwrap();
++        let want: f64 = std::fs::read_to_string(p.with_extension("vol"))
++            .unwrap()
++            .parse()
++            .unwrap();
++        match read(&text) {
++            Ok(b) => {
++                let v = volume(&b);
++                format!("{:?} ok dv={:.2e}", p.file_stem().unwrap(), v - want)
++            }
++            Err(e) => format!(
++                "{:?} REFUSED {}",
++                p.file_stem().unwrap(),
++                e.chars().take(170).collect::<String>()
++            ),
++        }
++    });
++    for (_, r) in &rows {
++        println!("{r}");
++    }
++}
++
++fn bulged() -> AtRestBody<f64> {
++    let q = |x: f64, y: f64| [(-x, -y), (x, -y), (x, y), (-x, y)];
++    loft(
++        &[(-1.0, q(1.0, 0.8)), (0.0, q(1.4, 1.12)), (1.2, q(1.0, 0.8))],
++        2,
++    )
++    .unwrap()
++}
++/// A post along +x at (y, z) of half sides (hy, hz), from x0 out.
++fn post(y: f64, z: f64, hy: f64, hz: f64, x0: f64) -> AtRestBody<f64> {
++    at_rest(&ts::brick(
++        (x0, 3.0),
++        (y - hy, y + hy),
++        (z - hz, z + hz),
++        tol(),
++    ))
++}
++
++/// Grafts the shell's pocket faces of `from` into `to`: both are the same
++/// loft with one pocket; the wall of `to` takes `from`'s ring too.
++fn graft(to: &str, from: &str) -> File {
++    let mut a = File::of(to);
++    let b = File::of(from);
++    let off = a.data.keys().last().unwrap() + 1000;
++    let shift = |e: &str| -> String {
++        let mut out = String::new();
++        let mut it = e.split('#');
++        out += it.next().unwrap();
++        for s in it {
++            let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
++            out += &format!("#{}{}", s[..end].parse::<u64>().unwrap() + off, &s[end..]);
++        }
++        out
++    };
++    let (_, bb) = b.ringed()[0].clone();
++    let shell = |f: &File| {
++        *f.data
++            .iter()
++            .find(|(_, e)| e.starts_with("CLOSED_SHELL"))
++            .unwrap()
++            .0
++    };
++    let bs = shell(&b);
++    // the pocket's faces: those of planes not in the loft: faces past the first six by count
++    let ring = *bb
++        .iter()
++        .find(|&&x| !b.data[&x].starts_with("FACE_OUTER"))
++        .unwrap();
++    let edges = |f: &File, bound: u64| -> Vec<u64> {
++        f.refs(f.refs(bound)[0])
++            .iter()
++            .map(|&u| f.refs(u)[0])
++            .collect()
++    };
++    let ring_edges = edges(&b, ring);
++    let wall = b.ringed()[0].0;
++    let faces = b.refs(bs);
++    let of = |fc: u64| -> Vec<u64> {
++        let r = b.refs(fc);
++        r[..r.len() - 1]
++            .iter()
++            .flat_map(|&x| edges(&b, x))
++            .collect()
++    };
++    let mut take: Vec<u64> = faces
++        .iter()
++        .copied()
++        .filter(|&f| f != wall && of(f).iter().any(|e| ring_edges.contains(e)))
++        .collect();
++    let near: Vec<u64> = take.iter().flat_map(|&f| of(f)).collect();
++    for f in faces {
++        if f != wall && !take.contains(&f) && of(f).iter().any(|e| near.contains(e)) {
++            take.push(f);
++        }
++    }
++    for (&i, e) in &b.data {
++        a.data.insert(i + off, shift(e));
++    }
++    // drop b's product structure: keep only what the taken faces reach
++    let mut keep = std::collections::BTreeSet::new();
++    let mut open: Vec<u64> = take.iter().map(|t| t + off).chain([ring + off]).collect();
++    while let Some(x) = open.pop() {
++        if keep.insert(x) {
++            open.extend(a.refs(x));
++        }
++    }
++    a.data.retain(|k, _| *k < off || keep.contains(k));
++    let (face, mut bounds) = a.ringed()[0].clone();
++    bounds.push(ring + off);
++    a.set_bounds(face, &bounds);
++    let sh = shell(&a);
++    let e = a.data[&sh].clone();
++    let close = e.rfind("))").unwrap();
++    let more: String = take.iter().map(|t| format!(",#{}", t + off)).collect();
++    a.data
++        .insert(sh, format!("{}{more}{}", &e[..close], &e[close..]));
++    a
++}
++
++fn report(what: &str, text: &str, want: Option<f64>) {
++    let t0 = std::time::Instant::now();
++    match read(text) {
++        Ok(b) => println!(
++            "{what}: IMPORTS volume {:.9} (want {want:?}) {} {:.1}s",
++            volume(&b),
++            census(&b),
++            t0.elapsed().as_secs_f64()
++        ),
++        Err(e) => println!(
++            "{what}: refused {:.1}s: {}",
++            t0.elapsed().as_secs_f64(),
++            e.chars().take(330).collect::<String>()
++        ),
++    }
++}
++
++/// Wrong bodies and odd statings: what of them imports?
++#[test]
++fn misstated() {
++    let w = bulged();
++    let one = |y: f64, z: f64, hy: f64, hz: f64, x0: f64| {
++        op(&w, &post(y, z, hy, hz, x0), Op::Cut).unwrap()
++    };
++    let wide = one(0.0, 0.1, 0.4, 0.4, 0.8);
++    let base = exported(&wide).unwrap();
++    let v = volume(&wide);
++    report("control", &base, Some(v));
++    let f = File::of(&base);
++    let (face, bs) = f.ringed()[0].clone();
++    let outer = *bs
++        .iter()
++        .find(|&&b| f.data[&b].starts_with("FACE_OUTER"))
++        .unwrap();
++    let ring = *bs.iter().find(|&&b| b != outer).unwrap();
++    let mut cases: Vec<(String, String)> = Vec::new();
++    for said in ["asis", "unsaid", "ringouter", "both"] {
++        for flips in 0..4 {
++            for rev in [false, true] {
++                let mut g = f.clone();
++                match said {
++                    "unsaid" => g.mark(outer, false),
++                    "ringouter" => {
++                        g.mark(outer, false);
++                        g.mark(ring, true)
++                    }
++                    "both" => g.mark(ring, true),
++                    _ => {}
++                }
++                if flips & 1 != 0 {
++                    g.flip(outer)
++                }
++                if flips & 2 != 0 {
++                    g.flip(ring)
++                }
++                if rev {
++                    let mut b = bs.clone();
++                    b.reverse();
++                    g.set_bounds(face, &b);
++                }
++                cases.push((
++                    format!(
++                        "said={said} flip_outer={} flip_ring={} reversed={rev}",
++                        flips & 1,
++                        flips >> 1
++                    ),
++                    g.text(),
++                ));
++            }
++        }
++    }
++    let nested = one(0.0, 0.1, 0.15, 0.15, 1.1);
++    let overlap = one(0.35, 0.1, 0.2, 0.2, 1.1);
++    let apart = one(0.65, 0.0, 0.15, 0.2, 1.1);
++    let near = one(0.4 + 0.1 + 3e-9, 0.1, 0.1, 0.2, 1.1);
++    let touch = one(0.5, 0.1, 0.1, 0.2, 1.1);
++    let edge = one(0.9, 0.1, 0.15, 0.2, 1.1);
++    for (n, b) in [
++        ("apart (sound)", &apart),
++        ("nested in the void", &nested),
++        ("overlapping", &overlap),
++        ("3e-9 apart", &near),
++        ("touching along a side", &touch),
++        ("near the wall's edge (sound)", &edge),
++    ] {
++        let e = exported(b).unwrap();
++        cases.push((format!("graft {n}"), graft(&base, &e).text()));
++        cases.push((
++            format!("graft {n}, unsaid"),
++            graft(&base, &e).unstated().text(),
++        ));
++        cases.push((
++            format!("graft {n} the other way"),
++            graft(&e, &base).unstated().text(),
++        ));
++    }
++    let outs = threads(cases.len() as u64, |i| {
++        let (n, t) = &cases[i as usize];
++        let t0 = std::time::Instant::now();
++        match read(t) {
++            Ok(b) => format!(
++                "{n}: IMPORTS volume {:.9} {} {:.1}s",
++                volume(&b),
++                census(&b),
++                t0.elapsed().as_secs_f64()
++            ),
++            Err(e) => format!(
++                "{n}: refused {:.1}s {}",
++                t0.elapsed().as_secs_f64(),
++                e.chars().take(260).collect::<String>()
++            ),
++        }
++    });
++    println!("native volume {v:.9}");
++    for (_, o) in outs {
++        println!("{o}");
++    }
++}
++
++/// A foreign dome of a revolved spline, whose wall is spline quarters meeting
++/// at a pole, less a post in one quarter: exported and read back.
++#[test]
++fn dome() {
++    let p = format!(
++        "{}/tests/fixtures/spline-pole/dome.step",
++        env!("CARGO_MANIFEST_DIR")
++    );
++    let b = at_rest(&read(&std::fs::read_to_string(p).unwrap()).unwrap());
++    println!("dome volume {} {}", volume(&b), census(&b));
++    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
++    for (_, v) in b.vertices() {
++        let q = b.get_point(v.point).unwrap();
++        for (i, x) in [q.x, q.y, q.z].into_iter().enumerate() {
++            lo[i] = lo[i].min(x);
++            hi[i] = hi[i].max(x);
++        }
++    }
++    println!("box {lo:?} {hi:?}");
++    let s = (hi[0] - lo[0]).max(hi[2] - lo[2]);
++    let (cx, cy) = (0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]));
++    let axis = std::env::var("RV_AXIS").unwrap_or("z".into());
++    let half = 0.03 * s;
++    let post = if axis == "z" {
++        let (x, y) = (cx + 0.17 * s, cy + 0.13 * s);
++        at_rest(&ts::brick(
++            (x - half, x + half),
++            (y - half, y + half),
++            (lo[2] + 0.45 * (hi[2] - lo[2]), hi[2] + s),
++            tol(),
++        ))
++    } else {
++        let z = lo[2] + 0.35 * (hi[2] - lo[2]);
++        at_rest(&ts::brick(
++            (cx + 0.1 * s, cx + 2.0 * s),
++            (cy + 0.1 * s - half, cy + 0.1 * s + half),
++            (z - half, z + half),
++            tol(),
++        ))
++    };
++    let cut = match op(&b, &post, Op::Cut) {
++        Ok(c) => c,
++        Err(e) => {
++            println!("cut refuses {e}");
++            return;
++        }
++    };
++    let text = exported(&cut).unwrap();
++    std::fs::write(std::env::temp_dir().join("rv_dome.step"), &text).unwrap();
++    let f = File::of(&text);
++    println!(
++        "spline faces' bounds {:?}",
++        f.ringed().iter().map(|r| r.1.len()).collect::<Vec<_>>()
++    );
++    let v = volume(&cut);
++    report("dome, as exported", &text, Some(v));
++    report("dome, outer unsaid", &f.clone().unstated().text(), Some(v));
++    let mut g = f.clone();
++    for (face, bs) in f.ringed() {
++        let outer = *bs
++            .iter()
++            .find(|&&b| f.data[&b].starts_with("FACE_OUTER"))
++            .unwrap();
++        let _ = face;
++        for b in bs {
++            g.mark(b, b != outer);
++        }
++    }
++    report("dome, the ring stated outer", &g.text(), Some(v));
++}
++
++fn flattish(mid: f64) -> AtRestBody<f64> {
++    let q = |x: f64, y: f64| [(-x, -y), (x, -y), (x, y), (-x, y)];
++    loft(
++        &[
++            (-1.0, q(1.0, 0.8)),
++            (0.0, q(mid, 0.8 * mid)),
++            (1.2, q(1.0, 0.8)),
++        ],
++        2,
++    )
++    .unwrap()
++}
++
++/// A nearly flat wall: read, and what it says where a bound is off the wall.
++#[test]
++fn nearly_flat() {
++    let mids: Vec<f64> = [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3]
++        .map(|d| 1.0 + d)
++        .to_vec();
++    let rows = threads(mids.len() as u64, |i| {
++        let m = mids[i as usize];
++        let w = flattish(m);
++        let c = match op(&w, &post(0.1, 0.0, 0.2, 0.3, 0.7), Op::Cut) {
++            Ok(c) => c,
++            Err(e) => return format!("mid {m}: cut refuses {e}"),
++        };
++        let t = match exported(&c) {
++            Ok(t) => t,
++            Err(e) => return e,
++        };
++        let f = File::of(&t);
++        let say = |r: Result<Body<f64>, String>| match r {
++            Ok(b) => format!("imports dv={:.1e}", volume(&b) - volume(&c)),
++            Err(e) => format!("REFUSED {}", e.chars().take(300).collect::<String>()),
++        };
++        let mut line = format!(
++            "mid {m}: ringed {:?}; stated {}; unsaid {}",
++            f.ringed().len(),
++            say(read(&t)),
++            say(read(&f.clone().unstated().text()))
++        );
++        // the wall's surface moved a millimetre off its bounds
++        if let Some((face, _)) = f.ringed().first() {
++            let s = *f.refs(*face).last().unwrap();
++            let mut g = f.clone().unstated();
++            for p in f.refs(s) {
++                let e = g.data[&p].clone();
++                let at = e.rfind('(').unwrap() + 1;
++                let end = at + e[at..].find(',').unwrap();
++                let x: f64 = e[at..end].parse().unwrap();
++                g.data
++                    .insert(p, format!("{}{:?}{}", &e[..at], x + 1e-3, &e[end..]));
++            }
++            line += &format!("; surface moved 1e-3 {}", say(read(&g.text())));
++        }
++        line
++    });
++    for (_, r) in rows {
++        println!("{r}");
++    }
++}
++
++/// A wall of real size: many sections, several pockets.
++#[test]
++fn big() {
++    let q = |x: f64, y: f64| [(-x, -y), (x, -y), (x, y), (-x, y)];
++    let n = std::env::var("RV_SECTIONS").map_or(8, |s| s.parse().unwrap());
++    let secs: Vec<_> = (0..n)
++        .map(|i| {
++            let z = -1.0 + 2.2 * i as f64 / (n - 1) as f64;
++            let k = 1.0 + 0.25 * (2.3 * z).cos();
++            (z, q(k, 0.8 * k))
++        })
++        .collect();
++    let t0 = std::time::Instant::now();
++    let mut b = loft(&secs, 3).unwrap();
++    println!("{n} sections, loft built {:?}", t0.elapsed());
++    for i in 0..4 {
++        let t0 = std::time::Instant::now();
++        let c = match op(
++            &b,
++            &post(
++                -0.45 + 0.3 * i as f64,
++                0.1 * i as f64 - 0.2,
++                0.08,
++                0.12,
++                0.7,
++            ),
++            Op::Cut,
++        ) {
++            Ok(c) => c,
++            Err(e) => {
++                println!("{e}");
++                return;
++            }
++        };
++        let built = t0.elapsed();
++        println!("  cut {built:?}");
++        let t = exported(&c).unwrap();
++        let f = File::of(&t).unstated().text();
++        let t0 = std::time::Instant::now();
++        let got = read(&f)
++            .map(|g| volume(&g) - volume(&c))
++            .map_err(|e| e.chars().take(200).collect::<String>());
++        println!(
++            "{} pockets: built {built:?}, read {:?} -> {got:?}",
++            i + 1,
++            t0.elapsed()
++        );
++        // what reading the bounds takes: the same file, a ring's turn wrong, refuses right after it
++        let mut g = File::of(&t);
++        let ring = g.ringed()[0]
++            .1
++            .iter()
++            .copied()
++            .find(|b| !g.data[b].starts_with("FACE_OUTER"))
++            .unwrap();
++        g.flip(ring);
++        let t0 = std::time::Instant::now();
++        let e = read(&g.text())
++            .err()
++            .map(|e| e.chars().take(120).collect::<String>());
++        println!("  to the bounds' refusal {:?}: {e:?}", t0.elapsed());
++        b = at_rest(&c);
++    }
++}
++
++/// Which of the native body and the one read back measures to what.
++#[test]
++fn flat_pads() {
++    for m in [1.00000001, 1.001, 1.01] {
++        let c = op(&flattish(m), &post(0.1, 0.0, 0.2, 0.3, 0.7), Op::Cut).unwrap();
++        let g = read(&exported(&c).unwrap()).unwrap();
++        for (n, b) in [("native", &c), ("read back", &g)] {
++            let b = at_rest(b);
++            let got: Vec<String> = [1e-9, 1e-8, 1e-7, 1e-6]
++                .into_iter()
++                .map(|r| {
++                    std::panic::catch_unwind(|| topo::test_support::volume_at("m", &b, tol(), r))
++                        .map_or("unmet".into(), |m| {
++                            format!("{:.12} pad {:.1e}", m.volume, m.volume_pad)
++                        })
++                })
++                .collect();
++            println!("mid {m} {n}: {got:?}");
++        }
++        let kinds = |b: &Body<f64>| {
++            let mut v: Vec<String> = b
++                .faces()
++                .map(|(_, f)| format!("{:?}", b.get_surface(f.surface).unwrap().kind()))
++                .collect();
++            v.sort();
++            v.join(" ")
++        };
++        println!("mid {m} kinds: native {} | back {}", kinds(&c), kinds(&g));
++    }
++}
