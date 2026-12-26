@@ -1066,7 +1066,9 @@ fn bend_off<T: Decide>(
     bounds: [&Leaving<T>; 2],
     band: Band,
 ) -> Option<Result<Sign, IntoCornerRefused>> {
-    let k = d.bend.dot(n) - bend.section(d.dir, n)?;
+    // MUTANT m5: the face's own normal section dropped.
+    let _ = bend.section(d.dir, n)?;
+    let k = d.bend.dot(n);
     let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
         (lo.min(b.extent), hi.min(b.reach))
     });
