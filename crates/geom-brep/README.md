@@ -1087,7 +1087,7 @@ loop, so the rest of the torus does not have it. From this:
   inside-out: a band, or the torus less a disc, whose seams cut it open.
   *Not yet* reported: a face too thin for its area to say how much of the
   torus it claims, which the count below leaves out
-  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+  (`work/scalar/a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone.md`).
 - **A face that is all of its torus less discs is a face like any other.**
   *Not yet* finished: its bit alone tells it from the patch inside its
   loops, and where that bit is wrong nothing yet sees the face run through
