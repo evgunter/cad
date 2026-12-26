@@ -1,0 +1,261 @@
+--- /tmp/claude-0/s/247852690265/scratchpad/review-outline/release.orig.rs	2026-12-26 17:24:50.868534249 +0000
++++ /tmp/claude-0/s/247852690265/scratchpad/review-outline/release.mut.rs	2026-12-26 17:24:50.885589869 +0000
+@@ -322,6 +322,12 @@
+     }
+ }
+ 
++/// REVIEW ONLY: which mutant runs.
++fn mu(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == k
++}
++
+ /// One face and how it leans.
+ struct Leaning<'b, T: Real> {
+     face: FaceKey,
+@@ -396,14 +402,14 @@
+             let sense = view.sense();
+             let crossed = match &shape {
+                 Some(Shape::Flat { .. }) => Crossed::Once(surface, None),
+-                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => Crossed::Once(surface, Some(sense)),
++                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => Crossed::Once(surface, (!mu(13)).then_some(sense)),
+                 Some(Shape::Ring {
+                     frame,
+                     major,
+                     minor,
+                 }) => {
+                     let askew = off_axis(frame.axis(), pull.get()).norm() * (*major + *minor);
+-                    if within(askew, band) {
++                    if within(askew, band) || mu(24) {
+                         Crossed::Coaxial
+                     } else {
+                         Crossed::More
+@@ -473,7 +479,7 @@
+     }
+     let shares = T::integer(4 * scene.faces.len());
+     match proven_with(scene, &runs, T::one()) {
+-        Err(Unproven::Together) => proven_with(scene, &runs, shares),
++        Err(Unproven::Together) if !mu(14) => proven_with(scene, &runs, shares),
+         read => read,
+     }
+ }
+@@ -495,9 +501,9 @@
+             continue;
+         }
+         match at.crossed {
+-            Crossed::Once(..) if !within(run.above * shares, band) => parted[i] = true,
+-            Crossed::Once(..) => reach = reach + two * run.above,
+-            Crossed::Coaxial if within(run.above, band) => reach = reach + four * run.above,
++            Crossed::Once(..) if !mu(39) && !within(run.above * shares, band) => parted[i] = true,
++            Crossed::Once(..) => reach = if mu(23) { reach.max(two * run.above) } else { reach + (if mu(4) { T::one() } else { two }) * run.above },
++            Crossed::Coaxial if within(run.above, band) => reach = reach + (if mu(5) { two } else { four }) * run.above,
+             Crossed::Coaxial | Crossed::More => {
+                 let face = at.face;
+                 return Err(if past(run.below, band) {
+@@ -517,7 +523,7 @@
+     let share = band.zero_width().at::<T>() / (T::integer(16 * faces.len()));
+     for i in (0..faces.len()).filter(|&i| parted[i]) {
+         for j in scene.beside(i) {
+-            if j >= i || !parted[j] || faces[i].crossed == faces[j].crossed {
++            if j >= i || !parted[j] || (faces[i].crossed == faces[j].crossed && !mu(19)) {
+                 continue;
+             }
+             scene.make_ready([i, j]);
+@@ -542,7 +548,7 @@
+                     },
+                 });
+             };
+-            reach = reach + both;
++            reach = if mu(22) { reach.max(both) } else { reach + both };
+         }
+     }
+     match decide(ReleaseRead::Overhang, Margin::of(reach), band) {
+@@ -593,6 +599,7 @@
+     };
+     let one_way = |way: &Search<'_, '_, T>| match sought {
+         Sought::Near => way.beside_folds(body).or_else(|| way.across_hollows()),
++        Sought::UnderShadows if mu(29) && !way.up => None,
+         Sought::UnderShadows => way.under_shadows(),
+     };
+     // Read back along the pull, it leaves where it entered.
+@@ -809,7 +816,7 @@
+         let pull = self.pull.get();
+         let square = |way: &Vec3<T>| direction(pull.cross(*way));
+         let strip = |way: Vec3<T>| {
+-            depth(a.range_along(from, way), b.range_along(from, way)) * two / T::pi()
++            depth(a.range_along(from, way), b.range_along(from, way)) * (if mu(1) { T::one() } else { two }) / T::pi()
+         };
+         // An edge the two share parts them first, where one does.
+         let shared = outlines[0].ways.iter().filter(|(edge, _)| {
+@@ -818,7 +825,7 @@
+         let [_, across, aside] = self.axes.rows();
+         let first = [across, aside]
+             .into_iter()
+-            .chain(shared.filter_map(|(_, way)| square(way)))
++            .chain(shared.filter(|_| !mu(33)).filter_map(|(_, way)| square(way)))
+             .map(strip);
+         let own = outlines
+             .into_iter()
+@@ -837,16 +844,16 @@
+                 let at = &self.faces[k];
+                 // cover-reader: refuses — how near the middle a face comes
+                 // bounds how far it is parted, and a looser one parts less.
+-                let near = face_nearest(at.body, at.face, cover, &line, self.band);
++                let near = if mu(11) { cover.nearest_from(&line) } else { face_nearest(at.body, at.face, cover, &line, self.band) };
+                 (near, cover.farthest_from(&line))
+             };
+-            depth(range(i, a), range(j, b)) * two
++            depth(range(i, a), range(j, b)) * (if mu(2) { T::one() } else { two })
+         });
+         let rims = [(i, j), (j, i)]
+             .into_iter()
+-            .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
++            .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * (if mu(3) { T::one() } else { two })));
+         let mut best = None::<T>;
+-        let others = every.then(|| rims.chain(own).chain(rings));
++        let others = every.then(|| rims.filter(|_| !mu(34)).chain(own.filter(|_| !mu(35))).chain(rings.filter(|_| !mu(36))));
+         for reach in first
+             .chain(others.into_iter().flatten())
+             .filter(|x| is_finite_length(*x))
+@@ -869,7 +876,7 @@
+             .iter()
+             .any(|run| run.above.point_value() == Some(0.0));
+         let flat = matches!(at.shape, Some(Shape::Flat { .. }));
+-        if !flat && !one_way {
++        if !mu(6) && !(flat && !mu(25)) && !one_way {
+             return None;
+         }
+         let hull = self.cover(j)?;
+@@ -893,10 +900,10 @@
+             let own =
+                 || direction(pull.cross(edge.along)).map(|way| (way, hull.range_along(from, way)));
+             let ways = ways.iter().copied().map(Some);
+-            for (way, (low, high)) in ways.chain(core::iter::once_with(own)).flatten() {
++            for (way, (low, high)) in ways.chain(core::iter::once_with(|| if mu(32) { None } else { own() })).flatten() {
+                 // Not by how wide the edge is, which is not at all.
+                 let (lo, hi) = edge.cover.range_along(from, way);
+-                let over = (hi - low).min(high - lo).max(T::zero());
++                let over = (if mu(9) { hi - low } else { (hi - low).min(high - lo) }).max(T::zero());
+                 if !is_finite_length(over) {
+                     continue;
+                 }
+@@ -905,8 +912,8 @@
+                     break;
+                 }
+             }
+-            most = most.max(least?);
+-            if !within(most, self.band) {
++            most = if mu(10) { least? } else { most.max(least?) };
++            if !within(most, self.band) && !mu(27) {
+                 return None;
+             }
+         }
+@@ -917,7 +924,7 @@
+         let (start, _) = inside.sought(outward).find_map(|y| {
+             let (spot, clear) = inside.site(y)?;
+             let deep = aside(&spot, spot.normal.dot(pull).abs(), clear) - most;
+-            deep.structure_positive().then_some((spot, clear))
++            (deep.structure_positive() || mu(8)).then_some((spot, clear))
+         })?;
+         let out = roots(shape, start.at, self.pull, self.band)?
+             .into_iter()
+@@ -928,7 +935,7 @@
+                 placement_in_face(at.body, at.face, x, self.band)
+                     == Some(crate::contain::FaceContainment::Out)
+             });
+-        out.then_some(most)
++        (out || mu(7)).then_some(most)
+     }
+ 
+     /// The face's cover; `None` where it has none.
+@@ -952,12 +959,12 @@
+                 // air, and a looser one leaves less of it.
+                 let near = face_nearest(at.body, at.face, cover, &Site::Point(x), self.band);
+                 // Nor nearer than its whole surface.
+-                let under = at.shape.as_ref().and_then(|shape| shape.under(x));
++                let under = at.shape.as_ref().filter(|_| !mu(37)).and_then(|shape| shape.under(x));
+                 let off = under.map_or(T::zero(), |spot| claimed((spot.at - x).norm()));
+                 claimed(near).max(off)
+             })
+         };
+-        let several = self.several.then(|| (0..self.faces.len()).map(near));
++        let several = (self.several && !mu(18)).then(|| (0..self.faces.len()).map(near));
+         several.and_then(|near| near.reduce(T::min))
+     }
+ 
+@@ -977,6 +984,7 @@
+ /// How far two ranges overlap: no more than either is wide.
+ fn depth<T: Real>((lo, hi): (T, T), (low, high): (T, T)) -> T {
+     let over = (hi - low).min(high - lo);
++    if mu(12) { return over.max(T::zero()); }
+     over.min(hi - lo).min(high - low).max(T::zero())
+ }
+ 
+@@ -1117,10 +1125,10 @@
+             found
+         });
+         // Either way along the pull a crossing is the same.
+-        if inside.is_some() || !self.up {
++        if inside.is_some() || !self.up || mu(20) {
+             return inside;
+         }
+-        let each = (CROSSINGS / below.len().max(1)).max(CROSSINGS_EACH);
++        let each = (CROSSINGS / below.len().max(1)).max(CROSSINGS_EACH).min(if mu(28) { 1 } else { usize::MAX });
+         below.iter().find_map(|(from, over)| {
+             let mut left = each;
+             (over.iter()).find_map(|&to| self.at_crossings((*from, to), &mut left))
+@@ -1147,7 +1155,7 @@
+                 } else {
+                     CandidateRead::Unread
+                 };
+-                (read, !clear)
++                (read, !clear || mu(26))
+             })
+         });
+         over
+@@ -1188,7 +1196,7 @@
+         let shape = self.scene.faces[from].shape.as_ref()?;
+         let [own, other] = [from, to].map(|i| &self.scene.outline(i).chords);
+         let pairs = own.iter().flat_map(|a| other.iter().map(move |b| (a, b)));
+-        pairs.take(PAIRS).find_map(|(&[a, a1], &[b, b1])| {
++        pairs.take(if mu(21) { 16 } else if mu(121) { usize::MAX } else { PAIRS }).find_map(|(&[a, a1], &[b, b1])| {
+             let [u, v] = [a1 - a, b1 - b].map(|way| off_axis(pull, way));
+             let turn = u.cross(v).dot(pull);
+             // Two that run alike cross nowhere to say.
+@@ -1283,8 +1291,8 @@
+         let (landed, beyond) = self.scene.inside(to)?.site(end)?;
+         let half = gap * T::from_f64(0.5);
+         let crossed =
+-            aside(&start, leaving, room.min(half)).min(aside(&landed, entering, beyond.min(half)));
+-        if !past(gap.min(crossed), band) {
++            aside(&start, leaving, if mu(31) { room } else { room.min(half) }).min(aside(&landed, entering, if mu(31) { beyond } else { beyond.min(half) }));
++        if !mu(38) && !past(gap.min(crossed), band) {
+             return None;
+         }
+         if !self.clear(start.at, gap, [from, to]) {
+@@ -1342,7 +1350,7 @@
+             // A surface's crossing within K·ε of the start or the end that
+             // is on it is that one: it leans there by more than it can turn
+             // back in so little.
+-            let on = |end: usize| faces[i].surface == faces[ends[end]].surface;
++            let on = |end: usize| if mu(15) { i == ends[end] } else { !(mu(16) && i != ends[end]) && faces[i].surface == faces[ends[end]].surface };
+             let near = |x: T| (band.escalate_width().at::<T>() - x.abs()).structure_positive();
+             let off = |root: T| {
+                 let x = start + self.pull.get() * root;
+@@ -1365,7 +1373,7 @@
+         }
+         // Nothing between, so the middle stands for all of it.
+         let body = faces[ends[0]].body;
+-        !self.scene.several || {
++        !self.scene.several || mu(17) || {
+             let middle = start + self.pull.get() * (gap * T::from_f64(0.5));
+             let read = settled(|| crate::point_in_solid(body, middle, band, self.scene.tol));
+             read == Some(crate::SolidContainment::Out)
+@@ -1385,6 +1393,7 @@
+     let Some(long) = quotient(room * sine, sine + bends * room) else {
+         return T::zero();
+     };
++    if mu(30) { return claimed(sine * long); }
+     claimed(sine * long - T::from_f64(0.5) * bends * long.powi(2))
+ }
+ 

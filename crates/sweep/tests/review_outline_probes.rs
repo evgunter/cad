@@ -127,6 +127,9 @@ impl Prim {
             Kind::Torus(a, b) => {
                 let g = |t: f64| { let x = plus(o, d, t); (x[0].hypot(x[2]) - a).powi(2) + x[1] * x[1] - b * b };
                 let mid = -dot(o, d); let (n, far) = (160, a + b + 0.01);
+                // Where it comes near between two samples and is not in at either.
+                let step = 2.0 * far / n as f64;
+                for i in 1..n { let t = mid - far + step * i as f64; if g(t) >= 0.0 && g(t) <= g(t - step) && g(t) <= g(t + step) { let (mut l, mut h) = (t - step, t + step); for _ in 0..60 { let (x, y) = (l + (h - l) / 3.0, h - (h - l) / 3.0); if g(x) < g(y) { h = y } else { l = x } } let m = 0.5 * (l + h); if g(m) < 0.0 { for s in [-step, step] { let (mut inn, mut out_) = (m, t + s * if (m > t) == (s > 0.0) { 1.0 } else { if m > t { 0.0 } else { 0.0 } }); if g(out_) < 0.0 { continue; } for _ in 0..50 { let q = 0.5 * (inn + out_); if g(q) < 0.0 { inn = q } else { out_ = q } } out.push(inn); } } } }
                 let mut last = (mid - far, g(mid - far));
                 for i in 1..=n { let t = mid - far + 2.0 * far * i as f64 / n as f64; let v = g(t);
                     if (v < 0.0) != (last.1 < 0.0) { let (mut lo, mut hi) = (last.0, t); for _ in 0..44 { let m = 0.5 * (lo + hi); if (g(m) < 0.0) == (last.1 < 0.0) { lo = m } else { hi = m } } out.push(0.5 * (lo + hi)); }
@@ -420,9 +423,9 @@ fn cones_on_one(part: &Done<f64>, at: f64) -> Result<Done<f64>, String> {
 /// two nappes of one flat cone: the setting aside of a surface near its end.
 #[test]
 fn a_wafer_between_two_slits() {
-    for (h, w, bands) in [(0.03, 1.0, vec![wide(0.01)]), (0.015, 3.0, vec![wide(0.01)]), (0.004, 2.0, vec![wide(0.002)]), (0.0004, 2.0, vec![wide(0.0002)]), (4e-5, 2.0, vec![wide(2e-5)])] {
-        let c = 1.2 * h;
-        let l = [(0.0, -1.0), (w, -1.0), (w, -w * h), (0.3, -0.3 * h), (0.3, -c), (0.1, -c), (0.1, c), (0.3, c), (0.3, 0.3 * h), (w, w * h), (w, 1.0 - w * h), (0.3, 1.0 - 0.3 * h), (0.3, 1.0 - c), (0.1, 1.0 - c), (0.1, 1.0 + c), (0.3, 1.0 + c), (0.3, 1.0 + 0.3 * h), (w, 1.0 + w * h), (w, 2.0), (0.0, 2.0)];
+    for (h, i, w, bands) in [(0.11, 0.25, 0.85, vec![wide(0.02)]), (0.03, 0.3, 1.0, vec![wide(0.01)]), (0.015, 0.3, 3.0, vec![wide(0.01)]), (0.004, 0.3, 2.0, vec![wide(0.002)])] {
+        let c = if h > 0.1 { 0.09 } else { 1.2 * h };
+        let l = [(0.0, -1.0), (w, -1.0), (w, -w * h), (i, -i * h), (i, -c), (0.1, -c), (0.1, c), (i, c), (i, i * h), (w, w * h), (w, 1.0 - w * h), (i, 1.0 - i * h), (i, 1.0 - c), (0.1, 1.0 - c), (0.1, 1.0 + c), (i, 1.0 + c), (i, 1.0 + i * h), (w, 1.0 + w * h), (w, 2.0), (0.0, 2.0)];
         let made = std::panic::catch_unwind(|| turned::<f64>(lp(&sharp(&l))).map(done));
         let Ok(Some(part)) = made else { println!("h {h}: not built"); continue };
         println!("h {h}: {} solids", part.solids().count());
@@ -519,3 +522,146 @@ fn made_and_moved() {
 /// The author's rows, for the mutants.
 #[path = "a_body_releases_along_a_pull.rs"]
 mod rows;
+
+/// Shafts pulled across, turned about in space with their pull, and which
+/// two faces were not parted.
+#[test]
+fn across_and_turned() {
+    let shaft: &[(f64, f64)] = &[(0.0, -1.0), (0.3, -1.0), (0.3, -0.6), (0.6, -0.6), (0.6, 0.0), (0.0, 0.0)];
+    let part = done(turned::<f64>(lp(&sharp(shaft))).unwrap());
+    let kinds = |b: &Done<f64>, r: &Release<f64>| match r { Release::NotDecided { against: topo::Unproven::Several { faces }, .. } => format!("{:?}", faces.map(|f| b.face(f).unwrap().surface().unwrap().kind())), r => why(r) };
+    let two = beside(vec![brick::<f64>([(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)]), brick([(1.5, 2.5), (0.2, 0.8), (0.0, 1.0)])]);
+    let rods = beside(vec![drawn::<f64>(vec![disc(0.0, 0.0, 0.5)], (0.0, 1.0)), drawn(vec![disc(0.0, 0.0, 0.4)], (1.5, 2.5))]);
+    let balls = beside(vec![ball_poled_y::<f64>(0.5, vec([0.0; 3]), tol()), ball_poled_y(0.4, vec([1.0, 0.0, 0.0]), tol())]);
+    let mushroom = done(turned::<f64>(lp(&sharp(&[(0.0, -1.0), (0.4, -1.0), (0.4, 0.3), (1.0, 0.3), (1.0, 0.8), (0.0, 0.8)]))).unwrap());
+    let cube = done(brick::<f64>([(-0.5, 0.5), (-0.4, 0.4), (0.0, 0.6)]));
+    let edges: Vec<_> = cube.edges().map(|(k, _)| k).collect();
+    let round = sweep::blend::fillet_edges(&cube, &edges, 0.1, tol()).unwrap().body;
+    for (name, b, p) in [("a shaft across", &part, [1.0, 0.0, 0.0]), ("a mushroom across", &mushroom, [1.0, 0.0, 0.0]), ("a box rounded all over", &round, Z), ("two rods end to end, across", &rods, [1.0, 0.0, 0.0]), ("two boxes", &two, Z), ("two balls", &balls, Z)] {
+        for turn in [1e-3, 0.1, 0.7] { let mut said = BTreeMap::<String, usize>::new();
+            for k in 0..10 { let m = RigidMotion::rotation(dir([0.3, 0.2 * k as f64, 1.0]), turn).unwrap();
+                let moved = done::<f64>(topo::transform_rigid(&raw::<f64>(b), &m).unwrap());
+                let r = releases_along(&moved, m.turn(dir(p)), band(), tol());
+                if k == 0 { if let Release::NotDecided { against: topo::Unproven::Several { faces }, .. } = &r { for f in faces { let c = moved.face_cover(*f, band()).unwrap(); let back = |x: Point3<f64>| [x.x, x.y, x.z]; println!("   {name} {turn}: {:?}", back(c.ball().0)); } } }
+                *said.entry(kinds(&moved, &r)).or_default() += 1; }
+            println!("{name} turned by {turn}: {said:?}"); }
+    }
+    for (name, b, p, axis) in [("a shaft of two rods, across", &part, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), ("two boxes", &two, Z, [1.0, 0.0, 0.0]), ("two rods end to end, across", &rods, [1.0, 0.0, 0.0], Z), ("two balls", &balls, Z, [1.0, 0.0, 0.0])] {
+        let mut said = BTreeMap::<String, usize>::new();
+        println!("{name}: as drawn {}", why(&releases_along(b, dir(p), band(), tol())));
+        for k in 0..16 { let t = k as f64 * 0.37; let q = spin(p, axis, t); let r = releases_along(b, dir(q), band(), tol()); *said.entry(format!("pull turned: {}", kinds(b, &r))).or_default() += 1;
+            let m = RigidMotion::rotation(dir(p), t + 0.2).unwrap();
+            let moved = done::<f64>(topo::transform_rigid(&raw::<f64>(b), &m).unwrap());
+            let r = releases_along(&moved, dir(p), band(), tol()); *said.entry(format!("turned about its pull: {}", kinds(&moved, &r))).or_default() += 1; }
+        println!("   {said:?}");
+    }
+}
+
+/// Drawn solids at the ambient band, off every lattice by plain amounts, and
+/// held to lines followed exactly; moved bodies beside the drawn ones.
+fn plain_draws<T: Lane>(seed: &str, want: usize, joined: bool) {
+    let mut rng = test_utils::fuzz::start(seed);
+    let mut tally = BTreeMap::<String, usize>::new();
+    let mut wrong = 0;
+    let mut say_so = |k: String| *tally.entry(k).or_default() += 1;
+    for _ in 0..want {
+        let mut parts: Vec<(char, Prim)> = Vec::new();
+        for i in 0..2 + rng.below(3) as usize {
+            let (a, b, h) = (rng.range(0.2, 0.8), rng.range(0.2, 0.8), rng.range(0.15, 0.7));
+            let kind = match rng.below(10) { 0 | 1 => Kind::Brick(a, h, b), 2 => Kind::Frustum(a, a, h), 3 => Kind::Frustum(a, b, h), 4 => Kind::Tube(a, a + 0.2, h), 5 => Kind::Ball(a), 6 => Kind::Torus(a + 0.3, 0.2), 7 => Kind::Ell(a + 0.2, b + 0.2, 0.2, h), 8 => Kind::Frame(a, b, 0.2, h), _ => Kind::Socket(a, a + 0.2, h) };
+            let c = [rng.range(-0.7, 0.7), rng.range(-0.6, 0.6), rng.range(-0.7, 0.7)];
+            let q = rng.range(0.0, 2.0 * PI);
+            let th = if rng.below(2) == 0 { 0.0 } else { rng.range(0.0, 1.5) };
+            let op = if joined && i > 0 && rng.below(3) == 0 { '-' } else { '+' };
+            parts.push((op, Prim { kind, k: unit([q.cos(), 0.4, q.sin()]), th, c }));
+        }
+        let made = std::panic::catch_unwind(|| {
+            let bodies: Vec<_> = parts.iter().map(|(_, p)| p.body::<T>()).collect::<Option<_>>()?;
+            if !joined { return Some(beside(bodies)); }
+            let mut all = done(bodies[0].clone());
+            for ((op, _), b) in parts.iter().zip(&bodies).skip(1) { all = both::<T>(if *op == '+' { "+" } else { "-" }, &all, &done(b.clone()))?; }
+            Some(all)
+        });
+        let Ok(Some(body)) = made else { say_so("not built".into()); continue };
+        let m = RigidMotion::rotation(dir::<T>([rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 0.3]), T::from_f64(rng.range(0.1, 3.0))).unwrap();
+        let moved = topo::transform_rigid(&raw::<T>(&body), &m).ok().and_then(|b| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| done::<T>(b))).ok());
+        for _ in 0..4 {
+            let q = rng.range(0.0, 2.0 * PI);
+            let p = match rng.below(4) { 0 | 1 => [0.0, 1.0, 0.0], 2 => [q.cos(), 0.0, q.sin()], _ => unit([q.cos(), rng.range(-1.0, 1.0), q.sin()]) };
+            let r = releases_along(&body, dir(p), band(), tol());
+            let name = || format!("p {p:?} {parts:?}");
+            let [u, v] = square_to(p);
+            let mut two = 0;
+            if !matches!(r, Release::Refuted(_)) { for i in -60..60 { for j in -60..60 { let x = plus(plus([0.0; 3], u, (i as f64 + 0.417) / 30.0), v, (j as f64 + 0.283) / 30.0); let l = runs(&parts, x, p); if l.windows(2).any(|w| w[1].0 - w[0].1 > 1e-6) { two += 1; } } } }
+            match &r {
+                Release::Proven => if two > 0 { wrong += 1; println!("WRONG proven {two}: {}", name()); },
+                Release::Refuted(f) => {
+                    let mid = |x: T| 0.5 * (x.lo() + x.hi());
+                    let at = |x: Point3<T>| [mid(x.x), mid(x.y), mid(x.z)];
+                    let (from, gap, reach) = (at(f.from), mid(f.gap), mid(f.reach));
+                    let c = plus(from, p, gap / 2.0);
+                    let line = runs(&parts, c, p);
+                    let e = 1e-7_f64.max(1e-9 / reach);
+                    if !line.iter().any(|x| (x.1 + gap / 2.0).abs() < e) || !line.iter().any(|x| (x.0 - gap / 2.0).abs() < e) || line.iter().any(|x| x.0 < gap / 2.0 - e && x.1 > -gap / 2.0 + e) { wrong += 1; println!("WRONG ends {line:?} {f:?} {}", name()); }
+                    for k in 0..48 { for part in [0.999, 0.7, 0.35] { let t = k as f64 * PI / 24.0;
+                        let q = plus(plus(c, u, reach * part * t.cos()), v, reach * part * t.sin());
+                        if runs(&parts, q, p).len() < 2 { wrong += 1; println!("WRONG reach at {k} {part}: {f:?} {}", name()); break; } } }
+                }
+                Release::NotDecided { .. } => if two > 0 { println!("MISSED {two}: {}", name()); },
+            }
+            let what = match &r { Release::NotDecided { .. } => format!("{} {}", why(&r), if two > 0 { "MISSED" } else { "releases" }), r => say(r).into() };
+            if let Some(moved) = &moved { let is = releases_along(moved, m.turn(dir(p)), band(), tol()); if say(&is) != say(&r) { say_so(format!("moved: {} to {}", say(&r), say(&is))); println!("MOVED {} to {}: {}", say(&r), why(&is), name()); } }
+            say_so(what);
+        }
+    }
+    println!("{seed}: wrong {wrong}: {tally:#?}");
+    assert_eq!(wrong, 0);
+}
+#[test] fn plain_solids_f64() { plain_draws::<f64>("outline_plain_solids", draws(), false); }
+#[test] fn plain_joined_f64() { plain_draws::<f64>("outline_plain_joined", draws(), true); }
+#[test] fn plain_solids_interval() { plain_draws::<Interval>("outline_plain_solids", draws(), false); }
+#[test] fn plain_joined_interval() { plain_draws::<Interval>("outline_plain_joined", draws(), true); }
+
+/// How far a rounded corner's cover goes over the flat beside it, turned.
+#[test]
+fn a_corners_cover_turned() {
+    let cube = done(brick::<f64>([(-0.5, 0.5), (-0.4, 0.4), (0.0, 0.6)]));
+    let edges: Vec<_> = cube.edges().map(|(k, _)| k).collect();
+    let round = sweep::blend::fillet_edges(&cube, &edges, 0.1, tol()).unwrap().body;
+    for turn in [0.0, 1e-3, 0.1, 0.7] {
+        let m = RigidMotion::rotation(dir([0.3, 0.2, 1.0]), turn).unwrap();
+        let b = done::<f64>(topo::transform_rigid(&raw::<f64>(&round), &m).unwrap());
+        for f in b.face_views().filter(|f| f.surface().unwrap().kind() == geom::SurfaceKind::Sphere).take(2) {
+            let cover = b.face_cover(f.key(), band()).unwrap();
+            println!("{turn}: x {:?} y {:?}, truth 0.4 to 0.5 and 0.3 to 0.4 either side", cover.range_along(Point3::new(0.0, 0.0, 0.0), m.turn(dir([1.0, 0.0, 0.0])).get()), cover.range_along(Point3::new(0.0, 0.0, 0.0), m.turn(dir([0.0, 1.0, 0.0])).get()));
+        }
+    }
+}
+
+/// Small errors that line up: narrow bricks side by side over a block, and
+/// thin tubes one round another over a rod, each some part of ε wide.
+#[test]
+fn lined_up() {
+    let eps = 0.004;
+    for n in [1usize, 3, 6] { for (whole, round) in [(1.5, false), (1.6, false), (0.48, true), (0.52, true)] {
+        let w = whole * eps / n as f64;
+        let mut parts = vec![('+', Prim { kind: if round { Kind::Frustum(whole * eps, whole * eps, 0.3) } else { Kind::Brick(0.3, 0.3, 0.3) }, k: [1.0, 0.0, 0.0], th: 0.0, c: if round { [0.0; 3] } else { [0.3, 0.0, 0.0] } })];
+        for i in 0..n { let y = 0.5 + 0.4 * i as f64; let at = w * i as f64;
+            parts.push(('+', if round { Prim { kind: if i == 0 { Kind::Frustum(w, w, 0.2) } else { Kind::Tube(at, at + w, 0.2) }, k: [1.0, 0.0, 0.0], th: 0.0, c: [0.0, y, 0.0] } } else { Prim { kind: Kind::Brick(w / 2.0, 0.2, 0.3), k: [1.0, 0.0, 0.0], th: 0.0, c: [at + w / 2.0, y, 0.0] } })); }
+        let body = beside(parts.iter().map(|(_, p)| p.body::<f64>().unwrap()).collect());
+        let r = releases_along(&body, dir([0.0, 1.0, 0.0]), wide(eps), tol());
+        println!("{n} that add up to {whole} of eps, round {round}: {}, truly {:.2} of eps", why(&r), overhang(&parts, [0.0, 1.0, 0.0], 0.05, eps / 20.0, 40) / 20.0);
+    } }
+}
+
+/// One solid: a plate with round or rounded bosses on both sides.
+#[test]
+fn bosses_on_one_plate() {
+    for n in [4usize, 8, 12] {
+        let mut b = done(brick::<f64>([(0.0, n as f64), (0.0, n as f64), (0.0, 0.3)]));
+        let t = std::time::Instant::now();
+        for i in 0..n { for j in 0..n { let pin = done(drawn::<f64>(vec![disc(i as f64 + 0.5, j as f64 + 0.5, 0.3)], (-0.4, 0.7))); b = both::<f64>("+", &b, &pin).unwrap(); } }
+        println!("{n}x{n} built in {:?}, {} solids", t.elapsed(), b.solids().count());
+        for p in [Z, unit([0.001, 0.0005, 1.0])] { show::<f64>("round bosses on both sides", &b, p); }
+    }
+}
