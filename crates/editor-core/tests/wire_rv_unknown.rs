@@ -29,7 +29,7 @@ fn doctored(anchor: &str, injected: &str) -> String {
         .join("die_tool.pncad");
     let raw = std::fs::read_to_string(path).expect("readable");
     let raw = editor_core::test_support::restamped_at(&raw, Tol::witness());
-    let (header, body) = raw.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&raw);
     let at = body.find(anchor).expect("the anchor is in the corpus");
     let open = at + anchor.len();
     format!("{header}\n{}{}{}", &body[..open], injected, &body[open..])

@@ -648,6 +648,17 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **A cap of the kernel's was reached before the file's assembly was
+    /// laid out**: it asks for more copies than one import makes, or for
+    /// more placements composed on the way to them. Placements multiply, so
+    /// a short file can ask for any number; they are counted, and no copy
+    /// is made.
+    AssemblySpent {
+        /// The representation whose copies did not fit under the cap.
+        id: u64,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
+    },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
     /// tiers 1–3, the SAME function on the SAME body that a native
@@ -874,6 +885,20 @@ impl StepImportError {
                 )?;
                 if door(file).is_some() {
                     write!(f, ". {}", geom_core::KERNEL_LIMIT_RECOURSE)?;
+                }
+                Ok(())
+            }
+            Self::AssemblySpent { id, out } => {
+                write!(
+                    f,
+                    "step import: the copies of representation #{id} that the file's assembly \
+                     places were not laid out: {out} with the copies still being counted"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: export the assembly as several files that each place \
+                         fewer copies or nest them less deeply",
+                    )?;
                 }
                 Ok(())
             }
