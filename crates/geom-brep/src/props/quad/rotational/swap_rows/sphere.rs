@@ -1217,7 +1217,7 @@ fn a_true_hole_is_never_called_wound_with_its_face() {
         let along = |k: f64| (f64::from(i) * k).fract();
         let at = (TAU * along(0.618_034), -1.0 + 2.0 * along(0.754_878));
         // No hole so small that its winding is in band at a coarse ε.
-        let small = [0.12, 0.05, 0.02, 1e-2, 1e-3][i as usize % 5].max(1e4 * band.zero());
+        let small = [0.12_f64, 0.05, 0.02, 1e-2, 1e-3][i as usize % 5].max(1e4 * band.zero());
         let aside = |k: f64| 0.4 * along(k) - 0.2;
         let hole = (at.0 + aside(0.569_840), at.1 + aside(0.414_214));
         let outward = i % 2 == 0;
