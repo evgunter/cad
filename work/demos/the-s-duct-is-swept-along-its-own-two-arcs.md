@@ -1,7 +1,7 @@
 ---
 id: the-s-duct-is-swept-along-its-own-two-arcs
 kind: unit
-title: The s_duct samples its two arcs at 17 points and sweeps along a spline through them; no scene uses Node::Path or Node::Sweep
+title: The lily's leaf samples its one arc at 9 points and sweeps along a spline through them (the s_duct now sweeps its own two arcs)
 status: open
 opened: 2026-12-26
 priority: P1
@@ -19,3 +19,17 @@ What goes with the sampled path in `demos/tour/src/skinned.rs`: the start frame.
 The arcs as the comment states them: radius `S_R`, two opposed quarter turns in the world `x = 0` plane, tangent +z, +y, +z. `PathLeg::Turn` (`crates/sweep/src/path_sweep.rs`) takes its axis in SECTION coordinates and a signed angle, so the two legs differ in the side of the axis and the sign.
 In `lily.rs`, `leaf` keeps one width from base to tip (its own doc says so), so it is one `Turn` about an axis `len / curl` away. The long leaf (`leaf_a`) is a loft whose sections taper and roll, and `path_sweep` carries one section, so `leaf_a` stays a loft.
 Other text that names the sampled spine and may need a look: `crates/sweep/tests/s393_start_frame_door.rs` and the "s_duct oracle" rows of `crates/geom/tests/curves/compose.rs`, which cite the demo's sampled path as their subject.
+
+## Done: the s_duct (2026-12-26)
+
+`skinned.rs`'s `s_duct` is a document: a square, a `Node::Path` of two
+`arc_to(End)` legs and a `Node::Sweep` along it. Its volume and area are
+held to Pappus's closed forms, and it is in the gallery. The document was
+taken over `path_sweep`, whose `PathLeg::Turn` wants each arc's axis and
+signed angle in the section's coordinates, where a path is drawn by its
+points. `twisted_duct` holds what was said of the fitted sweep.
+
+The narration above the scenes no longer borrows its arc from a closed loop
+either: `Open … .end(tol)` authors the open chain.
+
+What is left is `leaf` in `demos/tour/src/lily.rs`.

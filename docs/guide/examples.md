@@ -39,6 +39,7 @@ through the journey of the guide's section 2 (`run_body`).
 | hollow a part | `teapot.rs`, `fivewall.rs` |
 | taper walls for a mould | `heatsink.rs` |
 | loft, sweep, or bend a tube | `skinned.rs`, `tube.rs`, `tubewall.rs` |
+| loft between unlike sections, such as a square and a circle | `adapter.rs` |
 | build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs`, `soapdish.rs` |
 | repeat a hole in a sketch, or lay bodies out in a grid | `soapdish.rs` |
 | mirror half a part | `clevis.rs` |
@@ -90,7 +91,8 @@ does, you can do. `demos/README.md` says more of each scene.
 
 | Module | What it shows |
 |---|---|
-| `skinned.rs` | lofts and sweeps |
+| `skinned.rs` | lofts, a sweep along drawn arcs, and one fitted along a spline |
+| `adapter.rs` | a hollow square-to-round duct, in one loft |
 | `tube.rs`, `tubewall.rs` | a tube from its radii, solid and hollow |
 | `lily.rs`, `klein.rs` | a flower, and a Klein bottle with a wall |
 

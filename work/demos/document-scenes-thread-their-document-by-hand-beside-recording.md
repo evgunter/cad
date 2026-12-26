@@ -29,3 +29,5 @@ In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the m
 
 - **The helpers of `world.rs` take and return a `Doc`**, so the scene places its copy for the gallery after `finish`. As this row says, they would take a `&mut Recording`.
 - **A formula is parsed against a scope** (`rec.doc().var_scope()`). The scene declares every variable first, takes the scope once, and closes over it, so no formula borrows `rec`. A scene that declares as it goes takes the scope again each time.
+
+- 2026-12-26: `skinned.rs`'s `s_duct` and `adapter.rs` insert through `Recording`, and it reads well for a document of three or four nodes. The friction is on the PYDOOR row above. The scenes listed here are unchanged.

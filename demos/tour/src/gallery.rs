@@ -14,17 +14,17 @@
 //!
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
-//! impeller, plate, chain, clevis, soapdish**, plus **assembly**, whose documents are a
-//! workspace of several files and are written by that scene's own
-//! store. `plate` is the document the tolerance and plate-density
-//! cells share, and `chain` the one the chain-density and certified
-//! chain cells share, at its four links. Each document places what
-//! its scene means as its product; the denotation table below says
-//! what that is per scene, and where it is other than the part the
-//! scene is about, why. The
-//! rest of the tour drives the kernel API directly and has no document
-//! to save; they join the gallery as they are re-authored, which is
-//! per-scene library work and independent of the GUI.
+//! impeller, plate, chain, clevis, soapdish, s_duct, duct_adapter**,
+//! plus **assembly**, whose documents are a workspace of several files
+//! and are written by that scene's own store. `plate` is the document the
+//! tolerance and plate-density cells share, and `chain` the one the
+//! chain-density and certified chain cells share, at its four links.
+//! Each document places what its scene means as its product; the
+//! denotation table below says what that is per scene, and where it is
+//! other than the part the scene is about, why. The rest of the tour
+//! drives the kernel API directly and has no document to save; they join
+//! the gallery as they are re-authored, which is per-scene library work
+//! and independent of the GUI.
 //!
 //! The folder is a store ([`Workspace`]), as the viewer's own Save
 //! takes it to be: its save validates each document, and refuses two
@@ -60,6 +60,8 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("chain", crate::chain::gallery_document(tol)),
         ("clevis", crate::clevis::gallery_document(tol)),
         ("soapdish", crate::soapdish::gallery_document(tol)),
+        ("s_duct", crate::skinned::s_duct_gallery_document(tol)),
+        ("duct_adapter", crate::adapter::gallery_document(tol)),
     ];
     for (name, _) in &documents {
         let last = dir.join(format!("{name}.pncad"));

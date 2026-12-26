@@ -27,7 +27,7 @@ derived three times, in two idioms:
   `sized_scenes` — `Vec<&str>` + `sort_unstable` + `dedup`;
 - `the_committed_baseline_gates_a_re_key_in_exactly_these_scenes`'s
   `gating` — `.collect::<BTreeSet<&str>>()`, then back to a `Vec`;
-- `no_scene_carrying_a_sized_row_carries_a_name`'s `sized_scenes` —
+- `these_scenes_carry_both_a_sized_row_and_a_name`'s `sized_scenes` —
   `BTreeSet` again, under the same binding name as the first.
 
 Two more scene sets over other row collections are spelled in the same

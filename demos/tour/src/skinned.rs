@@ -33,7 +33,7 @@
 //!   than shared, and pinned by the volume its derivation produces
 //!   (see [`stops`]), which is what the cross-link is actually for.
 //! - `nonuniform_loft` — since montage-v2 the scene LEADS the corpus
-//!   (the lily/s_duct precedent): the corpus fixture
+//!   (as the lily does): the corpus fixture
 //!   (`common/mod.rs::nonuniform_loft()`, #210/#207) keeps its
 //!   z = 0/1/3 spacing, but at that spacing the pair's silhouettes
 //!   are nearly indistinguishable — bulge peak at 49.4% vs 50% of
@@ -45,15 +45,13 @@
 //!   `LOFT_PAIR_GAP` along +x of its twin by `transform_rigid` on the
 //!   BUILT body — the walls are described NURBS nets, which the rigid
 //!   map carries by their control points.
-//! - `s_duct` — standalone since montage-v2 (Ev, #218 follow-up:
-//!   the S SOLID is two glued partial revolves, shape for shape, so
-//!   as a cell it demonstrated the one-op path, not an unreachable
-//!   shape). Still the fixture candidate for the next corpus fold;
-//!   the corpus's sweep constant remains the quarter-arc
-//!   `common/mod.rs::swept_elbow()`.
-//! - `twisted_duct` — the sweep CELL since montage-v2: the twisted
-//!   cubic (At, Bt², Ct³), the class NO assembly of revolves
-//!   reaches — its torsion is nowhere zero (τ = 12ABC/|r′×r″|²,
+//! - `s_duct` — the EXACT sweep, as a document: a square along a path of
+//!   two opposed quarter arcs ([`s_duct_stop`]).
+//! - `twisted_duct` — the FITTED sweep (`sweep_body`): the profile is
+//!   carried to stations along a spline and the walls are skinned
+//!   through them, which is what a path that is no chain of lines and
+//!   arcs takes. Its spine is the twisted cubic (At, Bt², Ct³), the
+//!   class NO assembly of revolves reaches — its torsion is nowhere zero (τ = 12ABC/|r′×r″|²,
 //!   constant numerator), while a revolve's spine is a planar
 //!   circular arc and gluing revolves only concatenates planar arcs.
 //!   Two shadow-proof standalone renders ride beside it
@@ -61,14 +59,18 @@
 //!   z-shadow is a parabola (no inflection), the y-shadow a cubic S
 //!   (one inflection) — parallel projections of a PLANAR curve are
 //!   all affine images of one another, and affine maps preserve
-//!   inflection count, so no planar spine casts both. Fixture
-//!   candidate alongside the S.
+//!   inflection count, so no planar spine casts both.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use pncad::authoring::polygon;
+use core::f64::consts::PI;
+
+use pncad::authoring::{p2, polygon};
+use pncad::document::{
+    Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+};
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
-use pncad::prelude::{Bulge, Open, Start, Via};
+use pncad::prelude::{Bulge, End, Open, Start, Via};
 use pncad::profile::SketchPlane;
 use pncad::profile::{ConstructedLoop, ConstructedSegment};
 use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
@@ -190,19 +192,27 @@ pub fn narration(tol: Tol) {
     // ---- The sweep: the same profile carried along an arc path. ----
     // The path is the arc from (0, 0) to (3, 3) with bulge 0.4.
     // GAP (work/pydoor/a-sweep-path-is-borrowed-from-a-closed-loop.md):
-    // the lattice authors no open chain to sweep along, so the path is
-    // borrowed from a closed arc-and-chord loop authored only to read
-    // its first segment back, and converted by hand (`segment_curve`).
-    let (a, b) = (Point2::new(0.0, 0.0), Point2::new(3.0, 3.0));
-    let lp: ConstructedLoop<f64> = Open
-        .at(a)
-        .arc_to(Bulge { p: b, b: 0.4 }, tol)
-        .and_then(|t| t.line_to(Start, tol))
-        .expect("the arc-and-chord loop authors")
-        .into();
-    let ConstructedSegment::Arc { arc, .. } = lp.segments()[0] else {
+    // `sweep_geometry` takes a curve, and no public door makes one of an
+    // `OpenPath`. `geom::compose_chain` joins curves, so each leg has to be
+    // one first: the caller takes the leg out and converts it
+    // (`segment_curve`).
+    let arc_path = Open
+        .at(Point2::new(0.0, 0.0))
+        .arc_to(
+            Bulge {
+                p: Point2::new(3.0, 3.0),
+                b: 0.4,
+            },
+            tol,
+        )
+        .and_then(|t| t.end(tol))
+        .expect("the arc authors")
+        .chain;
+    let leg = arc_path.legs().next().expect("the chain's one leg");
+    let ConstructedSegment::Arc { arc, .. } = leg.segment else {
         unreachable!("a bulge of 0.4 lowers to an arc");
     };
+    let (a, b) = (leg.from, leg.to);
     let path = segment_curve(SketchSegment::Arc { a, b, arc }).expect("the path converts");
     // The starting placement is the world frame at the path's start,
     // turned onto its start tangent by the least turn.
@@ -235,8 +245,8 @@ pub fn narration(tol: Tol) {
 
     println!(
         "   the loft/sweep BODIES are scenes now (frontier fully retired): \
-         lofts (loft_prism + nonuniform_loft + twisted_loft in one cell), s_duct — \
-         see the stops below"
+         lofts (loft_prism + nonuniform_loft + twisted_loft in one cell), \
+         twisted_duct — see the stops below"
     );
 }
 
@@ -300,8 +310,7 @@ const PRISM_TRAPEZOID: [(f64, f64); 4] = [(-1.375, -1.0), (1.375, -1.0), (1.0, 1
 /// pair (MEASURED off its mesh), leaving ≈ 0.77 m.
 const LOFT_PAIR_GAP: f64 = 4.0;
 
-/// The S-duct's arc radius (scene-local; the corpus elbow's is
-/// `sweep::test_support`'s `ELBOW_R` = 3 — see the S-path note below).
+/// The S-duct's arc radius.
 const S_R: f64 = 2.0;
 /// The profile half-width. The same value as `sweep::test_support`'s
 /// `ELBOW_H`, copied — that home is behind a dev-only feature this
@@ -539,6 +548,127 @@ fn corner_points(body: &pncad::topo::Body<f64>) -> Vec<[f64; 3]> {
     out
 }
 
+/// The S-duct as a document, and its sweep: a square carried along a
+/// quarter arc to the left and one to the right.
+// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+// a drawn loop or path is lifted from its recording and wrapped by hand,
+// where Python hands it to `Node.profile` or `Node.path`.
+fn s_duct_document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+    let drawn = |loop_: LoopProgram<Formula>| ProfileProgram {
+        loops: vec![loop_],
+        ids: Vec::new(),
+        on: None,
+    };
+    let square =
+        LoopProgram::rectangle(0.0, 0.0, 2.0 * ELBOW_H, 2.0 * ELBOW_H).expect("a finite square");
+    let s = Open
+        .at(p2(0.0, 0.0))
+        .toward(1.0, 0.0, tol)
+        .and_then(|t| t.arc_to(End { p: p2(S_R, S_R) }, tol))
+        .and_then(|t| {
+            t.tangent().arc_to(
+                End {
+                    p: p2(2.0 * S_R, 2.0 * S_R),
+                },
+                tol,
+            )
+        })
+        .and_then(|t| t.end(tol))
+        .expect("the S is two tangent quarter arcs");
+    let s = LoopProgram::from_recorded(&s.program).expect("a recording lifts");
+
+    let blank = Doc::empty_derived("s_duct", tol);
+    let mut doc = Recording::start(&blank, tol);
+    let square = doc
+        .insert(Node::Profile(drawn(square)))
+        .expect("the section");
+    let path = doc.insert(Node::Path(drawn(s))).expect("the path");
+    let duct = doc
+        .insert(Node::Sweep {
+            profile: square.into(),
+            path: path.into(),
+            // The path's left is the section's +y, so the S bends that
+            // way first.
+            heading: Formula::turn_over(4).expect("a quarter turn"),
+        })
+        .expect("the sweep");
+    (doc.finish().expect("every edit applied").doc, duct)
+}
+
+/// The S-duct's recipe, as a document the GUI can open: the duct placed
+/// in the world.
+pub fn s_duct_gallery_document(tol: Tol) -> ProfileDoc {
+    let (doc, duct) = s_duct_document(tol);
+    let placed = crate::world::place_in_world(&doc, duct, tol);
+    crate::world::set_product(&placed.doc, &[Operand::Node(placed.placement)], tol)
+}
+
+/// **The S-duct's stop, held to Pappus.** The path is planar and carries
+/// the section's centre, so each leg sweeps the section's area and its
+/// outline through the leg's length: `V = (2h)²·L` and
+/// `A = 8h·L + 2·(2h)²`, with `L = πR` for two quarter turns.
+fn s_duct_stop(tol: Tol) -> TourStop {
+    let (doc, duct) = s_duct_document(tol);
+    let ev = crate::world::evaluated(&doc, tol);
+    let body = crate::world::body_of(&ev, duct, tol);
+
+    let side = 2.0 * ELBOW_H;
+    let length = PI * S_R;
+    let (volume, area) = (
+        side * side * length,
+        4.0 * side * length + 2.0 * side * side,
+    );
+    let got =
+        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
+            .expect("the S-duct has a volume")
+            .enclosure;
+    assert!(
+        (got.volume - volume).abs() + got.volume_pad <= 1e-12 * volume
+            && (got.surface_area - area).abs() + got.area_pad <= 1e-12 * area,
+        "the S-duct's V = {} ± {} and A = {} ± {} against Pappus's {volume} and {area}",
+        got.volume,
+        got.volume_pad,
+        got.surface_area,
+        got.area_pad,
+    );
+
+    TourStop {
+        name: "s_duct",
+        caption: "s_duct (an S path in ONE sweep op)".to_string(),
+        // Standalone (Ev, #218 follow-up): two glued partial revolves
+        // make this solid too, so the montage's not-a-revolve cell is
+        // the twisted cubic's.
+        montage: false,
+        story: "a 0.5 m square swept through an S: two OPPOSED quarter arcs of radius 2, \
+                drawn as a path of two arc legs. Each leg turns the section about the arc's \
+                own axis, so nothing is sampled or fitted: the outer and inner walls are \
+                cylinders, and each side wall is one plane that runs on across the joint",
+        ops: "a document: Node::Profile (the square) + Node::Path (arc_to(End), tangent, \
+              arc_to(End)) -> Node::Sweep (heading a quarter turn)",
+        delta: 5e-3,
+        note: Some(format!(
+            "V = (2h)^2 * pi*R = {volume:.9} m^3 and A = 8h * pi*R + 2(2h)^2 = {area:.9} m^2 \
+             by Pappus"
+        )),
+        // The S lives in the world x = 0 plane, so the camera sits
+        // near the +x axis: the double bend is the OUTLINE, not a
+        // shading gradient (#218 review — same acceptance as the
+        // loft pair). 15°/12° off pure profile keep the near cap
+        // and one side wall lit for depth; cos 15° ≈ 0.97, the S
+        // stays essentially unforeshortened.
+        view: View {
+            elev: 12.0,
+            azim: 15.0,
+            up: 'z',
+        },
+        bodies: vec![
+            SceneBody::plain("s_duct", [0.72, 0.45, 0.30], body)
+                .named(&ev, duct)
+                .of_node(&ev, duct, tol),
+        ],
+    }
+}
+
 /// The skin scenes, in tour order: the three lofts of one section
 /// stack in one cell (the corpus's minimal pair — only the spacing
 /// differs — and the twist, where only the correspondence differs),
@@ -636,8 +766,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // sections, same height, only the middle placement moves) and
     // the chord-length parameterization makes the skin overshoot
     // dramatically (numbers in the stop's note). The corpus fixture
-    // keeps 0/1/3 — this scene now LEADS the corpus, the s_duct/lily
-    // precedent.
+    // keeps 0/1/3 — this scene now LEADS the corpus, as the lily does.
     let nonuniform_places = lofted_at_z(&[0.0, 0.15, 2.0]);
     // The middle section's v-parameter, ASKED (LIB-U5 deliverable 1)
     // rather than re-derived: the note below narrates
@@ -792,66 +921,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // they share a camera AND a scale, which is what "only the middle
     // placement moved" needs a reader to be able to see.
 
-    // The S path (#218 review; DEMOTED to standalone at montage-v2):
-    // two opposed quarter arcs of radius R in the world x = 0 plane,
-    // sampled at 17 exact points and interpolated at degree 3 (the
-    // sweep machinery consumes any NurbsCurve3, #210). Tangent runs
-    // +z → +y → +z; never reversed, so the path-following frame is
-    // total. As a SHAPE the S solid is two glued partial revolves
-    // (each planar circular-arc sweep of the square IS a partial
-    // revolve's orbit, and the halves glue at the inflection), so the
-    // cell shows a one-op construction, not an unreachable shape
-    // class. The
-    // unreachable class needs a NON-PLANAR spine — `twisted_duct`
-    // below, the sheet's sweep cell since montage-v2. The QUARTER-ARC
-    // elbow stays the corpus/suite constant, built once in
-    // `sweep::test_support` and delegated to by the STEP fixture and
-    // the tessellation suites;
-    // the S sweep remains a fixture CANDIDATE for the next corpus
-    // fold.
-    let s_points: Vec<Point3<f64>> = (0..=8)
-        .map(|k| {
-            let th = core::f64::consts::FRAC_PI_2 * f64::from(k) / 8.0;
-            Point3::new(0.0, S_R * (1.0 - th.cos()), S_R * th.sin())
-        })
-        .chain((1..=8).map(|k| {
-            let ph = core::f64::consts::FRAC_PI_2 * f64::from(k) / 8.0;
-            Point3::new(0.0, S_R + S_R * ph.sin(), 2.0 * S_R - S_R * ph.cos())
-        }))
-        .collect();
-    let path =
-        pncad::geom::NurbsCurve3::interpolate(&s_points, 3).expect("the S path interpolates");
-    // The profile plane is normal to the path's start tangent: the
-    // interpolant's start tangent is near +z but not on it, so an
-    // identity placement would draw the square in a plane 1.3e-3 rad
-    // off the one the sweep carries.
-    let (s_t0, _) = path.domain();
-    let (s_p, s_tau) = path.ders1(s_t0);
-    let s_place = SketchPlane::from_frame(frame_across(s_p, s_tau, tol));
-    let s_duct = pncad::sweep::sweep_body::<f64>(
-        &quad(
-            [
-                (-ELBOW_H, -ELBOW_H),
-                (ELBOW_H, -ELBOW_H),
-                (ELBOW_H, ELBOW_H),
-                (-ELBOW_H, ELBOW_H),
-            ],
-            tol,
-        ),
-        s_place,
-        &path,
-        13,
-        3,
-        tol,
-    )
-    .expect("the S-path sweep body builds")
-    .body;
-
-    // Planar path, centroid ON the path, section symmetric about the
-    // path plane: the curvature moment integrates to zero and the
-    // continuum volume is A·L = (2h)²·(2·R·π/2).
-    let a_times_l = (2.0 * ELBOW_H) * (2.0 * ELBOW_H) * (2.0 * S_R * core::f64::consts::FRAC_PI_2);
-
     let mut stops = vec![
         TourStop {
             name: "lofts",
@@ -891,8 +960,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  4 + 2*d*lambda (d = 0.375) -> V = 8 + 8d/3 = 9 m^3 exactly; the walls \
                  RENDER through the trimmed-face NURBS tessellation lane (the M6-3 \
                  frontier's second half).\n   \
-                 [nonuniform_loft] the scene LEADS the corpus since montage-v2 (the \
-                 s_duct/lily precedent) — the corpus fixture keeps z = 0/1/3 \
+                 [nonuniform_loft] the scene LEADS the corpus since montage-v2 (as \
+                 the lily does) — the corpus fixture keeps z = 0/1/3 \
                  (step-export/tests/common/mod.rs::nonuniform_loft, #210/#207), whose \
                  bulge (peak 49.4% of height, half-width 1.419) is visually the \
                  prism's silhouette rescaled. Derivation at 0/0.15/2: \
@@ -949,58 +1018,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 SceneBody::plain("twisted_loft", [0.80, 0.62, 0.42], twisted),
             ],
         },
-        TourStop {
-            name: "s_duct",
-            caption: "s_duct (an S path in ONE sweep op)".to_string(),
-            // Standalone since montage-v2 (Ev, #218 follow-up): the
-            // S SOLID is glued-revolves-expressible, so the honest
-            // not-a-revolve cell is `twisted_duct`; this scene stays
-            // alive as the one-op planar-S construction and the
-            // corpus-fold candidate.
-            montage: false,
-            story: "a 0.5 m square profile swept through an S: two OPPOSED quarter \
-                    arcs of radius 2, 13 stations, v-degree 3. A single-axis revolve \
-                    can only bend one way, so ONE revolve cannot make this — though \
-                    two glued partial revolves could (each planar arc sweep is a \
-                    partial revolve's orbit), which is why the montage's sweep cell \
-                    is now the non-planar twisted_duct. The frame is path-following \
-                    (the start frame carried station to station by the \
-                    rotation-minimizing frame; on a planar path it turns only about \
-                    the plane's normal, so the square never rolls)",
-            ops: "sweep::sweep_body(square(h = 0.25), S path (two opposed R = 2 \
-                  quarter arcs, degree-3 interpolant through 17 exact points), \
-                  13 stations, v_degree 3)",
-            delta: 5e-3,
-            note: Some(format!(
-                "the scene LEADS the corpus (the lily precedent): the round-trip \
-                 corpus's sweep constant stays the revolve-expressible quarter-arc \
-                 elbow (built once in sweep::test_support; the STEP fixture, the \
-                 skin-integrality bracket and the tessellation rows all delegate to \
-                 it), and this S sweep is the fixture \
-                 CANDIDATE for the next corpus fold — sweep_body had ZERO successful \
-                 curved-path callers before #207. The volume expectation is A*L = \
-                 (2h)^2 * 2R * pi/2 = {a_times_l:.9} m^3 (planar path, centroid on \
-                 path, symmetric section: the curvature moment cancels), approached \
-                 through two discretizations — 13 stations and the path interpolant — \
-                 not equalled",
-            )),
-            // The S lives in the world x = 0 plane, so the camera sits
-            // near the +x axis: the double bend is the OUTLINE, not a
-            // shading gradient (#218 review — same acceptance as the
-            // loft pair). 15°/12° off pure profile keep the near cap
-            // and one side wall lit for depth; cos 15° ≈ 0.97, the S
-            // stays essentially unforeshortened.
-            view: View {
-                elev: 12.0,
-                azim: 15.0,
-                up: 'z',
-            },
-            bodies: vec![SceneBody::plain(
-                "s_duct",
-                [0.72, 0.45, 0.30],
-                s_duct.into_body(),
-            )],
-        },
+        s_duct_stop(tol),
     ];
 
     // ---- The twisted duct: the sweep cell (montage-v2) ----------
@@ -1017,7 +1035,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // the mathematically definitive nonzero-torsion demonstration.
     let cubic_path = cubic_spine();
     // Profile plane normal to the start tangent — the same door the
-    // narration opens with.
+    // narration opens with. An interpolant's start tangent is no axis
+    // of the world, so an identity placement would draw the square in
+    // another plane than the one the sweep carries.
     let (tc_t0, _) = cubic_path.domain();
     let (tc_p, tc_tau) = cubic_path.ders1(tc_t0);
     let place = SketchPlane::from_frame(frame_across(tc_p, tc_tau, tol));
@@ -1292,9 +1312,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 continuously varying curvature, no arc anywhere. A revolve's spine \
                 is a planar circular arc, and gluing revolves only concatenates \
                 planar arcs, so NO assembly of revolves reaches this body — unlike \
-                the planar S (s_duct, standalone), which two glued partial revolves \
-                could fake. The square visibly rolls as the bend plane turns: the \
-                path-following frame carries it through the spine's torsion",
+                the planar S (s_duct), whose path is two arcs and is swept along \
+                them exactly. This spine is no chain of lines and arcs, so the walls \
+                are SKINNED through the stations. The square visibly rolls as the \
+                bend plane turns: the path-following frame carries it through the \
+                spine's torsion (the start frame, carried station to station by the \
+                rotation-minimizing frame, which turns about no tangent)",
         ops: "sweep::sweep_body(square(h = 0.25), twisted cubic (At, Bt^2, Ct^3), \
               A/B/C = 2.2/1.3/1.5, degree-3 interpolant through 33 exact points, \
               17 stations, v_degree 3)",
@@ -1308,9 +1331,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              curve are affine images of each other and cannot differ in inflection \
              count. Volume expectation A*L = {tc_al:.9} m^3 (L by quadrature over \
              the interpolant; centered symmetric section, so the curvature moment \
-             cancels and frame roll drops out), approached through the two \
-             discretizations, not equalled. Fixture CANDIDATE for the next corpus \
-             fold, beside the S",
+             cancels and frame roll drops out), approached through two \
+             discretizations, the 17 stations and the path interpolant, not \
+             equalled",
             12.0 * TC_A * TC_B * TC_C
         )),
         // The spine's biggest excursion is the cubic S in the xz

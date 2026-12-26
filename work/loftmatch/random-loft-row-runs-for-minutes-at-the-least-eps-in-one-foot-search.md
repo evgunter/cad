@@ -39,3 +39,22 @@ Done when the row runs at the least ε in about the time that it takes at the
 default, or a line here says why the search has to be that long.
 
 `CAD_FUZZ_SEED=0x3825bce9da701e15 CAD_TOLERANCE_EPS=1.37e-12 cargo nextest run --profile ci -p sweep --ignore-default-filter -E 'test(a_random_loft_that_builds_holds_its_slices_volume)'`
+
+## The plainest body that shows it (2026-12-26, DEMOS)
+
+One wrapped loft between a square and a circle, built alone by `loft_body` at
+v-degree 1 (demos/tour's `ci-tour` profile, other lanes building beside it).
+A square to a square, and a circle to a circle of the same or another radius,
+took under 0.1 s at every ε here, so it is the walls that come to a corner.
+
+| square, radius, height | ε = 1e-9 | 1e-11 | 1.37e-12 |
+|---|---|---|---|
+| 0.4 m, 0.15 m, 0.3 m | 0.27 s | 3.1 s | 20.9 s |
+| 4 m, 1.5 m, 3 m | 0.55 s | 21.9 s | 32.6 s |
+
+Six stacks over 36 s of the hollow body's build stood in the same search, by
+two callers: `part_at_changes` reading each edge's image
+(`topo::edge_wedge::held_image`), and then the finish's `complete_pcurves`.
+
+It is why the tour's `duct_adapter` runs its shell probe in the suite and not
+in the walk.
