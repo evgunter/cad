@@ -2751,7 +2751,7 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
             // that stopped, so it stands as a limit.
             End::Text(
                 STEP_BUDGET_CURVATURE_RECOURSE.into(),
-                Ok(Refusal::Unsettled),
+                Ok(geom_core::ladder::Refusal::Unsettled),
             )
         }
     }
