@@ -58,3 +58,22 @@ cut from, at a corner is read so, and is sound
   face's normal read at the edge's image, with a bound on the error from its
   certified net, or the reading is undecided.
 - The bodies of the loft file above still pass.
+
+## How it closed
+
+The direction beside a spline face is `n₁ × n₂` too, the spline's normal read at
+the edge's image, with the error from the measured distance off the chart and
+the certified arm of its net (`ValueLanes::chart_arm`). `run_sheets` parts the
+sheets by the faces' normals alone.
+
+- *At a corner*, wrong before at ε = 1e-6, 1e-9 and 1.37e-12: a pocket on a
+  spline floor that sags out through its block passes, and one that arches
+  inside is read as crossing.
+- *In a wedge*, wrong before at the same three: two solids that rest along the
+  edge are read as overlapping.
+- *Inside an edge*, no body shows a wrong answer. The sector of a spline face
+  there is unread before the direction matters
+  (`a-touch-inside-a-spline-faces-edge-is-unread`).
+- *In `run_sheets`*, a row of the reading alone shows it, and no body.
+
+Left: `a-spline-edge-at-a-corner-on-a-crease-has-no-direction` (P3).
