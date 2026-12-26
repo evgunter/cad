@@ -9,6 +9,7 @@ cost: M
 closed: 2026-12-26
 branch: clear/a-pick-is-its-own-seat
 refs: [a-clearance-reports-sides-name-no-piece-of-a-copy]
+pr: 11644
 ---
 
 
