@@ -5,3 +5,4 @@
 - Frozen head `0c62194c5c2ee7945b6312944bbf779e09befb6c`.
 
 - First review: dispatched 02:22Z on `0c62194c5c2`, brief in `brief.md`. The first dispatch message says not to read this folder's other files.
+  - 02:23Z: the author's report was not final (rows and a doc owed). The reviewer is told to prepare, and to hold every finding for a new frozen head. The draw stands.
