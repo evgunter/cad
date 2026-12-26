@@ -6086,6 +6086,11 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// `read` where the scalar wrapped would read it, and `exact`
     /// elsewhere: over a scalar with a tangent `exact`'s node would write
     /// a constant for a value that moves.
+    ///
+    /// Whether the scalar wrapped reads is asked by what it runs, here and
+    /// in `moving_as`: a named question whether a scalar carries a tangent
+    /// would be one that a construction could select by, which DL5.3 rules
+    /// out.
     fn read_exactly<const N: usize>(
         exact: [Self; N],
         read: impl FnOnce() -> [Self; N],
