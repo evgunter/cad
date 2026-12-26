@@ -166,7 +166,8 @@ fn square(doc: ProfileDoc, x0: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(x0, -0.5), (x0 + 1.0, -0.5), (x0 + 1.0, 0.5), (x0, 0.5)])
-                    .unwrap(),
+                    .unwrap()
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -189,7 +190,7 @@ fn swept(
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![LoopProgram::Chain(chain)],
+            loops: vec![LoopProgram::Chain(chain).into()],
             ids: Vec::new(),
             on: None,
         }),

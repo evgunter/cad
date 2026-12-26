@@ -2,7 +2,8 @@
 id: the-tour-lily-ships-its-stem-as-two-pieces
 kind: issue
 title: The tour's lily ships its stem as two pieces although the glue now builds
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-10-27
 priority: P3
 cost: E
