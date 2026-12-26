@@ -64,7 +64,7 @@ const RADIUS: f64 = 2.5;
 /// relative allowance inside production code, and
 /// `review_m5_pr2_e2e.rs`'s is a third spelling. The crate all three
 /// can reach is `geom-core`, which is outside RING-2's fence —
-/// `work/props/the-samplers-own-error-has-three-spellings-and-no-home`.
+/// `work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`.
 const SAMPLER_PLANE_SLACK_ULPS: f64 = 2.0;
 
 fn axis() -> Vec3<f64> {

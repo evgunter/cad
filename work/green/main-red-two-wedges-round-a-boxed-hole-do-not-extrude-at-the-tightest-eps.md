@@ -25,8 +25,8 @@ beside it, whose height is a point, passes.
 Read in the nightly of 2026-12-24 (run 51517239357, at `b5f71c32d3`). It fails
 with the same enclosure to the last digit at `6b0fa165f2` (PR 9946's merge,
 run 51566356543) and at its first parent `a5138760ab` (run 51566373192), so
-PR 9946 is not the cause. The row came with PR 9878 (`1b6a80641ab`). Whether it
-ever passed at this ε is being probed there (run 51581088747).
+PR 9946 is not the cause. The row came with PR 9878 (`1b6a80641ab`). It
+fails the same way there (run 51581088747), so it never passed at this ε.
 
 Done when the row holds at ε 1e-12, by a box taken from the run's tolerance or
 by a build that carries a box this wide.

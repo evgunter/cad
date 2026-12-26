@@ -99,8 +99,7 @@ fn a_saddle_wall_fits_at_the_runs_eps_or_stops_at_the_cap() {
 /// the cap, and at 1, 2 and 8 it is met by the same fit and certificate,
 /// bit for bit. So does the box's bumped cap, moved: the whole body that
 /// the door builds is the same. At 1e-12 that cap is fitted and then
-/// stops at its section with a side, along the fit's window edge
-/// (`work/ssiedge/a-plane-section-along-a-fits-window-edge-proves-no-one-arc.md`),
+/// stops at its section with a side, along the fit's window edge,
 /// and the refusal is the same.
 ///
 /// Mutants: a factor that multiplies no cap refuses at 2; one that

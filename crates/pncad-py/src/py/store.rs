@@ -536,8 +536,9 @@ fn missing(arg: &str) -> PyResult<ws::Missing> {
         "refuse" => Ok(ws::Missing::Refuse),
         "keep" => Ok(ws::Missing::Keep),
         other => Err(pyo3::exceptions::PyValueError::new_err(format!(
-            "not what to do with a missing version: {other:?} — `missing` is \"refuse\" or \
-             \"keep\""
+            "not what to do with a missing version: {other:?} — where a pinned version is held \
+             nowhere, `missing` is \"refuse\" to write nothing, or \"keep\" to save anyway and \
+             leave it not held"
         ))),
     }
 }
@@ -792,18 +793,18 @@ impl Workspace {
     /// that holds them named: created first with none named, it refuses
     /// `not_held` for the first part it pins.
     ///
-    /// `missing="keep"` saves anyway: a pinned version nothing holds is
-    /// left not held, as it already was, and every version the store or
-    /// a source holds is kept as before. Every write door takes `from_`
-    /// and `missing`, and their defaults are no source and `"refuse"`.
+    /// `missing` is required, and says what to do about such a version:
+    /// `"refuse"` writes nothing, and `"keep"` saves anyway. A pinned
+    /// version nothing holds is then left not held, as it already was,
+    /// and every version the store or a source holds is kept as before.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, *, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, *, missing, from_ = None))]
     fn create(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
         let tol = Tol::witness();
@@ -830,16 +831,18 @@ impl Workspace {
     /// "head_moved"`, `wanted` the head named and `found` the one
     /// there) and nothing is written.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, *, replaces, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, *, replaces, missing, from_ = None))]
     fn resave(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         replaces: &Bound<'_, PyAny>,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
         let tol = Tol::witness();
@@ -885,17 +888,19 @@ impl Workspace {
     /// "save_target_not_in_store"`) — a different root is a different
     /// store, and copying a document between stores is not this door.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, target, *, replaces, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, target, *, replaces, missing, from_ = None))]
     fn save_at(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         target: &str,
         replaces: &Bound<'_, PyAny>,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
         let tol = Tol::witness();
@@ -935,16 +940,18 @@ impl Workspace {
     /// The `doc` passed in is not modified: its identity is the
     /// caller's value and the fresh one is answered here.
     ///
-    /// `from_` and `missing` are as `create` reads them.
+    /// `missing` is required, as at `create`: where a pinned version is
+    /// held nowhere, `"refuse"` writes nothing and `"keep"` saves
+    /// anyway, leaving it not held. `from_` is as `create` reads it.
     ///
     /// Raises `WorkspaceError`, typed.
-    #[pyo3(signature = (doc, target, *, from_ = None, missing = "refuse"))]
+    #[pyo3(signature = (doc, target, *, missing, from_ = None))]
     fn save_as_new_document(
         slf: &Bound<'_, Self>,
         doc: &super::doc::Doc,
         target: &str,
-        from_: Option<&Bound<'_, PyAny>>,
         missing: &str,
+        from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<(String, String)> {
         let py = slf.py();
         let tol = Tol::witness();
