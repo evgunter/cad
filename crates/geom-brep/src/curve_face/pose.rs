@@ -1879,6 +1879,7 @@ fn span_over<T: Decide>(
         .carrier()
         .cover_over(geom::cover::ParamWindow::new(t0, t1))
         .ok()?;
+    let cover = span.carrier().cover_over(geom::cover::ParamWindow::new(t0, t0 + (t1 - t0).abs())).ok().unwrap_or(cover);
     let start = span.carrier().eval(t0);
     let height = geom::plane_offset(origin, n, start);
     let (low, high) = cover.range_along(start, n);
