@@ -101,7 +101,7 @@ row's "shape to give") belong in the reader, so a caller handing
 ## Claimed by PLANAR (2026-11-22)
 
 Moved from CPAIR by `git mv` when PROFILE cut Ev's plane ruling (PR 7290)
-into PLANAR's units (`work/planar/plan.md`). Its fix is part of
+into PLANAR's units (`work/cpair/plan.md`). Its fix is part of
 `a-pose-proves-two-spans-apart-from-their-covers` (`parent:`), which closes it; build nothing for it on its own.
 
 ## Closed (2026-12-24, PR 10340)
