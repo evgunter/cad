@@ -204,3 +204,10 @@
   Frozen head ec8cbea111, read against fbecaccb7a.
 - **PR 11151's corner scenes are clean** with PR 11308's code: 1,636 scenes,
   no overlap silent. Its lane adds the arm and the rows.
+
+## 2026-12-26, 09:00Z: PR 11151 is ready and goes to CI
+
+- Its lane added PR 11308's arm and the corner rows, and its row is on it.
+  The rounded closed chains, not run by the lane, run as a probe.
+- PR 11316 lands after 09:15Z, and after PR 10772. `note_split` then refuses
+  typed, and the scene that found the fault is a row there.
