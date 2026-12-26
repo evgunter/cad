@@ -237,3 +237,18 @@ passes: *not found out* why each piece reads in band; the fixture's points are
 rounded at metres' scale, a thousandth of ε. (365 of the pairs did not build
 there.) The records are supplied by hand: no operation is known to build such a
 body.
+
+**What the word is still needed for, measured** on that branch over the fast
+sets of topo, sweep and editor-core at 1e-9, with a switch that does not land:
+
+- **Every record read strictly** (no undecided touch taken): 10 tests red. Nine
+  in sweep are bodies at rest at a curved face or edge, which no reading here
+  reaches. One in topo is a planar rest that reads `Unanalysed`
+  (`a_vertex_read_by_two_sector_passes::a_cut_parted_into_the_top_carries_the_records_on_it`).
+- **Only a curved touch taken on its record's word** (`Unrest::Undecided`
+  refuses, `Unrest::Unreached` as today): that one topo test, and the row in
+  `blocked_rows` that states today's rule. Every sunk pair above reads in band
+  at each touch, so each would refuse.
+
+So the word can be narrowed to the curved touches and `Unanalysed` with no test
+newly refused. *Not measured*: the slow sets, and the other ε.
