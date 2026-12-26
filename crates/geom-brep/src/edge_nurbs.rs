@@ -1002,8 +1002,8 @@ enum Partner<'a, T: Real> {
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
     /// ring torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A spindle has no arm, and a
-    /// spline is a wall.
+    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has
+    /// no arm, and a spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
             Surface::Plane { frame, .. } => {
@@ -1014,7 +1014,10 @@ impl<'a, T: Real> Partner<'a, T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -1542,10 +1545,10 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
 impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {}
 
 /// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
-/// their brackets' upper ends, NaN where one does not certify.
+/// their upper ends, limb 1's NaN where it does not certify.
 fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) -> (f64, f64) {
     let (on_locus, hull) = c.limbs();
-    (certified_ends(on_locus).1, certified_ends(hull).1)
+    (certified_ends(on_locus).1, hull)
 }
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
@@ -2456,7 +2459,10 @@ pub(crate) fn row_transversality<T: Decide>(
     let (t0, t1) = params;
     let held = |wall: &NurbsSurface<T>, image: &Pcurve<T>, t: T| {
         let foot = image.eval(t);
-        let jet = wall.ders(foot.x, foot.y);
+        // An image may run on past a closed wall's seam; the wall there is its
+        // copy a period back, and not the last span's extension.
+        let (u, v) = crate::chart_cover::named_in_domain(wall, (foot.x, foot.y), band);
+        let jet = wall.ders(u, v);
         crate::contact::EdgeOnRow::at(image, carrier, t).map_or(jet, |row| row.held(&jet))
     };
     let mut min_sin = T::from_f64(f64::MAX);
@@ -2575,11 +2581,41 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
-/// lane's ([`plane_nurbs_limbs`]).
+/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
+/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane ×
+/// NURBS lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
+}
+
+/// **The analytic kind whose closed forms are not built, where `surface`
+/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
+/// no edge certificate, chart image, wedge or measure is written on it.
+/// A door that reads any of those asks this before it reads a margin, so
+/// its refusal names the kind and not a reading that nothing took. `None`
+/// for a spline, which the spline lanes read.
+#[must_use]
+pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
+    let kind = surface.kind();
+    kind_unbuilt(kind).then_some(kind)
+}
+
+/// [`unbuilt_kind`]'s question of a kind alone, for a refusal that carries
+/// one. Matched exhaustively so a new kind decides here.
+#[must_use]
+pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Spheroid => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
+    }
 }
 
 /// **The between-samples certificate of a rung-3 carrier between two
@@ -3869,7 +3905,7 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 /// the rest of the knots as unknowns: sound, but not the carrier's held
 /// ends, so an identity between the image's end and the carrier's does not
 /// discharge
-/// (`work/intent/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
+/// (`work/inlane/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
 ///
 /// # Panics
 ///
@@ -3957,6 +3993,73 @@ mod tests {
     use crate::recourse::Reading;
 
     use super::*;
+
+    /// **A shared row past two closed walls' seam reads each wall's copy
+    /// a period back**: a row of a square ring that starts and ends at the
+    /// seam, one wall rising straight and one leaning out. The least sine is
+    /// the one read with each station taken home by hand, over a span past the
+    /// seam, one a whole turn on, and one across it. The last span's extension
+    /// read there gives another sine.
+    #[test]
+    fn a_shared_row_past_the_seam_reads_the_walls_in_the_domain() {
+        use geom::NurbsCurve3;
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+        ];
+        let kv =
+            || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap();
+        let wall = |lean: f64| {
+            let control = ring
+                .iter()
+                .flat_map(|&(x, y)| {
+                    let out = 1.0 + lean;
+                    [Point3::new(x, y, 0.0), Point3::new(x * out, y * out, 1.0)]
+                })
+                .collect();
+            let rise = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            NurbsSurface::new(kv(), rise, control, vec![1.0; 12]).unwrap()
+        };
+        let (straight, leaning) = (wall(0.0), wall(0.4));
+        // The row's carrier, walked round twice.
+        let twice = vec![
+            0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.25, 1.5, 1.75, 2.0, 2.0, 2.0,
+        ];
+        let round = ring.iter().chain(&ring[1..]);
+        let round = round.map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+        let row = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(twice, 2).unwrap(), round, vec![1.0; 11]).unwrap(),
+        ));
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (lo, hi) in [(0.6, 0.9), (1.6, 1.9), (0.8, 1.3)] {
+            let image = Pcurve::iso_row(0.0, (lo, hi), (lo, hi));
+            let got = row_transversality(
+                &row,
+                (lo, hi),
+                (&straight, &image),
+                (&leaning, &image),
+                geom_core::test_support::fixture_lever(1.0),
+                band,
+            )
+            .unwrap_or_else(|_| panic!("({lo}, {hi}) reads no sine"));
+            let want = (1..crate::certify::CERT_SAMPLES - 1)
+                .map(|i| {
+                    let t = crate::certify::sample_param(lo, hi, i);
+                    let home = if t > 1.0 { t - 1.0 } else { t };
+                    let [a, b] = [&straight, &leaning].map(|w| {
+                        let jet = w.ders(home, 0.0);
+                        jet.du.cross(jet.dv).normalize()
+                    });
+                    a.cross(b).norm()
+                })
+                .fold(f64::MAX, f64::min);
+            assert!((got - want).abs() < 1e-12, "({lo}, {hi}): {got} for {want}");
+        }
+    }
 
     /// **The sub-arc locator reads every joint exactly.** For `m` from 1
     /// to 12 uniform sub-arcs: each joint `k/m` ([`sub_arc_joint`]) reads
@@ -4269,6 +4372,11 @@ mod tests {
                 end: 0,
                 half: 5.06e-5,
                 node: crate::ssi::CubeNode::Crossing,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::CrossingUnread,
             },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };

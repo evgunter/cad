@@ -56,8 +56,7 @@ pub struct AnalyticKind<K> {
 ///   larger by more than half a unit (`0.625` at index 6, a whole unit
 ///   at index 9), so the ring stays past any run's band when a row
 ///   moves either by `0.5` ([`crate::RingTorus`]);
-/// - a cone's half-angle, index 6, stays under a quarter turn when a row
-///   moves it by `0.5` ([`crate::HalfAngle`]).
+/// - a cone's slope, index 6, is positive ([`crate::ConeSlope`]).
 #[must_use]
 pub fn scalar_base() -> Vec<f64> {
     let mut base: Vec<f64> = (1..=3 * ANALYTIC_DATA_MAX)
@@ -129,7 +128,7 @@ pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
                                     dir(&x[3..6]),
                                     dir(&x[7..10]),
                                 ),
-                                half_angle: crate::HalfAngle::fixture(x[6]),
+                                slope: crate::ConeSlope::fixture(x[6]),
                             },
                             scalars: 10,
                         },
@@ -143,6 +142,17 @@ pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
                                 radius: crate::Radius::fixture(x[3], tol),
                             },
                             scalars: 10,
+                        },
+                        SurfaceKind::Spheroid => AnalyticKind {
+                            build: |x, tol| Surface::Spheroid {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                radii: crate::SpheroidRadii::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
                         },
                         SurfaceKind::Torus => AnalyticKind {
                             build: |x, tol| Surface::Torus {
@@ -305,7 +315,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -315,7 +325,7 @@ pub fn reframed(surface: &Surface<f64>, t: f64, flip: bool) -> Surface<f64> {
             let (axis, u_ref) = turn(axis, u_ref);
             Surface::Cone {
                 frame: crate::Frame::new(apex, axis, u_ref),
-                half_angle,
+                slope,
             }
         }
         Surface::Sphere {

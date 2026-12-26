@@ -73,7 +73,7 @@ fn cone(alpha: f64) -> (Surface<f64>, Vec3<f64>, Vec3<f64>) {
     let radial = (Vec3::unit_x() - axis * axis.x).normalize();
     let surface = Surface::Cone {
         frame: Frame::new(Point3::origin(), axis, radial),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     (surface, axis, radial)
 }
@@ -218,7 +218,7 @@ fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
             Vec3::new(axis[0], axis[1], axis[2]),
             Vec3::new(radial[0], radial[1], radial[2]),
         ),
-        half_angle: geom::HalfAngle::fixture(1e-4),
+        slope: geom::ConeSlope::fixture_half_angle(1e-4),
     }
 }
 

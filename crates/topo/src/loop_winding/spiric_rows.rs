@@ -180,7 +180,7 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
             pair: geom_brep::SurfacePair::new(plane, torus),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };

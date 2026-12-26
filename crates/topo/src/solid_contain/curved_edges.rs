@@ -59,13 +59,14 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::k_stats::{one_sided, step};
+use geom_core::k_stats::{BandSide, one_sided, step};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
 /// approach to an edge's carrier. Each foot is never farther than the one
 /// before it, so the count is work, not soundness: a point short of the
 /// closest approach reads an upper bound on the ray's distance.
+// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
 const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.
@@ -92,7 +93,8 @@ enum Folded<T> {
     /// Passed perhaps at the ray's start, which settles nothing
     /// ([`Start::Straddles`]).
     AtStart,
-    /// A passage whose gap nothing placed: the ray is set aside.
+    /// A passage whose gap nothing placed, or passages that nothing says
+    /// are one place or two: the ray is set aside.
     SetAside(Indeterminate),
     /// The edge is met over `span`, at `at`, by `gap`.
     Meets { at: T, span: (T, T), gap: Gap },
@@ -101,11 +103,12 @@ enum Folded<T> {
 /// **One edge's passages, folded** (module docs, "Whether it meets it"):
 /// every passage inside the span, met or unplaced, takes part alike in
 /// where the edge is passed, so an unplaced one is never read past.
-/// Passages definitely apart are met at two places, a graze at each; a
-/// span wholly behind the ray's start reads nothing, and one straddling
-/// it ends the ray ([`super::edge_gap::start`]); else an unplaced gap sets
-/// the ray aside, and the edge is met by a gap decided Zero where one
-/// is, or the first.
+/// In order: passages wholly behind the ray's start read nothing
+/// ([`super::edge_gap::start`]); passages past the band of each other are
+/// two places, a graze at each, and passages not read past or within it
+/// set the ray aside, on an unplaced gap where one has it; one place
+/// straddling the start ends the ray; an unplaced gap sets it aside; and
+/// the edge is met, by a zero gap where one is.
 fn fold<N: geom_core::decision::Names, T: Decide>(
     found: &[(T, Result<Gap, Indeterminate>)],
     ray: &geom::Ray<T>,
@@ -118,30 +121,36 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
     let (lo, hi) = found
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
-    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-    if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
-        .is_ok_and(|m| m == geom_core::k_stats::Magnitude::Positive)
-    {
-        return Folded::Grazes(vec![lo, hi]);
+    let start = super::edge_gap::start(ray, (lo, hi), rows, band);
+    if matches!(start, Start::Behind) {
+        return Folded::Nothing;
     }
-    let at = geom::mid_param(lo, hi);
-    match super::edge_gap::start(ray, (lo, hi), rows, band) {
-        Start::Behind => return Folded::Nothing,
-        Start::Straddles => return Folded::AtStart,
-        Start::Ahead => {}
-    }
-    let mut gaps = Vec::with_capacity(found.len());
-    for &(_, gap) in found {
-        match gap {
-            Ok(gap) => gaps.push(gap),
-            Err(diag) => return Folded::SetAside(diag),
+    if found.len() > 1 {
+        let spread = Margin::of(hi - lo);
+        match geom_core::k_stats::decide_past(rows.order(), spread, band) {
+            Ok(BandSide::Past) => return Folded::Grazes(vec![lo, hi]),
+            Ok(BandSide::Within(_)) => {}
+            Err(spread) => {
+                let gap = found.iter().find_map(|(_, gap)| gap.as_ref().err());
+                return Folded::SetAside(gap.copied().unwrap_or_else(|| N::erase(spread)));
+            }
         }
     }
-    let gap = gaps
-        .iter()
-        .copied()
-        .find(|g| g.is_zero())
-        .unwrap_or(gaps[0]);
+    let at = geom::mid_param(lo, hi);
+    if matches!(start, Start::Straddles) {
+        return Folded::AtStart;
+    }
+    let mut met: Option<Gap> = None;
+    for (_, gap) in found {
+        match gap {
+            Ok(gap) if met.is_none() || gap.is_zero() => met = Some(gap.clone()),
+            Ok(_) => {}
+            Err(diag) => return Folded::SetAside(*diag),
+        }
+    }
+    let Some(gap) = met else {
+        unreachable!("a passage is met or sets the ray aside")
+    };
     Folded::Meets {
         at,
         span: (lo, hi),
@@ -218,7 +227,9 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
-            // edge within the band of the ray.
+            // edge within the band of the ray: the ray is read more than `Kε`
+            // off the carrier (`WallRoots::Miss`), and the edge is within `ε`
+            // of it, which leaves more than `ε` between them as `K > 2`.
             if missed.contains(&face) || missed.contains(&other) {
                 meets.read.insert(e);
                 meets.clear.insert(e);
@@ -335,8 +346,8 @@ fn narrow<T: geom::StoresFoot>(
                             // A second edge by a gap nothing placed is no
                             // wedge shown: both are marked where no
                             // reading places the crossing.
-                            let mark = gap.map_or(Mark::Graze, |gap| gap.mark(m.gap));
-                            meets.mark(faces, s, mark);
+                            let mark = gap.map_or(Mark::Graze, |gap| gap.mark(&m.gap));
+                            meets.mark(faces, s, mark.clone());
                             meets.mark(m.faces, m.at, mark);
                         }
                         Passes::End(s) => {
@@ -372,16 +383,21 @@ fn passes<T: geom::StoresFoot>(
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
-    // One not shown clear is carried on, and what is read at the ray's
-    // closest approach holds wherever the point it came from lies.
-    let why = "a point not shown clear is read where the ray passes nearest";
+    // One not shown clear is carried on, and may be met where the ray comes
+    // nearest, which is another answer than clear.
+    let why = "a point not shown clear is read where the ray passes nearest, which may be met; a \
+               reading that parts a box's members stays";
     let clear = match carrier.clearance(seed) {
         Some(lower) => {
             let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
+            off.answers(geom_core::SizedPass::Positive).is_some()
         }
+        // *Not yet*: what the walk leaves open where some members are not clear
+        // goes with the step, so a box answers clear over a member that marks
+        // the edge
+        // (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
         None => step(
-            why,
+            "a point not shown clear is read where the ray passes nearest",
             || {
                 let read = carrier.foot(seed, near, band).on_carrier(band);
                 matches!(read, Ok(geom::OnCarrier::Off))
@@ -415,15 +431,11 @@ fn passes<T: geom::StoresFoot>(
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
                 let gap = span.span().foot(r, near, band).gap();
-                let upper = || crate::census::magnitude_door(geom::CarrierRead::Gap, band)(gap);
-                match Reach::between(
-                    Err(refused),
-                    || upper().map_err(geom_core::Escalation::erased),
-                    |_, _| refused,
-                ) {
+                match Reach::under(geom::CarrierRead::Gap, gap, band) {
                     Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
-                    Reach::Unplaced(diag) => Passes::Inside(s, Err(diag)),
-                    Reach::Past => unreachable!("a lower bound that refused shows nothing passed"),
+                    // The carrier's refusal says why: it reads both bounds.
+                    Reach::Unplaced(_) => Passes::Inside(s, Err(refused)),
+                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
                 }
             }
             Err(_) => Passes::Unwalked,
@@ -511,7 +523,7 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::between` reading a gap past
+    /// reads as the edge met (`edge_gap::Reach::under` reading a gap past
     /// the band as within it, or `passes` handing it a forged `Ok`), or
     /// its `Past` is read anything but clear.
     #[test]
@@ -656,13 +668,13 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let rows = crate::rows::AIMED_RAY;
         let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
-        let met = Ok(super::Gap::ON_CARRIER);
-        let unplaced = Err(geom_core::Indeterminate {
+        let open = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
             predicate: None,
             terminal_sliver: false,
         });
+        let (met, unplaced) = (|| Ok(super::Gap::ON_CARRIER), || open.clone());
         let folded = |found: &[(f64, _)]| match fold(found, &ray, band, rows) {
             Folded::Nothing => "nothing",
             Folded::Grazes(_) => "grazes",
@@ -670,12 +682,63 @@ mod straddle_rows {
             Folded::SetAside(_) => "set aside",
             Folded::Meets { .. } => "meets",
         };
-        assert_eq!(folded(&[(-1.0, unplaced), (1.0, met)]), "grazes");
-        assert_eq!(folded(&[(1.0, met), (-1.0, unplaced)]), "grazes");
-        assert_eq!(folded(&[(1.0, unplaced)]), "set aside");
-        assert_eq!(folded(&[(-1.0, unplaced)]), "nothing");
-        assert_eq!(folded(&[(1.0, met), (1.0 + ZERO, unplaced)]), "set aside");
-        assert_eq!(folded(&[(1.0, met)]), "meets");
+        assert_eq!(folded(&[(-1.0, unplaced()), (1.0, met())]), "grazes");
+        assert_eq!(folded(&[(1.0, met()), (-1.0, unplaced())]), "grazes");
+        assert_eq!(folded(&[(1.0, unplaced())]), "set aside");
+        assert_eq!(folded(&[(-1.0, unplaced())]), "nothing");
+        assert_eq!(
+            folded(&[(1.0, met()), (1.0 + ZERO, unplaced())]),
+            "set aside"
+        );
+        assert_eq!(folded(&[(1.0, met())]), "meets");
+    }
+
+    /// **Two passages of one edge are one meeting only where every member
+    /// reads them as one.** Two passages of a rim ahead of the ray, both
+    /// on it, their spread 5 ε at one end of a box and 15 ε at the other:
+    /// the member at 5 ε meets the edge, the member at 15 ε is met at two
+    /// places, a graze at each, so the box is neither and sets the ray
+    /// aside. A box within the band meets the edge, wherever in the band
+    /// it lies, and leaves no escalation; and one passage has no spread,
+    /// however wide the box makes it. A ray both passages lie behind reads
+    /// nothing of them, whatever their spread. The fold is read directly:
+    /// no body here gives two such passages. Red where a spread not shown
+    /// past the band is one meeting (the first box meets the edge).
+    #[test]
+    fn two_passages_across_the_bands_edge_are_no_one_meeting() {
+        use super::{Folded, fold};
+        use geom_core::k_stats::Bracket;
+        use geom_core::{Decide, Interval};
+        fn folded<T: Decide>(at: &[T]) -> (&'static str, usize) {
+            let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+            let rows = crate::rows::AIMED_RAY;
+            let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
+            let found: Vec<_> = at
+                .iter()
+                .map(|&s| (s, Ok(super::Gap::ON_CARRIER)))
+                .collect();
+            let frame = Bracket::open();
+            let says = match fold(&found, &ray, band, rows) {
+                Folded::Nothing => "nothing",
+                Folded::Grazes(_) => "grazes",
+                Folded::AtStart => "at the start",
+                Folded::SetAside(_) => "set aside",
+                Folded::Meets { .. } => "meets",
+            };
+            (says, frame.finish().escalations.len())
+        }
+        let member = |by: f64| folded(&[1.0, 1.0 + by * ZERO]);
+        let boxed = |start: f64, lo: f64, hi: f64| {
+            let far = Interval::from_bounds(start + lo * ZERO, start + hi * ZERO);
+            folded(&[Interval::from_bounds(start, start), far])
+        };
+        assert_eq!(member(5.0), ("meets", 0));
+        assert_eq!(member(15.0), ("grazes", 0));
+        assert_eq!(boxed(1.0, 5.0, 15.0), ("set aside", 1));
+        assert_eq!(boxed(1.0, 0.5, 8.0), ("meets", 0));
+        assert_eq!(boxed(1.0, 12.0, 15.0), ("grazes", 0));
+        assert_eq!(boxed(-1.0, 5.0, 15.0), ("nothing", 0));
+        assert_eq!(folded(&[Interval::from_bounds(1.0, 2.0)]), ("meets", 0));
     }
 
     /// **A place refusal at the door is a graze at the edge's end**: a

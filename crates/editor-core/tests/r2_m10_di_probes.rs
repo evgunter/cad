@@ -177,12 +177,12 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(half_angle.get());
+                self.s(slope.get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
@@ -202,6 +202,15 @@ impl Fnv {
                 self.v3(&axis);
                 self.s(major_radius);
                 self.s(minor_radius);
+                self.v3(&u_ref);
+            }
+            Surface::Spheroid { frame, radii } => {
+                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                self.u64(68);
+                self.p3(&center);
+                self.v3(&axis);
+                self.s(radii.equatorial_radius());
+                self.s(radii.polar_radius());
                 self.v3(&u_ref);
             }
             Surface::Spindle { frame, sheet, .. } => {

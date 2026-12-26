@@ -75,8 +75,8 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 ## E3 — A measurement is one operation
 
 **`Measure { primitive }` reads the bodies its references name and
-defines one quantity**, whose kind is the primitive's: `distance` and
-`gap` a length, `angle` an angle, `solids` a count. *Not built:* a
+defines one quantity**, whose kind is the primitive's: `offset` and
+`distance` a length, `angle` an angle, `solids` a count. *Not built:* a
 measurement of a mass property
 (`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
 is an ordinary step, so it is persisted, named, cached and evaluated at
@@ -86,9 +86,9 @@ Arithmetic on measurements is a definition over their outputs (VR4). The
 output is observed: only an assertion reads it, directly or through a
 definition (DESIGN D10).
 
-**A clearance is a requirement, not a measurement.** An assertion bounds
-`clearance(a, b)` from below, from above, or both, and no node holds the
-value, so arithmetic over one cannot be written.
+**A `min distance` between two parts, their clearance, is a requirement and
+not a measurement.** An assertion bounds it from below, from above, or both,
+and no node holds the value, so arithmetic over one cannot be written.
 
 - **Each side selects a set of points**: a body its material, a face
   itself. The clearance is the distance between the sets. So material
@@ -104,18 +104,69 @@ value, so arithmetic over one cannot be written.
 - **Two bounds are one sweep**, each cell pair classified against both.
   `= c` is the band whose ends are both `c`.
 - **A violated clearance carries no depth.** Whether two bodies overlap
-  is the census's question, and the signed quantity is `Gap`.
+  is the census's question, and the signed quantity is an `offset`.
 - **It is pairwise.** *Not built:* a selection that means "everything
   but this" (`work/select/no-selection-means-everything-but-this.md`).
 
-**A parallelism that a measure consumes is levered by the operands'
-extent, with no floor.** The verdict is used as "constant separation
-across the faces", so its margin is `sin θ · L`, with `L` an upper bound
-on the extent of both operands together. It then means parallel to
-within ε across the faces it is used over. The separation is the wrong
-lever, since at separation 0 two crossing planes would pass, and any
-fixed length would be an arbitrary constant. An upper bound errs towards
-refusing.
+**How far one part is from another is a set of numbers, and a measure
+says which of them it means.** An operand is a set of points. Write `⟨a⟩`
+for `a` carried on past its edges: its whole plane, axis, cylinder or
+sphere.
+
+| Family | The numbers |
+|---|---|
+| `offset(b, from a)` | `s(q, ⟨a⟩)` for `q ∈ b`: how far `q` stands from the nearest point of `⟨a⟩`, positive outside `a`'s material, negative inside it, and unsigned where `a` has no side |
+| `distance(a, b)` | `d(p, q)` for `p ∈ a` and `q ∈ b`, the two parts as they end |
+
+**`min` and `max` name the least and the greatest.** The bare word is for
+where the two are one number, to within ε, and refuses elsewhere, giving
+both. Two flat faces can have a bare `offset`. A bare `distance` is between
+two points, since no two larger parts have one.
+
+- **An offset is a height, and does not ask that `b` lies over `a`.** A
+  boss's top has a height over the face around it, though that face ends
+  where the boss stands, and two faces can be flush side by side. Who means
+  nearness writes a distance.
+- **It goes one way.** The boss at the end of a beam has an offset from
+  the beam, and the beam may have none from the boss.
+- **A round part has a least and a greatest offset**, not one. A rod
+  resting on a plate has `min offset = 0`. A round wall is one operand,
+  however many faces it was built in.
+- **An axis is the endless line, and the stretch of it beside a part is a
+  projection**: `project(x, onto axis)` is the points of the line nearest
+  to the points of `x`, whether a face or a part. So two struts whose
+  axes meet beyond both have `min distance(axis of a, axis of b) = 0`, and
+  two bores have `offset(project(bore b, onto axis of b), from axis of a)`.
+  No solid is cut, since a bore's axis runs through no material.
+- **An offset and a projection are two readings of one map**, which takes
+  each point to the nearest point of `⟨a⟩`: a projection is where the
+  points land, and an offset is how far each one went, with its sign. An
+  offset is not the distance between `b` and its projection, which pairs
+  every point of the one with every point of the other.
+- **What an offset measures has to end**, so an axis is projected onto
+  before it is measured, and only what follows `from` is endless. Over an
+  endless line the least lean moves the number without bound.
+- **Offsets are values, since a carrier is a formula, and so are the
+  distances between points and axes.** Between two parts a distance
+  is a requirement, as above. `max distance` between parts is *not built*.
+- **The number of a bare offset is the mean**, so that neither it nor the
+  verdict depends on how a face was made or where it was drawn.
+- **Where two parts meet, an offset of 0 says that they touch and do not
+  enter.** A `min distance` of 0 does not, since it holds over an overlap
+  too.
+
+*Today's means* for a bare offset: the spread, the greatest less the least,
+is decided zero, with no floor and no fixed length. Then any number among
+the offsets is true of all of them, wherever it is read. That refuses some
+faces of which a number is true, by at most a factor of 2 in the tilt, and
+a bound on the spread errs towards refusing. The mean is read at `b`'s area
+centroid, and on an axis at the middle of the stretch, by length. A `min` or a
+`max` refuses where `b`'s extreme point has no formula.
+
+*Not yet:* the code has `gap`, `distance` and `clearance`, and each of the
+first two answers now for every point and now for the closest. It levers
+the tilt at both faces' reach from where their carriers are stored, and
+reads the number there (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 ## E4 — A sensitivity says where it holds
 
@@ -131,6 +182,13 @@ the body that the build gated, at fixed topology.
 reported bare.** It carries a certificate, a leaf certified over the box
 asked about, or it is marked `local_only`. Extrapolating across a change
 of topology is the usual lie of a stackup.
+
+**A bare offset's sensitivity is the rate of its mean** (E3). A parameter
+that leans the parts moves their points at different rates, and the
+measure ends where the lean passes ε over them. So a rate of 0 is true
+while the measure exists, and says nothing of a larger lean. A `min` or a
+`max` outlives the lean. Where several points are the extreme it has a
+rate on each side (DESIGN `[scalars]`), and both are reported.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box
@@ -186,9 +244,10 @@ which is a rule of the kernel, held by a test.
   it reads none, no split can help, and the leaf refuses naming the
   node.
 - **A leaf is refused as a sliver, and not split, only where no smaller
-  leaf could decide its question.** *Not yet* for a margin read over a
-  reach carried at the scalar, or under a bound that can grow on a smaller
-  box (`work/boxfinish/a-leaf-is-refused-as-final-where-a-split-could-decide-it.md`).
+  leaf could decide its question.** Under a bound that may shrink with the
+  box (a reach, a pad) that is only where the reading alone lies in the band, and
+  under one that a smaller box may move either way it is nowhere
+  (`geom_core::Margin::less`, `less_unsettled`).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
@@ -273,12 +332,13 @@ at distance 0, with the witness on the shared cell.
 
 ## E8 — The analysis never writes the document
 
-Every leaf replay consumes the document's recorded solver witness as it
-stands, so a leaf's result is a pure function of the document and the
-box. Nothing is re-witnessed, however clean the certificate.
+Every leaf replay consumes a sketch's recorded drawing as it stands
+(DESIGN `[sketches.drawing]`), so a leaf's result is a pure function of
+the document and the box. Nothing is redrawn, however clean the
+certificate.
 
-A sketch node's certificate, run over the leaf's box, proves that the
-whole leaf shares the witness's branch. Where it does not fire the leaf
+A sketch's certificate, run over the leaf's box, proves that the whole
+leaf follows from the drawing to one solution. Where it does not fire the leaf
 is bisected, and what remains is refused in the solver's own words. *Not
 built:* neither of these refusals is made yet.
 
@@ -302,7 +362,7 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 |---|---|
 | a parameter's distribution | the driver's verdict |
 | the measurement | the stackup report |
-| an assertion: `{ value, relation, bound }`, for `≥`, `≤` and `=`, or a clearance with its bounds (E3) | clearance verdicts |
+| an assertion: `{ value, relation, bound }`, for `≥`, `≤` and `=`, or a requirement decided with no value: a clearance with its bounds (E3), a release, a least draft (DRAFT-DESIGN DR6) | the verdicts |
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of

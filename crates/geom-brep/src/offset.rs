@@ -17,7 +17,7 @@
 //! | cone | `radial·cos α − axis·sin α` on the `v > 0` nappe | apex slides `−axis·(d/sin α)` |
 //! | nurbs | — | typed refusal ([`OffsetError::NotClosedUnderOffset`]) |
 //!
-//! Every carried field (frames, axes, `u_ref`, `half_angle`) is copied
+//! Every carried field (frames, axes, `u_ref`, `slope`) is copied
 //! verbatim — the mint is a struct-update on public fields (D2), a
 //! sibling of `sweep`'s `wall_surface` mint switch.
 //!
@@ -80,7 +80,7 @@
 //!   — torus: margin `major − (minor + d)`, the ring convention `R > r`.
 //!
 //! **Why the cone needs no refusal**: the mint carries `axis`,
-//! `u_ref`, and `half_angle` verbatim and translates the apex along
+//! `u_ref`, and `slope` verbatim and translates the apex along
 //! the stored unit axis by the finite scalar `d/sin α` (`sin α ∈
 //! (0, 1)` for the stored convention), so no stored field approaches a
 //! validity edge as `d` varies — unlike the radius kinds, whose stored
@@ -120,6 +120,13 @@ pub enum Nappe {
     /// `v < 0`: the nappe below the apex, whose own chart normal is the
     /// action's negated.
     Mirror,
+}
+
+/// Opening `Positive`, mirror `Negative`: the side of the apex it is on.
+impl geom_core::k_stats::Answer for Nappe {
+    fn says(self) -> geom_core::k_stats::Says {
+        (self == Self::Opening).says()
+    }
 }
 
 impl Nappe {
@@ -168,19 +175,15 @@ impl Nappe {
 pub struct ConeOffset<T: geom_core::Real> {
     /// The cone's axis line from its apex.
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     d: T,
 }
 
 impl<T: geom_core::Real> ConeOffset<T> {
     /// The action of offsetting the cone about `axis` (from its apex) of
-    /// `half_angle` by the signed distance `d`.
-    pub fn new(axis: geom::Line<T>, half_angle: T, d: T) -> Self {
-        Self {
-            axis,
-            half_angle,
-            d,
-        }
+    /// `slope` by the signed distance `d`.
+    pub fn new(axis: geom::Line<T>, slope: geom::ConeSlope<T>, d: T) -> Self {
+        Self { axis, slope, d }
     }
 
     /// The minted cone's apex, `apex − axis·(d/sin α)`.
@@ -190,13 +193,13 @@ impl<T: geom_core::Real> ConeOffset<T> {
     /// trip's only slack is one rounded operation per leg: the apex
     /// coordinate addition here and the matching subtraction back.
     pub fn apex(&self) -> geom_core::Point3<T> {
-        self.axis.origin - self.axis.dir.get() * (self.d / self.half_angle.sin())
+        self.axis.origin - self.axis.dir.get() * (self.d / self.slope.sin())
     }
 
-    /// The chart parameter shift: `v ↦ v + d·cot α` at matched `u`.
+    /// The chart parameter shift: `v ↦ v + d/k` at matched `u`, `k = tan α`
+    /// the cone's slope.
     pub fn shift(&self) -> T {
-        let (sin_a, cos_a) = self.half_angle.sin_cos();
-        self.d * (cos_a / sin_a)
+        self.d / self.slope.get()
     }
 
     /// The displacement the action applies to `p`, a point of the BASE
@@ -214,7 +217,7 @@ impl<T: geom_core::Real> ConeOffset<T> {
     /// maps there) and the recovery poisons, which is the honest
     /// answer: the apex has no tangent plane to push along.
     pub fn displacement(&self, nappe: Nappe, p: geom_core::Point3<T>) -> geom_core::Vec3<T> {
-        let (sin_a, cos_a) = self.half_angle.sin_cos();
+        let (sin_a, cos_a) = self.slope.sin_cos();
         let radial = (p - self.axis.origin)
             .reject_from(self.axis.dir.get())
             .normalize();
@@ -274,6 +277,10 @@ pub enum OffsetError<T: geom_core::Real> {
     ApproxNesting,
     /// The operand is a spindle sheet, whose offset has no lane yet.
     SpindleSheet,
+    /// The operand is a spheroid, whose offset has no lane yet: the
+    /// surface at a constant distance from a spheroid is no spheroid, so
+    /// it is a fitted offset's, as a spline's is.
+    Spheroid,
     /// A refusal predicate escalated: the margin landed in the
     /// ambiguity band or was poisoned (escalate-never-guess, D4 ¶3).
     Escalated {
@@ -319,6 +326,10 @@ impl<T: geom_core::Real> core::fmt::Display for OffsetError<T> {
             Self::SpindleSheet => write!(
                 f,
                 "the surface is a spindle sheet, whose offset is not built. {NOT_YET_ENDING}"
+            ),
+            Self::Spheroid => write!(
+                f,
+                "the surface is a spheroid, whose offset is not built. {NOT_YET_ENDING}"
             ),
             Self::Escalated { source } => source
                 .undecided(
@@ -374,14 +385,14 @@ pub fn offset_surface<T: geom_core::Decide>(
             frame: *frame,
             radius: minted(SurfaceKind::Cylinder, radius.get() + d)?,
         }),
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             // The slide is [`ConeOffset`]'s, which is also what every
             // consumer moving a curve or a parameter with this mint
             // reads: one derivation, three faces, no copy to drift.
-            let apex = ConeOffset::new(frame.axis_line(), half_angle.get(), d).apex();
+            let apex = ConeOffset::new(frame.axis_line(), *slope, d).apex();
             Ok(Surface::Cone {
                 frame: frame.with_origin(apex),
-                half_angle: *half_angle,
+                slope: *slope,
             })
         }
         Surface::Sphere { frame, radius } => Ok(Surface::Sphere {
@@ -432,9 +443,34 @@ pub fn offset_surface<T: geom_core::Decide>(
                 ring,
             })
         }
-        Surface::Spindle { .. } => Err(OffsetError::SpindleSheet),
-        Surface::Nurbs(_) => Err(OffsetError::NotClosedUnderOffset),
-        Surface::Approx(_) => Err(OffsetError::ApproxNesting),
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(kind_refusal(surface)),
+    }
+}
+
+/// **The refusal of a kind [`offset_surface`] mints at no distance.**
+///
+/// # Panics
+///
+/// On a kind it mints.
+fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
+    match surface {
+        Surface::Spheroid { .. } => OffsetError::Spheroid,
+        Surface::Spindle { .. } => OffsetError::SpindleSheet,
+        Surface::Nurbs(_) => OffsetError::NotClosedUnderOffset,
+        Surface::Approx(_) => OffsetError::ApproxNesting,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => {
+            unreachable!(
+                "kind_refusal: offset_surface mints a {}",
+                surface.kind().name()
+            )
+        }
     }
 }
 
@@ -464,8 +500,9 @@ pub fn offset_surface<T: geom_core::Decide>(
 /// refusal of `from`'s kind, where it has one independent of `d`:
 /// [`OffsetError::NotClosedUnderOffset`] for a NURBS,
 /// [`OffsetError::ApproxNesting`] for an approximating surface,
-/// [`OffsetError::SpindleSheet`] for a spindle sheet. No `d` mints
-/// anything from any of them, so there is none to answer.
+/// [`OffsetError::SpindleSheet`] for a spindle sheet,
+/// [`OffsetError::Spheroid`] for a spheroid. No `d` mints anything from
+/// any of them, so there is none to answer.
 /// [`OffsetDistanceError::KindsDiffer`] when `onto` is an analytic kind
 /// other than `from`'s: the mint never changes kind, so the two are not
 /// an offset pair.
@@ -507,7 +544,7 @@ pub fn offset_distance<T: geom_core::Real>(
         (
             Surface::Cone {
                 frame: cone_frame_2,
-                half_angle,
+                slope,
                 ..
             },
             Surface::Cone {
@@ -516,13 +553,15 @@ pub fn offset_distance<T: geom_core::Real>(
         ) => {
             let (apex, axis) = (cone_frame_2.origin(), cone_frame_2.axis());
             let onto_apex = cone_frame.origin();
-            Ok((apex - onto_apex).dot(axis) * half_angle.sin())
+            Ok((apex - onto_apex).dot(axis) * slope.sin())
         }
-        (Surface::Nurbs(_), _) => Err(OffsetDistanceError::Offset(
-            OffsetError::NotClosedUnderOffset,
-        )),
-        (Surface::Approx(_), _) => Err(OffsetDistanceError::Offset(OffsetError::ApproxNesting)),
-        (Surface::Spindle { .. }, _) => Err(OffsetDistanceError::Offset(OffsetError::SpindleSheet)),
+        (
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_),
+            _,
+        ) => Err(OffsetDistanceError::Offset(kind_refusal(from))),
         (from, onto) => Err(OffsetDistanceError::KindsDiffer {
             from: from.kind(),
             onto: onto.kind(),

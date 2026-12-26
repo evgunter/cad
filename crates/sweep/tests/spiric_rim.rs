@@ -342,7 +342,7 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 /// chart lane's torus row), and the STEP writer, which now WRITES an
 /// export-only spline, refuses this body for a different reason than "no
 /// arm": the sagitta certificate cannot state `ε/4` under the node cap
-/// at the kernel's ε (`work/curved/spiric-step-spline-bound-is-second-order.md`),
+/// at the kernel's ε (`work/export/spiric-step-spline-bound-is-second-order.md`),
 /// which is why the row asserts that exact `kind` rather than any
 /// `spiric…` prefix — the day the bound is fixed this row must move,
 /// loudly. The at-rest gate a boolean operand is finished through no
@@ -754,7 +754,7 @@ fn a_displaced_azimuth_constant_reds_at_every_sample() {
 /// factor of 3·10⁸ — so `ε/4 = 2.5e-10` is unreachable under the
 /// 1024-node cap and the arm answers
 /// `UnsupportedCurve { kind: "spiric: export tolerance not met" }`.
-/// Filed as `work/curved/spiric-step-spline-bound-is-second-order.md`.
+/// Filed as `work/export/spiric-step-spline-bound-is-second-order.md`.
 ///
 /// That refusal is also the row that kills §6's named mutant for this
 /// row: with the node cap ignored the loop does not refuse here at
@@ -1181,21 +1181,26 @@ mod interval_rows {
                 // so check 1's admitted-drift term reads the bracket's
                 // own width instead of a bit-zero difference
                 // (`EnvelopeStatement::SpiricIdentity`'s per-scalar
-                // paragraph). The f64 twin's row pins the exact zero;
-                // what this row pins is that the bracket's price stays
-                // at rounding level rather than growing into a claim.
-                // The gate is at ROUNDING LEVEL, not at ε: the measured
-                // bracket is `[-1.5e-323, 2.84e-15]` and ε is 1e-9, so a gate at ε could not see the price
-                // growing by four orders. The lower end is only required
-                // to straddle zero — outward rounding may put it a
-                // denormal below.
+                // paragraph), and the record holds its upper end. The
+                // f64 twin's row pins the exact zero; what this row pins
+                // is that the bracket's price stays at rounding level
+                // rather than growing into a claim. The gate is at
+                // ROUNDING LEVEL, not at ε: the upper end has measured
+                // `1.5e-16` to `2.84e-15` and ε is 1e-9, so a gate at ε
+                // could not see the price growing by four orders.
                 assert!(
-                    cert.envelope.lo() <= 0.0
-                        && cert.envelope.lo() >= -1e-300
-                        && cert.envelope.hi() <= 1e-13,
+                    (0.0..=1e-13).contains(&cert.envelope),
                     "the bracket's own width, metered, is at rounding level \
-                     (measured [-1.5e-323, 2.84e-15]): {:?}",
+                     (measured at most 2.84e-15): {:?}",
                     cert.envelope
+                );
+                // That end alone would pass an image certainly off its
+                // carrier by less. The bracket of the sampled miss reaches
+                // down to nothing, but for a denormal of outward rounding.
+                assert!(
+                    (-1e-300..=0.0).contains(&cert.max_residual.lo()),
+                    "no sample is certainly off the carrier: {:?}",
+                    cert.max_residual
                 );
             }
         }

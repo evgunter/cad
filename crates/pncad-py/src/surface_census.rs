@@ -34,10 +34,11 @@
 //!
 //! `pncad.pyi`, as TEXT. The stub is a faithful stand-in for the
 //! compiled module because `tests/test_stubs.py` pins the two to each
-//! other name for name; reading it instead of importing `pncad` is
-//! what lets this census run on the default build path, with no
-//! `python` feature, no interpreter and nothing built — the same
-//! argument `tests/test_binding_census.py` makes for its own scan.
+//! other name for name and parameter for parameter; reading it
+//! instead of importing `pncad` is what lets this census run on the
+//! default build path, with no `python` feature, no interpreter and
+//! nothing built — the same argument `tests/test_binding_census.py`
+//! makes for its own scan.
 //!
 //! What it therefore does NOT check: that a spelling means what its
 //! kernel name means. `PathOpen.to` is claimed here to be the Python
@@ -411,10 +412,6 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.line_to",
             "PathDirected.line_to",
         ]),
-        Verb::ContinueTo => Spelling::NotBound {
-            would_be: &["PathDirectedPoint.continue_to"],
-            reason: "Python writes the same leg as `.tangent().line_to(target)`",
-        },
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
             "PathDirectedPoint.arc_to",
@@ -426,8 +423,8 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirected.ellipse_to",
         ]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
-        Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
-        Verb::FilletArc => Bound(&["PathDirected.fillet_arc", "PathDirectedPoint.fillet_arc"]),
+        Verb::Fillet => Bound(&["PathDirected.fillet"]),
+        Verb::FilletArc => Bound(&["PathDirected.fillet_arc"]),
         Verb::ArcFillet => Bound(&[
             "Open.arc_fillet",
             "PathPoint.arc_fillet",

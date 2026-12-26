@@ -413,6 +413,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. } => true,
@@ -471,6 +472,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -826,6 +828,26 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "hollowed",
     );
+    // One side leaned about the box's top.
+    let faces = pncad::select::all_faces(session.evaluation().expect("landed"), block);
+    let (caps, sides): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+    run(
+        &mut session,
+        SessionOp::AddDraft {
+            target: block,
+            walls: vec![sides[0].clone()],
+            neutral: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            pull: viewer::session::PullSense::AgainstTheNormal,
+            angle: ang(0.03),
+        },
+        "leaned",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -880,6 +902,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                     by: len(0.01),
                 }],
             )],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         "skin",
@@ -1278,7 +1301,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
     let rows = viewer::frame::check_rows(
         report,
         session.landed_pair().expect("landed"),
-        session.current(),
+        session.whole_run(),
     );
     let row = rows
         .iter()

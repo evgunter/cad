@@ -19,7 +19,8 @@
 //! it.
 //!
 //! **The singular points** are [`singular_points`], the one home every
-//! reader asks: a sphere's two poles ([`sphere_poles`]), a cone's apex
+//! reader asks: a sphere's or a spheroid's two poles ([`sphere_poles`],
+//! at the radius along the axis), a cone's apex
 //! and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
 //! own frame; and a spline net's collapsed sides ([`collapsed_sides`]),
 //! each boundary iso whose control points are all one stored point,
@@ -291,7 +292,8 @@ pub fn sheet_apex_copy<T: Decide>(
 
 /// **A sphere's two poles**, north first: its centre plus and minus its
 /// unit `axis` times its radius. The one spelling of them, which
-/// [`singular_points`] states for a sphere's chart.
+/// [`singular_points`] states for a sphere's chart, and for a spheroid's
+/// at its polar radius.
 pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, Point3<T>); 2] {
     let geom::Line {
         origin: center,
@@ -303,19 +305,21 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
     ]
 }
 
-/// **A surface's singular points, the one home**: a sphere's two poles,
-/// north first ([`sphere_poles`]), a cone's apex, and a spindle sheet's
-/// two apexes ([`sheet_apexes`]), from the chart's own frame; a spline
-/// net's collapsed sides ([`collapsed_sides`]), an `Approx` read through
-/// its fitted net; none for a plane, a cylinder or a ring torus.
+/// **A surface's singular points, the one home**: a sphere's or a
+/// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex,
+/// and a spindle sheet's two apexes ([`sheet_apexes`]), from the chart's
+/// own frame; a spline net's collapsed sides ([`collapsed_sides`]), an
+/// `Approx` read through its fitted net; none for a plane, a cylinder or
+/// a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
-        Surface::Sphere { .. } | Surface::Cone { .. } | Surface::Spindle { .. } => {
-            ChartInverse::of(surface)
-                .map(|chart| analytic_points(&chart))
-                .unwrap_or_default()
-        }
+        Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Cone { .. }
+        | Surface::Spindle { .. } => ChartInverse::of(surface)
+            .map(|chart| analytic_points(&chart))
+            .unwrap_or_default(),
         Surface::Nurbs(_) | Surface::Approx(_) => surface
             .spline_chart()
             .map(|net| {
@@ -333,6 +337,7 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
     let axis = chart.frame().axis_line();
     match chart.arm() {
         ChartArm::Sphere { radius } => sphere_poles(axis, radius).to_vec(),
+        ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
         ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
         ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
@@ -1546,11 +1551,14 @@ enum ShapeKind<T> {
 }
 
 impl<T: Decide> Shape<T> {
+    /// `None` for a spheroid, whose area element has no closed `g` here
+    /// yet: its walk is unread ([`Unread::Loop`]).
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
+            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
+            ChartArm::Spheroid { .. } => return None,
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
                 ShapeKind::Other
             }
@@ -1782,6 +1790,13 @@ fn sum_walk<T: Decide>(
     for (j, &(i, uv)) in charted.iter().enumerate() {
         (v_lo, v_hi) = (v_lo.min(uv.y), v_hi.max(uv.y));
         let (k, next) = charted[(j + 1) % m];
+        // A step is certified under a sixteenth of a turn, except one across
+        // a skipped sample on a singular point or within reach of one on the
+        // loop, which can be half a turn long ([`step_bound`]). That one
+        // stands for a detour round the point on one side or the other. The
+        // two sum to windings one apart, so the winding is not every
+        // member's; which side of the loop any other point is on is the same
+        // by either, and that is what the walk is read for.
         let step = geom_core::period::Period::angle().near(next.x - uv.x, T::zero());
         total = total + step;
         let term = -(shape.g(uv.y) + shape.g(next.y)) * T::from_f64(0.5) * step;
@@ -2006,6 +2021,51 @@ mod refusal_rows {
         assert_eq!(Undecided::of(&why), Some(Undecided::EveryPoint));
     }
 
+    /// **A spheroid's singular points are its two poles**, north first,
+    /// at its polar radius along the axis, where its chart's `u` partial
+    /// vanishes.
+    #[test]
+    fn a_spheroids_singular_points_are_its_poles() {
+        use super::Singularity;
+        use geom::Surface;
+        use geom_core::{Point3, Vec3};
+        for (a, c) in [(2.5, 1.25), (1.25, 3.0)] {
+            let s = Surface::Spheroid {
+                frame: geom::Frame::new(
+                    Point3::new(-0.5, 4.0, 1.25),
+                    Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
+                    Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
+                ),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let [(first, north), (second, south)] = super::singular_points(&s)[..] else {
+                panic!("a spheroid has two poles")
+            };
+            assert_eq!((first, second), (Singularity::North, Singularity::South));
+            let quarter = core::f64::consts::FRAC_PI_2;
+            for (pole, v) in [(north, quarter), (south, -quarter)] {
+                assert!(pole.distance(s.eval(0.3, v)) < 1e-14, "({a}, {c}) at {v}");
+                assert!(s.deriv_u(0.3, v).norm() < 1e-14);
+            }
+            assert!((north.distance(south) - 2.0 * c).abs() < 1e-14);
+        }
+    }
+
+    /// **A loop's walk about a spheroid's pole has no shape to read**: a
+    /// sphere's at either radius would be another surface's area element.
+    #[test]
+    fn a_spheroids_walk_has_no_shape() {
+        use geom_core::{Point3, Vec3};
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let Ok(chart) = super::ChartInverse::of(&s) else {
+            panic!("a spheroid is an analytic chart")
+        };
+        assert!(super::Shape::of(&chart, Vec::new(), 1e-8).is_none());
+    }
+
     /// **Each reading's refusal**: a margin is ranked by itself, a
     /// straddle and a walk that does not read are limits, and a sampled
     /// edge that does not settle is unsettled (it moves with the band and
@@ -2183,6 +2243,64 @@ mod corner_rows {
             matches!(boxed, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1 && !open,
             "{boxed:?}, asked {asked} times, open {open}"
         );
+    }
+}
+
+/// **A loop through a singular point says which side the other one is on**,
+/// at either way round the one it passes through.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod detour_rows {
+    use geom::{Curve3, Frame, SpindleSheet, Surface};
+    use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
+
+    use super::{Singularity, holds};
+    use crate::FaceSense;
+    use crate::props::LoopEdge;
+
+    /// Half the cap of a spindle sheet: two meridians half a turn apart that
+    /// meet at its upper apex, closed by half a parallel. Whether the lower
+    /// apex is on the face, each way round it.
+    fn half_cap<T: Decide>() -> [Option<bool>; 2] {
+        let (o, one, half) = (T::zero(), T::one(), T::from_f64(0.5));
+        let z = Vec3::unit_z();
+        let sheet = Surface::Spindle {
+            frame: Frame::new(Point3::origin(), z, Vec3::unit_x()),
+            sheet: SpindleSheet::fixture(-half, one, Tol::witness()),
+        };
+        let rise = T::pi() / T::from_f64(3.0);
+        let meridian = |out: Vec3<T>, aligned, ends: (u32, u32)| {
+            let arc = Curve3::circle(
+                Point3::origin() - out * half,
+                out.cross(z),
+                Size::fixture(one),
+                out,
+            );
+            LoopEdge::hand_built(arc, o, rise, aligned, ends.0, ends.1)
+        };
+        let rim = Curve3::circle(Point3::origin(), z, Size::fixture(half), Vec3::unit_x());
+        let edges = [
+            meridian(Vec3::unit_x(), true, (0, 1)),
+            meridian(-Vec3::unit_x(), false, (1, 2)),
+            LoopEdge::hand_built(rim, o, T::pi(), false, 2, 0),
+        ];
+        let band = Band::linear(Tol::witness()).unwrap();
+        [FaceSense::ALONG, FaceSense::AGAINST]
+            .map(|sense| holds(&sheet, &[&edges], sense, Singularity::SheetApexDown, band).ok())
+    }
+
+    /// The step across the apex is half a turn, which a box leaves astride
+    /// the mark; the side it answers is the point's. The winding is not
+    /// pinned: it is one more or less by the way the step is taken. Red where
+    /// the step is held both ways round: the box then reads no side.
+    #[test]
+    fn a_half_turn_through_an_apex_leaves_the_other_ones_side_read() {
+        let point = half_cap::<f64>();
+        assert!(
+            matches!(point, [Some(a), Some(b)] if a != b),
+            "the far apex is on one side: {point:?}"
+        );
+        assert_eq!(half_cap::<Interval>(), point);
     }
 }
 

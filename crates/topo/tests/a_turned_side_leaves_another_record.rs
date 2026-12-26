@@ -67,7 +67,8 @@ fn points() -> Vec<[f64; 3]> {
     out
 }
 
-/// Rays leave one row, the answer's; and where two members answer
+/// An answer leaves one row, its own, whether rays or the boundary pass
+/// gave it; and where two members answer
 /// differently their records differ, at the side's own row wherever each
 /// was placed by rays.
 #[test]
@@ -100,7 +101,7 @@ fn members_that_answer_differently_hold_different_records() {
             match side {
                 Ok(SolidContainment::In) => assert_eq!(rows, [Sign::Negative], "{q:?}"),
                 Ok(SolidContainment::Out) => assert_eq!(rows, [Sign::Positive], "{q:?}"),
-                Ok(SolidContainment::OnBoundary) => assert_eq!(rows, [], "{q:?}"),
+                Ok(SolidContainment::OnBoundary) => assert_eq!(rows, [Sign::Zero], "{q:?}"),
                 Err(_) => assert!(rows.is_empty() && !log.escalations.is_empty(), "{q:?}"),
             }
             assert!(
