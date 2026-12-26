@@ -22,8 +22,17 @@ use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeKey, query};
 
 const DELTA: f64 = 1e-3;
 
+#[cfg(feature = "older-tolerance")]
 fn tol() -> Tol {
     Tol::witness()
+}
+
+#[cfg(not(feature = "older-tolerance"))]
+fn tol() -> Tol {
+    Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    })
 }
 
 /// `loops` on the plane `z = z0`, extruded up `h`.
