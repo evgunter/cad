@@ -105,7 +105,7 @@ fn door_pose(
             (
                 geom::Surface::Cone {
                     frame: frame(c, axis, m),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 c + g * s,
                 nu,

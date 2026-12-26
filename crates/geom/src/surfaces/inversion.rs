@@ -89,7 +89,9 @@ pub const INVERT_DEPTH: u32 = 64;
 /// survive the discard. A radius wide enough to hold more of the surface
 /// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
-// work-bound: cap — refuses as `SurfaceInversionRefusal::Budget`; a reader's own refusal can then state the band's edge for the distance
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — a section's branch is marched in place of the carrier whose image has no entry; everywhere else it refuses as `SurfaceInversionRefusal::Budget`
 pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one

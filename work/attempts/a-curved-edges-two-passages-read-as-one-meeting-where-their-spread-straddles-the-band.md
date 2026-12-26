@@ -2,11 +2,12 @@
 id: a-curved-edges-two-passages-read-as-one-meeting-where-their-spread-straddles-the-band
 kind: issue
 title: a curved edge's two passages read as one meeting where their spread straddles the band
-status: parked
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P2
 cost: M
-blocked_on: [a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge]
+pr: 10504
 rides_with: a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge
 ---
 
@@ -35,3 +36,10 @@ straddles Kε over the leaf, comparing the leaf's answer with its
 members'.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-24, PR 10504)
+
+As the fix says. The row that shows it reads `curved_edges::fold` itself
+over a box and at its members
+(`two_passages_across_the_bands_edge_are_no_one_meeting`): no body was
+found that gives one edge two such passages.

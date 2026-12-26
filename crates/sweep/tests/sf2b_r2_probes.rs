@@ -74,14 +74,11 @@ fn cone_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
 
 fn describe_cones(what: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
-        if let Ok(Surface::Cone {
-            frame, half_angle, ..
-        }) = body.face_surface(k)
-        {
+        if let Ok(Surface::Cone { frame, slope, .. }) = body.face_surface(k) {
             let (apex, axis) = (frame.origin(), frame.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
-                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={half_angle:?}",
+                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={slope:?}",
                 f.sense.same_sense(),
                 apex,
                 axis

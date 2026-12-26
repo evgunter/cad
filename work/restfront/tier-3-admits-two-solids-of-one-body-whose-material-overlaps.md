@@ -55,7 +55,7 @@ own shell, passes tier 3′ too.
 
 - **Tier 3 is local by design.** `validate_geometric`'s banner ("Tier 3 is local") gives any check across two solids to the census.
 - **An overlap between pieces is reported, not refused.** Ev's ruling on PR 7068 (DESIGN `[operations.operators]`, `[topology.tiers]`; fork-log row 287) supersedes this row's premise ("the pieces of one body never overlap"). The `⊔` gate (`finish_assembled`) finishes both witnesses and reports `InstanceInterference` (and `UnrecordedContact` ×4 for the crossing pair).
-- **The blend witness no longer builds.** It refuses `BlendError::FaceClearance` (PR 4143). The behaviour Ev ruled for, a fillet reaching a neighbouring piece building with a finding, is `work/band/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md` (parked).
+- **The blend witness no longer builds.** It refuses `BlendError::FaceClearance` (PR 4143). The behaviour Ev ruled for, a fillet reaching a neighbouring piece building with a finding, is `work/bypiece/a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance.md` (parked).
 
 Pins: `crates/topo/tests/two_solids_whose_material_overlaps.rs`.
 

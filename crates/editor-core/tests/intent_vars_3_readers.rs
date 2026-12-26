@@ -346,9 +346,10 @@ fn the_symbol_survives_a_rename() {
     .doc;
     let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
     let bound =
-        |doc: &ProfileDoc| match editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf)
+        |doc: &ProfileDoc| match *editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf)
             .expect("binds")
-            .bindings[&w]
+            .binding(w)
+            .expect("bound")
         {
             editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{other:?}"),

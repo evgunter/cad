@@ -4,7 +4,9 @@
 //! island it reads, wherever its vertices and its closing plane stand.
 
 use super::turn::{LoopTurnEdge, LoopTurnUnread, LoopTurnWhy, Region};
-use super::turn_rows::{EPS, P, area, band, named, norm, still_turns, sub, thin_loop};
+use super::turn_rows::{
+    EPS, FINER, P, SAMPLED, area, band, named, norm, still_turns, sub, thin_loop, turns_over,
+};
 use super::wall::{NoClosedForm, WallClosing, WallEdge, Wave, unrolled};
 use super::*;
 use crate::joint::Deck;
@@ -622,7 +624,7 @@ fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
     if held && rng.below(3) > 0 {
         island = stand_off(rng, island, e)?;
     }
-    (held && is_simple(&island.sampled(24))).then_some(island)
+    (held && is_simple(&island.sampled(SAMPLED))).then_some(island)
 }
 
 /// `island` with its vertices and its closing plane off its curves, as far
@@ -693,7 +695,7 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         let e = EPS[i % 3];
         let steep = i % 4 == 3;
         let island = if steep {
-            crests(&mut rng, e).filter(|island| is_simple(&island.sampled(24)))
+            crests(&mut rng, e).filter(|island| is_simple(&island.sampled(SAMPLED)))
         } else {
             thin_island(&mut rng, e)
         };
@@ -703,10 +705,12 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         // The bends can carry an edge past the corner across from it, and
         // the island is then clockwise: its points are followed the other
         // way round, so that a movement is always held to one sense.
-        let mut stood = island.sampled(24);
+        let mut stood = island.sampled(SAMPLED);
+        let mut finer = island.sampled(FINER);
         let ccw = area(&stood) > 0.0;
         if !ccw {
             stood.reverse();
+            finer.reverse();
         }
         let Ok(turn) = island.read(e) else {
             refused += 1;
@@ -724,7 +728,7 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         for k in 0..6 {
             let to = moved(&mut rng, island.radius, &stood, e, k == 0);
             assert!(
-                still_turns(&to),
+                !turns_over((&stood, &to), &finer),
                 "ε {e:e}: {island:?} turned over by {to:?}: {}",
                 fuzz::replay()
             );
@@ -733,6 +737,42 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
     assert!(
         read > 0 && narrow > 0 && crested > 0 && refused > 0,
         "{read} read, {narrow} on a narrow wall, {crested} between two crests, {refused} refused"
+    );
+}
+
+/// **A movement is held to the loop, and not to the chords that it is
+/// sampled in**: on a wall of 34 ε, a crest that bends within a quarter of ε.
+/// A point stands 1.026 ε off the loop, and the island is read. The
+/// [`SAMPLED`] chords cut the crest and leave no point ε off them, so the
+/// worst movement turns them over, and turns no loop over.
+#[test]
+fn a_crest_sharper_than_its_sample_is_turned_over_in_the_sample_alone() {
+    let e = 1e-9;
+    let mut island = Island::new(34.267 * e, &[[-7.547 * e, 0.0], [7.547 * e, 0.0]])
+        .bent(&[-106.612 * e, -95.574 * e])
+        .at([2.8217, 0.14687]);
+    island.stood = vec![
+        ([-0.116 * e, -0.274 * e], -0.042 * e),
+        ([0.324 * e, 0.847 * e], 0.394 * e),
+    ];
+    let own = island.closing_section().unwrap();
+    let steep = (own.a.hypot(own.b) / island.radius).hypot(1.0);
+    island.closed_on = Some(Section {
+        c: own.c - 0.123 * e * steep,
+        ..own
+    });
+    assert_eq!(island.read(e), Ok(NonzeroSign::Negative));
+    let [stood, finer] = [SAMPLED, FINER].map(|n| {
+        let mut points = island.sampled(n);
+        points.reverse();
+        points
+    });
+    let mut rng = Rng::from_seed(0);
+    let to = moved(&mut rng, island.radius, &stood, e, true);
+    assert!(!still_turns(&to), "the sample still turns");
+    assert!(
+        !turns_over((&stood, &to), &finer),
+        "the loop is turned over"
     );
 }
 

@@ -357,12 +357,9 @@ impl Quadric {
                     radius: Interval::from_certified(radius.get()),
                 }
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) =
-                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                let (sin_a, cos_a) = crate::implicit::cone_sin_cos(slope, Interval::from_certified);
                 Self::Cone {
                     apex: point(apex),
                     axis: unit(axis),
@@ -655,6 +652,7 @@ fn finish(sin: Interval, m: [Interval; 2]) -> Result<Floors, Unstated> {
 /// sagitta), and its box is what the floors are read over, so cutting
 /// buys floors that read the carrier rather than its net: the rows of
 /// `tests/section_bounds.rs` pin how close they come.
+// work-bound: unspendable — every piece is read, and how near the carrier the floors come turns on how many
 const PIECES: u8 = 8;
 
 /// One span's Bernstein rows: the homogeneous points `w·P` and the

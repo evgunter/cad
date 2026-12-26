@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
-use profile::{SketchPlane, test_support::bulge_loop};
+use profile::{End, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
@@ -311,8 +311,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 fn counts<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
@@ -733,12 +734,13 @@ fn a_hole_beside_the_rim_builds_where_it_clears_the_strips() {
 }
 
 /// **A crease at one corner**: the arc between the same feet sweeps `δ`
-/// short of the turn. A definite crease refuses at predicate 4; one well
-/// below the run's band (a hundredth of its ε, at every eps row) is the
-/// input's tolerance, and builds.
+/// short of the turn, well below the run's band (a hundredth of its ε, at
+/// every eps row): the input's tolerance, and the rim builds as one chain.
+/// A definite crease is a corner of its own
+/// (`band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`).
 #[test]
-fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
-    for delta in [0.2, tol().eps() * 1e-2, tol().eps() * 1e-4] {
+fn a_corner_creased_below_the_band_builds() {
+    for delta in [tol().eps() * 1e-2, tol().eps() * 1e-4] {
         let o = rounded(
             &[(-1.0, -0.6), (1.0, -0.6), (1.0, 0.6), (-1.0, 0.6)],
             &[0.3; 4],
@@ -747,17 +749,9 @@ fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
         let body = prism::<f64>(&o, 0.0, 0.5);
         let rim = rim_where(&body, 0.5, |_| true);
         let got = fillet_edges(&at_rest(&body, tol()), &rim, 0.1, tol());
-        if delta > 1e-3 {
-            assert!(
-                matches!(&got, Err(e) if matches!(e.error, BlendError::ChainNotG1 { .. })),
-                "δ = {delta}: a definite crease refuses at predicate 4, got {:?}",
-                got.as_ref().map(|_| ()).map_err(|e| &e.error)
-            );
-        } else {
-            let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
-            validate_geometric(&out.body, tol())
-                .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
-        }
+        let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
+        validate_geometric(&out.body, tol())
+            .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
     }
 }
 
@@ -773,25 +767,35 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }

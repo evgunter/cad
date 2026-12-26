@@ -1033,8 +1033,10 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 }
 
 /// The spans a sampled carrier starts from.
+// work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
 /// The bisections one carrier's refinement may make.
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
 const SAMPLED_CUTS: Cap = Cap::new(
     &Counted {
         name: "sampled_carrier_cuts",
@@ -1042,8 +1044,9 @@ const SAMPLED_CUTS: Cap = Cap::new(
     },
     1 << 14,
 );
-/// The depth past which a span is read at its samples: a floor, and no
-/// cap, since its parameter step is then below every carrier's resolution.
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
+// work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -1281,8 +1284,11 @@ impl<T: Real> LoopWalk<T> {
 
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
+// work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
@@ -1543,7 +1549,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
+            ChartArm::Cone { slope } => ShapeKind::Cone(slope.sin(), slope.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
                 ShapeKind::Other
@@ -1776,6 +1782,13 @@ fn sum_walk<T: Decide>(
     for (j, &(i, uv)) in charted.iter().enumerate() {
         (v_lo, v_hi) = (v_lo.min(uv.y), v_hi.max(uv.y));
         let (k, next) = charted[(j + 1) % m];
+        // A step is certified under a sixteenth of a turn, except one across
+        // a skipped sample on a singular point or within reach of one on the
+        // loop, which can be half a turn long ([`step_bound`]). That one
+        // stands for a detour round the point on one side or the other. The
+        // two sum to windings one apart, so the winding is not every
+        // member's; which side of the loop any other point is on is the same
+        // by either, and that is what the walk is read for.
         let step = geom_core::period::Period::angle().near(next.x - uv.x, T::zero());
         total = total + step;
         let term = -(shape.g(uv.y) + shape.g(next.y)) * T::from_f64(0.5) * step;
@@ -2098,11 +2111,14 @@ mod corner_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// Where a point lies on the loops, or what is left unread.
+    type Place<T> = Result<Option<Lies<T>>, Unread<T>>;
+
     /// Where the origin lies on a right-angled triangle whose corner stands
     /// at `(p, 0)`, its two legs a unit long and leaving it away from the
     /// origin, the corner itself listed last (`2`); and how often a corner
     /// is read on the log, and whether anything is left open there.
-    fn placed<T: StoresFoot>(p: T) -> (Result<Option<Lies<T>>, Unread<T>>, usize, bool) {
+    fn placed<T: StoresFoot>(p: T) -> (Place<T>, usize, bool) {
         let (o, h) = (T::zero(), T::from_f64(core::f64::consts::FRAC_1_SQRT_2));
         let at = |x: T, y: T| Point3::new(p + x, y, o);
         let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
@@ -2174,6 +2190,64 @@ mod corner_rows {
             matches!(boxed, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1 && !open,
             "{boxed:?}, asked {asked} times, open {open}"
         );
+    }
+}
+
+/// **A loop through a singular point says which side the other one is on**,
+/// at either way round the one it passes through.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod detour_rows {
+    use geom::{Curve3, Frame, SpindleSheet, Surface};
+    use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
+
+    use super::{Singularity, holds};
+    use crate::FaceSense;
+    use crate::props::LoopEdge;
+
+    /// Half the cap of a spindle sheet: two meridians half a turn apart that
+    /// meet at its upper apex, closed by half a parallel. Whether the lower
+    /// apex is on the face, each way round it.
+    fn half_cap<T: Decide>() -> [Option<bool>; 2] {
+        let (o, one, half) = (T::zero(), T::one(), T::from_f64(0.5));
+        let z = Vec3::unit_z();
+        let sheet = Surface::Spindle {
+            frame: Frame::new(Point3::origin(), z, Vec3::unit_x()),
+            sheet: SpindleSheet::fixture(-half, one, Tol::witness()),
+        };
+        let rise = T::pi() / T::from_f64(3.0);
+        let meridian = |out: Vec3<T>, aligned, ends: (u32, u32)| {
+            let arc = Curve3::circle(
+                Point3::origin() - out * half,
+                out.cross(z),
+                Size::fixture(one),
+                out,
+            );
+            LoopEdge::hand_built(arc, o, rise, aligned, ends.0, ends.1)
+        };
+        let rim = Curve3::circle(Point3::origin(), z, Size::fixture(half), Vec3::unit_x());
+        let edges = [
+            meridian(Vec3::unit_x(), true, (0, 1)),
+            meridian(-Vec3::unit_x(), false, (1, 2)),
+            LoopEdge::hand_built(rim, o, T::pi(), false, 2, 0),
+        ];
+        let band = Band::linear(Tol::witness()).unwrap();
+        [FaceSense::ALONG, FaceSense::AGAINST]
+            .map(|sense| holds(&sheet, &[&edges], sense, Singularity::SheetApexDown, band).ok())
+    }
+
+    /// The step across the apex is half a turn, which a box leaves astride
+    /// the mark; the side it answers is the point's. The winding is not
+    /// pinned: it is one more or less by the way the step is taken. Red where
+    /// the step is held both ways round: the box then reads no side.
+    #[test]
+    fn a_half_turn_through_an_apex_leaves_the_other_ones_side_read() {
+        let point = half_cap::<f64>();
+        assert!(
+            matches!(point, [Some(a), Some(b)] if a != b),
+            "the far apex is on one side: {point:?}"
+        );
+        assert_eq!(half_cap::<Interval>(), point);
     }
 }
 

@@ -170,8 +170,7 @@ pub enum FacesDeclined {
 
 /// **The most control points the stage reads** (module docs).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a stage that spends it hands the pair to the reading of the whole
+/// A stage that spends it hands the pair to the reading of the whole
 /// surfaces, so the count picks which of the two answers.
 ///
 /// Measured on 2026-12-24, and re-taken by no row: the
@@ -179,6 +178,7 @@ pub enum FacesDeclined {
 /// costliest wall of `faces/cases.txt` with no loop that clears reads
 /// 85 992. The loops there that no width of cell settles run on past a
 /// million.
+// work-bound: construction — the reading of the whole surfaces answers in the stage's place
 const WORK: usize = 100_000;
 
 /// The widest a cell is taken at an end, as a fraction of the rectangle, on
@@ -301,11 +301,11 @@ impl Ends {
             },
             // Along a ruling, away from the apex or toward it, a face ends
             // at an edge unless it ends at the apex.
-            (Surface::Cone { frame, half_angle }, FaceEnds::Axial(z)) => Self {
+            (Surface::Cone { frame, slope }, FaceEnds::Axial(z)) => Self {
                 origin: frame.origin(),
                 dirs: [frame.axis(), zero, zero],
                 ends: both(0, z, 0.0, &|h| {
-                    Ok(positive(h.abs())?.then(|| 1.0 / half_angle.cos()))
+                    Ok(positive(h.abs())?.then(|| 1.0 / slope.cos()))
                 })?
                 .into(),
             },
