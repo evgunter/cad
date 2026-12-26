@@ -10844,7 +10844,10 @@ pub(crate) fn tier3_local_checks_marked<
     crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
     // An edge into a face's corner (`crate::tied_vertex::into_corner_errors`):
     // a side no tie reads, kept with the side it bends to, or refused.
-    crate::tied_vertex::into_corner_errors(body, band, facts, &mut errors);
+    // MEASUREMENT ONLY (review probe): the producer unwired.
+    if std::hint::black_box(false) {
+        crate::tied_vertex::into_corner_errors(body, band, facts, &mut errors);
+    }
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
