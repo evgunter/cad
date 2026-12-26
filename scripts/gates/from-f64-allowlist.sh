@@ -96,9 +96,11 @@
 #                 held to a module only test builds compile (TESTDOOR);
 #   scalar        a `Real` impl's own embed, forwarding to its value
 #                 scalar's. HELD: the site stands in a method written
-#                 `fn from_f64(x: f64) -> Self` (or `from_computed`),
-#                 which no free function can be, and the last `impl`
-#                 the file opened before it is `impl .. Real for ..`;
+#                 `fn from_f64(x: f64) -> Self` (or `from_computed`, or
+#                 `-> Self::Value` where the embed leaves the tangent
+#                 off), which no free function can be, and the last
+#                 `impl` or `trait` the file opened before it is
+#                 `impl .. Real for ..`;
 #   concrete      a point of the concrete `Interval`. HELD: it stands
 #                 only at a receiver spelled `Interval`, and every such
 #                 site carries it. A LABEL: that the `f64` is exact;
@@ -215,12 +217,14 @@ from_f64_sites() {
       # it, and whether that declaration is bare `pub` (public API) or
       # crate-private (`pub(crate)`, `pub(super)` or none).
       if (GR_FILE != file) { file = GR_FILE; fn = "-"; vis = "-"; imp = "-"; under = 0 }
-      # The embed of a `Real` impl: the last `impl` the file opened is one
-      # of `Real`, and the `fn` is the trait method as an impl writes it
-      # (`fn from_f64(x: f64) -> Self`, which no free function can be).
-      # The view holds no braces, so where an impl ends is not read.
+      # The embed of a `Real` impl: the last `impl` or `trait` the file
+      # opened is an impl of `Real`, and the `fn` is the trait method as an
+      # impl writes it (`fn from_f64(x: f64) -> Self`, or `-> Self::Value`
+      # where the embed leaves the tangent off, which no free function can
+      # be). The view holds no braces, so where an impl ends is not read.
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
-      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/) ? "real-impl" : "-"
+      if (t ~ /^[ \t]*(pub([ \t]*[(][^)]*[)])?[ \t]+)?(unsafe[ \t]+)?trait[ \t]/) under = 0
+      if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self(::Value)?[ \t]*$/) ? "real-impl" : "-"
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
@@ -453,7 +457,7 @@ gate_plant_clean() {
     printf '    // from_f64: owed(owed-row) — a point-free lift, owed\n'
     printf '    let _ = v.map(T::from_f64);\n'
     printf '    a + b\n}\n'
-    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        // from_f64: scalar — the impl forwards\n        X(Y::from_f64(x))\n    }\n}\n'
+    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        // from_f64: scalar — the impl forwards\n        X(Y::from_f64(x))\n    }\n    fn from_computed(x: f64) -> Self::Value {\n        // from_f64: scalar — the impl forwards\n        Y::from_f64(x)\n    }\n}\n'
     printf 'fn hull(lo: f64) -> Interval {\n    // from_f64: concrete — an end the hull is formed at, exact\n    Interval::from_f64(lo) + <Interval as Real>::from_f64(lo) + <geom_core::Interval as geom_core::Real>::from_f64(lo)\n}\n'
     printf 'fn mix<T: Real>(lo: f64, foot: P) -> (T, Interval) {\n    (\n        // from_f64: owed(owed-row) — a foot, owed\n        T::from_f64(foot.z),\n        // from_f64: concrete — an end, exact\n        Interval::from_f64(lo),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_f64(x.lo()); }\n}\n'
@@ -500,6 +504,9 @@ plant_unlisted_deref() { printf 'pub fn g<T: Real>() -> T {\n    T::from_f64(*LA
 plant_unlisted_call() { printf 'pub fn g<T: Real>() -> T {\n    T::from_f64(-SCREAMING_FN() * 2.0)\n}\n' >> "$1/$fixture_file"; }
 plant_free_scalar() {
   printf 'pub fn from_computed<T: Real>(x: f64) -> T {\n    // from_f64: scalar — says it is an impl\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
+}
+plant_trait_default_scalar() {
+  printf 'pub trait Q: Real {\n    fn from_computed(x: f64) -> Self::Value {\n        // from_f64: scalar — says it is an impl\n        Self::Value::from_f64(x)\n    }\n}\n' >> "$1/$fixture_file"
 }
 plant_second_door() {
   printf 'impl Other {\n    pub fn integer<T: Real>(x: f64) -> T {\n        // from_f64: door — says it is the door\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
@@ -592,6 +599,7 @@ gate_selftest() {
   from_f64_case UNMARKED plant_one_more_concrete
   from_f64_case UNMARKED plant_concrete_in_a_new_file
   from_f64_case WHERE plant_free_scalar
+  from_f64_case WHERE plant_trait_default_scalar
   from_f64_case WHERE plant_second_door
   from_f64_case WHERE plant_door_twice
   from_f64_case WHERE plant_relabel_door

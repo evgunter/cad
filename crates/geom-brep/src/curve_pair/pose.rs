@@ -167,7 +167,8 @@
 //!   meetings in one order, so which is taken is off the log
 //!   (`EdgePairPose::Across`, `k_stats::steer`, ledger row
 //!   F33, at [`Band::least`]), and a tie or an undecided difference
-//!   reads the first. **What is order-free**: the route (apart, level,
+//!   reads the first. What the log holds of the
+//!   two is `curve_pair::by_either_way`'s to say. **What is order-free**: the route (apart, level,
 //!   across, escalation) depends only on the pair, and across planes
 //!   the harmonic read is the same in either order wherever the choice
 //!   decides. In one plane the arms below parametrize the first conic
@@ -1438,7 +1439,14 @@ pub fn pose<T: geom::StoresFoot>(
     match super::method(ka, kb) {
         Method::Closed(arm) => {
             let ends = end_candidates(a, b, band);
-            closed(arm, (a, b), Coplanarity::Read, (&[], &ends), band).map_err(PoseRefusal::Closed)
+            closed(
+                arm,
+                (a, b),
+                (Coplanarity::Read, &Way::new(false)),
+                (&[], &ends),
+                band,
+            )
+            .map_err(PoseRefusal::Closed)
         }
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
     }
@@ -1454,6 +1462,38 @@ pub(super) enum Coplanarity {
     Given,
 }
 
+/// **One way of reading a pair's pose**: which of two conics is read across
+/// the other's plane ([`super::by_either_way`]). A pair that is never read
+/// across the other's plane reads alike by both.
+#[must_use]
+pub(super) struct Way {
+    /// Whether it is the conic that the pick passes.
+    other: bool,
+    /// Whether the reading came to the pick, which says whether the two ways
+    /// differ.
+    reached: core::cell::Cell<bool>,
+}
+
+impl Way {
+    /// The pick's way, or the `other`.
+    pub(super) fn new(other: bool) -> Self {
+        let reached = core::cell::Cell::new(false);
+        Self { other, reached }
+    }
+
+    /// Whether the reading came to the pick.
+    pub(super) fn reached(&self) -> bool {
+        self.reached.get()
+    }
+
+    /// Whether the second conic is the one read, `second` where the pick
+    /// names it.
+    fn takes(&self, second: bool) -> bool {
+        self.reached.set(true);
+        second != self.other
+    }
+}
+
 /// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
 /// found and `ends` those ends as they were read ([`end_candidates`]): the
 /// one search for their feet. An end left undecided is not among them, and
@@ -1461,7 +1501,7 @@ pub(super) enum Coplanarity {
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    planes: Coplanarity,
+    (planes, way): (Coplanarity, &Way),
     (known, ends): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -1479,14 +1519,14 @@ pub(super) fn closed<T: geom::StoresFoot>(
             let (known, ends) = back();
             Ok(swapped(line_conic((b, a), planes, (&known, &ends), band)?))
         }
-        Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, planes, read, band),
+        Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, (planes, way), read, band),
         Arm::EllipseCircle | Arm::EllipseEllipse => {
-            conic_conic((a, b), Coplanar::Ellipses, planes, read, band)
+            conic_conic((a, b), Coplanar::Ellipses, (planes, way), read, band)
         }
         Arm::CircleEllipse => {
             let (known, ends) = back();
             let read = (&known[..], &ends[..]);
-            let pose = conic_conic((b, a), Coplanar::Ellipses, planes, read, band)?;
+            let pose = conic_conic((b, a), Coplanar::Ellipses, (planes, way), read, band)?;
             Ok(swapped(pose))
         }
     }
@@ -3321,7 +3361,7 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
-    planes: Coplanarity,
+    (planes, way): (Coplanarity, &Way),
     (known, feet): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3398,14 +3438,15 @@ fn conic_conic<T: geom::StoresFoot>(
         // Which conic to read across the other's plane steers the search
         // (ledger row F33): each reading decides or escalates on its own
         // rows, the window certifies a tangent pair's touch either way, and
-        // both list the meetings in one order ([`across_other`]). **At a tie
+        // both list the meetings in one order ([`across_other`]), being one
+        // question ([`super::by_either_way`]). **At a tie
         // the first is read**: the difference is antisymmetric bit for bit,
         // so at `f64` only an exact zero reads by argument order.
         let across_b = match steer(EdgePairPose::Across, Margin::of(by_b), "F33") {
             Pick::Positive => true,
             Pick::Negative | Pick::Tie => false,
         };
-        if across_b {
+        if way.takes(across_b) {
             let flipped: Vec<_> = known.iter().copied().map(flip).collect();
             let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
             return Ok(across_other(read?));
@@ -4921,8 +4962,8 @@ mod level_rows;
 mod root_rows {
     use super::super::Arm;
     use super::{
-        Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, closed, conic_of, end_candidates,
-        transverse,
+        Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, Way, closed, conic_of,
+        end_candidates, transverse,
     };
     use geom_core::{Band, Point3, Size, Tol, Vec3};
 
@@ -4990,7 +5031,7 @@ mod root_rows {
         closed(
             Arm::LineConic,
             (&l, &k),
-            Coplanarity::Read,
+            (Coplanarity::Read, &Way::new(false)),
             (&known, &end_candidates(&l, &k, band)),
             band,
         )

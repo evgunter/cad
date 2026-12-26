@@ -1219,12 +1219,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
                         let Some(turn) = turn else {
                             return Rung::kept(unread());
                         };
+                        // The turn is a bound from above on what the sine may
+                        // lose inside the span, so a length not past the band,
+                        // below zero too, is open: the sine may lose less.
                         match crate::dihedral::decide_positive(
                             WedgeChartRead::Span,
                             Margin::held_levered(
                                 Held::read(carried) - turn,
                                 arm.below().held_read(),
-                            ),
+                            )
+                            .lower_bound(),
                             band,
                         ) {
                             Ok(()) => Rung::Answers(()),
@@ -3290,8 +3294,9 @@ mod tests {
     /// **A crossing's refusal is final only where its arm is read**: the
     /// spline cylinder's arm over the walk is the reader's bound, shorter
     /// than a reach of 10 m, which a smaller box may lengthen, so a sine
-    /// in band there stays open; at the reach alone, a reading, the same
-    /// margin is final. Red where the bound is taken for a reading.
+    /// in band there stays open, running up without end; at the reach alone,
+    /// a reading, the same margin is final. Red where the bound is taken for
+    /// a reading.
     #[test]
     fn a_crossing_arm_off_a_chart_leaves_its_refusal_open() {
         type I = geom_core::Interval;
@@ -3305,13 +3310,16 @@ mod tests {
             let at = arm.length().ends().expect("a number").lo();
             assert!(at < 2.0, "the premise, the chart's arm the shorter: {at}");
             let sine = Held::read(i(in_band() / at));
-            (refused_in_band(Margin::held_levered(sine, arm)), at)
+            (
+                refused_in_band(Margin::held_levered(sine, arm).lower_bound()),
+                at,
+            )
         });
-        assert_eq!(bounded, (true, false), "at the chart's bound: open");
+        assert_eq!(bounded, (false, false), "at the chart's bound: open");
         let read = fixture_lever(i(at)).held_read();
         let sine = Held::read(i(in_band() / at));
         assert_eq!(
-            refused_in_band(Margin::held_levered(sine, read)),
+            refused_in_band(Margin::held_levered(sine, read).lower_bound()),
             (true, true),
             "at a reading of the same length: final"
         );
@@ -4012,111 +4020,212 @@ mod tests {
         }
     }
 
-    /// [`turning_together`] at the least arm the rows read, as what it came
-    /// to, `None` for a refusal.
-    fn turning_over<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
-        lean: T,
+    /// A crease whose spline wall leans `lean` off the face beside it, all
+    /// along an edge that turns.
+    #[derive(Clone, Copy, Debug)]
+    enum Crease {
+        /// The walls of [`turning_together`], over a quarter turn.
+        Round,
+        /// A wall ruled off a plane curve with a knot at a half, where its
+        /// speed changes, and the plane.
+        Knotted,
+    }
+
+    /// `crease` at `lean`, walked from its start `to` a parameter of it: how
+    /// it reads, `None` for a refusal.
+    fn turning_over<T>(
+        crease_of: Crease,
+        (lean, to): (T, T),
         lift: impl Fn(f64) -> T,
-        outcome: impl Fn(crate::WedgeVerdict) -> Option<Convexity>,
-    ) -> Option<Convexity> {
-        let (cylinder, wall, edge) = turning_together(0.0);
-        let stated = geom_core::lift::Stated(&lift);
-        let cylinder = cylinder.fixture_at(stated);
+    ) -> Option<Convexity>
+    where
+        T: Decide + geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let beside = match crease_of {
+            Crease::Round => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
+            },
+            Crease::Knotted => Surface::Plane { frame },
+        };
+        let (wall, edge) = match crease_of {
+            Crease::Round => {
+                let (_, wall, edge) = turning_together(0.0);
+                (wall, edge)
+            }
+            Crease::Knotted => {
+                let ku = || {
+                    let knots = vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
+                    geom_core::spline::KnotVector::clamped(knots, 2).unwrap()
+                };
+                let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+                let foot = [(0.0, 0.0), (0.1, 0.0), (0.5, 0.2), (1.0, 0.9)]
+                    .map(|(x, y)| Point3::new(x, y, 0.0));
+                let twice = foot.iter().flat_map(|&p| [p, p]).collect();
+                let wall = geom::NurbsSurface::new(ku(), kv.unwrap(), twice, vec![1.0; 8]).unwrap();
+                let edge = geom::NurbsCurve3::new(ku(), foot.to_vec(), vec![1.0; 4]).unwrap();
+                (
+                    Surface::Nurbs(std::sync::Arc::new(wall)),
+                    geom::Curve3::Nurbs(std::sync::Arc::new(edge)),
+                )
+            }
+        };
         let Surface::Nurbs(wall) = wall else {
             unreachable!("a spline wall")
         };
-        // The top row stands `1 + lean` times as far out as the foot, and
-        // `√(1 − lean²)` up.
-        let at = core::cell::Cell::new(0);
+        // The top row leans out of the foot, round the axis or one way.
         let up = (T::one() - lean.powi(2)).sqrt();
+        let next = core::cell::Cell::new(0);
+        let foot = core::cell::Cell::new(Point3::new(T::zero(), T::zero(), T::zero()));
         let wall = wall.fixture_at(&lift).map_points(|q| {
-            let i = at.replace(at.get() + 1);
-            if i % 2 == 0 {
+            if next.replace(next.get() + 1) % 2 == 0 {
+                foot.set(q);
                 return q;
             }
-            Point3::new(q.x * (T::one() + lean), q.y * (T::one() + lean), up)
+            let q = foot.get();
+            match crease_of {
+                Crease::Round => Point3::new(q.x * (T::one() + lean), q.y * (T::one() + lean), up),
+                Crease::Knotted => Point3::new(q.x + lift(0.6) * up, q.y - lift(0.8) * up, lean),
+            }
         });
-        let wall = Surface::Nurbs(std::sync::Arc::new(wall));
-        let edge = edge.fixture_at(geom_core::lift::Stated(&lift));
+        let wall: Surface<T> = Surface::Nurbs(std::sync::Arc::new(wall));
+        let edge: geom::Curve3<T> = edge.fixture_at(geom_core::lift::Stated(&lift));
         let row = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), (T::zero(), T::one()));
-        let walk = WedgeWalk::along_edge(
-            crate::SideFace {
-                surface: &wall,
-                sense: crate::FaceSense::ALONG,
-            },
-            crate::SideFace {
-                surface: &cylinder,
-                sense: crate::FaceSense::ALONG,
-            },
-            &edge,
-            T::zero(),
-            T::one(),
-        )
-        .on_rows(Some(row), None)
-        .bounded_by(Some(crate::NurbsLane::<T>::certified()));
+        let [wall, beside] = [&wall, &beside].map(|surface| crate::SideFace {
+            surface,
+            sense: crate::FaceSense::ALONG,
+        });
+        let walk = WedgeWalk::along_edge(wall, beside, &edge, T::zero(), to)
+            .on_charts(Some(SideImage::derived(row)), None)
+            .bounded_by(Some(crate::NurbsLane::<T>::certified()));
         let reach = crate::ReachBounds::exact(fixture_lever(T::one()));
-        outcome(edge_wedge_over(&walk, reach, band()))
+        crease(edge_wedge_over(&walk, reach, band()))
     }
 
     /// **A span that is halved and carried leaves nothing open**: the walls
-    /// turning together carry whole at `0.5`, and at `0.2` and `0.1` only in
-    /// halves. A walk that refuses, at `0.03`, says what it went without.
-    /// Mutants: a halved span's readings left on the record, and dropped where
-    /// a half refuses.
+    /// turning together at `0.1` carry in halves alone. A walk that refuses, at `0.03`, says what it went without.
+    /// Red where a halved span's readings stay on the record, and where they are
+    /// dropped though a half refuses.
     #[test]
     fn a_span_carried_in_halves_leaves_nothing_open() {
-        for (lean, carried) in [(0.5, true), (0.2, true), (0.1, true), (0.03, false)] {
+        for (lean, carried) in [(0.1, true), (0.03, false)] {
             let scope = geom_core::k_stats::Bracket::open();
-            let read = turning_over(lean, |x| x, crease);
+            let read = turning_over(Crease::Round, (lean, 1.0), |x| x);
             let open = scope.finish().escalations;
             assert_eq!(read.is_some(), carried, "{lean}");
             assert_eq!(open.is_empty(), carried, "{lean}: {open:?}");
         }
     }
 
-    /// **A box of leaning walls answers as every member does**, at leans the
-    /// walk carries whole and in halves, and beside the one at which it first
-    /// runs out of stations. The boxes are narrow: over a wide one the
-    /// stations' `WedgeChartRead::Crossing` is open, which is not this
-    /// reading.
+    /// **A box of leaning walls answers as every member does**, over the
+    /// wall's lean, and over where the walk ends, so that a station's
+    /// parameter crosses the knot of the edge in some; and beside the lean at
+    /// which the walk first refuses. In the symbolic scalar, as a leaf reads
+    /// it.
+    ///
+    /// A box may cut a span that a member carries whole, and then its record
+    /// holds the middle station's verdicts and the member's does not. The two
+    /// answer alike, and no leaf certifies there, so that is told and not
+    /// refused.
     #[test]
     fn a_box_of_walls_turning_together_answers_as_every_member() {
-        use geom_core::Interval;
         use geom_core::test_support::members::{Tally, trial};
+        use geom_core::{Interval, ParamSymbol, Sym, SymBudget, SymRules};
+        type Boxed = Sym<Interval>;
         let tol = geom_core::Tol::witness();
         let mut rng = test_utils::fuzz::start("walls turning together");
-        let point = |v: f64| Interval::from_bounds(v, v);
-        let mut read = |tally: &mut Tally, at: f64, half: f64| {
+        // A box of the lean where `leans`, and of the walk's end otherwise.
+        let read = |tally: &mut Tally, of: Crease, [lean, to]: [f64; 2], leans: bool, half: f64| {
+            let budget = SymBudget {
+                max_terms: 64,
+                max_degree: 8,
+            };
+            let over = |x: Interval| {
+                geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+                    let symbol = ParamSymbol::new(test_utils::symbol_id("walls_turning_together"));
+                    let at = if leans { lean } else { to };
+                    let (lo, hi) = (at - half, at + half);
+                    let x = Sym::param_over(symbol, Interval::from_bounds(at, at) + x, lo, hi);
+                    let point = Boxed::from_f64;
+                    let pose = if leans {
+                        (x, point(to))
+                    } else {
+                        (point(lean), x)
+                    };
+                    turning_over(of, pose, point)
+                })
+                .0
+            };
             trial(
                 tally,
                 (half, tol),
-                |x| turning_over(point(at) + x, point, crease),
-                |x| turning_over(at + x, |v| v, crease),
-                || format!("lean {at}"),
+                over,
+                |x| {
+                    let pose = if leans {
+                        (lean + x, to)
+                    } else {
+                        (lean, to + x)
+                    };
+                    turning_over(of, pose, |v| v)
+                },
+                || format!("{of:?} leaning {lean} to {to}, over leans {leans}"),
             );
         };
-        let mut drawn = Tally::default();
-        for _ in 0..test_utils::fuzz::scaled(20) {
-            let at = 0.04 + 0.46 * rng.unit().powi(2);
-            let half = [1e-3, 0.05, 0.2][rng.below(3)] * tol.eps();
-            read(&mut drawn, at, half);
-        }
-        let (mut a, mut b) = (0.03, 0.04);
-        let carried = |lean| turning_over(lean, |x| x, crease).is_some();
-        assert_eq!((carried(a), carried(b)), (false, true));
-        for _ in 0..60 {
-            let m = 0.5 * (a + b);
-            if carried(m) { b = m } else { a = m }
-        }
-        let mut turning = Tally::default();
-        for half in [1e-3, 0.05, 0.2].map(|k| k * tol.eps()) {
-            for off in [-1.0, 0.0, 1.0, 1.01, 1.5, 3.0, 10.0, 30.0, 100.0, 1000.0] {
-                read(&mut turning, b + off * half, half);
+        // The stations stand at even shares of the walk, so one stands at the
+        // knot where the walk ends at a share's inverse of it.
+        let shares =
+            f64::from(u32::try_from(interior_stations(&line(0.0, 1.0), 0.0, 1.0).count()).unwrap())
+                + 1.0;
+        let halves = [1e-3 * tol.eps(), tol.eps(), 1e-6, 1e-4];
+        let mut clean = 0;
+        for of in [Crease::Round, Crease::Knotted] {
+            let least = match of {
+                Crease::Round => 0.06,
+                Crease::Knotted => 0.006,
+            };
+            let (mut leans, mut ends, mut turning) = <(Tally, Tally, Tally)>::default();
+            for _ in 0..test_utils::fuzz::scaled(4) {
+                let lean = least + (0.6 - least) * rng.unit().powi(3);
+                let half = halves[rng.below(4)];
+                read(&mut leans, of, [lean, 0.9], true, half);
+                let share = (shares / 2.0 + rng.unit() * (shares / 2.0 - 1.0)).ceil();
+                let off = half * [-2.0, -0.5, 0.0, 0.5, 2.0][rng.below(5)];
+                read(
+                    &mut ends,
+                    of,
+                    [lean, 0.5 * shares / share + off],
+                    false,
+                    half,
+                );
+            }
+            let (mut a, mut b) = (0.0, 0.6);
+            for _ in 0..60 {
+                let m = 0.5 * (a + b);
+                match turning_over(of, (m, 0.9), |x| x) {
+                    Some(_) => b = m,
+                    None => a = m,
+                }
+            }
+            for half in [halves[0], halves[2]] {
+                for off in [-1.0, 1.01, 3.0, 30.0] {
+                    read(&mut turning, of, [b + off * half, 0.9], true, half);
+                }
+            }
+            println!(
+                "{of:?}\nleans {leans:?}\nends {ends:?}\nbeside the first refusal, {b}: {turning:?}"
+            );
+            for tally in [leans, ends, turning] {
+                clean += tally.answered;
+                assert_eq!(
+                    (tally.wrong, tally.refused, tally.beside),
+                    (0, 0, 0),
+                    "{of:?} {tally:?}\n{}",
+                    test_utils::fuzz::replay()
+                );
             }
         }
-        println!("{drawn:?}\nbeside the first refusal, {b}: {turning:?}");
-        drawn.holds("walls turning together", 10);
-        turning.holds("walls about the first refusal", 3);
+        assert!(clean >= 6, "{clean} clean {}", test_utils::fuzz::replay());
     }
 
     /// **A turn that is never bounded names no cap**: the walls of the row

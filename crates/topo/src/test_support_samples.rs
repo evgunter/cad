@@ -237,10 +237,8 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
         ChartRegionError::PeriodFold,
         ChartRegionError::CarrierTilt,
         ChartRegionError::TouchingBoundary,
-        ChartRegionError::DegenerateLoop {
-            face,
-            r#loop: LoopKey::default(),
-        },
+        ChartRegionError::DegenerateLoop { face },
+        ChartRegionError::SenseInverted { face },
         ChartRegionError::ShortLoop {
             face,
             r#loop: LoopKey::default(),
@@ -1892,6 +1890,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
+        ValidationError::TorusFaceOutsideItsLoops { face },
         ValidationError::ChartSingularityNotAVertex {
             face,
             point: geom_brep::chart_singularity::Singularity::North,

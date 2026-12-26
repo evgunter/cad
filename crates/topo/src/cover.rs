@@ -257,9 +257,26 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> T {
     let near = cover.nearest_from(site);
+    boundary_nearest(body, face, site, band).map_or(near, |bound| near.max(bound))
+}
+
+/// **The nearest a plane face's boundary stands from `site`, where that
+/// bounds the face** ([`face_nearest`]): what topo reads of the nearest past
+/// the cover's own. `None` for any other face, and where the least point is
+/// not placed definitely `Out`.
+///
+/// # Panics
+///
+/// As [`face_cover`].
+pub(crate) fn boundary_nearest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    site: &geom::cover::Site<T>,
+    band: Band,
+) -> Option<T> {
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
-        return near;
+        return None;
     };
     let (origin, normal) = (frame.origin(), frame.axis_unit());
     let least = match *site {
@@ -283,8 +300,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         })
         .is_some();
     match boundary_cover(body, f) {
-        Ok(boundary) if out => near.max(boundary.nearest_from(site)),
-        _ => near,
+        Ok(boundary) if out => Some(boundary.nearest_from(site)),
+        _ => None,
     }
 }
 
@@ -339,9 +356,11 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// - **Cone**: the convex hull of the boundary and, where the face may
 ///   hold the apex, the apex: the rulings run through it. A face holds
 ///   the apex only where a loop winds round the axis
-///   ([`cone_hull_may_miss_apex`]). Met with the carrier's frustum over the
-///   heights the hull spans ([`Cover::cone`]), which is measured about
-///   the axis ([`Cover::about`]).
+///   ([`cone_hull_may_miss_apex`]). Met with the carrier's surface between
+///   the feet of its boundary on it ([`Cover::cone`]: read along the cone's
+///   own rulings, so that a boundary within the tolerance of the cone
+///   misplaces it by no more at any slope), which is measured about
+///   the axis and off the cone's two lines ([`Cover::about`]).
 /// - **Sphere, torus, spindle**: the whole carrier, met with the region of
 ///   the face's one chart window ([`window_cover`],
 ///   [`bounded_chart_window`]): the chart rectangle or latitude zone its
@@ -542,12 +561,15 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             } else {
                 Apex::MayHold
             };
-            let hull = base(apex);
-            let frustum = hull
-                .as_ref()
-                .ok()
-                .and_then(|h| Cover::cone(frame, *slope, h));
-            and_proven(hull, frustum)
+            let boundary = bounded.then(|| boundary_cover(body, f));
+            let hull = match &boundary {
+                Some(read) => face_cover_unproven(surface, bounded, apex, || read.clone()),
+                None => base(apex),
+            };
+            let surface = boundary
+                .and_then(Result::ok)
+                .and_then(|b| Cover::cone(frame, *slope, &apex.with(frame, b)?));
+            and_proven(hull, surface)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
             and_proven(base(Apex::MayHold), window())
@@ -2040,6 +2062,10 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// read band-free. `false` for a loop that does not close, a sign not
 /// decided, and a face on the complement's side: each leaves the face its
 /// latitudes at best ([`bounded_chart_window`]), which is only looser.
+///
+/// On a ring torus a face on the other side is what is left outside its
+/// loop, which `geom_brep::props::is_rest_of_torus` decides off the closed
+/// form, and says why there are two readings.
 ///
 /// The loop comes back as [`area_sense`] cut it.
 fn is_bounded_side<'a, T: Decide>(
