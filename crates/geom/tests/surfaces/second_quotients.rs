@@ -72,6 +72,7 @@ fn the_second_quotients_are_the_partials_pointwise() {
         (axis_u, axis_v),
         CellBlock::points(&points, &weights),
         (2, 2),
+        true,
     )
     .unwrap();
     assert_eq!((cu, cv), (2, 2), "the pieces per axis");

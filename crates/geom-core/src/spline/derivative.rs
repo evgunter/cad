@@ -1900,31 +1900,34 @@ pub fn cell_quotients<T: Real>(
 }
 
 /// **The surface statement's pieces at both orders** on one cell block
-/// (module docs, "The second order"): [`cell_quotients`] with
-/// `S_u × S_v`, and beside each piece its [`CellSecondQuotients`], with
-/// the piece count per direction (as [`cell_quotients`]'). `None` as
-/// [`cell_quotients`].
+/// (module docs, "The second order"): [`cell_quotients`], and beside
+/// each piece its [`CellSecondQuotients`], with the piece count per
+/// direction (as [`cell_quotients`]'). `area` asks for `S_u × S_v` as
+/// well. `None` as [`cell_quotients`].
 #[allow(clippy::type_complexity)]
 pub fn cell_second_quotients<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     block: CellBlock<'_, T>,
     splits: (usize, usize),
+    area: bool,
 ) -> Option<(
     (usize, usize),
     Vec<(CellQuotients<T>, CellSecondQuotients<T>)>,
 )> {
     let counts = halving_counts(splits);
     let whole = cell_whole(axes, block, Second::All)?;
-    Some((counts, second_pieces(&whole, counts)?))
+    Some((counts, second_pieces(&whole, counts, area)?))
 }
 
-/// The pieces of a block at both orders, `counts` per direction.
+/// The pieces of a block at both orders, `counts` per direction, with the
+/// area when `area`.
 #[allow(clippy::type_complexity)]
 fn second_pieces<T: Real>(
     whole: &Homogeneous<T>,
     counts: (usize, usize),
+    area: bool,
 ) -> Option<Vec<(CellQuotients<T>, CellSecondQuotients<T>)>> {
-    whole_pieces(whole, counts, true)?
+    whole_pieces(whole, counts, area)?
         .into_iter()
         .map(|(first, second)| Some((first, second?)))
         .collect()
@@ -2006,7 +2009,7 @@ pub fn cell_second_quotients_and_ruled(
     let block = CellBlock::points_about(points, weights, frame);
     let whole = cell_whole(axes, block, Second::All)?;
     let counts = halving_counts(splits);
-    let own = second_pieces(&whole, counts)?;
+    let own = second_pieces(&whole, counts, true)?;
     let (au, av) = (Axis::of(axes.0)?, Axis::of(axes.1)?);
     let ruled = [true, false]
         .into_iter()
@@ -2014,7 +2017,7 @@ pub fn cell_second_quotients_and_ruled(
     let ruled = match ruled {
         None => None,
         Some(whole) => Some(
-            second_pieces(&whole, counts)?
+            second_pieces(&whole, counts, true)?
                 .into_iter()
                 .map(
                     |(CellQuotients { u, v, area }, CellSecondQuotients { uu, uv, vv })| {
@@ -2108,11 +2111,16 @@ fn whole_pieces<T: Real>(
     // Every quotient is formed once over the cell and halved into its
     // pieces, each weight power halved once for every quotient over it
     // ([`shared_pieces`]): `S_u` and `S_v` share `W²`, and the area and
-    // the second partials share `W³`. With the second order the area is
-    // formed whatever `area` asks: `CellSecondQuotients` readers take it
-    // beside them.
-    let first = whole.first_raised(area || whole.second.is_some())?;
+    // the second partials share `W³`.
+    let first = whole.first_raised(area)?;
     let [u, v] = shared_pieces([&first.u.numer, &first.v.numer], first.u.power(), counts)?;
+    let beside = |uu: Vec<_>, uv: Vec<_>, vv: Vec<_>| -> Vec<_> {
+        uu.into_iter()
+            .zip(uv)
+            .zip(vv)
+            .map(|((uu, uv), vv)| Some(CellSecondQuotients { uu, uv, vv }))
+            .collect()
+    };
     let (area, second) = match (&first.area, whole.second_raised()) {
         (Some(a), Some(s)) => {
             // Every `W³` is `W²·W` of the same `W` (`area_raised`,
@@ -2122,20 +2130,22 @@ fn whole_pieces<T: Real>(
                 a.power(),
                 counts,
             )?;
-            let second = uu
-                .into_iter()
-                .zip(uv)
-                .zip(vv)
-                .map(|((uu, uv), vv)| Some(CellSecondQuotients { uu, uv, vv }))
-                .collect();
+            let second = beside(uu, uv, vv);
             (area.into_iter().map(Some).collect(), second)
         }
         (Some(a), None) => {
             let [area] = shared_pieces([&a.numer], a.power(), counts)?;
             (area.into_iter().map(Some).collect(), vec![None; u.len()])
         }
+        (None, Some(s)) => {
+            let [uu, uv, vv] = shared_pieces(
+                [&s.uu.numer, &s.uv.numer, &s.vv.numer],
+                s.uu.power(),
+                counts,
+            )?;
+            (vec![None; u.len()], beside(uu, uv, vv))
+        }
         (None, None) => (vec![None; u.len()], vec![None; u.len()]),
-        (None, Some(_)) => unreachable!("the second order forms the area (`first_raised` above)"),
     };
     let out = u
         .into_iter()
@@ -3119,6 +3129,7 @@ mod tests {
             axes,
             super::CellBlock::Homogeneous { a: &a, w: &w },
             (16, 16),
+            true,
         )
         .expect("a degree-15 second order");
         assert_eq!(counts, (16, 16), "the pieces per axis");
@@ -4086,8 +4097,8 @@ mod tests {
                     .expect("pieces")
                     .len()
             };
-            let second = || {
-                super::cell_second_quotients(axes(), block(), splits)
+            let second = |area| {
+                super::cell_second_quotients(axes(), block(), splits, area)
                     .expect("pieces")
                     .1
                     .len()
@@ -4098,11 +4109,13 @@ mod tests {
                 2,
                 "W² and W³ once each, splits {splits:?}"
             );
-            assert_eq!(
-                weight_halvings(&second),
-                2,
-                "W² and W³ once each, splits {splits:?}"
-            );
+            for with_area in [false, true] {
+                assert_eq!(
+                    weight_halvings(&|| second(with_area)),
+                    2,
+                    "W² and W³ once each, splits {splits:?}, area {with_area}"
+                );
+            }
         }
     }
 
@@ -4224,21 +4237,24 @@ mod tests {
             };
             let (u, v, ar) = (own(&first.u), own(&first.v), own(area));
             let (uu, uv, vv) = (own(&second.uu), own(&second.uv), own(&second.vv));
-            let (got_counts, got) =
-                super::cell_second_quotients(axes(), block(), splits).expect("pieces");
-            assert_eq!(got_counts, counts);
-            assert_eq!(got.len(), u.len());
-            for (k, (f, s)) in got.iter().enumerate() {
-                same(&f.u, &u[k], &format!("S_u piece {k}, splits {splits:?}"));
-                same(&f.v, &v[k], &format!("S_v piece {k}, splits {splits:?}"));
-                same(
-                    f.area.as_ref().expect("the area"),
-                    &ar[k],
-                    &format!("area piece {k}"),
-                );
-                same(&s.uu, &uu[k], &format!("S_uu piece {k}, splits {splits:?}"));
-                same(&s.uv, &uv[k], &format!("S_uv piece {k}, splits {splits:?}"));
-                same(&s.vv, &vv[k], &format!("S_vv piece {k}, splits {splits:?}"));
+            for with_area in [true, false] {
+                let (got_counts, got) =
+                    super::cell_second_quotients(axes(), block(), splits, with_area)
+                        .expect("pieces");
+                assert_eq!(got_counts, counts);
+                assert_eq!(got.len(), u.len());
+                for (k, (f, s)) in got.iter().enumerate() {
+                    let at = format!("piece {k}, splits {splits:?}, area {with_area}");
+                    same(&f.u, &u[k], &format!("S_u {at}"));
+                    same(&f.v, &v[k], &format!("S_v {at}"));
+                    assert_eq!(f.area.is_some(), with_area, "the area asked at {at}");
+                    if let Some(area) = &f.area {
+                        same(area, &ar[k], &format!("area {at}"));
+                    }
+                    same(&s.uu, &uu[k], &format!("S_uu {at}"));
+                    same(&s.uv, &uv[k], &format!("S_uv {at}"));
+                    same(&s.vv, &vv[k], &format!("S_vv {at}"));
+                }
             }
             for with_area in [true, false] {
                 let got =

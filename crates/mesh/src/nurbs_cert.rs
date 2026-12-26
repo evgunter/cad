@@ -136,8 +136,6 @@
 
 use geom::NurbsSurface;
 use geom_brep::patch_bound::{self, PatchBoundError};
-use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, norm_sq};
 use topo::FaceKey;
 
 use crate::types::TessellateError;
@@ -152,27 +150,6 @@ fn face_err(fk: FaceKey, e: PatchBoundError) -> TessellateError {
     }
 }
 
-/// One cell's five squared-sum readings, in [`NurbsFaceBound`]'s field
-/// order (`uu, uv, vv, u, v`) — the single place this crate names which
-/// enclosure feeds which bound.
-///
-/// The cell reports SIGNED componentwise enclosures and this is where
-/// a vector magnitude is read off them: `Σ_c sup²`, whose `√hi`
-/// ([`cell_component`]) bounds the partial's norm. There is no second
-/// reading to choose between — the magnitude assembly the rational arm
-/// used to carry alongside the signed one applied the triangle
-/// inequality to the quotient rule and could not see its cancellations
-/// (issue 1006).
-fn cell_readings(c: &patch_bound::PatchCell) -> [Interval; 5] {
-    [
-        norm_sq(&c.s_uu),
-        norm_sq(&c.s_uv),
-        norm_sq(&c.s_vv),
-        norm_sq(&c.s_u),
-        norm_sq(&c.s_v),
-    ]
-}
-
 /// Certified sup bounds on the three second partials of one described
 /// non-rational NURBS face, over its whole chart rectangle (module
 /// docs). Computed once per face; consumed by the chart lane's grid
@@ -184,7 +161,7 @@ pub(crate) struct NurbsFaceBound {
     /// the exact zero (a degree-1 single-span integral direction, or a
     /// control net whose differences vanish in f64), so the split
     /// selection's degenerate-direction predicates are decided on the
-    /// value rather than on a threshold ([`cell_component`]).
+    /// value rather than on a threshold ([`patch_bound::box_norm_sup`]).
     ///
     /// **On the rational arm the exact zero is the quotient's.** A
     /// degree-1 direction's numerator `M = A″W² − AW″W − 2A′WW′ + 2AW′²`
@@ -281,7 +258,7 @@ impl NurbsFaceBound {
     /// # Degenerate directions — exact arms, decided predicates
     ///
     /// The predicates are `== 0.0` against the assembled enclosures'
-    /// exact zeros ([`cell_component`] preserves them, from a ring that
+    /// exact zeros ([`patch_bound::box_norm_sup`] preserves them, from a ring that
     /// pads only inexact operations), never a threshold — so an arm is
     /// taken only where the assembly proved the zero: an integral
     /// degree-1 direction, or a rational face with a constant weight
@@ -437,31 +414,6 @@ pub(crate) struct CellBound {
     pub bound: NurbsFaceBound,
 }
 
-/// The shared `Σ sup² → sup` collapse: `√hi`, rounded out. A refused
-/// enclosure answers NaN, which every consumer treats as "unbounded/refused".
-///
-/// **An exactly-zero enclosure collapses to exactly `0.0`** — sound
-/// (the sup of the zero enclosure IS zero; the root steps outward only
-/// where it rounds, and `√0` does not round) and load-bearing: the
-/// split selection's degenerate-direction predicates
-/// ([`NurbsFaceBound::split_steps`]) are decided on `== 0.0`, so the
-/// structurally-exact zero of a degree-1 direction must not leave here
-/// as subnormal dust.
-///
-/// **The zero reaches here exact because interval arithmetic's arithmetic keeps
-/// it.** [`norm_sq`] sums the three dependent squares, and the
-/// backend pads only where an
-/// operation was inexact: `0 · 0` is exact by the zero-factor corner
-/// convention and `0 + 0` by the TwoSum witness
-/// (`interval_transcendentals`' `mul_lo`/`mul_hi`, `add_lo`/`add_hi`),
-/// so a direction whose derivative net is the exact zero assembles to
-/// `[0, 0]`, whose root is exactly `[0, 0]`. An enclosure that is merely
-/// NARROW does not, and must not: it is an enclosure of something the
-/// assembly could not prove zero.
-fn cell_component(sq: Interval) -> f64 {
-    sq.sqrt().mag()
-}
-
 /// **The per-cell bounds** (TESS-SPAN, promoted from the #320 sizing
 /// diagnostic): the same certified assembly as [`face_bound`],
 /// reported per knot-span cell instead of maxed over the patch.
@@ -486,6 +438,10 @@ fn cell_component(sq: Interval) -> f64 {
 /// `cert10_whole_face_bound_is_the_per_cell_fold` asserts the
 /// equality.
 ///
+/// **A chart is bounded once, and not once a tessellation**: the table is
+/// held under the chart's numbers ([`patch_bound::chart_sups`]), so a face
+/// that an edit leaves as it was costs a lookup.
+///
 /// # Errors
 ///
 /// As [`patch_bound::patch_cells_across_creases`] — the rational arm
@@ -496,21 +452,18 @@ pub(crate) fn nurbs_cell_bounds(
     n: &NurbsSurface<f64>,
     fk: FaceKey,
 ) -> Result<Vec<CellBound>, TessellateError> {
-    Ok(patch_bound::patch_cells_across_creases(n)
-        .map_err(|e| face_err(fk, e))?
-        .into_iter()
+    let sups = patch_bound::chart_sups(n).map_err(|e| face_err(fk, e))?;
+    Ok(sups
+        .iter()
         .map(|c| CellBound {
             u: c.u,
             v: c.v,
-            bound: {
-                let r = cell_readings(&c);
-                NurbsFaceBound {
-                    muu: cell_component(r[0]),
-                    muv: cell_component(r[1]),
-                    mvv: cell_component(r[2]),
-                    mu1: cell_component(r[3]),
-                    mv1: cell_component(r[4]),
-                }
+            bound: NurbsFaceBound {
+                muu: c.s_uu,
+                muv: c.s_uv,
+                mvv: c.s_vv,
+                mu1: c.s_u,
+                mv1: c.s_v,
             },
         })
         .collect())
@@ -976,7 +929,7 @@ impl NurbsCellGrid {
     /// identity is exact rather than approximate: that function hulls
     /// the per-cell squared-sum ENCLOSURES and collapses once, this one
     /// collapses per cell and takes the f64 max, and
-    /// [`cell_component`] is monotone in the enclosure's `hi` — so
+    /// [`patch_bound::box_norm_sup`] is monotone in the enclosure's `hi` — so
     /// `max_c sqrt(hi_c)` and `sqrt(max_c hi_c)` are the same f64. The
     /// NaN asymmetry that makes interval-level accumulation
     /// load-bearing there does not arise here: [`nurbs_cell_grid`] has
@@ -1498,6 +1451,7 @@ impl NurbsCellGrid {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+    use geom_core::interval::Interval;
     use geom_core::interval::certification::Certification;
 
     thread_local! {
@@ -1989,7 +1943,7 @@ pub(crate) mod tests {
 
     /// A planar bilinear quad is flat: every second-derivative
     /// enclosure assembles to the EXACT zero (the differences of these
-    /// coordinates are exact in f64), which [`cell_component`]
+    /// coordinates are exact in f64), which [`patch_bound::box_norm_sup`]
     /// preserves as `0.0` — the decided degenerate-direction predicate
     /// — and both grid steps come out unconstrained.
     ///
@@ -4576,11 +4530,11 @@ pub(crate) mod tests {
             }
         }
         Some(NurbsFaceBound {
-            muu: cell_component(sq[0]),
-            muv: cell_component(sq[1]),
-            mvv: cell_component(sq[2]),
-            mu1: cell_component(sq[3]),
-            mv1: cell_component(sq[4]),
+            muu: sq[0].sqrt().mag(),
+            muv: sq[1].sqrt().mag(),
+            mvv: sq[2].sqrt().mag(),
+            mu1: sq[3].sqrt().mag(),
+            mv1: sq[4].sqrt().mag(),
         })
     }
 
@@ -4888,11 +4842,11 @@ pub(crate) mod tests {
             assert_eq!(cells.len(), shipped.len());
             for (c, b) in cells.iter().zip(&shipped) {
                 for (what, got, want) in [
-                    ("muu", b.bound.muu, cell_component(norm_sq(&c.s_uu))),
-                    ("muv", b.bound.muv, cell_component(norm_sq(&c.s_uv))),
-                    ("mvv", b.bound.mvv, cell_component(norm_sq(&c.s_vv))),
-                    ("mu1", b.bound.mu1, cell_component(norm_sq(&c.s_u))),
-                    ("mv1", b.bound.mv1, cell_component(norm_sq(&c.s_v))),
+                    ("muu", b.bound.muu, patch_bound::box_norm_sup(&c.s_uu)),
+                    ("muv", b.bound.muv, patch_bound::box_norm_sup(&c.s_uv)),
+                    ("mvv", b.bound.mvv, patch_bound::box_norm_sup(&c.s_vv)),
+                    ("mu1", b.bound.mu1, patch_bound::box_norm_sup(&c.s_u)),
+                    ("mv1", b.bound.mv1, patch_bound::box_norm_sup(&c.s_v)),
                 ] {
                     assert!(
                         got == want,
