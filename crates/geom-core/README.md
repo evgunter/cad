@@ -62,7 +62,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a lower bound asked only whether it shows two things apart is a `DistanceFloor` (`k_stats::decide_apart`, `[verdicts.apart]`), an `f64` or computed in `T`, less the error it names, and a floor in `T` read for one definite sign is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -539,16 +539,13 @@ are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
 share it is held by their construction, or decided at the band. A frame
-read from two stated directions, as a file's, is corrected only while that
-brings it nearer square. So its first reading can move it by rounding, and
-written and read again it does not move.
+read from two stated directions, as a file's or a saved layout's, is
+corrected only while that brings it nearer square. So its first reading
+can move it by rounding, and written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
-
-*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
-(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
 
 ## A stored direction
 

@@ -1691,12 +1691,22 @@ tool refuses" is not so here.
 target's faces did a cut build. Where the line runs through a face of the
 target (two such holes through a plate) every cut tried refused. Two blocks
 that touch along an edge are recorded by the `⊔`, and their cuts and unions
-pass tier 3′ or refuse. No union through the touch built an unsound body: it
-refused, or the block swallowed the touch and the result passed. A plate and a
-rod on it, assembled and then bridged, refuse too (`result_invalid`, an
-unrecorded edge crossing); so do pieces that overlap and a block that joins
-them (`join_desync`).
+pass tier 3′ or refuse. Unions along such a line refused, or the block
+swallowed the touch and the result passed. A plate and a rod on it, assembled
+and then bridged, refuse too (`result_invalid`, an unrecorded edge crossing);
+so do pieces that overlap and a block that joins them (`join_desync`).
 
-**Pin for this row:** `block − (rod ⊔ rod)` refuses at the gate, or carries a
-record of the line and passes tier 3′. Whether branch `embedgate/gate` already
-refuses it was not run.
+**A union does it where the pieces touch at points** (ε 1e-9). `p` is a rod
+of radius 0.5 along `z`, `z` in `[0, 1.5]`, less an equal rod along `y`; `q` is
+the same over `[-1.5, 0]`. They touch at `(±0.5, 0, 0)`.
+
+| the union | answer |
+|---|---|
+| `(p ⊔ q) ∪ bar`, the bar `[-0.1, 0.1]² × [-1, 1]` | one solid, tier 3 passes, **tier 3′ refuses with 2 findings**, two vertices at one position each |
+| `(p ⊔ q) ∪ block`, the block `[0.2, 2] × [-2, 2]²` | one solid, tier 3′ refuses with 1, at `(-0.5, 0, 0)` |
+| either, with the rod cut in one go in place of `p ⊔ q` | the same volume, tier 3′ passes |
+| `∪ [p, q, bar]` | refuses (`node_unbuilt`) |
+
+**Pins for this row:** `block − (rod ⊔ rod)` and `(p ⊔ q) ∪ bar` each refuse at
+the gate, or carry a record of the touch and pass tier 3′. Whether branch
+`embedgate/gate` already refuses them was not run.
