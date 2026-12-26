@@ -165,10 +165,8 @@ mod tests {
                     "measure's references and nothing places them, so the document ",
                     "denotes the study's numbers and not the two-hole plate it is ",
                     "about. The cut spelling places the cut part and that is its ",
-                    "product (the_cut_plate_is_its_product); the certified drive ",
-                    "certifies a box of it at 1e-9 of the study but no leaf of the real ",
-                    "study (work/tally/a-hole-wholly-",
-                    "inside-its-target-ties-the-subtract-volume-bound.md)",
+                    "product (the_cut_plate_is_its_product), and is not yet the study's ",
+                    "document (work/reachhold/the-plate-document-never-cuts-its-holes.md)",
                 ),
             },
             Shape {

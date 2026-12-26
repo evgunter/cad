@@ -2,8 +2,9 @@
 id: a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound
 kind: issue
 title: The tour's cut plate certifies no leaf of its real study (±0.05 mm, 512 leaves), where the uncut plate certifies 211
-status: dispatched
+status: closed
 opened: 2026-10-03
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: tally/cut-plate-study
@@ -102,3 +103,26 @@ This row stays open. The tour's plate document waits on the real study (`reachho
 ## What is left (2026-12-24, tracker clean-up)
 
 The volume tie the id names is gone (PR 5842) and the `1e-9` whole box certifies (PR 9203), so "What" and "Cause, measured" above are history. The live defect is item 3 of the 2026-12-14 section: the real study certifies nothing. The last measurement had `period_near_mark` as the one predicate over the band.
+
+## Closed: the cut plate certifies what the uncut one does (2026-12-26)
+
+Measured on main at `6a5a659ed20` and with the fix, `ci-tour` build, the default ε:
+
+| | main | with the fix | the uncut plate |
+|---|---|---|---|
+| ±0.05 mm, 512 leaves | 0 certified | **215 certified, 297 refused** | 215 certified, 297 refused |
+| largest box that certifies whole | between `1e-6` and `1e-3` of the study | `0.625` of the study (refused at `0.64`) | `0.625` (refused at `0.65`) |
+| time for the 512 leaves | 380 s | 385 s | 73 s |
+
+`0.625` is where the web first meets its asserted floor. `0.6` also certifies whole at ε = 1e-6 and 1e-12.
+
+**What refused it.** `period_near_mark` was not the cause. It is still over the band on the study's box (92 of 1,377 reads), inside questions that answer past it. On main, of the 512 leaves:
+
+- 297 stopped on the web's assertion, as the uncut plate's do;
+- 48 were refused as parted, and 167 as a flip of `RimWedgeRead::Radius` from Zero, all at the second cut.
+
+The two holes have one nominal radius. The second cut's glue door (`boolean::verify_distinct`) asks whether the first hole's rim, on the drilled plate's cap, is the second hole's (`rim_wedge::shared_rim`, `same_circle`). The centres stand 3.1 mm apart, so every member answers no. But the radii were read first and stayed on the node's record: Zero at the nominal, undecided or of a definite sign over a leaf (`±6e-5` m over the whole study). A leaf whose record differs from the nominal's is refused, and no split of it helps.
+
+**The fix.** Whether two circles are one is one question now (`geom_core::ladder::ask_identity`, `RimWedgeRead::OneCircle`), and the record holds its answer alone, as ERROR-DESIGN E6 asks of a reader that tries readings in turn. Nothing else over the study's box stays open but the assertion.
+
+**Pinned** by `a_plate_whose_two_bores_share_a_nominal_radius_certifies_whole` (`editor-core`), `whether_two_circles_are_one_records_what_every_member_records` (`topo`) and the tour's `tolerance::cut_wall`, which certifies the whole box at `0.6` of the study.

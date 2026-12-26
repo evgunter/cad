@@ -13,13 +13,14 @@
 //! **The study's document does not cut its holes**: the web is read
 //! off the holes' own walls (each hole placed on the blank), and the document places the
 //! blank, so its product is a slab with no holes. A user would write
-//! the holes one of two natural ways, and both stop short of the
-//! study:
+//! the holes one of two natural ways:
 //!
 //! - **cut**: the blank minus the two hole extrudes, [`cut_plate`],
-//!   authored beside the study and attempted every run as a wall —
-//!   the certified drive certifies no box of it. It places the cut
-//!   part, which is its product;
+//!   authored beside the study. It places the cut part, which is its
+//!   product, and it certifies what the study does: 215 of 512 leaves,
+//!   in about five times the study's time. *Not yet* the study's own
+//!   document
+//!   (`work/reachhold/the-plate-document-never-cuts-its-holes.md`);
 //! - **sketched**: one extrude of a profile with the two circles as
 //!   inner loops. No boolean, so no tie: it certifies whole boxes up to
 //!   `1e-2` of the study, and 0 of 512 leaves over the real study
@@ -152,11 +153,10 @@ pub fn plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -
 /// **The plate with its holes cut**, one of its two natural spellings
 /// (the other, inner-loop circles in one extrude, is the module doc's):
 /// the holes subtracted from the blank by two `Boolean(Subtract)`s, and
-/// the web read off the cut part's bore walls. Not the study's
-/// document: the certified drive certifies its box at `1e-9` of the
-/// study, with the study's web (pinned in [`crate::tolerance`]), but no
-/// leaf of the real study
-/// (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`). It places the cut part, and the
+/// the web read off the cut part's bore walls. The certified drive
+/// answers over it as over the study's document: whole boxes to where
+/// the web meets its floor (pinned in [`crate::tolerance`]), and as many
+/// leaves past that. It places the cut part, and the
 /// web measure reading that part does not keep it out of the product
 /// (pinned in [`crate::gallery`]).
 pub fn cut_plate(spacing_half_width: f64, radius_sigma: f64, bound: f64, tol: Tol) -> Plate {

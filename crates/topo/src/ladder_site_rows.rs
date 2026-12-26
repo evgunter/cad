@@ -1,7 +1,7 @@
 //! **Each ladder asked as one question, a box of it against its members**
 //! ([`geom_core::test_support::members`]): the boundary pre-passes of a
 //! polygon, a trimmed wall and a solid, a loop's plane and its one circle,
-//! and two faces' common rim. A pose moves with one parameter; where a box
+//! two circles' identity and two faces' common rim. A pose moves with one parameter; where a box
 //! of it answers with no escalation, every member answers so and leaves that
 //! record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -316,6 +316,39 @@ fn two_faces_common_rim_records_what_every_member_records() {
     );
     eprintln!("rim: {said:?} {tally:?}");
     tally.holds("rim_exists", 300);
+    // Some pose reads each way and some neither, so the band is reached.
+    assert_eq!(said.len(), 3, "{said:?}");
+}
+
+/// Two circles, their radii, centres and tilt each moved about the band: a
+/// datum decided apart answers past one that only some members decide.
+#[test]
+fn whether_two_circles_are_one_records_what_every_member_records() {
+    fn read<T: Decide>(p: T, [radius, along, tilt]: [Off; 3]) -> Option<bool> {
+        let circle = |radius: T, x: T, tilt: T| {
+            let axis = Vec3::new(T::zero(), tilt, T::one());
+            geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    Point3::new(x, T::zero(), T::zero()),
+                    geom_core::UnitVec3::squared(axis),
+                    Vec3::unit_x(),
+                )),
+                geom_core::Size::fixture(radius),
+            )
+        };
+        let rim = crate::rim_wedge::Rim::of_circle(&circle(T::from_f64(1.5), T::zero(), T::zero()));
+        let other = circle(off(p, radius), off(p, along), off(p, tilt));
+        crate::rim_wedge::circle_is_rim(other, rim, band()).ok()
+    }
+    let (tally, said) = restated_trials(
+        (0x1226_0001, 4_000),
+        ((), ()),
+        |draw| [moved(draw, 1.5), moved(draw, 0.0), moved(draw, 0.0)],
+        |p, (), pose| read(p, pose),
+        |p, (), pose| read(p, pose),
+    );
+    eprintln!("circles: {said:?} {tally:?}");
+    tally.holds("same_circle", 500);
     // Some pose reads each way and some neither, so the band is reached.
     assert_eq!(said.len(), 3, "{said:?}");
 }

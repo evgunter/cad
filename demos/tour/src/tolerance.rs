@@ -109,10 +109,9 @@
 //! The study's document reads the web off the hole extrudes and never
 //! subtracts them ([`crate::plate`]); [`crate::plate::cut_plate`] cuts
 //! them and reads the cut part's bore walls. [`cut_wall`] pins that it
-//! certifies at `1e-9` of the study, a box the study's own document
-//! certifies whole, with the same web: it was a wall until a carrier's
-//! foot was admitted through one enclosure
-//! (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+//! certifies whole at `0.6` of the study, as the study's own document
+//! does, with the same web. The web first meets its floor at `0.625`,
+//! and past that both documents certify the same share of the leaves.
 //! The Monte-Carlo lane answers on the cut plate too.
 //!
 //! **Stop 2 is the MVP's reason to exist, at the scale where it
@@ -266,21 +265,16 @@ pub fn narration(tol: Tol) {
 ///
 /// [`crate::plate::cut_plate`] is the natural spelling: the holes
 /// subtracted from the blank, the web read off the cut part's bore
-/// walls. Over the whole box at `1e-9` of the study, one leaf, it
-/// certifies, as the study's own document does. This was a wall, a
-/// typed refusal pinned until the frontier moved. What refused it was
-/// the gap at a carrier's foot (`geom::CarrierRead::Gap`, 24 of its 140 reads
-/// undecided over the leaf), read where the foot's Newton polish left it
-/// at its seed; the one admission of a carrier's foot (`geom::one_foot`)
-/// decides all 140
-/// (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+/// walls. Over the whole box at `0.6` of the study, one leaf, it
+/// certifies, as the study's own document does. The web first meets its
+/// floor at `0.625`.
 ///
 /// It is held to the study, not only to having answered: the web read
 /// off the cut part's bores is the study's measurement, so the cut's
 /// certified worst case contains the `f64` web at the nominal and agrees
 /// with the uncut document's over the same box.
 fn cut_wall(tol: Tol) {
-    let s = 1.0e-9;
+    let s = 0.6;
     let whole = DriveConfig {
         max_leaves: 1,
         ..DriveConfig::default()
@@ -353,7 +347,7 @@ fn cut_wall(tol: Tol) {
     );
     println!(
         "   the holes cut from the blank, the web read off the cut part's bore walls, over \
-         1e-9 of the study: CERTIFIED, web [{:.12}, {:.12}] mm against the study's [{:.12}, \
+         {s} of the study: CERTIFIED, web [{:.12}, {:.12}] mm against the study's [{:.12}, \
          {:.12}] mm, nominal {:.12} mm",
         lo * 1e3,
         hi * 1e3,
