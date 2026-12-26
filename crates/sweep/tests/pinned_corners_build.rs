@@ -810,3 +810,58 @@ fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
         "the walls whose lone flip the sense check does not name, each with its report"
     );
 }
+
+#[test]
+fn zz_which() {
+    let mut said = String::new();
+    let mut tell = |what: &str, body: &topo::Body<f64>| {
+        let points: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+        let marks = topo::contact_marks(body, Tol::witness()).unwrap();
+        for (e, m) in marks.iter() {
+            if *m != topo::ContactMark::Transverse {
+                let (v, w) = body.edge_vertices(e).unwrap();
+                said += &format!("\n{what}: {m:?} {:?} to {:?}", points[&v], points[&w]);
+            }
+        }
+        said += &format!("\n{what}: {} edges", marks.iter().count());
+    };
+    let at = Affine3::translation(Vec3::new(0.1, 0.7, 1.0 / 3.0));
+    for (what, by, angles) in [
+        ("cubic", at, vec![0.0, 0.2, 0.45, 0.7]),
+        (
+            "three",
+            Affine3::translation(Vec3::new(0.0, 0.0, 0.0)),
+            vec![0.0, 0.2, 0.45],
+        ),
+    ] {
+        let ms: Vec<Affine3<f64>> = angles.iter().map(|&a| by * about_corner(a)).collect();
+        tell(
+            what,
+            &build(what, &vec![square(); ms.len()], &ms, ms.len() - 1).body,
+        );
+    }
+    let ring = |n: usize, r: f64| {
+        let at = |k: usize| std::f64::consts::TAU * (k as f64) / (n as f64);
+        vec![profile::test_support::bulge_loop(
+            (0..n)
+                .map(|k| {
+                    (
+                        geom_core::Point2::new(r * at(k).cos(), r * at(k).sin()),
+                        0.0,
+                    )
+                })
+                .collect(),
+        )]
+    };
+    let up = |z: f64| Affine3::translation(Vec3::new(0.0, 0.0, z));
+    let l = sweep::loft_body::<f64>(
+        &[ring(6, 1.0), ring(8, 0.8)],
+        &places(&[up(0.0), up(1.0)], Tol::witness()),
+        &sweep::LoftMatch::Wrap,
+        1,
+        Tol::witness(),
+    )
+    .unwrap();
+    tell("wrapped", &l.body);
+    panic!("WHICH{said}");
+}
