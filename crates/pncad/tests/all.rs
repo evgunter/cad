@@ -850,12 +850,12 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }),
         (
             band,
-            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            pncad::geom_core::test_support::StandIn::Reading.erased(),
             "enclosure"
         )
     );
@@ -863,7 +863,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(2e-9, 5e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: true,
         })
         .2,
@@ -873,7 +873,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::value(1e-12),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -883,7 +883,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -1096,7 +1096,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
+) -> (Band, pncad::geom_core::Predicate, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -1610,6 +1610,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         instances,
         origins,
         coincidences,
+        passed_over,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1625,6 +1626,11 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    // What the file states and was not read: nothing, of the kernel's own
+    // export.
+    named::<Vec<PassedOver>>(passed_over.clone());
+    let whys: Vec<PassedOverWhy> = passed_over.iter().map(|p| p.why).collect();
+    assert_eq!(whys, []);
     named::<Vec<HeldBy>>(instances[0].within.clone());
     named::<pncad::step_import::CellOrigins>(origins.clone());
     // The touches between instances the gate recorded, and the rows
@@ -1664,7 +1670,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         named::<&Option<u64>>(&instance.occurrence);
         named::<&Option<u64>>(&instance.relationship);
         named::<&Option<u64>>(&instance.transform);
-        named::<&Option<pncad::geom_core::Affine3<f64>>>(&instance.placement);
+        named::<&Option<pncad::geom_core::RigidMotion<f64>>>(&instance.placement);
     }
     for record in &normalizations {
         named::<&u64>(&record.face);
@@ -1709,13 +1715,21 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted {
+        NormalizationKind::PlacementSnappedToIdentity {
             transform,
             moved_by,
         } => {
             named::<&u64>(transform);
             named::<&f64>(moved_by);
-            "placement_re_minted"
+            "placement_snapped_to_identity"
+        }
+        NormalizationKind::PlacementReadAsStated {
+            transform,
+            moved_by,
+        } => {
+            named::<&u64>(transform);
+            named::<&f64>(moved_by);
+            "placement_read_as_stated"
         }
         NormalizationKind::SurfacePromotion { to, residual } => {
             named::<&f64>(residual);
@@ -5739,7 +5753,8 @@ fn asm2a_instance_at(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let at = pncad::document::Frame::translation([dx, 0.0, 0.0]);
+    let at = pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(dx, 0.0, 0.0))
+        .expect("a finite slide");
     (asm2a_pin(doc, id, &at), id)
 }
 
@@ -5748,18 +5763,16 @@ fn asm2a_instance_at(
 fn asm2a_pin(
     doc: pncad::document::ProfileDoc,
     instance: pncad::document::RecipeNodeId,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
 ) -> pncad::document::ProfileDoc {
     use pncad::document::{Coord, Placed, TargetAxis};
-    assert_eq!(
-        at.columns,
-        pncad::document::Frame::IDENTITY.columns,
-        "a pin slides only"
-    );
+    let by = at.to_affine().translation;
+    let slide = pncad::geom_core::RigidMotion::translation(by).expect("a finite slide");
+    assert!(at.bit_eq(&slide), "a pin slides only: {at:?}");
     let placed = Placed::unmated(
         TargetAxis::ALL
             .into_iter()
-            .zip(at.translation)
+            .zip(by.to_array())
             .map(|(axis, by)| (Coord::slide(axis), len(by)))
             .collect(),
     );
@@ -6332,7 +6345,7 @@ fn asm_r2a_mated_assembly(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let doc = asm2a_pin(doc, first, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, first, &pncad::geom_core::RigidMotion::identity());
     let (doc, second) = insert(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
@@ -6442,7 +6455,7 @@ fn asm_r2a_child_mated_probe() {
         format!(
             "{}\n{:?}\n{}",
             v.to_bits(),
-            placed.translation,
+            placed.to_affine().translation.to_array(),
             pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
         ),
     )
@@ -6511,7 +6524,7 @@ fn asm_r2b_child_crossing_probe() {
         }],
     };
     let (doc, crossing) = insert(doc, asm2a_instance(doc_ref, record));
-    let doc = asm2a_pin(doc, crossing, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, crossing, &pncad::geom_core::RigidMotion::identity());
 
     // The mated pair split out, the mate riding in the second's bundle
     // — accepted, and the remainder is itself a crossing-bearing

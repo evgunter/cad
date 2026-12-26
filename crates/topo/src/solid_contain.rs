@@ -5854,16 +5854,13 @@ struct SelectionInfinity(
 impl SelectionInfinity {
     /// The reading at `band`, taken through `read` where the
     /// selection holds none that serves here.
-    fn get(&self, band: Band, read: impl FnOnce() -> InfinityReading) -> InfinityReading {
+    fn get(&self, band: Band, read: impl Fn() -> InfinityReading) -> InfinityReading {
         let held = self
             .0
             .get()
             .filter(|(at, ..)| *at == band)
             .map(|(_, reading, record)| (reading.clone(), record));
-        // A reading is compared by its text, which is its every value: a
-        // margin that is no number is not equal to itself.
-        let same = |a: &InfinityReading, b: &InfinityReading| format!("{a:?}") == format!("{b:?}");
-        match geom_core::k_stats::replay_or_derive(held, read, same) {
+        match geom_core::k_stats::replay_or_derive(held, read) {
             geom_core::k_stats::Got::Held(reading) => reading,
             geom_core::k_stats::Got::Derived(reading, record) => {
                 // The reading runs outside the cell, since it can hand work
@@ -6220,7 +6217,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.erased()),
+                predicate: crate::solid_contain::SolidPointRead::OnPlane.erased(),
                 terminal_sliver: false,
             },
         }
@@ -7147,7 +7144,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -7354,7 +7351,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -7673,7 +7670,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(RuledRegionRead::Cross.erased()),
+                predicate: RuledRegionRead::Cross.erased(),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {

@@ -59,8 +59,12 @@ mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 mod a_certified_body_measures_only_itself;
 #[path = "a_closed_rim_promotes_whatever_its_spline_form.rs"]
 mod a_closed_rim_promotes_whatever_its_spline_form;
+#[path = "a_cone_split_along_an_open_conic_reads_back.rs"]
+mod a_cone_split_along_an_open_conic_reads_back;
 #[path = "a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs"]
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
+#[path = "a_drilled_rod_read_back_shells.rs"]
+mod a_drilled_rod_read_back_shells;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -99,8 +103,8 @@ mod a_smooth_join_imports_by_the_must_carry_rule;
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
 mod a_split_edge_on_a_spline_wall_is_one_edge;
-#[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
-mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
+#[path = "a_step_placement_is_built_by_its_axes.rs"]
+mod a_step_placement_is_built_by_its_axes;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
@@ -248,6 +252,8 @@ mod two_records_of_one_round_surface_become_one;
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]
 mod wall_column_structure;
+#[path = "what_is_not_read_is_refused_or_said.rs"]
+mod what_is_not_read_is_refused_or_said;
 #[path = "whole_torus_one_face.rs"]
 mod whole_torus_one_face;
 #[path = "wild.rs"]

@@ -4939,7 +4939,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.erased()),
+                    geom_brep::EntersRead::Enters.erased(),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(

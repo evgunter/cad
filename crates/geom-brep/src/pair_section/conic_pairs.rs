@@ -730,7 +730,7 @@ mod rows {
             Err(SectionError::Escalated(diag)) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased())
+                    crate::intersect::SectionPoseRead::PlaneCylinderParallel.erased()
                 );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),

@@ -1463,7 +1463,7 @@ mod tests {
                 ..
             }) => {
                 assert!(
-                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.erased()),
+                    !diag.margin.is_invalid() && diag.predicate == SPHERE_REACH.0.erased(),
                     "the sum in band: {diag:?}"
                 );
             }
@@ -1514,7 +1514,7 @@ mod tests {
             Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.erased()), "{diag:?}"),
+            }) => assert_eq!(diag.predicate, PLANE_REACH.0.erased(), "{diag:?}"),
             other => panic!("read over the ball: {other:?}"),
         }
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
@@ -1583,7 +1583,7 @@ mod tests {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
                     assert_eq!(
                         diag.predicate,
-                        Some(CarrierEqRead::SphereRadius.erased()),
+                        CarrierEqRead::SphereRadius.erased(),
                         "{radius}"
                     );
                 }

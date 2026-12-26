@@ -3187,10 +3187,10 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.erased()));
+                assert_eq!(diag.predicate, EllipseFrame::Basis.erased());
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.erased()))
+                    Some(EllipseFrame::Basis.erased())
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),
@@ -3214,7 +3214,7 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.erased()));
+                assert_eq!(diag.predicate, SpiricFrame::Basis.erased());
                 assert!(refused.escalation().is_some());
             }
             other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),
@@ -3981,8 +3981,8 @@ mod tests {
             "knots must be carried verbatim"
         );
         assert_eq!(
-            lifted.weights_f64_interim(),
-            source.weights_f64_interim(),
+            lifted.point_weights(),
+            source.point_weights(),
             "the weights\' value channel must be carried verbatim"
         );
         for t in knot_and_span_params(&c) {
@@ -4325,8 +4325,8 @@ mod tests {
                 "knots must be carried verbatim"
             );
             assert_eq!(
-                lifted.weights_f64_interim(),
-                source.weights_f64_interim(),
+                lifted.point_weights(),
+                source.point_weights(),
                 "the weights\' value channel must be carried verbatim"
             );
             for t in super::knot_and_span_params(&c) {

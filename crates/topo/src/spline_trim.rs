@@ -164,6 +164,15 @@ impl Rect {
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
     }
 
+    /// The least box that holds both.
+    fn hull(self, other: Self) -> Self {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        Self {
+            u: hull(self.u, other.u),
+            v: hull(self.v, other.v),
+        }
+    }
+
     /// This window and a [`THIN`]th of it more each way: past every point it
     /// was moved off by rounding.
     pub(crate) fn padded(self) -> Self {
@@ -537,7 +546,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
         return None;
     }
-    let (control, weights) = (chart.control(), chart.weights());
+    let (control, weights) = (chart.control(), chart.held_weights());
     // A NaN coordinate drops out of this fold, which only places the
     // centre: the net keeps the NaN, so its cells' floors are the poison
     // and their extents NaN, leaves of the walk.
@@ -721,8 +730,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
             };
             let (u, v) = (held(x)?, held(y)?);
-            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
-            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
+            r = r.hull(Rect { u, v });
         }
         Some(r)
     }
@@ -1796,15 +1804,9 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The box of every piece; `None` where one has none.
     fn reach_of(pieces: &[Piece<S>]) -> Option<Rect> {
-        let mut reach = pieces.first()?.bbox()?;
-        for p in pieces {
-            let b = p.bbox()?;
-            reach = Rect {
-                u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
-                v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
-            };
-        }
-        Some(reach)
+        let (first, rest) = pieces.split_first()?;
+        rest.iter()
+            .try_fold(first.bbox()?, |reach, p| Some(reach.hull(p.bbox()?)))
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
@@ -2066,31 +2068,34 @@ impl<S: Decide<Value = S>> Trim<S> {
         window: Rect,
         band: Band,
     ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
-        let [ou, ov] = self.origin_value();
-        let [pu, pv] = self.period_values();
-        let (us, vs) = (
-            laps_onto(window.u, self.domain.u, pu),
-            laps_onto(window.v, self.domain.v, pv),
-        );
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
-        for &du in &us {
-            for &dv in &vs {
-                // The whole window, moved: a part that its end cuts thin is
-                // read wider by its share of it ([`Rect::held_wide`]).
-                let moved = window.shifted(du, dv);
-                if moved.overlap(self.domain).is_none() {
-                    continue;
-                }
-                let (u, v) = window_arms(cells, moved.shifted(ou, ov), band)?;
-                least = Some(least.map_or((u, v), |(lu, lv)| {
-                    (
-                        InfSpeed::new(lu.get().min(u.get())),
-                        InfSpeed::new(lv.get().min(v.get())),
-                    )
-                }));
-            }
+        for moved in self.laps_of(window) {
+            let (u, v) = window_arms(cells, moved, band)?;
+            least = Some(least.map_or((u, v), |(lu, lv)| {
+                (
+                    InfSpeed::new(lu.get().min(u.get())),
+                    InfSpeed::new(lv.get().min(v.get())),
+                )
+            }));
         }
         least.ok_or(None)
+    }
+
+    /// `window`, about the origin, where the chart holds it: moved by each
+    /// whole number of periods that brings some of it into the domain. It is
+    /// the whole window each time, since a part that its end cuts thin is
+    /// read wider by its share of it ([`Rect::held_wide`]).
+    fn laps_of(&self, window: Rect) -> impl Iterator<Item = Rect> {
+        let [ou, ov] = self.origin_value();
+        let [pu, pv] = self.period_values();
+        let us = laps_onto(window.u, self.domain.u, pu);
+        let vs = laps_onto(window.v, self.domain.v, pv);
+        let domain = self.domain;
+        (us.into_iter())
+            .flat_map(move |du| vs.clone().into_iter().map(move |dv| (du, dv)))
+            .map(move |(du, dv)| window.shifted(du, dv))
+            .filter(move |moved| moved.overlap(domain).is_some())
+            .map(move |moved| moved.shifted(ou, ov))
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
@@ -2288,19 +2293,13 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the chain is
-/// continuous.
+/// that end is not `to` itself in homogeneous form
+/// ([`geom_core::Real::same_number`]), so the chain is continuous. A
+/// segment laid between two copies of one point has no length.
 fn close_gap<S: Decide<Value = S>, P: side::Stretch<S>>(chain: &mut Vec<P>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
-        let same = |a: S, b: S| {
-            let bits = |x: S| {
-                x.structure_ends()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
-            };
-            bits(a).is_some_and(|a| bits(b) == Some(a))
-        };
-        if !(0..3).all(|c| same(from[c], to[c])) {
+        if !(0..3).all(|c| from[c].same_number(to[c])) {
             chain.push(P::segment(from, to));
         }
     }
@@ -2404,7 +2403,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     let row = image
         .control()
         .iter()
-        .zip(image.weights())
+        .zip(image.held_weights())
         .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
         .collect();
     let control = refined(image.knot_values(), row, &add)?;
@@ -2475,7 +2474,7 @@ pub(crate) fn curve_cells<T: Decide<Value = T>>(
     let (p, origin) = (knots.degree(), *curve.control().first()?);
     let centre = origin - Point3::origin();
     let row = (curve.control().iter())
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(&c, &w)| {
             let d = c - origin;
             [d.x * w, d.y * w, d.z * w, w]
@@ -2536,13 +2535,8 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
     let mut least: Option<(T, T)> = None;
-    for cell in cells {
-        let Some(part) = cell.rect.overlap(window) else {
-            continue;
-        };
-        #[cfg(test)]
-        probe::cell_read();
-        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
+    for surface in window_surfaces(cells, window) {
+        let surface = surface.ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
@@ -2562,7 +2556,21 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         .ok_or(None)
 }
 
-/// Counts the cells [`window_arms`] restricts, for rows.
+/// Each cell that `window` overlaps, restricted to it
+/// ([`Rect::held_wide`]); `None` for one that is not a surface.
+fn window_surfaces<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    window: Rect,
+) -> impl Iterator<Item = Option<Surface<T>>> {
+    cells.iter().filter_map(move |cell| {
+        let part = cell.rect.overlap(window)?;
+        #[cfg(test)]
+        probe::cell_read();
+        Some(cell.restricted(part.held_wide(window, cell.rect)).surface())
+    })
+}
+
+/// Counts the cells [`window_surfaces`] restricts, for rows.
 #[cfg(test)]
 pub(crate) mod probe {
     use std::cell::Cell;
@@ -2670,5 +2678,36 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+}
+
+#[cfg(test)]
+mod close_gap_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Real as _, Sym};
+
+    use super::{Piece, close_gap};
+
+    /// **A gap is closed between two values that share their ends.** `x`
+    /// and `(x + x) − x` over a box have one pair of ends and were
+    /// computed two ways, so the segment between them is laid; between
+    /// `x` and itself none is. Red where the ends alone are compared.
+    #[test]
+    fn a_gap_between_two_computed_values_is_closed() {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (laid, _) = with_session(budget, || {
+            let over = Interval::from_bounds(1.0, 2.0);
+            let x = Sym::param_over(ParamSymbol::new(0xc105e), over, 1.0, 2.0);
+            let node = |u| [u, Sym::zero(), Sym::one()];
+            [x, (x + x) - x].map(|to| {
+                let mut chain = vec![Piece::segment(node(Sym::zero()), node(x))];
+                close_gap(&mut chain, node(to));
+                chain.len()
+            })
+        });
+        assert_eq!(laid, [1, 2]);
     }
 }

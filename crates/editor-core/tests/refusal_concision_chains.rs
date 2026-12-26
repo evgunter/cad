@@ -499,7 +499,7 @@ mod payloads {
         Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -512,7 +512,7 @@ mod payloads {
     /// [`diag`] under a predicate name a door raises it with.
     pub(super) fn named(predicate: geom_core::Predicate) -> Indeterminate {
         Indeterminate {
-            predicate: Some(predicate),
+            predicate,
             ..diag()
         }
     }
@@ -2732,7 +2732,7 @@ fn tube() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::TubeError as E;
     let hollow = |p: geom_core::Predicate| geom_core::Indeterminate {
-        predicate: Some(p),
+        predicate: p,
         ..diag()
     };
     [
@@ -3162,6 +3162,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::OpenConicChord {
                     face,
                     conic: geom_brep::OpenConic::Hyperbola,
+                    source: geom_brep::ConicArcError::SpansUnsettled,
                 },
             ),
             (
@@ -3691,11 +3692,9 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .collect()
 }
 
-/// A placement's motion: each mint's non-finite part, and the decided
-/// door's four refusals.
+/// A placement's motion: each mint's non-finite part.
 fn motion() -> Vec<(String, NodeErrorKind)> {
-    use geom_core::{Band, Indeterminate, MarginDiag, MotionPart, RigidMotionError as E};
-    let band = Band::new(1.0e-9, 1.0e-8).expect("a fixed, ordered band");
+    use geom_core::{MotionPart, RigidMotionError as E};
     [
         ("NonFinite/Angle", E::NonFinite(MotionPart::Angle)),
         (
@@ -3705,36 +3704,6 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         ("NonFinite/Anchor", E::NonFinite(MotionPart::Anchor)),
         ("NonFinite/Product", E::NonFinite(MotionPart::Product)),
         ("NonFinite/Inverse", E::NonFinite(MotionPart::Inverse)),
-        (
-            "NotRigid/scale",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col0Unit,
-            },
-        ),
-        (
-            "NotRigid/shear",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col01Orth,
-            },
-        ),
-        (
-            "NotRigid/mirror",
-            E::NotRigid {
-                check: geom_core::RigidCheck::DetPlusOne,
-            },
-        ),
-        (
-            "Undecided",
-            E::Undecided {
-                check: geom_core::RigidCheck::Col01Orth,
-                source: Indeterminate {
-                    margin: MarginDiag::value(5.0e-9),
-                    band,
-                    predicate: Some(geom_core::RigidCheck::Col01Orth.erased()),
-                    terminal_sliver: false,
-                },
-            },
-        ),
     ]
     .into_iter()
     .map(|(n, e)| row(&format!("Motion/{n}"), NodeErrorKind::Motion(e)))
@@ -3768,7 +3737,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
         cause: Indeterminate {
             margin,
             band,
-            predicate: Some(geom_brep::WedgeRead::Wedge.erased()),
+            predicate: geom_brep::WedgeRead::Wedge.erased(),
             terminal_sliver: false,
         },
     };
@@ -3968,7 +3937,7 @@ fn meter_escalations(curvature: &str) -> Vec<(&'static str, geom_brep::OffsetFit
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.erased()),
+                predicate: meter.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4752,7 +4721,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         sign,
     };
     let escalated = |predicate| Indeterminate {
-        predicate: Some(predicate),
+        predicate,
         ..diag()
     };
     [
@@ -6183,7 +6152,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     site,
                     gate,
                     source: geom_core::Indeterminate {
-                        predicate: Some(gate.erased()),
+                        predicate: gate.erased(),
                         ..diag()
                     },
                 },
