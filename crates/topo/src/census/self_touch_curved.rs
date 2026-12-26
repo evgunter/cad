@@ -539,7 +539,7 @@ fn a_cusp_corner_is_read_one_order_down() {
                         circle.eval(core::f64::consts::FRAC_PI_4),
                     ),
                 },
-                carrier: circle,
+                carrier: geom_brep::StatedCurve::new(circle),
                 param_start: 0.0,
                 param_end: core::f64::consts::FRAC_PI_2,
             },
@@ -669,7 +669,7 @@ fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
             after(right.he_minus),
             d,
             geom_brep::EdgeCurveSpec::arc_of_circle(
-                circle,
+                geom_brep::StatedCurve::new(circle),
                 core::f64::consts::FRAC_PI_6,
                 2.0 * core::f64::consts::FRAC_PI_3,
             )
@@ -795,8 +795,8 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
         ends_at_other(
             Point3::origin(),
             z,
-            (way(x), none),
-            (way(back), bend),
+            (way(x), Some(none)),
+            (way(back), Some(bend)),
             band(),
         )
     };
@@ -839,7 +839,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
             let read = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
             assert!(!read.bound.line, "{scalar}: the rim is no line");
-            let gap = upper((read.along - want * sign).norm());
+            let gap = upper((read.along.dir.get() - want * sign).norm());
             assert!(
                 gap < 1e-9,
                 "{scalar}: the tangent at t = 1 on {e:?}, off by {gap:e}"
@@ -879,7 +879,12 @@ fn arc_on(
     };
     let axis = if turn(axis) < 0.0 { -axis } else { axis };
     geom_brep::EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(center, axis, geom_core::Size::fixture(radius), u),
+        geom_brep::StatedCurve::new(geom::Curve3::circle(
+            center,
+            axis,
+            geom_core::Size::fixture(radius),
+            u,
+        )),
         0.0,
         turn(axis),
     )

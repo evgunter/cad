@@ -12,8 +12,8 @@
 // census-origin: crates/topo/src/link.rs (the point picture's ball fold, moved
 // from `Link::of` with this file's readers).
 use super::{
-    ArcReach, ConeReading, Decide, Dir, Distance, Point3, Reading, Sector, Sign, Unsettled, Vec3,
-    ahead_distance, ahead_settle, metric, on_plane, wedge_distance, wedge_settle, within,
+    ArcReach, ConeReading, Decide, Dir, Distance, Drift, Point3, Reading, Sector, Sign, Unsettled,
+    Vec3, ahead_distance, ahead_settle, metric, on_plane, wedge_distance, wedge_settle, within,
 };
 use crate::link::LinkRead;
 
@@ -113,8 +113,9 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// through the two, wherever it falls; a direction is `None` unless the
     /// signs are opposite and nonzero, since `ox/(ox−oy)` then places
     /// nothing between the ends and a direction past an end is
-    /// extrapolated.
-    fn meet(self, w: Self, x: (T, Sign), y: (T, Sign)) -> Option<Self>;
+    /// extrapolated. `plane` is how far what they are affine to, a plane,
+    /// can itself stand off by at the two.
+    fn meet(self, w: Self, x: (T, Sign), y: (T, Sign), plane: Drift<T>) -> Option<Self>;
 
     /// **Where the line through `self` and `w` meets the plane, wherever
     /// it falls**, `ox` and `oy` the two ends' offsets: a point,
@@ -240,7 +241,7 @@ impl<T: Decide> Picture<T> for Point3<T> {
         Some(Point3::mid(self, w))
     }
 
-    fn meet(self, w: Self, (ox, _): (T, Sign), (oy, _): (T, Sign)) -> Option<Self> {
+    fn meet(self, w: Self, (ox, _): (T, Sign), (oy, _): (T, Sign), _: Drift<T>) -> Option<Self> {
         Some(on_plane(self, w, ox, oy))
     }
 
@@ -394,7 +395,8 @@ impl<T: Decide> Picture<T> for Dir<T> {
     }
 
     fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: ConeReading<T>) -> Reading<T> {
-        rd.over(self.leaves().from(s.apex - p))
+        let tilt = s.tilt().times(self.arm().above().length());
+        rd.over(self.leaves().from(s.apex - p)).drifted(tilt)
     }
 
     /// The far point's offset from below, in metres, as the point
@@ -406,7 +408,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// The far point's, with its drift added.
     fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
         let drift = self.drift(n, geom_brep::LeverSide::Below);
-        self.offset(p, n).abs() + slack + drift.unwrap_or(T::zero())
+        self.offset(p, n).abs() + slack + drift.amount()
     }
 
     /// A cut stands at the wedge's far side along the cutting ray: its
@@ -442,19 +444,24 @@ impl<T: Decide> Picture<T> for Dir<T> {
         self.between(w, T::from_f64(0.5))
     }
 
-    fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
+    fn meet(
+        self,
+        w: Self,
+        (ox, sx): (T, Sign),
+        (oy, sy): (T, Sign),
+        plane: Drift<T>,
+    ) -> Option<Self> {
         if opposite(sx, sy) {
-            if !self.is_astray() && !w.is_astray() {
+            let below = geom_brep::LeverSide::Below;
+            let of = |d: Self| d.drift_any(below);
+            let Some(off) = of(self).plus(of(w)).plus(plane).get() else {
                 return self.meet_to_clear(w, ox, oy);
-            }
+            };
             // The two ends' offsets are off by their drifts, so the chord's
             // point is off along it by as much of the chord as they can move
             // it. Where they can leave no gap between the two offsets, the
             // chord's point is nowhere.
-            let below = geom_brep::LeverSide::Below;
             let met = self.between(w, ox / (ox - oy))?;
-            let of = |d: Self| d.drift_any(below).unwrap_or(T::zero());
-            let off = of(self) + of(w);
             if !geom_core::structure_ascends(off, ox.abs() + oy.abs()) {
                 return None;
             }
@@ -528,10 +535,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
             &[self.spreads(), w.spreads()],
             |side| {
                 // The chord moves by no more than the farther of its ends.
-                let drift = match (self.drift_any(side), w.drift_any(side)) {
-                    (Some(a), Some(b)) => Some(a.max(b)),
-                    (a, b) => a.or(b),
-                };
+                let drift = self.drift_any(side).or_worse(w.drift_any(side));
                 (Distance::of_chord(self, w, side), rd.drifted(drift))
             },
         )?;

@@ -2829,6 +2829,9 @@ impl SegRewrite for Remapping<'_> {
 struct Landing<'a> {
     lands: CrossesAs<'a>,
     reads: &'a ReadMap,
+    /// The instance that goes: a name that holds its mark lands as its
+    /// part's node spells it.
+    gone: crate::names::PlacedPart,
 }
 
 impl SegRewrite for Landing<'_> {
@@ -2843,6 +2846,7 @@ impl SegRewrite for Landing<'_> {
         n: &StableName,
         walked: StableName,
     ) -> Result<Option<StableName>, Self::Error> {
+        let walked = self.gone.unmarked(&walked).unwrap_or(walked);
         Ok((walked != *n).then_some(walked))
     }
 
@@ -3701,8 +3705,8 @@ pub fn split(
     // cut world placement mints (its copy's own, or an instance's) as
     // it is, and a name of a body a cut world `Place` copies, which
     // that placement's copy carries verbatim. The copy holds the names its
-    // body minted, those a transform below it carried whole (N1's
-    // `Whole` edge), and a family member's, by the member its `Member`
+    // body minted, those an operation below it passed on
+    // ([`Doc::brings_up`]), and a family member's, by the member its `Member`
     // segment names, which no value decides. A split half's pick is not
     // followed, since which half holds a split's name is the geometry's
     // answer. A name of material no cut world placement places, or two
@@ -3722,13 +3726,9 @@ pub fn split(
         {
             return world(name.node).then_some((name.node, false));
         }
-        let holds = |placed: Option<RecipeNodeId>, body: Option<RecipeNodeId>| -> bool {
-            let at = match (placed, body) {
-                (placed, None) => placed,
-                (Some(node), Some(body)) if node == body => Some(node),
-                (Some(_) | None, Some(_)) => None,
-            };
-            at == Some(name.node)
+        let holds = |source: VarId, body: Option<RecipeNodeId>| -> bool {
+            body.is_none_or(|body| doc.operation_of(source) == Some(body))
+                && doc.brings_up(source, name.node)
         };
         // A name read at a cut placement's own copy is its source's, as
         // the copy carries it: walked from that source.
@@ -3736,10 +3736,7 @@ pub fn split(
             world(p)
                 && matches!(doc.node(p), Some(Node::Place { source, .. })
                 if !source.is_member()
-                    && holds(
-                        doc.operation_of(source.read),
-                        body.filter(|&at| at != p),
-                    ))
+                    && holds(source.read, body.filter(|&at| at != p)))
         });
         match (placing.next(), placing.next()) {
             (Some(placement), None) => Some((placement, true)),
@@ -4829,7 +4826,26 @@ pub fn split(
     let mut moved = MovedNames::default();
     let mut as_it_was: BTreeSet<StableName> = BTreeSet::new();
     for &carrier in &rebinds {
-        let to = in_part(carrier.name(), None)?;
+        // The cut body that the name came up through, where the read says
+        // one: the instance's copy holds it as that body did, and an
+        // operation kept above the copy marks it ([`crate::names::PlacedPart`]).
+        let site = match carrier {
+            NameCarrier::Store { body, .. } => Some(body),
+            NameCarrier::Select { .. } | NameCarrier::Payload { .. } => rebind_site(doc, carrier),
+        };
+        let crossing = site.and_then(|site| {
+            let way = doc.passing_reads(site).into_iter();
+            way.into_iter().find(|(_, op)| cut.contains(op))
+        });
+        let to = match crossing {
+            Some((read, op)) => in_part(&doc.spelled_below(read, carrier.name()), Some(op))?,
+            None => in_part(carrier.name(), None)?,
+        };
+        let placed = site.and_then(|site| remainder.doc().placed_part(site, &|_| false));
+        let to = match placed {
+            Some((part, true)) if crossing.is_some() => part.marked(NameRef::new(to)),
+            _ => to,
+        };
         // A copy carries its source's names, so a name the instance's
         // copy carries as the cut did needs no repair.
         if &to != carrier.name() {
@@ -5663,6 +5679,16 @@ pub fn inline(
                 .map(|new| (old, new))
         }))
         .collect();
+    // The instance in the part whose names its product holds bare, as it is
+    // spliced.
+    let inner_part = part
+        .placed_part(product, &|_| false)
+        .filter(|&(_, marked)| !marked)
+        .and_then(|(inner, _)| {
+            Some(crate::names::PlacedPart {
+                instance: *node_map.get(&inner.instance)?,
+            })
+        });
     // A name the host holds, read at `read`: each level that is this
     // instance's part's lands as above, another instance's is kept, and
     // the levels around them are the host's own, which read the new
@@ -5688,14 +5714,27 @@ pub fn inline(
         if read.parts(name) {
             return land(read, name);
         }
-        name.clone().rewrite_path(&mut Landing {
+        let gone = crate::names::PlacedPart { instance };
+        let walked = name.clone().rewrite_path(&mut Landing {
             lands: &|level| {
                 read.parts_level(level)
-                    .then(|| land(read.within(level), level.name))
+                    .then(|| {
+                        let landed = land(read.within(level), level.name)?;
+                        // A name of a part that this part's product is a
+                        // copy of is marked there by that part's instance.
+                        Ok(match inner_part {
+                            Some(part) if level.at == instance && in_part.parts(level.name) => {
+                                part.marked(NameRef::new(landed))
+                            }
+                            _ => landed,
+                        })
+                    })
                     .transpose()
             },
             reads: &reread_as,
-        })
+            gone,
+        })?;
+        Ok(gone.unmarked(&walked).unwrap_or(walked))
     };
     // Every host name the instance's copy carried lands on its spliced
     // name: the selections of the copy are authored afresh above; every

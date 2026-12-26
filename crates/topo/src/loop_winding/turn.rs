@@ -1200,6 +1200,22 @@ fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
     (length * eps + S::pi() * eps.powi(2) * S::integer(dropped)) * S::lit(lit!(2.0))
 }
 
+/// **Which way a loop turns, off twice its signed `area` alone**: the one
+/// that is past what a movement of the loop by less than ε can change it by
+/// (module docs), and `None` where neither is. For a reader that holds its
+/// loop as a polygon and so has its area and `length` in hand.
+///
+/// # Errors
+///
+/// The reading that did not decide, as an area over a box can leave it.
+pub(crate) fn turn_of_polygon<T: Decide>(
+    area: T,
+    length: T,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    turn_past(area, moved_area(length, 0, band), &TURNS)
+}
+
 /// Twice the area of a disc of ε: a loop that winds one way round the
 /// centre of one that it stays out of holds as much.
 fn twice_disc<S: Real>(band: Band) -> S {

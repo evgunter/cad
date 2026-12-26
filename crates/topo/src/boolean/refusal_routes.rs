@@ -1759,7 +1759,6 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
-    use crate::boolean::face_reading::FaceReadingRead;
     use crate::boolean::{BooleanError, Operand, PoisonedDatum};
     use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
@@ -4550,7 +4549,6 @@ pub(in crate::boolean) mod tests {
             geom_brep::StoredRootRead::SplineFaceOn.erased(),
             geom_brep::StoredRootRead::ConicBracket.erased(),
             geom_brep::LiftRead::Slope.erased(),
-            FaceReadingRead::RunBoxApart.erased(),
         ] {
             let words = super::super::decision_words(name);
             assert!(
