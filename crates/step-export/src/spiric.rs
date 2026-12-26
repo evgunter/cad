@@ -102,7 +102,7 @@ fn fitted(
     let mut nodes = MIN_NODES;
     while nodes <= MAX_NODES {
         let spline = interpolant(carrier, span, nodes)?;
-        let bound = distance_bound(&spline, carrier, span, nodes);
+        let bound = certified_error(&spline, carrier, span, nodes);
         if bound <= eps / 4.0 {
             return Ok((spline, bound));
         }
@@ -138,21 +138,28 @@ fn even(cells: u32) -> impl Iterator<Item = f64> {
 ///
 /// The cells are `cells` even ones, cut again at the spline's own
 /// breakpoints, so the spline is one quintic on each whatever `cells` is.
-fn distance_bound(
+fn certified_error(
     spline: &NurbsCurve3<f64>,
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     cells: u32,
 ) -> f64 {
-    let knots = spline.knots_f64_interim();
+    let runs: Vec<(f64, usize)> = spline.knot_values().runs().collect();
     assert!(
-        knots.degree() == DEGREE && knots.interior_knots().all(|(_, run)| run + 2 <= DEGREE),
+        spline.knot_values().degree() == DEGREE
+            && runs[1..runs.len() - 1]
+                .iter()
+                .all(|(_, run)| run + 2 <= DEGREE),
         "the bound reads one second derivative at each knot of a quintic"
     );
-    let mut stations: Vec<f64> = even(cells).chain(knots.breakpoints()).collect();
+    let mut stations: Vec<f64> = even(cells)
+        .chain(runs.iter().map(|(knot, _)| *knot))
+        .collect();
     stations.sort_by(f64::total_cmp);
     stations.dedup();
 
+    // from_f64: concrete — a stored parameter, a whole number or an `f64`
+    // bound, as its point
     let point = Interval::from_f64;
     let spline = spline.included::<Interval>();
     let carrier = carrier.included::<Interval>();
@@ -302,7 +309,7 @@ mod tests {
             )
             .unwrap();
             let worst = sampled(&quintic, &carrier, span);
-            let bound = distance_bound(&quintic, &carrier, span, 1);
+            let bound = certified_error(&quintic, &carrier, span, 1);
             assert!(
                 worst <= bound && worst >= least * bound,
                 "{what}: {worst:e} apart, bound {bound:e}"
@@ -332,7 +339,7 @@ mod tests {
     fn the_search_stops_at_the_node_cap() {
         let carrier = spiric(Point3::origin(), (1.0, 0.05, 0.9999 * 0.95));
         let last = interpolant(&carrier, (0.0, TAU), MAX_NODES).unwrap();
-        let least = 4.0 * distance_bound(&last, &carrier, (0.0, TAU), MAX_NODES);
+        let least = 4.0 * certified_error(&last, &carrier, (0.0, TAU), MAX_NODES);
         assert!(fitted(least, &carrier, (0.0, TAU)).is_ok());
         assert_eq!(
             fitted(0.9 * least, &carrier, (0.0, TAU)).unwrap_err(),

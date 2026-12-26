@@ -2025,13 +2025,13 @@ pub fn spiric_sixth_derivative<T: Real>(
             for j in 0..=k {
                 if (from..=to).contains(&j) {
                     let pair = a[j as usize] * a[(k - j) as usize];
-                    sum = sum + pair * T::from_f64(f64::from(choose));
+                    sum = sum + pair * T::integer(choose);
                 }
                 choose = choose * (k - j) / (j + 1);
             }
             sum
         };
-        f[k as usize] = (of(&rho, 0, k) - of(&f, 1, k - 1)) / (f0 * T::from_f64(2.0));
+        f[k as usize] = (of(&rho, 0, k) - of(&f, 1, k - 1)) / (f0 * T::integer(2));
     }
     m * f[6] - frame.axis() * rs
 }
