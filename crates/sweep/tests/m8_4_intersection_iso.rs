@@ -120,8 +120,7 @@ fn flat_bowed_seam(
 /// same locus with the operands in the other order — a description-form
 /// difference the arm must not be able to see.
 ///
-/// The edge's certified bound is a few 1e-14 m, so the seam attaches at every
-/// admitted ε.
+/// The seam attaches at every admitted ε.
 fn intrinsic_seam(swap: bool) -> (Body<f64>, topo::HalfEdgeKey, topo::SurfaceKey) {
     let mut body = prism();
     let (edge, flat, bowed, he_bowed) = flat_bowed_seam(&body);

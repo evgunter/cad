@@ -582,7 +582,7 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
                 matches!(
                     got,
                     Err(CertifyError::Escalated {
-                        check: CertCheck::PlaneNurbsOnLocus,
+                        check: CertCheck::PlaneNurbsHullValue,
                         ..
                     })
                 ),

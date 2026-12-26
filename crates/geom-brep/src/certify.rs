@@ -1467,6 +1467,31 @@ impl CertifyError {
         self.decided()?.check()
     }
 
+    /// **Whether this refusal is of how the edge's two surfaces meet**:
+    /// their angle, their touch, or the tube that shows one arc of their
+    /// intersection along the edge. Any other is of where the carrier lies
+    /// or of what the description states, and a reader that measured the
+    /// carrier against each surface apart has read nothing of this one.
+    #[must_use]
+    pub fn of_the_pair(&self) -> bool {
+        use crate::ssi::{SsiDecision, SsiLimb};
+        match self {
+            Self::TangentCertificateUnsupported
+            | Self::TangentDriftUnargued { .. }
+            | Self::TangentOrientationFlips { .. }
+            | Self::PlaneNurbs(crate::edge_nurbs::PlaneNurbsRefusal::Tube(_))
+            | Self::AnalyticRung3(crate::edge_nurbs::AnalyticRung3Refusal::Tube(_)) => true,
+            _ => match self.decided() {
+                Some(Decision::Check(check, _)) => check.reads_the_pair(),
+                Some(
+                    Decision::OneArc(_)
+                    | Decision::SsiUndecided(SsiDecision::Limb(SsiLimb::Tube), _),
+                ) => true,
+                _ => false,
+            },
+        }
+    }
+
     /// **How this refusal ends of a description the kernel built**, on an
     /// exact carrier or a `fitted` one, at the operation that built it,
     /// where that is not as [`Self::ending`] gives (`None`). Only a
@@ -2158,6 +2183,48 @@ impl CertCheck {
             | Self::AnalyticBreakResidual
             | Self::PlaneNurbsReportedTransversality
             | Self::PlaneNurbsChartSpeed => Reads::Point,
+        }
+    }
+
+    /// Whether this check reads how the edge's two surfaces meet, their
+    /// angle and their touch, rather than where the carrier lies
+    /// ([`CertifyError::of_the_pair`]).
+    const fn reads_the_pair(self) -> bool {
+        match self {
+            Self::Transversality
+            | Self::TransversalityTube
+            | Self::TransversalityArm
+            | Self::TangentPlanes
+            | Self::TangentParallel
+            | Self::TangentGap
+            | Self::TangentSecondOrder
+            | Self::TangentHull
+            | Self::TangentTube => true,
+            Self::ParamSpan
+            | Self::ParamSpanMeter
+            | Self::ParamWinding
+            | Self::ImageSpan
+            | Self::EndpointStart
+            | Self::EndpointEnd
+            | Self::SurfaceResidual { .. }
+            | Self::WitnessSurfaceResidual { .. }
+            | Self::WitnessMidpoint
+            | Self::MappedSource
+            | Self::ChartImage
+            | Self::ChartClass
+            | Self::ChartIncidence
+            | Self::GeneralLane
+            | Self::ChartResidual
+            | Self::StatedImage
+            | Self::PlaneNurbsOnLocus
+            | Self::PlaneNurbsHull
+            | Self::PlaneNurbsHullValue
+            | Self::AnalyticBreakResidual
+            | Self::AnalyticHull
+            // A poisoned aggregate of angles that each decided: a defect.
+            | Self::PlaneNurbsReportedTransversality
+            | Self::PlaneNurbsChartSpeed
+            | Self::PlaneNurbsChartSpeedBound => false,
         }
     }
 
@@ -3564,7 +3631,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = None;
+///         limbs.on_locus = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -3599,7 +3666,7 @@ pub struct StatedImage<T: Real> {
 ///                   e: geom_core::Lever<f64>, b: Band|
 ///      -> Result<PlaneNurbsLimbs<f64>, PlaneNurbsRefusal> {
 ///         let mut limbs = geom_brep::plane_nurbs_limbs(c, t, p, w, e, b)?;
-///         limbs.on_locus_max = None;
+///         limbs.on_locus = None;
 ///         limbs.hull_sup = 0.0;
 ///         Ok(limbs)
 ///     };
@@ -7441,7 +7508,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         .transpose()
         .map_err(from_plane_nurbs)?;
     if let Some(limbs) = spline_locus.as_ref().and_then(LocusCertificate::limbs) {
-        limbs.on_locus_max.into_iter().for_each(&mut record_limb);
+        limbs.on_locus.into_iter().for_each(|l| record_limb(l.max));
         record_limb(limbs.hull_sup);
     }
 

@@ -1730,8 +1730,7 @@ fn hand_built(
         carrier,
         pcurve,
         SsiCertificate {
-            samples: 0,
-            on_locus_max: Some(0.0),
+            on_locus: None,
             hull_sup: 0.0,
             tube: SsiTube::Chart {
                 rung: 0.01,

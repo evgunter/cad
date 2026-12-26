@@ -148,8 +148,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    ChartLayout, CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS,
-    SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
+    ChartLayout, CoverStop, CubeNode, NarrowRung, OnLocus, OneArcRefusal, SSI_CERT_SPANS,
+    SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use crossing::CrossingRefusal;
 pub use ends::NODE_GRADE_LEVELS;
@@ -165,7 +165,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
     StepperMode, Unsettled,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
