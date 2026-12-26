@@ -4,7 +4,7 @@ kind: issue
 title: A bored tube through a ball, its wall moving a micron, takes two leaves where one certified, a reading of a span's end left open
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -18,7 +18,17 @@ less a tube along `z`, 1 long and centred on the ball: outside `x` in [-0.09,
 - With main at b523ed19dc (9571a4323a) the whole box leaves one reading open,
   `geom_brep::SpanRead::EndChord` over [0, 1.08e-9], and it certifies in two.
 
-The reader of a ring's side is not asked in this document, on either, so it
-is not that change. Which of main's changes between the two it is, and who
-asks, are not traced.
+**Who asks, and why now.** One reading is left open, by a path that reads an
+island's winding (`chord_join::path_island_winding_closed_by`, in the join's
+`ring_run_turn`): a crossing of the path stands within the zero of an edge's
+end at some members of the box and in the band past it at others. The paths go
+through `climb_agreeing`, which since PR 11053 answers past a reading in band
+only where every member leaves it undecided. With that one rule switched off
+the box certifies whole. So it is the rule at work, and no defect of it: a
+member may decide that path, and nothing shows the box what it would say.
 
+**What could take the leaf back**: a path that no member can decide against
+the rest is no reason to split. An island lies in its face, so the paths agree
+wherever they are decided, and the ladder checks that because the boolean asks
+before any gate has placed the island (`IslandReading::read_paths`). An
+argument for that premise there would let one decided path answer.

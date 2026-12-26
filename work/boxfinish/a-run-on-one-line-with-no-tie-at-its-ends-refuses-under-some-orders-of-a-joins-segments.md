@@ -58,3 +58,7 @@ PR 11167 and the unit after them. Over 52,957 operations of that generator
 these and `wlong/1400`
 (`a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments`)
 are all that the three cost, against 122 that they gain.
+
+**And eight more**, of seeds drawn after (the same generator at f4306f3148,
+main at 8cbdcbd95a against PR 11263's head): `wlong` 10023, 10048, 10277,
+11101, 11388, 11429, 11841 and 11967, ten operations.

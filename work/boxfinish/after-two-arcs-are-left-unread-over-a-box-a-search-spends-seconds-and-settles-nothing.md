@@ -46,3 +46,27 @@ is, and what their walk left unread, has not been looked for.
 
 The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
 `1e-3 then=cut "only=L, inner corner round, wall"`.
+
+## A document that reaches it, and a draft that does not hold (2026-12-25)
+
+**The document.** The L `(0,0) (2,0) (2,1) (1,1) (1,2) (0,2)`, its inner corner
+filleted with radius `0.2 + s`, extruded 1 m, its lower half cut off by a slab,
+over `s = 0 ± 1e-3`. The walk refuses `geom_brep::EdgePairPose::LevelArc`, the
+search starts, and the leaf refuses by the same name when it ends.
+
+| one box, whole | time | memory |
+|---|---|---|
+| main at b523ed19dc, with PR 11263's stack | 55 s | 6.0 GB at its peak |
+| the draft on it, 430f54d90c on `boxfinish/a-search-over-a-wide-box-stops`, on an older main | 37 s | 3.6 GB or more, sampled every 10 s |
+
+**Why the draft does not hold.**
+
+- It puts one budget of 65,536 pieces on the whole search. That bounds the
+  count of the readings and not their price: each interns symbolic nodes, which
+  stay for the session. By division that is some 50 KB a piece, not measured.
+- Its early stop does not reach the walk that spends. Four stacks of five stood
+  in `clear_of`. The walk there can say that only the box is wide, and the outer
+  walk asks it only whether the piece is clear, and halves on.
+
+**The better cure**: do not start the search where the walk refused on something
+that the box's width does not decide, as `LevelArc` here. Not tried.
