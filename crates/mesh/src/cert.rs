@@ -54,7 +54,7 @@ use geom_core::{Point3, Vec3};
 /// smallest normal number for zero and below it. Dividing by it is exact
 /// while the quotient is a normal number, and rounds to the nearest
 /// subnormal below that.
-fn binade(x: f64) -> f64 {
+pub(crate) fn binade(x: f64) -> f64 {
     match geom_core::exact::exponent(x) {
         Some(e) => geom_core::pow2(e.max(-1022)),
         None if x.is_finite() => f64::MIN_POSITIVE,

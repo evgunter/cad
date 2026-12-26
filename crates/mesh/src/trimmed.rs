@@ -1121,7 +1121,9 @@ impl TrimmedFace<'_> {
                 sin_alpha,
                 nappe,
                 apex: held,
+                ..
             } => {
+                let at = at.map(|p| plane.unstretched(p));
                 let g = SpadePoint::new(
                     (at[0].x + at[1].x + at[2].x) / 3.0,
                     (at[0].y + at[1].y + at[2].y) / 3.0,
@@ -1998,9 +2000,10 @@ fn cdt_point(plane: CdtPlane, u: f64, v: f64, singular: bool) -> SpadePoint<f64>
             sin_alpha,
             nappe,
             apex,
+            stretch,
         } => {
             let (x, y) = developed(sin_alpha, nappe, u, v - apex);
-            crate::cdt::spade_point(x, y)
+            crate::cdt::spade_point(x * stretch, y)
         }
     }
 }
@@ -2306,11 +2309,12 @@ impl Side {
                 sin_alpha,
                 nappe,
                 apex: held,
+                ..
             } => {
                 let apex = (singular.contains(&a.2), singular.contains(&b.2));
                 let (pa, pb) = (
-                    cdt_point(plane, a.0, a.1, apex.0),
-                    cdt_point(plane, b.0, b.1, apex.1),
+                    plane.unstretched(cdt_point(plane, a.0, a.1, apex.0)),
+                    plane.unstretched(cdt_point(plane, b.0, b.1, apex.1)),
                 );
                 // A developed segment's azimuth runs monotonically between
                 // its ends'. The apex has none, and every sector that
@@ -2442,13 +2446,28 @@ enum CdtPlane {
     /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
     /// apex, from which the slant length is measured: zero on a cone, the
     /// collapsed row's on a spline chart, whose `sin α` is a chosen
-    /// opening ([`ChartRow::spline_apex`]).
+    /// opening ([`ChartRow::spline_apex`], [`SPLINE_OPENING`]).
+    ///
+    /// `stretch` is what the CDT's first coordinate, along the opening, is
+    /// multiplied by: a power of two, so points on one line through the
+    /// apex stay on one exactly. One on a cone, whose development is an
+    /// isometry.
     Development {
         sin_alpha: f64,
         nappe: f64,
         apex: f64,
+        stretch: f64,
     },
 }
+
+/// **How wide a sector a spline face that is a cone over a curve is opened
+/// to**, at most, before it is stretched to its lattice's proportions. In a
+/// sector a chord of the rim bows toward the apex by an eighth of the
+/// square of its angle, and the surface's own chord does not bow: a wall
+/// with a straight rim has one chord across it, and a hole beside that rim
+/// has to stay on its inner side. So the sector is all but closed, and the
+/// plane is the surface's rulings and rim chords as straight lines.
+const SPLINE_OPENING: f64 = 1.0 / 1024.0;
 
 impl CdtPlane {
     /// The plane of a face on chart `row` with lattice metric `metric`
@@ -2460,6 +2479,7 @@ impl CdtPlane {
                     sin_alpha,
                     nappe: nappe(&polygon.points, singular, 0.0),
                     apex: 0.0,
+                    stretch: 1.0,
                 },
                 None => Self::Lattice { metric },
             },
@@ -2471,17 +2491,27 @@ impl CdtPlane {
                         .fold((f64::MAX, f64::MIN), |(lo, hi), &(u, _, _)| {
                             (lo.min(u), hi.max(u))
                         });
+                    let sin_alpha = cert::binade(SPLINE_OPENING / (hi - lo));
                     Self::Development {
-                        // A column's step is a row's at a unit from the
-                        // apex, as the lattice metric makes them, on a
-                        // sector no wider than a radian.
-                        sin_alpha: (1.0 / metric).min(1.0 / (hi - lo)),
+                        sin_alpha,
                         nappe: nappe(&polygon.points, singular, apex),
                         apex,
+                        // A column's step is a row's at a unit from the
+                        // apex, as the lattice metric makes them.
+                        stretch: 1.0 / (metric * sin_alpha),
                     }
                 }
                 None => Self::Lattice { metric },
             },
+        }
+    }
+
+    /// The CDT's point `p` before its stretch: in the sector itself, where
+    /// an angle is an azimuth and a length a radius.
+    fn unstretched(self, p: SpadePoint<f64>) -> SpadePoint<f64> {
+        match self {
+            Self::Lattice { .. } => p,
+            Self::Development { stretch, .. } => SpadePoint::new(p.x / stretch, p.y),
         }
     }
 }
@@ -6908,6 +6938,7 @@ pub(super) mod tests {
             sin_alpha: 0.5f64.sin(),
             nappe: 1.0,
             apex: 0.0,
+            stretch: 1.0,
         };
         let singular: HashSet<u32> = [0].into_iter().collect();
         let outer = [(1.0, 0.0, 0), (1.0, 2.0, 1), (2.0, 2.0, 2)];
@@ -7038,6 +7069,7 @@ pub(super) mod tests {
                     sin_alpha: alpha.sin(),
                     nappe,
                     apex: 0.0,
+                    stretch: 1.0,
                 };
                 for u0 in [0.1, 3.0, 6.0] {
                     for v0 in [1e-3, 0.4, 50.0] {
@@ -7109,6 +7141,7 @@ pub(super) mod tests {
             sin_alpha: 0.5f64.sin(),
             nappe: 1.0,
             apex: 0.0,
+            stretch: 1.0,
         };
         let needle = [
             [6.0, 0.0],
@@ -7143,6 +7176,7 @@ pub(super) mod tests {
             sin_alpha,
             nappe,
             apex: 0.0,
+            stretch: 1.0,
         };
         let (a, b) = ((0.2, 1.0, 0u32), (2.6, 1.4, 1u32));
         let side = super::Side::of(plane, a, b, &HashSet::new());
@@ -8056,6 +8090,7 @@ pub(super) mod tests {
                 sin_alpha: 0.3f64.sin(),
                 nappe: 1.0,
                 apex: 0.0,
+                stretch: 1.0,
             };
             let e = (0.5f64).powi(40);
             assert_eq!(
@@ -8260,6 +8295,7 @@ pub(super) mod tests {
                 sin_alpha: 0.3f64.sin(),
                 nappe: 1.0,
                 apex: 0.0,
+                stretch: 1.0,
             };
             let e = (0.5f64).powi(40);
             let polygon = TrimPolygon::of_loops(
