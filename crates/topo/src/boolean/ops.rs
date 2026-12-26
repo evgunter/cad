@@ -5284,10 +5284,11 @@ impl Descendants {
 pub(super) enum PieceRead {
     /// The point is strictly inside the piece.
     In,
-    /// The point is off the piece's carrier, outside its region, or on
-    /// its boundary, where it meets an edge or vertex that a record of
-    /// its own names.
+    /// The point is off the piece's carrier, or outside its region.
     NotIn,
+    /// The point is on the piece's boundary, which says nothing of the
+    /// points beside it.
+    OnBoundary,
     /// The read failed: the containment door's refusal, or `None` where
     /// a curved face's region gives no verdict.
     Unread(Option<ContainError>),
@@ -5343,9 +5344,10 @@ fn piece_reads(
     use crate::contain::CurvedPlacement;
     match read {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(PieceRead::In),
+        Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(PieceRead::NotIn),
         Ok(CurvedPlacement::Trim(Some(
-            FaceContainment::Out | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-        ))) => Ok(PieceRead::NotIn),
+            FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+        ))) => Ok(PieceRead::OnBoundary),
         Ok(CurvedPlacement::OffCarrier) => Err(BooleanError::ClassificationInvariant {
             what: PIECE_OFF_CARRIER,
         }),
