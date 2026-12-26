@@ -112,16 +112,23 @@ fn alike(
     doc: &ProfileDoc,
     members: &[RecipeNodeId],
 ) -> BTreeMap<String, Vec<Vec<String>>> {
-    let mut first = None;
+    // Every order in one document, so the members are built once.
+    let mut doc = doc.clone();
+    let mut nodes = Vec::new();
     for order in permutations(&(0..members.len()).collect::<Vec<_>>()) {
         let members = order.iter().map(|&i| members[i].into()).collect();
-        let (doc, n) = insert(
-            doc.clone(),
+        let (next, n) = insert(
+            doc,
             Node::Intersect {
                 members: editor_core::Bodies::spelled(members),
             },
         );
-        let ev = run(&doc);
+        doc = next;
+        nodes.push((order, n));
+    }
+    let ev = run(&doc);
+    let mut first = None;
+    for (order, n) in nodes {
         assert!(
             failure(&ev, n).is_none(),
             "{label}, {order:?}: {:?}",
