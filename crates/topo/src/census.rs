@@ -7109,17 +7109,14 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             let corners = face.boundary.iter().filter_map(|v| geo.vmap.get(v));
             let run = corners.fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)));
             let margin = Margin::of(run - lever);
-            match decide(CensusRead::SheetRun, margin, band) {
-                Ok(Sign::Negative) => return Ok(Sign::Negative),
-                Ok(_) => {}
-                Err(why) => {
-                    let (ending, report) = (why.into(), ());
-                    return Err(Ended { ending, report });
-                }
+            // question-mark: not-a-search — every sheet must reach, and one in band leaves to the touch analysis what a short one does
+            if decide(CensusRead::SheetRun, margin, band)? == Sign::Negative {
+                return Ok(Sign::Negative);
             }
         }
-        Ok(Sign::Positive)
+        Ok::<_, AttemptEnd>(Sign::Positive)
     };
+    let ended = |ending| Ended { ending, report: () };
     // The touch analysis can be asked at any member of a box, so it is what
     // an undecided comparison leaves.
     let read = k_stats::read_in_turn(CensusRead::WedgesAlone, [true, false], |compare| {
@@ -7133,19 +7130,18 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
                     (planar_face(geo, e.f_minus), w.next),
                 ],
                 Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => {
-                    let (ending, report) = (AttemptEnd::Unread, ());
-                    return Ok(Err(Ended { ending, report }));
+                    return Ok(Err(ended(AttemptEnd::Unread)));
                 }
                 Err(WedgeRefusal::Unread(_, why)) => return Err(why),
             };
             let read = both_reach(sheets);
             if !matches!(read, Ok(Sign::Positive)) {
-                return Ok(read);
+                return Ok(read.map_err(ended));
             }
         }
         Ok(face.map_or(Ok(Sign::Positive), |face| {
             let ray = face.normal.cross(edges[0].dir.get()).normalize();
-            both_reach([(Some(face), ray), (Some(face), -ray)])
+            both_reach([(Some(face), ray), (Some(face), -ray)]).map_err(ended)
         }))
     })?;
     Ok(matches!(read, Ok(Sign::Positive)))
