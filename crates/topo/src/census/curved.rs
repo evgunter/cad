@@ -1075,10 +1075,22 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
     asked: MeetingAsked,
     band: Band,
     errors: &mut PairFindings,
-) -> Option<(Vec<Interior<T>>, Option<MeetFault>)> {
+) -> Option<(Vec<Interior<T>>, Option<Unlisted>)> {
     let mut read = |e| read(body, e, band).map_err(|why| why.report(errors)).ok();
     let (ra, rb) = (read(a)?, read(b)?);
     meetings_of(body, &ra, &rb, asked, band, errors)
+}
+
+/// Why the meetings of two edges that are listed may not be all of them
+/// ([`meetings_of`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Unlisted {
+    /// Whether they also meet at an end beside a run that they share is
+    /// undecided ([`geom_brep::curve_pair::Meetings::undecided`]): a question
+    /// of that end's vertex, which the passes over vertices ask.
+    EndBesideRun,
+    /// The meeting refused after it had placed some.
+    Refused(MeetFault),
 }
 
 /// The meetings on two read edges' interiors, in the order the meeting
@@ -1094,7 +1106,7 @@ fn meetings_of<T: geom::StoresFoot>(
     asked: MeetingAsked,
     band: Band,
     errors: &mut PairFindings,
-) -> Option<(Vec<Interior<T>>, Option<MeetFault>)> {
+) -> Option<(Vec<Interior<T>>, Option<Unlisted>)> {
     // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
@@ -1115,12 +1127,13 @@ fn meetings_of<T: geom::StoresFoot>(
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
-            return Some((all(&met.points, &met.beside, met.shared), met.undecided));
+            let left = met.undecided.map(|_| Unlisted::EndBesideRun);
+            return Some((all(&met.points, &met.beside, met.shared), left));
         }
         Err(refusal) => {
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {
-                return Some((found, Some(refusal.fault)));
+                return Some((found, Some(Unlisted::Refused(refusal.fault))));
             }
             refusal
         }
@@ -2372,7 +2385,7 @@ mod tests {
             band(),
             &mut errors,
         );
-        let Some((all, true)) = met else {
+        let Some((all, None)) = met else {
             panic!("the pair settles: {errors:?}")
         };
         let [run, crossing] = all.as_slice() else {
@@ -2648,9 +2661,9 @@ mod tests {
             let (met, log) = geom_core::k_stats::detached(|| {
                 super::meetings_of(&Body::new(), &one, &two, asked, band(), &mut errors)
             });
-            let (all, settled) = met.expect("a run");
+            let (all, left) = met.expect("a run");
             assert!(all.first().is_some_and(|m| m.overlap), "the run first");
-            assert!(!settled, "the far end is open: {asked:?}");
+            assert!(left.is_some(), "the far end is open: {asked:?}");
             assert_eq!(
                 log.recorded().escalations.is_empty(),
                 asked == super::MeetingAsked::Whether,

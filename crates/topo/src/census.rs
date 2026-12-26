@@ -8317,7 +8317,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
             answered
         });
     // Where it answered for every one found, whether there are more is open.
-    if answered && let Some(fault) = left {
+    if answered && let Some(curved::Unlisted::Refused(fault)) = left {
         curved::refuse_unsettled([a, b], fault, errors);
     }
     let met = &all[0];

@@ -106,3 +106,85 @@ pub(super) fn parts<T: geom_brep::ScalarLanes>(
         band,
     )
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rows {
+    use geom_core::{Band, Point3, Tol};
+
+    use crate::body::Body;
+    use crate::entity::FaceKey;
+    use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+
+    /// The prism over `profile`, `(y, z)`, across `xs`.
+    fn along_x(profile: &[(f64, f64)], xs: (f64, f64)) -> Body<f64> {
+        let mut body = Body::new();
+        let at = |y, z, x| Point3::new(x, y, z);
+        let (kind, tol) = (FaceGeometry::Certified, Tol::witness());
+        prism_ops(&mut body, profile, xs, at, kind, tol);
+        describe_as_intersections(&mut body, tol);
+        body
+    }
+
+    /// The one face of `body` whose vertices all satisfy `on`.
+    fn face(body: &Body<f64>, on: impl Fn(Point3<f64>) -> bool) -> FaceKey {
+        let mut faces = (body.faces())
+            .filter(|&(f, _)| super::super::face_points(body, f).into_iter().all(&on));
+        let (Some((f, _)), None) = (faces.next(), faces.next()) else {
+            panic!("one face")
+        };
+        f
+    }
+
+    /// **Both walls are read against one plane.** The two faces of a seat
+    /// `1e-3` long lean by a quarter of the tolerance over it, so they are one
+    /// plane there. At `4` along, they stand a thousand tolerances apart, and
+    /// a wall of each part crosses the other in the room between them: a post
+    /// of the lower part comes up through the bottom of the upper. Each keeps
+    /// to its side of the other part's face, so walls read each against the
+    /// other's plane would clear. With the bottom past the upper seat's own
+    /// plane, clear of the post, they do.
+    #[test]
+    fn walls_that_cross_between_a_seats_two_planes_are_not_parted() {
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (seat, lean, top) = (1e-3, 250.0 * eps, 900.0 * eps);
+        let lower = along_x(
+            &[
+                (0.0, -1.0),
+                (5.0, -1.0),
+                (5.0, top),
+                (3.9, top),
+                (3.9, -0.5),
+                (seat, -0.5),
+                (seat, 0.0),
+                (0.0, 0.0),
+            ],
+            (0.0, 1.0),
+        );
+        for (bottom, clear) in [(100.0 * eps, false), (1300.0 * eps, true)] {
+            let upper = along_x(
+                &[
+                    (0.0, 0.0),
+                    (seat, lean * seat),
+                    (seat, 0.5),
+                    (4.0, 0.5),
+                    (4.0, bottom),
+                    (5.0, bottom),
+                    (5.0, 1.0),
+                    (0.0, 1.0),
+                ],
+                (0.0, 2.0),
+            );
+            let mut body = lower.clone();
+            let map = crate::graft_disjoint_all_keyed(&mut body, &upper).unwrap();
+            let end = face(&lower, |p| p.x == 1.0);
+            let foot = face(&lower, |p| p.z == 0.0);
+            let side = map.face(face(&upper, |p| p.y == 4.0)).unwrap();
+            let sole = face(&upper, |p| p.y <= seat && p.z <= lean * seat);
+            let seat = [foot, map.face(sole).unwrap()];
+            let parted = super::parts(&body, [end, side], seat, band).is_ok();
+            assert_eq!(parted, clear, "the bottom at {bottom}");
+        }
+    }
+}
