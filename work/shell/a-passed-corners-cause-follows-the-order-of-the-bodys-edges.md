@@ -5,7 +5,7 @@ title: Which face an offset names where several edges' corners pass follows the 
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 `replace_face::corners_in_order` (`crates/topo/src/replace_face.rs`) refuses at
