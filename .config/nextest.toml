@@ -5626,7 +5626,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_block_flush_on_a_still_one_certifies_over_its_side_moving) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_flush_union_certifies_over_a_corner_moving_along_its_edge) | test(=a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves))) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
-  (binary_id(geom) & (test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples) | test(=curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound))) |
+  (binary_id(geom) & test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples)) |
   (binary_id(geom) & test(=curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed)) |
   (binary_id(geom-brep) & test(=curve_pair::order_rows::conics_tangent_at_a_shared_end_read_one_answer_in_either_order)) |
   (binary_id(geom-core::all) & (test(=agreeing_ladder_members_fuzz::nested) | test(=agreeing_ladder_members_fuzz::in_a_row) | test(=d8_knot_queries_adversarial::the_decomposition_contains_every_pieces_exact_blossom) | test(=between_exact_fuzz::between_encloses_every_exact_combination))) |
