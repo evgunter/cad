@@ -4,6 +4,7 @@ kind: issue
 title: A spiric and a spline of very uneven weights refuse as Exhausted though metres apart
 status: open
 opened: 2026-12-26
+priority: P3
 ---
 
 Found by the review of PR 11567. `geom_brep::curve_pair::meet` refuses

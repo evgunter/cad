@@ -4,6 +4,7 @@ kind: issue
 title: A box of two ellipses nearly in one plane closes over members that refuse with their ends decided and nothing open
 status: open
 opened: 2026-12-26
+priority: P2
 ---
 
 `curve_pair::either_way_rows::a_box_with_nothing_open_records_as_its_members_by_either_way`

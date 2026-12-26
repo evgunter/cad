@@ -4,6 +4,7 @@ kind: issue
 title: One drawn pair at the least eps, a spiric's end against a cubic of very uneven weights, reads apart at 9.90 eps
 status: open
 opened: 2026-12-26
+priority: P3
 ---
 
 Found by the review of PR 11567: one of 12,510 drawn pairs at ε 1.37e-12. A

@@ -4,6 +4,7 @@ kind: issue
 title: Two long splines side by side a few bands apart refuse at check 9, so an honest thin wall between them does not finish
 status: open
 opened: 2026-12-26
+priority: P2
 ---
 
 Found by the review of PR 11567, which made check 9 read splines. Before it
