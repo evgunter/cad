@@ -228,21 +228,26 @@ fn a_slant_that_touches_both_rims_is_named_in_both_halves() {
     }
 }
 
-/// The square block of side 4 and height 1 about `z`, bored through by
-/// [`rod`].
-fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
-    let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
-    let (doc, section) = profile(doc, LoopProgram::polygon(square).unwrap());
+/// The block over `x`, `y` and `z`, standing in the world.
+fn block(doc: ProfileDoc, [x, y, z]: [(f64, f64); 3]) -> (ProfileDoc, RecipeNodeId) {
+    let outline = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    let (doc, section) = profile(doc, LoopProgram::polygon(outline).unwrap());
     let (doc, block) = insert(
         doc,
         Node::Extrude {
             profile: section.into(),
-            distance: len(1.0),
+            distance: len(z.1 - z.0),
             slide: editor_core::straight(),
         },
     );
-    let flat = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
-    let (doc, block) = in_world(doc, block, &flat, Tol::witness());
+    let flat = axes_at([0.0, 0.0, z.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    in_world(doc, block, &flat, Tol::witness())
+}
+
+/// The square block of side 4 and height 1 about `z`, bored through by
+/// [`rod`].
+fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, block) = block(doc, [(-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0)]);
     let (doc, tool) = rod(doc, rim, -0.5, 2.0);
     insert(
         doc,
@@ -251,6 +256,74 @@ fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
             tool: editor_core::Bodies::spelled(vec![Operand::Node(tool).into()]),
         },
     )
+}
+
+/// The half of [`bored`] that a plane touching the bore's foot pinches there,
+/// two vertices with a name each, and `others` beside it.
+fn pinched_beside(
+    doc: ProfileDoc,
+    others: [[(f64, f64); 3]; 2],
+) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, whole) = bored(doc, Rim::TwoArcs);
+    let (doc, split) = split_at_the_touch(doc, whole, 1.0, [0.3, 0.4]);
+    let pinched = Operand::output(split, SplitHalf::Below.port());
+    let here = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (mut doc, half) = in_world(doc, pinched, &here, Tol::witness());
+    let mut members = vec![half];
+    for spans in others {
+        let (next, other) = block(doc, spans);
+        doc = next;
+        members.push(other);
+    }
+    (doc, members)
+}
+
+/// A pinched half, a block sunk in its far side and a peg in its bottom, both
+/// clear of the pinch and of each other.
+pub(crate) fn pinched_and_clear(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let sunk = [(-2.5, -1.5), (-0.5, 0.5), (0.2, 0.8)];
+    let peg = [(-1.8, -1.4), (-1.8, -1.4), (-0.5, 0.5)];
+    pinched_beside(doc, [sunk, peg])
+}
+
+/// A pinched half and two blocks that hold the pinch inside.
+pub(crate) fn pinched_and_held(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let inner = [(-1.5, 1.5), (-1.4, 1.4), (-0.3, 0.4)];
+    let outer = [(-1.7, 1.7), (-1.6, 1.6), (-0.4, 0.6)];
+    pinched_beside(doc, [inner, outer])
+}
+
+/// **A pinched half cut by two tools keeps a name for each cusp**, in both
+/// orders of the tools. *Breaks if* a vertex of the result is read as the
+/// half's two at once, since both stand at its point.
+#[test]
+fn a_pinched_half_less_two_notches_keeps_its_cusps() {
+    for swapped in [false, true] {
+        let doc = ProfileDoc::empty_derived("a_pinched_half_cut", Tol::witness());
+        let (doc, members) = pinched_and_clear(doc);
+        let [half, mut tools @ ..] = [members[0], members[1], members[2]];
+        if swapped {
+            tools.reverse();
+        }
+        let (doc, cut) = insert(
+            doc,
+            Node::Subtract {
+                from: half.into(),
+                tool: editor_core::Bodies::spelled(
+                    tools.map(|tool| Operand::Node(tool).into()).to_vec(),
+                ),
+            },
+        );
+        let ev = run(&doc, cut);
+        let table = ev.output_var(cut, 0).and_then(|var| ev.table(var));
+        let table = table.expect("the cut has a table");
+        let cusps = table.iter().filter(|(name, entry)| {
+            let said = format!("{name:?}");
+            let foot = said.contains("CrossingVertex") && said.contains("Cap(Start)");
+            foot && name.kind == EntityKind::Vertex && matches!(entry, Entry::Unique(_))
+        });
+        assert_eq!(cusps.count(), 2, "swapped: {swapped}");
+    }
 }
 
 /// The senses of `side`'s crossings of the bore's foot, each with how many

@@ -747,6 +747,16 @@ const MEMBERS: &[(&str, Members, Meets)] = &[
         Meets::Pairwise,
     ),
     ("reflex hole", pinch_order::reflex_hole, Meets::Pairwise),
+    (
+        "a split's pinch",
+        crate::a_split_that_touches_a_rim_is_named::pinched_and_clear,
+        Meets::Pairwise,
+    ),
+    (
+        "a split's pinch, held",
+        crate::a_split_that_touches_a_rim_is_named::pinched_and_held,
+        Meets::Overlaps,
+    ),
     ("two tilted wedges", two_tilted_wedges, Meets::Overlaps),
     ("three tilted wedges", three_tilted_wedges, Meets::Overlaps),
     (
