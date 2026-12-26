@@ -34,9 +34,10 @@
 //!
 //! **Bodies in, bodies out** (`docs/DESIGN.md`, "A solid is one piece
 //! of material"). An operand may hold any number of solids: the
-//! pipeline reads each operand as one multi-shell solid
-//! ([`Body::merge_all_solids`] on a clone), since it classifies, keeps and
-//! grafts shells, and every result leaves [`boolean_op_with`] sorted
+//! pipeline works on a clone of each with every shell under one solid
+//! ([`Body::merge_all_solids`]), since it classifies, keeps and grafts
+//! shells, and places a point in an operand solid by solid
+//! ([`crate::BodyMaterial`]); every result leaves [`boolean_op_with`] sorted
 //! into pieces ([`crate::pieces`]) — one `Outer` per solid, each `Void`
 //! under the piece whose material surrounds it.
 //!
@@ -269,6 +270,9 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// other operand there all the same, so its
     /// [`BooleanNaming::edge_classes`] rows hold at the point.
     pub dissolved: BTreeMap<VertexKey, Point3<T>>,
+    /// **The solids of an operand that the operation joined**: each two of one
+    /// operand, in its keys, that one solid of the result holds faces of.
+    pub joined: Vec<(Operand, [crate::SolidKey; 2])>,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -381,8 +385,11 @@ pub struct BooleanNaming {
     /// Every face an operand lost to the result, with the kept faces it
     /// bordered (`boolean::discard`, which says how each path records
     /// its rows), except the dropped coincident faces in [`Self::uncut`];
-    /// and every face the material parted along an edge lying in it, which
-    /// lost that line, whether or not it divided the face (`boolean::slit`).
+    /// every face the material parted along an edge lying in it, which lost
+    /// that line, whether or not it divided the face (`boolean::slit`); and,
+    /// where a cut read its tool as material, each region of a tool face that
+    /// lay over a seat or inside another of the tool's solids
+    /// (`boolean::material`), its `face` the tool's own.
     pub discards: Vec<super::DiscardRow>,
     /// Every fragment of a coincident face the result holds through the
     /// other operand's copy ([`super::SubstitutedFace`]), sorted and
@@ -1162,6 +1169,8 @@ where
     };
     let (a, b) = (&*read.a, &*read.b);
     let inputs = &BooleanInputs::of(a, b);
+    one_run_reads::<F::Scalar>(op, (a, b), inputs, strategy, tol)
+        .map_err(PlacedBooleanError::Boolean)?;
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
@@ -1173,6 +1182,37 @@ where
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
+}
+
+/// **Whether one run may read `a` and `b` whole for `op`**: whether no two
+/// solids of a cut's target, or of either operand of a meet, overlap within
+/// the other operand's reach ([`super::solid_pairs::refuse_overlaps`]). A
+/// cut's tool is its material. Which solids a union joins is known once it has
+/// run, so its overlaps are asked after ([`fuses_no_overlap`]).
+///
+/// # Errors
+///
+/// [`BooleanError::SolidsOverlap`]; that reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    (a, b): (&T::Finished, &T::Finished),
+    inputs: &BooleanInputs,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    use super::solid_pairs::{refuse_overlaps, solid_boxes};
+    let several = |body: &T::Finished| body.solids().nth(1).is_some();
+    if op != BooleanOp::Union && several(a) {
+        let of_a = (Operand::A, a, &inputs.records_a);
+        refuse_overlaps::<T>(of_a, &solid_boxes(b, tol)?, strategy, tol)?;
+    }
+    if op == BooleanOp::Intersect && several(b) {
+        let of_b = (Operand::B, b, &inputs.records_b);
+        refuse_overlaps::<T>(of_b, &solid_boxes(a, tol)?, strategy, tol)?;
+    }
+    Ok(())
 }
 
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
@@ -1206,7 +1246,103 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if let Ok(BooleanResult::Body(out)) = &result {
         rows_name_input_cells(&out.coincidences, [a, b]);
     }
+    if op == BooleanOp::Union {
+        fuses_no_overlap::<T>([a, b], inputs, &result, strategy, tol)?;
+    }
     result
+}
+
+/// **A `∪` makes one solid of no two solids of an operand that overlap**: the
+/// overlap is a finding of the assembly that holds them, which no operator
+/// above it decides away (`docs/DESIGN.md`, `[operations.operators]`), and the
+/// solid would cross itself where they do.
+///
+/// `result` is the run's. Asked are the two solids that the gate found joined
+/// ([`BooleanBody::joined`]) or refused for resting on each other; two that one
+/// solid of the result holds faces of, which the gate does not follow where a
+/// face is kept as the other operand's copy; and any two of which one has no
+/// face left, since the other operand holds such a solid whole, so whatever
+/// overlaps it is joined with it. A pair that both rests and
+/// overlaps refuses as this: to unite its two pieces first, which the refusal
+/// of a rest advises, would decide the overlap away.
+///
+/// # Errors
+///
+/// [`BooleanError::SolidsOverlap`], of a pair that no reading decides too,
+/// but where the run refused the pair already; the reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn fuses_no_overlap<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    operands: [&T::Finished; 2],
+    inputs: &BooleanInputs,
+    result: &Result<BooleanResult<T>, BooleanError>,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    use super::solid_pairs::{PairStands, SolidPairs};
+    let records = [&inputs.records_a, &inputs.records_b];
+    for operand in Operand::BOTH {
+        let body = operands[operand.index()];
+        if body.solids().nth(1).is_none() {
+            continue;
+        }
+        let asked: Vec<[crate::SolidKey; 2]> = match result {
+            Ok(BooleanResult::Body(out)) => {
+                // Each solid of the operand → the result's that hold faces of it.
+                let mut held_in: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+                for (f, held) in out.holdings.faces() {
+                    let of = held.faces().into_iter().flatten();
+                    for &(_, g) in of.filter(|&&(at, _)| at == operand.index()) {
+                        let (within, solid) = (out.body.solid_of_face(f), body.solid_of_face(g));
+                        held_in.entry(solid).or_default().extend(within);
+                    }
+                }
+                let solids: Vec<_> = body.solids().map(|(solid, _)| solid).collect();
+                let pairs = (0..solids.len()).flat_map(|j| (0..j).map(move |i| [i, j]));
+                let pairs = pairs.map(|at| at.map(|k| solids[k]));
+                let joined = |pair: &[crate::SolidKey; 2]| {
+                    out.joined.iter().any(|(side, of)| {
+                        *side == operand && of.iter().all(|solid| pair.contains(solid))
+                    })
+                };
+                let one = |pair: &[crate::SolidKey; 2]| {
+                    let [x, y] = pair.map(|solid| held_in.get(&Some(solid)));
+                    x.zip(y).is_none_or(|(x, y)| !x.is_disjoint(y))
+                };
+                pairs.filter(|pair| joined(pair) || one(pair)).collect()
+            }
+            Err(
+                BooleanError::TouchesItself {
+                    operand: of, faces, ..
+                }
+                | BooleanError::JoinedRestUnread {
+                    operand: of, faces, ..
+                },
+            ) if *of == operand => {
+                let [x, y] = faces.map(|f| body.solid_of_face(f));
+                x.zip(y).map(|(x, y)| [x, y]).into_iter().collect()
+            }
+            Ok(BooleanResult::Empty) | Err(_) => Vec::new(),
+        };
+        if asked.is_empty() {
+            continue;
+        }
+        let pairs = SolidPairs::<T>::of(body, records[operand.index()], strategy, tol)?;
+        for solids in asked {
+            let unread = match pairs.read_of(solids)? {
+                PairStands::Apart | PairStands::Touching => continue,
+                PairStands::Overlapping => None,
+                PairStands::Undecided(_) if result.is_err() => continue,
+                PairStands::Undecided(why) => Some(why),
+            };
+            return Err(BooleanError::SolidsOverlap {
+                operand,
+                solids,
+                unread,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// **Every operand face a boolean's holdings name is a face of its
@@ -1273,16 +1409,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     let band = Band::linear(tol)?;
-    let (one_a, one_b) = (one_solid(a)?, one_solid(b)?);
-    // An operand read as it is brings its own face boxes.
-    let a = match &one_a {
-        std::borrow::Cow::Borrowed(_) => Indexed::finished(a, band),
-        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
-    };
-    let b = match &one_b {
-        std::borrow::Cow::Borrowed(_) => Indexed::finished(b, band),
-        std::borrow::Cow::Owned(flat) => Indexed::fresh(flat, band),
-    };
+    let (a, b) = (Indexed::finished(a, band), Indexed::finished(b, band));
     boolean_pipeline(op, &a, &b, decls, strategy, Pass::First, tol)
 }
 
@@ -1417,18 +1544,6 @@ impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
             | Self::BendStraddle => BooleanDecision::LineWedges,
         }
     }
-}
-
-/// `body` as the pipeline reads an operand: as is when it holds at most
-/// one solid, else a clone with every shell under one solid (module
-/// docs, "Bodies in, bodies out").
-fn one_solid<T: Decide>(body: &Body<T>) -> Result<std::borrow::Cow<'_, Body<T>>, BooleanError> {
-    if body.solids().nth(1).is_none() {
-        return Ok(std::borrow::Cow::Borrowed(body));
-    }
-    let mut flat = body.clone();
-    flat.merge_all_solids()?;
-    Ok(std::borrow::Cow::Owned(flat))
 }
 
 /// The seam edges surviving a boolean's zips, each once, in the order
@@ -1708,12 +1823,9 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &read_back,
     )?;
     body.sweep_and_close();
-    let body = gate(
-        finished,
-        &Held::of((&contacts, &coincidences), decls, joined),
-        band,
-        tol,
-    )?;
+    let held = Held::of((&contacts, &coincidences), decls, joined);
+    let body = gate(finished, &held, band, tol)?;
+    let joined = held.joined.joined(&body);
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
@@ -1769,6 +1881,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         holdings: Holdings::unread(),
         lost,
         dissolved: dissolved(points, &body),
+        joined,
         body,
         kind: BooleanResultKind::Seamed,
         naming,
@@ -1827,6 +1940,7 @@ fn name_parted(
             operand,
             face,
             region: super::RegionCell::Line(p.kept),
+            united: None,
             bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
@@ -8068,15 +8182,28 @@ impl CameFrom {
         })
     }
 
-    /// Whether a solid of `body` holds faces of two solids of one operand.
-    fn any<T: Real>(&self, body: &Body<T>) -> bool {
-        let mut held = BTreeMap::new();
-        self.from.iter().any(|(&f, rows)| {
-            body.solid_of_face(f).is_some_and(|solid| {
-                rows.iter()
-                    .any(|&(side, piece, _)| *held.entry((solid, side)).or_insert(piece) != piece)
-            })
-        })
+    /// Each two solids of one operand that a solid of `body` holds faces of,
+    /// once.
+    fn joined<T: Real>(&self, body: &Body<T>) -> Vec<(Operand, [crate::SolidKey; 2])> {
+        let mut held: BTreeMap<_, BTreeSet<crate::SolidKey>> = BTreeMap::new();
+        for (&f, rows) in &self.from {
+            for &(side, piece, _) in rows {
+                if let Some(solid) = body.solid_of_face(f) {
+                    held.entry((solid, side)).or_default().insert(piece);
+                }
+            }
+        }
+        let mut pairs = BTreeSet::new();
+        for ((_, side), pieces) in held {
+            let pieces: Vec<_> = pieces.into_iter().collect();
+            for (k, &q) in pieces.iter().enumerate() {
+                pairs.extend(pieces[..k].iter().map(|&p| (side.index(), [p, q])));
+            }
+        }
+        let pairs = pairs.into_iter();
+        pairs
+            .map(|(side, pair)| (Operand::BOTH[side], pair))
+            .collect()
     }
 }
 
@@ -8148,7 +8275,7 @@ impl<'a> Held<'a> {
         tol: Tol,
     ) -> Result<(), BooleanError> {
         use crate::census::JoinedRest;
-        if !self.joined.any(body) {
+        if self.joined.joined(body).is_empty() {
             return Ok(());
         }
         let asked = |x: FaceKey, y: FaceKey| {
@@ -10186,12 +10313,9 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut coincidences,
                 &read_back,
             )?;
-            let body = gate(
-                body,
-                &Held::of((&contacts, &coincidences), decls, joined),
-                band,
-                tol,
-            )?;
+            let held = Held::of((&contacts, &coincidences), decls, joined);
+            let body = gate(body, &held, band, tol)?;
+            let joined = held.joined.joined(&body);
             let FallbackFates {
                 substituted,
                 uncut,
@@ -10253,6 +10377,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 holdings: Holdings::unread(),
                 lost,
                 dissolved: dissolved(points, &body),
+                joined,
                 body,
                 kind,
                 naming,
@@ -10555,12 +10680,9 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         tol,
     )?;
     let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
-    let body = gate(
-        body,
-        &Held::of((&contacts, &coincidences), decls, joined),
-        band,
-        tol,
-    )?;
+    let held = Held::of((&contacts, &coincidences), decls, joined);
+    let body = gate(body, &held, band, tol)?;
+    let joined = held.joined.joined(&body);
     let own = |v: VertexKey| carved.contains(&v).then_some(v);
     let absent = |_: VertexKey| None;
     let kept: [super::discard::InResult<'_>; 2] = match kind {
@@ -10621,6 +10743,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         holdings: Holdings::unread(),
         lost,
         dissolved: dissolved(points, &body),
+        joined,
         body,
         kind,
         naming,
@@ -10714,6 +10837,33 @@ mod tests {
             ),
             "∖ whole: {said:?}"
         );
+    }
+
+    /// **∖ refuses a part with two straight edges in band of one line**,
+    /// naming the line: two bricks whose edges along `z` stand `4 ε` apart.
+    /// Clearly apart, it reads no line. (Through the cut's door the bricks
+    /// are two solids of the tool, whose own union reads the gap first.)
+    #[test]
+    fn a_part_with_two_edges_in_band_of_one_line_is_not_subtracted() {
+        use crate::test_support_fixtures::brick;
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let read = |gap: f64| {
+            let unit = (0.0, 1.0);
+            let mut bricks = brick::<f64>(unit, unit, unit, tol);
+            let other = brick::<f64>((-1.0, -gap), (-1.0, 0.0), unit, tol);
+            crate::graft_disjoint_all_keyed(&mut bricks, &other).unwrap();
+            super::no_unjoined_coincidence(&bricks, band)
+        };
+        let near = read(4.0 * tol.eps());
+        assert!(
+            matches!(
+                near.as_ref().err().and_then(crate::BooleanError::escalated),
+                Some((crate::BooleanDecision::LineEdges, _))
+            ),
+            "{near:?}"
+        );
+        assert!(read(0.25).is_ok());
     }
 
     /// **A pair whose section ran out of a cap refuses as its section at

@@ -3416,6 +3416,29 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** Whether the point is on a face is the answer, logged
   once; a pass that refuses hands on its escalations.
 
+- **F79** (added by BYPIECE's per-solid unit) the solids of a body asked
+  for a point, in `topo/src/solid_contain.rs`
+  `BodyMaterial::place_reached`, over a body of several solids that holds
+  its face boxes. Every row keeps its own dimension.
+  - What keeps them off the log is F78's reason, one level up: **which
+    solids are asked turns on how wide the point is**. One ray's boxes name
+    the solids that can hold it, and a box of points reaches a solid that
+    its nominal does not, reads it off, and answers as the nominal does.
+  - The answer is logged, once, under the question's name
+    (`SolidPointRead::Read`), as F78's is.
+  - Where no solid holds the point past a refusal, the escalations are
+    forwarded. What a solid that the answer rests on left undecided stands
+    after the answer, as it does after one solid's.
+
+  **Carried as `k_stats::unlogged_but_escalations("F79", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
+  `topo` `solid_contain::near_rows`:
+  `a_body_of_several_solids_asks_those_a_ray_reaches` and
+  `a_box_that_reaches_another_solid_records_as_its_point`.
+
+  **Kind: answer.** Which solid holds the point is the answer, logged once;
+  what a solid left undecided is handed on where the answer rests on it.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
