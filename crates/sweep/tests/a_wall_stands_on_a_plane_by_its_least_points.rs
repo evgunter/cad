@@ -401,7 +401,9 @@ fn edges_of(body: &Body<f64>, face: FaceKey) -> Vec<EdgeKey> {
 /// (`circle_between`); in the band's gap whether it leans does not read; past
 /// it the lowest point is one, and the corner's (`crests_held`).
 ///
-/// Mutant: no ring's lowest point is on record, red at the last two.
+/// Mutant: no ring's lowest point is on record, red at the last two. One that
+/// does not ask whether the ring leans is not red: `circle_between` refuses the
+/// level ones by itself.
 #[test]
 fn a_ring_a_few_eps_off_level_is_not_held_by_a_corner() {
     let eps = tol().eps();
@@ -454,7 +456,9 @@ fn lowest_of(body: &Body<f64>, wall: FaceKey) -> (f64, Point3<f64>) {
     };
     let (major, minor) = surface.revolved_radii();
     let (up, axis) = (Vec3::new(0.0, 0.0, 1.0), frame.axis());
-    let across = up - axis * axis.z;
+    // `up` off the axis, with no `1 - axis.z²` to cancel where it hardly leans.
+    let level = axis.x * axis.x + axis.y * axis.y;
+    let across = Vec3::new(-axis.x * axis.z, -axis.y * axis.z, level);
     let core = frame.origin() - across * (major / across.norm());
     let at = core - up * minor;
     (at.z, at)

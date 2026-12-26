@@ -472,17 +472,20 @@ fn trough_held<T: geom_brep::ScalarLanes>(
     show(decide(StandsOnRead::Trough, Margin::of(off), band)? == Sign::Positive)
 }
 
-/// Whether the points of `surface` at or below any height are in one piece and
-/// its lowest is one point: a property of the whole carrier, and of no face on
-/// it.
+/// Whether the points of `surface` at or below any height are in one piece: a
+/// property of the whole carrier, and of no face on it.
 fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bool> {
     Ok(match surface {
         // A cap.
         Surface::Sphere { .. } => true,
         // A ring whose axis leans has one lowest point, one highest and two
         // saddles. A piece of what is below a height has a lowest point of its
-        // own, so there is one piece. A level ring is lowest along a circle,
-        // whose touch is a line's ([`circle_between`]).
+        // own, so there is one piece. So has a level ring, but it is lowest
+        // along a circle, and a touch along one has to be on record itself and
+        // not by a corner. [`circle_between`] refuses it without that: the
+        // circle is on the face whole, or in arcs that end on the boundary, and
+        // the middle of each is asked for. So this says what is so of a level
+        // ring, and clears or refuses nothing that is not decided there.
         Surface::Torus { .. } => leans(surface, over, band)?,
         // A plane, a cylinder and a cone have no crest that is one point, a
         // spindle meets itself at its axis, and nothing is said of a spline.
@@ -512,12 +515,14 @@ fn leans<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bo
 ///
 /// `joined` is told where the carrier is [`low_in_one_piece`] and the face's
 /// own boundary, read by now over every loop and refused nowhere, has a touch
-/// of the same plane on record. The crest is the carrier's least height, so a
-/// way on the carrier goes from it to that touch between their two heights,
-/// both in the band. Where the way stays on the face the touch at the crest is
-/// the recorded one's, as an edge's is its end's (C5's end rule). Where it
-/// leaves the face it crosses the boundary at a height in the band, and there
-/// [`boundary`] has asked for a record already.
+/// of the same plane on record. A way on the carrier then goes from the crest
+/// to that touch nowhere above the band. While it is on the face it is not
+/// below the band either: the face's least height is on its boundary or at a
+/// crest inside it, and one below the band is refused at both. So the touch at
+/// the crest is the recorded one's where the way stays on the face, as an
+/// edge's is its end's (C5's end rule), and where it first leaves the face it
+/// crosses the boundary in the band, where [`boundary`] has asked for a record
+/// already.
 fn crests_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
