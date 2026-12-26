@@ -2,10 +2,12 @@
 id: stl-normals-and-degenerate-triangles-are-read-on-f64-and-the-boundary-on-f32
 kind: issue
 title: The STL writers decide a facet's normal and DegenerateTriangle on the f64 mesh while the boundary read decides on the f32 file
-status: open
+status: closed
 opened: 2026-12-14
 priority: P3
 cost: M
+closed: 2026-12-26
+branch: export/easy-stl
 ---
 
 
@@ -21,3 +23,11 @@ Found by both reviews of PR 9299 (claim 14 of each), and not covered by another 
 ## What closing it takes
 
 Deciding which mesh a written facet answers to. If the file's (f32), a triangle with no area there is either written with no normal the format allows, or dropped with the read's licence (it changes no winding), and the normal is the f32 one where it exists.
+
+## Closed
+
+2026-12-26, branch `export/easy-stl`. A written facet answers to the file: the normal, and whether there is one, are read on the f32 coordinates written beside it (`facets`, `crates/stl/src/lib.rs`), as the boundary read's are.
+
+A triangle with no area there is refused, not dropped. Dropping one whose three corners are distinct would leave its neighbours' edges unbalanced in the file.
+
+The reason the crate's docs gave for the f64 normal, that apex-fan slivers go collinear in f32 at every practical δ, no longer holds. Measured over the 13 acceptance bodies at δ = 1e-3, 2e-4 and (nine of them) 5e-5, each also moved off the origin: no triangle loses its area at the origin, or with the body 100 or 1,000 units out along x. At 10,000 units, 6 of 35 meshes hold one. The boundary read already refuses four of those. The other two (the ball and the lemon at 2e-4, about 50,000 triangles each) were not put to the read. If it passes them, they were written before and are refused now.
