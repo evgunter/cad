@@ -1,7 +1,7 @@
 //! The demo K sweep (`demo-tour k-probe`) at each tolerance row: it
 //! exits 0, every volume it reads is an honest enclosure, the lily's
-//! swept leaves' enclosures hold their closed-form volume to within the
-//! leaves' own fit ([`FIT_REL`]), and the bodies it reads as a BRACKET
+//! swept leaves' enclosures hold their closed-form volume to rounding
+//! ([`ROUNDING`]), and the bodies it reads as a BRACKET
 //! are exactly the ones listed per ε.
 //!
 //! A body comes back as a bracket when its gate certified the sign and
@@ -79,16 +79,9 @@ fn sweep(eps: &str) -> Vec<Reading> {
     readings
 }
 
-/// How far a swept leaf's volume sits from its Pappus volume, relative:
-/// the leaf is a FIT (a cubic spine through nine exact points of the
-/// arc, a degree-3 skin through nine stations), so its volume is the
-/// Pappus volume only to the fit's order. Measured at 1e-12, where both
-/// leaves certify a number: the fitted volume sits ABOVE Pappus by
-/// 9.8e-8 (`b`) and 7.9e-8 (`c`) relative, and the same leaves on five
-/// stations sit 14× and 12× further off, the fourth order of a cubic
-/// fit (2⁴ = 16) — a fit's offset, not an enclosure's miss. Twice the
-/// larger is the slack, at the least ε only.
-const FIT_REL: f64 = 2e-7;
+/// The slack on a swept leaf's Pappus volume, relative: its walls are
+/// exact tori, so only the two readings' rounding parts them.
+const ROUNDING: f64 = 1e-12;
 
 /// The swept leaves' Pappus volumes: a rigid lens carried along the
 /// spine's normal frame sweeps `A·(len + |curl|·rise)`, the lens being
@@ -116,7 +109,7 @@ fn pappus() -> [(&'static str, f64); 2] {
 }
 
 /// Every reading is an enclosure (`lo ≤ hi`, strictly for a bracket),
-/// both leaves are read and hold their Pappus volume to [`FIT_REL`], and the
+/// both leaves are read and hold their Pappus volume to [`ROUNDING`], and the
 /// bracketed set is `expect`.
 fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
     for r in readings {
@@ -133,12 +126,10 @@ fn check(eps: &str, readings: &[Reading], expect: &[&str]) {
             .iter()
             .find(|r| r.label == name)
             .unwrap_or_else(|| panic!("eps {eps}: no volume record for {name}"));
-        // The fit's offset shows only where the enclosure is narrower
-        // than it: at the least ε. Every looser row holds Pappus outright.
-        let slack = if eps == "least" { FIT_REL * v } else { 0.0 };
+        let slack = ROUNDING * v;
         assert!(
             r.lo - slack <= v && v <= r.hi + slack,
-            "eps {eps}: {name}: Pappus {v:e} outside [{:e}, {:e}] by more than the fit's {slack:e}",
+            "eps {eps}: {name}: Pappus {v:e} outside [{:e}, {:e}] by more than rounding's {slack:e}",
             r.lo,
             r.hi
         );

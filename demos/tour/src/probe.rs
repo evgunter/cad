@@ -374,10 +374,9 @@ pub fn run(out: Option<String>, tol: Tol) {
         },
         tol,
     );
-    // The fairy lantern: the only WINDOWED TUBE built from world-
-    // coordinate intent in the corpus (torus segments), plus
-    // doubly-truncated sphere zones and crescent-section blades swept
-    // along arching spines.
+    // The fairy lantern: windowed tubes from world-coordinate intent and
+    // the union of two of them, doubly-truncated sphere zones, a lens
+    // section swept along an arc, and lofted blades.
     let lily = || {
         lily::plant::<Probe>(tol)
             .into_iter()
@@ -415,7 +414,7 @@ pub fn run(out: Option<String>, tol: Tol) {
         "lily_walls",
         eps,
         &[
-            "the lantern welds onto the arch",
+            "the lantern welds onto the stem",
             "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
             "kind: Cone",
             "other_kind: Torus",
