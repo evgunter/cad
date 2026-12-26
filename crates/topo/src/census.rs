@@ -6773,7 +6773,6 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     (e, span): (&EdgeGeo<T>, (T, T)),
     band: Band,
 ) -> Result<Beside, BesideUnread> {
-    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     use geom_brep::CarrierRelation;
     let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
     match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
@@ -6788,24 +6787,53 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
             )));
         }
     }
-    match crate::boolean::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)
-        .map_err(BesideUnread::Table)?
-    {
-        TangentVerdict::Touch(_) => Ok(Beside::Clear),
-        TangentVerdict::Ruled(TangentRuling::Row {
-            row: TangentRow::Overlap | TangentRow::SensesAligned,
-            ..
-        }) => Ok(Beside::Behind),
+    match table_side(body, wall, face, (&e.carrier(), span), band).map_err(BesideUnread::Table)? {
+        TableSide::Clear => Ok(Beside::Clear),
+        TableSide::Behind => Ok(Beside::Behind),
         // The table's levers run the whole meet, along the line too, where
         // the lean's run is off it: a wall it rules out of tangency is one
         // the lean left Zero over that run.
-        TangentVerdict::Ruled(_) | TangentVerdict::InBand(_) => in_band,
-        TangentVerdict::NotCertifiable(why) => Err(BesideUnread::Table(
-            crate::contact::ContactRefusal::NotCertifiable {
+        TableSide::NotTangent | TableSide::InBand(_) => in_band,
+    }
+}
+
+/// How a wall stands to a face it meets along a curve, by the `Tangent`
+/// table of the two ([`table_side`]).
+enum TableSide {
+    /// Tangent there, and out of the face's material.
+    Clear,
+    /// Tangent there, and into it.
+    Behind,
+    /// The table rules out a tangency.
+    NotTangent,
+    /// It lands in band.
+    InBand(Indeterminate),
+}
+
+/// **`wall` against `face` along a curve both lie on**, over a span of it,
+/// by [`crate::boolean::tangent_table_along`]: a refusal is the table's.
+fn table_side<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    wall: FaceKey,
+    face: FaceKey,
+    along: (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<TableSide, crate::contact::ContactRefusal> {
+    use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
+    match crate::boolean::tangent_table_along(body, [wall, face], along, band)? {
+        TangentVerdict::Touch(_) => Ok(TableSide::Clear),
+        TangentVerdict::Ruled(TangentRuling::Row {
+            row: TangentRow::Overlap | TangentRow::SensesAligned,
+            ..
+        }) => Ok(TableSide::Behind),
+        TangentVerdict::Ruled(_) => Ok(TableSide::NotTangent),
+        TangentVerdict::InBand(why) => Ok(TableSide::InBand(why.diag())),
+        TangentVerdict::NotCertifiable(why) => {
+            Err(crate::contact::ContactRefusal::NotCertifiable {
                 what: why.what(),
                 reach: why.reach(),
-            },
-        )),
+            })
+        }
     }
 }
 

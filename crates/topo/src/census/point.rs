@@ -765,8 +765,8 @@ enum WallUnread {
 /// material, `Negative` into it.
 ///
 /// A wall tangent to the face along the circle is read by the `Tangent`
-/// table of the two, material sides included
-/// ([`crate::boolean::tangent_table_along`], `[topology.tiers]`). A cylinder,
+/// table of the two, material sides included ([`super::table_side`],
+/// `[topology.tiers]`). A cylinder,
 /// a cone or a sphere that holds a whole circle is turned about the circle's
 /// axis, and it meets the circle's plane there alone, as a second plane does:
 /// so where such a wall is not tangent, the side it leaves to at one point is
@@ -783,23 +783,14 @@ fn circle_wall<T: crate::props::AtRestPolicy>(
     along: (&geom::Curve3<T>, (T, T)),
     band: Band,
 ) -> Result<Sign, WallUnread> {
-    use crate::contact::{ContactRefusal, TangentRow, TangentRuling, TangentVerdict};
+    use super::TableSide;
     let table = |why| WallUnread::Unread(CensusUnsupportedCause::ContactLane(why));
     let wall = body.face_of_linked(half);
-    match crate::boolean::tangent_table_along(body, [wall, face], along, band).map_err(table)? {
-        TangentVerdict::Touch(_) => return Ok(Sign::Positive),
-        TangentVerdict::Ruled(TangentRuling::Row {
-            row: TangentRow::Overlap | TangentRow::SensesAligned,
-            ..
-        }) => return Ok(Sign::Negative),
-        TangentVerdict::Ruled(_) => {}
-        TangentVerdict::InBand(why) => return Err(WallUnread::InBand(why.diag())),
-        TangentVerdict::NotCertifiable(why) => {
-            return Err(table(ContactRefusal::NotCertifiable {
-                what: why.what(),
-                reach: why.reach(),
-            }));
-        }
+    match super::table_side(body, wall, face, along, band).map_err(table)? {
+        TableSide::Clear => return Ok(Sign::Positive),
+        TableSide::Behind => return Ok(Sign::Negative),
+        TableSide::NotTangent => {}
+        TableSide::InBand(why) => return Err(WallUnread::InBand(why)),
     }
     let turned = matches!(
         body.proven_face(wall).surface(),
