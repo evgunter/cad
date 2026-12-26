@@ -679,7 +679,7 @@ fn fuzz<T: Lane>(name: &str, count: u64) {
             continue;
         }
         let mut rng = Rng::from_seed(seed * 1_000_003 + case);
-        let (part, drafted, kind) = random_part(&mut rng, only.unwrap_or(case));
+        let (part, drafted, kind) = random_part(&mut rng, only.unwrap_or(case % 14));
         let ask = random_ask(&mut rng, case % 3 == 0);
         let pose = random_pose(&mut rng, case % 4 == 0);
         let Some(body) = part.body::<T>(pose.scale) else {
@@ -1159,11 +1159,13 @@ fn half_cone<T: Lane>() {
             let r = 9.0;
             let away = |x: (f64, f64), z: (f64, f64)| T::finish_raw(slab::<T>(&[&rect(x, (-r, r))], z)).unwrap();
             let half = topo::subtract(&raw, &away((0.0, r), (-r, r)), tol()).unwrap();
-            let half: Body<T> = half.body().unwrap().body.clone();
+            let whole: &Body<T> = &half.body().unwrap().body;
+            let half: Body<T> = whole.clone();
             let body = if cut > 0.0 {
                 let z = if up { (-1.0, cut) } else { (-cut, 1.0) };
                 let out = topo::subtract(&T::finish_raw(half).unwrap(), &away((-r, r), z), tol()).unwrap();
-                out.body().unwrap().body.clone()
+                let whole: &Body<T> = &out.body().unwrap().body;
+                whole.clone()
             } else { half };
             let operand = T::finish_raw(body).unwrap();
             let wall = on_plane(&operand, ([1.0, 0.0, 0.0], 0.0), &Pose::HOME);
@@ -1206,3 +1208,29 @@ fn review_half_cone_f64() { half_cone::<f64>(); }
 #[test]
 #[ignore = "a review probe"]
 fn review_half_cone_interval() { half_cone::<Interval>(); }
+
+/// A shallow round groove or bead that runs along the wall: its edges are
+/// rulings after the turn as before it, and both can pass where one was.
+fn along_groove<T: Lane>() {
+    let size = [4.0, 3.0, 2.0];
+    let mut good = true;
+    for deep in [0.2, 0.05, 0.01, 1e-3, 1e-4] {
+        for (r, z) in [(0.5, 1.0), (0.2, 1.3)] {
+            let x = 4.0 + r * (1.0 - deep);
+            let t = Prim::Cyl { from: [x, -1.0, z], to: [x, 4.0, z], r };
+            let part = Part { size, tools: vec![(false, t)] };
+            for z0 in [z, z + 0.05, z - 0.2] {
+                for d in [-20.0, -10.0, -3.0, -1.0, 1.0, 3.0, 10.0, 20.0] {
+                    good &= say::<T>(&format!("groove along {deep:e} r {r} z0 {z0:.2}"), &part, &[0], level(z0, d));
+                }
+            }
+        }
+    }
+    assert!(good);
+}
+#[test]
+#[ignore = "a review probe"]
+fn review_along_groove_f64() { along_groove::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review_along_groove_interval() { along_groove::<Interval>(); }
