@@ -1647,3 +1647,56 @@ of the wall, the spline overshoots, the legs pass 20 mm through each other, tier
 (`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`) pin that the bar
 passes at the four gaps and the slotted bar at 0, as what happens and not as
 right. They change with this gate.
+
+## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
+
+Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,
+1e-6 and 1.37e-12. Two rods of radius 0.5 stand side by side, on the axes
+`x = 0` and `x = 1`, `z` in `[-1.5, 1.5]`, and touch along the line
+`x = 0.5`. A block `[0.2, 2] × [-2, 2] × [-2, 2]` is cut by both.
+
+| the cut | answer |
+|---|---|
+| `block − (rod ⊔ rod)` (`Doc.assemble`) | builds, tier 3 passes, **tier 3′ refuses with 5 findings**, the first a vertex on an edge at `(0.5, 0, -1.5)` |
+| `block − [rod, rod]` | refuses: "the parting is not built" |
+| `block − (rod ∪ rod)` | refuses the same (`edge_in_face`) |
+
+The shape is the right one: its volume is 25.84930, which is the closed form.
+What is wrong is that one solid touches itself along the line, no record says
+so, and the body is handed on as finished. The same happens to
+`[-3, 4] × [-3, 3] × [-3, 3]` less the assembly of the first rod and a block
+`[0.5, 1.5] × [-1, 1] × [-1.5, 1.5]` that it rests on (5 findings).
+
+**Who is told.** Neither the evaluation nor the STEP export says anything, and
+our own import then refuses the file (`tier_invalid`). `run_checks` does
+report the 5 on the cut when it is the document's product, beside the
+assembly's own 18, but as "the check could not look", and `enforce_checks`
+passes at its defaults.
+
+**How it gets through.** The `⊔` finds the touch and records nothing of it,
+since it cannot clear two curved faces in reach of each other
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`);
+the `∪` of the same two rods reports 8 coincidences there. The cut then reads
+the pair as touching and no more (`tool_parts`,
+`crates/topo/src/boolean/nary.rs`), and lets the two stand without asking for a
+record. The gate confirms records and searches for nothing.
+
+**What it breaks.** `[topology.tiers]`: a finished body's boundary is embedded
+off its ties. The gap is disclosed in general, there (*Not yet*, under "The
+embedding question") and in the topo README ("A finished body"). It is not
+marked at `[topo.cut-material]`, whose "a touch that is on no record of the
+tool refuses" is not so here.
+
+**How far it reaches.** Only where the touch line's ends lie clear of the
+target's faces did a cut build. Where the line runs through a face of the
+target (two such holes through a plate) every cut tried refused. Two blocks
+that touch along an edge are recorded by the `⊔`, and their cuts and unions
+pass tier 3′ or refuse. No union through the touch built an unsound body: it
+refused, or the block swallowed the touch and the result passed. A plate and a
+rod on it, assembled and then bridged, refuse too (`result_invalid`, an
+unrecorded edge crossing); so do pieces that overlap and a block that joins
+them (`join_desync`).
+
+**Pin for this row:** `block − (rod ⊔ rod)` refuses at the gate, or carries a
+record of the line and passes tier 3′. Whether branch `embedgate/gate` already
+refuses it was not run.

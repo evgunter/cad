@@ -14,7 +14,7 @@ use profile::path::program::{
     Emission, PieceCarrier, PieceEmission, PrefixEmission, prefix_emission,
 };
 use profile::{
-    ArcSide, ClosedLoop, Open, Piece, PieceRole, ReplayStructure, Start, Step, Sweep, Target, Verb,
+    ArcSide, ClosedLoop, Piece, PieceRole, ReplayStructure, Start, Step, Sweep, Target, Verb, start,
 };
 
 /// The emission at `T` of every prefix of `program`, the empty one
@@ -202,7 +202,7 @@ fn pin<T: profile::ArcCarrierScalar + Bounds>(
 /// [`Arm::Chord`] retrim, which the coverage corpus does not reach.
 fn arc_incoming_seam() -> ClosedLoop<f64> {
     let w = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, w)
         .unwrap()
         .line(3.0, w)
@@ -350,7 +350,7 @@ fn no_later_step_moves_an_emitted_pieces_start() {
 /// corner at (2, 0), its arc about (2, 0.5) from (2, 0) to (2.5, 0.5).
 fn rounded(far_end: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(2.0),
         Step::Tangent,

@@ -92,7 +92,7 @@ fn kept(chamfer: bool, size: f64) -> f64 {
 fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
     let doc = ProfileDoc::empty_derived("band_round_turn_names", Tol::witness());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-1.0), len(0.0)]),
+        ProgramStep::Start([len(-1.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -102,7 +102,7 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),

@@ -1014,7 +1014,7 @@ fn resized(scene: &mut Scene, body: usize, origin: [f64; 2], w: f64, h: f64) {
         node: profile,
         ids: base.kept_in_place(),
         base,
-        loops: vec![viewer::test_support::rectangle_loop(origin, w, h)],
+        loops: vec![viewer::test_support::rectangle_loop(origin, w, h).into()],
     };
     let out = scene.session.perform(op);
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
