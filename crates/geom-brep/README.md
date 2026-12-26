@@ -322,7 +322,7 @@ returns. A curve that no route can image refuses where the body is made.
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
   general lane, and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
+  (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.

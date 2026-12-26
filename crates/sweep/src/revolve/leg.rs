@@ -14,17 +14,23 @@ use geom_core::{
 use profile::ValidatedProfile;
 use topo::Body;
 
-use super::axis::{AxisFrame, RadialReach, WallClass, WallKind, classify_loop, ellipse_reach};
+use super::axis::{AxisFrame, RadialReach, WallClass, WallKind, classify_loop};
 pub(crate) use super::partial::join_refused;
 use super::partial::{Minted, mint_loop};
 use super::runs::{Collapsed, collapse_runs};
-use super::{RevolveAxis, RevolveError, partial_angle_reverses, swept_segments};
-use crate::swept::Placing;
+use super::{RevolveAxis, RevolveError, partial_angle_reverses};
+use crate::swept::{Placing, SweptKind, SweptSeg};
+use core::convert::Infallible;
+
+/// The section a turn sweeps: its profile, and its loops' traversals, each
+/// read forward, as a sweep along the station's normal reads it. None holds
+/// an ellipse arc, whose wall a path sweep does not build.
+pub(crate) type Section<'a, T> = (&'a ValidatedProfile<T>, &'a [Vec<SweptSeg<T>>]);
 
 /// A turn leg, classified and ready to sweep (module docs).
 pub(crate) struct TurnLeg<T: geom_core::Real> {
     frame: AxisFrame<T>,
-    cols: Vec<Collapsed<T>>,
+    cols: Vec<Collapsed<T, Infallible>>,
     theta: T,
     far: Placing<T>,
     backward: bool,
@@ -75,8 +81,7 @@ impl<T: Decide> Heading<T> {
 
 impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// The turn by the signed `angle` about `axis`, in the section's own
-    /// coordinates, of `profile` standing at `station`. Every loop is
-    /// read forward, as a sweep along the station's normal reads it.
+    /// coordinates, of the section standing at `station`.
     ///
     /// # Errors
     ///
@@ -85,7 +90,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// [`RevolveError::ArcCrossesAxis`], [`RevolveError::SliverRadius`]
     /// and the rest of [`classify_loop`]'s).
     pub(crate) fn new(
-        profile: &ValidatedProfile<T>,
+        (profile, loops): Section<'_, T>,
         station: RigidMotion<T>,
         axis: &RevolveAxis<T>,
         angle: T,
@@ -99,13 +104,12 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             (authored, angle)
         };
         let r_max = reach.extent();
-        let axial = axial_reach(profile, &frame);
+        let axial = axial_reach(loops, &frame);
         let reverse = partial_angle_reverses(theta, r_max, band)?;
-        let mut cols = Vec::with_capacity(profile.loops().len());
-        for (li, lp) in profile.loops().iter().enumerate() {
-            let segs = swept_segments(lp, false);
-            let cls = classify_loop(&segs, &frame, li, false, band)?;
-            cols.push(collapse_runs(&segs, &cls, li, band)?);
+        let mut cols = Vec::with_capacity(loops.len());
+        for (li, segs) in loops.iter().enumerate() {
+            let cls = classify_loop(segs, &frame, li, false, band)?;
+            cols.push(collapse_runs(segs, &cls, li, band)?);
         }
         let far = Placing::turned(frame.motion, frame.origin3, frame.axis, theta)
             .map_err(RevolveError::Turn)?;
@@ -176,7 +180,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         &self,
         next: &Self,
         coaxial: MarginDiag,
-        profile: &ValidatedProfile<T>,
+        section: Section<'_, T>,
         band: Band,
     ) -> Result<Self, RevolveError> {
         let axis = RevolveAxis {
@@ -184,7 +188,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             dir: resting_on(&self.frame.dir_sk, coaxial),
         };
         Self::new(
-            profile,
+            section,
             self.frame.motion,
             &axis,
             self.theta + next.theta,
@@ -276,30 +280,23 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
 }
 
 /// **The section's least and greatest axial coordinates** along
-/// `frame`'s axis: every segment's start, and an arc's whole circle or
-/// ellipse (its centre's coordinate, widened by its radius, or by the
-/// ellipse's reach along the axis), which bounds the arc whichever way it
-/// turns.
-fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> (T, T) {
+/// `frame`'s axis: every segment's start, and an arc's whole circle (its
+/// centre's coordinate, widened by its radius), which bounds the arc
+/// whichever way it turns.
+fn axial_reach<T: Decide>(loops: &[Vec<SweptSeg<T>>], frame: &AxisFrame<T>) -> (T, T) {
     let mut reach: Option<(T, T)> = None;
-    for lp in profile.loops() {
-        for s in lp.segments() {
-            let at = frame.axial(s.start);
-            let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
-            let carrier = match s.kind {
-                profile::SegmentKind::Line { .. } => None,
-                profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
-                profile::SegmentKind::Ellipse { ellipse, .. } => {
-                    Some((ellipse.centre, ellipse_reach(ellipse, frame.dir_sk)))
-                }
-            };
-            if let Some((centre, by)) = carrier {
-                let c = frame.axial(centre);
-                lo = lo.min(c - by);
-                hi = hi.max(c + by);
+    for s in loops.iter().flatten() {
+        let at = frame.axial(s.a);
+        let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
+        match s.kind.get() {
+            SweptKind::Line { .. } => {}
+            SweptKind::Arc { arc, .. } => {
+                let c = frame.axial(arc.centre);
+                lo = lo.min(c - arc.radius);
+                hi = hi.max(c + arc.radius);
             }
-            reach = Some((lo, hi));
         }
+        reach = Some((lo, hi));
     }
     reach.unwrap_or((T::zero(), T::zero()))
 }

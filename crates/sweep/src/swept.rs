@@ -315,56 +315,63 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
 /// rung of its wedge that escalated: the class could call it neither a
 /// corner nor smooth; the rest leave a question of its corner or of its
 /// smooth faces undecided, in the coincidence levers its payload's own
-/// sentence ends in.
+/// sentence ends in. A limit of the kernel's reading
+/// ([`geom_brep::WedgeRung::is_chart_limit`]) is no margin of the edge's,
+/// so it ends at `at` as one and offers no lever.
 pub(crate) fn sliver_text(
     f: &mut core::fmt::Formatter<'_>,
     what: &str,
     escalation: geom_brep::WedgeEscalation,
+    at: Option<geom_brep::recourse::ReadAt>,
 ) -> core::fmt::Result {
     use geom_brep::WedgeRung;
     let source = &escalation.diag();
-    let at = escalation
+    let station = escalation
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
     let question = match escalation.rung() {
         WedgeRung::Arm | WedgeRung::Wedge => {
             return write!(
                 f,
-                "{what} is neither a definite corner nor definitely smooth{at}: {source}"
+                "{what} is neither a definite corner nor definitely smooth{station}: {source}"
             );
         }
-        WedgeRung::Kind(kind) => format!(
-            "how the faces at {what} meet, one of them on a {}, whose curvature the kernel does not \
-             yet read",
-            kind.word()
-        ),
-        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
+        WedgeRung::Kind(kind) => {
+            return write!(
+                f,
+                "how the faces at {what} meet is not read yet: one of them is on a {}, whose \
+                 curvature the kernel does not read. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
+            );
+        }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{station}"),
         WedgeRung::Image => format!(
-            "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
+            "where {what} lies on its spline face's chart{station}, which the kernel does not yet \
+             read"
         ),
         WedgeRung::Span => format!(
             "whether the faces at {what} meet the same way along all of it, between the points \
              it is read at, which no reading of the whole edge decides there"
         ),
-        WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
+        WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{station}"),
         WedgeRung::Pairing => {
-            format!("whether the material of the smooth faces at {what} lies on one side{at}")
+            format!("whether the material of the smooth faces at {what} lies on one side{station}")
         }
         WedgeRung::Bend => {
             format!("whether the faces at {what} curve apart there or share their curvature")
         }
-        WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{at}"),
+        WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{station}"),
+    };
+    let ending = if escalation.rung().is_chart_limit() {
+        at.and_then(|at| escalation.limit_ending(at))
+    } else {
+        Some(source.ending(geom_core::COINCIDENCE_RECOURSE).to_string())
     };
     write!(
         f,
         "{}",
-        source.undecided(
-            question,
-            match escalation.ran_out() {
-                Some(_) => geom_core::KERNEL_LIMIT_RECOURSE.to_owned(),
-                None => source.ending(geom_core::COINCIDENCE_RECOURSE).to_string(),
-            }
-        )
+        geom_brep::recourse::undecided_at(source, question, ending)
     )
 }
 
@@ -1023,8 +1030,9 @@ impl<T: Real> Unit3<T> {
 
 /// **The sketch direction a placed copy of the segment carries**, in
 /// swept order: a line's director, an arc's radial at its swept start and
-/// an ellipse arc's principal direction, each as the profile recorded it, carried through the
-/// traversal's relabelling ([`Traversed`]). Every placed copy is the
+/// an ellipse arc's principal direction, each as the profile recorded it,
+/// carried through the traversal's relabelling ([`Traversed`]). Every
+/// placed copy is the
 /// station's frame turning it ([`Placing::direction`]), so no door
 /// divides a difference of points by its own length.
 pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> UnitVec2<T> {
@@ -1192,7 +1200,7 @@ pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
                 turn,
                 phases: [start, _],
             } = arc.get();
-            let turned = place.frame_onto(ellipse.principal);
+            let turned = place.frame_onto(sketch_direction(seg));
             let phase = start.get();
             let (signed, sin) = match turn {
                 ArcSweep::Cw => (turned.reversed_as_difference(), -phase.y),
@@ -1541,8 +1549,7 @@ pub(crate) enum OneCarrier {
 /// **The Zero two consecutive segments sweep one surface on** (crate
 /// docs, cosurface sharing), `None` where they sweep two: collinear
 /// lines share one surface, same-carrier same-turn arcs of circles or of
-/// ellipses share one. The
-/// two surfaces are one while that margin is zero and not by
+/// ellipses share one. The two surfaces are one while that margin is zero and not by
 /// construction, two arcs of radii typed apart being two cylinders at
 /// other values; so the answer is the Zero, which the run's carrier
 /// rests on. The sweep's own surface family does not enter — swept
@@ -1580,19 +1587,18 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
         ),
         // Margin: how far a point of either ellipse can lie from the
         // other (meters, direct — the profile crate's carrier-identity
-        // reading, by the same reader). Two with no decided frame are not
-        // compared, as there.
+        // reading, by the same reader, which takes every validated arc).
         (SweptKind::Ellipse(e1), SweptKind::Ellipse(e2)) if e1.get().turn == e2.get().turn => {
             let span = |seg: &S, arc: SweptEllipse<T>| {
-                geom_brep::curve_pair::SketchSpan::ellipse(seg.a(), seg.b(), arc.ellipse).ok()
+                geom_brep::curve_pair::SketchSpan::ellipse(seg.a(), seg.b(), arc.ellipse)
+                    .unwrap_or_else(|why| {
+                        unreachable!("a validated ellipse arc is no span: {}", why.sentence())
+                    })
             };
             let gap = span(prev, e1.get())
-                .zip(span(next, e2.get()))
-                .and_then(|(e1, e2)| e1.carriers_gap(&e2));
-            match gap {
-                Some(gap) => (rows.arcs, gap),
-                None => return Ok(None),
-            }
+                .carriers_gap(&span(next, e2.get()))
+                .unwrap_or_else(|| unreachable!("an ellipse arc's span has a conic's carrier"));
+            (rows.arcs, gap)
         }
         _ => return Ok(None),
     };
@@ -1631,16 +1637,16 @@ pub(crate) enum Join {
     /// station has no strut.
     Run,
     /// One carrier, two walls: a strut between walls that share one
-    /// surface key — a circle's canonical cut (C12.5).
+    /// surface key — the canonical cut of a circle or an ellipse (C12.5).
     Cut,
 }
 
 /// A loop's [`Join`]s, read off its cosurface verdicts `pair`
 /// ([`cosurface_pairs`], which is `None` across a side that sweeps no
 /// wall): a one-carrier join is a [`Join::Run`]. A loop whose every
-/// join continues one carrier is a circle cut into arcs — collinear
-/// lines cannot close a simple loop — and it keeps its canonical cut
-/// (C12.5): every join a `Cut`.
+/// join continues one carrier is a circle or an ellipse cut into arcs —
+/// collinear lines cannot close a simple loop — and it keeps its canonical
+/// cut (C12.5): every join a `Cut`.
 fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[Option<OneCarrier>]) -> Vec<Join> {
     if pair.iter().all(Option::is_some) {
         // A cosurface pair never mixes kinds, so the loop is all lines
@@ -1666,7 +1672,7 @@ fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[Option<OneCarrier>]) -> 
 ///
 /// No run is the whole loop. That needs every join but one to continue
 /// one carrier while the last does not, and the carrier closes through
-/// it: a circle's arcs all lie on it, a line's collinear pieces cannot
+/// it: the arcs of a circle or an ellipse all lie on it, a line's collinear pieces cannot
 /// close. The verdicts at the joins only part from the geometry inside
 /// the cosurface band, and profile validation escalates a carrier pair
 /// that near-coincides before any sweep sees it, so such a loop is a
@@ -1733,7 +1739,8 @@ pub(crate) struct Collapsed<S> {
     /// continued to the run's end.
     pub(crate) segs: Vec<S>,
     /// Per collapsed segment, how its wall meets the previous one's: a
-    /// [`Join::Corner`], or a [`Join::Cut`] on a circle cut into arcs.
+    /// [`Join::Corner`], or a [`Join::Cut`] on a circle or an ellipse cut
+    /// into arcs.
     pub(crate) joins: Vec<Join>,
     /// Per collapsed segment, the swept positions its run holds, in
     /// swept order.

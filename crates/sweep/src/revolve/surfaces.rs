@@ -21,9 +21,9 @@ use super::axis::{AxisFrame, WallKind};
 
 /// The wall surface a classified off-axis segment sweeps, in the
 /// call's shared azimuthal frame (file docs).
-pub(super) fn wall_surface<T: Decide>(
+pub(super) fn wall_surface<T: Decide, E>(
     kind: &WallKind<T>,
-    seg: &SweptSeg<T>,
+    seg: &SweptSeg<T, E>,
     frame: &AxisFrame<T>,
 ) -> Surface<T> {
     match *kind {

@@ -594,9 +594,9 @@ pub(crate) struct Minted {
 /// turn) each strut's far vertex is a copy of its near one, on its
 /// stored point ([`topo::construction::Construct::mev_copy`]).
 #[allow(clippy::too_many_arguments)] // the sweep's fixed context
-pub(super) fn mint_loop<T: Decide + topo::AtRestPolicy>(
+pub(super) fn mint_loop<T: Decide + topo::AtRestPolicy, E: crate::swept::EllipseArm<T>>(
     body: &mut Body<T>,
-    col: &Collapsed<T>,
+    col: &Collapsed<T, E>,
     hes: &[topo::HalfEdgeKey],
     (rq, copies): (&[Point3<T>], crate::swept::Far),
     frame: &AxisFrame<T>,
@@ -734,10 +734,9 @@ pub(super) fn sweep_loop<T: Decide + topo::AtRestPolicy>(
 
 /// The sketch centre a partial revolve reports for its outer section
 /// ([`super::revolved_caps`]): a one-segment circle's or ellipse's own
-/// centre, else
-/// the **unweighted mean of the collapsed runs' start vertices and arc
-/// apexes** (an ellipse arc's its point at half its sweep), the value the
-/// cap's fitted origin used to read.
+/// centre, else the **unweighted mean of the collapsed runs' start vertices
+/// and arc apexes** (an ellipse arc's its point at half its sweep), the
+/// value the cap's fitted origin used to read.
 ///
 /// That mean is not intrinsic to the section: it depends on where the
 /// loop is cut. A circle authored as two unequal arcs reports the mean

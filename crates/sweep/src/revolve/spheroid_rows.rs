@@ -188,16 +188,19 @@ fn a_bowl_cut_in_a_top_holds_its_spheroid_from_inside() {
 
 /// **The two verdicts, each at zero, in the band and off**, on either
 /// spelling of the principal direction. The tilt is the angle at the
-/// GREATER semi-axis: on the flat zone, whose polar semi-axis is a tenth
-/// of the other, a tilt that moves its rim by more than the band's zero is
-/// not zero.
+/// semi-axes' difference, which is what it moves the arc by, and the
+/// centre's distance is read with it: two that each read zero are in the
+/// band together.
 ///
-/// Mutants: the tilt levered at the lesser semi-axis; the centre's
-/// verdict skipped.
+/// Mutants: the tilt levered at the lesser or the greater semi-axis; the
+/// centre's verdict skipped; the second verdict without the centre's
+/// distance.
 #[test]
 fn each_verdict_is_zero_in_band_or_off() {
     let within = 0.5 * band().zero();
     let past = 10.0 * band().escalate();
+    // The tilt that moves a 10:1 ellipse by the band's zero.
+    let most = band().zero() / 0.9;
     for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
         for along in [true, false] {
             // The ellipse arc's own reading, the axis moved under it: a
@@ -246,6 +249,10 @@ fn each_verdict_is_zero_in_band_or_off() {
                 (0.0, within),
                 (0.0, in_band()),
                 (0.0, past),
+                (0.0, 0.98 * most),
+                (0.0, 1.02 * most),
+                (0.45 * band().zero(), 0.45 * most),
+                (0.95 * band().zero(), 0.95 * most),
             ]
             .map(read);
             assert_eq!(
@@ -258,6 +265,10 @@ fn each_verdict_is_zero_in_band_or_off() {
                     "a spheroid",
                     "EllipsePrincipal in band",
                     "Principal off",
+                    "a spheroid",
+                    "EllipsePrincipal in band",
+                    "a spheroid",
+                    "EllipsePrincipal in band",
                 ],
                 "({a}, {c}), along {along}"
             );
@@ -287,6 +298,169 @@ fn a_whole_ellipse_about_its_axis_crosses_it() {
                 "{:?}",
                 got.err()
             );
+        }
+    }
+}
+
+/// **An arc across the axis crosses it wherever its ellipse stands**, and
+/// one that does not is refused for its wall alone: off centre and askew,
+/// an arc that passes its ellipse's point of least radius beyond the axis,
+/// one that stops short of it, and a whole ellipse clear of the axis.
+///
+/// Mutants: either reading of the crossing left out.
+#[test]
+fn an_arc_across_the_axis_crosses_it_wherever_its_ellipse_stands() {
+    let arc = |x: f64, tilt: f64, start: f64, sweep: f64| {
+        let e = Ellipse2 {
+            centre: Point2::new(x, 0.0),
+            principal: UnitVec2::of_angle(tilt),
+            sweep,
+            ..ellipse(1.0, 0.5, false, sweep)
+        };
+        let a = e.on_phase(UnitVec2::of_angle(start));
+        let closing = (sweep < TAU).then(|| (e.landing(a), Segment::Line));
+        RawLoop::new(
+            [Some((a, Segment::Ellipse(e))), closing]
+                .into_iter()
+                .flatten(),
+        )
+    };
+    let round = TAU - 1.8;
+    let off = |off| Some(off);
+    for (what, lp, unbuilt) in [
+        ("off centre, across", arc(0.5, 0.0, 0.9, round), None),
+        (
+            "off centre, short of it",
+            arc(0.5, 0.0, -0.9, 1.8),
+            off(EllipseOffAxis::Centre),
+        ),
+        (
+            "whole, clear",
+            arc(3.0, 0.4, 0.0, TAU),
+            off(EllipseOffAxis::Centre),
+        ),
+        ("whole, across", arc(0.5, 0.0, 0.0, TAU), None),
+        ("askew, across", arc(0.0, 0.5, 0.5, TAU - 0.3), None),
+        (
+            "askew, short of it",
+            arc(0.0, 0.5, -0.9, 1.4),
+            off(EllipseOffAxis::Principal),
+        ),
+    ] {
+        for turn in TURNS {
+            let got = classified(&lp, axis((0.0, 0.0), UP), turn);
+            let said = match got {
+                Err(RevolveError::ArcCrossesAxis {
+                    loop_index: 0,
+                    segment_index: 0,
+                }) => None,
+                Err(RevolveError::EllipseUnbuilt {
+                    loop_index: 0,
+                    segment_index: 0,
+                    off,
+                }) => Some(off),
+                other => panic!("{what}, {turn:?}: {:?}", other.err()),
+            };
+            assert_eq!(said, unbuilt, "{what}, {turn:?}");
+        }
+    }
+}
+
+/// **A nearly round arc stands askew on its wall**: turned by up to a
+/// twentieth of a radian, further than any tilt of a drawn ellipse the
+/// band would pass, the half ellipse moves by less than the band's zero,
+/// so its wall is a spheroid with both poles, whichever direction names
+/// the ellipse. Every point of the arc is on the wall within that zero,
+/// and the placed meridian meets both vertices, its phases turned with it.
+///
+/// Mutant: the tilt levered at either semi-axis.
+#[test]
+fn a_nearly_round_arc_stands_askew_on_its_wall() {
+    let zero = band().zero();
+    for tilt in [1e-3, 1e-2, 0.05] {
+        for (along, wider) in [(true, 1.0), (false, 1.0), (true, -1.0), (false, -1.0)] {
+            let apart = wider * 0.9 * zero / tilt;
+            let square = ellipse(1.0, 1.0 + apart, along, PI);
+            // The principal direction turned by the tilt, and the ends put
+            // back on the axis: the phase whose point is at x = 0 below.
+            let askew = Ellipse2 {
+                principal: if along {
+                    UnitVec2::of_angle(FRAC_PI_2 + tilt)
+                } else {
+                    UnitVec2::of_angle(tilt)
+                },
+                ..square
+            };
+            let (p, q) = (askew.principal.get(), askew.principal.quarter_turn().get());
+            let start = (askew.semi_u * p.x).atan2(-askew.semi_v * q.x);
+            let start = [start, start + PI]
+                .into_iter()
+                .find(|&t| askew.semi_u * t.cos() * p.y + askew.semi_v * t.sin() * q.y < 0.0)
+                .unwrap();
+            let foot = Point2::new(0.0, askew.on_phase(UnitVec2::of_angle(start)).y);
+            let lp = RawLoop::new([
+                (foot, Segment::Ellipse(askew)),
+                (Point2::new(0.0, -foot.y), Segment::Line),
+            ]);
+            for turn in TURNS {
+                let case = format!("{tilt}, along {along}, {apart:e}, {turn:?}");
+                let got = classified(&lp, axis((0.0, 0.0), UP), turn)
+                    .unwrap_or_else(|e| panic!("{case}: {e:?}"));
+                assert!(got.classes[0].verts.iter().all(|v| v.pinned), "{case}");
+                let walls = walls(&got);
+                let [(Surface::Spheroid { radii, .. }, _)] = &walls[..] else {
+                    panic!("{case}: {walls:?}");
+                };
+                let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+                assert_eq!((a, c), (1.0, 1.0 + apart), "{case}");
+                for k in 0..=64 {
+                    let at = askew.point_from(foot, f64::from(k) / 64.0);
+                    let (x, y) = (at.x / a, at.y / c);
+                    let off = 0.5 * (x * x + y * y - 1.0) / (x / a).hypot(y / c);
+                    assert!(off.abs() < zero, "{case}: {off:e} at {k}");
+                }
+                let seg = got.loops[0]
+                    .iter()
+                    .find(|s| matches!(s.kind.get(), SweptKind::Ellipse(_)))
+                    .unwrap();
+                let place = crate::swept::Placing::from(got.frame.motion);
+                let spec = placed_segment_spec(seg, place, place.point(seg.a), tol());
+                for (t, end) in [(spec.param_start, seg.a), (spec.param_end, seg.b)] {
+                    let off = spec.carrier.eval(t).distance(place.point(end));
+                    assert!(off < 1e-15, "{case}: {off:e}");
+                }
+            }
+        }
+    }
+}
+
+/// **A band clear of its equator lies on its own side of the axis**, drawn
+/// on either: its arc's least and greatest radii are its ends', and not
+/// the whole ellipse's.
+///
+/// Mutant: the least radius taken over the whole ellipse.
+#[test]
+fn a_band_clear_of_its_equator_lies_on_its_own_side() {
+    for along in [true, false] {
+        for side in [1.0, -1.0] {
+            let arc = ellipse(1.0, 1.5, along, 0.9 * side);
+            let on = |t: f64| Point2::new(side * t.cos(), 1.5 * t.sin());
+            let (low, high) = (on(0.3), on(1.2));
+            let lp = RawLoop::new([
+                (Point2::new(0.0, low.y), Segment::Line),
+                (low, Segment::Ellipse(arc)),
+                (high, Segment::Line),
+                (Point2::new(0.0, high.y), Segment::Line),
+            ]);
+            for turn in TURNS {
+                let got = classified(&lp, axis((0.0, 0.0), UP), turn);
+                let got = got.unwrap_or_else(|e| panic!("{along}, {side}, {turn:?}: {e:?}"));
+                let spheroids = walls(&got)
+                    .iter()
+                    .filter(|(s, _)| matches!(s, Surface::Spheroid { .. }))
+                    .count();
+                assert_eq!(spheroids, 1, "{along}, {side}, {turn:?}");
+            }
         }
     }
 }
@@ -333,8 +507,6 @@ fn a_pole_is_an_end_of_a_run_on_the_axis_or_a_pinch() {
 /// tilted ellipses clear of the axis, arcs that hold an extreme inside
 /// and arcs that end short of it, either winding.
 ///
-/// Along the axis it is the whole ellipse's, which bounds the arc.
-///
 /// Mutant: the reach taken over the whole ellipse.
 #[test]
 fn the_reach_is_the_arcs_farthest_points() {
@@ -363,15 +535,6 @@ fn the_reach_is_the_arcs_farthest_points() {
                 assert!(
                     (got - most).abs() < 1e-6,
                     "{tilt}, {start}, {sweep}: {got} against {most}"
-                );
-                let whole = Ellipse2 { sweep: TAU, ..arc };
-                let high = (0..=2_000)
-                    .map(|k| whole.point_from(a, f64::from(k) / 2_000.0).y)
-                    .fold(f64::MIN, f64::max);
-                let along = arc.centre.y + axis::ellipse_reach(arc, Vec2::new(0.0, 1.0));
-                assert!(
-                    (along - high).abs() < 1e-5,
-                    "{tilt}: {along} against {high}"
                 );
                 inside += usize::from(most > a.x.max(b.x) + 1e-3);
             }
@@ -420,6 +583,106 @@ fn two_arcs_of_one_ellipse_are_one_wall() {
             assert!(off < 1e-15, "{turn:?}: {off}");
         }
     }
+}
+
+/// **Two arcs of different ellipses are two walls**, though they meet
+/// tangent at the equator they share and turn the same way.
+///
+/// Mutant: the cosurface margin of two ellipse arcs read as zero.
+#[test]
+fn arcs_of_two_ellipses_are_two_walls() {
+    let quarter = |c: f64| Segment::Ellipse(ellipse(1.0, c, false, FRAC_PI_2));
+    let lp = RawLoop::new([
+        (Point2::new(0.0, -0.4), quarter(0.4)),
+        (Point2::new(1.0, 0.0), quarter(0.6)),
+        (Point2::new(0.0, 0.6), Segment::Line),
+    ]);
+    for turn in TURNS {
+        let got = classified(&lp, axis((0.0, 0.0), UP), turn).unwrap();
+        let col = runs::collapse_runs(&got.loops[0], &got.classes[0], 0, got.band).unwrap();
+        let mut polar: Vec<f64> = (col.cls.walls.iter())
+            .filter_map(|wall| match wall.kind() {
+                Some(axis::WallKind::Spheroid { radii, .. }) => Some(radii.polar_radius()),
+                _ => None,
+            })
+            .collect();
+        polar.sort_by(f64::total_cmp);
+        assert_eq!(polar, [0.4, 0.6], "{turn:?}");
+    }
+}
+
+/// **The wall rests on the Zeros it was read on** (`geom_core::sym::resting`):
+/// the centre's on the axis, and the radii's on the arc standing on its
+/// wall, each an identity where the arc is drawn exactly and true at one
+/// value where it is not. A run's arc rests on its members being of one
+/// ellipse, and no member does. *Not yet:* that Zero is no identity even
+/// where the two are one ellipse by construction
+/// (`work/ovoid/a-run-of-one-ellipse-rests-on-a-zero-no-identity-discharges.md`).
+///
+/// Mutants: any of the three left unmarked.
+#[test]
+fn a_spheroid_rests_on_the_zeros_it_was_read_on() {
+    use geom_core::sym::deferred::{rests_or_why, with_deferred_session};
+    use geom_core::sym::resting::Rests;
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+    type S = Sym<f64>;
+    let p = |name: &str| S::param(ParamSymbol::new(test_utils::symbol_id(name)), 0.0);
+    let identities = |rests: Rests| rests_or_why(rests).is_ok();
+    // Whether the wall's centre and radii, and an arc's ellipse before and
+    // after its run is collapsed, rest on identities alone.
+    let read = |x: &dyn Fn() -> S, tilt: &dyn Fn() -> S| {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 128,
+        };
+        with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let polar = S::from_f64(1.5);
+            let quarter = Segment::Ellipse(Ellipse2 {
+                centre: Point2::new(x(), S::zero()),
+                principal: UnitVec2::of_angle(tilt()),
+                semi_u: S::one(),
+                semi_v: polar,
+                sweep: S::pi() * S::from_f64(0.5),
+            });
+            let lp = RawLoop::new([
+                (Point2::new(S::zero(), -polar), quarter),
+                (Point2::new(S::one(), S::zero()), quarter),
+                (Point2::new(S::zero(), polar), Segment::Line),
+            ]);
+            let vp = Profile::new(SketchPlane::xy(), vec![lp])
+                .validate(tol())
+                .unwrap();
+            let about = RevolveAxis {
+                origin: Point2::new(S::zero(), S::zero()),
+                dir: Vec2::new(S::zero(), S::one()),
+            };
+            let got = Classified::of(&vp, about, Revolution::Full, tol()).unwrap();
+            let col = runs::collapse_runs(&got.loops[0], &got.classes[0], 0, got.band).unwrap();
+            let arc = |segs: &[SweptSeg<S>]| {
+                (segs.iter())
+                    .find_map(|s| match s.kind.get() {
+                        SweptKind::Ellipse(arc) => Some(identities(Rests::of_all(&arc.ellipse))),
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            let (centre, radii) = (got.classes[0].walls.iter())
+                .find_map(|wall| match wall.kind() {
+                    Some(axis::WallKind::Spheroid { center_sk, radii }) => Some((
+                        identities(Rests::of_all(center_sk)),
+                        identities(Rests::of_all(radii)),
+                    )),
+                    _ => None,
+                })
+                .unwrap();
+            (centre, radii, arc(&got.loops[0]), arc(&col.segs))
+        })
+        .0
+    };
+    let zero = &S::zero as &dyn Fn() -> S;
+    assert_eq!(read(zero, zero), (true, true, true, false));
+    assert_eq!(read(&|| p("x"), zero), (false, false, true, false));
+    assert_eq!(read(zero, &|| p("t")), (true, false, true, false));
 }
 
 /// **A placed meridian is the arc carried by its station**, point for

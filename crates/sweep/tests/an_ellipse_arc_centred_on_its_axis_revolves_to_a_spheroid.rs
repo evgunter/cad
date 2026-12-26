@@ -10,8 +10,9 @@
 use core::f64::consts::PI;
 
 use geom::SurfaceKind;
+use geom_brep::recourse::Reading;
 use geom_brep::{CertifyError, WedgeRung};
-use geom_core::{Ellipse2, Point2, Tol, UnitVec2, Vec2};
+use geom_core::{Ellipse2, NOT_YET_ENDING, Point2, Tol, UnitVec2, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{Revolution, RevolveAxis, RevolveError};
 use topo::EulerOpError;
@@ -75,7 +76,8 @@ fn unbuilt_kind(refused: &RevolveError) -> Option<SurfaceKind> {
 /// **Each body the revolve owes, full and as a wedge, refuses for the
 /// spheroid**: prolate and oblate, a band between two planes, and the
 /// lily's bud between two cones, at the origin and as far
-/// from it as the session box holds the whole body.
+/// from it as the session box holds the whole body. Each says that the
+/// kernel does not read the kind yet, and asks for no change.
 #[test]
 fn a_spheroids_revolve_is_refused_for_its_kind_alone() {
     let tol = Tol::witness();
@@ -104,6 +106,13 @@ fn a_spheroids_revolve_is_refused_for_its_kind_alone() {
                     Some(SurfaceKind::Spheroid),
                     "{name} at {x}, {turn:?}: {refused:?}"
                 );
+                let said = refused.render(Reading::Build);
+                assert!(said.contains("spheroid"), "{said}");
+                assert!(
+                    said.contains(NOT_YET_ENDING) || said.contains("the geometry is valid"),
+                    "{said}"
+                );
+                assert!(!said.contains("Recourse:"), "it asks for a change: {said}");
             }
         }
     }
