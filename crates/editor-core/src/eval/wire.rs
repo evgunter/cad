@@ -4544,7 +4544,7 @@ fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .finished(tol)
         .map_err(NodeErrorKind::unfinished(target))?;
     let tool = &tool.read_into(operand.frame(), band(tol)?)?;
-    let plane = crate::verbs::split::plane_of(tool, &body).unwrap_or_else(|| {
+    let plane = crate::verbs::split::plane_of(tool).unwrap_or_else(|| {
         unreachable!(
             "the door admits a {} alone at a split's tool, not {}",
             super::phrase::PLANE_POSE,

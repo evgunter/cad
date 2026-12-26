@@ -28,6 +28,7 @@ topology.
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
+| Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
@@ -593,10 +594,9 @@ they are one is decided, and never read off their numbers.
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
 stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone, computed
-exactly and rounded once. A plane's pose in the editor states no point,
-so a split holds its plane beside the body that it cuts. *Today's
-means*: at the foot of the body's first vertex whose foot the box holds.
+origin, of those the box holds, which reads the carrier alone. It is computed
+exactly from the carrier that the import built, and rounded once
+(`stored_point.rs`).
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -608,7 +608,10 @@ only by a reading over a region that reaches it.
 - a cone is stored at its apex, which stands far off wherever a wall is
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
-  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`).
+  (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
+- the plane of a split drawn in the editor is held at its point nearest
+  the world's origin, which can be outside the box
+  (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door
 

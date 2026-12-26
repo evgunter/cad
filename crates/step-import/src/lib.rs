@@ -269,7 +269,6 @@ mod cr_r1_probes;
 mod entities;
 mod error;
 mod geometry;
-mod held;
 mod interpret;
 mod knot_split;
 mod normalize;

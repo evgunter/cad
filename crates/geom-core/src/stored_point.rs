@@ -1,22 +1,24 @@
-//! **Where a file's plane, line or axis is held** (`crates/geom-core/README.md`,
-//! "Where a carrier is held"): any of its points would serve, so the
-//! file's own is kept where the session box holds it, and otherwise the
-//! carrier is held at its point nearest the world's origin, of those the
-//! box holds.
+//! **The point that a plane or a line is stored at, brought into the
+//! session box** (`crates/geom-core/README.md`, "Where a carrier is held").
+//! Any of a carrier's points would serve, so the one it came with is kept
+//! where the box holds it. Otherwise it moves along the carrier to the
+//! carrier's point nearest the origin, of those the box holds.
 //!
 //! The choice reads the carrier alone, never where its edges or faces
-//! stand: the export prints the held point, and one computed from a
+//! stand: a STEP file prints the stored point, and one computed from a
 //! printed vertex would move by a rounding at each round trip. The box is
 //! one box at every ε, so the point is too.
 //!
-//! The held point is computed exactly from the stated numbers and rounded
-//! once, each coordinate to the nearest `f64`: a point 1,000 km off slid
-//! along the carrier at `f64` would take the carrier with it by the
-//! rounding of the products, 1e-10 m.
+//! The new point is computed exactly from the point and direction given
+//! here and rounded once, each coordinate to the nearest `f64`: at `f64`
+//! the rounding of the products would take a carrier stated 1,000 km off
+//! with it by 1e-10 m. What was rounded before it came here is not undone.
+//! A file's direction that is not unit is scaled to one first, and at
+//! 1,000 km that alone moves a plane by up to 7e-11 m.
 
-use geom_core::exact::{Dyadic, dot};
-use geom_core::tolerance::SESSION_BOX_EXTENT;
-use geom_core::{Point3, Vec3};
+use crate::exact::{Dyadic, dot};
+use crate::tolerance::SESSION_BOX_EXTENT;
+use crate::{Point3, Vec3};
 
 /// Whether the session box holds `p`.
 fn in_the_box(p: Point3<f64>) -> bool {
@@ -39,18 +41,19 @@ fn nearest(num: &Dyadic, den: &Dyadic) -> Option<f64> {
     Some(if twice < middle { lo } else { hi })
 }
 
-/// **The line through `at` along `along`, held**: `at` where the box holds
-/// it, or where the line passes the box by; otherwise the line's point
-/// nearest the world's origin, of those the box holds.
-pub(crate) fn on_line(at: Point3<f64>, along: Vec3<f64>) -> Point3<f64> {
+/// **The stored point of the line through `at` along `along`**: `at` where
+/// the box holds it; otherwise the line's point nearest the origin, of those
+/// the box holds. `at` too where there is no such point: the line passes the
+/// box by, a number is not finite, or `along` is zero.
+#[must_use]
+pub fn of_line(at: Point3<f64>, along: Vec3<f64>) -> Point3<f64> {
     if in_the_box(at) {
         return at;
     }
     line_point([at.x, at.y, at.z], [along.x, along.y, along.z]).unwrap_or(at)
 }
 
-/// [`on_line`] for a point outside the box; `None` where the line passes
-/// the box by.
+/// [`of_line`] for a point outside the box; `None` where it answers `at`.
 fn line_point(at: [f64; 3], along: [f64; 3]) -> Option<Point3<f64>> {
     let (o, d) = (exact(at)?, exact(along)?);
     let e = Dyadic::of(SESSION_BOX_EXTENT)?;
@@ -101,18 +104,19 @@ fn line_point(at: [f64; 3], along: [f64; 3]) -> Option<Point3<f64>> {
     Some(Point3::new(coordinate(0)?, coordinate(1)?, coordinate(2)?))
 }
 
-/// **The plane through `at` square to `normal`, held**: `at` where the box
-/// holds it, or where the plane passes the box by; otherwise the plane's
-/// point nearest the world's origin, of those the box holds.
-pub(crate) fn on_plane(at: Point3<f64>, normal: Vec3<f64>) -> Point3<f64> {
+/// **The stored point of the plane through `at` square to `normal`**: `at`
+/// where the box holds it; otherwise the plane's point nearest the origin,
+/// of those the box holds. `at` too where there is no such point: the plane
+/// passes the box by, a number is not finite, or `normal` is zero.
+#[must_use]
+pub fn of_plane(at: Point3<f64>, normal: Vec3<f64>) -> Point3<f64> {
     if in_the_box(at) {
         return at;
     }
     plane_point([at.x, at.y, at.z], [normal.x, normal.y, normal.z]).unwrap_or(at)
 }
 
-/// [`on_plane`] for a point outside the box; `None` where the plane passes
-/// the box by.
+/// [`of_plane`] for a point outside the box; `None` where it answers `at`.
 ///
 /// The point is `λ·n` with each coordinate kept within the box, for the one
 /// `λ` that puts it on the plane. As `λ` grows from zero the coordinates
@@ -160,7 +164,7 @@ fn plane_point(at: [f64; 3], normal: [f64; 3]) -> Option<Point3<f64>> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use super::*;
-    use geom_core::exact::sub;
+    use crate::exact::sub;
 
     const E: f64 = SESSION_BOX_EXTENT;
 
@@ -198,7 +202,7 @@ mod rows {
             ([0.0, 0.0, 1001.0], [0.0, 0.0, 1.0]),
         ] {
             assert_eq!(
-                bits(on_plane(p(at), v(n))),
+                bits(of_plane(p(at), v(n))),
                 bits(p(at)),
                 "as stated: {at:?}"
             );
@@ -217,7 +221,33 @@ mod rows {
             // The corner itself.
             ([3000.0, 0.0, 0.0], [1.0, 1.0, 1.0], [E, E, E]),
         ] {
-            assert_eq!(bits(on_plane(p(at), v(n))), bits(p(want)), "{at:?} {n:?}");
+            assert_eq!(bits(of_plane(p(at), v(n))), bits(p(want)), "{at:?} {n:?}");
+        }
+    }
+
+    /// **A line is held where its own point is while the box holds that, and
+    /// otherwise at its point nearest the origin of those in the box**: its
+    /// foot, or the end of its run in the box. One that passes the box by,
+    /// askew or along an axis, is held as stated. *Breaks if* a point in the
+    /// box moves, or a far one is left outside.
+    #[test]
+    fn a_line_is_held_at_its_nearest_point_in_the_box() {
+        for (at, d) in [
+            ([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
+            ([E, -E, 0.0], [1.0, 1.0, 0.0]),
+            ([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            ([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
+        ] {
+            assert_eq!(bits(of_line(p(at), v(d))), bits(p(at)), "as stated: {at:?}");
+        }
+        for (at, d, want) in [
+            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
+            // Nearest the origin at (1080, 540, 0), past the box.
+            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [E, 700.0, 0.0]),
+        ] {
+            assert_eq!(bits(of_line(p(at), v(d))), bits(p(want)), "{at:?} {d:?}");
         }
     }
 
@@ -242,7 +272,7 @@ mod rows {
                 near[1] + 1e6 * t.y,
                 near[2] + 1e6 * t.z,
             ];
-            let held = on_plane(p(at), v(n));
+            let held = of_plane(p(at), v(n));
             assert!(in_the_box(held), "{held:?}");
             assert!(
                 off_plane(held, at, n) <= bound,
@@ -251,10 +281,10 @@ mod rows {
             );
             far += u32::from(!in_the_box(p(at)));
 
-            let on = on_line(p(at), t);
+            let on = of_line(p(at), t);
             assert!(in_the_box(on), "{on:?}");
             let gap = sub(&exact([on.x, on.y, on.z]).unwrap(), &exact(at).unwrap());
-            let across = geom_core::exact::cross(&gap, &exact([t.x, t.y, t.z]).unwrap());
+            let across = crate::exact::cross(&gap, &exact([t.x, t.y, t.z]).unwrap());
             let off = across
                 .map(|c| c.magnitude_above())
                 .into_iter()

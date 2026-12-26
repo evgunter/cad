@@ -7328,13 +7328,13 @@ mod split_edge_lineage {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::{Side, chase_edge_to_table, chase_split_lineage};
-    use crate::eval::{CancelToken, EvalOptions, ValuePayload};
+    use crate::eval::{CancelToken, EvalOptions, PoseValue, ValuePayload};
     use crate::names::role::SplitHalf;
     use crate::names::table::{EntityKey, EntityRef};
     use crate::test_support::clipped_cylinder;
     use crate::test_support::evaluate;
     use geom_core::Tol;
-    use topo::Provenance;
+    use topo::{Provenance, SplitPlane};
 
     #[test]
     fn a_twice_crossed_rim_arcs_pieces_chase_to_the_rim_across_halves() {
@@ -7354,14 +7354,18 @@ mod split_edge_lineage {
         let Some(crate::Node::Split { tool, .. }) = doc.node(split) else {
             panic!("the split is a split");
         };
-        let tool =
+        let Ok(PoseValue::Plane { normal, offset }) =
             crate::eval::bound_pose(&doc, &ev, crate::OperandSlot::Tool, *tool, Tol::witness())
-                .expect("the tool is a pose");
-        let plane = crate::verbs::split::plane_of(&tool, body.body()).expect("the tool is a plane");
+        else {
+            panic!("the tool is a plane");
+        };
         let table = ev.table_at(ext).expect("the extrude's table");
         let out = topo::split(
             &topo::test_support::finished("the extrude", body.body().clone(), Tol::witness()),
-            &plane,
+            &SplitPlane {
+                origin: PoseValue::plane_foot(normal, offset),
+                normal,
+            },
             Tol::witness(),
         )
         .expect("the plane splits the cylinder");

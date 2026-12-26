@@ -1036,8 +1036,6 @@ mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 mod a_slot_is_written_as_an_insert_writes_it;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
-#[path = "a_split_holds_its_plane_beside_the_body.rs"]
-mod a_split_holds_its_plane_beside_the_body;
 #[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
 mod a_split_names_alike_whichever_way_its_plane_faces;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]

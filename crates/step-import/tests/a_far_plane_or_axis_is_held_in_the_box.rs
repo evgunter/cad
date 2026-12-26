@@ -132,6 +132,14 @@ fn a_far_plane_and_a_far_axis_are_held_nearest_the_origin() {
             );
         }
         let again = step_string(&body, &StepOptions::default(), Tol::witness()).unwrap();
-        assert_eq!(import(&again).1, points, "{what}: the second trip");
+        let bits = |points: Vec<(&'static str, [f64; 3])>| {
+            let mapped = points.into_iter().map(|(k, at)| (k, at.map(f64::to_bits)));
+            mapped.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            bits(import(&again).1),
+            bits(points),
+            "{what}: the second trip"
+        );
     }
 }

@@ -2,12 +2,11 @@
 id: a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre
 kind: unit
 title: an import and the editor's split hold a plane, a line and an axis where their construction puts them
-status: closed
+status: open
 opened: 2026-12-19
 priority: P3
 cost: M
 refs: [a-cone-is-stored-in-steps-form-with-its-apex-derived]
-closed: 2026-12-26
 ---
 
 **The rule** is `crates/geom-core/README.md`, "Where a carrier is held". The kernel's own constructions keep it already for planes, lines and cylinders (an extruded wall is held at the middle of its segment, a revolved one at the foot of its vertex, a section line at the point that its caller hands it). Two doors do not:
@@ -21,8 +20,8 @@ Neither is seen at the default ε, where a stored point is refused past 731 km o
 
 **The filed state is withdrawn.** The row asked for every plane, line and axis to be held at the point nearest the box's centre, chosen by the constructor. A move would then change every parameter on them, against "A stored direction". It would not make equal carriers store equal bits either (they agree in 3 to 4 of 10 draws). The id is the old title's.
 
-## Resolution
+## The import's half is done (2026-12-26)
 
-- **Import** holds a plane, a cylinder's axis and a line by one module, `crates/step-import/src/held.rs`: the file's point where the box holds it, and otherwise the carrier's point nearest the world's origin of those the box holds, computed exactly and rounded once. A cylinder whose two end planes are stated 1,000 km off, and one whose axis point is, each refused at the default ε and import now.
-- **The split** holds its plane at the foot of the body's first vertex, in the body's own order, whose foot the box holds (`held_beside` in `crates/editor-core/src/verbs/split.rs`). The first and not the nearest: a cut through a body's middle has several nearest, and rounding would choose. Where no foot is held the plane stands as before.
-- Topo's slab rows 5 km out say why their refusal at the least ε is right.
+An import stores a plane, a cylinder's axis and a line by one rule, `crates/geom-core/src/stored_point.rs`. A cylinder whose two end planes are stated 1,000 km off, and one whose axis point is, each refused at the default ε and import now. Topo's slab rows 5 km out say why their refusal at the least ε is right.
+
+**The split is still to do**, on `oneround/a-splits-plane-in-the-box`, and not beside the body, as the second point above asks. A point read off a vertex of the body was built and taken back (PR 11736): the cut face's stored point is what a `PlaneDistance` selection answers from, so the same cut answered "on" or "inside" by the corner that the sketch starts at, and a slab with a toleranced corner, cut twice, no longer certified over its range. The plane's pose fixes a point by itself, the one at its distance from the origin. That point stays where the box holds it, and otherwise moves in the plane by the import's rule. So nothing in it depends on the body.

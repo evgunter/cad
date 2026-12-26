@@ -921,7 +921,7 @@ fn read_section(
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
     // construction reads no digit the file printed but its sense
-    // ([`anchored_by_its_surfaces`]).
+    // ([`brought_into_the_box`]).
     let canonical;
     let planes = plane_normals(sa, sb).is_some();
     let seed = if planes {
@@ -949,21 +949,21 @@ fn read_section(
         band,
     )?;
     Ok(section.map(|carrier| match carrier {
-        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        Curve3::Line(line) if planes => Curve3::Line(brought_into_the_box(line)),
         carrier => carrier,
     }))
 }
 
-/// **A line its surfaces state, held in the session box**
-/// ([`crate::held::on_line`]). The session-box door asks a line's stored
+/// **A line that its surfaces state, its stored point brought into the
+/// session box** ([`geom_core::stored_point::of_line`]). The session-box door asks a line's stored
 /// point ([`geom_brep::session_box::stored_past_reach`]), and a slender
 /// cone's apex, a cylinder's axis point moved out to its wall or the point
 /// nearest the origin of a line past a corner can stand outside the box
 /// while the edge is in it; a line with an edge in the box has a point
 /// there.
-fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
+fn brought_into_the_box(line: geom::Line<f64>) -> geom::Line<f64> {
     geom::Line {
-        origin: crate::held::on_line(line.origin, line.dir.get()),
+        origin: geom_core::stored_point::of_line(line.origin, line.dir.get()),
         dir: line.dir,
     }
 }
@@ -1920,7 +1920,7 @@ fn deferred_carrier(
 ///
 /// A ruling is held at the point the surface states, the cylinder's axis
 /// point moved out to the wall or the cone's apex, or in the session box
-/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// where that is outside it ([`brought_into_the_box`]): `p` gives its azimuth
 /// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
@@ -1938,7 +1938,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let origin = frame.origin() + radial * radius.get();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
+                .map(|dir| Curve3::Line(brought_into_the_box(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
@@ -1950,7 +1950,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
             let (s, c) = slope.sin_cos();
             let c = if along < 0.0 { -c } else { c };
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
+                .map(|dir| Curve3::Line(brought_into_the_box(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
@@ -5433,45 +5433,6 @@ mod tests {
             ),
             "one plane to the file over the lids' run"
         );
-    }
-
-    /// **A line is stored in the session box where the box holds a point
-    /// of it, and as stated otherwise**: bit for bit where its origin is
-    /// in the box; where it is outside, at the line's point nearest the
-    /// world's origin, or at the face of the box where that is outside too;
-    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
-    /// moves, or a far one is left outside.
-    #[test]
-    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
-        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
-            origin: Point3::new(o[0], o[1], o[2]),
-            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
-        };
-        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
-        let held = |l: geom::Line<f64>| {
-            let h = anchored_by_its_surfaces(l);
-            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
-            h
-        };
-        for stated in [
-            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
-            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
-            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
-            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
-        ] {
-            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
-        }
-        for (o, d, want) in [
-            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
-            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
-            // Nearest the origin at (1080, 540, 0), past the box.
-            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
-        ] {
-            let at = held(line(o, d)).origin;
-            let want = Point3::new(want[0], want[1], want[2]);
-            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
-        }
     }
 
     /// **A wrap edge is the surface's own generator through the printed
