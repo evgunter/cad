@@ -621,7 +621,7 @@ macro_rules! wrapped_edge_of {
             RoleSeg::From { of: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::Copy(n) => Some(n),
+            | RoleSeg::OfPart(n) => Some(n),
             _ => None,
         }
     };
@@ -1819,14 +1819,10 @@ pub enum RoleSeg {
     /// (`names/README.md`, "A conventional vertex"), so its name cites
     /// no member, position or fold step, and it resolves to the edge.
     ConventionalVertex(NameRef),
-    /// **An entity of the copy that this node makes**, by its name in
-    /// what is copied ([`crate::names::PlacedPart`]). The mark says which
-    /// copy, and nothing of where the copy went since.
-    ///
-    /// *Not yet:* a cut, a blend or a shell writes it for the instance
-    /// whose copy it continues, as the instance's own table holds its
-    /// part's names bare; and a placement and a mirror write none.
-    Copy(NameRef),
+    /// **An entity of the part that this instance copies**, by its name in
+    /// the part, in the part's ids ([`crate::names::PlacedPart`]). The mark
+    /// says which copy, and nothing of where the copy went since.
+    OfPart(NameRef),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1952,7 +1948,7 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_) => None,
+        | RoleSeg::OfPart(_) => None,
     }
 }
 
@@ -2314,7 +2310,7 @@ pub(crate) trait SegRewrite {
         Ok(Carry::Keep)
     }
 
-    /// **What an instance marked** ([`RoleSeg::Copy`]), at `instance`: a
+    /// **What an instance marked** ([`RoleSeg::OfPart`]), at `instance`: a
     /// name of its part, in the part's ids. It is kept, since no id of it
     /// is this document's, whatever the ids say: a part and its host can
     /// have minted one. A rewriter that takes a part's names over says so.
@@ -2720,7 +2716,7 @@ impl RoleSeg {
             },
             R::BlendFace(n) => R::BlendFace(rewrite_ref(n, w)?),
             R::ConventionalVertex(n) => R::ConventionalVertex(rewrite_ref(n, w)?),
-            R::Copy(n) => R::Copy(match w.through_mark(n.name())? {
+            R::OfPart(n) => R::OfPart(match w.through_mark(n.name())? {
                 Some(next) => NameRef::new(next),
                 None => n.clone(),
             }),
@@ -2858,7 +2854,7 @@ impl StableName {
     #[must_use]
     pub fn copied(&self) -> Option<(RecipeNodeId, &NameRef)> {
         match self.path.first() {
-            Some(RoleSeg::Copy(of)) => Some((self.node, of)),
+            Some(RoleSeg::OfPart(of)) => Some((self.node, of)),
             _ => None,
         }
     }
@@ -3030,7 +3026,7 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
-            | R::Copy(_) => Vec::new(),
+            | R::OfPart(_) => Vec::new(),
         }
     }
 }
@@ -3115,7 +3111,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
-            | $crate::names::RoleSeg::Copy(_)
+            | $crate::names::RoleSeg::OfPart(_)
     };
 }
 
@@ -3489,7 +3485,7 @@ mod tests {
             at: Vec::new(),
             of: of(),
         };
-        for (seg, want) in [(RoleSeg::Copy(of()), vec![copy]), (member, vec![copy, N])] {
+        for (seg, want) in [(RoleSeg::OfPart(of()), vec![copy]), (member, vec![copy, N])] {
             let name = carried(outer, crate::VarId::new(1, 7), under(copy, seg));
             let mut sees = Sees(Vec::new());
             let Ok(same) = name.clone().rewrite_path(&mut sees);

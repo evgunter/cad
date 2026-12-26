@@ -4111,7 +4111,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
         | RoleSeg::ConventionalVertex(x)
-        | RoleSeg::Copy(x) => vec![x.as_ref()],
+        | RoleSeg::OfPart(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4661,7 +4661,7 @@ pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
     StableName {
         kind: name.kind,
         node: instance,
-        path: vec![RoleSeg::Copy(editor_core::NameRef::new(name))],
+        path: vec![RoleSeg::OfPart(editor_core::NameRef::new(name))],
     }
 }
 

@@ -355,6 +355,38 @@ impl ResolveError {
         })
     }
 
+    /// **`name` is a part's, and does not say whose copy it is on**: it is
+    /// read in `body`, whose names come from an instance's copy, and `table`,
+    /// that body's, holds it under the instance's mark. A document saved
+    /// before an instance marked its copy's names holds such a name. Asked
+    /// before rung 1, which would read the part's id as this document's.
+    /// With the refusal, the name that the table holds, to offer.
+    pub(crate) fn unmarked<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        doc: &Doc<P>,
+        body: crate::VarId,
+        table: &crate::names::NameTable,
+    ) -> Option<(Self, StableName)> {
+        let (_, instance) = doc.passing_reads(body).pop()?;
+        if !matches!(
+            doc.node(instance),
+            Some(crate::Node::InstantiatePart { .. })
+        ) || table.denotes(name).is_some()
+        {
+            return None;
+        }
+        let marked = crate::names::PlacedPart { instance }.marked(name.clone().into());
+        table.denotes(&marked)?;
+        let refused = Self::Vanished {
+            name: name.clone(),
+            diagnosis: Diagnosis::RecipeEdit {
+                edit: RecipeEditRef::Unmarked { instance },
+            },
+            last_good: None,
+        };
+        Some((refused, marked))
+    }
+
     /// Rung 2: `name` landed on a tie row — `at`, recorded at `node`,
     /// `width` candidates wide.
     ///
@@ -1002,6 +1034,13 @@ pub enum RecipeEditRef {
         /// The instance.
         instance: RecipeNodeId,
     },
+    /// The name is spelled as the part that this instance copies spells
+    /// it, without the mark that says which copy: no edit, but a document
+    /// saved before an instance marked its copy's names.
+    Unmarked {
+        /// The instance.
+        instance: RecipeNodeId,
+    },
     /// The id was never minted by this document — no edit of THIS
     /// document produced the reference (a foreign or corrupt name,
     /// surfaced honestly rather than blamed on a delete).
@@ -1027,6 +1066,14 @@ impl crate::spoken::Say for RecipeEditRef {
                     "what changed is in the part ",
                     by.node(*instance),
                     " copies"
+                )
+            }
+            Self::Unmarked { instance } => {
+                say!(
+                    f,
+                    "the name does not say that it is on ",
+                    by.node(*instance),
+                    "'s copy"
                 )
             }
             Self::ForeignNode { node } => {
@@ -1902,6 +1949,14 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     name: &StableName,
 ) -> Resolution {
     let name = crate::names::resolves_as(name);
+    if let Some(table) = new.eval.table(site)
+        && let Some((error, marked)) = ResolveError::unmarked(name, new.doc, site, table)
+    {
+        return Resolution::Failed(ResolutionFailure {
+            error,
+            offers: vec![marked],
+        });
+    }
     // 1. NodeGone: the minting node is not live.
     if let Some(error) = ResolveError::node_gone(name, new.doc) {
         return Resolution::Failed(ResolutionFailure {
@@ -3218,7 +3273,7 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // What stands under an instance's mark is its part's, spelled in
             // the part's ids: no name of this document's, whose tables would
             // answer for another entity.
-            RoleSeg::Copy(_) | name_free_seg!() => {}
+            RoleSeg::OfPart(_) | name_free_seg!() => {}
         }
     }
 }

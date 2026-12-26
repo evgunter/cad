@@ -251,7 +251,7 @@ bundle back.
 
 `Evaluation.select`, asked of the instance, gives the name. An
 instance marks each name of its copy as its own, so two instances of one
-part share no name. A pattern says the mark as a `Copy` segment over the
+part share no name. A pattern says the mark as a `OfPart` segment over the
 part's own name.
 
 ```python
@@ -305,7 +305,7 @@ def instance_cap(ev, instance, side):
     inside a name.
     """
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
     found = ev.select(instance, Selector.of(marked))
     assert len(found) == 1, f"expected one face, got {found}"
     return found[0]
@@ -688,7 +688,7 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
     (found,) = ev.select(instance, Selector.of(marked))
     return found
 
@@ -832,7 +832,7 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Copy).of([cap]))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
     (found,) = ev.select(instance, Selector.of(marked))
     return found
 

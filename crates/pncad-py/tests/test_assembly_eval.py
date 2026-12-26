@@ -1191,7 +1191,7 @@ class TestTheSceneEvaluatesToWhatTheTourAsserts(CorpusCase):
             for cap in evaluation.select(
                 placed,
                 bench_scene.cap_selector(
-                    CapEnd.End, [SegTag.Member, SegTag.Copy]
+                    CapEnd.End, [SegTag.Member, SegTag.OfPart]
                 ),
             )
         )

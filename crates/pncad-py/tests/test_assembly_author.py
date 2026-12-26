@@ -310,7 +310,7 @@ class TestBenchLayout(BenchWorkspace):
         first = doc.place(family[0], doc.world, Placed.identity())
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         ev = evaluate(doc, resolver=self.ws)
-        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member, SegTag.Copy])))
+        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member, SegTag.OfPart])))
         bottom = one(ev.select(shelf_i, cap_selector(CapEnd.Start, PART_FACE)))
         joint, values = rest(
             doc, shelf_i, (shelf_i, bottom), (first, cap), SHELF_ON_POST
@@ -1695,7 +1695,7 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         probe = Doc("from-face-vanished-probe")
         probe_i = self.pinned(probe, self.post_ref)
         spelled = json.loads(self.instance_face(probe, probe_i, CapEnd.End))
-        spelled["path"][0]["Copy"]["node"] = "0:0000000000000063"
+        spelled["path"][0]["OfPart"]["node"] = "0:0000000000000063"
         # The door is structural, so the mate is admitted; the pose it
         # reads does not evaluate, which is the placement's refusal.
         doc, _, shelf_i, mate, _ = self.seated(

@@ -73,7 +73,7 @@ fn own_nodes(name: &StableName) -> BTreeSet<RecipeNodeId> {
     let mut nodes = BTreeSet::from([name.node]);
     for seg in &name.path {
         match seg {
-            RoleSeg::Copy(_) => {}
+            RoleSeg::OfPart(_) => {}
             RoleSeg::Member { of, .. } => nodes.extend(own_nodes(of)),
             other => panic!("a copy's face or a family's, not {other:?}"),
         }

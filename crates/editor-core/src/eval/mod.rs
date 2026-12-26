@@ -11696,7 +11696,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::BandSection => 58,
         S::HostFoot => 59,
         S::ConventionalVertex => 60,
-        S::Copy => 69,
+        S::OfPart => 69,
         S::Turn => 70,
         S::BandFace => 34,
         S::BandTrim => 35,
@@ -12038,7 +12038,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.write_tag(rim(*support));
         }
-        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::Copy(n) => {
+        RoleSeg::BandFoot(n) | RoleSeg::ConventionalVertex(n) | RoleSeg::OfPart(n) => {
             h.name(n);
         }
         RoleSeg::BandCut(n) => {

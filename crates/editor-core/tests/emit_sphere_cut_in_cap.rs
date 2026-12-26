@@ -241,6 +241,7 @@ pub(crate) fn circle_vertex_cites(
             out,
             &editor_core::Selector::of(editor_core::NamePat::of_kind(EntityKind::Vertex)),
         )
+        .expect("a pattern that can match here")
         .contains(name),
         "{what}: no selector hands out the vertex's name"
     );

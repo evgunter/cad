@@ -270,7 +270,7 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 fn cap(ev: &Evaluation<f64>, node: RecipeNodeId, end: editor_core::CapEnd) -> SitedRef {
     use editor_core::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
     let own = NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end));
-    let mut found = select(ev, node, &Selector::of(own));
+    let mut found = select(ev, node, &Selector::of(own)).expect("a pattern that can match here");
     assert_eq!(found.len(), 1, "one {end:?} cap on node {node:?}");
     SitedRef::new(node, found.remove(0))
 }
@@ -570,7 +570,7 @@ fn plane_angle_between_opposed_caps_is_pi() {
             let sel = Selector::of(
                 NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
             );
-            let mut found = select(&ev, body, &sel);
+            let mut found = select(&ev, body, &sel).expect("a pattern that can match here");
             assert_eq!(found.len(), 1, "one {end:?} cap");
             SitedRef::new(body, found.remove(0))
         };
@@ -874,7 +874,8 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
             &ev,
             solid,
             &Selector::of(NamePat::of_kind(EntityKind::Vertex)),
-        );
+        )
+        .expect("a pattern that can match here");
         vs.sort();
         assert!(!vs.is_empty(), "the box has vertices");
         vs.remove(0)
@@ -1001,6 +1002,7 @@ fn a_whole_body_is_no_distance_reference() {
     let (doc, body, _) = plate();
     let ev = eval(&doc);
     let whole: Vec<SitedRef> = select(&ev, body, &Selector::of(NamePat::of_kind(EntityKind::Body)))
+        .expect("a pattern that can match here")
         .into_iter()
         .map(|name| SitedRef::new(body, name))
         .collect();

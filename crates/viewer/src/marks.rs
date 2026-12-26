@@ -2375,7 +2375,7 @@ fn spelled_here(level: &StableName) -> BTreeSet<RecipeNodeId> {
 /// the attribution walk reads.
 fn carried_level(level: &StableName) -> Option<&StableName> {
     match level.path.first().map(origin)? {
-        SegOrigin::Carried(_, CarriedAs::Copy) => None,
+        SegOrigin::Carried(_, CarriedAs::OfPart) => None,
         SegOrigin::Carried(inner, _) => Some(inner),
         SegOrigin::Minted | SegOrigin::Unclassified => None,
     }

@@ -333,7 +333,7 @@ fn wrong_maker(
 /// The name in the part of what `name` marks as `copy`'s.
 fn in_the_part(copy: RecipeNodeId, name: &StableName) -> Option<StableName> {
     match name.path.split_first() {
-        Some((RoleSeg::Copy(of), tail)) if name.node == copy => {
+        Some((RoleSeg::OfPart(of), tail)) if name.node == copy => {
             let mut bare = StableName::clone(of);
             bare.path.extend(tail.iter().cloned());
             Some(bare)
@@ -748,6 +748,55 @@ fn a_selection_at_a_placed_part_outlives_an_operation_put_in() {
     }
 }
 
+/// **A pattern without the mark, asked at a placed part, is refused by
+/// name**, since it can match nothing there: at the instance, at a copy of
+/// it, and one mark short at a part in a part. One that the copy has no
+/// entity for, marked or not, answers nothing, and so does one asked past a
+/// cut, which makes names of its own. Red where the two are told alike.
+#[test]
+fn a_pattern_without_the_mark_is_refused_at_a_placed_part() {
+    use editor_core::{CapEnd, NamePat, SegPat, SegTag, SelectRefusal, Selector};
+    let (mut run, _, opts, mut store) = placed();
+    let copy = run.plate;
+    let moved = run.insert(fixture::stood(copy));
+    let hole = run.tool(3.0, 2.0, 0.2);
+    let cut = run.cut_of(copy, &[hole]);
+    let of = |seg: SegPat| NamePat::of_kind(EntityKind::Face).seg(seg);
+    let under = |pat: NamePat| of(SegPat::tag(SegTag::OfPart).of([pat]));
+    let cap = || of(SegPat::tag(SegTag::Cap).side(CapEnd::End));
+    let band = || of(SegPat::tag(SegTag::Band));
+    let ev = fixture::run(&run.doc, &opts);
+    let ask = |ev: &Evaluation<f64>, at, pat| editor_core::select(ev, at, &Selector::of(pat));
+    for at in [copy, moved] {
+        assert!(
+            matches!(
+                ask(&ev, at, cap()),
+                Err(SelectRefusal::Unmarked { instance, .. }) if instance == copy
+            ),
+            "{at:?}"
+        );
+        assert_eq!(ask(&ev, at, under(cap())).unwrap().len(), 1);
+        assert!(ask(&ev, at, band()).unwrap().is_empty(), "no such face");
+        assert!(ask(&ev, at, under(band())).unwrap().is_empty());
+    }
+    assert!(
+        ask(&ev, cut, cap()).unwrap().is_empty(),
+        "the cut makes no cap"
+    );
+
+    let host = ProfileDoc::empty_derived("a-part-in-a-part", Tol::witness());
+    let part = store.insert(producing(run.doc.clone(), copy), Tol::witness());
+    let (host, outer) = fixture::insert(host, fixture::mated_instance(part));
+    let ev = fixture::run(&host, &with_resolver(store));
+    for short in [cap(), under(cap())] {
+        assert!(matches!(
+            ask(&ev, outer, short),
+            Err(SelectRefusal::Unmarked { instance, .. }) if instance == outer
+        ));
+    }
+    assert_eq!(ask(&ev, outer, under(under(cap()))).unwrap().len(), 1);
+}
+
 /// The names that `split`'s two halves hold.
 fn names_of_halves(
     doc: &ProfileDoc,
@@ -974,7 +1023,7 @@ fn mismarked(
     match read {
         Value::Object(name) if name.contains_key("path") => {
             let path = name["path"].as_array().unwrap();
-            let marked = path.first().and_then(|s| s.get("Copy"));
+            let marked = path.first().and_then(|s| s.get("OfPart"));
             match marked {
                 None if name["node"] == *split => None,
                 Some(_) if within => Some("is marked twice"),
@@ -2192,65 +2241,146 @@ fn a_selection_past_a_family_refuses_when_its_source_is_another_copy() {
 
 /// **A part taken out below a family, and put back**, keeps the selection
 /// of an edge past a cut of the family, and of one stretch of an edge that
-/// the cut divided. Red where the split or the inline respells what a family
-/// holds otherwise than it spells the copy's own names.
+/// the cut divided. The family is over a body of this document's, over an
+/// instance's copy, over a piece picked out of one, and over a family. Red
+/// where the split or the inline respells what a family holds otherwise than
+/// it spells the copy's own names.
 #[test]
 fn a_split_and_an_inline_below_a_family_keep_the_selections_above_it() {
-    let (doc, plate, stood) = stood_plate("family-from-under");
-    let (doc, _, family) = fixture::linear(doc, stood, [0.0, 1.0, 0.0], 20.0, 2);
-    let members = Bodies::Spelled(vec![editor_core::Spell::all(read(family))]);
-    let (doc, all) = fixture::insert(doc, Node::Assemble { members });
-    let (doc, other) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let (doc, space) = fixture::insert(doc, fixture::stood(other));
-    let mut run = Run {
-        doc,
-        plate: stood,
-        space,
-        end: all,
-    };
-    let slot = run.bar((5.0, 6.0), (-1.0, 1.0));
-    let cut = run.cut(&[slot]);
-    let ev = eval(&run.doc);
-    let pieces = named_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
-    assert_eq!(pieces.len(), 2, "the premise: {pieces:?}");
-    let back = one_on(&ev, cut, EntityKind::Edge, TOP_BACK);
-    let fillets = [&pieces[0], &back].map(|edge| {
-        run.end = cut;
-        run.fillet(edge)
-    });
-    let stand = |what: &str, doc: &ProfileDoc, opts: &EvalOptions| {
-        let ev = fixture::run(doc, opts);
-        for fillet in fillets {
-            let error = ev.node_error(fillet);
-            assert!(ev.stand(fillet).is_ok(), "{what}: {error:?}");
-        }
-    };
-    stand("the premise", &run.doc, &EvalOptions::default());
-    let mut went = BTreeSet::from([stood, plate]);
-    let mut above = run.doc.upstream(plate);
-    while let Some(id) = above.pop() {
-        if went.insert(id) {
-            above.extend(run.doc.upstream(id));
-        }
-    }
-    let out = editor_core::split(
-        &run.doc,
-        &went,
-        editor_core::DocumentId::derive("family-from-under-part"),
-        Tol::witness(),
-        None,
-        &editor_core::Stop::default(),
-    )
-    .unwrap_or_else(|refused| panic!("{refused}"));
     let mut store = PartStore::new();
-    store.insert(out.part.clone(), Tol::witness());
-    let opts = with_resolver(store.clone());
-    stand("split", &out.remainder, &opts);
-    let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
-    let back = editor_core::inline(&out.remainder, out.instance, &resolver, Tol::witness())
-        .unwrap()
+    let (plain, _, stood) = stood_plate("under-plain");
+    let plain = store.insert(producing(plain, stood), Tol::witness());
+    let (doc, _, near) = stood_plate("under-assembly");
+    let (doc, far) = block(doc, (30.0, 31.0), (0.0, 1.0), 1.0);
+    let (doc, far) = fixture::insert(doc, fixture::stood(far));
+    let members = Bodies::spelled(vec![read(near), read(far)]);
+    let (doc, both) = fixture::insert(doc, Node::Assemble { members });
+    let near = doc.output(near, 0).unwrap();
+    let pieces = store.insert(producing(doc, both), Tol::witness());
+
+    for over in ["a body", "a copy", "a pick", "a family"] {
+        let empty = || ProfileDoc::empty_derived("family-from-under", Tol::witness());
+        // What the family is over, and what goes into the part with it.
+        let (doc, source, mut went) = match over {
+            "a copy" | "a pick" => {
+                let part = if over == "a copy" { plain } else { pieces };
+                let (doc, copy) = fixture::insert(empty(), fixture::mated_instance(part));
+                (doc, copy, BTreeSet::from([copy]))
+            }
+            _ => {
+                let (doc, plate, stood) = stood_plate("family-from-under");
+                (doc, stood, BTreeSet::from([stood, plate]))
+            }
+        };
+        let (doc, i, mut family) = fixture::linear(doc, source, [0.0, 1.0, 0.0], 20.0, 2);
+        let mut doc = doc;
+        if over == "a pick" {
+            let pick = Operand::pick(Operand::Node(source), vec![near]);
+            let re_point = DocEdit::SetParam {
+                node: family,
+                slot: SlotId::Operand(OperandSlot::Source),
+                value: SlotValue::Read(Operand::source(BodyRead::plain(pick))),
+                fresh: Vec::new(),
+            };
+            doc = doc.apply(&re_point, Tol::witness()).expect("applies").doc;
+        } else if over == "a family" {
+            let (next, j) = fixture::index_of(doc, "j", editor_core::Formula::count(2), Some(i));
+            let along = fixture::slides_along(j, [0.0, 1.0, 0.0], 50.0);
+            (doc, family) = fixture::family_of_members(next, family, along);
+        }
+        let members = Bodies::Spelled(vec![editor_core::Spell::all(read(family))]);
+        let (doc, all) = fixture::insert(doc, Node::Assemble { members });
+        let (doc, other) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+        let (doc, space) = fixture::insert(doc, fixture::stood(other));
+        let mut run = Run {
+            doc,
+            plate: source,
+            space,
+            end: all,
+        };
+        let slot = run.bar((5.0, 6.0), (-1.0, 1.0));
+        let cut = run.cut(&[slot]);
+        let ev = fixture::run(&run.doc, &with_resolver(store.clone()));
+        let stretches = named_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
+        assert_eq!(
+            stretches.len(),
+            2,
+            "the premise, over {over}: {stretches:?}"
+        );
+        let back = one_on(&ev, cut, EntityKind::Edge, TOP_BACK);
+        let fillets = [&stretches[0], &back].map(|edge| {
+            run.end = cut;
+            run.fillet(edge)
+        });
+        let stand = |what: &str, doc: &ProfileDoc, store: &PartStore| {
+            let ev = fixture::run(doc, &with_resolver(store.clone()));
+            for fillet in fillets {
+                let error = ev.node_error(fillet);
+                assert!(ev.stand(fillet).is_ok(), "{what}, over {over}: {error:?}");
+            }
+        };
+        stand("the premise", &run.doc, &store);
+        let mut above: Vec<RecipeNodeId> = went.iter().copied().collect();
+        while let Some(id) = above.pop() {
+            for up in run.doc.upstream(id) {
+                if went.insert(up) {
+                    above.push(up);
+                }
+            }
+        }
+        let resolver = |store: &PartStore| {
+            std::sync::Arc::new(store.clone()) as std::sync::Arc<dyn editor_core::PartResolver>
+        };
+        let out = editor_core::split(
+            &run.doc,
+            &went,
+            editor_core::DocumentId::derive("family-from-under-part"),
+            Tol::witness(),
+            Some(&resolver(&store)),
+            &editor_core::Stop::default(),
+        )
+        .unwrap_or_else(|refused| panic!("over {over}: {refused}"));
+        let mut store = store.clone();
+        store.insert(out.part.clone(), Tol::witness());
+        stand("split", &out.remainder, &store);
+        let back = editor_core::inline(
+            &out.remainder,
+            out.instance,
+            &resolver(&store),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|refused| panic!("over {over}: {refused}"))
         .doc;
-    stand("inlined", &back, &opts);
+        stand("inlined", &back, &store);
+    }
+}
+
+/// **An instance writes one mark on each name of its copy, however deep the
+/// part is**: the names of a copy of a part in a part in a part are as many
+/// as the innermost part's, each one level longer for each instance on the
+/// way. A count of what is written, and so of the work.
+#[test]
+fn a_nested_parts_names_grow_by_one_mark_a_level() {
+    let mut store = PartStore::new();
+    let (inner, _, stood) = stood_plate("marks-inner");
+    let own = names_at(&eval(&inner), stood).len();
+    let mut part = store.insert(producing(inner, stood), Tol::witness());
+    for depth in 1..=3 {
+        let id = format!("marks-{depth}");
+        let doc = ProfileDoc::empty_derived(&id, Tol::witness());
+        let (doc, copy) = fixture::insert(doc, fixture::mated_instance(part));
+        let ev = fixture::run(&doc, &with_resolver(store.clone()));
+        let names = names_at(&ev, copy);
+        assert_eq!(names.len(), own, "depth {depth}");
+        for name in names.iter().filter(|n| n.kind != EntityKind::Body) {
+            let marks =
+                core::iter::successors(Some(name), |name| name.copied().map(|(_, of)| of.name()))
+                    .count()
+                    - 1;
+            assert_eq!(marks, depth, "{name}");
+        }
+        part = store.insert(producing(doc, copy), Tol::witness());
+    }
 }
 
 /// **A document saved before an instance marked its copy's names opens, and
@@ -2296,10 +2426,21 @@ fn a_document_saved_before_the_mark_opens_and_refuses_by_name() {
         let ev = fixture::run(&run.doc, &opts);
         assert!(ev.stand(copy).is_ok(), "{:?}", ev.node_error(copy));
         let refused = ev.node_error(fillet).expect("the old spelling refuses");
+        let says = refused.kind.to_string();
         assert!(
-            matches!(refused.kind, NodeErrorKind::SelectResolve { .. }),
-            "{refused:?}"
+            matches!(refused.kind, NodeErrorKind::SelectResolve { .. })
+                && says.contains("the name does not say that it is on"),
+            "{says}"
         );
+        let read = run.doc.output(copy, 0).unwrap();
+        let ctx = RunCtx {
+            doc: &run.doc,
+            eval: &ev,
+        };
+        let Ok(Resolution::Failed(failed)) = resolve(ctx, read, &bare) else {
+            panic!("the old spelling denotes nothing")
+        };
+        assert_eq!(failed.offers, [edge.clone()], "the marked name is offered");
         run.apply(&DocEdit::Rebind {
             body: run.doc.output(copy, 0),
             from: bare,
@@ -2362,7 +2503,7 @@ fn a_piece_picked_two_deep_has_every_mark_in_order() {
     let mut name = one_on(&ev, cut, EntityKind::Edge, TOP_FRONT);
     for want in [copy, way[0].0, way[1].0] {
         assert_eq!(name.node, want, "{name}");
-        let [RoleSeg::Copy(of)] = name.path.as_slice() else {
+        let [RoleSeg::OfPart(of)] = name.path.as_slice() else {
             panic!("a mark: {name}")
         };
         name = of.name().clone();

@@ -3499,7 +3499,8 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// walk every door takes:
 ///
 /// 1. [`ladder::live`] — the minting node must still be in the
-///    document. Ids are never reused, so an id the mint log holds was
+///    document, asked of a name that is not a part's without its copy's
+///    mark ([`crate::resolve::ResolveError::unmarked`]). Ids are never reused, so an id the mint log holds was
 ///    DELETED and one it does not hold was never this document's
 ///    (`ForeignNode`). The [`ladder::Live`] token makes this rung
 ///    outrank every later refusal, a door's own included.
@@ -3562,6 +3563,9 @@ mod ladder {
         table: &NameTable,
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
+        if let Some((unmarked, _)) = ResolveError::unmarked(name, doc, read, table) {
+            return Err(refuse(Box::new(unmarked)));
+        }
         let live = live(name, doc, read).map_err(&refuse)?;
         key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),

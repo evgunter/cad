@@ -4189,6 +4189,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::Frame": "SelectRefusal.reason",
     "SelectRefusal::Family": "SelectRefusal.reason",
     "SelectRefusal::NoMember": "SelectRefusal.reason",
+    "SelectRefusal::Unmarked": "SelectRefusal.reason",
     # The one door that reports MANY faults at once, so the word rides
     # the FINDING rather than the exception: `len(findings) ==
     # failure_count`, one `variant` each (`crates/pncad-py/src/

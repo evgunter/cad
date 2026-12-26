@@ -2289,7 +2289,7 @@ fn walk<P: crate::program::ProfilePayload>(
             SegOrigin::Unclassified => return Err(Unwalked::Unclassified(at)),
             // A part's entity enters at its instance, where the walk stops:
             // what is under the mark is spelled in the part's ids.
-            SegOrigin::Carried(of, CarriedAs::Copy) => {
+            SegOrigin::Carried(of, CarriedAs::OfPart) => {
                 let held = StableName {
                     path: vec![seg.clone()],
                     ..name.clone()

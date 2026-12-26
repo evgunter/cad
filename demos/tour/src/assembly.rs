@@ -239,14 +239,14 @@ fn marked(instance: RecipeNodeId, name: &StableName) -> StableName {
     StableName {
         kind: name.kind,
         node: instance,
-        path: vec![RoleSeg::Copy(name.clone().into())],
+        path: vec![RoleSeg::OfPart(name.clone().into())],
     }
 }
 
 /// `name`, as the part spells it, where an instance marked it.
 fn in_the_part(name: &StableName) -> &StableName {
     match name.path.as_slice() {
-        [RoleSeg::Copy(of)] => of,
+        [RoleSeg::OfPart(of)] => of,
         other => panic!("an instance marks its copy's names, not {other:?}"),
     }
 }
@@ -554,7 +554,7 @@ fn cap_of(doc: &ProfileDoc, end: CapEnd, tol: Tol) -> StableName {
     let (_, body) = placed_body(doc);
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let found = pncad::select::select(&ev, body, &sel);
+    let found = pncad::select::select(&ev, body, &sel).expect("a pattern that can match here");
     assert_eq!(
         found.len(),
         1,
@@ -1034,18 +1034,19 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
     // part's own cap name (D10 `[repetition]`).
     // The name NESTS rather than concatenating: `Member` carries the
     // member's own name as its argument, which is the instance's name for
-    // the face: its mark, `Copy`, over the part's product name, which is
+    // the face: its mark, `OfPart`, over the part's product name, which is
     // the part's cap in the one copy its placement puts in the part's
     // world. So the family reads as two wrappers deep — the index's value,
     // the instance, then the part's own cap.
     let face = || NamePat::of_kind(EntityKind::Face);
     let cap_of_part = face().seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
-    let marked = face().seg(SegPat::tag(SegTag::Copy).of([cap_of_part]));
+    let marked = face().seg(SegPat::tag(SegTag::OfPart).of([cap_of_part]));
     let caps = pncad::select::select(
         &ev,
         pattern,
         &Selector::of(face().seg(SegPat::tag(SegTag::Member).of([marked]))),
-    );
+    )
+    .expect("a pattern that can match here");
     let indexed: Vec<&StableName> = caps
         .iter()
         .filter(|n| {

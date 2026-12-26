@@ -5595,6 +5595,27 @@ pub fn inline(
         let Some(body) = doc.source(var) else {
             unreachable!("a source reader is a source")
         };
+        // A pick is written in place at a seat alone, and an unnamed source
+        // is its placement's own, so the placement writes it.
+        let seat = doc.ids().into_iter().find(
+            |&id| matches!(doc.node(id), Some(Node::Place { source, .. }) if source.read == var),
+        );
+        if let Some(node) =
+            seat.filter(|_| doc.pick(body.read).is_some() && doc.var_name(var).is_none())
+        {
+            step(
+                &mut current,
+                DocEdit::SetParam {
+                    node,
+                    slot: crate::SlotId::Operand(crate::OperandSlot::Source),
+                    value: crate::SlotValue::Read(crate::Operand::source(
+                        doc.written_body(body, host_body(body.read)),
+                    )),
+                    fresh: Vec::new(),
+                },
+            )?;
+            continue;
+        }
         step(
             &mut current,
             DocEdit::DefineVar {

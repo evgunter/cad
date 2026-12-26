@@ -42,7 +42,7 @@ same way (`product.rs`, `census_of`, `member_view(pieces.by, piece.read,
 ## What is left (2026-12-26, PR 11250)
 
 An instance marks every name of its copy, so what such a boolean **keeps** of
-the copy is spelled `Copy(instance, From { read, of })`, with the part's read
+the copy is spelled `OfPart(instance, From { read, of })`, with the part's read
 under the mark. What the boolean itself **makes** is still keyed by the piece's
 bare read, at the host's own level (`names::cut_piece_view`, `KeyMinted`), and
 so is every name of an intersect of one. `Pieces::spelled`

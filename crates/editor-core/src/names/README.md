@@ -124,9 +124,11 @@ tells apart only what that variable holds.
   itself, not the first operation that reads it.
   - A placement, a mirror and an instance mark every name of the copy with
     the id of their own node. So the mark holds when the source is
-    re-pointed. The current means is one segment, `Copy(of)`
+    re-pointed. The current means is one segment, `OfPart(of)`
     (`names::PlacedPart`), which the instance writes on each name of its
     part's product as it comes in, a piece's of an assembled product too.
+    The segment says that what stands under it is a part's, so whose a name
+    is can be read off the name alone, with the instance deleted too.
     Within an instance's mark the ids are the part's, and nothing reads them
     as this document's: a part and its host can mint one id. A part that
     holds a part has the inner mark under the outer one.

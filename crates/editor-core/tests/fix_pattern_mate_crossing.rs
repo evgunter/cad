@@ -184,6 +184,53 @@ fn crossings(
     interface
 }
 
+/// **A crossing onto a kept instance's face refuses once the part has no
+/// such face**: the part's next version delivers its first leg alone, and
+/// the top rested on the third. The split's own version evaluates.
+///
+/// *Breaks if* the split leaves the crossing off the record, so that the
+/// new version is taken with the declaration dropped.
+#[test]
+fn a_part_that_drops_what_a_kept_instance_rests_on_refuses() {
+    let (doc, leg, pattern, _top, _mate, _leg_body) = four_legs("fix-xs-dropped");
+    let across = editor_core::split(
+        &doc,
+        &cut(&doc, [leg, pattern]),
+        DocumentId::derive("fix-xs-dropped-part"),
+        Tol::witness(),
+        legs_reach().resolver.as_ref(),
+        &editor_core::Stop::default(),
+    )
+    .expect("a cut of the family side splits");
+    let mut store = PartStore::new();
+    for label in ["fix-xs-leg", "fix-xs-top"] {
+        store.insert_part(block(label), Tol::witness());
+    }
+    store.insert(across.part.clone(), Tol::witness());
+    let stands = |doc: &ProfileDoc, store: &PartStore| {
+        fixture::run(doc, &with_resolver(store.clone()))
+            .node_error(across.instance)
+            .map(|failure| failure.kind.class())
+    };
+    assert_eq!(stands(&across.remainder, &store), None, "as it was split");
+
+    let first = editor_core::Operand::Node(across.node_map[&leg]);
+    let alone = editor_core::DocEdit::SetProduct {
+        product: Some(first),
+    };
+    let (next, _) = fixture::step(across.part.clone(), alone);
+    let next = store.insert(next, Tol::witness());
+    let taken = editor_core::DocEdit::UpdateReference {
+        node: across.instance,
+        new_pin: next.pin,
+    };
+    let (taken, _) = fixture::step(across.remainder.clone(), taken);
+    assert_eq!(
+        stands(&taken, &store),
+        Some(editor_core::NodeErrorClass::CrossingUnverified)
+    );
+}
+
 /// INVARIANT: a family-headed constraint end is a member end, so the
 /// constraint reads the family's placement at its member and the other
 /// member — which is what puts a family-headed constraint under AQ8's

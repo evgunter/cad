@@ -70,8 +70,8 @@ unit's (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.
 
 ## Closed (2026-12-26, PR 11250)
 
-The instance writes the mark once, on each name of its part's product as it
-comes in, and nothing asks any more whose a name is by where it is read. Each
+The instance writes the mark once, `RoleSeg::OfPart`, on each name of its
+part's product as it comes in, and nothing asks any more whose a name is by where it is read. Each
 line of the list has a row, in
 `crates/editor-core/tests/names_pass_through_what_continues.rs`:
 

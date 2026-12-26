@@ -295,7 +295,7 @@ neither*: a part's own nodes, which are worked out inside the part's build
 ## Whose a name is
 
 A name's ids are this document's, down to an instance's mark
-(`RoleSeg::Copy`), and the part's under it
+(`RoleSeg::OfPart`), and the part's under it
 (`src/names/README.md`, N1). Every document's mint chain starts empty, so
 a part and a host whose first edits are equal mint equal ids, and only the
 mark tells the two apart. **Every door that reads a name's node, read or

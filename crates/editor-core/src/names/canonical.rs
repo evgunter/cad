@@ -171,7 +171,7 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_)
+        | RoleSeg::OfPart(_)
         | name_free_seg!() => seg,
     }
 }

@@ -189,7 +189,7 @@ def cap_selector(side, wrapper=None):
     query one nesting deeper. Nothing here reads inside a name.
 
     `PART_FACE` is the wrapper a part's face wears seen through an
-    instance: the instance's own mark, `Copy`.
+    instance: the instance's own mark, `OfPart`.
     """
     pat = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
     for tag in reversed(wrapper or []):
@@ -199,7 +199,7 @@ def cap_selector(side, wrapper=None):
 
 #: A part's face as an instance of the part names it: the part's
 #: product name, its body's own face, under the instance's mark.
-PART_FACE = [SegTag.Copy]
+PART_FACE = [SegTag.OfPart]
 
 
 def one(found):

@@ -360,7 +360,7 @@ impl RoleSeg {
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
-            | RoleSeg::Copy(n) => f(Shared(n)),
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names(sense, f);
@@ -422,7 +422,7 @@ impl RoleSeg {
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
-            | RoleSeg::Copy(n) => f(Shared(n)),
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names_mut(sense, f);
@@ -1995,7 +1995,7 @@ pub(super) mod tests {
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
-                R::Copy(r(a)),
+                R::OfPart(r(a)),
                 R::BandSlit {
                     edge: r(b),
                     band: vec![a.clone(), b.clone()],

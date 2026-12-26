@@ -323,6 +323,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::Band(e) => band_error_tag(e),
         R::Family { .. } => "family",
         R::NoMember { .. } => "no_member",
+        R::Unmarked { .. } => "unmarked",
         _ => unmirrored_select_tag(UnmirroredSelect::Refusal),
     }
 }

@@ -3334,7 +3334,7 @@ fn marked(
     pncad::prelude::StableName {
         kind: name.kind,
         node: instance,
-        path: vec![pncad::select::RoleSeg::Copy(name.into())],
+        path: vec![pncad::select::RoleSeg::OfPart(name.into())],
     }
 }
 

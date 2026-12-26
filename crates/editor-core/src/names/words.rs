@@ -102,7 +102,7 @@ use profile::PieceRole;
 /// said by a [`Speaker`] ([`crate::Said`]), as that speaker's document holds
 /// them, at that speaker's detail. The name's own `Display` is this.
 ///
-/// **What an instance marked is the part's** ([`RoleSeg::Copy`]), and is
+/// **What an instance marked is the part's** ([`RoleSeg::OfPart`]), and is
 /// said as that instance's copy, in the words of the part's own document
 /// where the speaker has it at hand ([`crate::NameTables::part`]): `pin 1's
 /// copy of the end cap of Extrude 1`; and by its kind where it does not:
@@ -652,7 +652,7 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),
             CarriedAs::Member(at) => Some(Step::Wrap(Wrap::Member(at))),
             CarriedAs::Cut => Some(Step::Wrap(Wrap::Cut)),
-            CarriedAs::Copy => {
+            CarriedAs::OfPart => {
                 match level.entered(at.node) {
                     Entered::Part(part, gathers) => {
                         by = part;
@@ -1404,7 +1404,7 @@ fn role<'n, 's>(
             ]
         }
         RoleSeg::BandCut(of) => vec![text("the surviving part of "), cites.one(of)],
-        RoleSeg::Copy(of) => vec![text("the copy of "), cites.one(of)],
+        RoleSeg::OfPart(of) => vec![text("the copy of "), cites.one(of)],
         RoleSeg::Fragment(q) => {
             let (word, names) = match q {
                 Qualifier::Borders(walls) => ("the part bordering ", walls),

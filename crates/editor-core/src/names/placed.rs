@@ -1,7 +1,7 @@
 //! **The names of a placed part** (N1).
 //!
 //! An instance's copy is a second one of its part, so the instance marks
-//! each name of it, once and for all of its readers: [`RoleSeg::Copy`] at
+//! each name of it, once and for all of its readers: [`RoleSeg::OfPart`] at
 //! the instance, over the part's own name in the part's own ids. A part
 //! that holds a part is marked by its own instance first, in its own
 //! document, so a name in it has one mark for each instance on the way, the
@@ -33,7 +33,7 @@ impl PlacedPart {
         StableName {
             kind: name.kind,
             node: self.instance,
-            path: vec![RoleSeg::Copy(name)],
+            path: vec![RoleSeg::OfPart(name)],
         }
     }
 
@@ -42,7 +42,7 @@ impl PlacedPart {
     /// instance's.
     pub(crate) fn unmarked(&self, name: &StableName) -> Option<StableName> {
         match name.path.split_first() {
-            Some((RoleSeg::Copy(of), tail)) if name.node == self.instance => {
+            Some((RoleSeg::OfPart(of), tail)) if name.node == self.instance => {
                 let mut bare = of.name().clone();
                 if tail.is_empty() {
                     return Some(bare);

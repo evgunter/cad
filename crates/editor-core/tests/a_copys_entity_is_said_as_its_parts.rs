@@ -309,7 +309,7 @@ fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableN
 /// operation puts one on each of the part's names that it passes on.
 fn bare(name: &StableName) -> &StableName {
     match name.path.as_slice() {
-        [RoleSeg::Copy(of)] => of,
+        [RoleSeg::OfPart(of)] => of,
         _ => name,
     }
 }
@@ -1163,7 +1163,7 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
     let carried = StableName {
         kind: EntityKind::Face,
         node: copy,
-        path: vec![RoleSeg::Copy(editor_core::NameRef::new(end_cap(plate)))],
+        path: vec![RoleSeg::OfPart(editor_core::NameRef::new(end_cap(plate)))],
     };
     let (doc, _) = edited(doc.clone(), [paint(&doc, fillet, &carried)]);
     let (doc, over) = rounded(doc, fillet, vec![next]);

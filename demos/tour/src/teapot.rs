@@ -1163,6 +1163,7 @@ fn faces_where(ev: &Evaluation<f64>, node: RecipeNodeId, seg: SegPat) -> Vec<Sta
         node,
         &Selector::of(NamePat::of_kind(EntityKind::Face).seg(seg)),
     )
+    .expect("a pattern that can match here")
 }
 
 /// **Every band face `node`'s blend minted** — the lid rolls in one
