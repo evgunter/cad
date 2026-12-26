@@ -581,4 +581,69 @@ mod tests {
         assert!(!cut.stands(&Changed::between(&doc, &moved(line))));
         assert!(cut.stands(&Changed::between(&doc, &moved(third))));
     }
+
+    /// A cut holds the numbers sketched in a profile it holds, one that no
+    /// step reads among them: a loose one refuses the profile in the cut
+    /// as it does in the document. And it holds the profile that a number
+    /// it reads is drawn in.
+    #[test]
+    fn a_cut_holds_what_a_sketched_number_stands_on() {
+        use crate::{
+            Dimension, DocEdit, DocumentId, Formula, FreeVar, LoopProgram, ProfileProgram, VarDecl,
+            VarName,
+        };
+        let apply = |doc: &ProfileDoc, edit| {
+            crate::apply(doc, &edit, Tol::witness()).expect("the edit applies")
+        };
+        let name = VarName::from_static;
+        let mut doc = ProfileDoc::empty(DocumentId::derive("a-cut-of-a-sketch"), Tol::witness());
+        for read in ["w", "spare"] {
+            let def = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0));
+            doc = apply(
+                &doc,
+                DocEdit::DeclareVar {
+                    name: name(read),
+                    def,
+                },
+            )
+            .doc;
+        }
+        let circle = |radius| {
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius,
+                }],
+                ids: Vec::new(),
+                on: None,
+            })
+        };
+        let mut minted = Vec::new();
+        for radius in [len(2.0), Formula::named(name("w"), Dimension::Length)] {
+            let edit = DocEdit::InsertNode {
+                node: Box::new(circle(radius)),
+                fresh: Vec::new(),
+            };
+            let applied = apply(&doc, edit);
+            minted.push(applied.record.minted.expect("a node"));
+            doc = applied.doc;
+        }
+        let [profile, reader] = minted[..] else {
+            unreachable!("two were inserted")
+        };
+        for var in ["w", "spare"] {
+            let var = name(var).into();
+            doc = apply(&doc, DocEdit::Sketch { var, profile }).doc;
+        }
+        for seed in [profile, reader] {
+            let seeds = Seeds {
+                nodes: [seed].into(),
+                ..Seeds::default()
+            };
+            let cut = Cut::of(&doc, &seeds);
+            assert_eq!(cut.doc.upstream(seed), doc.upstream(seed));
+            assert_eq!(cut.doc.loose_in(profile), doc.loose_in(profile));
+            assert_eq!(cut.doc.loose_in(profile).len(), 2);
+        }
+    }
 }

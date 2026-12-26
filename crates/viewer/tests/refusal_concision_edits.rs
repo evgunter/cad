@@ -417,6 +417,80 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "VarIsSketched",
+            EditError::VarIsSketched {
+                var: spoken_var(),
+                profile: s(4, "Profile"),
+                door: editor_core::CarryForwardDoor::Value,
+            },
+        ),
+        (
+            "CountSketched",
+            EditError::CountSketched { var: spoken_var() },
+        ),
+        ("NotSketched", EditError::NotSketched { var: spoken_var() }),
+        (
+            "Drawing(NotAProfile)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NotAProfile {
+                    node: s(4, "Extrude"),
+                }),
+            },
+        ),
+        (
+            "Drawing(NothingSketched)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NothingSketched {
+                    profile: s(4, "Profile"),
+                }),
+            },
+        ),
+        (
+            "Drawing(NoSuchVariable)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NoSuchVariable {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(NotDrawnHere)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NotDrawnHere {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(OwnNumber)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::OwnNumber {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(Type)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::Type {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(NonFinite)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NonFinite {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
             "DefinitionCycle",
             EditError::DefinitionCycle {
                 var: spoken_var(),

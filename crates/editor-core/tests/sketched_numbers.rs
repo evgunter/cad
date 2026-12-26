@@ -237,6 +237,31 @@ fn a_loose_number_has_no_value() {
     );
 }
 
+/// A number that was drawn moves with what fixes it, so it has no
+/// certified interval of its own, held or not, by name or at a slot that
+/// reads it.
+#[test]
+fn a_sketched_number_has_no_range_of_its_own() {
+    use editor_core::range::{RangeField, RangeRefusal, RangeSeed, derive};
+    let (doc, _, _) = drawn("sketched-range");
+    let (doc, under) = insert(doc, rectangle(len(0.0), len(1.0), len(1.0)));
+    let (doc, reader) = insert(doc, extrude(under, named("w")));
+    let w = id(&doc, "w");
+    for field in [
+        RangeField::Param(w),
+        RangeField::Slot {
+            node: reader,
+            slot: SlotId::Distance,
+        },
+    ] {
+        let refusal = derive(&doc, &field, RangeSeed::symmetric(0.25), Tol::witness());
+        assert!(
+            matches!(&refusal, Err(RangeRefusal::ParamIsSketched { param }) if param.id() == w),
+            "{refusal:?}"
+        );
+    }
+}
+
 // --------------------------------------------------------- content key
 
 /// The key covers where a number is drawn, and nothing else of the
