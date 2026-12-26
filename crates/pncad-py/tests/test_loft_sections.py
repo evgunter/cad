@@ -30,7 +30,7 @@ from pncad import (
     LoftStrutEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Piece,
     Role,
     SegPat,
@@ -50,7 +50,7 @@ from measuring import pinned
 def square(half):
     h = half * m
     return (
-        Open.at((-h, -h))
+        start((-h, -h))
         .line_to((h, -h))
         .line_to((h, h))
         .line_to((-h, h))
@@ -72,7 +72,7 @@ class TestALoftsPieces(unittest.TestCase):
         discs = [
             doc.insert(
                 Node.profile(
-                    Open.at((r * m, 0 * m))
+                    start((r * m, 0 * m))
                     .arc_to(Bulge((-r * m, 0 * m), 1.0 + k * 1e-14))
                     .line_to(Start)
                 )

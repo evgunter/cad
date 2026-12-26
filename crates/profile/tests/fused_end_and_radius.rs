@@ -40,13 +40,13 @@ const UNIT_LEFT: ArcData<f64> = ArcData::Radius {
 
 /// The tip at the origin heading `+x` by the author's word.
 fn authored() -> Vec<Step<f64>> {
-    vec![Step::At(pt(0.0, 0.0)), Step::Toward { dx: 1.0, dy: 0.0 }]
+    vec![Step::Start(pt(0.0, 0.0)), Step::Toward { dx: 1.0, dy: 0.0 }]
 }
 
 /// The same tip, its heading inherited from the leg there.
 fn inherited() -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(-2.0, 0.0)),
+        Step::Start(pt(-2.0, 0.0)),
         Step::LineTo(Target::Point(pt(0.0, 0.0))),
         Step::Tangent,
     ]
@@ -173,7 +173,7 @@ fn passes_the_anchor(steps: &[Step<f64>]) -> bool {
 /// before it refuses.
 #[test]
 fn a_run_ends_at_the_sides_point_and_never_before_it() {
-    let point = vec![Step::At(pt(0.0, 0.0))];
+    let point = vec![Step::Start(pt(0.0, 0.0))];
     let s = 0.5_f64.sqrt();
     let to = Target::Point(pt(1.0, 1.0));
     let cells = [
@@ -259,7 +259,7 @@ fn sides_ending_at(angle: f64, turn: f64) -> Vec<(Vec<Step<f64>>, ArcData<f64>)>
     } else {
         (ArcSide::Right, ArcSweep::Cw)
     };
-    let point = vec![Step::At(pt(0.0, 0.0))];
+    let point = vec![Step::Start(pt(0.0, 0.0))];
     let p = round(angle, turn);
     let target = Target::Point(p);
     vec![
@@ -630,7 +630,7 @@ fn a_straight_fused_side_is_no_line_for_a_seam_fillet() {
 fn radius_after_an_angle_is_tangent_to_that_ray() {
     let theta = 0.5_f64;
     let lead = vec![
-        Step::At(pt(-2.0, 0.0)),
+        Step::Start(pt(-2.0, 0.0)),
         Step::LineTo(Target::Point(pt(0.0, 0.0))),
         Step::Angle(theta),
     ];
