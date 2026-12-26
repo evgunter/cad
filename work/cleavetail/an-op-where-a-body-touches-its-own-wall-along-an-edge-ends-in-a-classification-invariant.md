@@ -2,8 +2,9 @@
 id: an-op-where-a-body-touches-its-own-wall-along-an-edge-ends-in-a-classification-invariant
 kind: issue
 title: An op at an edge where a body touches its own wall refuses ClassificationInvariant, two edges touching along a line read at other than their two ends
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: cleavetail/touch-own-wall
@@ -57,3 +58,34 @@ The post before the block stands with its edge at the origin on the slab's wall
 Why the record is read at other than two vertex pairs was not traced.
 `a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6`
 (closed) met the same sentence of two short rods.
+
+## Closed
+
+**Cause.** Each such pair of edges was read as a touch at *one* of its ends. Two
+edges on one line touch in the result where the op keeps both, as two edges. That
+takes all of each solid's material about the line, and one end saw less of it.
+
+- *In the first scene*, one end is inside the wall, where the other solid's
+  corner lies on the wall's face and the reading takes that face in
+  (`recl::HeldFace`). The other end is on the wall's rim, where the wall belongs
+  to another vertex of the same solid at that point, and the reading saw the
+  wedge alone. A union read a touch there that the wall swallows, and a cut
+  missed one.
+- *In the second*, the wall meets the edge's own vertex at one end, and the post
+  straddles the wall's plane. That end read the crossing with the wall, and not
+  that the body's edge still touches the post's there. So it was a second gap in
+  the same reading, and not the same one.
+
+**Fix** (`crates/topo/src/boolean/recl.rs`). A plane face of either solid at
+another of its vertices at the point is read too, where it holds the line
+(`BesideFace`, `under_beside`). An edge that the other solid's boundary crosses
+counts as kept (`edges_survive`), so an event can be a crossing and a touch.
+
+**Measured** with the sweep above, at ε 1e-9. All 132 ops build. Every op that
+builds, those that built before included, has its closed-form volume and passes the
+census, and the ops that refused with a typed reason still do. Pinned by
+`crates/sweep/tests/a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs`, with
+the second scene.
+
+What the refusal hid is filed as
+`a-bodys-edge-ending-at-its-own-walls-corner-refuses-the-ops-behind-its-touch`.

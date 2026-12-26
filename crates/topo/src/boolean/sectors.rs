@@ -2207,6 +2207,23 @@ fn within_signs<T: Decide>(
     ))
 }
 
+/// **Whether the face of `s` holds the ray `dir` inside it**, off every
+/// edge of the vertex: strictly within the sector, or along a bisector that
+/// parts the face there. `dir` is a direction in the face's plane.
+pub(super) fn face_holds_ray<T: Decide>(
+    s: &BoolSector<T>,
+    (dir, reach): (Vec3<T>, BoundSupport<T>),
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let signs = within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
+    Ok(match signs {
+        (Sign::Positive, Sign::Positive) => true,
+        (Sign::Zero, Sign::Positive) => !s.start_edge(),
+        (Sign::Positive, Sign::Zero) => !s.end_edge(),
+        _ => false,
+    })
+}
+
 /// **Which rays of `line` lie within every one of `sectors`**:
 /// `(+line, −line)`, each `true` where [`within`] holds it in all.
 ///

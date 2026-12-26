@@ -9304,17 +9304,26 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .vv()
         .filter(|c| !claims.holds(Operand::A, c.a))
         .collect();
+    // Each vertex's sectors, cut where the other's faces turn their side
+    // along them ([`sectors::pair_sectors`]).
+    let pair_sectors = vv
+        .iter()
+        .map(|c| {
+            sectors::pair_sectors(
+                [(&a, c.a, &tips[0]), (&b, c.b, &tips[1])],
+                |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
+                |own, f, other| declared.beside_rim(own, f, own.other(), other),
+                band,
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let beside: Vec<_> = (0..vv.len())
+        .map(|i| beside_faces(&vv, &pair_sectors, i))
+        .collect();
     let mut classified = Vec::with_capacity(vv.len());
     let mut line_touches = Vec::new();
     for (i, c) in vv.iter().map(|c| c.record).enumerate() {
-        // Each vertex's sectors, cut where the other's faces turn their
-        // side along them ([`sectors::pair_sectors`]).
-        let [a_sectors, b_sectors] = sectors::pair_sectors(
-            [(&a, c.a, &tips[0]), (&b, c.b, &tips[1])],
-            |fa, fb| declared.verified_one_carrier(Operand::A, fa, Operand::B, fb),
-            |own, f, other| declared.beside_rim(own, f, own.other(), other),
-            band,
-        )?;
+        let [a_sectors, b_sectors] = pair_sectors[i].clone();
         // A touching vertex whose partner runs along the face, which
         // refuses should the pair read a sector pair on one plane.
         let mut along = None;
@@ -9413,6 +9422,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
             &recl::Reversed::default(),
             held_faces(&touches, c),
+            [&beside[i][0], &beside[i][1]],
             &mut touched,
             &tips,
         )?;
@@ -9546,6 +9556,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
             &reversed,
             held_faces(&touches, vv[i].record),
+            [&beside[i][0], &beside[i][1]],
             &mut retouched,
             &tips,
         )?;
@@ -9707,7 +9718,10 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
 /// its edge does not end at the pair's vertex;
 /// [`BooleanError::ClassificationInvariant`] where a touch is read at
 /// other than its two ends: an end with no vertex record is a bound D1
-/// never infers.
+/// never infers. Both ends read the material that each solid has about the
+/// line, a face of its own that it touches there included
+/// ([`recl::HeldFace`] inside that face, [`recl::BesideFace`] on its
+/// boundary).
 fn touch_rows<T: Real>(
     a: &Body<T>,
     b: &Body<T>,
@@ -9768,6 +9782,29 @@ fn held_faces<T: Real>(
             partner,
         })
     })
+}
+
+/// **Each operand's plane faces at its other vertices at vertex pair `i`'s
+/// point**, A's then B's: those the other operand's vertex of the pair
+/// pairs with too ([`recl::BesideFace`]).
+fn beside_faces<T: Decide + crate::props::AtRestPolicy>(
+    vv: &[KindRow<'_, VvContact>],
+    sectors: &[[Vec<sectors::BoolSector<T>>; 2]],
+    i: usize,
+) -> [Vec<recl::BesideFace<T>>; 2] {
+    let c = vv[i].record;
+    let faces = |slot: usize| {
+        vv.iter()
+            .map(|o| o.record)
+            .zip(sectors)
+            .filter(move |(o, _)| match slot {
+                0 => o.b == c.b && o.a != c.a,
+                _ => o.a == c.a && o.b != c.b,
+            })
+            .flat_map(move |(_, read)| read[slot].iter().filter_map(recl::BesideFace::of))
+            .collect()
+    };
+    [faces(0), faces(1)]
 }
 
 /// A vertex that touches a face and pairs ([`vtxfac::cone_classes`]).

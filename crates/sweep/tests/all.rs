@@ -1937,3 +1937,6 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+
+#[path = "a_bodys_own_wall_is_read_at_both_ends_of_a_touch.rs"]
+mod a_bodys_own_wall_is_read_at_both_ends_of_a_touch;
