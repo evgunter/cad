@@ -1483,6 +1483,7 @@ mod tests {
                 geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: MarginDiag::value(5e-10),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
             )
@@ -1519,7 +1520,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let limb = || SsiError::CertificateLimb {
@@ -1603,6 +1604,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band,
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
         };
         for (what, march) in [

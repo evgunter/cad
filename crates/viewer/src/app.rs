@@ -8698,7 +8698,9 @@ mod properties_pane_tests {
     fn with_revolve(then: impl FnOnce(RecipeNodeId) -> Vec<SessionOp>) -> (Driven, RecipeNodeId) {
         let mut pane = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let of_kind = |pane: &Driven, noun: &str| {
@@ -10811,7 +10813,11 @@ mod properties_pane_tests {
             },
         };
         let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-            loops: vec![pncad::document::LoopProgram::circle(0.0, 0.0, 0.01).expect("a circle")],
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.0, 0.0, 0.01)
+                    .expect("a circle")
+                    .into(),
+            ],
         }]);
         driven.select(Selection::Node(profile));
         let program = |driven: &Driven| driven.app.session.committed_doc().node(profile).cloned();
@@ -10872,10 +10878,10 @@ mod properties_pane_tests {
         let before = driven.app.session.committed_doc().ids();
         driven.app.perform_batch(vec![SessionOp::AddProfile {
             loops: vec![
-                rectangle(0.0, 0.04, 0.02),
-                rectangle(0.0, 0.01, 0.003),
-                circle(-0.012),
-                circle(0.012),
+                rectangle(0.0, 0.04, 0.02).into(),
+                rectangle(0.0, 0.01, 0.003).into(),
+                circle(-0.012).into(),
+                circle(0.012).into(),
             ],
         }]);
         let doc = driven.app.session.committed_doc().clone();
@@ -11118,7 +11124,9 @@ mod properties_pane_tests {
         use crate::tools::ToolKind;
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let circle = {
@@ -11393,7 +11401,9 @@ mod properties_pane_tests {
         };
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let profile = circle(&driven);
@@ -11533,7 +11543,9 @@ mod properties_pane_tests {
         use crate::pane::create::{NEW_AXIS_LINE, REVOLVE};
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         driven.app.session.set_notation(crate::props::Notation {
@@ -15968,7 +15980,9 @@ mod properties_pane_tests {
             );
             let disc = Node::Profile(pncad::document::ProfileProgram {
                 loops: vec![
-                    pncad::document::LoopProgram::circle(0.0, 0.0, 0.5).expect("a finite circle"),
+                    pncad::document::LoopProgram::circle(0.0, 0.0, 0.5)
+                        .expect("a finite circle")
+                        .into(),
                 ],
                 ids: Vec::new(),
                 on: None,
@@ -18210,7 +18224,7 @@ mod properties_pane_tests {
         let (doc, ring) = inserted(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![circle(0.005), circle(0.004)],
+                loops: vec![circle(0.005).into(), circle(0.004).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -23417,8 +23431,9 @@ mod properties_pane_tests {
     /// along it.
     mod trace_tool {
         use pncad::document::{
-            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-            RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
+            DrawnOn, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
+            ProgramTarget, RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense,
+            TraceStepFault,
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
@@ -23449,7 +23464,7 @@ mod properties_pane_tests {
             let (doc, disc) = inserted(
                 &doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::circle(cx, 0.0, RADIUS).expect("a disc")],
+                    loops: vec![LoopProgram::circle(cx, 0.0, RADIUS).expect("a disc").into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -23743,7 +23758,7 @@ mod properties_pane_tests {
                 unreachable!("found drawn")
             };
             assert_eq!(faces.len(), 1, "one traced face");
-            let [LoopProgram::Chain(steps)] = program.loops.as_slice() else {
+            let [LoopEntry::Drawn(LoopProgram::Chain(steps))] = program.loops.as_slice() else {
                 panic!("one chain: {:?}", program.loops)
             };
             assert!(
@@ -23838,8 +23853,10 @@ mod properties_pane_tests {
             );
             pane.quiet();
             let (_, after) = added(&pane);
-            let ([LoopProgram::Chain(was)], [LoopProgram::Chain(now)]) =
-                (before.loops.as_slice(), after.loops.as_slice())
+            let (
+                [LoopEntry::Drawn(LoopProgram::Chain(was))],
+                [LoopEntry::Drawn(LoopProgram::Chain(now))],
+            ) = (before.loops.as_slice(), after.loops.as_slice())
             else {
                 panic!("one chain each")
             };
@@ -23930,8 +23947,10 @@ mod properties_pane_tests {
             }
             pane.settle_draft();
             let (_, after) = added(&pane);
-            let ([LoopProgram::Chain(was)], [LoopProgram::Chain(now)]) =
-                (before.loops.as_slice(), after.loops.as_slice())
+            let (
+                [LoopEntry::Drawn(LoopProgram::Chain(was))],
+                [LoopEntry::Drawn(LoopProgram::Chain(now))],
+            ) = (before.loops.as_slice(), after.loops.as_slice())
             else {
                 panic!("one chain each")
             };
@@ -28318,11 +28337,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.0, 0.0],
-                    side * 0.5,
-                    side,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.0, 0.0], side * 0.5, side).into(),
+                ],
             },
         ]);
         let profile = *driven
@@ -28693,7 +28710,9 @@ mod properties_pane_tests {
             SessionOp::DeleteNode {
                 node: startup_node(0),
             },
-            SessionOp::AddProfile { loops: vec![chain] },
+            SessionOp::AddProfile {
+                loops: vec![chain.into()],
+            },
         ]);
         driven.quiet();
         let slot = SlotId::Profile {
@@ -28748,7 +28767,9 @@ mod properties_pane_tests {
             SessionOp::DeleteNode {
                 node: startup_node(0),
             },
-            SessionOp::AddProfile { loops: vec![chain] },
+            SessionOp::AddProfile {
+                loops: vec![chain.into()],
+            },
         ]);
         driven.quiet();
         let slot = SlotId::Profile {
@@ -28811,11 +28832,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         // A click that selects the profile is read on its own frame, when
@@ -29038,7 +29057,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![program],
+                    loops: vec![program.into()],
                 },
             ]);
             driven.quiet();
@@ -29151,7 +29170,7 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![program],
+                loops: vec![program.into()],
             },
         ]);
         driven.quiet();
@@ -29346,7 +29365,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![program],
+                    loops: vec![program.into()],
                 },
             ]);
             driven.quiet();
@@ -29417,11 +29436,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         // The creation selected the profile; this row picks it itself.
@@ -29484,11 +29501,7 @@ mod properties_pane_tests {
     #[test]
     fn a_profile_on_a_face_is_picked_at_its_outline_and_the_face_inside_it() {
         let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop(
-                [0.003, 0.003],
-                0.010,
-                0.010,
-            )],
+            loops: vec![crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into()],
         }]);
         // Under the plate, looking up at its bottom face, which the
         // profile (drawn at z = 0) lies on.
@@ -29563,11 +29576,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         let old_side = window_pos_of(&driven, [0.050, 0.020, 0.0]);
@@ -30443,7 +30454,7 @@ mod properties_pane_tests {
         /// `body` beside nothing: one placed solid of `loops` extruded by
         /// `height`, the placement editor open on it with a row of `kind`.
         fn one_solid(
-            loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+            loops: Vec<pncad::document::LoopEntry<pncad::document::Formula>>,
             height: f64,
             kind: VarKind,
         ) -> Driven {
@@ -30557,7 +30568,7 @@ mod properties_pane_tests {
         #[test]
         fn a_small_round_rim_is_picked_while_a_point_seat_is_empty() {
             let (radius, z) = (0.005, 0.01);
-            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Frame);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius).into()], z, VarKind::Frame);
             assert!(
                 driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
                 "a round solid has no corner to draw"
@@ -30607,7 +30618,7 @@ mod properties_pane_tests {
                 &|_, _| None,
             )
             .expect("a half disc lowers");
-            let mut driven = one_solid(vec![half], z, VarKind::Frame);
+            let mut driven = one_solid(vec![half.into()], z, VarKind::Frame);
             assert!(
                 !driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
                 "the premise: the half disc's corners are asked for"
@@ -30638,7 +30649,7 @@ mod properties_pane_tests {
         #[test]
         fn a_point_seats_words_offer_the_rim_it_takes() {
             let (radius, z) = (0.005, 0.01);
-            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Point);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius).into()], z, VarKind::Point);
             let quiet = driven.quiet();
             let asked: Vec<String> = quiet
                 .iter()
@@ -30733,10 +30744,13 @@ mod properties_pane_tests {
             driven.perform(SessionOp::EditSteps {
                 node,
                 base,
-                loops: vec![circle(
-                    [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0],
-                    CLEARANCE_SIDE / 2.0,
-                )],
+                loops: vec![
+                    circle(
+                        [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0],
+                        CLEARANCE_SIDE / 2.0,
+                    )
+                    .into(),
+                ],
                 ids: vec![vec![None]],
             });
             driven.settle();
@@ -30855,7 +30869,7 @@ mod properties_pane_tests {
                 inserted(
                     doc,
                     Node::Profile(ProfileProgram {
-                        loops: vec![lp],
+                        loops: vec![lp.into()],
                         ids: Vec::new(),
                         on: None,
                     }),
@@ -31426,8 +31440,10 @@ mod properties_pane_tests {
                         &doc,
                         Node::Profile(ProfileProgram {
                             loops: vec![
-                                LoopProgram::circle(0.09, 0.0, 0.01).expect("finite"),
-                                LoopProgram::circle(0.09, 0.0, 0.008).expect("finite"),
+                                LoopProgram::circle(0.09, 0.0, 0.01).expect("finite").into(),
+                                LoopProgram::circle(0.09, 0.0, 0.008)
+                                    .expect("finite")
+                                    .into(),
                             ],
                             ids: Vec::new(),
                             on: None,
@@ -31644,8 +31660,8 @@ mod properties_pane_tests {
                         &doc,
                         Node::Profile(ProfileProgram {
                             loops: vec![
-                                LoopProgram::circle(at, 0.0, 0.01).expect("finite"),
-                                LoopProgram::circle(at, 0.0, 0.008).expect("finite"),
+                                LoopProgram::circle(at, 0.0, 0.01).expect("finite").into(),
+                                LoopProgram::circle(at, 0.0, 0.008).expect("finite").into(),
                             ],
                             ids: Vec::new(),
                             on: None,
@@ -31829,8 +31845,8 @@ mod properties_pane_tests {
                 lp: LoopProgram<Formula>,
                 holes: Vec<LoopProgram<Formula>>,
             ) -> (Program, RecipeNodeId) {
-                let mut loops = vec![lp];
-                loops.extend(holes);
+                let mut loops = vec![lp.into()];
+                loops.extend(holes.into_iter().map(Into::into));
                 let (doc, outline) = inserted(
                     doc,
                     Node::Profile(ProfileProgram {
@@ -33251,7 +33267,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(origin, 0.040, 0.020)],
+                    loops: vec![crate::test_support::rectangle_loop(origin, 0.040, 0.020).into()],
                 },
             ])
         }
@@ -33261,11 +33277,9 @@ mod properties_pane_tests {
         #[test]
         fn an_outline_behind_the_body_is_not_picked() {
             let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.003, 0.003],
-                    0.010,
-                    0.010,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into(),
+                ],
             }]);
             driven.quiet();
             let on = window_pos_of(&driven, [0.008, 0.003, 0.0]);
@@ -33283,11 +33297,9 @@ mod properties_pane_tests {
         fn of_two_overlapping_outlines_a_side_picks_its_own() {
             let (mut driven, first) = lone([0.010, 0.010]);
             driven.app.perform_batch(vec![SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.030,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.030).into(),
+                ],
             }]);
             driven.settle();
             let second = *driven
@@ -33392,11 +33404,9 @@ mod properties_pane_tests {
                     "mate kind {kind}: a click on a lone outline picks nothing the placement editor would drop"
                 );
                 let (mut driven, _) = with_profile_added(vec![SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(
-                        [0.003, 0.003],
-                        0.010,
-                        0.010,
-                    )],
+                    loops: vec![
+                        crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into(),
+                    ],
                 }]);
                 for pitch in [-core::f64::consts::PI, 0.7] {
                     driven.app.camera = crate::camera::apply(
@@ -33492,7 +33502,7 @@ mod properties_pane_tests {
             let (doc, ring) = inserted(
                 &doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![circle(0.005), circle(0.004)],
+                    loops: vec![circle(0.005).into(), circle(0.004).into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -34955,7 +34965,8 @@ mod properties_pane_tests {
                 SessionOp::AddProfile {
                     loops: vec![
                         pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
-                            .expect("a finite circle"),
+                            .expect("a finite circle")
+                            .into(),
                     ],
                 },
                 SessionOp::AddDatum {
