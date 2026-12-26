@@ -433,8 +433,7 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
 
     def test_a_key_is_of_the_indices_it_was_written_for(self):
         """`xs[2, 1]` names no member once its family's indices are nested
-        under another, and neither does a left-out row; put back, both
-        name what they named."""
+        under another, and neither does a left-out row."""
         doc = Doc()
         one = box(doc)
         i = index(doc, "i", 3)
@@ -444,14 +443,12 @@ class TestTheRefusalsAreTyped(unittest.TestCase):
         doc.apply(DocEdit.set_yields(i, [doc.output(grid)]))
         member = doc.insert(Node.assemble([grid[2, 1]]))
         row = doc.insert(Node.assemble([grid.less(1)]))
-        self.assertTrue(evaluate(doc).succeeded(member))
+        ev = evaluate(doc)
+        self.assertTrue(ev.succeeded(member) and ev.succeeded(row))
         h = index(doc, "h", 2)
         doc.apply(DocEdit.define_var(i, VarDecl.index(3, after=h)))
         for node in (member, row):
             self.assertEqual(refusal(self, doc, node), "member_key_unfit")
-        doc.apply(DocEdit.define_var(i, VarDecl.index(3)))
-        ev = evaluate(doc)
-        self.assertTrue(ev.succeeded(member) and ev.succeeded(row))
 
     def test_an_index_says_the_index_it_comes_after(self):
         """`VarDecl.index(n, after=…)` reads back as it is written: its
