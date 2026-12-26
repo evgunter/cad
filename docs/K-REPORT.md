@@ -864,6 +864,18 @@ it. The rule (2) spelling it checks a rostered mint's `target_len`
 against, `QUAD_TARGET_LEN_FACTOR * eps`, stays the spelling the next
 ε-coupled family is held to.
 
+**Retirement (2026-12-26): the live ε-coupled lists, and the test that
+read the kernel's source for them.** `k_lint::EPS_COUPLED_PREDICATES`
+and `EPS_COUPLED_UNRULED` were both empty, so they are deleted, with the
+CLI's gate on an unruled name's rows and `predicate_roster`'s parser of
+mint sites. What rule (4) judges does not change: no live predicate, as
+before. It still judges the committed eras' `props_quad_converged` rows,
+through `k_lint::ERA_EPS_COUPLED_PREDICATES`, where its floor's
+derivation is re-run. The row that no production door states an
+ε-derived resolution stays, in `tools/k-lint/tests/stated_resolutions.rs`.
+What makes a live margin ε-coupled, and how one should be judged, is
+`work/instr/k-lint-eps-coupled-criterion-unwritten`.
+
 **Roster change (BOXES one chart window, 2026-12-23): eleven names
 retired.** A sphere or spindle face's cover reads the one chart window
 off its boundary's stored rows, which decides nothing at a band. So

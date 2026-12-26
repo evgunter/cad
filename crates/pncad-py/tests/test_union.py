@@ -25,8 +25,6 @@ from pncad import (
     Formula,
     Frame,
     Node,
-    VarDecl,
-    VarName,
     evaluate,
     load,
     m,
@@ -171,17 +169,12 @@ class TestTheUnion(unittest.TestCase):
     def row(self, doc, a):
         """A row of two copies of `a` in its own space under the index
         `k = index(2)`, member `k` slid `k` times B's offset."""
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(2)))
-        row = doc.insert(
-            Node.linear_pattern(
-                VarName("k"),
-                a,
-                doc.space(a),
-                [("x", Formula.length_in(1.0, m)), ("y", Formula.length_in(0.5, m)), ("z", Formula.length_in(0.25, m))],
-            )
+        return doc.linear_pattern(
+            2,
+            a,
+            doc.space(a),
+            [("x", Formula.length_in(1.0, m)), ("y", Formula.length_in(0.5, m)), ("z", Formula.length_in(0.25, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(row)]))
-        return row
 
     def test_one_read_of_a_family_is_its_members(self):
         """A single operand, not a list, reads a family whole: a

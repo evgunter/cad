@@ -29,3 +29,12 @@ Pinned by `a_torus_class_is_read_over_both_tori::a_short_torus_face_within_eps_i
 ## Fix
 
 Bound two tori over the ball holding the moving face, as the cylinder and cone arms read at the face's reach. Then the pin's body reads Zero over the face, and the pin moves.
+
+## Read 2026-12-26 (nothing run)
+
+Still so, and the ball is already at the door: `displacement_over`
+(`crates/geom-brep/src/carrier_eq.rs`) takes `reach: ExtentBall<T>` and
+passes it to every other arm through `reading`; the torus arm alone drops it
+and returns `TorusDisplacement::of(..).upper`. So the caller's signature
+need not change. The missing piece is a bound of two tori over a ball,
+beside `TorusDisplacement`.
