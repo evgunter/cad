@@ -195,19 +195,32 @@ fn pair_holds(what: &str, out: &BooleanBody<f64>, ops: [&AtRestBody<f64>; 2]) ->
 /// step's top and the cut. From every first corner of the profile, cut by a
 /// box, by one over the block alone, or by a slab in either order.
 #[test]
+fn a_piece_of_a_merged_face_holds_what_it_meets_from_every_first_corner() {
+    halves_hold(|_, _| true);
+}
+
+/// The same from two corners of the bar with a step on both sides, whose
+/// merges keep one step's key and the other's, and from one of the others.
+#[test]
 fn a_piece_of_a_merged_face_holds_what_it_meets() {
+    halves_hold(|steps, first| first == 0 || (steps == 2 && first == 7));
+}
+
+/// Asserts it of each bar, by its steps and its first corner, that `asked`
+/// takes.
+fn halves_hold(asked: impl Fn(usize, usize) -> bool) {
     let slab = bar(
         &[(-2.0, -1.0), (6.0, -1.0), (6.0, 1.0), (-2.0, 1.0)],
         (-1.0, 3.0),
     );
     let (wide, block) = (over((-2.0, 6.0), 2.0), over((0.0, 4.0), 2.0));
     let mirrored: Outline = ONE_STEP.iter().rev().map(|&(y, z)| (5.0 - y, z)).collect();
-    for (name, profile) in [
-        ("one step", ONE_STEP.to_vec()),
-        ("one step, mirrored", mirrored),
-        ("two steps", TWO_STEPS.to_vec()),
+    for (name, steps, profile) in [
+        ("one step", 1, ONE_STEP.to_vec()),
+        ("one step, mirrored", 1, mirrored),
+        ("two steps", 2, TWO_STEPS.to_vec()),
     ] {
-        for first in 0..profile.len() {
+        for first in (0..profile.len()).filter(|&first| asked(steps, first)) {
             let mut drawn = profile.clone();
             drawn.rotate_left(first);
             let part = bar(&drawn, (0.0, 2.0));
@@ -238,11 +251,25 @@ fn a_piece_of_a_merged_face_holds_what_it_meets() {
 /// the half that straddles. A piece whose lineage left out the first box
 /// would lose the tools' verdict, and the second step refuse.
 #[test]
-fn a_fold_over_a_parted_merge_builds_and_holds_alike_in_either_order_of_its_tools() {
+fn a_fold_over_a_parted_merge_builds_in_either_order_of_its_tools() {
+    folds_hold(&[(0.0, 4.0)], &[(2.5, 3.5)]);
+}
+
+/// The same of a box that runs past the bar, and of tools over either half,
+/// over both, and across the step's foot.
+#[test]
+fn folds_over_a_parted_merge_hold_alike_in_either_order_of_their_tools() {
+    folds_hold(
+        &[(0.0, 4.0), (-1.0, 6.0)],
+        &[(0.5, 1.5), (2.5, 3.5), (1.0, 3.0), (3.5, 4.5)],
+    );
+}
+
+fn folds_hold(boxes: &[(f64, f64)], tools: &[(f64, f64)]) {
     let part = bar(&ONE_STEP, (0.0, 2.0));
-    for (y, z) in [((0.0, 4.0), 2.0), ((-1.0, 6.0), 2.0)] {
-        let wide = over(y, z);
-        for inner in [(0.5, 1.5), (2.5, 3.5), (1.0, 3.0), (3.5, 4.5)] {
+    for &y in boxes {
+        let wide = over(y, 2.0);
+        for &inner in tools {
             let small = bar(
                 &[
                     (inner.0, 1.0),

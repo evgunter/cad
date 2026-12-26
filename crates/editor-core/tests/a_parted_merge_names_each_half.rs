@@ -131,10 +131,12 @@ fn the_half_away_from_the_step_is_named_for_the_trim_alone() {
             cites(both, step),
             "a box over {x:?}: the half beside the step is not named for it: {both:?}"
         );
-        assert_ne!(
-            format!("{both:?}").matches("Lateral").count(),
-            format!("{plain:?}").matches("Lateral").count(),
-            "a box over {x:?}: the half beside the step is named for the trim as well"
+        // The other half holds the trim alone, so its name before what tells
+        // it from its sibling is the trim's.
+        let trim = format!("{:?}", plain.path[0]);
+        assert!(
+            format!("{both:?}").contains(&trim),
+            "a box over {x:?}: the half beside the step is not named for the trim: {both:?}"
         );
     }
 }
@@ -144,6 +146,17 @@ fn the_half_away_from_the_step_is_named_for_the_trim_alone() {
 /// beside it, and not the other.
 #[test]
 fn each_half_cites_its_own_step_from_every_first_corner() {
+    each_half_cites_its_own_step(0..11);
+}
+
+/// The same from two corners, whose merges keep one step's key and the
+/// other's.
+#[test]
+fn each_half_cites_its_own_step_whichever_the_merge_kept() {
+    each_half_cites_its_own_step([0, 7]);
+}
+
+fn each_half_cites_its_own_step(corners: impl IntoIterator<Item = usize>) {
     let bar: Outline = vec![
         (-1.0, 0.0),
         (1.5, 0.0),
@@ -157,7 +170,7 @@ fn each_half_cites_its_own_step_from_every_first_corner() {
         (0.0, 1.0),
         (-1.0, 1.0),
     ];
-    for first in 0..bar.len() {
+    for first in corners {
         let mut drawn = bar.clone();
         drawn.rotate_left(first);
         let (run, part, cut) = trimmed(drawn, (-2.0, 6.0));
