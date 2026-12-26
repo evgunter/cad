@@ -4208,3 +4208,21 @@ build and takes ten seconds.
 - **PR 11299**: the review asked for changes, and all are in at `bd4081e3156`. It waits for clippy and its suites, then for the reviewer's second run.
 - **PR 11204's runs on main are done**, and no red is its own.
 - **From now on** a PR that makes the kernel refuse more has the slow rows of the crate whose door moved run on its head before it merges, beside the count of sound bodies. Both of tonight's P0 mends would have been stopped by one or the other.
+
+### 2026-12-26 04:03Z: two of the three fixes are approved, and what each review added (SCALAR orchestrator)
+
+- **PR 11305** (two pieces that share a rim and no area) is approved in its
+  second look: no wrong answer in 24,000 of the bounds alone, 6,000 of whole
+  faces with struts, and 832 unions on fresh scenes. The slow notch row that PR
+  11129 reddened builds again in both orders. It lands on three small changes.
+- **PR 11319** (a body that rests on a corner beside its lowest point) is
+  approved but for one rule. **A lean of 1e-4 rad or less was still refused**:
+  whose the trough's touch is was read by a certified run, which gives up on a
+  run that long. Both ends of the edge are decided by then, so a trough on the
+  plane is held where either end is. No test on main leans so little, so no
+  count over the tests could have shown it. A reviewer's generator did.
+- PR 11299's second look and its slow rows are running.
+- **Two slow reds of main are being bisected here** over the 177 merges from
+  `977a256b551` to `1659bda4d4d`. The bend at `Sym` passes at `35697501fcb`
+  and fails at `081c7f8928d`, eleven merges on. The skew prism fails, by the
+  seed that showed it, at every merge tried so far, so it is older.
