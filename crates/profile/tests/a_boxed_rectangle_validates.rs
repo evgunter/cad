@@ -14,8 +14,8 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::sym::with_session_rules;
 use geom_core::{Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
-    ConstructedLoop, ConstructedProfile, ContactKind, EscalationSite, Gate, Open, Profile,
-    ProfileError, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, ContactKind, EscalationSite, Gate, Profile, ProfileError,
+    ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile, start,
 };
 
 type Lane = Sym<Interval>;
@@ -45,7 +45,7 @@ fn validate<T: Decide>(lp: ConstructedLoop<T>) -> Result<ValidatedProfile<T>, Pr
 
 fn pen<T: Decide>(w: T, quarter: T) -> ConstructedLoop<T> {
     let (zero, one) = (T::from_f64(0.0), T::from_f64(1.0));
-    Open.at(Point2::new(zero, zero))
+    start(Point2::new(zero, zero))
         .angle(zero, tol())
         .unwrap()
         .line(w, tol())
@@ -65,7 +65,7 @@ fn pen<T: Decide>(w: T, quarter: T) -> ConstructedLoop<T> {
 
 fn corners<T: Decide>(w: T) -> ConstructedLoop<T> {
     let (zero, one) = (T::from_f64(0.0), T::from_f64(1.0));
-    Open.at(Point2::new(zero, zero))
+    start(Point2::new(zero, zero))
         .line_to(Point2::new(w, zero), tol())
         .unwrap()
         .line_to(Point2::new(w, one), tol())
@@ -145,8 +145,7 @@ fn a_square_with_a_boxed_corner_validates_at_interval() {
             Interval::from_bounds(1.0 - h, 1.0 + h),
             Interval::from_bounds(1.0 - h, 1.0 + h),
         );
-        let lp = Open
-            .at(Point2::new(zero, zero))
+        let lp = start(Point2::new(zero, zero))
             .line_to(Point2::new(one, zero), tol())
             .unwrap()
             .line_to(corner, tol())
