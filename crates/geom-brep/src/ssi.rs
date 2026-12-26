@@ -1536,6 +1536,10 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::PastRange { .. } => Self::UnsupportedCertificate {
+                what: "the farthest distance from the sphere's centre to the torus's core circle \
+                       is past what the representation carries",
+            },
             TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
@@ -1574,7 +1578,6 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.erased(),
-            ConeDecision::SphereTangency.floor().erased(),
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
