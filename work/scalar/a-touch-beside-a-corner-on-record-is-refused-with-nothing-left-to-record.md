@@ -1,7 +1,7 @@
 ---
 id: a-touch-beside-a-corner-on-record-is-refused-with-nothing-left-to-record
 kind: issue
-title: A disc on its rim, or a ball, whose lowest point is a little past a corner on record is refused, and the census asks for no other record
+title: A disc on its rim, a ball or a leaning ring whose lowest point is a little past a corner on record is refused, and the census asks for no other record
 status: closed
 opened: 2026-12-26
 closed: 2026-12-26
@@ -22,7 +22,8 @@ slab and the touch is a little further along, by up to about `√(Rε)`:
 - a half-unit disc on its leaning rim, its corner 1e-10 over the slab and its
   lowest point 11 µm further along the rim (`crates/sweep/tests/point_touch_records.rs`,
   `disc_on_its_rim`, ε 1e-9);
-- a half-unit ball whose pole is 5 ε or more from its lowest point.
+- a half-unit ball whose pole is 5 ε or more from its lowest point;
+- a ring that leans 0.6 rad, in 23 of 55 poses at ε 1e-9.
 
 With nothing on record the census asks for the corner on the slab. With that on
 record it asks for nothing more, and leaves the faces at the touch and the two
