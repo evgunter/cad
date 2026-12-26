@@ -261,8 +261,11 @@ impl Door {
             }
             return already(node);
         }
-        let group = Group::of(doc, standing, (read, asked), &reads, None)
-            .map_err(|held| no_press(doc, held))?;
+        let group = match Group::of(doc, standing, (read, asked), &reads, None) {
+            // What has its members is said of it, ahead of which is meant.
+            Err(NoOnePress::Several(_)) if used_up => return already(node),
+            group => group.map_err(|held| no_press(doc, held))?,
+        };
         // With no list that has it, and so what features made of it, a family used up
         // brings nothing, and what is mated to it does not come without it.
         let group = group.filter(|group| !used_up || group.has_listed(doc, body));

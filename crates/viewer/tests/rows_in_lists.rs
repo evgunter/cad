@@ -976,6 +976,47 @@ fn a_member_asked_for_stays_beside_any_features() {
     }
 }
 
+/// **A group that lists a pattern answers for it, whatever it has become**: of
+/// one that a second pattern repeats, with a shell of each copy, an add brings
+/// the shells, and of a member that one and the others' shells. Where it is
+/// two versions now, the second pattern and a shell of one, the add of the
+/// pattern asks which, and a member comes by itself. Red if the pattern is
+/// placed once more beside its group.
+#[test]
+fn a_group_answers_for_its_pattern_whatever_it_has_become() {
+    let (_, f, _) = a_group_of(None, (false, Made::Nothing, false));
+    let lists = [
+        ("whole", cells(f, &[], &[]), 3.0),
+        ("less one", cells(f, &[], &[&[1]]), 2.0),
+    ];
+    for (name, entry, count) in lists {
+        let group = |made: &[Made]| a_group_with(Some(vec![entry.clone()]), (false, made, false));
+        let (session, family, _) = group(&[Made::EachPattern, Made::ShellOfLast]);
+        let doc = session.committed_doc();
+        // The add of the pattern brings the member left out.
+        let all = Some(6.0 * SHELL);
+        an_add(doc, (family, None), all, &format!("{name}, the pattern"));
+        let one = Some(1.0 + 2.0 * (count - 1.0) * SHELL);
+        an_add(doc, (family, Some(0)), one, &format!("{name}, a member"));
+
+        let (mut session, family, _) = group(&[Made::EachPattern, Made::Shell(0)]);
+        let doc = session.committed_doc().clone();
+        let (node, body) = (family, None);
+        let refusal = session
+            .perform(SessionOp::AddToProduct { node, body })
+            .refusal;
+        let which = matches!(refusal, Some(Refusal::WhichBody { .. }));
+        assert!(which, "{name}: {refusal:?}");
+        assert!(session.committed_doc().bit_eq(&doc), "{name}");
+        an_add(
+            &doc,
+            (family, Some(1)),
+            Some(1.0),
+            &format!("{name}, two versions"),
+        );
+    }
+}
+
 /// **What an add of a family says where features have its members**, member by
 /// member: that it is in the product where the product shows something of
 /// each, and else which of them it does not have, and what has those. Each

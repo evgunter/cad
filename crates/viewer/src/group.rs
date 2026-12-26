@@ -251,13 +251,34 @@ impl Group {
         let every = lists_in(doc, space);
         let mut mated =
             mated_with(doc, standing, space, body, &every).map_err(NoOnePress::Several)?;
+        // A list that has the body itself answers for it, whatever it has
+        // become: but where that is two versions, which of them the list is to
+        // have is not said. One member of it comes by itself then.
+        let became: Vec<VarId> = become_of(doc, standing, body).into_iter().collect();
+        let versions = became.iter().enumerate().any(|(at, &one)| {
+            let mut others = became[at + 1..].iter();
+            others.any(|&other| versions_of_one(doc, standing, one, other))
+        });
+        let has = |list: RecipeNodeId| {
+            let mut listed = bodies_listed(doc, list).into_iter();
+            listed.any(|var| drawn_as(doc, var) == Some(body))
+        };
+        let meets = |list: RecipeNodeId| {
+            let mut listed = bodies_listed(doc, list).into_iter();
+            listed.any(|var| !become_of(doc, standing, var).is_disjoint(&mated))
+        };
+        let unsaid = |&list: &RecipeNodeId| {
+            has(list) && !meets(list) && !copies_in_world(doc, list).is_empty()
+        };
+        if versions && !matches!(asked, Asked::Member(_)) && every.iter().any(unsaid) {
+            return Err(NoOnePress::Several(Several {
+                was: body,
+                now: became,
+            }));
+        }
         let lists: Vec<RecipeNodeId> = every
             .into_iter()
-            .filter(|&list| {
-                bodies_listed(doc, list)
-                    .into_iter()
-                    .any(|var| !become_of(doc, standing, var).is_disjoint(&mated))
-            })
+            .filter(|&list| meets(list) || !versions && has(list))
             .filter(|&list| {
                 mated.len() > 1
                     || asked == Asked::AsListed
