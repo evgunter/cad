@@ -553,7 +553,9 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
     /// A face on an analytic kind that no lane measures at its shape: a
-    /// spheroid's that is no iso rectangle of its chart. The face is valid.
+    /// spheroid's with an edge that is no plane section, or, where no
+    /// certified quadrature is held (a dual's walk), one with an edge that
+    /// is no parallel and no meridian. The face is valid.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     KindUnbuilt {
@@ -1036,8 +1038,8 @@ impl PropsError {
             Self::KindUnbuilt { kind } => write!(
                 f,
                 "the area and volume of a {} face of this shape are not measured yet; the \
-                 face is valid. A face between two parallels or poles, and between two \
-                 meridians or all the way round, is. {}",
+                 face is valid. A face whose edges all run round the axis or through the \
+                 poles is. {}",
                 kind.word(),
                 geom_core::NOT_YET_ENDING
             ),

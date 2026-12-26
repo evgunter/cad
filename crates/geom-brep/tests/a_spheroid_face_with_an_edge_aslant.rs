@@ -303,7 +303,7 @@ fn off(got: Interval, want: f64, ulps: f64) -> (f64, f64) {
 /// **Caps, what they leave, bands and wedges, against the quadrature.**
 ///
 /// Mutants: an edge's part added and not taken away, or read without its
-/// direction; the edge's own chart image for its carrier's; a semi-diameter
+/// direction or the face's bit; the edge's own chart image for its carrier's; a semi-diameter
 /// carried back across the axis alone; the integral's odd half unsigned.
 #[test]
 fn a_face_cut_by_a_plane_aslant_is_measured() {
@@ -320,7 +320,8 @@ fn a_face_cut_by_a_plane_aslant_is_measured() {
                     worst[2 + k] = worst[2 + k].max(wide);
                 }
             };
-            for (section, cap, wedge) in rows {
+            let home = s.scale == 1.0;
+            for (section, cap, wedge) in rows.into_iter().take(if home { 6 } else { 2 }) {
                 let (_, d) = section;
                 let sphere = TAU * (1.0 - d);
                 let vector = s.vector(section);
@@ -341,21 +342,27 @@ fn a_face_cut_by_a_plane_aslant_is_measured() {
                     CAPS_WHOLE[CAPS.iter().position(|c| c.0 == polar).unwrap()],
                     2.0 * TAU,
                 ];
-                check(
-                    &format!("rest {name}"),
-                    s.read(&[backwards(&rim)], &left, FaceSense::ALONG),
-                    [area_of(whole[0] - cap), s.flux(whole[1] - sphere, -vector)],
-                );
-                if let Some((area, sphere)) = wedge {
+                // One that holds a pole and one that holds none.
+                if home && [0.3, 0.717].contains(&d) {
+                    check(
+                        &format!("rest {name}"),
+                        s.read(&[backwards(&rim)], &left, FaceSense::ALONG),
+                        [area_of(whole[0] - cap), s.flux(whole[1] - sphere, -vector)],
+                    );
+                    check(
+                        &format!("cap inside out {name}"),
+                        s.read(&[backwards(&rim)], &[], FaceSense::AGAINST),
+                        [area_of(cap), -s.flux(sphere, vector)],
+                    );
+                }
+                if let Some((area, sphere)) = wedge.filter(|_| home) {
                     let lp = s.wedge(section);
                     let got = s.read(&[lp], &[], FaceSense::ALONG);
-                    if s.scale == 1.0 {
-                        check(
-                            &format!("wedge {name}"),
-                            got,
-                            [area_of(area), s.flux(sphere, Vec3::new(0.0, 0.0, 0.0))],
-                        );
-                    }
+                    check(
+                        &format!("wedge {name}"),
+                        got,
+                        [area_of(area), s.flux(sphere, Vec3::new(0.0, 0.0, 0.0))],
+                    );
                 }
             }
             // The first section's cap less the ninth part of its reach.

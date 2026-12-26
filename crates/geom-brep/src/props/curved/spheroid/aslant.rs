@@ -391,3 +391,51 @@ pub fn spheroid_face_rounds<T: Decide>(
             what: "a lane at its floor was asked for another round",
         })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use geom_core::Tol;
+    use geom_core::test_support::RawEnds as _;
+
+    /// **An edge whose ends are known to a box holds its integral at every
+    /// end in it**: a section aslant of an oblate and a prolate spheroid,
+    /// over a tenth of a turn, its far end anywhere in a box.
+    ///
+    /// Mutant: the span's ends read at their middles and no more.
+    #[test]
+    fn an_edge_with_a_box_for_an_end_holds_every_end() {
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        for polar in [0.1, 10.0] {
+            let axes = [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)];
+            let [z, x, y] = axes.map(|(x, y, z)| Vec3::new(pt(x), pt(y), pt(z)));
+            #[allow(clippy::disallowed_methods)]
+            let frame = Frame::new(Point3::origin(), z, x);
+            let radii = geom::SpheroidRadii::fixture(pt(1.0), pt(polar), Tol::witness());
+            let by = Stretch::of(frame, radii);
+            // Through the centre, its axis leaning `(0.6, 0.8)`.
+            let across = x * pt(0.8) - z * pt(0.6 * polar);
+            let long = across.norm();
+            #[allow(clippy::disallowed_methods)]
+            let of = Frame::new(Point3::origin(), across.cross(y), across);
+            let carrier = geom::Ellipse::new(of, Size::fixture(long), Size::fixture(pt(1.0)));
+            let edge = |t1: Interval| {
+                LoopEdge::hand_built(Curve3::Ellipse(carrier), pt(0.2), t1, true, 0, 1)
+            };
+            let read = |t1| {
+                over(by.ratio(), &by.section(&edge(t1), band).unwrap())
+                    .unwrap()
+                    .0
+            };
+            let whole = read(Interval::from_bounds(0.799, 0.801));
+            for t1 in [0.799, 0.8, 0.801] {
+                let at = read(pt(t1));
+                assert!(
+                    whole.lo() <= at.lo() && at.hi() <= whole.hi(),
+                    "{t1}: {whole:?} {at:?}"
+                );
+            }
+        }
+    }
+}
