@@ -41,10 +41,12 @@ geom_core::decisions! {
     /// ([`Refusal`]'s `reading`). Its key, `step_import::Reading::<Variant>`,
     /// is what a refusal prints.
     pub enum Reading {
-        /// Whether an edge's end stands at an end of its spline carrier's
-        /// domain, read at the run's band on a built carrier and at the
-        /// file's on the printed one.
+        /// Whether a built spline carrier's end stands at one of its domain's
+        /// ends, read at the run's band.
         AtDomainEnd,
+        /// Whether an edge's vertex stands at its own end of the domain of the
+        /// spline the edge is stated on, read at the file's band.
+        AtPrintedDomainEnd,
         /// Whether a seamless band's rim circle is coaxial with its surface (its
         /// tilt at its radius, and its centre's distance off the axis): Zero
         /// takes the band re-mint.
@@ -93,6 +95,11 @@ geom_core::decisions! {
         /// farthest a point of the session box moves under its motion, read at
         /// the file's band (Zero takes the identity).
         PlacementIdentity,
+        /// Whether the two ways to read a pair of placements that the
+        /// representations list crosswise place a part alike: the farthest a
+        /// point of the session box stands between them, read at the file's
+        /// band (only Zero is alike).
+        PlacementReadings,
         /// Whether two planes an edge lies on cross: the sine of their normals'
         /// angle levered at the faces' run from below, read at the file's band.
         PlanesCross,
