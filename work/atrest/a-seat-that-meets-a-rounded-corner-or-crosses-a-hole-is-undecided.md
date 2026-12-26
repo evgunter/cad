@@ -2,8 +2,9 @@
 id: a-seat-that-meets-a-rounded-corner-or-crosses-a-hole-is-undecided
 kind: issue
 title: A flat seat whose outline shares or crosses an arc of the other part's outline gives no contact row: two like plates with a rounded corner cannot be stacked quietly
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: H
 refs: [a-wall-below-the-plane-beside-the-face-is-not-read-against-the-face, one-rounded-corner-leaves-a-parts-flat-seat-undecided]
@@ -45,3 +46,28 @@ Agree with SCALAR who builds it before starting.
 
 Two walls on one cylinder (the first bold case) also touch each other. Whether
 that pair is read, as it is for two whole discs, was not looked at.
+
+## Closed 2026-12-26: every scene of the table is quiet
+
+By `atrest/seats-that-share-a-rim`, each scene as drawn and turned, at 1e-9,
+1e-6 and 1.37e-12
+(`crates/editor-core/tests/parts_whose_rims_meet_rest_quietly.rs`).
+
+**The cause, traced, is one, and not the one above.** Main clears every wall
+against the other part's seat face. What stayed undecided in all eight scenes
+is a wall of the one against a *wall* of the other, one of the two round: they
+touch where their rims meet, and no gap parts two faces that touch. The two
+round corners of like plates against each other were read already, as two whole
+discs are.
+
+**The reading** (`crates/topo/src/census/seat_between.rs`): the seat's plane
+lies between the two walls. Each is shown to keep to its side of it and to
+reach it only along its own edges and vertices, so what they share is a touch
+of those, which the sweeps ask for and the seat holds. A rim that crosses an
+edge needs no record of its own.
+
+What is left has rows of its own:
+`two-rims-that-touch-away-from-a-seat-are-found-and-cannot-be-recorded`,
+`two-parts-a-clear-gap-apart-are-undecided-once-turned`, and, for a wall that
+reaches the plane beside the face, SCALAR's
+`a-wall-below-the-plane-beside-the-face-is-not-read-against-the-face`.

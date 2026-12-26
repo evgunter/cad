@@ -4019,13 +4019,10 @@ pub(crate) fn half_disc(
 }
 
 /// **Reviewer probes (CONTACTHOLD census review): a line edge crossing
-/// or touching a coplanar conic rim never validates clean.** The
-/// census's edge passes never read a line × conic event
-/// (`census-edge-pass-reads-no-line-conic-crossing`, closed on the
-/// measurement that every verdict on such a configuration refuses).
-/// These rows are that measurement as a guard: each goes red the day
-/// one of these seats validates clean, which is the day the missing
-/// event costs soundness rather than vocabulary. The half-disc post is
+/// or touching a coplanar conic rim validates clean only where a seat on
+/// record holds the crossing.** Pass 5′ reads each such event, and a rim that
+/// crosses an edge is held by the seat of the two faces it bounds; a touch,
+/// and a crossing with no seat on record, refuse. The half-disc post is
 /// `half_disc(0.25, 0.5, (0.3, 0.2, 0.0))`: its cap is the half of the
 /// circle `|(x, y) - (0.3, 0.2)| = 0.25` on `+y`, at `z = 0.5`, so its
 /// rim's apex is `(0.3, 0.45, 0.5)`.
@@ -4082,15 +4079,17 @@ mod line_conic_review {
 
     fn validate(body: &Body<f64>, records: &ContactRecords) -> Vec<ValidationError> {
         crate::validate::validate_pseudomanifold(body, records, Tol::witness())
-            .expect_err("a line × conic seat never validates clean")
+            .expect_err("a line × conic meeting that no seat holds never validates clean")
     }
 
-    /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
-    /// with the (cap, underside) patch, the round wall is, against the side
-    /// of the shelf that its rim crosses.
+    /// The seat: the shelf's `y = 0.30` underside edge crosses the cap's rim
+    /// twice, coplanar. Bare, the seat is a hard finding. With the (cap,
+    /// underside) patch it is clean: the shelf rests on the cap, which holds
+    /// both crossings, and its plane lies between the round wall and the side
+    /// of the shelf that the rim crosses. A shelf sunk into the post is not,
+    /// with that record or without.
     #[test]
-    fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
+    fn a_shelf_edge_crossing_the_rim_in_plane_is_clean_with_its_seat_on_record_alone() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
         let bare = validate(&body, &ContactRecords::default());
         assert!(
@@ -4104,26 +4103,18 @@ mod line_conic_review {
             )),
             "the shelf rests on the cap: {bare:?}"
         );
-        // The record answers for the seat, and the round wall stays below the
-        // shelf's underside; the shelf's side it meets where its rim crosses.
-        let recorded = validate(&body, &patch(cap, under));
-        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
-        assert!(
-            recorded.iter().any(|e| matches!(
-                e,
-                ValidationError::CensusUndecidable {
-                    a: crate::EntityId::Face(a),
-                    b: crate::EntityId::Face(b),
-                    ..
-                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
-            )),
-            "the wall against the shelf stays hard: {recorded:?}"
-        );
+        crate::validate::validate_pseudomanifold(&body, &patch(cap, under), Tol::witness())
+            .expect("the seat on record holds what the two share");
+        let sunk = 0.5 - 30.0 * Tol::witness().eps();
+        let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (sunk, 0.54));
+        for records in [ContactRecords::default(), patch(cap, under)] {
+            validate(&body, &records);
+        }
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
-    /// rim at its apex only, coplanar, so no cell lies in the cap and no
-    /// pass reads the touch. It refuses all the same (measured: the
+    /// rim at its apex only, coplanar, so no cell lies in the cap. It
+    /// refuses (measured: the
     /// backstop's `CurvedWithinReach` on the wall and the cap against the
     /// box's faces; with the patch, Door 2's `NonPlanarTrim` as well).
     #[test]

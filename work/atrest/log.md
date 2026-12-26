@@ -449,3 +449,9 @@ The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
 ## 2026-12-25: `test_validate.py`'s post on a slab, changed by SCALAR (PR 11219)
 
 - `test_two_distinct_arms_arrive_off_one_raise` stands its post half over the slab's edge now. In the middle of the slab the seat's pair of faces is the one finding, since a round seat no longer asks for its rim's vertices and its walls clear, so that scene reaches one arm. It is your row, last changed by PR 11248.
+
+## 2026-12-26: seats whose rims are shared or crossed (`atrest/seats-that-share-a-rim`)
+
+- `a-seat-that-meets-a-rounded-corner-or-crosses-a-hole-is-undecided` closed. The undecided pairs were walls against walls, and the seat's plane lies between them (`census/seat_between.rs`). SCALAR's `stands_on.rs` got a second door to its reading (`stands_over`, `Held::boundary`), and its argument is as it was.
+- Pass 5′ asked a confirmed pair for the first meeting of two edges alone. It asks for each now: a second one off the seat would have been silent once the walls cleared.
+- Filed: `two-rims-that-touch-away-from-a-seat-are-found-and-cannot-be-recorded` and `two-parts-a-clear-gap-apart-are-undecided-once-turned` (both P2).
