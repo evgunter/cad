@@ -404,11 +404,22 @@ fn a_claim_beside_a_spline_wall_reads_the_whole_volume() {
 }
 fn ask(b: &AtRestBody<f64>, what: &str, s: topo::Settle<f64>, budget: topo::Budget) {
     let t = std::time::Instant::now();
-    let (m, work) = geom_brep::props::quad::work_spent_by(|| topo::mass_properties(b, tol(), s.within(budget)));
+    let (m, work) =
+        geom_brep::props::quad::work_spent_by(|| topo::mass_properties(b, tol(), s.within(budget)));
     let ms = t.elapsed().as_secs_f64() * 1e3;
     match m {
-        Ok(m) => println!("{what}: {:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work} {ms:.0} ms", m.stop, m.enclosure.volume, m.enclosure.volume_pad, m.enclosure.surface_area, m.enclosure.area_pad),
-        Err(e) => println!("{what}: ERR {} work {work} {ms:.0} ms", format!("{e:?}").chars().take(330).collect::<String>()),
+        Ok(m) => println!(
+            "{what}: {:?} V {:.10} ± {:.3e} A {:.6} ± {:.3e} work {work} {ms:.0} ms",
+            m.stop,
+            m.enclosure.volume,
+            m.enclosure.volume_pad,
+            m.enclosure.surface_area,
+            m.enclosure.area_pad
+        ),
+        Err(e) => println!(
+            "{what}: ERR {} work {work} {ms:.0} ms",
+            format!("{e:?}").chars().take(330).collect::<String>()
+        ),
     }
 }
 /// Review probe: `kestrel_walls P Q A B C SHARES RESOLUTIONS WORK`.
@@ -421,9 +432,23 @@ fn main() {
     let budget = topo::Budget::work(n(7));
     for s in a[5].split(',').filter(|s| !s.is_empty()) {
         let bound = v * s.parse::<f64>().unwrap();
-        ask(&body, &format!("V <= {s} V0"), topo::Settle::AtMost { bound, tolerance: 0.0, name: geom_core::test_support::StandIn::Reading.erased() }, budget);
+        ask(
+            &body,
+            &format!("V <= {s} V0"),
+            topo::Settle::AtMost {
+                bound,
+                tolerance: 0.0,
+                name: geom_core::test_support::StandIn::Reading.erased(),
+            },
+            budget,
+        );
     }
     for r in a[6].split(',').filter(|s| !s.is_empty()) {
-        ask(&body, &format!("to {r}"), topo::Settle::Resolution(quantity::Length::from_meters(r.parse().unwrap())), budget);
+        ask(
+            &body,
+            &format!("to {r}"),
+            topo::Settle::Resolution(quantity::Length::from_meters(r.parse().unwrap())),
+            budget,
+        );
     }
 }
