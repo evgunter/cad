@@ -3633,7 +3633,8 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
         OneCarrier::Distinct | OneCarrier::Unread(_) => return None,
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
-    // a sphere and a plane, or two spheres. A sphere against any other
+    // a sphere and a plane, two spheres, or a spline wall on a plane
+    // (below). A sphere against any other
     // carrier is the locus lane's, whose coaxial circle this reading has
     // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
@@ -3646,6 +3647,9 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
             return Some(PairContact::Point);
         }
         _ => {}
+    }
+    if point::wall_on_plane(body, fx, fy, band).is_some() {
+        return Some(PairContact::Point);
     }
     match crate::boolean::tangent_pair_at_rest(body, fx, fy, band) {
         Ok(crate::boolean::RestTangent::Locus {
@@ -17056,7 +17060,8 @@ enum Reading {
 ///
 /// - **One carrier, or two planes**: the patch doors ([`confirm_patch`]),
 ///   whose carrier door contradicts two distinct planes.
-/// - **A sphere and a plane, or two spheres**: their point touch
+/// - **A sphere and a plane, two spheres, or a spline wall and a plane
+///   it stands on at one point**: their point touch
 ///   ([`point::face_face`]).
 /// - **Two other carriers**: the closed-form tangent line they derive
 ///   and both faces' extents along it
@@ -18067,6 +18072,43 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     interiors_meet(&ea, &eb, band, &mut undecided).ok_or_else(|| escalation_pushed(undecided))
+}
+
+/// **Whether two straight segments that share one end come near each
+/// other again**: the free end of each on the other's or on its interior,
+/// read as [`line_segments_meet`] reads them, or the two run back over
+/// each other ([`line_segments_overlap`]). `at_start` says of each whether
+/// the end that they share is its first.
+///
+/// # Errors
+///
+/// The first reading the band could not call.
+pub fn line_segments_fold<T: geom::StoresFoot>(
+    a: (Point3<T>, Point3<T>),
+    b: (Point3<T>, Point3<T>),
+    at_start: [bool; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let mut errors = Vec::new();
+    let free = |s: (Point3<T>, Point3<T>), first: bool| if first { s.1 } else { s.0 };
+    let (p, q) = (free(a, at_start[0]), free(b, at_start[1]));
+    match gap_zero_reading(
+        CensusRead::VertexVertex,
+        Margin::norm3(p - q),
+        band,
+        &mut errors,
+    ) {
+        Some(Some(_)) => return Ok(true),
+        Some(None) => {}
+        None => return Err(escalation_pushed(errors)),
+    }
+    for (q, e) in [(p, segment(b)), (q, segment(a))] {
+        // question-mark: hand-rolled — work/censusread/two-segments-meeting-is-refused-ahead-of-a-later-end-that-meets
+        if on_edge_interior_reading(q, &e, band)?.is_some() {
+            return Ok(true);
+        }
+    }
+    line_segments_overlap(a, b, band)
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and

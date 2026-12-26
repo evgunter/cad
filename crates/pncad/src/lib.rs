@@ -128,8 +128,7 @@
 //! use pncad::prelude::*;
 //!
 //! let tol = Tol::witness();
-//! let square: ClosedLoop<f64> = Open
-//!     .at(p2(0.0, 0.0))
+//! let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
 //!     .line_to(p2(1.0, 0.0), tol)?
 //!     .line_to(p2(1.0, 1.0), tol)?
 //!     .line_to(p2(0.0, 1.0), tol)?

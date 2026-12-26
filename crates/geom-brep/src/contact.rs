@@ -139,6 +139,11 @@ geom_core::decisions! {
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
+        /// The crossing of a screw's wall along its strut or its rim, one
+        /// sign over the whole of it.
+        ScrewCrossing,
+        /// Which way such an edge runs along its wall's chart.
+        ScrewWay,
         /// Where two faces change how they meet, how far a chart leaves
         /// the edge: nowhere, where the face has no normal there.
         ChangeNormal,
@@ -1428,7 +1433,7 @@ fn bound_or_identity<T: Decide>(
 /// `identity`, levered at the bound from above. The arm is a real length at
 /// every member of the box, so the levered magnitude is zero where the form
 /// is, and there at every reach.
-fn touch<T: Decide>(
+pub(crate) fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
     touching: crate::ReachBounds<'_, T>,
@@ -1511,7 +1516,7 @@ fn factor_crosses<T: Decide>(
 }
 
 /// Whether a crossing's length ([`factor_length`]) is decided off zero.
-fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
+pub(crate) fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
     geom_core::k_stats::decide_passing(
         ContactRead::Crossing,
         Margin::held(length).hull_bound().lower_bound(),
@@ -1727,7 +1732,7 @@ fn with_zeros<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: each piece is explored aside (ledger row F86); the verdict's own decisions are taken again in the caller's frame (`record_undecided`, `most_parted`), a touch's deciding factor found aside first, and a lean conceded stands on no record (`decide_cover`)"
 )]
-fn aside<R>(work: impl FnOnce() -> R) -> R {
+pub(crate) fn aside<R>(work: impl FnOnce() -> R) -> R {
     geom_core::k_stats::sealed(work).dropped_under("F86")
 }
 
@@ -4466,6 +4471,7 @@ pub(crate) fn contact_over<T: Decide>(
 ///
 /// Two means also answer `None` where they decide nothing, so the turn
 /// bound still carries what it can: a spline carrier's, and an arc row's.
+/// An edge of a screw's wall is read off its section ([`crate::screw_contact`]).
 /// A spline carrier between two analytic faces is a fit, on them within
 /// its tolerance and not by construction, so a touch along one is no
 /// proof (C7) and is `None` too: only its crossings are read. A reading
@@ -4481,6 +4487,13 @@ pub(crate) fn contact_held<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
+    if let Some(read) = crate::screw_contact::contact(
+        faces.map(|(s, image)| (s, image.map(|held| held.0))),
+        arms,
+        band,
+    ) {
+        return Some(read);
+    }
     let fitted =
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
     let arc = faces

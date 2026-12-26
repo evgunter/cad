@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{Body, ContactMark, EdgeKey};
@@ -25,7 +25,7 @@ use topo::{Body, ContactMark, EdgeKey};
 /// and (0,2) r 2, `.cusp()` at the kiss (canonical joint 2).
 fn lune() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -53,7 +53,7 @@ fn lune() -> ProfileLoop<f64> {
 fn sphere_cone_crescent() -> ProfileLoop<f64> {
     let tol = Tol::witness();
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    Open.at(Point2::new(1.0, 0.0))
+    start(Point2::new(1.0, 0.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .arc_to(
@@ -76,7 +76,7 @@ fn sphere_cone_crescent() -> ProfileLoop<f64> {
 /// full revolve's wire case, whose one band carries the cusp.
 fn sphere_cone_on_axis() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 1.0))
+    start(Point2::new(0.0, 1.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(std::f64::consts::SQRT_2 - 1.0, tol)
