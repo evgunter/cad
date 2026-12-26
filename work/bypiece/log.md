@@ -245,3 +245,5 @@
 - Of the 205 outputs that panicked on main since PR 11074, 74 build there and
   131 refuse. BORDERS read each before PR 11074: none of the 131 built, 108
   refused as a kernel bug and 23 with today's words. So no loss.
+- `a-vertex-where-a-cuts-tool-pieces-cross-has-no-name` is closed into BORDERS'
+  row on the same refusal, which is next there.
