@@ -16368,7 +16368,12 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
                 Vec::new()
             }
         };
-        if found.is_empty() {
+        if found.is_empty()
+            && matches!(
+                kind,
+                ContactKind::VertexVertex(..) | ContactKind::VertexFace(..)
+            )
+        {
             touches.extend(met);
         }
         errors.extend(found);
