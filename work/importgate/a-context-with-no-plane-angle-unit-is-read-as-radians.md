@@ -2,8 +2,10 @@
 id: a-context-with-no-plane-angle-unit-is-read-as-radians
 kind: issue
 title: step-import: a file whose representation context states no plane-angle unit has its cones' half-angles read as radians, with no refusal and no record
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: PRNUM
 priority: P3
 cost: E
 ---
@@ -43,3 +45,5 @@ A row on a cone file with the unit taken out of its context's list.
 
 Not checked: whether a corpus file with a cone states no plane-angle
 unit and imports today by this default.
+
+- 2026-12-26 — Closed by PR PRNUM: a cone's half-angle refuses where its own context states no plane-angle unit, naming the context, and a file that states no angle still imports. No corpus file relied on the default: the suite's results did not move.

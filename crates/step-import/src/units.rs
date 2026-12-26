@@ -1,6 +1,6 @@
 //! SI unit resolution (M7-2 Leg A): the prefix table as **data**, and
-//! the one scale factor every length in a file passes through on its
-//! way to kernel meters.
+//! the scale factor that a length passes through on its way to kernel
+//! meters: that of the context its own representation names.
 //!
 //! The kernel's own writer emits `SI_UNIT($, .METRE.)` — no prefix, so
 //! the factor is 1 and nothing moves. A foreign file need not: FreeCAD

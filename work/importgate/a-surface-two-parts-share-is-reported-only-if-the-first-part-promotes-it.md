@@ -2,8 +2,10 @@
 id: a-surface-two-parts-share-is-reported-only-if-the-first-part-promotes-it
 kind: issue
 title: step-import: a spline surface that two parts share is promoted without a record where only the later part's uncertainty promotes it
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: PRNUM
 priority: P3
 cost: E
 ---
@@ -40,3 +42,5 @@ Clear `promotions_reported` in `read_at` with the other two, so each band's
 reading is reported against its own first face. A row: two parts citing one
 near-planar spline surface, the finer first, the ledger naming the
 promotion; and the same with the parts the other way round.
+
+- 2026-12-26 — Closed by PR PRNUM: the same cause: what is kept of a reading is now dropped in one place (`Resolver::read_in`) where the unit or the band moves, what was reported of it included.
