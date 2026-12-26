@@ -35,20 +35,22 @@ that carries it is read as stopping, and a covered edge as not.
 
 ## Closed
 
-The way is read off places on the two curves (`runs_ahead`), and off the
-slopes for two lines alone. `cover_rows::a_hooked_run_goes_the_way_its_places_do`
-has the hooked run, each way.
+Where either edge is a fitted spline the way is read off places on the two
+(`runs_ahead`); lines, conics and spirics keep their slopes, which are exact.
+`cover_rows::a_hooked_run_goes_the_way_its_places_do` has the hooked run, each
+way.
 
 **What a wrong answer cost, and why this is P3 and not P1.** The one reader is
 check 6, which asks whether a planar loop whose turn it could not read is a slit
 of no width (`validate::is_slit`).
 
 - *Not covered, wrongly:* a slit refuses as `LoopTurnUndecided`. A body shows it,
-  `planar_turn_rows::a_slit_on_a_spline_bent_back_is_the_gates`. It is a refusal,
-  of a face with no width.
-- *Covered, wrongly:* `runs_cover` alone shows it. No body was found, and by
-  reading it could only drop the refusal of a face thinner than the band; its
-  overlaps are handed to the at-rest gate all the same.
+  `planar_turn_rows::a_slit_on_a_spline_bent_back_is_the_gates`.
+- *Covered, wrongly:* `runs_cover` alone shows it, and no body was found. By
+  inspection, what keeps it out is upstream: `is_slit` asks only of overlaps
+  handed on, and `loop_crossing` and `tied_vertex` refuse the loops that would
+  abuse it.
 
-**Left undecided that the slopes decided:** a spline edge of 17 to 40 ε that
-bends through some 95° or more, covered by one run as long as itself.
+**Left undecided that the slopes decided:** some short spline edges. In a random
+sweep none of 1 m was, on an open or a closed spline, and the longest was some
+960 ε long.
