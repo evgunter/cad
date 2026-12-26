@@ -23,12 +23,12 @@ kept at `x ≤ 0.3`, united with the brick
 | `d` | the loft first | the brick first |
 |---|---|---|
 | 0.97 | `EdgeUndescribed` | builds at 1e-6 and 1e-9, `Escalated` at 1.37e-12 |
-| -0.97 | builds at 1e-6 and 1e-9 | `OneRecordUncertified` |
+| -0.97 | builds at 1e-6 and 1e-9 | `OneRecordUncertified` at 1e-6 and 1e-9, `Escalated` at 1.37e-12 |
 | 0.99, -0.99 | `Join` | `Escalated` |
 
 The last line is the same at 1e-6, 1e-9 and 1.37e-12, and
 `a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it` holds it.
--0.97 was not run at 1.37e-12.
+-0.97 with the loft first was not run at 1.37e-12.
 
 ## The `Join` at 0.99
 

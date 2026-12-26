@@ -558,14 +558,19 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
 /// cut's plane, and the proof that the side's edge along the wall is one arc
 /// stops short of the edge's end there. The class reading held the edge on
 /// that plane and does not read the wall with it, so the refusal is no
-/// defect. *Red* where it is typed as one, and where the pose builds: then
-/// hold it to its shape above.
+/// defect. Under a nanometre a containment read refuses in band before the
+/// gate is reached. *Red* where it is typed as a defect, and where the pose
+/// builds: then hold it to its shape above.
 #[test]
 fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
     let tol = Tol::witness();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
     let brick = [(0.3 - 0.97 * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)];
     let refused = topo::union(&a_brick(brick, tol), &body, tol).unwrap_err();
+    if tol.eps() < 1e-9 {
+        assert!(matches!(refused, BooleanError::Escalated(_)), "{refused:?}");
+        return;
+    }
     assert!(
         matches!(refused, BooleanError::OneRecordUncertified { .. }),
         "{refused:?}"
