@@ -37,6 +37,7 @@ through the journey of the guide's section 2 (`run_body`).
 | cut and join round parts | `bossplate.rs`, `curvedcut.rs`, `snowman.rs` |
 | round or chamfer edges you select | `diefillet.rs`, `diechamfer.rs`, `bud.rs` |
 | hollow a part | `teapot.rs`, `fivewall.rs` |
+| taper walls for a mould | `heatsink.rs` |
 | loft, sweep, or bend a tube | `skinned.rs`, `tube.rs`, `tubewall.rs` |
 | build a model from parameters | corpus `plate_param`, `heatsink.rs`, `impeller.rs` |
 | mirror half a part | `clevis.rs` |
