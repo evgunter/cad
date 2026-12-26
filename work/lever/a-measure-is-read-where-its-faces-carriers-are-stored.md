@@ -5,12 +5,13 @@ title: A distance is read where its faces' carriers are stored, and two axes tha
 status: open
 opened: 2026-12-25
 priority: P1
-cost: M
+cost: H
 ---
 
-**The rule** is ERROR-DESIGN E3: a measure between two parts is one
-number that is true, to within ε, of every point it speaks for, or it
-refuses. This row is what the code does instead.
+**The rule** is ERROR-DESIGN E3: `offset(b, from a)` is one number that is
+true, to within ε, of every point of `b`, or it refuses; `least offset(b,
+from a)` is its closest point's; and `clearance(a, b)` bounds how close the
+two parts come. This row is what the code does instead.
 
 **What happens today** (`crates/editor-core/src/eval/measure.rs`), at ε 1e-9:
 
@@ -24,32 +25,48 @@ refuses. This row is what the code does instead.
   0, since the lines meet 10 km off. An assertion of at most 1 mm holds,
   and one of at least 9 mm is violated.
 
+- `gap` answers for every point between two flat faces, and for the lowest
+  end of an edge over a face (`face_reads_edge`), while the same edge over a
+  plane pose has to be parallel to it (`line_off_plane`).
+
 **To build.**
 
-- The spread along the tilt `n_b − (n_a·n_b)·n_a`, never normalized, from
-  each face's cover, over what the measure speaks for. A radius about a
-  point is the wrong shape: a 2 m × 20 mm beam rolled 1.75e-8 rad about its
-  length moves 0.18ε at its edges, and a radius charges it 17.5ε.
-- The mean, at the face's area centroid. An error in the centroid moves
-  the number by at most the tilt times that error, so where there is no
-  closed form a sum serves. At a dual scalar the rate is the mean's.
-- `gap` over its inner face alone. An assertion minted for a finding takes
-  the order of the two faces that reads.
-- `miss` as a primitive, and `distance` between axes only where they are
-  parallel. `miss` has to read wherever the kernel records `AxesMeet`, which
-  decides "not parallel" over the operation's region, and may ask nothing
-  about where the lines pass closest. The two have to share that reading,
-  or `miss` one that is no stricter. `axes_parallel` and the `coaxial` flag in
-  `checks/at_rest.rs` go, since they tell apart the two things that one
-  `distance` means today.
+- `offset` and `least offset` as the two length primitives, in the document,
+  the viewer's measure tool and Python, in place of `gap` and `distance`.
+  `distance` of two cylinder faces, which reads their axes, goes, and the
+  author writes the axes.
+- An offset's spread along the tilt `n_b − (n_a·n_b)·n_a`, never normalized,
+  from `b`'s cover. A radius about a point is the wrong shape: a 2 m × 20 mm
+  beam rolled 1.75e-8 rad about its length moves 0.18ε at its edges, and a
+  radius charges it 17.5ε.
+- The mean, at `b`'s area centroid. An error in the centroid moves the number
+  by at most the tilt times that error, so where there is no closed form a
+  sum serves. At a dual scalar the rate is the mean's.
+- `least offset` for an edge, a vertex and two axes, with its place. Between
+  axes it has to read wherever the kernel records `AxesMeet`, which decides
+  "not parallel" over the operation's region, and may ask nothing about where
+  the lines pass closest. The two have to share that reading, or this one be
+  no stricter. `axes_parallel` and the `coaxial` flag in `checks/at_rest.rs`
+  go, since they tell apart the two things that one `distance` means today.
+- The finding mints the form that says its row, in the order that reads.
+  **Go through every contact row first** and show which of the two forms
+  says it: an edge or a vertex against a round face, an edge or a vertex. No
+  designer went through those rows.
+- Where someone writes `clearance = 0` over a found contact, the assertion
+  tool offers the form that the finding would mint
+  (`work/clear/a-clearance-claim-and-a-zero-gap-value-say-one-thing-two-ways.md`).
 - The mark on a stackup's row says that the parameter leans the parts, and
   at what lean the measure ends.
+
+**Not covered**: two large faces that touch over a small overlap, and lean
+by more than ε over each whole face, are found as a contact that no form
+says. Main has this too.
 
 **Rows it has to carry**: a turned and an extruded disc, alike in verdict,
 number and rate; a chamfered corner; a turned 100 mm flange over a 1 mm
 plate at 8 to 14ε per metre, which reads; two struts of one radius at 20°,
 each cut back four radii from where their axes meet, whose `AxesMeet` rows
-`Miss = 0` quiets (run on main at `6bb968ad790`: recorded, and refusing at
+`least offset = 0` quiets (run on main at `6bb968ad790`: recorded, and refusing at
 `Error`); and a triangular face at the edge of the spread.
 
 PR 11261 has the formulas, over a ball about the mean of the faces'

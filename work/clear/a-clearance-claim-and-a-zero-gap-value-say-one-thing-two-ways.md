@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-22
 priority: P2
 cost: M
-design: true
 ---
 
 Found by OFFER's designers (2026-11-22), who were weighing `work/offer/a-check-offers-no-way-to-add-the-assertion-it-asks-for`. Both checked it in the tree.
@@ -22,3 +21,12 @@ The question is whether both claims should exist, and if so, what each means tha
 ## Evidence: the viewer's one assertion tool writes either (OFFER, 2026-11-22)
 
 `SessionOp::AddClearance` is now `SessionOp::AddAssertion` (`offer/the-viewer-has-one-assertion-tool`), and its claim is `AssertedClaim::Clearance` or `AssertedClaim::Value` over a `Gap` or `Distance` (`crates/viewer/src/session/op.rs`). So clearance is one of the tool's measures, chosen on the form, until this row says otherwise. The row `assertion_tool::a_gap_of_zero_between_touching_walls_quiets_their_contact_and_a_clearance_does_not` (`crates/viewer/tests/assertion_tool.rs`) holds the split this row describes: over the same two picks, a `Gap = 0` quiets the contact and a clearance `= 0` leaves it loud.
+
+## The answer (ERROR-DESIGN E3, PR 11282)
+
+Both claims stay, and they say two things. `offset = 0` and `least offset = 0`
+say that two parts touch and do not enter. `clearance = 0` says only that no
+space is left between them, which is true of an overlap as well, so it quiets
+no contact. What is left is the tool's part: where someone writes `clearance =
+0` over a found contact, it says so, and offers the form that the finding
+would mint.

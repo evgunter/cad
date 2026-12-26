@@ -1096,14 +1096,17 @@ changes their cells, never re-derived at the gate.
   joinable vertices. Merging **never fuses two vertices into one**; the
   record carry rests on it. What member order may decide within one
   n-ary operator is [operations.operators]'s.
-- **An edge ends where the way its two faces meet changes.** Along one
+- **An edge ends where its two faces' crease changes sign.** Along one
   edge they meet as a convex crease, a concave crease or a tangency.
-  Where that changes along a curve that they share, and the faces are
-  tangent there and lie flat, the point is a vertex of the body and no
-  join removes it. Where they do not lie flat, no body is built. A
-  change is between two decided readings. A stretch where the reading is
-  undecided ([edges]) gives no place for a vertex, so it ends no edge by
-  itself. *Not yet:* no door places the vertex, and such an edge refuses
+  Where a crease passes from one side, decided past the band, to the other
+  along a curve that they share, and the faces are tangent there and lie
+  flat, the point is a vertex of the body and no join removes it. Where
+  they do not lie flat, no body is built. A crease that comes within the
+  band along a part of its edge, or goes smooth there, has not changed
+  sign, and ends no edge: where such a stretch begins is known only as
+  well as the band allows, so it has no place for a vertex. Nor has a
+  stretch where the reading is undecided ([edges]). *Not yet:* no door
+  places the vertex, and such an edge refuses
   (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **A cut on a face is there because its author wrote it or because a
   reader needs it.** A seam is a property of a face, not a place on its
@@ -1161,12 +1164,13 @@ The type is `EdgeDescription<T>`
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
   transverse to the locus. A witness certifiable as neither fails
-  loudly, at construction exactly as at import. So does any locus that
-  reads definitely transverse at some stations and definitely smooth at
-  others, unless the smooth ones lie beside an end toward which its
-  faces close (`crates/geom-brep/README.md`, C7). A door that makes a
-  locus whose faces change how they meet ends an edge at the change
-  ([topology.conventions]).
+  loudly, at construction exactly as at import. So does any locus along
+  which the faces part past the band to one side at one place and to the
+  other side at another. One that is smooth along a part and creased to
+  one side elsewhere is a crease (`crates/geom-brep/README.md`, C7); a
+  curve that had to be found must still be located along the smooth part.
+  A door that makes a locus along which the crease changes sign ends an
+  edge at the change ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
   order k), and the description keeps no second record of it. An
@@ -1549,9 +1553,10 @@ the whole body. The means:
   the change;
 - a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
-*Not yet:* the index is made whole for each result, and only the
-boolean's crossing sweep and its point-in-solid questions start at it.
-Most stages of an operation still walk the whole body
+*Not yet:* the index is made whole for each result, by its finish. The
+boolean's searches for what meets and its point-in-solid questions start
+at it; the finish's own checks and the other operations do not. Most
+stages of an operation still walk the whole body
 (`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
 lists them).
 
@@ -2051,22 +2056,24 @@ checked all the same.
 **What quiets a finding.** `[assertions.quiet]` A holding assertion
 quiets a finding when it says the same thing, and speaks for nothing
 else, so a new contact or overlap is loud until something says
-otherwise. Saying the same is:
+otherwise. Saying the same is, in the measures of
+ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | `Gap = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie |
-| flush pair | `Gap = 0` over the two faces, read on their sides |
-| interference | `Gap ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, two axes that are one, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
-| two axes that meet | `Miss = 0` between them, how closely the two lines pass (ERROR-DESIGN E3). *Not yet:* a `Distance` today (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`) |
+| contact | `offset = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie, or `least offset = 0` where they touch at one point |
+| flush pair | `offset = 0` over the two faces, read on their sides |
+| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
+| poses that coincide (a centre on an axis, two axes that are one, a vertex on a split's plane) | `offset = 0` between them |
+| two axes that meet | `least offset = 0` between them |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
-- An assertion about two bodies meeting reads the `Gap`'s output
+- An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
-  flush pair, coinciding poses and meeting axes are quieted by `= 0` alone: a bound
-  there is a tolerance, not the statement.
-- A `Gap` reads each face's material side, so a tangency between opposed
+  flush pair, coinciding poses and meeting axes are quieted by `= 0`
+  alone: a bound there is a tolerance, not the statement. A clearance
+  has no sign, so it quiets none.
+- An offset reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads
   bodies of one space, so it quiets only findings between those.
 - An overlap the kernel cannot bound is loud, and nothing quiets it.

@@ -43,7 +43,7 @@ way, or one that reports by design, is off or warn (`Advisory`). It
 follows that:
 
 - **An assertion quiets a finding it speaks for** (DESIGN
-  `[assertions.quiet]`). Its staleness is its own verdict: a `Gap = 0`
+  `[assertions.quiet]`). Its staleness is its own verdict: an `offset = 0`
   whose faces separate is `Violated`, loud by itself. A quiet finding is
   listed with what quiets it.
 - **A finding outside what the document can say is loud and refuses at
@@ -109,11 +109,14 @@ statement. An interference is the one that is not a zero:
 
 | The row | Quieted by |
 |---|---|
-| a contact, a flush pair, a tangency | `Gap` over its two cells, read on their sides |
-| a centre on an axis, two axes that are one | `Distance` between the poses the carriers have |
-| two axes that meet | `Miss` between them. *Not yet* a measure of its own: it is a `Distance` today (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`) |
-| a vertex or edge on a split's tool | `Gap` or `Distance` between the tool and the cell |
-| an interference | `Gap ≤ b` or `Gap = b`, `b` negative, over an opposed pair of faces that bound it |
+| a contact, a flush pair, a tangency | `offset` over its two cells, read on their sides, or `least offset` where they touch at one point |
+| a centre on an axis, two axes that are one | `offset` between the poses the carriers have |
+| two axes that meet | `least offset` between them |
+| a vertex or edge on a split's tool | `offset` of the cell from the tool |
+| an interference | `offset ≤ b` or `offset = b`, `b` negative, over an opposed pair of faces that bound it |
+
+The measures are ERROR-DESIGN E3's. *Not yet:* the code calls both of them
+`Gap` or `Distance` (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **The recourse is the rule read backwards.** One rule matches an
 assertion to a row, and the same rule mints the assertion a refusal

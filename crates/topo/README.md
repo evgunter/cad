@@ -463,40 +463,50 @@ of the tool's inner touches can reach the result. So:
   itself over an area is `TouchesItself`, and a refusal of the union
   itself is `ToolFuseRefused`;
 - the result is told in the tool's own cells, and not in the union's
-  (`boolean/material.rs`).
+  (`boolean/material.rs`). An edge that the union made has no such cell,
+  so the naming is told what each is: a piece of an edge of the tool, or a
+  seam between two of its solids, with the tool's faces on either side
+  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
+  and an edge that it joined of an edge of the tool and a seam, are not
+  told, and a cut that keeps one refuses its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
+  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
-**C5 — The gap between two faces is a signed length.** It is the
-distance from the outer face's surface to the point of the inner one
-that would touch it first, along the outer face's outward normal. It is
-defined for two parallel planes, two spheres, two cylinders with
+**C5 — The offset of one face from another is a signed length.** It is
+the distance from the outer face's surface, carried on past its edges, to
+where the inner one would be tangent to it, along the outer face's outward
+normal, and it is the same all along the inner face (ERROR-DESIGN E3). It
+is defined for two parallel planes, two spheres, two cylinders with
 parallel axes, and a plane with a sphere or a cylinder.
 
 - **Between faces that oppose each other**, positive is clearance and
   negative is interference. It reads the same whichever is called the
-  outer.
+  outer, where it can be read from both.
 - **Between faces that look the same way** the sign says which stands
   out farther. Swapping them flips it, and it is neither clearance nor
   interference.
 - **Zero is a touch.** Two faces on one frame then rest on each other
   over an area. With separate frames they touch at a point or along a
-  line. So contact over an area comes from structure, and never from a
-  gap that drifted to zero.
-- For a pin in a bore, the gap has no single derivative where the two
+  line. So contact over an area comes from structure, and never from an
+  offset that drifted to zero.
+- For a pin in a bore, the offset has no single derivative where the two
   axes coincide. There the derivative is enclosed as the whole unit
   ball.
-- **A vertex or an edge** has a gap too: how far it stands out of the
-  other's material.
+- **A vertex or an edge** has a least offset too: how far its closest
+  point stands out of the other's material.
 
-A document measures it with `MeasurePrimitive::Gap { outer, inner }`.
-The author says which is the outer, and nothing infers it
-(`crates/editor-core/src/measure.rs`).
+A document measures them with `offset(inner, from outer)` and `least
+offset`. The author says which is the outer, and nothing infers it. *Not
+yet:* both are `MeasurePrimitive::Gap { outer, inner }`
+(`crates/editor-core/src/measure.rs`,
+`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 **C6 — An interference is always reported.** Inside one body it is an
 error (`InstanceInterference`, `SameSideInterference`,
 `TouchInterference`). Between two copies at rest it is a finding, and
-only a one-sided `Gap` assertion at that place quiets it (ASSEMBLY A5).
+only a one-sided `offset` assertion at that place quiets it (ASSEMBLY A5).
 There is no switch for turning the check off. No class states a press
-fit. A `Gap` with a negative bound quiets the overlap, but a way to
+fit. An `offset` with a negative bound quiets the overlap, but a way to
 state the fit itself is still to come (`docs/LONGTERM-IDEAS.md` I3).
 
 **C7 — What a boolean makes of a tangent pair.** Where first-order
