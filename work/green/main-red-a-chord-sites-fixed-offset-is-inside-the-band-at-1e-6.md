@@ -4,7 +4,7 @@ kind: issue
 title: Main red (ε 1e-6): a_site_off_the_carrier_is_at_the_seat_its_foot_is asks that a fixed 5e-6 be past the band, which starts at 1e-5 there
 status: open
 priority: P2
-cost: S
+cost: C
 opened: 2026-12-26
 ---
 
