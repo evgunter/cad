@@ -1167,7 +1167,7 @@ mod rows {
                 .map(|_| ())
         }
         let mut draw = Draw(0x0a11);
-        let mut unit =
+        let unit =
             |draw: &mut Draw| f64::from(u32::try_from(draw.word() % 100_000).unwrap()) / 1e5;
         let mut tally = Tally::default();
         for _ in 0..600 {
