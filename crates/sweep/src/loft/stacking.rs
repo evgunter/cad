@@ -169,12 +169,9 @@ fn rim_pinned<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`LoftError::Band`] for a tolerance with no band, the arms above,
-/// [`LoftError::ClearanceUndecided`] and
-/// [`LoftError::ClearanceFault`] from the clearance, and
-/// [`LoftError::SectionStructure`] for a `places`/`stretches`/`strips`
-/// disagreement or a section count below two, which `build`'s callers
-/// refuse before.
+/// [`LoftError::Band`] for a tolerance with no band, the arms above, and
+/// [`LoftError::ClearanceUndecided`] and [`LoftError::ClearanceFault`]
+/// from the clearance.
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
@@ -200,7 +197,13 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
             .zip(strips)
             .all(|(js, lp)| js.len() == lp.len());
     if k < 2 || !shaped {
-        return Err(LoftError::SectionStructure);
+        unreachable!(
+            "the strips and their joints are read off the sections' own stretches, one placement \
+             each, and `build` refuses fewer than two: {k} placements, {} sections, {} loops of \
+             strips",
+            stretches.len(),
+            strips.len()
+        )
     }
     let slabs = k - 1;
     let table = || -> Vec<Vec<Vec<bool>>> {

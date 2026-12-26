@@ -81,7 +81,7 @@ Filed:
 - `work/pcert/two-homes-cut-a-chart-path-at-the-walls-knot-lines.md` (P3);
 - `work/quad/a-rational-spline-face-with-a-general-row-has-no-volume-lane.md`;
 - evidence on `work/ssiedge/plane-nurbs-limb-two-refuses-a-non-row-section.md`
-  (the edge certificates' producers), `work/isotail/curved-trim-e2e-fixture-waits-for-a-producer.md`
-  and `work/nurbs/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`;
+  (the edge certificates' producers), `work/curve/curved-trim-e2e-fixture-waits-for-a-producer.md`
+  and `work/curve/nurbs-curve-interval-eval-loses-the-partition-of-unity-over-a-wide-t.md`;
 - evidence on `work/pcert/a-minted-refusals-provenance-is-guarded-only-by-its-doc.md`
   (a stated image now keeps its term, `ChartImage::Stated`; the row stays open).

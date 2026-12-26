@@ -18,7 +18,7 @@ Filed by the LATHE strut-ring lane (`lathe/strut-ring-homing`,
 `chord_join::ChordJoiner::rehome_rings` reads a pierce ring on a curved
 face that no path places (`path_ring_side` → `Undecided`) by its pierce
 point in the new face, through the point-in-face door
-(`chord_join::strut_in_run`, `contain::placement_on_carrier`). That
+(`chord_join::ring_in_run`, `contain::placement_on_carrier`). That
 door decides the ball-donut spline placement's struts (6v1 and 7v1,
 whose points graze the torus at its extreme parallels `y = ±0.2`,
 where no path's parity settles).

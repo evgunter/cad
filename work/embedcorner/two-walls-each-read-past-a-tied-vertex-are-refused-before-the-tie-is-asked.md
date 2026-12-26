@@ -2,12 +2,13 @@
 id: two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked
 kind: issue
 title: Two walls each read past a vertex they share alone are refused as stuck before the tie between their rims is asked, so a valid boss beside a tangent hole is refused
-status: review
+status: closed
 pr: 9990
 branch: embedgate/tied-proof-before-stuck
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -51,3 +52,7 @@ Bosses, holes and pockets leaning straight apart on one side of a plate are
 - Two walls on one side of the rims' plane that also lean along the rims'
   common tangent: refused at the root, as before
   (`embedcorner/a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound`).
+
+## Closed (2026-12-26, EMBEDCORNER orchestrator)
+
+PR 9990 merged on 2026-12-23 (merge `d20741ea7c`, on main); the row was left at `review`. Closed as of that date.

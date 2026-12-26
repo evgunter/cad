@@ -2,10 +2,11 @@
 id: the-crease-side-of-a-corner-is-picked-by-a-splines-fitted-slope
 kind: issue
 title: A corner on a spline face's crease takes its normal from the side a spline edge's fitted slope points to, which its certificate does not bound
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: splitdoor/corner-directions
 ---
 
 Found by EMBEDGATE from the code, 2026-12-24, on main `458085c7a7`, while
