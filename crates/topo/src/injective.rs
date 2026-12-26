@@ -1896,7 +1896,9 @@ impl Facts {
                                 static SEEN: Mutex<Option<BTreeSet<String>>> = Mutex::new(None);
                                 let line = format!(
                                     "TAH tie3 v={v:?} edges={:?} from_start={:?} horn={:?}",
-                                    t.edges(), t.from_start(), t.horn()
+                                    t.edges(),
+                                    t.from_start(),
+                                    t.horn()
                                 );
                                 let mut seen = SEEN.lock().unwrap();
                                 if seen.get_or_insert_with(BTreeSet::new).insert(line.clone()) {
@@ -14783,8 +14785,15 @@ fn two_arc_horn_probe(
             let n = u.cross(v);
             format!(
                 "plane o=({:.6},{:.6},{:.6}) n=({:.6},{:.6},{:.6}) u=({:.6},{:.6},{:.6})",
-                mid(o.x), mid(o.y), mid(o.z), mid(n.x), mid(n.y), mid(n.z),
-                mid(u.x), mid(u.y), mid(u.z)
+                mid(o.x),
+                mid(o.y),
+                mid(o.z),
+                mid(n.x),
+                mid(n.y),
+                mid(n.z),
+                mid(u.x),
+                mid(u.y),
+                mid(u.z)
             )
         }
         _ => "notplane".to_string(),
@@ -14794,7 +14803,10 @@ fn two_arc_horn_probe(
             "TAH unread v={v:?} {plane} whole={} orient={:?} near_e={:?} near_v={:?}",
             piece.whole,
             b.orientation(),
-            near_edges.iter().filter_map(|&i| b.edges.get(i).map(|e| e.key)).collect::<Vec<_>>(),
+            near_edges
+                .iter()
+                .filter_map(|&i| b.edges.get(i).map(|e| e.key))
+                .collect::<Vec<_>>(),
             near_vertices
         );
         if let Some(p) = b.vertices.get(&v) {
@@ -14805,21 +14817,36 @@ fn two_arc_horn_probe(
             if !e.ends.contains(&v) {
                 continue;
             }
-            line += &format!(" | edge {:?} ends={:?} plus={:?}", e.key, e.ends,
-                e.uses.iter().map(|u| u.plus).collect::<Vec<_>>());
+            line += &format!(
+                " | edge {:?} ends={:?} plus={:?}",
+                e.key,
+                e.ends,
+                e.uses.iter().map(|u| u.plus).collect::<Vec<_>>()
+            );
             if let (Some(end), Some((c, (t0, t1)))) = (End::of(e, v), e.over()) {
                 let t = end.pick((*t0, *t1));
                 let d = c.deriv(t) * at(end.away());
                 let d2 = c.deriv2(t);
-                let f = |x: Vec3<Interval>| format!("({:.9},{:.9},{:.9})", mid(x.x), mid(x.y), mid(x.z));
-                line += &format!(" end={end:?} away={} d2={} curved={}", f(d), f(d2), c.is_curved());
+                let f = |x: Vec3<Interval>| {
+                    format!("({:.9},{:.9},{:.9})", mid(x.x), mid(x.y), mid(x.z))
+                };
+                line += &format!(
+                    " end={end:?} away={} d2={} curved={}",
+                    f(d),
+                    f(d2),
+                    c.is_curved()
+                );
             }
         }
         if let Some(ties) = b.facts.as_ref().and_then(|f| f.ties.get(&v)) {
             for t in ties {
                 line += &format!(
                     " | tie edges={:?} ends={:?} parting_dir=({:.6},{:.6},{:.6})",
-                    t.edges, t.ends, mid(t.parting_dir.x), mid(t.parting_dir.y), mid(t.parting_dir.z)
+                    t.edges,
+                    t.ends,
+                    mid(t.parting_dir.x),
+                    mid(t.parting_dir.y),
+                    mid(t.parting_dir.z)
                 );
             }
         } else {
