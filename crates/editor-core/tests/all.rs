@@ -83,6 +83,8 @@ mod a_check_carries_the_assertion_that_quiets_it;
 mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+#[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
+mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
@@ -940,6 +942,8 @@ mod a_draft_is_a_document_node;
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
 mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+#[path = "a_pick_is_its_own_clearance_seat.rs"]
+mod a_pick_is_its_own_clearance_seat;
 #[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
@@ -1018,6 +1022,8 @@ mod a_list_leaves_out_members;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_random_cuts_certified_leaves_hold_no_change.rs"]
+mod a_random_cuts_certified_leaves_hold_no_change;
 #[path = "a_range_stated_is_a_range_that_builds.rs"]
 mod a_range_stated_is_a_range_that_builds;
 #[path = "a_refusals_record_is_its_own_sizes.rs"]
@@ -1217,6 +1223,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
+#[path = "a_held_marched_section_is_the_one_derived_again.rs"]
+mod a_held_marched_section_is_the_one_derived_again;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
