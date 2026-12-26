@@ -32,6 +32,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{CurvedEvent, Landing, Placement, edge_face_read, landing, vertex_on_curved_face_at};
 use crate::body::Body;
+use crate::boolean::refusal_routes::AskedReading;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
@@ -159,13 +160,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             super::plane_refused::<T>(
                 why,
                 super::EdgeEnds::of(x_is, (face, super::VertexFaceRead::Curved), [u, v]),
-                |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(
-                        Coincide::EdgeOnCurvedFace,
-                        read(Coincide::EdgeOnCurvedFace),
-                    ),
-                    diag,
-                },
+                |margin| AskedReading::of_node_plane_pose(margin, read(Coincide::EdgeOnCurvedFace)),
                 &frontier,
             )
             .err()
@@ -573,12 +568,8 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
     // part leaves the edge unread.
     let refused = |why| {
         let named = super::EdgeEnds::of(y_is, (wall, super::VertexFaceRead::Curved), [u, v]);
-        super::plane_refusal(why, named, |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Coincidence(
-                Coincide::EdgeOnCurvedFace,
-                crate::boolean::DeclarationRead::Moot,
-            ),
-            diag,
+        super::plane_refusal(why, named, |margin| {
+            AskedReading::of_node_plane_pose(margin, crate::boolean::DeclarationRead::Moot)
         })
     };
     let Some(reads) = plane_reads(
@@ -695,10 +686,12 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(Landing::At(FaceContainment::OnVertex(vertex), on))
         }
-        Err(BooleanError::Escalated {
-            decision: decision @ BooleanDecision::Containment { .. },
-            diag,
-        }) => {
+        Err(in_band)
+            if matches!(
+                in_band.escalated(),
+                Some((BooleanDecision::Containment { .. }, _))
+            ) =>
+        {
             let view = y.face(face).ok_or(BooleanError::ClassificationInvariant {
                 what: "a face a node lands in does not resolve",
             })?;
@@ -722,7 +715,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             // An edge no planar lane reads, or one ending at the node, may
             // be what the door stands in band of: its escalation is kept.
             if unread {
-                return Err(BooleanError::Escalated { decision, diag });
+                return Err(in_band);
             }
             interior()
         }
