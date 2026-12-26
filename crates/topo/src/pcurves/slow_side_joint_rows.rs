@@ -71,11 +71,12 @@ fn apart(net: &NurbsSurface<f64>, a: [f64; 2], b: [f64; 2]) -> f64 {
 /// **A gap a slow side closes is not called one.** The two images are
 /// within ε in the model along the whole step, and the sup stretch puts
 /// them past the band. The refusal offers no tighter tolerance, as none
-/// would close it.
+/// would close it. On the side with no speed the ends part by the gap's
+/// square, so its gap is within ε at every tolerance the rows run at.
 #[test]
 fn a_gap_within_the_band_on_a_slow_side_is_undecided() {
     let (z, e) = (band().zero(), band().escalate());
-    for (side, gap) in [(0.01, 2.0 * e), (0.0, 100.0 * e)] {
+    for (side, gap) in [(0.01, 2.0 * e), (0.0, 20.0 * e)] {
         let net = slow_at_its_side(side);
         assert!(apart(&net, [gap, 0.0], [0.0, 0.0]) < z, "within the band");
         let got = joint(&net, [gap, 0.0], [0.0, 0.0]);
