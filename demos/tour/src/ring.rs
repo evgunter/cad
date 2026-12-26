@@ -202,7 +202,7 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         applied.record.minted.expect("insert mints an id")
     };
     let circle = |r_mm: f64| LoopProgram::Circle {
-        centre: [mm(R_MM), Formula::zero(Dimension::Length)],
+        centre: [mm(R_MM), Formula::zero(Dimension::Length)].into(),
         radius: mm(r_mm),
     };
     let profile = insert(
