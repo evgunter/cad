@@ -14,7 +14,7 @@ generators that part them is the line where the wall's chart ends and begins
 again. A pocket in its side refuses at `subtract` and `union` as every wall of
 this kind did before
 `an-edge-between-two-faces-of-one-spline-wall-refuses-when-an-op-re-reads-it`:
-`SeamKindUnbuilt`. The edge alone is held by
+`LeverArm(Seam)`, margin `Invalid`. The edge alone is held by
 `a_generator_on_the_charts_seam_refuses`
 (`crates/topo/src/boolean/one_record_seam_rows.rs`).
 

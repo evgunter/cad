@@ -11,7 +11,7 @@ cost: M
 `geom_brep::one_smooth_line` compares the two sides' images of an edge only
 where both are iso lines of the chart. Two faces of one spline wall that part
 along any other curve refuse when an operation describes that edge again:
-`SeamKindUnbuilt`.
+`LeverArm(Seam)`, margin `Invalid`.
 
 The plainest pose: a closed spline wall held as two faces that part along a
 slanting curve, so that no line of the chart parts them, and a pocket away from
