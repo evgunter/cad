@@ -7,7 +7,7 @@ opened: 2026-12-26
 priority: P2
 cost: M
 design: true
-refs: [near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders, 11426]
+refs: [answers-that-turn-on-something-the-kernel-picked, near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders, 11426]
 ---
 
 
@@ -19,15 +19,14 @@ Found while weighing PR 11426 (2026-12-26).
 
 **Measured**, by the review of PR 10872: at ε = 1e-6, one union of four blocks has a corner at x = 0.5 in 21 of its 24 orders, and at 0.5 + 28.6ε in the other 3. The numbers are in `work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md` ("Some shapes give two tables instead"). There, names differ by order for the same reason.
 
-A distance to such a corner, or a pose read off it, then turns on the order. `[intrinsic.contingent]` says that nothing is decided on the order things were listed in.
+A distance to such a corner, or a pose read off it, then turns on the order. `[intrinsic.contingent]` says that nothing is decided on the order things were listed in, and `[intrinsic.picked]` that members' order fixes nothing.
 
 ## The question
 
-- Should the kept record be chosen by something that does not depend on the order? If so, by what, such that a reflected or moved input chooses the same one (`[intrinsic.invariance]`)?
-- Or may order choose the record, so long as an edge that meets the glued face shallowly keeps the place that its own members gave it?
+By what rule is the kept record chosen, so that it comes out the same in every order, and so that a reflected or moved input chooses the same one (`[intrinsic.invariance]`)? One candidate is the outermost record along the outward normal that holds.
 
-No reader can cure it: moving the written values by less than ε does not show that another order would have put the edge elsewhere. So it has to be cured where the record is chosen. Both clauses are ratified, so an answer that changes either goes to Ev.
+No reader can cure it: the edge may lie exactly on the record that was kept, so its distance off its surfaces says nothing of the order. It has to be cured where the record is chosen.
 
 P2, below the default for a gap that a design page discloses: it needs faces that differ by a fraction of ε under a wall at a few degrees or less, and no drawing is known to have met it.
 
-**Closes when** the 24 orders give one body, or Ev has ruled that they need not.
+**Closes when** the 24 orders give one body.

@@ -1236,7 +1236,11 @@ comes from structure is one record already.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
-  half turn its first cap's, and an import the file's. That a face
+  half turn its first cap's, and an import the file's. *Not yet* for the
+  members of a union or an intersect, whose order fixes nothing
+  (`[intrinsic.picked]`): the choice has to come out the same in every order
+  (`work/topo/member-order-places-the-edge-where-a-glued-face-meets-another-shallowly.md`).
+  That a face
   outside the class wears a record too does not matter, since only the
   class's faces move.
 - **`[topo.one-record.refusal]` A class that no record holds refuses**,

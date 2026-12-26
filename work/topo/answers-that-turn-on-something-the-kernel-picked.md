@@ -10,7 +10,7 @@ refs: [11426]
 ---
 
 
-The list for `[intrinsic.contingent]`, and for the rule that PR 11426 proposes. It is from one search (2026-12-26, at `122462aba6b`), through what the kernel picks and what hands an answer out. **It is not proved complete.** The join, section and merge code was covered by rows and READMEs, not line by line, and so were the arguments of fillets, shells, offsets, patterns, lofts and sweeps. Mates, patterns along an edge, clearance witnesses, STEP round trips and meshes were not run.
+The list for `[intrinsic.picked]`. It is from one search (2026-12-26, at `122462aba6b`), through what the kernel picks and what hands an answer out. **It is not proved complete.** The join, section and merge code was covered by rows and READMEs, not line by line, and so were the arguments of fillets, shells, offsets, patterns, lofts and sweeps. Mates, patterns along an edge, clearance witnesses, STEP round trips and meshes were not run.
 
 "Ordinary" is E, everyday; U, unusual; N, only within a few ε of flush.
 
@@ -74,7 +74,8 @@ The list for `[intrinsic.contingent]`, and for the rule that PR 11426 proposes. 
 | What | Row |
 |---|---|
 | a split at a corner within ε of its plane | `work/topo/a-split-puts-its-edge-at-a-corner-within-epsilon-however-far-the-exact-edge-is.md` |
-| rounding, and member order | in PR 11426's diff |
+| the order of a union's members | `work/topo/member-order-places-the-edge-where-a-glued-face-meets-another-shallowly.md` |
+| rounding | `work/topo/rounding-places-a-crossing-of-two-near-parallel-planes-by-more-than-epsilon.md` |
 
 All N. **Cure:** for order, as in D. For the other two no exact place can be shown, so the answer has to say how far off it may be.
 
