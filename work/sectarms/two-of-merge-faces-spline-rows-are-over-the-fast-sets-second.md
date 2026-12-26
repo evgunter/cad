@@ -19,3 +19,5 @@ with https://github.com/evgunter/cad/pull/10732.
 
 Make them faster, or move them to the slow set in `.config/nextest.toml`,
 beside the other `merge_faces` rows.
+
+A third since then, on `d1d7d68299b`: `spline_region::rows::a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed`, 1.3 s.
