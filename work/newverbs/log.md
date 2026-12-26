@@ -651,3 +651,7 @@ the bound divides by a distance that a cone's lean does not depend on;
 `least_draft` takes up to 26 s on a plate of 1,928 faces that builds in
 3.7 s. The author fixes them before going on with the outline work. The
 class: a distance promised about *other* lines was read on one line.
+
+**2026-12-26, a wall beside a curved face (PR 11527).** One full review,
+frozen at 0e1eb527d. The account refused a new cloud session again, so the
+reviewer runs on this machine beside the release lane.
