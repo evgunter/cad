@@ -404,3 +404,103 @@ fn p9_times() {
         time("bar less die", &p.bar(3.3e-3, (0.0, len)), &die);
     }
 }
+
+fn short(r: &Result<BooleanResult<f64>, BooleanError>) -> String { match r { Ok(BooleanResult::Body(_)) => "ok".into(), Ok(_) => "empty".into(), Err(e) => format!("{e:?}").chars().take(170).collect() } }
+/// Planes all along a thread: which heights refuse.
+fn scan(hand: f64, pose: Pose, name: &str, slide: f64, turns: f64) {
+    let th = pose.thread((slide, hand), (0.0, turns * P));
+    let c = m6_climb() / P;
+    let (mut n, mut refused, mut wrong) = (0, 0, 0);
+    let mut why = std::collections::BTreeMap::<String, Vec<f64>>::new();
+    for k in 1..48 {
+        let h = turns * P * k as f64 / 48.0;
+        for (op, want) in [("cut", c * h), ("collar", c * (turns * P - 0.25 * P) + 0.25 * P * PI * (R + 1e-4f64).powi(2))] {
+            if op == "collar" && h + 0.25 * P > turns * P - 1e-6 { continue; }
+            n += 1;
+            let r = if op == "cut" { topo::subtract(&th, &pose.plate((h, (turns + 1.0) * P)), tol()) } else { topo::union(&th, &pose.bar(R + 1e-4, (h, h + 0.25 * P)), tol()) };
+            match &r {
+                Ok(BooleanResult::Body(b)) => {
+                    let v = topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume).unwrap_or(f64::NAN);
+                    if !((v - want).abs() <= 1e-6 * want) { wrong += 1; println!("BAD {name} {op} at {}: {v:e} for {want:e}", h / P); }
+                }
+                _ => { refused += 1; why.entry(format!("{op} {}", short(&r))).or_default().push((h / P * 1000.0).round() / 1000.0); }
+            }
+        }
+    }
+    println!("scan {name}: {n} asked, {refused} refused, {wrong} wrong");
+    for (w, h) in why { println!("   {w} at {h:?}"); }
+}
+#[test] fn s1_a() { scan(1.0, up(), "right upright 0.1 of 2 turns", 0.1 * P, 2.0) }
+#[test] fn s1_b() { scan(-1.0, posed(Point3::new(0.11, -0.07, 0.05), Vec3::new(2., -2., 1.) / 3.0), "left leaning 0.1 of 2 turns", 0.1 * P, 2.0) }
+#[test] fn s1_c() { scan(1.0, up(), "right upright 0.4 of 3 turns", 0.4 * P, 3.0) }
+#[test] fn s1_d() { scan(1.0, posed(Point3::new(1.0, 2.0, -3.0), Vec3::new(1., 2., 2.) / 3.0), "right leaning, metres off, 0.7 of 1.3 turns", 0.7 * P, 1.3) }
+
+fn spring_of(pose: Pose, round: bool, hand: f64, turns: f64) -> AtRestBody<f64> {
+    let l = if round { profile::circle(p2(5.0e-3, 0.0), 0.5e-3, tol()).unwrap().loop_ } else {
+        let a = 0.5e-3; let x = 5.0e-3;
+        Open.at(p2(x - a, -a)).line_to(p2(x + a, -a), tol()).unwrap().line_to(p2(x + a, a), tol()).unwrap().line_to(p2(x - a, a), tol()).unwrap().line_to(Start, tol()).unwrap().into() };
+    let pr = ConstructedProfile::new(pose.along(0.0), vec![l]).validate(tol()).unwrap();
+    screw_sweep(ScrewSection::Beside { profile: &pr, axis: axis(0.0) }, 2.0 * P * hand, turns, tol()).unwrap().body
+}
+fn springs(round: bool, turns: f64) {
+    let area = if round { PI * 0.25e-6 } else { 1.0e-6 } * TAU * 5.0e-3 / (2.0 * P);
+    for (n, pose) in [("upright", up()), ("leaning", posed(Point3::new(0.02, 0.01, -0.03), Vec3::new(1., 2., 2.) / 3.0))] {
+        let s = spring_of(pose, round, 1.0, turns);
+        for f in [0.31, 0.5, 0.77] {
+            let h = f * turns * 2.0 * P;
+            run(&format!("spring round {round} {n} {turns} turns cut at {f}"), area * h, || topo::subtract(&s, &pose.plate_at(9.0e-3, (0., 0.), (h, 20.0 * P)), tol()));
+        }
+    }
+}
+#[test] fn s2_round_1() { springs(true, 1.0) }
+#[test] fn s2_round_3() { springs(true, 3.0) }
+#[test] fn s2_square_1() { springs(false, 1.0) }
+#[test] fn s2_square_3() { springs(false, 3.0) }
+
+#[test]
+fn s3_step() {
+    let back = |what: &str, b: &topo::AtRestBody<f64>| {
+        let s = step_export::step_string(b, &step_export::StepOptions::default(), tol()).unwrap();
+        match step_import::import_step(&s, &step_import::ImportOptions::default(), tol()) { Ok(_) => println!("{what}: read back"), Err(e) => println!("{what}: NOT READ BACK {}", format!("{e}").chars().take(300).collect::<String>()) }
+    };
+    let p = up();
+    let th = p.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
+    back("thread, uncut", &th);
+    back("spring, uncut", &spring_of(p, false, 1.0, 1.0));
+    back("thread cut at 1.3", &topo_body(topo::subtract(&th, &p.plate((1.3 * P, 3.0 * P)), tol())));
+    back("plate tapped", &topo_body(topo::subtract(&p.plate((0.0, P)), &p.thread((0.1 * P, 1.0), (-0.6 * P, 1.6 * P)), tol())));
+}
+
+fn tap_of(pts: &[(f64, f64)], what: &str, area: f64) {
+    for (n, pose) in [("upright", up()), ("leaning", posed(Point3::new(0.02, 0.01, -0.03), Vec3::new(1., 2., 2.) / 3.0))] {
+        for hand in [1.0, -1.0] {
+            let mut path = Open.at(p2(pts[0].0, pts[0].1)).line_to(p2(pts[1].0, pts[1].1), tol()).unwrap();
+            for &(x, y) in &pts[2..] { path = path.line_to(p2(x, y), tol()).unwrap(); }
+            let o = path.end(tol()).unwrap().chain;
+            let tap = match screw_sweep(ScrewSection::Around { outline: &o, plane: pose.along(-0.6 * P), axis: axis(0.0) }, P * hand, 2.2, tol()) { Ok(s) => s.body, Err(e) => { println!("{what}: sweep refused {e}"); return } };
+            run(&format!("{what} {n} {hand}"), (1.0e-4 - area) * P, || topo::subtract(&pose.plate((0.0, P)), &tap, tol()));
+        }
+    }
+}
+#[test]
+fn s5_shapes() {
+    let r = R - 0.4e-3;
+    tap_of(&[(R, 0.0), (R, 0.5 * P), (r, 0.5 * P), (r, P), (R, P)], "square thread", PI * 0.5 * (R * R + r * r));
+    tap_of(&[(R, 0.0), (r, 0.9 * P), (R, P)], "buttress", PI * (R * R + R * r + r * r) / 3.0);
+}
+
+#[test]
+fn s6_far_and_plain() {
+    for far in [1.0, 100.0] {
+        let pose = posed(Point3::new(far, -0.7 * far, 0.3 * far), Vec3::new(1., 2., 2.) / 3.0);
+        let r = std::panic::catch_unwind(|| {
+            let tap = pose.thread((0.1 * P, 1.0), (-0.6 * P, 3.6 * P));
+            run(&format!("tap {far} m off"), 3.0 * (1.0e-4 * P - m6_climb()), || topo::subtract(&pose.plate((0.0, 3.0 * P)), &tap, tol()));
+        });
+        if r.is_err() { println!("{far}: the scene itself refused"); }
+    }
+    let thin = up().plate((0.0, 30.0 * tol().eps()));
+    println!("a plain plate 30 eps thick: {:?}", topo::mass_properties(&thin, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume).map_err(|e| e.to_string()));
+    let holed = topo_body(topo::subtract(&thin, &up().bar(R, (-P, P)), tol()));
+    println!("the same with a plain bore: {:?}", topo::mass_properties(&holed, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume).map_err(|e| e.to_string()));
+}
