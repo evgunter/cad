@@ -121,6 +121,7 @@ from pncad import (
     ScrewStance,
     StepId,
     SurfaceKind,
+    SweepMotion,
     Workspace,
     WorkspaceError,
     History,
@@ -1160,9 +1161,9 @@ _hollowed: NodeId = _names_doc.insert(
 q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
-Node.screw_sweep(q9_solid, ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5)
-Node.screw_sweep(q9_solid, ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5)
-Node.screw_sweep(q9_solid, ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5)
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5))
 Node.fillet(q9_solid, 1 * mm, [])
 Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)

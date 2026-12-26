@@ -21,6 +21,7 @@ from pncad import (
     PathPlace,
     Start,
     Sweep,
+    SweepMotion,
     circle,
     deg,
     evaluate,
@@ -37,6 +38,11 @@ def square(doc, x, y):
     )
 
 
+def along(section, path):
+    """`section` carried along the node `path`, its left along x."""
+    return Node.sweep(section, SweepMotion.path(path, 0 * deg))
+
+
 def corner_path(first=2.0, second=2.0):
     """A line, a quarter-turn corner to the left, and a line."""
     return Open.at((0 * m, 0 * m)).angle(0 * deg).line(first * m).turn(90 * deg).line(second * m).end()
@@ -51,14 +57,14 @@ class TestPathSweep(unittest.TestCase):
         doc = Doc()
         path = corner_path()
         self.assertEqual(path.leg_count, 2)
-        body = doc.insert(Node.sweep(square(doc, -2.0, -0.5), doc.insert(Node.path(path)), 0 * deg))
+        body = doc.insert(along(square(doc, -2.0, -0.5), doc.insert(Node.path(path))))
         props = pinned(evaluate(doc).value(body).body())
         exact = 2.0 + 2.0 + 1.5 * math.pi / 2
         self.assertLessEqual(abs(props.volume - exact), props.volume_pad + 1e-9)
 
     def test_a_section_across_a_corner_refuses_at_the_corner(self):
         doc = Doc()
-        body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path())), 0 * deg))
+        body = doc.insert(along(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path()))))
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
         err = refused.exception
@@ -69,7 +75,7 @@ class TestPathSweep(unittest.TestCase):
 
     def test_a_poisoned_node_carries_its_failed_ancestors_place(self):
         doc = Doc()
-        bent = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path())), 0 * deg))
+        bent = doc.insert(along(square(doc, -0.5, -0.5), doc.insert(Node.path(corner_path()))))
         # A copy of it: a node that reads it.
         moved = doc.place(bent, doc.world)
         with self.assertRaises(EvaluationError) as refused:
@@ -82,7 +88,7 @@ class TestPathSweep(unittest.TestCase):
     def test_a_cusp_refuses_at_the_leg_it_turns_back_into(self):
         doc = Doc()
         path = Open.at((0 * m, 0 * m)).angle(0 * deg).line(1 * m).cusp().tangent_arc_to((-1 * m, 2 * m)).end()
-        body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
+        body = doc.insert(along(square(doc, -0.5, -0.5), doc.insert(Node.path(path))))
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
         err = refused.exception
@@ -100,7 +106,7 @@ class TestPathSweep(unittest.TestCase):
             .arc_to(Sweep(0.25 * m, ArcSide.Left, 90 * deg))
             .end()
         )
-        body = doc.insert(Node.sweep(square(doc, -0.5, -0.5), doc.insert(Node.path(path)), 0 * deg))
+        body = doc.insert(along(square(doc, -0.5, -0.5), doc.insert(Node.path(path))))
         with self.assertRaises(EvaluationError) as refused:
             evaluate(doc).value(body)
         err = refused.exception
@@ -117,7 +123,7 @@ class TestPathSweep(unittest.TestCase):
     def test_a_paths_program_is_replaced_by_another_path_and_not_by_a_loop(self):
         doc = Doc()
         path = doc.insert(Node.path(corner_path()))
-        body = doc.insert(Node.sweep(square(doc, -2.0, -0.5), path, 0 * deg))
+        body = doc.insert(along(square(doc, -2.0, -0.5), path))
         doc.apply(DocEdit.set_program(path, corner_path(second=3.0), [{}]))
         props = pinned(evaluate(doc).value(body).body())
         exact = 2.0 + 3.0 + 1.5 * math.pi / 2

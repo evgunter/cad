@@ -3149,7 +3149,7 @@ failure-output = "immediate-final"
 #    12.8 s  editor-core::all a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls
 #       8 s  editor-core::all a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does
 #     3.2 s  editor-core::all a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it
-#     2.5 s  editor-core::all a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_and_the_turns
+#     7.8 s  editor-core::all a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_and_the_turns
 #       2 s  editor-core::all a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand
 #     1.8 s  editor-core::all a_document_sweeps_along_a_screw::the_stance_is_in_the_key
 #     1.8 s  editor-core::all a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written

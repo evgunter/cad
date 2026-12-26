@@ -5,8 +5,7 @@ title: a square-wire spring whose wire keeps a face toward its axis cannot be wr
 opened: 2026-11-03
 priority: P1
 cost: M
-status: closed
-closed: 2026-12-24
+status: open
 ---
 
 ## Finding
@@ -96,9 +95,8 @@ spring and the square that turns as it goes along a straight line.
 NEWVERBS builds it, so this row waits on its document and Python door.
 What is left here after that is the spring comparison cell above.
 
-## Closed
+## The screw is written (PR 10708)
 
-A sweep along a screw writes both (PR 10708): the spring as
-`ScrewStance.beside` and the square that turns along a straight line as
-`ScrewStance.across`. The comparison cell is
-`the-tour-shows-the-two-springs-side-by-side`.
+A document and Python write both: the spring as `SweepMotion.screw` with
+`ScrewStance.beside`, and the square that turns along a straight line
+with `ScrewStance.across`. The spring comparison cell is left.

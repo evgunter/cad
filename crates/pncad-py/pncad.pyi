@@ -2168,6 +2168,43 @@ class ScrewStance:
         coordinates; the slots `across_x` and `across_y`."""
     def __repr__(self) -> str: ...
 
+class SweepMotion:
+    """How a sweep's section moves (`Node.sweep`)."""
+
+    @staticmethod
+    def path(path: _Operand, heading: _AngleArg) -> SweepMotion:
+        """Along a path, carried rigidly without turning about it.
+
+        The path's start frame stands on the profile: its start at the
+        profile's origin, its start tangent along the profile's +z, and
+        its left, the side a counterclockwise turn bends toward, along
+        `heading` in the profile's plane (`Formula.zero("angle")` along
+        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
+        section, each arc leg revolves it, and a corner turns it about
+        the corner.
+
+        A cusp, a section reaching across a turn's axis or not wholly
+        outside a corner's bend, and the chain sweep's other refusals
+        arrive as `kind` `path_sweep`, `place` naming the leg or
+        corner."""
+    @staticmethod
+    def screw(stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg) -> SweepMotion:
+        """Along a screw: turned about an axis as it rises along it, by
+        `climb` for each turn, over `turns` turns.
+
+        `stance` is the axis and how the section stands to it: a profile
+        beside the axis (`ScrewStance.beside`, a spring) or across it
+        (`ScrewStance.across`, a twisted bar), or a path around it
+        (`ScrewStance.around`, a threaded rod). `climb` is a signed
+        length: positive turns right-handed, negative left-handed.
+        `turns` is a positive number, whole or not. Both are slots by
+        those names. The flat ends are square to the axis.
+
+        A section that reaches the axis, a turn that meets the next, an
+        outline that does not close onto itself and the screw's other
+        refusals arrive as `kind` `screw_sweep`."""
+    def __repr__(self) -> str: ...
+
 class StationMove:
     """One move of a loft section's station: a slide along, or a spin
     about, one of the first section's own axes (`"x"`, `"y"` or `"z"`)
@@ -2379,45 +2416,17 @@ class Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
         one open chain of line and arc legs. Built from the chain's
         RECORDED program, as `Node.profile` is from a closed loop's. A
-        path builds no body; `Node.sweep` and `Node.screw_sweep` read it."""
+        path builds no body; `Node.sweep` reads it."""
     @staticmethod
-    def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
-        """Sweep a profile along a path, carried rigidly without turning
-        about the path.
+    def sweep(section: _Operand, motion: SweepMotion) -> Node:
+        """Sweep a section by one motion: along a path
+        (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
+        which makes a spring, a threaded rod or a twisted bar. The
+        section is a profile, or, for a screw it stands around, a path.
+        The body lies in the section's coordinates.
 
-        The path's start frame stands on the profile: its start at the
-        profile's origin, its start tangent along the profile's +z, and
-        its left, the side a counterclockwise turn bends toward, along
-        `heading` in the profile's plane (`Formula.zero("angle")` along
-        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
-        section, each arc leg revolves it, and a corner turns it about
-        the corner. The body lies in the profile's coordinates.
-
-        A cusp, a section reaching across a turn's axis or not wholly
-        outside a corner's bend, and the chain sweep's other refusals
-        arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
-        `place` naming the leg or corner."""
-    @staticmethod
-    def screw_sweep(
-        section: _Operand, stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg
-    ) -> Node:
-        """Sweep a section along a screw: turned about an axis as it
-        rises along it, by `climb` for each turn, over `turns` turns.
-
-        `stance` is the axis and how the section stands to it, and says
-        what the section is: a profile beside the axis
-        (`ScrewStance.beside`, a spring) or across it
-        (`ScrewStance.across`, a twisted bar), or a path around it
-        (`ScrewStance.around`, a threaded rod). `climb` is a signed
-        length: positive turns right-handed, negative left-handed.
-        `turns` is a positive number, whole or not. Both are slots by
-        those names. The body lies in the section's coordinates, and its
-        flat ends are square to the axis.
-
-        A section that reaches the axis, a turn that meets the next, an
-        outline that does not close onto itself and the screw sweep's
-        other refusals arrive at `evaluate` as `EvaluationError` `kind`
-        `screw_sweep`."""
+        The motion's refusals arrive at `evaluate` as `EvaluationError`
+        `kind` `path_sweep` or `screw_sweep`."""
     @staticmethod
     def extrude(profile: _Operand, distance: _LengthArg) -> Node:
         """Extrude a profile along its own z by a signed depth.

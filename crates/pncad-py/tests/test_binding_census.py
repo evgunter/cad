@@ -1341,8 +1341,6 @@ BOUND_AS = {
     "Moved": "Doc.take_over",
     "Answered": "Doc.take_over",
     "Taken": "Doc.take_over",
-    # A sweep's motion, a path or a screw: each has its own constructor.
-    "SweepMotion": "Node.screw_sweep",
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
