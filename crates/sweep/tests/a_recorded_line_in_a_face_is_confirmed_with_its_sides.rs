@@ -646,7 +646,8 @@ fn a_box_from_the_bands_zero_into_its_gap_leaves_the_wall_undecided() {
 #[test]
 fn a_box_too_wide_to_read_how_a_wall_turns_back_leaves_it_undecided() {
     let at = (0.3_f64, (1.0 - 0.09_f64).sqrt());
-    let wide = 2e4 * Band::linear(tol()).unwrap().zero();
+    // How far the depth's bounds stand apart goes by the square of the width.
+    let wide = (10.0 * Band::linear(tol()).unwrap().zero()).sqrt();
     let (clean, _) = box_hides_a_refusal!(round_chord, at, 0.3, 0.3 - wide, 0.3 + wide);
     assert!(!clean, "nothing open");
 }
