@@ -716,7 +716,8 @@ fn a_leaf_is_split_where_its_value_is_past_the_band_and_not_where_it_is_in_it() 
 /// a box from the zero to far on the allowed side, as at each of its members,
 /// one in the band among them, it holds, and the record says `Zero`. The sign
 /// itself is refused there. Red where the record is the sign of the end that
-/// was read, and where a member in the band on the allowed side is refused.
+/// was read, where a member in the band on the allowed side is refused, and
+/// where a claim tells a zero from a positive.
 #[test]
 fn a_claim_over_a_reach_leaves_its_answer_and_no_other_sign() {
     let band = Band::new(1e-9, 1e-8).expect("a band");
@@ -744,6 +745,8 @@ fn a_claim_over_a_reach_leaves_its_answer_and_no_other_sign() {
             assert_eq!(left(at(member), reach), holds, "{member:e}");
         }
     }
+    // Its two ends read `Zero` and `Positive`, which it holds at alike.
+    assert_eq!(left(at(1e-8), Some(9.5e-9)), holds);
     let fails = (Ok(Kept::Fails), Some(Sign::Negative));
     assert_eq!(left(at(-3e-8), Some(1e-8)), fails);
     assert_eq!(left(at(-5e-9), Some(3e-8)), (Err(true), None));
