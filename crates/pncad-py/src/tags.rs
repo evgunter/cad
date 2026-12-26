@@ -3598,7 +3598,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
         ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
-        ValidationError::SplineSideUnread { .. } => "spline_side_unread",
+        ValidationError::CurvedSideUnread { .. } => "curved_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
         ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",
