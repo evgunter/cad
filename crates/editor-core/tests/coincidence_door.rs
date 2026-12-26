@@ -55,7 +55,11 @@ fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 
 /// The door's proof of each of `node`'s `rows`, given in its decision
 /// order.
-fn proofs(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> Vec<Proof> {
+pub(crate) fn proofs(
+    doc: &ProfileDoc,
+    node: RecipeNodeId,
+    rows: &[NamedCoincidence],
+) -> Vec<Proof> {
     coincide::prove(
         doc,
         &[(node, rows)],

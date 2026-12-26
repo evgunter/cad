@@ -2,8 +2,10 @@
 id: main-red-a-boxed-lofts-census-and-five-tilted-cut-rows-at-61ddfee
 kind: issue
 title: Main is red on six slow editor-core rows at 61ddfee: a boxed loft's census and five tilted cuts that expect a leaf to part
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 10503
 ---
 
 Met by `ux/census-log` (PR 10762), which moves none of them: at CI's build
@@ -30,3 +32,9 @@ so their pins may only be stale. Their sibling
 `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` is red too, and is
 held in
 `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+
+**Closed by PR 10503**, which re-takes the five tilted cuts: each was pinned
+as parted at a candidate that the Boolean's searches read clear, and none
+parts now. All pass there in the slow set. The boxed loft's census is still
+red on that branch, with the same four extra findings, and is held by
+`work/boxfinish/main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not.md`.

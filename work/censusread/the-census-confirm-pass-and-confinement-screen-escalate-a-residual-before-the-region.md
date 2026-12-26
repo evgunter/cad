@@ -44,6 +44,10 @@ difference is behaviour, not typing (below).
 
 ## The shape to give
 
+(A pair's undecided heights are read by `census::pair_under_signs` since PR
+10922; `read_undecided` is left for a boundary chord. Both ask whether a
+reading finds something, so what follows holds of either.)
+
 These sites need a disagreement test, not `census::read_undecided`.
 `read_undecided` escalates where ANY reading finds something. That is
 "the readings differ" only where the margin's off reading finds

@@ -42,6 +42,7 @@ use crate::entity::{EdgeKey, VertexKey};
 /// `(V + E + WITNESS_CELLS) · (1.5 · RUN_CUTS + 2 · (V' + E') · NEAR_CUTS)`,
 /// and
 /// a region ask per cell for its bound by its foot besides.
+// work-bound: cap — refuses as `EngineRefusal::BracketBudget`
 pub(crate) const RUN_CUTS: u32 = 4096;
 
 /// One edge of a face's boundary, by key: its end vertices and its

@@ -321,7 +321,8 @@ pub(crate) enum Pose<T: geom_core::Real> {
 impl<T: geom_core::Real> Pose<T> {
     /// The pose of `value`: a point, an axis or a plane, and a frame as
     /// the plane it lies in, its xy (a split's tool read through `Xy`);
-    /// `None` for a direction.
+    /// `None` for a direction, and for a pivot or a flag, which a
+    /// measure reads through its axis, point, plane or line.
     pub(crate) fn of(value: &crate::pose::PoseValue<T>) -> Option<Self> {
         use crate::pose::PoseValue as V;
         match value {
@@ -335,7 +336,7 @@ impl<T: geom_core::Real> Pose<T> {
                 through: f.origin(),
                 normal: f.w(),
             }),
-            V::Direction { .. } => None,
+            V::Direction { .. } | V::Pivot { .. } | V::Flag(_) => None,
         }
     }
 

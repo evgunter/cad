@@ -47,10 +47,9 @@ geom_core::decisions! {
     pub enum FanRead {
         /// Which side of a face a fan's bound is on.
         Side,
-        /// Two plane faces no glue backs are parallel at the corner.
+        /// Two plane faces are parallel at the corner, no glue backing them.
         Parallel,
-        /// Two faces' tangent planes are parallel, the pair glued or one
-        /// of them curved.
+        /// Two faces' tangent planes are parallel, one of the faces curved.
         SheetsParallel,
         /// Two fans meet along a line.
         Meet,
@@ -120,8 +119,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
         dir: a,
     }
     .height_and_distance(q);
-    let (sin, cos) = apex.half_angle.sin_cos();
-    geom_brep::implicit::cone_offset(rho, z, sin, cos)
+    geom_brep::implicit::cone_offset(rho, z, apex.slope)
 }
 
 /// **A bound's side of a sector's face** at the base vertex: a plane's
@@ -270,19 +268,18 @@ impl<'s, T: geom_core::Real> Fan<'s, T> {
 /// **Where the faces of `a` and `b` meet at the vertex they share**
 /// ([`Meeting`]).
 ///
+/// - A pair the glue door glued one carrier (`glued`, the verdict it
+///   recorded): a coincidence by that record, plane, curved or a fan, and
+///   nothing here is measured (C4).
 /// - Two faces' tangent planes: definitely tilted at the shorter arm
-///   (`FanRead::Parallel` of two plane faces no glue backs,
-///   `FanRead::SheetsParallel` of any other pair), their line, both
-///   rays. Parallel there, a coincidence where the glue door glued the pair one carrier (`glued`,
-///   the verdict it recorded) or a face is curved (whose unglued
-///   coincidence is the frontier's, C8); two plane faces the door did
-///   not glue are [`Meeting::Parallel`] on that reading, which refuses
-///   where their sectors overlap ([`unglued_parallel`]): an unglued Zero
-///   acts over no extent, and a coplanar lump speaks for both faces'
-///   whole spans. In band, two plane faces the door did not glue refuse
-///   on that reading ([`Coincide::CornerCrossing`]).
-/// - A fan ([`fan_meeting`]): one cone's fans glued one carrier read as
-///   the glue door recorded them.
+///   (`FanRead::Parallel` of two plane faces, `FanRead::SheetsParallel` of
+///   any other pair), their line, both rays. Parallel there, a
+///   coincidence where a face is curved (whose unglued coincidence is the
+///   frontier's, C8); two plane faces are [`Meeting::Parallel`] on that
+///   reading, which refuses where their sectors overlap
+///   ([`unglued_parallel`]): an unglued Zero acts over no extent, and a
+///   coplanar lump speaks for both faces' whole spans. In band, two plane
+///   faces refuse on that reading ([`Coincide::CornerCrossing`]).
 /// - A plane and a fan: the plane's section of the cone through its
 ///   apex (`chord_join::cone_apex_plane_section`, the section table's
 ///   cone arm, which the split's and the pierce's apex germs read), each
@@ -317,13 +314,11 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
         };
         verdict.on(fa, fb)
     });
+    if let Some(verdict) = glued {
+        return Ok(Meeting::Coincident(Coincident::Glued(verdict)));
+    }
     if let Some(fan) = Fan::of(a, b) {
-        return Ok(
-            match fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band)? {
-                Meeting::Coincident(by) => Meeting::Coincident(glued.map_or(by, Coincident::Glued)),
-                rays => rays,
-            },
-        );
+        return fan_meeting((a_op, a_site, a), (b_op, b_site, b), fan, band);
     }
     let arm = a.arm.min(b.arm);
     let int = a.tangent().vec().cross(b.tangent().vec());
@@ -331,8 +326,8 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
         .into_iter()
         .find(|(_, s)| s.bend.shape() != FaceShape::Plane)
         .map(|(op, _)| op);
-    // Two plane faces no glue backs ask whether they cross at the corner.
-    let reading = if glued.is_none() && curved.is_none() {
+    // Two plane faces ask whether they cross at the corner.
+    let reading = if curved.is_none() {
         FanRead::Parallel
     } else {
         FanRead::SheetsParallel
@@ -341,10 +336,9 @@ pub(super) fn meeting<T: geom_brep::ScalarLanes>(
     let tilt = Margin::levered(int.norm(), arm);
     match decide_magnitude_reported(reading, tilt, band) {
         Ok((Magnitude::Positive, _)) => Ok(Meeting::Rays(vec![int, -int])),
-        Ok((Magnitude::Zero, margin)) => match (glued, curved) {
-            (Some(verdict), _) => Ok(Meeting::Coincident(Coincident::Glued(verdict))),
-            (None, Some(op)) => Ok(Meeting::Coincident(Coincident::Frontier(op))),
-            (None, None) => Ok(Meeting::Parallel(geom_core::Decided {
+        Ok((Magnitude::Zero, margin)) => match curved {
+            Some(op) => Ok(Meeting::Coincident(Coincident::Frontier(op))),
+            None => Ok(Meeting::Parallel(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
             })),
@@ -397,8 +391,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
                 Coaxial::Other => return Ok(Meeting::Rays(Vec::new())),
                 Coaxial::Apart(axes) => axes,
             };
-            let m =
-                geom_brep::cone_cone_apex_meeting(axes, (pa.half_angle.get(), pb.half_angle.get()));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (pa.slope, pb.slope));
             // `disc` levered by the arm reads the two rulings' half-angle
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
@@ -447,7 +440,8 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 /// **The one-cone ladder** for two fans at one apex, each read by its
 /// nappe's axis ([`ConeApex::nappe_axis`], the caller's): coaxial
 /// (`FanRead::Coaxial`, `‖a₁ × a₂‖` levered by `arm`), then on one nappe
-/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`).
+/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`,
+/// the half-angles' difference by its sine, levered by `arm`).
 /// The one home of the reading, which [`meeting`] and [`nappe_classes`]
 /// both ask.
 ///
@@ -470,7 +464,7 @@ pub(super) fn one_cone<T: Decide>(
         == Sign::Positive;
     let one_angle = decide(
         FanRead::OneCone,
-        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
+        Margin::levered(pa.slope.sine_from(pb.slope), arm),
         band,
     )? == Sign::Zero;
     Ok(if one_nappe && one_angle {
@@ -849,30 +843,36 @@ mod rows {
         let in_band = crossing(&meet(1.2 * b.zero(), plane, None));
         assert_eq!(in_band.margin.rejected_sign(), None, "read in band");
         assert!(in_band.offers_tolerance(), "a smaller tolerance decides it");
-        // In band, a glued pair and a curved face ask whether the sectors
-        // overlap, under their own reading.
-        for (bend, glued) in [(plane, rest), (fitted, None), (fitted, rest)] {
-            let got = meet(1.2 * b.zero(), bend, glued);
-            let Some((decision, diag)) = got.as_ref().err().and_then(BooleanError::escalated)
-            else {
-                panic!("{bend:?}, glued {glued:?}, read in band: {got:?}")
-            };
-            assert_eq!(
-                (decision, diag.predicate),
-                (
-                    super::super::BooleanDecision::Coincidence(
-                        Coincide::Sectors,
-                        DeclarationRead::Moot
-                    ),
-                    Some(FanRead::SheetsParallel.erased())
+        // In band, a curved face asks whether the sectors overlap, under
+        // its own reading.
+        let got = meet(1.2 * b.zero(), fitted, None);
+        let Some((decision, diag)) = got.as_ref().err().and_then(BooleanError::escalated) else {
+            panic!("a curved face read in band: {got:?}")
+        };
+        assert_eq!(
+            (decision, diag.predicate),
+            (
+                super::super::BooleanDecision::Coincidence(
+                    Coincide::Sectors,
+                    DeclarationRead::Moot
                 ),
-                "{bend:?}, glued {glued:?}"
+                Some(FanRead::SheetsParallel.erased())
+            ),
+        );
+        for bend in [plane, fitted] {
+            assert!(
+                matches!(meet(20.0 * b.zero(), bend, None), Ok(Meeting::Rays(_))),
+                "tilted past the band, {bend:?}"
             );
         }
-        for (bend, glued) in [(plane, rest), (plane, None), (fitted, None)] {
+        // The glue's record is read and the tilt is not (C4).
+        for tilt in [1.2 * b.zero(), 20.0 * b.zero()] {
             assert!(
-                matches!(meet(20.0 * b.zero(), bend, glued), Ok(Meeting::Rays(_))),
-                "tilted past the band, {bend:?}, glued {glued:?}"
+                matches!(
+                    meet(tilt, plane, rest),
+                    Ok(Meeting::Coincident(Coincident::Glued(by))) if by == stated
+                ),
+                "glued planes at a tilt of {tilt:e}"
             );
         }
     }
@@ -882,7 +882,9 @@ mod rows {
     /// too ([`geom_brep::apex_ruling_miss`]).
     fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
         rays.iter().all(|&d| {
-            geom_brep::apex_ruling_miss(d, one, two)
+            let slope =
+                |(a, half): (Vec3<f64>, f64)| (a, geom::ConeSlope::fixture_half_angle(half));
+            geom_brep::apex_ruling_miss(d, slope(one), slope(two))
                 .iter()
                 .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
         })

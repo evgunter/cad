@@ -1792,14 +1792,14 @@ mod curved_section_rows {
         let line = read(&prism.body);
         let (t0, t1) = line.params();
         let mut spec = line.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+        spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
                 vec![line.carrier().eval(t0), line.carrier().eval(t1)],
                 vec![1.0; 2],
             )
             .unwrap(),
-        ));
+        )));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         prism
             .body
@@ -1867,7 +1867,8 @@ mod curved_section_rows {
                     r#loop: seed.r#loop,
                 },
                 p1,
-                EdgeCurveSpec::arc_of_circle(carrier, span.0, span.1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), span.0, span.1)
+                    .unwrap(),
                 tol,
             )
             .unwrap();

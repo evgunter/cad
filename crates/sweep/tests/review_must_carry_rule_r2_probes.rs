@@ -219,7 +219,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         },
         Surface::Cone {
             frame: geom::Frame::new(p, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
