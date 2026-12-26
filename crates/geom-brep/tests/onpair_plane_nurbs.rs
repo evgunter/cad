@@ -24,7 +24,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
-    CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
+    CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, IncidenceRead,
     PlaneNurbsRefusal, SurfacePair,
 };
 use geom_core::test_support::upper;
@@ -136,23 +136,27 @@ fn a_ruling_on_the_tangent_plane_certifies_incidence_alone() {
     assert_on_pair(&edge, "the tangent plane");
 }
 
-/// **The wall-side falsifier.** The ruling moved to `x = 1 + off` stays
-/// exactly on the `y = 0` plane and leaves only the wall, so the lane's
-/// foot residual alone refuses it, with the measured miss.
-#[test]
-fn a_carrier_off_the_wall_refuses_with_the_measured_miss() {
-    let off = 1e3 * Tol::witness().get().eps;
-    match on_pair(transverse_plane(), wall(), ruling(off)) {
-        Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(
-            geom_brep::WallImageStop::OffWall { distance, .. },
-        ))) => {
-            assert!(
-                distance >= 0.5 * off && distance <= 1.01 * off,
-                "the measured miss: {distance:e}"
-            );
-        }
-        other => panic!("a carrier {off:e} m off the wall must refuse typed: {other:?}"),
+/// How far off the wall `refused` reads its carrier, `None` where it is
+/// no incidence read or read no distance.
+fn read_off(refused: &CertifyError) -> Option<f64> {
+    match refused.incidence_read()? {
+        IncidenceRead::Off(Some(margin)) => Some(upper(margin)),
+        IncidenceRead::Undecided(cause) => Some(upper(cause.margin)),
+        _ => None,
     }
+}
+
+/// **The wall-side falsifier.** The ruling moved to `x = 1 + off` stays
+/// exactly on the `y = 0` plane and leaves only the wall, so the wall alone
+/// refuses it, as the read of its incidence there, with the distance.
+#[test]
+fn a_carrier_off_the_wall_is_read_off_it_by_its_distance() {
+    let off = 1e3 * Tol::witness().get().eps;
+    let refused = on_pair(transverse_plane(), wall(), ruling(off)).expect_err("off the wall");
+    assert!(
+        read_off(&refused).is_some_and(|d| d >= 0.5 * off && d <= 1.01 * off),
+        "a carrier {off:e} m off the wall: {refused:?}"
+    );
 }
 
 /// **The pair D2 leaves conventional.** A flat NURBS patch in the plane
@@ -280,22 +284,13 @@ fn an_approx_wall_is_metered_against_its_fit() {
     let got = on_pair(plane, approx, line);
     println!("the fit lies {miss:e} off the description's line");
     if miss > 2.0 * band().zero() {
-        match got {
-            Err(CertifyError::PlaneNurbs(
-                PlaneNurbsRefusal::Limb { margin, .. }
-                | PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::OffWall { margin, .. }),
-            )) => {
-                // The margin is a foot distance where the line was read
-                // off the fit (a limb's sample, or where the fit's image
-                // of the line stopped), at most the slice's miss.
-                let value = upper(margin);
-                assert!(
-                    value > band().zero() && value <= miss,
-                    "the refusal carries a miss off the fit within {miss:e}: {value:e}"
-                );
-            }
-            other => panic!("the description's line lies {miss:e} off the fit: {other:?}"),
-        }
+        // The read is a sample's distance from the fit, at most the
+        // slice's miss.
+        let refused = got.expect_err("the description's line is off the fit");
+        assert!(
+            read_off(&refused).is_some_and(|d| d > band().zero() && d <= miss),
+            "the refusal reads a miss off the fit within {miss:e}: {refused:?}"
+        );
     } else if miss < 0.5 * band().zero() {
         assert_on_pair(&got.expect("within the band of the fit"), "the coarse fit");
     }
@@ -358,6 +353,15 @@ fn arc_spec(carrier: Curve3<f64>, (t0, t1): (f64, f64)) -> ArcSpec {
     (spec, ends, arena, s2)
 }
 
+/// The lane's own reading of `carrier` over `[0, angle]` on the cap and the
+/// wall, before the door reads the carrier's incidence.
+fn arc_lane(
+    (carrier, angle): &(Curve3<f64>, f64),
+    stated: Option<&geom_brep::Pcurve<f64>>,
+) -> Result<geom_brep::PlaneNurbsIncidence, PlaneNurbsRefusal> {
+    geom_brep::plane_nurbs_incidence(carrier, (0.0, *angle), &cap(), &wall(), stated, band())
+}
+
 /// Certifies `carrier` over `[0, angle]` as an `OnPair` of the cap and
 /// the wall, the wall's image `stated` where given.
 fn arc_on_pair(
@@ -399,8 +403,8 @@ fn an_arc_rim_certifies_on_its_pair_through_its_exact_image() {
     );
 }
 
-/// **Off the wall, both causes.** The rim at radius `1 + off` lies on
-/// the cap and `off` off the wall. No boundary-row image holds it at the
+/// **Off the wall, both causes, as the lane reads them.** The rim at
+/// radius `1 + off` lies on the cap and `off` off the wall. No boundary-row image holds it at the
 /// pick's probe, and the wall has none to derive: the refusal is the
 /// wall image's, with the wall's distance; the on-wall rim's image stated for it refuses at its
 /// certificate's incidence read, as the stated image's own refusal
@@ -408,20 +412,20 @@ fn an_arc_rim_certifies_on_its_pair_through_its_exact_image() {
 /// reads as that check (the map residual's limb, which the read bounds
 /// from below).
 #[test]
-fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
+fn the_lane_refuses_an_arc_rim_off_its_wall_with_both_causes() {
     let off = 1e3 * Tol::witness().get().eps;
     let carrier = rim(1.0 + off, core::f64::consts::FRAC_PI_2);
-    let unstated = arc_on_pair(carrier.clone(), None);
+    let unstated = arc_lane(&carrier, None);
     assert!(
         matches!(
             unstated,
-            Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::WallImage(
+            Err(PlaneNurbsRefusal::WallImage(
                 geom_brep::WallImageStop::OffWall { distance, .. }
-            ))) if distance >= 0.5 * off && distance <= 1.01 * off
+            )) if distance >= 0.5 * off && distance <= 1.01 * off
         ),
         "the wall holds no image of a rim {off:e} off it: {unstated:?}"
     );
-    let refused = arc_on_pair(carrier, Some(quarter_image()));
+    let refused = arc_lane(&carrier, Some(&quarter_image())).map_err(CertifyError::PlaneNurbs);
     let Err(
         e @ CertifyError::PlaneNurbs(PlaneNurbsRefusal::StatedImage {
             iso: Some(geom_brep::PcurveCheck::ChartIncidence),
@@ -464,7 +468,8 @@ fn an_arc_rim_off_its_wall_refuses_with_both_causes() {
 /// wall sits in the band at the pick's probe. The pick is a lane choice
 /// (D3), so the rim reads its fitted image as a definite miss does, and
 /// records nothing; that image's own limb 1 then reads the rim's
-/// distance from the wall in band, and the escalation is that limb's.
+/// distance from the wall in band, and the lane's escalation is that
+/// limb's.
 #[test]
 fn an_arc_rim_whose_pick_is_in_band_reads_its_fitted_image() {
     let b = band();
@@ -474,9 +479,9 @@ fn an_arc_rim_whose_pick_is_in_band_reads_its_fitted_image() {
         geom_brep::pick_arc_rim(&carrier.0, (0.0, carrier.1), &wall(), b).is_err(),
         "the pick is undecided at the rim's row"
     );
-    match arc_on_pair(carrier, None) {
-        Err(CertifyError::Escalated {
-            check: geom_brep::CertCheck::PlaneNurbsOnLocus,
+    match arc_lane(&carrier, None) {
+        Err(PlaneNurbsRefusal::Escalated {
+            limb: geom_brep::SsiLimb::OnLocus,
             ..
         }) => {}
         other => panic!("the fitted image's limb 1 reads the rim in band: {other:?}"),

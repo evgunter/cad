@@ -64,6 +64,9 @@ failure-output = "immediate-final"
 #    0.3 s  sweep band_closed_mixed_chain_shapes::a_corner_creased_below_the_band_builds
 #    1.5 to 14 s  sweep band_face_closes (ten rows, beside each other)
 #    4.7 s  editor-core band_round_turn_names::a_half_discs_corners_are_named_and_keep_their_names_across_an_edit
+# Every spline lane's edge off its wall by four distances (this box, dev, beside the crate's rows):
+#    1.7 s  geom-brep::all an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_f64
+#    4.1 s  geom-brep::all an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_interval
 # Boxes against their members, drawn at length so that the fault each is for is
 # seen (this box, opt 0, alone):
 #    0.7 s  geom curves::on_carrier::members_rows::a_span_that_ends_about_a_knot_is_clear_where_its_members_are
@@ -5903,6 +5906,8 @@ not (
   (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(geom-brep::all) & test(=a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch)) |
+  (binary_id(geom-brep::all) & test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_f64)) |
+  (binary_id(geom-brep::all) & test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_interval)) |
   (binary_id(sweep::all) & (test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured) | test(=offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body))) |
   (binary_id(sweep::all) & (test(=a_wall_beside_a_pinched_cap::the_cap_between_two_tangent_rims_and_its_wall_are_embedded) | test(=a_wall_beside_a_pinched_cap::two_rods_tangent_at_a_slanted_cut_are_embedded))) |
   (binary_id(sweep::all) & (test(=two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded))) |

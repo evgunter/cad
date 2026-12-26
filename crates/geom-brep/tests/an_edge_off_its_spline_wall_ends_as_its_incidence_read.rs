@@ -46,6 +46,13 @@ fn plane(n: Vec3<f64>, u: Vec3<f64>) -> Surface<f64> {
     }
 }
 
+/// The wall's ruling at 45°, moved `off` out along its radius.
+fn slant(off: f64) -> Curve3<f64> {
+    let r = (1.0 + off) * core::f64::consts::FRAC_1_SQRT_2;
+    let at = |z| Point3::new(r, r, z);
+    Curve3::Nurbs(Arc::new(segment(at(0.0), at(1.0))))
+}
+
 /// The wall's ruling at `y = 0`, moved `off` out along `x`.
 fn ruling(off: f64) -> Curve3<f64> {
     let at = |z| Point3::new(1.0 + off, 0.0, z);
@@ -62,7 +69,7 @@ fn rim(off: f64) -> Curve3<f64> {
     )
 }
 
-/// The flat patch over `(a, b)` and `z`-or-`y`: corners `p(i, j)`.
+/// The flat patch over the unit square, its corners `p`'s.
 fn flat(p: impl Fn(f64, f64) -> Point3<f64>) -> Surface<f64> {
     let control = vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 0.0), p(1.0, 1.0)];
     let net = NurbsSurface::new(kv1(), kv1(), control, vec![1.0; 4]).unwrap();
@@ -170,7 +177,7 @@ const LANES: [Lane; 7] = [
         "two spline walls' crossing",
         Form::Crossing,
         |_| fin(),
-        ruling,
+        slant,
         1.0,
     ),
     (
@@ -195,9 +202,13 @@ fn cap() -> Surface<f64> {
     plane(Vec3::new(0.0, 0.0, -1.0), Vec3::unit_x())
 }
 
-/// The flat patch `y = 0`, `x ∈ [0, 2]`, `z ∈ [0, 1]`.
+/// The flat patch through the `z` axis at 45°, `r ∈ [1/2, 3/2]`, past the
+/// wall's ends in `z`.
 fn fin() -> Surface<f64> {
-    flat(|a, b| Point3::new(2.0 * a, 0.0, b))
+    flat(|a, b| {
+        let r = (0.5 + a) * core::f64::consts::FRAC_1_SQRT_2;
+        Point3::new(r, r, 3.0 * b - 1.0)
+    })
 }
 
 fn beside(off: f64) -> Surface<f64> {

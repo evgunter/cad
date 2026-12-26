@@ -24,7 +24,8 @@ use geom_brep::keys::SurfaceKey;
 use geom_brep::pcurve_cache::{Pcurve, PcurveCache};
 use geom_brep::{
     CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
-    IntersectionDraft, NurbsLane, RowRefusal, SharedRow, Structural, SurfacePair,
+    IntersectionDraft, NurbsLane, PcurveCertifyError, RowRefusal, SharedRow, Structural,
+    SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -100,6 +101,28 @@ fn row(carrier: &Curve3<f64>, (t0, t1): (f64, f64), wall: &Surface<f64>) -> Pcur
     pick_arc_rim(carrier, (t0, t1 - t0), wall, band())
         .expect("the pick decides")
         .expect("the rim is a row of the wall")
+}
+
+/// **`got` is the refusal of `carrier` off wall `off` of `pair`**, and of
+/// that wall alone: the read of its incidence there, over the edge, and
+/// the other wall holds it.
+fn assert_off_wall(
+    got: Result<EdgeCurve<f64>, CertifyError>,
+    pair: &Pair,
+    off: usize,
+    carrier: &Curve3<f64>,
+    (t0, t1): (f64, f64),
+    what: &str,
+) {
+    let on = |i| geom_brep::read_edge_incidence(carrier, t0, t1, pair.wall(i), band());
+    on(1 - off).unwrap_or_else(|e| panic!("{what}: the other wall holds it: {e:?}"));
+    let Err(PcurveCertifyError::Incidence(read)) = on(off) else {
+        panic!("{what}: the wall does not hold it");
+    };
+    match got {
+        Err(CertifyError::Incidence(refused)) => assert_eq!(refused, read, "{what}"),
+        other => panic!("{what}: {other:?}"),
+    }
 }
 
 /// Two walls under keys, `first` inserted first so its key is the lower,
@@ -413,8 +436,8 @@ fn a_shared_row_is_symmetric_in_its_pair() {
 /// **The span is gated per wall.** The cylinder turns 1.4 rad, the
 /// annulus 1.2: over `(0, 1.3)` the rim runs past the annulus's row. Both
 /// images are rows on their walls' sides, so D2's question picks the
-/// shared row, and its certificate refuses the span past the annulus's
-/// row, on the annulus: a finding, not a witness put in its place.
+/// shared row, and its certificate reads the carrier off the annulus, a
+/// bounded patch, past the annulus's row: a finding, not a witness put in its place.
 #[test]
 fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
     let carrier = rim(1.0);
@@ -428,10 +451,8 @@ fn a_carrier_past_one_walls_row_refuses_on_that_wall() {
         .recover(&carrier, past, images)
         .expect("both images are rows on their walls' sides: the pick reads a shared row");
     let got = pair.certify(picked, &carrier, past);
-    assert!(
-        matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[1]),
-        "the annulus refuses the span past its row, definitely: {got:?}"
-    );
+    let what = "the annulus does not reach the span past its row";
+    assert_off_wall(got, &pair, 1, &carrier, past, what);
 }
 
 /// **Both operand orders recover one description.** The cylinder and the
@@ -490,7 +511,7 @@ fn both_operand_orders_recover_one_description() {
 /// outside the unit circle, a score of escalation bands, the rim is no
 /// row of the cylinder. Handed the walls' rows, D2's question picks them
 /// (the pick reads the images, not the carrier), and the shared row's
-/// certificate refuses typed on the wall whose row it is not.
+/// certificate reads it off the wall whose row it is not.
 #[test]
 fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
     let params = (0.0, TURN);
@@ -502,10 +523,8 @@ fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
         .recover(&off, params, images)
         .expect("both images are rows on their walls' sides: the pick reads a shared row");
     let got = pair.certify(picked, &off, params);
-    assert!(
-        matches!(got, Err(CertifyError::Row { surface, refusal: RowRefusal::Image(_) }) if surface == pair.keys[0]),
-        "the cylinder refuses the off rim, definitely: {got:?}"
-    );
+    let what = "the off rim is off the cylinder";
+    assert_off_wall(got, &pair, 0, &off, params, what);
 }
 
 /// The bilinear patch through `corners`, `[(u₀, v₀), (u₀, v₁), (u₁, v₀),
@@ -671,8 +690,8 @@ fn a_straight_rim_on_both_walls_rows_is_a_certified_shared_row() {
 
 /// **A straight rim's row is held to ε on each wall.** The lower wall's
 /// side half an ε below the rim is within ε of it, and the row certifies;
-/// 1.5 ε and 200 ε below it is picked, and its certificate refuses it on
-/// the lower wall.
+/// 1.5 ε (in band) and 200 ε below it is picked, and its certificate ends
+/// as the carrier's incidence read on the lower wall.
 #[test]
 fn a_straight_rim_off_one_walls_row_by_more_than_eps_refuses_on_it() {
     let (x, params) = ((-1.0, 1.0), (-2.0, 0.0));
@@ -690,10 +709,8 @@ fn a_straight_rim_off_one_walls_row_by_more_than_eps_refuses_on_it() {
         if holds {
             got.unwrap_or_else(|e| panic!("{off} ε: within ε, the row certifies: {e}"));
         } else {
-            assert!(
-                matches!(got, Err(CertifyError::Row { surface, .. }) if surface == pair.keys[1]),
-                "{off} ε: the lower wall refuses: {got:?}"
-            );
+            let what = format!("{off} ε off the lower wall");
+            assert_off_wall(got, &pair, 1, &carrier, params, &what);
         }
     }
 }

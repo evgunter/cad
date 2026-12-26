@@ -631,12 +631,26 @@ pub(crate) enum Places {
     /// Nothing: an upper bound past the band, a reading in the band, or an
     /// image or a foot that never settled.
     Unshown,
-    /// A distance measured past the band, on one surface or the other, or
-    /// a second sheet of the wall.
+    /// A distance measured past the band, on one surface or the other or
+    /// of an image from the carrier, or a second sheet of the wall.
     Measured,
     /// It refused something else: the crossing, the tube, the chart, the
     /// carrier's own data or a class no lane takes.
     Unasked,
+}
+
+impl Places {
+    /// What an image of the carrier on a wall shows where its certificate
+    /// refused it definitely at `check`: a measured miss of the image, a
+    /// bound that did not come down, or, at no check of the carrier's
+    /// distance from the image, nothing asked.
+    pub(crate) fn of_image(check: Option<crate::pcurve_cache::PcurveCheck>) -> Self {
+        match check.and_then(crate::pcurve_cache::PcurveCheck::incidence_limb) {
+            Some(SsiLimb::HullValueChart) => Self::Measured,
+            Some(_) => Self::Unshown,
+            None => Self::Unasked,
+        }
+    }
 }
 
 impl PlaneNurbsRefusal {
@@ -667,9 +681,8 @@ impl PlaneNurbsRefusal {
                 }
                 | Stop::Spent(_) => Places::Unshown,
             },
-            Self::FootPointInconclusive { .. } | Self::ArcRim(_) | Self::StatedImage { .. } => {
-                Places::Unshown
-            }
+            Self::StatedImage { iso, .. } => Places::of_image(*iso),
+            Self::FootPointInconclusive { .. } | Self::ArcRim(_) => Places::Unshown,
             Self::NotTransverse { .. }
             | Self::PcurveFit
             | Self::CarrierDomain(_)
@@ -2932,6 +2945,19 @@ pub(crate) fn limb2<T: Decide>(
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
     let read = read.map_err(refused)?;
     let (floor, upper) = (read.floor(), read.upper());
+    if matches!(read.offset, Offset::Miss { .. }) {
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("/tmp/claude-0/s/196687540365/scratchpad/edge-nurbs/miss.log")
+        writeln!(
+            f,
+            "{:?} {} {:?} floor {floor:e} upper {upper:e} band {:e}",
+            std::thread::current().name(),
+            core::any::type_name::<T>(),
+            kind,
+            band.zero()
+        )
     match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
