@@ -1543,8 +1543,8 @@ fn carrier_of(
     let member = if body.is_indexed() {
         body.at
             .iter()
-            .map(|index| {
-                let index = doc.resolve(index).ok()?;
+            .map(|at| {
+                let index = doc.resolve(&at.count).ok()?;
                 let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })

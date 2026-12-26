@@ -1004,6 +1004,8 @@ mod a_finding_names_an_edit_it_checked;
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
+#[path = "a_key_says_what_its_counts_are_of.rs"]
+mod a_key_says_what_its_counts_are_of;
 #[path = "a_list_leaves_out_members.rs"]
 mod a_list_leaves_out_members;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]

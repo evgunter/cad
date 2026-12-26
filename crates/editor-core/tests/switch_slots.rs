@@ -1082,6 +1082,7 @@ fn tag_operands(
         |p, f, r| p.try_map_slots(&mut |e| f(e), r),
         &mut |e: &editor_core::VarId| Ok::<_, core::convert::Infallible>(*e),
         &mut |_, _| Ok(next.next().expect("one tag per operand")),
+        &mut |_, key| Ok(key.iter().map(|at| at.of).collect()),
     );
     let Ok(retagged) = retagged;
     *node = retagged;

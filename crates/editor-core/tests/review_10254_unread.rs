@@ -150,7 +150,7 @@ fn draw(rng: &mut fuzz::Rng, doc: &ProfileDoc, at: usize) -> Option<Edit> {
         // Another member of the same family.
         Operand::Select { mut body, names } if body.is_indexed() => {
             let n = body.at.len();
-            body.at[rng.below(n)] = Formula::count(rng.below(2) as i64);
+            body.at[rng.below(n)] = Formula::count(rng.below(2) as i64).into();
             Operand::Select { body, names }
         }
         other => other,

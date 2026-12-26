@@ -433,13 +433,13 @@ fn a_key_moved_between_two_splices_rebuilds_the_list() {
     assert_eq!(corners(&kept), fresh, "the kept run is the fresh one");
 }
 
-/// **An edit that changes a family's rank asks again for the members left
-/// out of it**: the family's index nested under another, every key left out
-/// of it names too few indices. The edit is refused, so the document can
-/// still be saved. Red if a list that leaves one member out, or two, is
-/// passed over.
+/// **A key left out of a family whose index is nested under another names
+/// no member of it** (DESIGN `[repetition.keys]`): it is short enough to be
+/// a row's, and is of another index than the family's outermost. The list
+/// refuses, saying so, and the document saves and opens. Red if the key is
+/// read as the row at its count.
 #[test]
-fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
+fn a_key_of_a_family_nested_under_another_index_names_none_of_it() {
     let nested = |doc: &ProfileDoc, k: VarId| {
         let (doc, h) = fixture::index(doc.clone(), "h", 2);
         let after = Some(Formula::var(h, Dimension::Count));
@@ -455,24 +455,18 @@ fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     };
     for keys in [&[0][..], &[0, 1]] {
         let (doc, _, row, k) = row_of(3);
-        let (doc, _) = insert(doc, assemble(vec![less(row, keys)]));
-        let refused = nested(&doc, k).err();
-        assert!(
-            matches!(refused, Some(EditError::IndexedRead { .. })),
-            "{keys:?}: {refused:?}"
-        );
+        let (doc, list) = insert(doc, assemble(vec![less(row, keys)]));
+        let nested = nested(&doc, k).expect("the edit lands");
+        assert_unfit(&nested, list, &format!("{keys:?}"));
     }
     // A row, read or left out: what was row 1 is not member (1, …) of a
     // family of three indices.
     for entry in [&[1][..], &[]] {
         let (doc, _, grid, [i, _]) = grid_of(2);
         let out: &[&[i64]] = if entry.is_empty() { &[&[1]] } else { &[] };
-        let (doc, _) = insert(doc, assemble(vec![cells(grid, entry, out)]));
-        let refused = nested(&doc, i).err();
-        assert!(
-            matches!(refused, Some(EditError::IndexedRead { .. })),
-            "row {entry:?} less {out:?}: {refused:?}"
-        );
+        let (doc, list) = insert(doc, assemble(vec![cells(grid, entry, out)]));
+        let nested = nested(&doc, i).expect("the edit lands");
+        assert_unfit(&nested, list, &format!("row {entry:?} less {out:?}"));
     }
     // Read whole, the family may be keyed otherwise, and the file opens.
     let (doc, _, row, k) = row_of(3);
@@ -480,6 +474,18 @@ fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     let doc = nested(&doc, k).expect("no reader names a member");
     let text = editor_core::save(&doc, Tol::witness()).expect("saves");
     assert!(editor_core::load(&text, Tol::witness()).is_ok(), "opens");
+}
+
+/// `list` refuses a key that names no member, and `doc` saves and opens.
+#[track_caller]
+fn assert_unfit(doc: &ProfileDoc, list: RecipeNodeId, what: &str) {
+    let why = refusal(&run(doc), list);
+    assert!(
+        matches!(why, NodeErrorKind::MemberKeyUnfit { .. }),
+        "{what}: {why:?}"
+    );
+    let text = editor_core::save(doc, Tol::witness()).expect("saves");
+    assert!(editor_core::load(&text, Tol::witness()).is_ok(), "{what}");
 }
 
 /// **The at-rest check reads what a list holds**: a block standing where a

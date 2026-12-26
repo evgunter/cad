@@ -418,6 +418,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::PastSessionBox { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
+        | K::MemberKeyUnfit { .. }
         | K::MemberLeftOut { .. }
         | K::MemberRefused { .. }
         | K::TwoBinders { .. }

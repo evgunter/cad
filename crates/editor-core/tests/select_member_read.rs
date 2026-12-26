@@ -90,7 +90,10 @@ fn a_member_is_selected_by_its_own_names_and_carried_as_the_familys() {
     );
     assert_eq!(select.body.at.len(), 1, "the selection holds its one index");
     assert_eq!(
-        doc.written(&editor_core::Expr::var(select.body.at[0], Dimension::Count)),
+        doc.written(&editor_core::Expr::var(
+            select.body.at[0].count,
+            Dimension::Count
+        )),
         Formula::count(2),
         "the index is the selection's own count"
     );
@@ -137,7 +140,10 @@ fn a_member_read_at_the_familys_own_index_is_stored_as_written() {
     let select = selection_of(&doc, fillet);
     assert_eq!(
         select.body,
-        BodyRead::indexed(doc.output(xs, 0).expect("the family's read"), vec![k]),
+        BodyRead::keyed(
+            doc.output(xs, 0).expect("the family's read"),
+            vec![editor_core::KeyCount { of: k, count: k }]
+        ),
         "`xs[k]` is stored as written"
     );
     assert_eq!(
@@ -378,7 +384,7 @@ fn side_on_member(
         .into_iter()
         .find_map(|id| {
             let select = doc.selection(id)?;
-            select.body.is_indexed().then(|| select.body.at[0])
+            select.body.is_indexed().then(|| select.body.at[0].count)
         })
         .expect("the side is a member read");
     (doc, k, top, index, o)

@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    BodyRead, Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId,
-    Spell, VarDef, VarId, VarKind,
+    BodyRead, Doc, Evaluation, KeptMember, KeyCount, Node, Operand, PortKind, ProfileProgram,
+    RecipeNodeId, Spell, VarDef, VarId, VarKind,
 };
 
 use pncad::select::SplitHalf;
@@ -185,7 +185,7 @@ pub(crate) fn shown_by(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     var: VarId,
-    at: &[VarId],
+    at: &[KeyCount<VarId>],
 ) -> Option<ReadBody> {
     match doc.var(var)?.def() {
         VarDef::Output { node, port } => {
@@ -298,7 +298,7 @@ fn taken_by(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     var: VarId,
-    at: &[VarId],
+    at: &[KeyCount<VarId>],
 ) -> Option<(RecipeNodeId, Covers)> {
     shown_by(doc, reader, var, at).map(|shown| (shown.node, shown.covers))
 }
@@ -310,7 +310,7 @@ pub(crate) enum Named {
     /// and for a shorter one every member of its row, which may have none.
     Members(Vec<u32>),
     /// No member and no row, though each index has a value: a count came
-    /// down.
+    /// down, or the key is of other indices than the family's.
     Gone,
     /// An index has no value there.
     Unsaid,
@@ -324,9 +324,15 @@ pub(crate) fn named_by(
     doc: &Doc<ProfileProgram>,
     reader: Option<&KeptMember>,
     family: RecipeNodeId,
-    key: &[VarId],
+    key: &[KeyCount<VarId>],
 ) -> Named {
-    let values = key.iter().map(|&index| doc.count_at(index, reader));
+    let reach = doc.node_reach(family);
+    let chain = reach.chain().unwrap_or_default();
+    let of_its = key.len() <= chain.len() && key.iter().zip(chain).all(|(at, &of)| at.of == of);
+    if !of_its {
+        return Named::Gone;
+    }
+    let values = key.iter().map(|at| doc.count_at(at.count, reader));
     let (Some(values), Some(members)) = (values.collect::<Option<Vec<i64>>>(), doc.members(family))
     else {
         return Named::Unsaid;
@@ -338,8 +344,6 @@ pub(crate) fn named_by(
         .filter(|(_, member)| covers(member))
         .map(|(place, _)| place)
         .collect();
-    let reach = doc.node_reach(family);
-    let chain = reach.chain().unwrap_or_default();
     // A row with no member in it is there where the outer indices reach it.
     let there = || {
         chain.get(..key.len()).is_some_and(|outer| {
@@ -367,7 +371,7 @@ pub(crate) fn members_read(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: RecipeNodeId,
-    at: &[VarId],
+    at: &[KeyCount<VarId>],
 ) -> Option<Vec<u32>> {
     let rank = doc.node_reach(family).chain()?.len();
     let position = |reader: Option<&KeptMember>| match named_by(doc, reader, family, at) {
@@ -461,7 +465,10 @@ fn reads(
                 .cloned()
                 .unwrap_or_else(|| BodyRead::plain(var));
             let entry = match node.family_read(seat) {
-                Some(less) => Spell::less(read, less.to_vec()),
+                Some(less) => Spell::All {
+                    family: read,
+                    less: less.to_vec(),
+                },
                 None => Spell::One(read),
             };
             crate::lists::shows(doc, id, &entry)

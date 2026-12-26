@@ -80,7 +80,7 @@ fn indices(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: OperandSlot) -> 
         .and_then(|at| at.body_read(slot))
         .map(|read| {
             (read.at.iter())
-                .map(|&index| format!("{:?}", doc.var(index).map(|var| var.def())))
+                .map(|at| format!("{:?}", doc.var(at.count).map(|var| var.def())))
                 .collect()
         })
         .unwrap_or_default()

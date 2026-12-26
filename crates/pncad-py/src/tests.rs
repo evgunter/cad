@@ -2318,6 +2318,7 @@ fn node_error_tags_are_the_published_words() {
         PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         UnfinishedLeaf => "unfinished_leaf",
         MemberOutOfRange => "member_out_of_range",
+        MemberKeyUnfit => "member_key_unfit",
         MemberLeftOut => "member_left_out",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",

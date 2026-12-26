@@ -2243,7 +2243,7 @@ pub(crate) fn drawn_member(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: VarId,
-    at: &[VarId],
+    at: &[pncad::document::KeyCount<VarId>],
 ) -> Option<crate::nodes::DrawnBody> {
     let shown = crate::world::shown_by(doc, reader, family, at)?;
     let crate::world::Covers::Only(bodies) = &shown.covers else {
@@ -4140,7 +4140,9 @@ pub(crate) fn operand_said(
     };
     // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
+    let at: Vec<i64> = (read.at.iter())
+        .filter_map(|at| at.count.as_integer())
+        .collect();
     let member = if at.is_empty() {
         String::new()
     } else {
