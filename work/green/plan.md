@@ -7,7 +7,18 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 GREEN is a standing daily job (Ev, 2026-12-22): the GREEN orchestrator
 reads each night's nightly and opens a sitting whenever a P0 or P1 row is
-open, closing it (`status: ready`) when none is. The 12-23 sitting closed
+open, closing it (`status: ready`) when none is. The 12-24 to 12-26 sitting
+closed every P0 and P1 then open, across three nightlies
+(133, 166 and 157 failing tests): the six and fourteen unrowed nightly reds
+(PRs 11054, 11198, 11266, 11275), the 29 rows filed overnight on 12-24/25
+(PRs 11093, 11187, 11220, 11173, 11277, 11304), the fourteen filed during
+12-25, the P0 among them pinned on SPLICE's PR 10816 (PRs 11320, 10793,
+11407, 11598), and the seven filed 12-26 (PRs 11615, 11632, 11633). Three
+sphere rows from NEARPOINT's PR 10193 were mended by NEARPOINT (PR 11271),
+and the impeller's one-ulp move at its PR 11180 was re-pinned. Main's build
+and lint broke several times on 12-25/26 between merges that never met each
+other's gate; the owners mended most of them, and GREEN the slow-set and
+libm-count drifts (PRs 11238, 11615). The 12-23 sitting closed
 every P1 then open: two stale rows (PR 10157), the endpoint census
 (PR 10164: interim pin until CERTREAD's PR 9946 retires it, row at P2),
 ten unrowed nightly reds (PR 10198), TESSLIE's section-end poses at 1e-12

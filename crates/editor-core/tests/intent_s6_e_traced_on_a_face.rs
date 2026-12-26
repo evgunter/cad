@@ -42,7 +42,7 @@ fn cylinder_at(centre: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![disc_at(cx())],
+            loops: vec![disc_at(cx()).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -109,7 +109,7 @@ fn boss_on_face(
         &doc,
         body,
         face,
-        vec![LoopProgram::Chain(boss_steps())],
+        vec![LoopProgram::Chain(boss_steps()).into()],
         OnFace {
             slides,
             traced: vec![traced],
@@ -312,12 +312,15 @@ fn slab(doc: ProfileDoc, x: [f64; 2], y: [f64; 2], h: f64) -> (ProfileDoc, Recip
     let (doc, outline) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(x[0]), len(y[0])],
-                [len(x[1]), len(y[0])],
-                [len(x[1]), len(y[1])],
-                [len(x[0]), len(y[1])],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(x[0]), len(y[0])],
+                    [len(x[1]), len(y[0])],
+                    [len(x[1]), len(y[1])],
+                    [len(x[0]), len(y[1])],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -352,10 +355,13 @@ fn turned_cylinder(
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(centre[0]), len(centre[1])],
-                radius: len(RADIUS),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(centre[0]), len(centre[1])],
+                    radius: len(RADIUS),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -528,12 +534,15 @@ fn a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt() {
     let (doc, outline) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(-1.5), len(-1.5)],
-                [len(1.5), len(-1.5)],
-                [len(1.5), len(1.5)],
-                [len(-1.5), len(1.5)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(-1.5), len(-1.5)],
+                    [len(1.5), len(-1.5)],
+                    [len(1.5), len(1.5)],
+                    [len(-1.5), len(1.5)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -590,7 +599,7 @@ fn a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves() {
         &doc,
         top().0,
         top().1,
-        vec![disc_at(len(0.0))],
+        vec![disc_at(len(0.0)).into()],
         on(Vec::new()),
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -625,7 +634,7 @@ fn a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves() {
         &doc,
         top().0,
         top().1,
-        vec![LoopProgram::Chain(steps)],
+        vec![LoopProgram::Chain(steps).into()],
         on(vec![pick(Operand::output(drilled, 0), hole)]),
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -649,7 +658,7 @@ fn a_chart_on_a_missing_member_refuses_typed() {
         &doc,
         missing,
         cap(cylinder, CapEnd::Start),
-        vec![disc_at(len(0.0))],
+        vec![disc_at(len(0.0)).into()],
         OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -829,10 +838,13 @@ fn tilted_on_a_corner_frame(value: f64) {
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(3.0), len(0.5)],
-                radius: len(RADIUS),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(3.0), len(0.5)],
+                    radius: len(RADIUS),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: Some(editor_core::DrawnOn {
                 frame: turned,
@@ -867,10 +879,13 @@ fn a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved() 
         &doc,
         BodyRead::plain(Operand::output(block, 0)),
         cap(block, CapEnd::End),
-        vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(RADIUS),
-        }],
+        vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(RADIUS),
+            }
+            .into(),
+        ],
         editor_core::OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),
