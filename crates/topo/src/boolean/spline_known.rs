@@ -868,6 +868,56 @@ mod known_row_rows {
         assert_eq!(known.found.len(), 1, "with where it was found");
     }
 
+    /// **What the glue door decides about two walls' faces stays on its
+    /// record**, inside the pair's candidate: the section is read later, by
+    /// the guard and the join, with the rows and corners handed in as facts,
+    /// and nobody decides them again. The door leaves what
+    /// [`super::add_shared`] decides alone, in order, and names the pair
+    /// standing; one with a row that did not certify it names unread, with
+    /// what was decided. Red where the door answers clear, where it gathers
+    /// outside the candidate, and where a refused row reads as standing.
+    #[test]
+    fn what_the_door_decides_of_two_walls_stays_on_its_record() {
+        use crate::boolean::Glue;
+        use crate::boolean::glue::section_door;
+        use crate::face_boxes::Indexed;
+        use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
+        let said = |verdicts: &[Verdict]| -> Vec<_> {
+            verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+        };
+        for (push, certifies) in [(0.0, true), (in_band_push(), false)] {
+            let ((a, f, sf), (b, g, sg)) = (sheet(0.0), sheet(push));
+            let bracket = Bracket::open();
+            let alone = super::shared((&a, f, &sf), (&b, g, &sg), &[], band());
+            let want = bracket.finish();
+            assert_eq!(alone.is_ok(), certifies, "the premise at {push:e}");
+            let (ia, ib) = (Indexed::fresh(&a, band()), Indexed::fresh(&b, band()));
+            let bracket = Bracket::open();
+            let (table, _) = section_door(&ia, &ib, (&Glue::none(), &[]), None, band());
+            let record = bracket.finish();
+            assert_eq!(table.uncertified((&a, f), (&b, g)).is_none(), certifies);
+            let named: Vec<_> = (record.marks.iter().filter_map(|m| m.candidate()))
+                .map(|(read, _)| read)
+                .collect();
+            let read = if certifies {
+                CandidateRead::Stands
+            } else if record.escalations.is_empty() {
+                CandidateRead::Unread
+            } else {
+                CandidateRead::Undecided
+            };
+            assert_eq!(named, [read], "pushed {push:e}");
+            let from = record.marks[0].before;
+            assert_eq!(said(&record.verdicts[from..]), said(&want.verdicts));
+            assert_eq!(record.escalations.len(), want.escalations.len());
+            let corner = super::SplineKnownRead::SharedCorner.erased();
+            assert!(
+                said(&want.verdicts).iter().any(|v| v.0 == corner),
+                "pushed {push:e}: the walls' corners are decided"
+            );
+        }
+    }
+
     /// **A row that does not certify refuses the face pair that asked for
     /// it, and no other on the two walls**: `A`'s wall is cut in two faces,
     /// `B`'s is bent in band under its low side, and `B`'s face stops short
@@ -904,7 +954,7 @@ mod known_row_rows {
             for order in [[lower, upper], [upper, lower]] {
                 let mut reader = SectionTable::reader(None, None, band());
                 for f in order {
-                    reader.hold_splines((&a, f, ka, &sa), (&b, g, kb, &sb), &[]);
+                    let _ = reader.hold_splines((&a, f, ka, &sa), (&b, g, kb, &sb), &[]);
                 }
                 let table = reader.finish();
                 let kept = |f| table.uncertified((&a, f), (&b, g));

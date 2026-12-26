@@ -83,12 +83,13 @@ on the square drill the section runs level at the seams).
   and the results add up. **Two lofted cylinders on one plane** build as a
   union and a subtract at the closed form (7.6619759 against 7.6619755, and
   4.5832149 against 4.5832147), and the other two pairs as a subtract.
-- **Their intersections, and one union, refuse
-  `CarryRefused { DivisionUnread }`** (`Interior::chords`,
-  `crates/topo/src/boolean/ops.rs`): whether a rim of the shared plane's cap
-  and the section edge laid on it run one path does not read
-  (`census::edges_are_one_path`), so the record of the glued caps is not
-  carried.
+- **Their intersections refused `CarryRefused { DivisionUnread }`**, which
+  PR 10867 has since cured
+  ([its row](a-cap-rim-and-the-section-edge-on-it-read-as-no-one-path-refuses-the-common-part.md)).
+- **The union of the two barrels** passes the carry with 10867 and then
+  answers `ResultInvalid`: `RowInterval` and `ResidualExceeded { MapResidual }`
+  on four half-edges. Stale rows on a re-described edge are one reading of
+  it, not checked: TOPO's `topo/described-rows-stay-current` is about those.
 - **The union of cylinders of two heights refuses `RingIslandUnread`**,
   which is `re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge`
   by its text (not checked at the site).

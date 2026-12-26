@@ -653,8 +653,8 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             // What the faces share is decided here and read off the table by
             // whoever asks for the section, so its decisions stay on record.
             read_candidate(SECTION_PAIRS, place, || {
-                table.hold_splines((a, fa, ka, &sa), (b, fb, kb, &sb), settled);
-                (CandidateRead::Stands, ())
+                let read = table.hold_splines((a, fa, ka, &sa), (b, fb, kb, &sb), settled);
+                (read, ())
             });
             continue;
         }

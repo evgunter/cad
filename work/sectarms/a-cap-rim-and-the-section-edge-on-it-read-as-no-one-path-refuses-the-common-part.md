@@ -2,8 +2,9 @@
 id: a-cap-rim-and-the-section-edge-on-it-read-as-no-one-path-refuses-the-common-part
 kind: issue
 title: Two lofts on one sketch plane: whether a cap's rim and the section edge laid on it are one path does not read, and the common part refuses
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -36,3 +37,19 @@ traced yet: it needs stop 4's build. By reading alone, PR 10706 at
 510bd4c097 (an edge of a glued face lies on its partner by the glue's
 record) does not reach it: it changes neither `is_copy` nor
 `edges_are_one_path`.
+
+## Closed
+
+Cured by PR 10867, which the scratch build above predates: the carry reads
+the join's own note of the operand edge a minted chord runs along
+(`join::Connected::along`, read by `Interior::is_copy`). With it merged into
+that build all three intersections build, two cylinders of one height at
+1.69997057 and of two heights at 1.27497792, both the closed form. With
+`is_copy` told to ignore the note all three refuse again, with the same
+records.
+
+The union of the two barrels passes the carry and then answers
+`ResultInvalid` (`RowInterval`, and `ResidualExceeded { check: MapResidual }`
+on four half-edges). That one is carried by stop 4 of
+[the crossing lofts](two-crossing-lofts-refuse-every-boolean.md), which it
+stands behind.

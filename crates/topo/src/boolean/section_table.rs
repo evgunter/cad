@@ -67,6 +67,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
+use geom_core::k_stats::CandidateRead;
 use geom_core::{Band, Real};
 
 use super::spline_known::{self, Known};
@@ -326,12 +327,16 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// there refuses by name and none reads the walls as apart. Nor can it
     /// run through the inside of a face it was not read off: it lies along
     /// a side of both charts, and no face reaches past its chart.
+    ///
+    /// Answers how the pair was read: unread where a row it shares did not
+    /// certify, and standing otherwise, never clear, since the section is
+    /// read later on what was decided here.
     pub(super) fn hold_splines(
         &mut self,
         (a, fa, ka, sa): (&Body<T>, FaceKey, SurfaceKey, &geom::Surface<T>),
         (b, fb, kb, sb): (&Body<T>, FaceKey, SurfaceKey, &geom::Surface<T>),
         settled: &[(FaceKey, FaceKey)],
-    ) {
+    ) -> CandidateRead {
         let band = self.band;
         let held = self
             .table
@@ -341,7 +346,9 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         let Shared { known, uncertified } = held.shared.get_or_insert_default();
         if let Err(e) = spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band) {
             uncertified.insert((fa, fb), e);
+            return CandidateRead::Unread;
         }
+        CandidateRead::Stands
     }
 
     /// The table read.
