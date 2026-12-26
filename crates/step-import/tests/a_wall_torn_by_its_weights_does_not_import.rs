@@ -55,11 +55,12 @@ fn a_wall_torn_by_its_weights_does_not_import() {
     let read = |w: f64| import_step(&file(w), &ImportOptions::default(), Tol::witness());
     let sound = read(MIDDLE).unwrap_or_else(|e| panic!("the sound barrel: {}", e.render()));
     assert!(matches!(sound, StepImport::Solid { .. }));
-    for factor in [3.0, 1.0001] {
-        let got = read(MIDDLE * factor);
-        if let Err(e) = &got {
-            println!("REFUSED at {factor}: {}", e.render());
-        }
-        assert!(got.is_err(), "torn by a factor {factor}, it imports");
-    }
+    let imported: Vec<f64> = [3.0, 1.0001]
+        .into_iter()
+        .filter(|factor| read(MIDDLE * factor).is_ok())
+        .collect();
+    assert!(
+        imported.is_empty(),
+        "torn by a factor {imported:?}, it imports"
+    );
 }

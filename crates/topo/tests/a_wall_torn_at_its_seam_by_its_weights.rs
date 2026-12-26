@@ -8,6 +8,7 @@
 use geom::NurbsSurface;
 use geom_brep::ChartAxis;
 use geom_core::Tol;
+use topo::PcurveMintError;
 use topo::test_support::{
     barrel, barrel_solid_one_face, barrel_volume, finished, pinned_volume, weighted,
 };
@@ -40,12 +41,10 @@ fn a_wall_torn_at_its_seam_builds_no_body() {
         assert!(apart > 2.0 * tol.eps(), "{w}: the rows part by {apart:e}");
         for (axis, last) in STATED {
             let got = barrel_solid_one_face(&wall, axis, last, tol);
-            if let Err(e) = &got {
-                println!("REFUSED {w} {axis:?} {last}: {e} | {e:?}");
-            }
             assert!(
-                got.is_err(),
-                "weight {w}, closed in {axis:?}, stated on the last side: {last}: a body"
+                matches!(got, Err(PcurveMintError::LoopDiscontinuity { .. })),
+                "weight {w}, closed in {axis:?}, stated on the last side: {last}: {:?}",
+                got.map(|_| "a body")
             );
         }
     }
@@ -75,9 +74,9 @@ fn a_wall_whose_seam_weights_are_in_proportion_builds() {
             let body = barrel_solid_one_face(&wall, axis, side, tol)
                 .unwrap_or_else(|e| panic!("{what}, closed in {axis:?}, {side}: {e}"));
             let body = finished(what, body, tol);
-            let read = pinned_volume(what, &body, tol);
             // Weights that differ along `u` move the wall between the rows.
             if others == 1.0 {
+                let read = pinned_volume(what, &body, tol);
                 let off = (read.volume - barrel_volume()).abs();
                 assert!(off <= read.volume_pad + 1e-12, "{what}: {off:e} off");
             }
