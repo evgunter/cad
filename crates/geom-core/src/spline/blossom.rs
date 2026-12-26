@@ -334,21 +334,20 @@ fn step(x: Interval, y: Interval, (t, s): (Interval, Interval)) -> Interval {
 /// skipped. A cut out of order, or a segment that is empty or not
 /// finite, refuses every coefficient.
 ///
-/// **The restriction cut's fast form, for a reader that meets it**:
-/// every reader of `derivative`'s cut pieces meets them with a second
-/// enclosure, which absorbs its width: SSI's cut box with the whole
+/// **The restriction cut's fast form, for a reader that absorbs its
+/// width.** Every reader of `derivative`'s cut pieces meets them with a
+/// second enclosure: SSI's cut box with the whole
 /// cell's, and `geom`'s `NurbsSurface::rect_jet` with the quotient rule
-/// over its pyramid-restricted net. Unmet it is up to 417× wider per
+/// over its pyramid-restricted net. SSI's box chain pads each piece's hull
+/// by its tube's rung, many times ε, where this widens it by some
+/// roundings. Unmet it is up to 417× wider per
 /// coefficient than the pyramid on the same inputs (measured at
 /// `cut_pieces`), so a row read as it comes restricts at
 /// [`restrict_segment`].
 // The negated guard refuses a NaN cut, where `a < s0` would pass it.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub(crate) fn split_restrict(
-    row: &[Interval],
-    (s0, s1): (f64, f64),
-    (a, b): (f64, f64),
-) -> Vec<Interval> {
+#[must_use]
+pub fn split_restrict(row: &[Interval], (s0, s1): (f64, f64), (a, b): (f64, f64)) -> Vec<Interval> {
     if row.is_empty()
         || !(s0 <= a && a <= b && b <= s1 && s0 < s1 && s0.is_finite() && s1.is_finite())
     {

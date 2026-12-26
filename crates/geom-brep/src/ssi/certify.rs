@@ -140,7 +140,7 @@ use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
-use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
+use geom_core::spline::{KnotVector, RingRefinement, split_restrict};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
     Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
@@ -1903,15 +1903,14 @@ struct SpanRows {
 
 impl SpanRows {
     /// The control hull of the carrier over `part` of the span: each
-    /// row restricted to it ([`restrict_segment`], which is knot
-    /// insertion at the part's ends to full multiplicity),
-    /// de-homogenized and hulled. `None` where a row or the quotient is
-    /// refused.
+    /// row restricted to it ([`split_restrict`], whose roundings the
+    /// link's pad absorbs), de-homogenized and hulled. `None` where a row
+    /// or the quotient is refused.
     fn part(&self, part: (f64, f64)) -> Option<Box3> {
         let [x, y, z, w] = &self.rows;
-        let w = restrict_segment(w, self.span, part);
+        let w = split_restrict(w, self.span, part);
         let cartesian =
-            |channel: &[Interval]| dehomogenize(&restrict_segment(channel, self.span, part), &w);
+            |channel: &[Interval]| dehomogenize(&split_restrict(channel, self.span, part), &w);
         let (x, y, z) = (cartesian(x)?, cartesian(y)?, cartesian(z)?);
         let mut points = x.iter().zip(&y).zip(&z).map(|((x, y), z)| Box3 {
             x: *x,
