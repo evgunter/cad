@@ -93,6 +93,13 @@
 //! - A meeting must read ON the chart, the carrier's point within the
 //!   band of the chart's at the meeting's chart point; two within the
 //!   band of each other refuse.
+//! - **A walk asked for a face leaves the rest of its surface out**
+//!   ([`isolate_on`], [`OffTheFace`]): a box whose whole chart box the
+//!   caller reads off the face, past the band, holds no meeting of the
+//!   face and settles, at any size. So a meeting the walk can't isolate
+//!   (one on the chart's edge, a graze, or a span lying along the chart)
+//!   refuses only where the face may hold it. A box the caller reads in,
+//!   in band or not at all goes on as any other.
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
 //! past the blocks it starts from.
@@ -253,6 +260,21 @@ const HALVINGS: u32 = 3 * NARROWINGS;
 // work-bound: construction — the crossing's stored parameter is read off the box reached
 const PARTS: usize = 512;
 
+/// How many boxes past its blocks a walk opens before it asks which lie off
+/// the face ([`OffTheFace`]); a box at the floor is asked about whatever the
+/// count. **Cost alone**: reading a face's trim costs more than a walk of a few
+/// boxes, which is what isolated meetings take.
+/// No answer about the face rests on it. A meeting off the face may be
+/// listed at one count and not at another, and the caller drops it.
+// work-bound: construction — past it a box is left out as off the face where it would be cut on, so a meeting off the face is listed or not, and the caller drops it either way
+const ASK_PAST: usize = 128;
+
+/// **Whether every point of a chart box, `[u, v]`, lies off the face, past
+/// the band** in metres along the surface: what the caller that asks for one
+/// face's meetings hands the walk ([`isolate_on`]). `false` wherever that is
+/// not decided.
+pub type OffTheFace<'a> = &'a dyn Fn([(f64, f64); 2]) -> bool;
+
 /// How far a box at the floor is grown, in its own sides, for the test
 /// to reach a meeting beside it: the one growth (by its sides) every box
 /// gets, and at the floor four times them, a work bound with no answer
@@ -286,11 +308,6 @@ impl Cell {
         Self(core::array::from_fn(|k| {
             (self.0[k].0.min(o.0[k].0), self.0[k].1.max(o.0[k].1))
         }))
-    }
-
-    /// Whether no side of it has an `f64` strictly inside.
-    fn is_a_point(self) -> bool {
-        self.0.iter().all(|s| s.1 <= s.0.next_up())
     }
 
     fn strictly_within(self, o: Self) -> bool {
@@ -746,6 +763,16 @@ impl<'a, T: Decide> SpanCarrier<'a, T> {
     }
 }
 
+/// What meeting a box with its image came to ([`Pair::met_with_its_image`]).
+enum Met {
+    /// The meet took nothing more off it.
+    Still(Cell),
+    /// It was still shrinking.
+    Shrinking(Cell),
+    /// The image misses it: it holds no solution.
+    Missed,
+}
+
 /// The pair, read over boxes of the state.
 struct Pair<'a, T: CertifiedBounds> {
     path: Path<'a, T>,
@@ -833,65 +860,72 @@ impl<T: CertifiedBounds> Pair<'_, T> {
 
     /// The meeting in `x`, which the test proved there, narrowed: met with
     /// its image until the meet stops shrinking, and by its parts where that
-    /// is slow, as on a box whose partials spread wide, or across a seam the
-    /// wall runs at two speeds beside.
-    fn narrow(&self, mut x: Cell) -> Cell {
-        for _ in 0..NARROWINGS {
-            let Some(next) =
-                image(x.0, self.at(x.mid()), &self.jacobian(x)).and_then(|k| Cell(k).meet(x))
-            else {
-                return x;
-            };
-            if next == x {
-                return x;
-            }
-            x = next;
+    /// is slow, as on a box across a seam that the wall runs at two speeds
+    /// beside.
+    fn narrow(&self, x: Cell) -> Cell {
+        match self.met_with_its_image(x) {
+            Met::Still(x) => x,
+            Met::Shrinking(x) => self.narrow_by_parts(x),
+            Met::Missed => x,
         }
-        self.narrow_by_parts(x)
+    }
+
+    /// `x` met with its image until the meet stops shrinking or
+    /// [`NARROWINGS`] are spent.
+    fn met_with_its_image(&self, mut x: Cell) -> Met {
+        for _ in 0..NARROWINGS {
+            let Some(k) = image(x.0, self.at(x.mid()), &self.jacobian(x)) else {
+                return Met::Still(x);
+            };
+            match Cell(k).meet(x) {
+                Some(next) if next == x => return Met::Still(x),
+                Some(next) => x = next,
+                None => return Met::Missed,
+            }
+        }
+        Met::Shrinking(x)
     }
 
     /// **The one solution in `x` narrowed by the parts that can hold it**:
     /// `x` cut at the wall's seams, so that each part's partials are one
-    /// side's, then every part met with its own image and halved, round after
+    /// side's, then every part met with its image and halved, round after
     /// round. A part whose image misses it holds no solution and goes; what
     /// stays holds the one `x` was proved to have, and the box handed back is
-    /// round all of it.
+    /// round all of it. It is done when one part is left that its image takes
+    /// nothing more off, or when halving along each of the three coordinates
+    /// takes nothing off the whole.
     fn narrow_by_parts(&self, x: Cell) -> Cell {
         let mut parts = match &self.cover {
             Some(cover) => cover.turns.sides(x),
             None => vec![x],
         };
         let mut held = x;
+        let mut idle = 0;
         for _ in 0..HALVINGS {
-            parts.retain_mut(|p| {
-                match image(p.0, self.at(p.mid()), &self.jacobian(*p)) {
-                    Some(k) => match Cell(k).meet(*p) {
-                        Some(met) => {
-                            *p = met;
-                            true
-                        }
-                        None => false,
-                    },
-                    // Nothing read over it: it may hold the solution.
-                    None => true,
+            let mut still = true;
+            parts.retain_mut(|p| match self.met_with_its_image(*p) {
+                Met::Still(met) => {
+                    *p = met;
+                    true
                 }
+                Met::Shrinking(met) => {
+                    *p = met;
+                    still = false;
+                    true
+                }
+                Met::Missed => false,
             });
             let Some(all) = parts.iter().copied().reduce(Cell::round) else {
                 return held;
             };
+            idle = if all == held { idle + 1 } else { 0 };
             held = all;
-            if parts.len() > PARTS || parts.iter().all(|p| p.is_a_point()) {
+            if (still && parts.len() == 1) || idle == 3 || parts.len() > PARTS {
                 return held;
             }
             parts = parts
                 .into_iter()
-                .flat_map(|p| {
-                    if p.is_a_point() {
-                        vec![p]
-                    } else {
-                        p.halves(self.widest(p).0).to_vec()
-                    }
-                })
+                .flat_map(|p| p.halves(self.widest(p).0))
                 .collect();
         }
         held
@@ -1276,6 +1310,21 @@ pub struct Isolated {
     turns: Turns,
 }
 
+/// [`isolate_on`] over the whole chart: no box is off it.
+///
+/// # Errors
+///
+/// [`isolate_on`]'s.
+pub fn isolate<T: CertifiedBounds>(
+    carrier: &SpanCarrier<'_, T>,
+    params: (T, T),
+    chart: &NurbsSurface<T>,
+    closed: ClosedIn,
+    band: Band,
+) -> Result<Isolated, SplineFaceRefusal> {
+    isolate_on(carrier, params, chart, closed, band, None)
+}
+
 /// **The walk** (module docs): every meeting of `carrier` over `params`
 /// with `chart`, each isolated by the Krawczyk test and read clear of the
 /// span's and the chart's creases, every decision taken on an enclosure.
@@ -1284,17 +1333,41 @@ pub struct Isolated {
 /// [`settle`] places them; the curve × face table's lane composes the
 /// three ([`crate::NurbsLane::chart_meetings`]).
 ///
+/// With `off`, every meeting of the face it reads: one off the face may be
+/// listed or left out, so its caller places each on the face and reads
+/// nothing from their number.
+///
 /// # Errors
 ///
 /// [`SplineFaceRefusal`], as its variants say.
-// `!(a < b)` is deliberate: a NaN end refuses.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
-pub fn isolate<T: CertifiedBounds>(
+pub fn isolate_on<T: CertifiedBounds>(
     carrier: &SpanCarrier<'_, T>,
     params: (T, T),
     chart: &NurbsSurface<T>,
     closed: ClosedIn,
     band: Band,
+    off: Option<OffTheFace<'_>>,
+) -> Result<Isolated, SplineFaceRefusal> {
+    isolate_asking(
+        carrier,
+        params,
+        chart,
+        closed,
+        band,
+        off.map(|off| (off, ASK_PAST)),
+    )
+}
+
+/// [`isolate_on`], asking past the count beside `off` ([`ASK_PAST`]).
+// `!(a < b)` is deliberate: a NaN end refuses.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+fn isolate_asking<T: CertifiedBounds>(
+    carrier: &SpanCarrier<'_, T>,
+    params: (T, T),
+    chart: &NurbsSurface<T>,
+    closed: ClosedIn,
+    band: Band,
+    off: Option<(OffTheFace<'_>, usize)>,
 ) -> Result<Isolated, SplineFaceRefusal> {
     let unread = SplineFaceRefusal::Unread;
     let path = Path::of(carrier).ok_or(unread(
@@ -1468,7 +1541,9 @@ pub fn isolate<T: CertifiedBounds>(
         Budget::past(blocks.len()).left(),
     ));
     let mut budget = Budget::new(cap.limit());
+    let mut opened = 0_usize;
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {
+        opened += 1;
         if held(&found, &ends, x, turns) {
             return Step::Settled;
         }
@@ -1583,6 +1658,12 @@ pub fn isolate<T: CertifiedBounds>(
         wanting.note(&clear);
         for (_, want) in lacked.iter().filter(|(by, _)| turns.covers(*by, x)) {
             wanting = wanting.then(*want);
+        }
+        // A box wholly off the face holds none of its meetings.
+        if off.is_some_and(|(off, past)| {
+            (at_floor || opened > blocks.len().saturating_add(past)) && off([x.0[1], x.0[2]])
+        }) {
+            return Step::Settled;
         }
         if !at_floor {
             let [lo, hi] = x.halves(k);
@@ -1874,6 +1955,9 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod past_end_rows;
+
+#[cfg(test)]
+mod off_the_face_rows;
 
 #[cfg(test)]
 mod crossing_parameter_rows;
