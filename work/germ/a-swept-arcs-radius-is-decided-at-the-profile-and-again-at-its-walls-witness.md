@@ -72,4 +72,4 @@ ring with `RingTorus::of_sizes` and decide only what is new.
 
 ## Merged from `a-validated-arcs-radius-is-held-raw-past-its-gate`
 
-The same raw radius (`geom_core::Arc2`, held by `profile::SegmentKind::Arc`) is minted a third time where a sweep circles the arc. `sweep::swept::validated_arc_radius`, read by the infallible `placed_segment_spec_about`, mints a `Size` it can only panic on (`ARC_RADIUS_PAST_THE_BAND`). The validated arc holding the `Size` its gate decided retires that panic together with the two `WallInvariant` mints above. The profile crate owns the type.
+The same raw radius (`geom_core::Arc2`, held by `profile::SegmentKind::Arc`) is minted a third time where a sweep circles the arc. `sweep::swept::validated_arc_radius`, read by the infallible `placed_segment_spec`, mints a `Size` it can only panic on (`ARC_RADIUS_PAST_THE_BAND`). The validated arc holding the `Size` its gate decided retires that panic together with the two `WallInvariant` mints above. The profile crate owns the type.

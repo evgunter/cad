@@ -63,7 +63,8 @@ fn unbuilt_kind(refused: &RevolveError) -> Option<SurfaceKind> {
                     ..
                 },
         } => Some(*kind),
-        RevolveError::SliverRim { escalation, .. } => match escalation.rung() {
+        RevolveError::SliverRim { escalation, .. }
+        | RevolveError::SliverJoin { escalation, .. } => match escalation.rung() {
             WedgeRung::Kind(kind) => Some(kind),
             _ => None,
         },
