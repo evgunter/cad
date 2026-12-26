@@ -897,14 +897,16 @@ pub mod test_support {
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
-        RingFaceOps, StraddleSeat, arc_chain_over_the_jump, assert_every_chord_named_by_the_fence,
-        brick, brick_with_fresh_keys, computed_edge_channels, crossed_blocks_on_one_top, cube_into,
-        cyl_arc_at, cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
-        describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
-        fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
-        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
+        RingFaceOps, ShelfSeat, StraddleSeat, arc_chain_over_the_jump,
+        assert_every_chord_named_by_the_fence, brick, brick_with_fresh_keys,
+        computed_edge_channels, crossed_blocks_on_one_top, cube_into, cyl_arc_at, cyl_wall_sheet,
+        cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube, describe_as_intersections,
+        drill_hole, every_chord_stated_as_its_pair, face_facing, flush_seat, fresh_keyed_body,
+        geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line, mapped_cube,
+        mef_unit_circle, overhang_seat, plane, plane_every_face, plant_disc_face, plant_ring_face,
+        prism, prism_ops, prism_z, set_sheet_sense, spike_overhang_seat, split_plane,
+        straddle_seat, tool_on_a_block_corner, turned_brick, unit_circle_from,
+        wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
@@ -2111,9 +2113,7 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 #[cfg(any(test, feature = "test-support"))]
 // pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
 // rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
-// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
-// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
-// carry why
+// HALF-EDGE: it cannot discharge the whole-body claim by itself, and its own docs carry why
 // tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
 // no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
@@ -2217,7 +2217,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
-pub use rows::{FateRead, SlitRead, SplitRuleRead};
+pub use rows::{FateRead, SlitRead, SplitFinishRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
@@ -2243,9 +2243,7 @@ pub use splitting::{
     SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
-pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
-};
+pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;

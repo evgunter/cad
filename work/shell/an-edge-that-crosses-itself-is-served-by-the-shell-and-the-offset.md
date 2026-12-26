@@ -1,7 +1,7 @@
 ---
 id: an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset
 kind: issue
-title: An offset spline edge that crosses itself is served: no reading asks one edge against itself
+title: No offset door reads a moved spline edge against itself, so the offset serves one that crosses itself
 status: open
 opened: 2026-12-25
 priority: P1
@@ -13,7 +13,12 @@ cost: M
 one spline edge crosses itself. `crates/topo/src/edges_apart.rs` reads a
 moved edge against every *other* edge of its faces
 (`edges_stand_apart`, the loop over `edges[i + 1..]`), and never against
-itself. Tier 3 reads no spline edge, so it passes the body too.
+itself. When the table below was taken, tier 3 read no spline edge and
+passed the body too. It now reads the edge of a flat face against itself
+(`topo/src/loop_crossing.rs`, "An edge against itself"), so the shell should
+refuse where it finishes the body, with nothing said of the wall. This body
+has not been run since. `replace_face_offset` finishes no body and asks
+nobody else.
 
 **The body** (from the review of PR 10916). A prism of height 3, its caps at
 `z = 0` and `z = 3`, whose outline is one cubic B-spline edge and two lines:
@@ -45,7 +50,6 @@ other (`shell::walls_cross`) and the draft's four readings (`draft.rs`,
 "Why the body that comes back does not cross itself") are right for faces
 with no such edge.
 
-**The shape of a fix.** One edge read against itself: cut where the curve
-has turned by less than half a turn, so that no piece can meet itself, and
-the pieces read against each other as two edges that share an end are
-(`curve_pair::apart_past_ends`).
+**The shape of a fix.** `edges_stand_apart` reads each moved edge as tier 3
+does: the parts of it that run on (`curve_pair::parts_that_run_on`), each
+against the others as two edges that share an end are.

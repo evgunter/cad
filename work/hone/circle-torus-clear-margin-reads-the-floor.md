@@ -5,7 +5,7 @@ title: The circle × torus subdivision reads its clear margin through the whole 
 status: open
 opened: 2026-10-03
 priority: P2
-cost: M
+cost: E
 refs: [degree-2-subdivision-doors-carry-no-root-slack-meter, 3973]
 ---
 
@@ -92,3 +92,34 @@ The orchestrator ruled (option C) by `[verdicts]`. The circle × torus door now 
 ## Title (2026-12-24, tracker clean-up)
 
 The title said that the margin reads the floor. It reads the ceiling since 2026-11-09, so nothing unsound is left. What stands is L above: a bound read over each piece, for the root answers the ceiling refuses.
+
+## Read 2026-12-26 (nothing run)
+
+The bound this row calls L looks built, by the unit that moved the door
+onto the conic's distance. `circle_torus::torus_method` now sends a circle
+to `ellipse_torus::torus_walk`, which calls `conic_distance::walk`. On a
+torus that walk steps the quartic but converts it to metres piece by piece:
+its `Fourth::Everywhere` carries
+`per_metre: Some(&|m, w| distance.step_per_metre(radii, m, w))`, read at
+the piece's middle `m` and half-width `w`, not over the whole shell. The
+frame's own `f_per_metre_hi` is 1 with no `residual_reach`, so
+`f_per_metre_surface` and the shell's ceiling are gone from this door.
+
+Next step: re-run the 2026-11-09 near-graze family on the door as it
+stands, to see whether the refused `Miss` and root answers came back. If
+they did, the row likely closes.
+
+## Second read 2026-12-26 (nothing run)
+
+L, the bound this row still asked for,
+is built: `conic_distance::walk` gives a torus's quartic
+`ConicDistance::step_per_metre`, `|δ + 2r|·Q` at its most over the piece
+`[m − w, m + w]`, and `half_angle`'s clear test divides by it in place of the
+frame's. A near-graze stretch no longer costs the circle its other roots:
+`certified_subdivision_past` records the refused piece as a window and walks
+on, and `cross::Walked::of_walk` keeps the roots beside it. The 2026-11-09
+near-graze family was not run again, so how many answers came back is not
+measured.
+
+**What is left** is that one measurement. The row stands on a liveness cost,
+so it closes when the family shows that the lost answers came back.

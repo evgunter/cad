@@ -819,6 +819,11 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 /// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
 /// the spans do.
 ///
+/// A pair whose method is a walk is asked that first, and where it stands
+/// apart has no meeting: the walk spends its budget on two edges close
+/// beside each other, and names points beside a shared end that are the
+/// corner's.
+///
 /// The escalations are on the log only
 /// where a fault stands open: a reader whose corner arm reads a shared end
 /// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
@@ -834,19 +839,29 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     asked: MeetingAsked,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
-    use geom_brep::curve_pair::apart_past_ends;
+    use geom_brep::curve_pair::{apart_past_ends, walked};
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
+            let apart =
+                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
+            let walked = walked(a, b);
+            if walked && apart() {
+                let none = Meetings {
+                    shared: None,
+                    points: Vec::new(),
+                    beside: Box::default(),
+                    undecided: None,
+                };
+                return (Ok(none), None);
+            }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {
                 (Err(refusal), _) => Some(refusal.fault),
                 (Ok(met), MeetingAsked::Whole) => met.undecided,
                 (Ok(_), MeetingAsked::Whether) => None,
             };
-            let apart =
-                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
-            let open = fault.filter(|&fault| stands_open(fault, apart));
+            let open = fault.filter(|&fault| stands_open(fault, || !walked && apart()));
             (met, open)
         },
         |(_, open)| open.is_some(),

@@ -65,3 +65,25 @@ torus. Main `47e40f0185`, ε 1e-9:
 Each refuses `CrossingInsertion { DescriptionUncertified { TangentDriftUnargued { surface: Torus } } }`:
 the cut splits the joint, and a piece of it is a tangency that `argued_drift`
 does not certify. Elbows, bosses, capsules and ball-nosed bores do not hit it.
+
+## Read 2026-12-26 (nothing run)
+
+Does the stated bound hold for the pose of the pipe table, a carrier that is
+exactly a meridian of the bend's torus? By hand, yes, for that operand's term.
+Worth a second reader before anything rests on it.
+
+- Along a meridian the direction across the carrier is the parallel's, a
+  principal one, so its curvature is `cos φ/(R + r cos φ)`. Its derivative in
+  `φ` is `−R sin φ/(R + r cos φ)²`, at most `R/(R − r)²` a radian. This is the
+  whole rate, with the `∇³F` term in it.
+- In `circle_span_bounds` (`crates/geom-brep/src/tangent.rs`) `dev_rot` is at
+  its clamp there, `dev = r`, since the circle's centre is `R` off the axis.
+  The stated rate is then `8r/r_eff² = 8R²/(r(R − r)²)`, which is `8R/r` times
+  the true one, so over 8 times.
+- The flare's operand is coaxial with that circle, if it is revolved about the
+  joint's axis, and its term is zero already.
+- What still refuses the cut is the gate: `TangentSpanBounds::argued_drift`
+  sees only `dev`, not that the carrier is a meridian. `off_axis` would have to
+  carry the pose.
+- Not covered: a carrier only near a meridian (centre or axis off by up to
+  the band), any other off-coaxial torus carrier, and the cone.
