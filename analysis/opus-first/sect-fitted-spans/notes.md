@@ -7,4 +7,4 @@ Verdict NOT-MERGEABLE-AS-IS; 4 MAJOR (M1 slim tori lost DEMONSTRATED; M2 CellBud
 Adjudication sent to the lane 23:15Z (union). Not taken: 360 window; constants' register (docs only); miss at samples kept, told in body.
 R1 correction message: coverage only.
 coder byte 186 (even: A=R1, B=R2; odd: A=R2, B=R1)
-Item 6(e): fair. Identical briefs, no relaxation, neither review interrupted. Coded 2026-12-25 by a fresh agent, blind to the mapping. Tally as coded: 3 (A 1, B 2).
+2026-12-26 05:20Z: fix pass, first rule in at 76909a760f. R1 (same agent) dispatched on the certificate delta 004f7ce526..76909a760f only; a re-review, not a new draw (rule 3).
