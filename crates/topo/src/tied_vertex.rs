@@ -1072,9 +1072,9 @@ fn bend_off<T: Decide>(
     band: Band,
 ) -> Option<Result<Sign, IntoCornerRefused>> {
     let k = d.bend.dot(n) - bend.section(d.dir, n)?;
-    let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
-        (lo.min(b.extent), hi.min(b.reach))
-    });
+    // MUTANT m10: the corner's sides' extents not levered at.
+    let _ = bounds;
+    let (below, above) = (d.extent, d.reach);
     match geom_brep::decide_at_lever(
         (
             TiedVertexRead::IntoCornerBend,
