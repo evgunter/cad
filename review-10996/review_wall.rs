@@ -591,12 +591,50 @@ fn hidden(from: u64, n: u64, tol: Tol) {
     }
     println!("two pieces beside one: {} of {} built hold a turn; one piece each: {} of {}", found[0], built[0], found[1], built[1]);
 }
+/// Random lofts of 2 to 4 tilted sections, each an outline of 3 to 5 sides,
+/// lines and arcs, or a circle of two or three arcs, at any v-degree: the same
+/// question of each.
+fn hidden_any(from: u64, n: u64, tol: Tol) {
+    let least = std::env::var("RV_LEAST").ok().map_or(1e-3, |x| x.parse().unwrap());
+    let (mut built, mut found) = (0, 0);
+    for seed in from..from + n {
+        let mut d = Draw(seed.wrapping_mul(0x5851_f42d_4c95_7f2d) ^ 0x77);
+        let k = 2 + d.pick(3);
+        let v = 1 + d.pick(k - 1);
+        let sides = 3 + d.pick(3);
+        let round = d.pick(4) == 0;
+        let arcs = 2 + d.pick(2);
+        let start = d.of(-3.0, 3.0);
+        let base: Vec<f64> = (0..sides).map(|_| TAU * d.of(-0.12, 0.12) / sides as f64).collect();
+        let (mut z, mut lean) = (0.0, 0.0);
+        let (mut secs, mut ms) = (vec![], vec![]);
+        for i in 0..k {
+            let r = d.of(0.7, 1.4);
+            let l = if round { circle(r, (0.0, 0.0), start, arcs) } else {
+                let q: Vec<P> = (0..sides).map(|j| { let t = TAU * j as f64 / sides as f64 + base[j] + d.of(-0.08, 0.08); (r * t.cos(), r * t.sin()) }).collect();
+                let sw: Vec<f64> = (0..sides).map(|_| [0.0, d.of(0.1, 1.6), d.of(1.7, 3.0), d.of(-0.5, -0.05)][d.pick(4)]).collect();
+                ring(&q, &sw)
+            };
+            secs.push(vec![turn(&l)]);
+            let t = d.of(0.0, TAU);
+            if i > 0 { z += d.of(0.4, 1.3); lean += d.of(-0.3, 0.5) }
+            ms.push(Affine3::translation(Vec3::new(d.of(-0.2, 0.2) * i as f64, d.of(-0.2, 0.2) * i as f64, z)) * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(t.cos(), t.sin(), 0.0), lean));
+        }
+        let places = sweep::test_support::rigid_places(&ms, tol);
+        let l = match loft_body::<f64>(&secs, &places, &LoftMatch::InOrder, v, tol) { Ok(l) => l, Err(e) => { println!("REFUSED {seed} {:.90}", format!("{e:?}")); continue } };
+        built += 1;
+        let t = turns(&l.body, least);
+        if !t.is_empty() { found += 1; println!("HIDDEN {seed} sections {k} v {v} sides {sides} round {round}: {} edges, {}", t.len(), t[0]) }
+    }
+    println!("{found} of {built} built hold a turn inside an edge");
+}
 fn turn_of(l: &[Side]) -> ProfileLoop<f64> { turn(l) }
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (from, n): (u64, u64) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let tol = Tol::witness();
+    if a[0] == "hidden_any" { return hidden_any(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "hidden" { return hidden(a[1].parse().unwrap(), a[2].parse().unwrap(), tol) }
     if a[0] == "pieces" { return pieces(tol) }
     if a[0] == "balls" { return balls(tol) }
