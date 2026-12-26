@@ -9,7 +9,6 @@ use geom_core::spline::ParamRange;
 
 use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
 use super::net::{PatchNet, PatchRect, RVec3, norm, widen};
-use crate::props::PropsError;
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
@@ -365,41 +364,23 @@ fn area_gauge_failure_message(area: Interval, denominator: f64) -> String {
 /// The A2 gauge as the patch lanes spend it: one call per certified
 /// return ([`area_gauge_ok`] carries the calibration).
 ///
-/// **Over a net of numbers it is a tripwire for a defect**, and asserts.
 /// The `cfg!` guard keeps the perimeter bound — the only part of this
 /// that costs anything — out of a build that compiles the assertion
 /// away, and the perimeter arrives as a thunk for the same reason.
 /// The message is built only on failure.
 ///
-/// **Over a net that holds an interval a wide area says nothing of a
-/// defect**: a pole or a weight over a box moves the area itself, and the
-/// members' areas may lie as far apart. It is refused there, in every
-/// build, and a narrower box lifts it.
-///
-/// # Errors
-///
-/// [`PropsError::QuadratureUnsupported`] for a net that holds an interval,
-/// where the area is wider than the gauge allows.
+/// **Asked over a net of numbers alone.** Over a net that holds an interval
+/// a wide area is no sign of a defect: a pole or a weight over a box moves
+/// the area itself, so the members' areas may lie as far apart. The
+/// enclosure is the answer there, however wide.
 #[inline]
-pub(super) fn area_gauge(
+pub(super) fn debug_assert_area_gauge(
     net: &PatchNet<'_>,
     area: Interval,
     perimeter_caller: f64,
     perimeter_lo: &dyn Fn() -> f64,
-) -> Result<(), PropsError> {
-    if !net.is_of_numbers() {
-        let denominator = area_gauge_denominator(perimeter_lo(), perimeter_caller);
-        return if area_gauge_ok(area, denominator) {
-            Ok(())
-        } else {
-            Err(PropsError::QuadratureUnsupported {
-                what: "a spline face whose control points or weights are intervals so wide \
-                       that its area is not known to the size of its boundary: a narrower \
-                       box may be measured",
-            })
-        };
-    }
-    if cfg!(debug_assertions) {
+) {
+    if cfg!(debug_assertions) && net.is_of_numbers() {
         let denominator = area_gauge_denominator(perimeter_lo(), perimeter_caller);
         debug_assert!(
             area_gauge_ok(area, denominator),
@@ -407,7 +388,6 @@ pub(super) fn area_gauge(
             area_gauge_failure_message(area, denominator)
         );
     }
-    Ok(())
 }
 
 /// The window between two adjacent cuts of a [`PatchRect`] side.

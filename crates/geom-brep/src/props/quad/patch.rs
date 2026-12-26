@@ -9,8 +9,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_gauge, area_midpoint_taylor,
-    boundary_chord_perimeter_lo, cut_window,
+    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
+    boundary_chord_perimeter_lo, cut_window, debug_assert_area_gauge,
 };
 use super::cells::{
     advance_block, cell_count, cell_midpoint, knot_aligned_cuts, remainder_cell_u,
@@ -541,7 +541,8 @@ fn nurbs_patch<T: Decide, R>(
     // the rule window (> 4 per direction). ----
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
-        area_gauge(net, area, perimeter, &perimeter_lo)
+        debug_assert_area_gauge(net, area, perimeter, &perimeter_lo);
+        Ok(())
     };
     if let Some(exact) =
         patch_flux_exact(&s, su.as_ref(), sv.as_ref(), kv_u, kv_v, (u0, u1, v0, v1))

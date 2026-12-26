@@ -8,8 +8,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_gauge, area_midpoint_taylor,
-    boundary_chord_perimeter_lo,
+    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
+    boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, advance_block, cell_count, cell_midpoint,
@@ -681,7 +681,8 @@ pub(super) fn rational_patch<T: Decide, R>(
     };
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
-        area_gauge(net, area, perimeter, &perimeter_lo)
+        debug_assert_area_gauge(net, area, perimeter, &perimeter_lo);
+        Ok(())
     };
     drive(&CellLane {
         read: &read,
@@ -771,22 +772,21 @@ mod tests {
         }
     }
 
-    /// **A face over weights so wide that its area says nothing is refused,
-    /// and no defect.** A bilinear square a unit wide, its weights `1` over
-    /// ± each per cent to 60: it is measured while they are narrow, and the
-    /// area holds the square's; from some width on it is refused, first
-    /// where the area is wider than the gauge allows. *Breaks if* a wide net trips
-    /// the assertion that a defect trips.
+    /// **A face over weights however wide is answered by its enclosure**,
+    /// and trips no assertion that a defect trips. A bilinear square a unit
+    /// wide, its weights `1` over ± a hundredth to a half: the area holds the
+    /// square's. *Breaks if* the area gauge is asked over a net of intervals,
+    /// whose width is the box's.
     #[test]
-    fn a_face_over_a_box_too_wide_for_its_area_is_refused_and_no_defect() {
+    fn a_face_over_a_wide_box_of_weights_answers_its_enclosure() {
         let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
         let square =
             [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| [pt(x), pt(y), pt(0.5)]);
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
-        let read = |half: f64| {
+        for half in [0.01, 0.1, 0.3, 0.5] {
             let w = Interval::from_bounds(1.0 - half, 1.0 + half);
             let net = PatchNet::enclosed(&kv, &kv, &square, &[w; 4]).unwrap();
-            crate::props::quad::nurbs_patch_face::<f64>(
+            let face = crate::props::quad::nurbs_patch_face::<f64>(
                 &net,
                 (0.0, 1.0, 0.0, 1.0),
                 4.0,
@@ -794,26 +794,10 @@ mod tests {
                 band,
                 &mut |_, _| Ok(true),
             )
-        };
-        let mut refused = Vec::new();
-        for percent in 1..=60 {
-            match read(f64::from(percent) / 100.0) {
-                Ok(face) => {
-                    let area = face.bounds.area;
-                    assert!(
-                        area.lo() <= 1.0 && 1.0 <= area.hi(),
-                        "{percent} %: {area:?}"
-                    );
-                    assert!(refused.is_empty(), "{percent} %: {refused:?}");
-                }
-                Err(PropsError::QuadratureUnsupported { what }) => refused.push(what),
-                Err(e) => panic!("{percent} %: {e:?}"),
-            }
+            .unwrap_or_else(|e| panic!("{half}: {e:?}"));
+            let area = face.bounds.area;
+            assert!(area.lo() <= 1.0 && 1.0 <= area.hi(), "{half}: {area:?}");
         }
-        assert!(
-            refused.len() < 60 && refused[0].contains("a narrower box may be measured"),
-            "{refused:?}"
-        );
     }
 
     /// **The M8-3 flip** of `rational_patch_refuses_typed`: the same

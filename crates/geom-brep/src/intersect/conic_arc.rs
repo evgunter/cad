@@ -317,7 +317,14 @@ impl core::fmt::Display for ConicArcError {
                 "the open conic's window is too long for its spans to be counted: how far \
                  apart its ends stand on the branch did not read as a finite ratio"
             ),
-            Self::Carrier(e) => write!(f, "its arc refused as a NURBS curve: {e}"),
+            Self::Carrier(e) => match e.refusal() {
+                SplineError::WeightSignUndecided { margin, .. } => write!(
+                    f,
+                    "a weight of its arc is {margin}, not shown positive for every value it \
+                     stands for"
+                ),
+                _ => write!(f, "its arc refused as a NURBS curve: {e}"),
+            },
         }
     }
 }
