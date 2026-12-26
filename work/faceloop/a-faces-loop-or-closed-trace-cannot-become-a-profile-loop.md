@@ -2,11 +2,12 @@
 id: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
 kind: issue
 title: A picked edge loop, or a face's whole closed trace, cannot become a profile loop: an elbow off a hollow cylinder's end is re-typed by hand
-status: parked
+status: closed
 opened: 2026-11-20
+closed: 2026-12-26
+pr: 11672
 priority: P1
 cost: M
-blocked_on: [a-click-on-an-edge-of-the-sketched-face-writes-its-loop]
 ---
 
 
@@ -151,3 +152,11 @@ the union with the pipe refuses
 (`work/heldrecords/a-pipe-does-not-union-with-an-elbow-revolved-off-its-own-cap.md`,
 P0). After U3, the same by two clicks and Revolve. The elbow joins its
 pipe only when the HELDRECORDS row closes.
+
+## Closed
+
+2026-12-26, by U2 (PR 11597, the form) and U3 (PR 11672, the click). An elbow
+on a pipe's end is the end face, its two rims clicked, and Revolve, with no
+number typed. A loop along another face's **trace**, or part of an outline, is
+`part-of-an-outline-or-a-section-where-no-edge-exists-has-no-profile-form`
+(PROFILE).

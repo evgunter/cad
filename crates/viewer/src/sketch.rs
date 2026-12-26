@@ -2302,7 +2302,11 @@ pub fn drawn_beside_face_loops(
     (
         preview_replayed(
             (plane, read),
-            (&resolved, &at, of_face),
+            Placed {
+                steps: &resolved,
+                at: &at,
+                of_face,
+            },
             replays,
             tol,
             chord,
@@ -2384,12 +2388,26 @@ fn written_steps(
 /// A replay of a whole chain with its record.
 type Recorded = Result<(Drawn, ReplayStructure), ReplayError<f64>>;
 
+/// The loops of a profile being previewed, by where each is written:
+/// those that steps draw, and those of the face, already drawn.
+struct Placed<'a> {
+    /// Per loop that steps draw, its resolved steps.
+    steps: &'a [Vec<Step<f64>>],
+    /// Per loop that steps draw, its written place.
+    at: &'a [usize],
+    /// Each loop of the face beside its written place, in order.
+    of_face: Vec<(usize, PreviewLoop)>,
+}
+
 /// [`preview`]'s drawing of loops already resolved, each beside its
-/// replay and its written place (`at`), with the loops of the face
-/// (`of_face`, by written place) set among them.
+/// replay, with the loops of the face set among them.
 fn preview_replayed(
     (plane, read): (SketchPlane<f64>, ReadAs),
-    (resolved, at, of_face): (&[Vec<Step<f64>>], &[usize], Vec<(usize, PreviewLoop)>),
+    Placed {
+        steps: resolved,
+        at,
+        of_face,
+    }: Placed<'_>,
     replays: Vec<Recorded>,
     tol: Tol,
     chord: f64,

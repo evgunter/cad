@@ -2,8 +2,10 @@
 id: a-click-on-an-edge-of-the-sketched-face-writes-its-loop
 kind: unit
 title: Sketching on a face, a click on one of its edges writes that face's loop (FACELOOP U3, the viewer's half)
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-26
+pr: 11672
 priority: P1
 cost: M
 parent: a-faces-loop-or-closed-trace-cannot-become-a-profile-loop
@@ -89,3 +91,20 @@ With U2, closes `a-faces-loop-or-closed-trace-cannot-become-a-profile-loop`
 
 **Single (STYLE)**, difficulty **M**: a gesture over a door U2 has
 already proven; the reviewer checks the click's routing and the README.
+
+## Closed
+
+2026-12-26. While a profile on a face is selected and no tool is open, a
+click on an edge of that face is `SessionOp::TakeFaceLoop`, one `SetProgram`
+that adds the loop the edge is on. Which loop that is, and whether the profile
+holds it, is the document layer's one answer, `loop_at_edge`
+(`crates/editor-core/src/eval/mod.rs`). `crates/viewer/tests/face_loop_click.rs`
+holds the elbow, in both orders of the clicks and through the app.
+
+- **The first check: the order does not matter.** Validation finds the outer
+  loop by containment (`crates/profile/src/validate.rs`).
+- **A pointer above is out of date.** No chain is latched on the sketched face,
+  so neither `Chain` nor `DrawOnFace` grew an entry: the form takes faces and
+  datums, and the click is on a profile that is already made.
+- **Revolve had no axis to offer** for a profile that holds a face's loop, and
+  **the editor previewed nothing of it**. Both are fixed here.

@@ -90,3 +90,12 @@ another body (here), and the corners that a mirror swaps (REFS). (U2's lane)
   stored form, and U2's review is more likely to move names and refusals.
   Single style review, letter M. The Python spelling stays with PYDOOR, which
   has an orchestrator.
+
+## 2026-12-26 — U3 built
+
+A click on an edge of the face that a selected profile is drawn on adds that
+edge's loop to the profile (PR 11672, stacked on U2's PR 11597). It adds one
+read to the document layer, `loop_at_edge`. Two faults were found on the way
+and fixed: Revolve had no axis to offer for a profile that holds a face's loop,
+and the profile editor previewed nothing of one. The parent row closes with it.
+(U3's lane)
