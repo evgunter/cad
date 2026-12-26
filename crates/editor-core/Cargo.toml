@@ -192,3 +192,8 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# PROBE (never merged): the review's documents, driven under each spelling.
+[[test]]
+name = "rv_held"
+path = "tests/rv_held.rs"

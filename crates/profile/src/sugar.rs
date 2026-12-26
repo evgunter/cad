@@ -155,6 +155,15 @@ pub(crate) fn split_half_tan<T: Real>(across: T, along: T, len: T) -> T {
 /// length without them. At `f64` the two err alike.
 pub(crate) fn split_half_tan_held<T: Real>(sense: ArcSweep, held: T, along: T, len_sq: T) -> T {
     let len = (len_sq / held.powi(2)).sqrt();
+    // PROBE (never merged): mutants of this function alone.
+    match crate::rv_mode::get() {
+        11 => return split_half_tan(T::one(), along / held, len),
+        12 => return split_half_tan(sense.sign(), along / held, (len_sq / held).sqrt()),
+        13 => return split_half_tan(sense.sign(), along, len),
+        14 => return split_half_tan_near(sense.sign(), along / held, len),
+        15 => return (len - along / held) / sense.sign(),
+        _ => {}
+    }
     split_half_tan(sense.sign(), along / held, len)
 }
 

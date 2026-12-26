@@ -5015,7 +5015,39 @@ fn tangent_arc<T: Real>(
     let (along, across) = (u.dot(d), u.perp_dot(d));
     // The side `b` was decided on is `across`' sign.
     let held = side.sign::<T>() * across;
-    let x = crate::sugar::split_half_tan_held(side, held, along, d.norm_squared());
+    // PROBE (never merged): the spelling under review beside main's and mutants.
+    let x = match crate::rv_mode::get() {
+        // main's
+        1 => crate::sugar::split_half_tan(across, along, d.norm()),
+        // the chord's norm over `held`, two roots' worth of form apart
+        2 => crate::sugar::split_half_tan(side.sign(), along / held, d.norm() / held),
+        // the sense dropped from the split
+        3 => crate::sugar::split_half_tan(
+            T::one(),
+            along / held,
+            (d.norm_squared() / held.powi(2)).sqrt(),
+        ),
+        // `held` for its square
+        4 => crate::sugar::split_half_tan(
+            side.sign(),
+            along / held,
+            (d.norm_squared() / held).sqrt(),
+        ),
+        // `across` for `held`
+        5 => crate::sugar::split_half_tan_held(side, across, along, d.norm_squared()),
+        // the cancelling arm at every turn
+        6 => crate::sugar::split_half_tan_near(
+            side.sign(),
+            along / held,
+            (d.norm_squared() / held.powi(2)).sqrt(),
+        ),
+        // the root of `1 + (along/held)²`, which has no square of the chord
+        7 => {
+            let t = along / held;
+            crate::sugar::split_half_tan(side.sign(), t, (T::one() + t.powi(2)).sqrt())
+        }
+        _ => crate::sugar::split_half_tan_held(side, held, along, d.norm_squared()),
+    };
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
     // The tangents at the ends are the departure at `a` and, at `b`, the
     // departure reflected across the chord ([`crate::radial_from_tangent`]).
@@ -9387,6 +9419,10 @@ mod fillet_stored_form {
 /// [`crate::sugar::split_half_tan`]'s first arm alone,
 /// `across/(len + along)`, which cancels past a half turn. Each probe
 /// is #5403's: a target 2.7 m of arc short of the full turn.
+#[cfg(test)]
+#[path = "path/rv_held_hunt.rs"]
+mod rv_held_hunt;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod stored_arc_landing {

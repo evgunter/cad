@@ -155,6 +155,30 @@ mod fillet_select;
 pub mod gate;
 pub mod lift;
 pub mod path;
+/// PROBE (never merged): which spelling of a tangent arc's quarter-tangent
+/// runs, `RV_MODE` in the environment or [`set`] on this thread.
+#[doc(hidden)]
+pub mod rv_mode {
+    use std::cell::Cell;
+    use std::sync::OnceLock;
+    static ENV: OnceLock<u32> = OnceLock::new();
+    thread_local!(static HERE: Cell<Option<u32>> = const { Cell::new(None) });
+    /// The mode in force.
+    pub fn get() -> u32 {
+        HERE.with(Cell::get).unwrap_or_else(|| {
+            *ENV.get_or_init(|| {
+                std::env::var("RV_MODE")
+                    .ok()
+                    .and_then(|m| m.parse().ok())
+                    .unwrap_or(0)
+            })
+        })
+    }
+    /// Sets it on this thread.
+    pub fn set(mode: u32) {
+        HERE.with(|h| h.set(Some(mode)));
+    }
+}
 mod round_leg;
 mod seg;
 mod stride;
