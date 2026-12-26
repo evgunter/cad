@@ -3597,6 +3597,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::SplineSideUnread { .. } => "spline_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
+        ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",
         ValidationError::ChartSingularityUndecided { .. } => "chart_singularity_undecided",
         ValidationError::WrapTipOffChartSingularity { .. } => "wrap_tip_off_chart_singularity",
