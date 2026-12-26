@@ -59,3 +59,8 @@ C, round 6: signs Ev's form over its own, with three repairs. By message, cumula
 C, round 6: harness 340,573 in all.
 
 B, round 6: signs Ev's form over its own, with `whole`, both rates at a tie, and the bare form alone for flat faces that overlap. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 76, 'cache_creation_input_tokens': 891473, 'cache_read_input_tokens': 6197948, 'output_tokens': 83220} 2026-12-25T23:33:35.521Z 2026-12-26T02:06:33.043Z
+B, round 6: harness 327,989 in all.
+
+A, round 6: signs Ev's form over its own, with `whole`; the struts as a `min offset` of whole axes where B and C write a `min distance`. Harness 262,980 in all. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 88, 'cache_creation_input_tokens': 695331, 'cache_read_input_tokens': 5304853, 'output_tokens': 91706} 2026-12-25T23:33:35.521Z 2026-12-26T02:06:46.853Z
+
+**Concluded after round 6.** All three sign Ev's form over their own.
