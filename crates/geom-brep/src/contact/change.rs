@@ -30,13 +30,13 @@ use super::{
     PieceRead, PosedRow, explore, row_pieces,
 };
 
-/// How many times a bracket is halved: a place within `2^-50` of its knot
+/// How many times a bracket is halved: a place within `2^-52` of its knot
 /// span, which the Newton step then squares.
 // work-bound: unspendable — it always runs in full: the stored place is one Newton step from the part reached
-const HALVINGS: u32 = 50;
+const HALVINGS: u32 = 52;
 
 /// How far the Newton step moves a place, in its first cut, that is a zero
-/// of the sine: a halved bracket is there to some `2^-50`, so more is a
+/// of the sine: a halved bracket is there to some `2^-52`, so more is a
 /// sine that is not zero there, or too flat to say where it is. A sign that
 /// jumps between two knots a few ε apart may have a zero of its next
 /// stretch's polynomial that near before that stretch, which is no place
@@ -160,7 +160,7 @@ fn place<T: Decide>(
         })
 }
 
-/// `num / 2^HALVINGS`: whole numbers below `2^53`, so each is exact.
+/// `num / 2^HALVINGS`: whole numbers up to `2^52`, so each is exact.
 fn share<T: Real>(num: u64) -> T {
     T::integer(num) / T::integer(1_u64 << HALVINGS)
 }

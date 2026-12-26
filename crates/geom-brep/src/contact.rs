@@ -173,9 +173,11 @@ const DEPTH: u8 = 10;
 /// How many times the piece at an end of the edge is halved where a change
 /// of the crease is looked for ([`change`]): the crease has a sign beside a
 /// vertex that its faces may turn from a hair away, and the end is where
-/// one of them may come to a point.
+/// one of them may come to a point. What is left unread there is the
+/// vertex's: `2^-52` of the longest edge that the session box holds
+/// ([`geom_core::tolerance::SESSION_BOX_DIAGONAL`]) is under the least ε a run admits.
 // work-bound: construction — the edge is left whole there, with no turn read beside its end
-const END_DEPTH: u8 = 40;
+const END_DEPTH: u8 = 52;
 
 /// How many pieces the cover reads in all: a round of halving that would
 /// take it past this is not begun ([`decide_cover`]).

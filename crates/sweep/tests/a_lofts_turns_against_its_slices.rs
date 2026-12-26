@@ -880,59 +880,71 @@ fn a_refused_edge_leaves_a_body_that_stands() {
     assert!(cut > 0, "no edge is refused after a cut");
 }
 
+/// A riser over a tread as [`step_that_folds`] has them, the loft `height`
+/// tall: how the strut from the tread's near end reads, where the walls fold
+/// over the last `bands` bands of it. The riser's side is `wide` bands wide
+/// at its point, so it turns through the tread's way fast, and the walls lean
+/// by far more than a band where the strut ends; and the tread is `tread`
+/// wide at its foot, so it is still tens of bands wide where the fold starts.
+/// So neither the lean nor the wall's width leaves the edge whole.
+fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> String {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let wide = wide * zero;
+    // The riser's side runs the tread's way back at `wide * lean / 2` of the
+    // strut from its end.
+    let strut = (height * height + 2.0).sqrt();
+    let lean = 2.0 * bands * zero / (strut * wide);
+    assert!(lean > 100.0 * zero, "a lean the reading tells");
+    let foot = [
+        [2.0 - tread, 0.0],
+        [2.0, 0.0],
+        [2.0, 2.0],
+        [-3.0 - tread, 2.0],
+        [2.0 - tread, -1.0],
+    ];
+    let head = [
+        [1.0, 1.0],
+        [1.0 - wide, 1.0 - wide * lean],
+        [-2.0, 0.0],
+        [1.0, -1.0],
+    ];
+    let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
+    let out = loft_body::<f64>(
+        &[section(&foot), section(&head)],
+        &stacked_at(&[0.0, height]),
+        &sweep::test_support::vertex_struts(&[&ends]),
+        1,
+        Tol::witness(),
+    );
+    match out {
+        Ok(built) => {
+            let mut seams = built.seam_edges.iter().flatten().flatten();
+            let whole = seams.all(|seam| seam.own().is_none_or(|run| !run.is_parted()));
+            if whole { "whole" } else { "cut" }.to_owned()
+        }
+        Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold { .. }))) => "folds".to_owned(),
+        Err(e) => e.to_string(),
+    }
+}
+
 /// **A fold that lasts no farther than a band along the strut is its
-/// vertex's, and one that lasts farther is refused.** The riser's side of
-/// [`step_that_folds`] is a thousand bands wide at its point, so it turns
-/// through the tread's way fast enough that the walls lean by far more than
-/// a band where the strut ends; and the tread is a hundred wide at its
-/// foot, so half a band short of its point it is still some thirty bands
-/// wide. So neither the lean nor the wall's width leaves the edge whole, and
-/// only the length does. Where that is not decided within the band the fold
-/// refuses.
+/// vertex's, and one that lasts farther is refused**, as is one whose length
+/// is not decided within the band.
 #[test]
 fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
-    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
-    let wide = 1e3 * zero;
-    let read = |bands: f64| {
-        // The strut from the tread's near end is sqrt 3 long, and the riser's
-        // side runs the tread's way back `wide * lean / 2` of it from its end.
-        let lean = 2.0 * bands * zero / (3f64.sqrt() * wide);
-        assert!(lean > 100.0 * zero, "a lean the reading tells");
-        let foot = [
-            [-98.0, 0.0],
-            [2.0, 0.0],
-            [2.0, 2.0],
-            [-103.0, 2.0],
-            [-98.0, -1.0],
-        ];
-        let head = [
-            [1.0, 1.0],
-            [1.0 - wide, 1.0 - wide * lean],
-            [-2.0, 0.0],
-            [1.0, -1.0],
-        ];
-        let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
-        let out = loft_body::<f64>(
-            &[section(&foot), section(&head)],
-            &stacked_at(&[0.0, 1.0]),
-            &sweep::test_support::vertex_struts(&[&ends]),
-            1,
-            Tol::witness(),
-        );
-        match out {
-            Ok(built) => {
-                let mut seams = built.seam_edges.iter().flatten().flatten();
-                let whole = seams.all(|seam| seam.own().is_none_or(|run| !run.is_parted()));
-                if whole { "whole" } else { "cut" }.to_owned()
-            }
-            Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold { .. }))) => {
-                "folds".to_owned()
-            }
-            Err(e) => e.to_string(),
-        }
-    };
     assert_eq!(
-        [0.2, 0.5, 2.0, 30.0].map(read),
+        [0.2, 0.5, 2.0, 30.0].map(|bands| fold_at_a_struts_end(1.0, [100.0, 1e3], bands)),
         ["whole", "whole", "folds", "folds"]
+    );
+}
+
+/// **So it is on a strut nearly as long as the session box is wide.** Red at
+/// the least tolerance if the reading stops farther from the vertex than a
+/// band there, as it does at `2^-40` of the strut.
+#[test]
+fn a_fold_at_the_end_of_a_long_strut_is_refused() {
+    assert_eq!(
+        [0.5, 30.0, 300.0].map(|bands| fold_at_a_struts_end(900.0, [900.0, 300.0], bands)),
+        ["whole", "folds", "folds"]
     );
 }
