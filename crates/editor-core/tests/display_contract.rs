@@ -1255,7 +1255,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         (
             SnapshotError::PointRead {
                 node: held(5, "Profile"),
-                refusal: editor_core::PointRefusal {
+                refusal: Box::new(editor_core::PointRefusal {
                     slot: editor_core::OperandSlot::Point {
                         loop_: 1,
                         step: 0,
@@ -1264,7 +1264,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     fault: editor_core::PointFault::NotBefore {
                         step: editor_core::StepId::new(0, 8),
                     },
-                },
+                }),
             },
             vec![
                 "Profile 000000000005 cannot read its",

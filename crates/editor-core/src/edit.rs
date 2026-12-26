@@ -3274,7 +3274,7 @@ pub enum EditError {
         /// The profile or path reading it.
         node: SpokenNode,
         /// Where, and why.
-        refusal: crate::PointRefusal,
+        refusal: Box<crate::PointRefusal>,
     },
     /// The node this edit writes carries an indexed read, or leaves out
     /// a member, that its family cannot take
@@ -4981,10 +4981,8 @@ impl EditError {
                     ),
                 )
             }
-            Self::PointRead {
-                node,
-                refusal: crate::PointRefusal { slot, fault },
-            } => {
+            Self::PointRead { node, refusal } => {
+                let crate::PointRefusal { slot, fault } = &**refusal;
                 say!(
                     f,
                     by.mention(node),
@@ -9018,7 +9016,7 @@ fn check_points<P: crate::program::ProfilePayload>(
     new.first_read_fault().map_or(Ok(()), |(at, refusal)| {
         Err(EditError::PointRead {
             node: spoken_before_else_after(before, new, at),
-            refusal,
+            refusal: Box::new(refusal),
         })
     })
 }
@@ -9031,7 +9029,7 @@ fn place_steps<P: crate::program::ProfilePayload>(
 ) -> Result<(), EditError> {
     new.place_steps(id).map_err(|refusal| EditError::PointRead {
         node: spoken_before_else_after(before, new, id),
-        refusal,
+        refusal: Box::new(refusal),
     })
 }
 

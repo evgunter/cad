@@ -196,6 +196,9 @@ impl From<DrawnPiece> for PieceRead<crate::Formula> {
     }
 }
 
+/// Which copy a read is of ([`PieceRead::at`]).
+type Key<S> = Vec<(VarId, S)>;
+
 /// **A read of a drawn piece or a loop's entry, borrowed**: what
 /// [`Pose2Def::drawn`] answers for each definition that is one.
 #[derive(Debug, Clone, Copy)]
@@ -503,7 +506,7 @@ impl<S: Slot> Pose2Def<S> {
     }
 
     /// The step and the key of what it reads, writable ([`Self::drawn`]).
-    pub(crate) fn drawn_mut(&mut self) -> Option<(&mut S::Step, &mut Vec<(VarId, S)>)> {
+    pub(crate) fn drawn_mut(&mut self) -> Option<(&mut S::Step, &mut Key<S>)> {
         match self {
             Self::Along { piece }
             | Self::Centre { piece }
@@ -662,8 +665,8 @@ pub enum LineFault {
     /// The read names no one copy of the piece's step, or a copy of a
     /// step that is drawn once.
     Copy {
-        /// The piece.
-        piece: PieceRead,
+        /// The step.
+        step: StepId,
         /// The index of the block around the step, if one is.
         block: Option<VarId>,
     },
@@ -1185,18 +1188,19 @@ impl<P: ProfilePayload> Doc<P> {
         if !self.share_coordinates(at.node, turned) {
             return Some(LineFault::OtherCoordinates { of: at.node });
         }
-        let piece = || piece.clone();
-        match at.shape().runs_along(piece().role) {
-            None => Some(LineFault::NoSuchPiece { piece: piece() }),
-            Some(_) if !at.takes(piece().at.iter().map(|&(index, _)| index)) => {
+        match at.shape().runs_along(piece.role) {
+            None => Some(LineFault::NoSuchPiece {
+                piece: piece.clone(),
+            }),
+            Some(_) if !at.takes(piece.at.iter().map(|&(index, _)| index)) => {
                 Some(LineFault::Copy {
-                    piece: piece(),
+                    step: piece.step,
                     block: at.block(),
                 })
             }
-            Some(profile::PieceCurve::Arc | profile::PieceCurve::Ellipse) => {
-                Some(LineFault::Arc { piece: piece() })
-            }
+            Some(profile::PieceCurve::Arc | profile::PieceCurve::Ellipse) => Some(LineFault::Arc {
+                piece: piece.clone(),
+            }),
             Some(profile::PieceCurve::Straight) => None,
         }
     }

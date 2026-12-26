@@ -741,7 +741,10 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let read = || {
         let (node, refusal) = snapshot.first_read_fault()?;
         let node = snapshot.spoken(node);
-        Some(SnapshotError::PointRead { node, refusal })
+        Some(SnapshotError::PointRead {
+            node,
+            refusal: Box::new(refusal),
+        })
     };
     shape.or_else(axis).or_else(point).or_else(read)
 }
@@ -1563,7 +1566,7 @@ pub enum SnapshotError {
         /// The profile or path reading it.
         node: SpokenNode,
         /// Where, and why.
-        refusal: crate::PointRefusal,
+        refusal: Box<crate::PointRefusal>,
     },
     /// A selection whose body read no door could have written.
     SelectionBody {
@@ -2078,19 +2081,19 @@ impl crate::Say for SnapshotError {
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
-            Self::PointRead {
-                node,
-                refusal: crate::PointRefusal { slot, fault },
-            } => say!(
-                f,
-                by.mention(node),
-                format_args!(" cannot read its {}: ", slot.label()),
-                Said(fault, by),
-                format_args!(
-                    ". {}",
-                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+            Self::PointRead { node, refusal } => {
+                let crate::PointRefusal { slot, fault } = &**refusal;
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!(" cannot read its {}: ", slot.label()),
+                    Said(fault, by),
+                    format_args!(
+                        ". {}",
+                        crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                    )
                 )
-            ),
+            }
             Self::SelectionBody { var, fault } => match fault {
                 SelectionBodyFault::Unminted { body } => say!(
                     f,
@@ -3143,7 +3146,7 @@ mod tests {
             },
             SnapshotError::PointRead {
                 node: node(),
-                refusal: crate::PointRefusal {
+                refusal: Box::new(crate::PointRefusal {
                     slot: crate::OperandSlot::Point {
                         loop_: 0,
                         step: 1,
@@ -3152,7 +3155,7 @@ mod tests {
                     fault: crate::PointFault::NotBefore {
                         step: crate::StepId::new(0, 8),
                     },
-                },
+                }),
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },
