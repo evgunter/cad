@@ -385,30 +385,31 @@ fn two_edges_a_little_past_each_other_are_no_corner() {
 }
 
 /// **No box says that two tilted lines share no run where a member says that
-/// they do**: a span `10.01 ε` long, tilted by `0.12` across another and within
-/// the zero of it, over a box of its end. Along itself it is past the
-/// escalation at some members, and along the other at none. Its length alone
-/// would say no run; the overlap's two ends, further apart than one meeting may
-/// hold, do not let it. Red where they are not asked.
+/// they do**: a span `10.01 ε` long, tilted across the middle of one of `30 ε`
+/// and within the zero of it, over a box of its end. Along itself it is past
+/// the escalation at some members, and along the other at none, so the length
+/// says no run. The overlap's two ends, further apart than one meeting may hold,
+/// do not let it. Red where they are not asked.
 #[test]
 fn a_tilted_spans_two_lengths_part_no_box_from_its_members() {
     for band in bands() {
         let z = band.zero();
-        for lean in [0.06, -0.12] {
+        for lean in [0.0633, -0.0633] {
             for flip in [false, true] {
                 let pair = Pair {
-                    long: 12.5 * z,
-                    second: (z, 11.01 * z),
-                    off: -6.0 * z * lean,
+                    long: 30.0 * z,
+                    second: (10.0 * z, 20.01 * z),
+                    off: -15.0 * z * lean,
                     lean,
                     turned: 0.0,
                     flip,
                 };
+                let runs = pair.read(Moves::Stop, 0.01 * z, band);
+                assert_eq!(runs, [Some(true); 2], "{pair:?}, {band:?}");
                 for sym in [false, true] {
-                    let said = pair.boxed(Moves::Stop, 0.02 * z, sym, band);
-                    let runs = pair.read(Moves::Stop, 0.02 * z, band);
-                    assert_eq!(runs[1], Some(true), "{pair:?}, {band:?}");
-                    assert_ne!(said[1], Some(false), "{pair:?}, {band:?}, sym {sym}");
+                    for said in pair.boxed(Moves::Stop, 0.01 * z, sym, band) {
+                        assert_ne!(said, Some(false), "{pair:?}, {band:?}, sym {sym}");
+                    }
                 }
             }
         }
