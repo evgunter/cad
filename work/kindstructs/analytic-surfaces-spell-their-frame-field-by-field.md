@@ -142,3 +142,15 @@ holding a `RigidMotion`).
 and `surface_group.rs`'s `wrap_rims` are deleted.
 
 - 2026-12-24: `chord_join.rs` `WallChart` is now `topo/src/loop_winding/wall.rs` `Unrolled`, which still spells its frame field by field.
+
+## Read 2026-12-26 (nothing run)
+
+The three holders named on 2026-12-22, looked at again. `Unrolled`
+(`loop_winding/wall.rs`) now holds `frame: &geom::Frame<T>`, so the 2026-12-24
+line no longer holds and it is off the list. `TorusFaceRegion`
+(`torus_region.rs`) holds a `geom::Frame` too. Still loose:
+`section_cert.rs` `Cone` (`apex`, `a`, `u_ref`; its `new` takes a `&Frame` and
+splits it) and `square_search.rs` `Ring` (`c`, `a`, `b1`).
+`geom/src/surfaces.rs` `Surface` still has struct-like variants
+(`Plane { frame }`, `Cylinder { frame, radius }`), so the named struct per kind
+is still unbuilt.

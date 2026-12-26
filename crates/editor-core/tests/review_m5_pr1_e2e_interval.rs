@@ -38,7 +38,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
-use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
+use geom_core::predicate::{Band, Decide, MarginDiag, OpenSign};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Real};
 use topo::{validate, validate_closed};
@@ -163,7 +163,7 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
     let refused = Interval::from_bounds(-1.0, 4.0).sqrt(); // clamped [0,2] @ Trv
     let chained = (refused * Interval::pi()).sin() + Interval::from_f64(10.0);
     match chained.sign_within(band).map(|d| d.sign) {
-        Err(Indeterminate {
+        Err(OpenSign {
             margin: MarginDiag::INVALID,
             ..
         }) => println!("e2e refusal: refused with Invalid margin, as contracted"),

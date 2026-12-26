@@ -134,3 +134,11 @@ at `Dual<f64>` and `Dual<Interval>`) and from a sphere region's
 
 So it is no wrong tangent today. A reader that hands out a point of such a net
 at a dual would make it one.
+
+## Read 2026-12-26 (nothing run)
+
+The check owed for `edge_piece`: does `analytic_rung3` read a piece on the carrier's own knots, or does it need full multiplicity at each break? It already reads carriers on their own knots. `edge_piece` returns `carrier.clone()`, unbroken, where the edge covers the whole domain and wherever the weights are not one constant, and `analytic_rung3` hands either result to `ssi::certify::certify_branch` by the same call. So a net from `NurbsCurve3::between` is a shape that this road already takes.
+
+What the full multiplicity likely buys is tightness: each knot span has its own control hull. Whether a pose that certifies today would refuse on the wider hull of a net cut only at its ends needs a run.
+
+Also, `edge_piece` cuts at `lo` and `hi` from `carrier_net::outer_ends(params)`, so `analytic_rung3` holds both ends in `T` one line above. What it drops is the values, not the access to them.

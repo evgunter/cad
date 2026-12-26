@@ -20,3 +20,13 @@ Filed by the station-frames fork (DESIGN-FORK-LOG row 266, `[ev]` PR on `onehome
 - **Must hold:** width that does not grow with station count when the path is a point; identities along the stations that discharge at Sym without expanding the carry; and a typed refusal naming the station frame, not a downstream certificate's text.
 
 **Acceptance.** The sweep rows main certifies at the gated ε, including the wide-start-frame row at 1e-12, pass at `Interval` and at `Sym<Interval>`.
+
+## Read 2026-12-26 (nothing run)
+
+Has the day this row waits for come? No. `sweep_body`
+(`crates/sweep/src/loft.rs`) still takes `path: &NurbsCurve3<f64>`. The roll
+selection at `f64` is now in the code (`crates/sweep/src/skin.rs`): each step
+is a mirror about the chord followed by `RigidMotion::least_turn_selected`,
+carrying one reference vector a station, and its comment says each lane mints
+the station's frame from the tangent read there. So nothing here is owed until
+the path's scalar changes.

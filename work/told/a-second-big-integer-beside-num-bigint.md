@@ -15,3 +15,11 @@ design: true
 ## The question
 
 Is `quantity` staying a zero-dependency leaf worth a second big integer, or should it take `num-bigint` (or a shared in-tree one) and drop `Nat`?
+
+## Read 2026-12-26 (nothing run)
+
+- `quantity` is no longer a zero-dependency crate: `crates/quantity/Cargo.toml` takes `libm`. Its comment now states the leaf property as "no dependency on a crate of the tree", with an external leaf allowed. `num-bigint` is external, so that wording does not by itself rule it out.
+- Direction matters for the "shared in-tree one": `geom-core` depends on `quantity`, so `quantity` cannot use anything in `geom-core` (`sym::Rat`, `exact/dyadic.rs`). A shared type would have to live in `quantity` or in a crate below it.
+- `num-bigint` is named in the manifests of `geom-core`, `geom`, `geom-brep`, `topo` and `editor-core` (which of these are dev-only was not checked).
+- `crates/quantity/src/exact.rs` is 764 lines now, tests included if any.
+- The open question narrows to whether the external dependency is worth it for `quantity`'s own dependents.

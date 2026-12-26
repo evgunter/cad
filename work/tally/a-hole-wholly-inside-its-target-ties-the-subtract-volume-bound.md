@@ -102,3 +102,26 @@ This row stays open. The tour's plate document waits on the real study (`reachho
 ## What is left (2026-12-24, tracker clean-up)
 
 The volume tie the id names is gone (PR 5842) and the `1e-9` whole box certifies (PR 9203), so "What" and "Cause, measured" above are history. The live defect is item 3 of the 2026-12-14 section: the real study certifies nothing. The last measurement had `period_near_mark` as the one predicate over the band.
+
+## The study's box certifies whole where the two radii differ (2026-12-26, DEMOS)
+
+Measured on `cut_plate` with one-leaf drives, default ε, `ci-tour` profile:
+
+- **Equal radii, as the scene draws them.** From 1e-3 to 1e-1 of the study
+  each leaf is `Parted` at a choice of the second `Subtract`
+  (`PartedAt::Choices`, step 10). `certified_range` over `hole_a_r` alone
+  proves nothing on either side, and where it proves a difference the turned
+  choice is `topo::RimWedgeRead::Radius`, from Zero to Positive: the build
+  compares the two bores' radii and records that they are equal.
+- **`hole_b_r` drawn at 1.15 mm.** The whole real study (±0.05 mm, σ =
+  0.01 mm) certifies in one leaf.
+- **`hole_b_r` drawn at 1.20 mm.** Half the study certifies in one leaf. The
+  whole refuses at the web's assertion, as it should: the web is drawn 0.15 mm
+  over its floor there, and the study swings it by 0.16 mm.
+- **The spacing alone, radii equal and held.** The proof runs from where the
+  web's floor stands to where the wall reaches the plate's end
+  (`demos/tour/src/tolerance.rs`, `spacing_range`).
+
+So what is left of this row looks like one recorded coincidence, two radii
+that are equal only as drawn, and not width. Why the second cut compares the
+two bores' rims at all was not traced.

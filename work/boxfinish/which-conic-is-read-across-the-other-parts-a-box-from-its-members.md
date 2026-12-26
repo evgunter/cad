@@ -59,3 +59,13 @@ flare arc's (swing 0.5, its tube radius). Over the box it is `−sin θ`, the ri
 `curve_pair::pose::transverse`, under `conic_conic`. The arc's plane holds the rod's axis and the rim's is square to
 it, so the two cross alike, which is the tie above; the pick itself was not printed. No verdict before
 it parts.
+
+## Read 2026-12-26 (nothing run)
+
+Can a member that is not read `EdgePairPose::PlaneApart` go on to a reading that refuses? By
+reading, yes. In `conic_conic` (`crates/geom-brep/src/curve_pair/pose.rs`) it goes on to `cleared`,
+then to both `EdgePairPose::Swing` readings. Where neither swing reads zero, one in the gap is
+returned as the refusal, and past those `transverse` has refusals of its own.
+So by the code's shape alone the open `PlaneApart` cannot be let go: whoever takes it off the
+record has to show that the swings decide over the same box. Whether a drawn pair does refuse
+there was not looked for.

@@ -11,7 +11,7 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` and the shapes of §5 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` as the only entry and the shapes of §5 | an entry side that is a filleted arc is `Open.arc_fillet(…)`, whose arc names the entry point; four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
 | a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
@@ -31,7 +31,9 @@ verb after another. The chain is typed so that:
 - **no step changes what another step means.**
 
 The chain is the profile's definition, and its segments are derived from
-it. Nothing here solves a constraint: every step is a closed form.
+it. Nothing here solves a constraint: every step is a closed form of the
+numbers it reads. Some of those may be solved for before the steps run
+(DESIGN `[sketches]`), and no step knows which.
 
 ## 2. The core
 
@@ -104,8 +106,14 @@ A pose is a point and a direction. The entry takes them in two steps:
 **A leg either takes its departure from the tip, or its own data fix
 it.**
 
-- **Bearing-taking**: `line(len)`, and `arc_to` with `Sweep`, `ArcLen`
-  or `End`. They need a `Directed` tip.
+- **Bearing-taking**: `line(len)`, `line_to` a written `x` or `y`, and
+  `arc_to` with `Sweep`, `ArcLen` or `End`. They need a `Directed` tip.
+  - `line_to(AtX(x))` and `line_to(AtY(y))` run to where the bearing
+    meets the coordinate. The end keeps the coordinate as it was
+    written, so the next leg leaves from that number. One that the
+    bearing meets behind the tip, or outside the session box, or not at
+    all, is refused `CoordinateUnreached`, and one that the tip stands on
+    `CoordinateAtDeparture`.
 - **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
   with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
   `Directed` tip the departure they derive is checked against it:
@@ -466,7 +474,7 @@ which every authoring scalar can.
 | `start(p)` | → plain point |
 | `.angle(θ)`, `.toward(dx, dy)` | Point → Directed |
 | `.tangent()`, `.cusp()`, `.turn(δ)` | leg end → Directed |
-| `line(len)` | Directed → leg end |
+| `line(len)`, `line_to(AtX(x))`, `line_to(AtY(y))` | Directed → leg end |
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, round, to)` | as `from` says → leg end |
@@ -576,6 +584,6 @@ kind.
 
 ## 7. Out of scope
 
-- constraint solving;
+- constraint solving (DESIGN `[sketches]`);
 - paths that leave their plane;
 - a fillet onto a spline (§2).

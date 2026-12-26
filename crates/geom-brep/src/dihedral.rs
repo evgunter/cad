@@ -492,7 +492,9 @@ pub fn classify_dihedral_reported<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), WedgeEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map_err(Into::into)
+    read_dihedral(s1, s2, p, reach, band)
+        .map(|(dihedral, decided)| (dihedral, decided.margin))
+        .map_err(Into::into)
 }
 
 /// The first-order reading at `p` as its token, with the wedge
@@ -504,7 +506,7 @@ fn read_dihedral<T: Decide>(
     p: Point3<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(Dihedral<T>, Decided), FirstOrderEscalation> {
     read_faces(
         FaceJet::Implicit(s1),
         FaceJet::Implicit(s2),
@@ -528,7 +530,7 @@ pub(crate) fn read_faces<T: Decide>(
     tangent: Option<geom_core::Vec3<T>>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(Dihedral<T>, Decided), FirstOrderEscalation> {
     for face in [&f1, &f2] {
         if let FaceJet::Implicit(surface) = face {
             curvature_read(surface, band)?;
@@ -1569,8 +1571,8 @@ pub(crate) fn wedge_decided<T: Decide>(
     p: Point3<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map(|(dihedral, margin)| (dihedral.class(), margin))
+) -> Result<(DihedralClass, Decided), FirstOrderEscalation> {
+    read_dihedral(s1, s2, p, reach, band).map(|(dihedral, decided)| (dihedral.class(), decided))
 }
 
 /// The wedge between two faces whose normals at the point are `n1` and
@@ -1582,7 +1584,7 @@ fn wedge_of<T: Decide>(
     n2: geom_core::Vec3<T>,
     arm: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(DihedralClass, Decided), FirstOrderEscalation> {
     let magnitudes = n1.norm() * n2.norm();
     let sin_theta = n1.cross(n2).norm() / magnitudes;
     // The collapsed-arm gate (module docs): the wedge margin is only
@@ -1605,7 +1607,7 @@ fn wedge_of<T: Decide>(
     // because that product reaches zero, or a gradient is undefined
     // over the enclosure. Poison is a structure question
     // (`Real::is_poison`), not a decision on the value.
-    let Decided { sign, margin } =
+    let decided @ Decided { sign, .. } =
         decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(sin_theta), arm, band).map_err(
             |diag| {
                 if diag.source().margin.is_invalid() && !magnitudes.is_poison() {
@@ -1625,7 +1627,7 @@ fn wedge_of<T: Decide>(
         // "definitely not coincident".
         Sign::Negative => DihedralClass::Transverse,
     };
-    Ok((class, margin))
+    Ok((class, decided))
 }
 
 /// **The arm gate's escalation, quoted at the wedge it meters**: the arm
@@ -2967,6 +2969,17 @@ pub enum WedgeEnd {
 }
 
 impl WedgeEnd {
+    /// **Which side of a half turn the end is on**, by the angle of
+    /// material: a cusp's is the least there is, so it is convex, and a
+    /// slit's the greatest, so it is concave.
+    #[must_use]
+    pub const fn side(self) -> Convexity {
+        match self {
+            Self::Cusp => Convexity::Convex,
+            Self::Slit => Convexity::Concave,
+        }
+    }
+
     /// The verdict's name, for messages.
     #[must_use]
     pub const fn name(self) -> &'static str {
