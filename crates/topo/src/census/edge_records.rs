@@ -256,10 +256,10 @@ fn a_stale_edge_record_is_one_finding() {
     let solid = |id| census_entity_solid(&body, id);
     let lower = solid(EntityId::Edge(ridge));
     let edges = geo.edges.iter().map(|e| e.key);
-    // The corner's own faces meet the ridge at it, so how far they run
-    // along it is a length of no size, in band of nothing or not.
+    // The far end of the upper bar, the one of its faces along the ridge.
+    let line = geo.edges.iter().find(|e| e.key == ridge).unwrap().dir.get();
     let faces = (geo.faces.iter())
-        .filter(|f| !f.boundary.contains(&corner))
+        .filter(|f| f.normal.dot(line).abs() < 0.1 && !f.boundary.contains(&corner))
         .map(|f| f.key);
     let far: Vec<EdgeKey> = edges
         .clone()
