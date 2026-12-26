@@ -276,7 +276,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let thickness = Formula::div(plen("outer_r"), scl(5.0)).expect("Length / Scalar");
     let disc_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: plen("outer_r"),
         }],
         ids: Vec::new(),
@@ -289,7 +289,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [plen("offset"), len(0.0)],
+            centre: [plen("offset"), len(0.0)].into(),
             radius: plen("bore_r"),
         }],
         ids: Vec::new(),

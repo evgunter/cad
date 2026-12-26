@@ -204,7 +204,7 @@ fn round_wall(bore: bool, corner: V) -> (ProfileDoc, SitedRef, SitedRef, SitedRe
         },
     );
     let circle = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: Formula::named(VarName::from_static("r"), Dimension::Length),
     };
     let loops = if bore {
@@ -429,7 +429,7 @@ fn the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis() {
             },
         );
         let circle = LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: Formula::named(VarName::from_static("r"), Dimension::Length),
         };
         let (doc, c) = extrude(doc, vec![circle], 2.0);

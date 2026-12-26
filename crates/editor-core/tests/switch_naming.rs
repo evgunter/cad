@@ -39,10 +39,10 @@ fn param_rect_doc(x0: f64) -> ProfileDoc {
         .unwrap()
         .doc;
     let loop_ = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(1.0), len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(1.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([x0e(), len(1.0)])),
+        ProgramStep::Start([len(1.0), len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(1.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([x0e(), len(1.0)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let doc = doc

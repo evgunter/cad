@@ -42,8 +42,8 @@ fn full_turn() -> Formula {
 /// step after the pen's, its arc the last.
 fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::Start(len2(from)),
-        ProgramStep::LineTo(ProgramTarget::Point(len2(to))),
+        ProgramStep::Start(len2(from).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2(to).into())),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
             target: ProgramTarget::Start,
             b: scl(1.0),
@@ -375,10 +375,10 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
 /// document and the revolve.
 fn rounded_foot() -> (ProfileDoc, RecipeNodeId) {
     let steps = vec![
-        ProgramStep::Start(len2([0.5, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+        ProgramStep::Start(len2([0.5, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]).into())),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(-1.0),
@@ -510,8 +510,8 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
         .into_iter()
         .enumerate()
         .map(|(k, p)| match k {
-            0 => ProgramStep::Start(len2(p)),
-            _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
+            0 => ProgramStep::Start(len2(p).into()),
+            _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p).into())),
         })
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
         .collect()
@@ -520,9 +520,9 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
 /// A triangle whose first leg runs up the y axis.
 fn on_y() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
 }
@@ -628,9 +628,9 @@ fn a_kept_step_that_becomes_an_arc_refuses_the_edit() {
     let (doc, half, _) = ball();
     let ids = steps_of(&doc, half);
     let bent = vec![
-        ProgramStep::Start(len2(FROM)),
+        ProgramStep::Start(len2(FROM).into()),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2(TO)),
+            target: ProgramTarget::Point(len2(TO).into()),
             b: scl(0.5),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -723,9 +723,9 @@ fn an_edit_of_the_line_alone_builds_again_over_a_prior_run() {
     assert!((least(&prior, turned) - 2.0).abs() < 1e-12);
     // The other profile's leg up the y axis, moved to x = 1.
     let moved = vec![
-        ProgramStep::Start(len2([1.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
+        ProgramStep::Start(len2([1.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let kept = steps_of(&doc, other).into_iter().map(Some).collect();

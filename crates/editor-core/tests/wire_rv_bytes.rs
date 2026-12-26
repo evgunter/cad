@@ -20,7 +20,7 @@ use editor_core::{
 };
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 fn every_spec() -> Vec<ProgramArcData<Formula>> {
@@ -48,12 +48,12 @@ fn every_spec() -> Vec<ProgramArcData<Formula>> {
             b: scl(0.3),
         });
         out.push(ProgramArcData::Via {
-            q: len2([4.5, 0.5]),
+            q: len2([4.5, 0.5]).into(),
             target: target.clone(),
         });
         for winding in [profile::ArcSweep::Ccw, profile::ArcSweep::Cw] {
             out.push(ProgramArcData::Center {
-                c: len2([6.0, 1.0]),
+                c: len2([6.0, 1.0]).into(),
                 winding,
                 target: target.clone(),
             });
@@ -70,7 +70,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
     // covering it once per dimension covers it.
     let e = exprs();
     let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -81,7 +81,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::Turn(ang(0.1)),
         ProgramStep::Line(len(1.0)),
         ProgramStep::Fillet(len(0.2)),
-        ProgramStep::FarEndTo(len2([7.0, 2.0])),
+        ProgramStep::FarEndTo(len2([7.0, 2.0]).into()),
         ProgramStep::CloseTo,
         ProgramStep::Line(e.length),
         ProgramStep::Angle(e.angle),
@@ -123,7 +123,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         (profile::ArcSweep::Cw, point(5.0, 1.0)),
     ] {
         steps.push(ProgramStep::EllipseTo {
-            c: len2([5.0, 2.0]),
+            c: len2([5.0, 2.0]).into(),
             along: [scl(0.0), scl(1.0)],
             factor: scl(1.6),
             winding,

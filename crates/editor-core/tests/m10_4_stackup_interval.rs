@@ -279,7 +279,7 @@ fn plate_spaced(
     for cx in [-hole_x, hole_x] {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
+                centre: [len(cx), len(0.0)].into(),
                 radius: param("hole_r", Dimension::Length),
             }],
             ids: Vec::new(),
@@ -1707,7 +1707,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
             LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
                 .expect("finite corners"),
             LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.5),
             },
         ],
@@ -1721,7 +1721,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.1), len(0.0)],
+            centre: [len(0.1), len(0.0)].into(),
             radius: param("r", Dimension::Length),
         }],
         ids: Vec::new(),
@@ -1825,19 +1825,16 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
     let section = || {
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(0.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(1.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    len(0.0),
-                    len(1.0),
-                ])),
+                editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                    [param("w", Dimension::Length), len(0.0)].into(),
+                )),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                    [param("w", Dimension::Length), len(1.0)].into(),
+                )),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                    [len(0.0), len(1.0)].into(),
+                )),
                 editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
             ])],
             ids: Vec::new(),

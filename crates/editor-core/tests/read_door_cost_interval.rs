@@ -45,7 +45,7 @@ fn three_parameter_plate(half: f64) -> ProfileDoc {
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
                     .expect("finite plate corners"),
                 LoopProgram::Circle {
-                    centre: [p("hole_x"), len(1.0)],
+                    centre: [p("hole_x"), len(1.0)].into(),
                     radius: p("hole_r"),
                 },
             ],

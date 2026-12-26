@@ -416,6 +416,12 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             slot: Some("axis_line"),
             ..none
         },
+        EditError::PointElsewhere { node, slot, var, of: _ } => EditPayload {
+            node: Some(node.id()),
+            slot: Some(slot_id_tag(slot)),
+            param: var.name(),
+            ..none
+        },
         EditError::PoseShape { node, slot, fault: _ } => EditPayload {
             node: Some(node.id()),
             slot: Some(slot_id_tag(slot)),
@@ -568,6 +574,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::DefinitionUnknownVarName { var, name: _ }
         | EditError::DefinitionUnresolvedVar { var, read: _ } => EditPayload {
             param: var.name(),
+            ..none
+        },
+        EditError::PointCoordinate { var, along: _, found } => EditPayload {
+            param: var.name(),
+            found: Some(dim(*found)),
             ..none
         },
         EditError::SourceRead { var, fault } => EditPayload {

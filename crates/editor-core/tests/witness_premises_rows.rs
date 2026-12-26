@@ -82,17 +82,17 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
         LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     };
     let mut r = Recorder::new();
-    let to = |x, y| ProgramTarget::Point(len2([x, y]));
+    let to = |x, y| ProgramTarget::Point(len2([x, y]).into());
     let meridian = if cone {
         vec![
-            ProgramStep::Start(len2([0.0, 1.5])),
+            ProgramStep::Start(len2([0.0, 1.5]).into()),
             ProgramStep::LineTo(to(0.75, 0.0)),
             ProgramStep::LineTo(to(0.0, 0.0)),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]
     } else {
         vec![
-            ProgramStep::Start(len2([0.0, -1.25])),
+            ProgramStep::Start(len2([0.0, -1.25]).into()),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(0.0, 1.25),
                 b: scl(1.0),
@@ -338,7 +338,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 [len(0.0), len(1.0)],
             ]),
             LoopProgram::Circle {
-                centre: [len(0.5), len(0.625)],
+                centre: [len(0.5), len(0.625)].into(),
                 radius: len(0.125),
             },
         ],

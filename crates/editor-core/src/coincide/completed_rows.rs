@@ -107,7 +107,7 @@ fn scene(rng: &mut Rng, copies: usize) -> Scene {
     let mut bodies = Vec::new();
     for disc in 0..2 {
         let circle = crate::LoopProgram::Circle {
-            centre: crate::test_support::len2([0.0, 0.0]),
+            centre: crate::test_support::len2([0.0, 0.0]).into(),
             radius: len(0.5),
         };
         let profile = Node::Profile(crate::ProfileProgram {

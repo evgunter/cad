@@ -52,7 +52,7 @@ fn rod(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(y), len(z)],
+                centre: [len(y), len(z)].into(),
                 radius: len(A),
             }],
             ids: Vec::new(),

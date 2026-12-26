@@ -41,7 +41,7 @@ const PEG_R: f64 = 0.25;
 fn peg_in_bore(bore_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("seatfw_curved_flush", Tol::witness());
     let circle = |r: f64| LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(r),
     };
     let (doc, peg_profile) = insert(

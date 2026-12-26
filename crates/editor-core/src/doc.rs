@@ -1909,9 +1909,9 @@ impl<P> Doc<P> {
 
     /// **The nodes that read `var`**, in document order: one walk over
     /// every node's slot expressions (a profile's program arguments
-    /// among them), the numbers of the line a revolve turns about and
-    /// its payload expressions ([`Self::node_exprs`]), a reader of a
-    /// defined variable reading what its definition reads.
+    /// among them), the lines and points of a profile it reads and their
+    /// numbers, and its payload expressions ([`Self::node_exprs`]), a
+    /// reader of a defined variable reading what its definition reads.
     /// A node's expressions alone: what can move a node's result, its
     /// operand rows and the operations it reads included, is
     /// [`Self::free_reads`].
@@ -1923,9 +1923,12 @@ impl<P> Doc<P> {
         self.nodes
             .iter()
             .filter(|(_, node)| {
-                self.node_exprs(node)
-                    .iter()
-                    .any(|&read| through.contains(read))
+                let expr = |&read: &&VarId| through.contains(read);
+                let pose2 = |&(_, read): &(_, VarId)| {
+                    let def = self.vars.get(&read).map(Var::def);
+                    through.contains(&read) && def.is_some_and(|def| def.pose2().is_some())
+                };
+                self.node_exprs(node).iter().any(expr) || node.operand_rows().iter().any(pose2)
             })
             .map(|(&id, _)| id)
             .collect()
@@ -2126,8 +2129,8 @@ impl<P> Doc<P> {
 
     /// **The one slot reading `var`**: the node and the slot whose
     /// expression reads it, where nothing else of the document does.
-    /// A number of a line of a profile is a slot of the one node reading
-    /// the line ([`Self::slots`]). `None` where two seats read it, or its
+    /// A number of a line or a point of a profile is a slot of the one
+    /// seat reading that ([`Self::slots`]). `None` where two seats read it, or its
     /// one reader is an operand row, another definition or the product.
     #[must_use]
     pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
@@ -4155,11 +4158,12 @@ impl<P> Doc<P> {
     }
 
     /// **Every slot of `node` a number is written at**, in the order a
-    /// reader lists them: the numbers of the line it turns about, where
-    /// that is one of its profile's axes moved
-    /// ([`SlotId::AxisLine`]), then its own ([`Node::own_slots`]). A line two
-    /// nodes read is one variable, so writing its number at either moves
-    /// both. None for a node the document does not hold.
+    /// reader lists them: its own ([`Node::own_slots`]), and the numbers
+    /// of each line and point it reads, at their addresses in the node
+    /// ([`crate::OperandSlot::number`]): a revolve's line's first, and a
+    /// step's point's where the step holds it. A line or a point two seats
+    /// read is one variable, so writing its number at either moves both.
+    /// None for a node the document does not hold.
     pub fn slots(&self, node: RecipeNodeId) -> Vec<SlotId>
     where
         P: crate::program::ProfilePayload,
@@ -4192,24 +4196,36 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let line = self.axis_line(node);
-        line.into_iter()
-            .flat_map(|(_, def)| def.scalars())
-            .map(|(at, var)| (SlotId::AxisLine(at), var))
-            .chain(node.own_rows())
-            .collect()
+        match node {
+            Node::Profile(program) | Node::Path(program) => program
+                .args()
+                .into_iter()
+                .flat_map(|((loop_, step), row)| match row {
+                    crate::program::ArgRow::Number(arg, var) => {
+                        vec![(SlotId::Profile { loop_, step, arg }, var)]
+                    }
+                    crate::program::ArgRow::Point(arg, &read) => self
+                        .numbers_at(crate::OperandSlot::Point { loop_, step, arg }, read)
+                        .collect(),
+                })
+                .collect(),
+            Node::Revolve { axis, .. } => self
+                .numbers_at(crate::OperandSlot::AxisLine, *axis)
+                .chain(node.own_rows())
+                .collect(),
+            _ => node.own_rows(),
+        }
     }
 
     /// **The variable each expression of `node` reads**, as this document
-    /// holds it: its own ([`Node::own_exprs`]) and the numbers of the line
-    /// it turns about, which are slots of it ([`Self::slots`]).
+    /// holds it: its own ([`Node::own_exprs`]) and the numbers of each line
+    /// and point it reads, which are slots of it ([`Self::slots`]).
     pub(crate) fn node_exprs<'d>(&'d self, node: &'d Node<P>) -> Vec<&'d VarId>
     where
         P: crate::program::ProfilePayload,
     {
-        let line = self.axis_line(node);
-        line.into_iter()
-            .flat_map(|(_, def)| def.scalars())
+        let read = node.operand_rows().into_iter();
+        read.flat_map(|(seat, read)| self.numbers_at(seat, read))
             .map(|(_, var)| var)
             .chain(node.own_exprs())
             .collect()
@@ -4226,8 +4242,8 @@ impl<P> Doc<P> {
     }
 
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
-    /// expression slot's variable, an operand's read, or the number of
-    /// the line it turns about ([`Self::slots`]); `None` if the
+    /// expression slot's variable, an operand's read, or the number of a
+    /// line or a point it reads ([`Self::slots`]); `None` if the
     /// node is gone or does not carry the slot.
     pub fn slot(&self, node: RecipeNodeId, slot: SlotId) -> Option<VarId>
     where
@@ -4239,13 +4255,15 @@ impl<P> Doc<P> {
                 .operand_rows()
                 .into_iter()
                 .find_map(|(there, read)| (there == at).then_some(read)),
-            SlotId::AxisLine(at) => {
-                let (_, line) = self.axis_line(node)?;
-                line.scalars()
-                    .into_iter()
-                    .find_map(|(there, &var)| (there == at).then_some(var))
-            }
-            slot => node.expr(slot).copied(),
+            slot => match slot.definition_number() {
+                Some((seat, _)) => {
+                    let mut rows = node.operand_rows().into_iter();
+                    let (_, read) = rows.find(|&(there, _)| there == seat)?;
+                    let mut numbers = self.numbers_at(seat, read);
+                    numbers.find_map(|(there, &var)| (there == slot).then_some(var))
+                }
+                None => node.expr(slot).copied(),
+            },
         }
     }
 
@@ -4478,6 +4496,9 @@ impl<P> Doc<P> {
                 env.refused
                     .insert(id, crate::EvalError::OutputRead { var: id });
                 env.written.insert(id, ());
+            }
+            if let Some(&at) = var.def().pose2().and_then(crate::Pose2Def::written) {
+                env.points.insert(id, at);
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).

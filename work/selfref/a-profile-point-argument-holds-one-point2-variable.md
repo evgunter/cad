@@ -2,7 +2,8 @@
 id: a-profile-point-argument-holds-one-point2-variable
 kind: unit
 title: A profile step's point argument holds one Point2 variable, and naming it shares it
-status: dispatched
+status: review
+pr: 11480
 opened: 2026-11-02
 priority: P1
 cost: H

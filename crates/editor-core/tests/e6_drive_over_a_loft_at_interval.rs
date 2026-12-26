@@ -24,7 +24,7 @@ use geom_core::Tol;
 
 fn circle() -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(1.0),
     }
 }
@@ -32,10 +32,10 @@ fn circle() -> LoopProgram<Formula> {
 /// The rectangle `[0, width] × [0, 1]`.
 fn rect(width: Formula) -> LoopProgram<Formula> {
     let at = |x: Formula, y: f64| {
-        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)].into()))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)].into()),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),

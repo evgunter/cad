@@ -52,9 +52,9 @@ use crate::fixture;
 use editor_core::Formula;
 
 use editor_core::{
-    DocEdit, DocumentId, EvalOptions, ExprPath, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId, StepArg, ValuePayload, load,
-    save,
+    DocEdit, DocumentId, EvalOptions, ExprPath, LoopProgram, Node, PointArg, ProfileDoc,
+    ProfileProgram, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId, StepArg,
+    ValuePayload, load, save,
 };
 use geom_core::{Point2, Tol};
 use profile::{Open, Start, Step, start};
@@ -120,7 +120,7 @@ fn square(side: f64) -> Vec<Step<f64>> {
 /// in millimetres, both coordinates. The value in the recording is the
 /// canonical `0.025`, because that is what a recording holds.
 fn in_millimetres() -> (Vec<Step<f64>>, RecordedNotation) {
-    square_authored(0.025, &[StepArg::TargetX, StepArg::TargetY])
+    square_authored(0.025, &[PointArg::Target.x(), PointArg::Target.y()])
 }
 
 /// The document a lifted program reaches: a frame, then the profile.
@@ -251,11 +251,11 @@ fn a_leg_authored_in_millimetres_reads_back_millimetres() {
         .expect("a square with a notation lifts");
     let doc = doc_of(program);
     assert_eq!(
-        read_back(&doc, LEG, StepArg::TargetX),
+        read_back(&doc, LEG, PointArg::Target.x()),
         (0.025, "mm"),
         "the leg's x reads back in the notation it was authored in"
     );
-    assert_eq!(read_back(&doc, LEG, StepArg::TargetY), (0.0, "mm"));
+    assert_eq!(read_back(&doc, LEG, PointArg::Target.y()), (0.0, "mm"));
 }
 
 /// And an argument the author wrote no notation for reads back the
@@ -270,11 +270,11 @@ fn an_argument_with_no_notation_reads_back_the_canonical_unit() {
         .expect("a square with a notation lifts");
     let doc = doc_of(program);
     assert_eq!(
-        read_back(&doc, 2, StepArg::TargetX),
+        read_back(&doc, 2, PointArg::Target.x()),
         (0.025, "m"),
         "the neighbouring leg was written with no notation"
     );
-    assert_eq!(read_back(&doc, 0, StepArg::PointX), (0.0, "m"));
+    assert_eq!(read_back(&doc, 0, PointArg::Point.x()), (0.0, "m"));
 }
 
 /// A recording with NO notation lifts to exactly the program
@@ -328,8 +328,8 @@ fn two_notations_of_one_leg_are_one_program_and_one_geometry() {
     let (doc_mm, doc_m) = (doc_of(millimetres.clone()), doc_of(metres.clone()));
     assert_eq!(
         (
-            read_back(&doc_mm, LEG, StepArg::TargetX).1,
-            read_back(&doc_m, LEG, StepArg::TargetX).1,
+            read_back(&doc_mm, LEG, PointArg::Target.x()).1,
+            read_back(&doc_m, LEG, PointArg::Target.x()).1,
         ),
         ("mm", "m"),
         "the two recordings really do say different things about their notation"
@@ -381,7 +381,7 @@ fn a_recorded_notation_round_trips_through_save_and_load() {
 
     let loaded = load(&text, Tol::witness()).expect("and loads");
     assert_eq!(
-        read_back(&loaded, LEG, StepArg::TargetX),
+        read_back(&loaded, LEG, PointArg::Target.x()),
         (0.025, "mm"),
         "the leg still says it was written in millimetres"
     );
@@ -412,7 +412,7 @@ fn a_carrier_form_takes_its_notation_at_step_zero() {
     let doc = doc_of(program);
     assert_eq!(read_back(&doc, 0, StepArg::Radius), (0.025, "mm"));
     assert_eq!(
-        read_back(&doc, 0, StepArg::CenterX),
+        read_back(&doc, 0, PointArg::Center.x()),
         (0.0, "m"),
         "the centre was written with no notation"
     );
@@ -431,12 +431,12 @@ fn a_carrier_form_takes_its_notation_at_step_zero() {
 /// of the address its own tension.
 #[test]
 fn one_role_of_a_pair_takes_the_notation_alone() {
-    let (steps, n) = square_authored(0.025, &[StepArg::TargetX]);
+    let (steps, n) = square_authored(0.025, &[PointArg::Target.x()]);
     let program = LoopProgram::from_recorded_with_notation(&steps, &n).expect("the square lifts");
     let doc = doc_of(program);
-    assert_eq!(read_back(&doc, LEG, StepArg::TargetX), (0.025, "mm"));
+    assert_eq!(read_back(&doc, LEG, PointArg::Target.x()), (0.025, "mm"));
     assert_eq!(
-        read_back(&doc, LEG, StepArg::TargetY),
+        read_back(&doc, LEG, PointArg::Target.y()),
         (0.0, "m"),
         "the sibling role of the same step keeps the canonical unit"
     );
@@ -516,17 +516,17 @@ fn the_derived_door_writes_the_leg_the_author_had_just_recorded() {
     let path = path
         .line_to(Point2::new(0.025, 0.025), t)
         .expect("the second leg");
-    for arg in [StepArg::TargetX, StepArg::TargetY] {
+    for arg in [PointArg::Target.x(), PointArg::Target.y()] {
         n.set_after(path.recorded(), arg, quantity::MM.def())
             .expect("mm measures a length, and a target coordinate is one");
     }
     assert_eq!(
-        n.get(2, StepArg::TargetX).map(|u| u.symbol()),
+        n.get(2, PointArg::Target.x()).map(|u| u.symbol()),
         Some("mm"),
         "the notation landed on the leg just recorded"
     );
     assert_eq!(
-        n.get(1, StepArg::TargetX),
+        n.get(1, PointArg::Target.x()),
         None,
         "and on no other leg — the first leg was recorded before the write"
     );
@@ -535,10 +535,10 @@ fn the_derived_door_writes_the_leg_the_author_had_just_recorded() {
     let lifted = LoopProgram::from_recorded_with_notation(&steps, &n)
         .expect("the chain with a notation lifts");
     let doc = doc_of(lifted);
-    assert_eq!(read_back(&doc, 2, StepArg::TargetX), (0.025, "mm"));
-    assert_eq!(read_back(&doc, 2, StepArg::TargetY), (0.025, "mm"));
+    assert_eq!(read_back(&doc, 2, PointArg::Target.x()), (0.025, "mm"));
+    assert_eq!(read_back(&doc, 2, PointArg::Target.y()), (0.025, "mm"));
     assert_eq!(
-        read_back(&doc, 1, StepArg::TargetX),
+        read_back(&doc, 1, PointArg::Target.x()),
         (0.025, "m"),
         "leg one is the same 25 mm of geometry and was written with no notation"
     );
@@ -568,18 +568,18 @@ fn a_hand_counted_index_that_is_off_by_one_lands_on_the_wrong_leg() {
     // The author meant the second leg and counted the LEGS, not the
     // steps — the entry verb is a step too.
     let mut n = RecordedNotation::new();
-    n.set(1, StepArg::TargetX, quantity::MM.def())
+    n.set(1, PointArg::Target.x(), quantity::MM.def())
         .expect("mm measures a length");
     let lifted = LoopProgram::from_recorded_with_notation(&steps, &n)
         .expect("the miscount is ACCEPTED: step 1 carries a target x of its own");
     let doc = doc_of(lifted);
     assert_eq!(
-        read_back(&doc, 1, StepArg::TargetX),
+        read_back(&doc, 1, PointArg::Target.x()),
         (0.025, "mm"),
         "the unit landed on the leg the author did not mean"
     );
     assert_eq!(
-        read_back(&doc, 2, StepArg::TargetX),
+        read_back(&doc, 2, PointArg::Target.x()),
         (0.025, "m"),
         "and the leg they did mean reads back the canonical unit"
     );
@@ -597,12 +597,12 @@ fn a_hand_counted_index_that_is_off_by_one_lands_on_the_wrong_leg() {
 fn the_derived_door_refuses_a_recording_with_no_last_step() {
     let mut n = RecordedNotation::new();
     let refused = n
-        .set_after(&[], StepArg::TargetX, quantity::MM.def())
+        .set_after(&[], PointArg::Target.x(), quantity::MM.def())
         .expect_err("nothing has been recorded");
     assert_eq!(
         refused,
         RecordedProgramError::NotationBeforeAnyStep {
-            arg: StepArg::TargetX
+            arg: PointArg::Target.x()
         }
     );
     assert_eq!(
@@ -625,7 +625,7 @@ fn the_derived_door_refuses_a_unit_that_does_not_measure_the_role() {
         .expect("the first leg");
     let mut n = RecordedNotation::new();
     let refused = n
-        .set_after(path.recorded(), StepArg::TargetX, quantity::DEG.def())
+        .set_after(path.recorded(), PointArg::Target.x(), quantity::DEG.def())
         .expect_err("a target coordinate is a length");
     assert_eq!(
         refused.to_string(),
@@ -651,7 +651,7 @@ fn the_derived_door_still_refuses_a_role_the_last_step_does_not_carry() {
         .expect("the second leg");
     let last = u32::try_from(path.recorded().len() - 1).expect("a short recording");
     let mut n = RecordedNotation::new();
-    n.set_after(path.recorded(), StepArg::ViaX, quantity::MM.def())
+    n.set_after(path.recorded(), PointArg::Via.x(), quantity::MM.def())
         .expect("a via point is a length, so the notation door writes it down");
     let steps = path.line_to(Start, t).expect("the chain closes").program;
     let refused = LoopProgram::from_recorded_with_notation(&steps, &n)
@@ -660,7 +660,7 @@ fn the_derived_door_still_refuses_a_role_the_last_step_does_not_carry() {
         refused,
         RecordedProgramError::NotationOffProgram {
             step: last,
-            arg: StepArg::ViaX
+            arg: PointArg::Via.x()
         },
         "the refusal names the leg that was just authored"
     );
@@ -698,7 +698,7 @@ fn a_unit_must_measure_what_its_role_holds() {
             "the display unit measures angle but the literal is scalar",
         ),
         (
-            StepArg::TargetX,
+            PointArg::Target.x(),
             quantity::DEG.def(),
             "the display unit measures angle but the literal is length",
         ),
@@ -745,19 +745,19 @@ fn a_notation_entry_off_the_program_refuses() {
     for (step, arg, why, sentence) in [
         (
             99,
-            StepArg::TargetX,
+            PointArg::Target.x(),
             "a step past the program's end",
             "the notation names the target x of step 99, which this recording has no argument at",
         ),
         (
             LEG,
-            StepArg::ViaX,
+            PointArg::Via.x(),
             "a role a LineTo does not carry",
             "the notation names the via x of step 1, which this recording has no argument at",
         ),
         (
             0,
-            StepArg::TargetX,
+            PointArg::Target.x(),
             "a role the entry step does not carry",
             "the notation names the target x of step 0, which this recording has no argument at",
         ),
@@ -844,7 +844,7 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
         .at(Point2::new(-2.0, 2.0), t)
         .expect("the arrival anchor");
     assert_eq!(path.recorded().len(), 4);
-    n.set_after(path.recorded(), StepArg::PointX, quantity::MM.def())
+    n.set_after(path.recorded(), PointArg::Point.x(), quantity::MM.def())
         .expect("a point coordinate is a length");
 
     let path = path.toward(0.0, -1.0, t).expect("the arrival direction");
@@ -863,7 +863,11 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
         "the fused entry"
     );
     assert_eq!(read_back(&doc, 2, StepArg::Radius).1, "mm", "the extension");
-    assert_eq!(read_back(&doc, 3, StepArg::PointX).1, "mm", "the anchor");
+    assert_eq!(
+        read_back(&doc, 3, PointArg::Point.x()).1,
+        "mm",
+        "the anchor"
+    );
     assert_eq!(read_back(&doc, 5, StepArg::Length).1, "mm", "the leg");
     assert_eq!(
         read_back(&doc, 4, StepArg::DirX),
@@ -1018,7 +1022,7 @@ fn after_the_closer_the_recording_is_the_finished_loops_program() {
     // `closed` is a `ClosedLoop`: the chain is over, so the slice is
     // the public field and the index it derives is the CLOSER's.
     let mut n = RecordedNotation::new();
-    n.set_after(&closed.program, StepArg::TargetX, quantity::MM.def())
+    n.set_after(&closed.program, PointArg::Target.x(), quantity::MM.def())
         .expect("mm measures a length");
     let refused = LoopProgram::from_recorded_with_notation(&closed.program, &n)
         .expect_err("the closing LineTo(Start) carries no target coordinate");
@@ -1026,7 +1030,7 @@ fn after_the_closer_the_recording_is_the_finished_loops_program() {
         refused,
         RecordedProgramError::NotationOffProgram {
             step: 3,
-            arg: StepArg::TargetX
+            arg: PointArg::Target.x()
         },
         "the derived index is the closer's own step"
     );

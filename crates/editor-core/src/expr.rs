@@ -409,6 +409,12 @@ pub trait LeafSet: Clone + core::fmt::Debug + PartialEq + sealed::Sealed {
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// [`Slot::read_numbers`] of this form.
+    fn read_numbers(read: &Self::Read) -> Vec<(crate::pose2::Pose2Number, &ExprTree<Self>)>;
+    /// [`Slot::read_numbers_mut`] of this form.
+    fn read_numbers_mut(
+        read: &mut Self::Read,
+    ) -> Vec<(crate::pose2::Pose2Number, &mut ExprTree<Self>)>;
     /// The text of one such leaf, read at `dim` ([`unparse`]).
     fn write(&self, dim: Dimension, out: &mut String);
     /// Pushes the bits of every float the leaf holds
@@ -459,6 +465,12 @@ pub trait Slot:
         + PartialEq
         + serde::Serialize
         + for<'de> serde::Deserialize<'de>;
+    /// **The numbers a 2-D definition written in `read` holds in place**
+    /// ([`crate::Operand::Pose2`]). None for any other read, and none for
+    /// a stored one, whose definition the document holds.
+    fn read_numbers(read: &Self::Read) -> Vec<(crate::pose2::Pose2Number, &Self)>;
+    /// [`Self::read_numbers`], exclusive.
+    fn read_numbers_mut(read: &mut Self::Read) -> Vec<(crate::pose2::Pose2Number, &mut Self)>;
     /// The variables it reads by id, in pre-order.
     fn var_ids(&self, out: &mut Vec<VarId>);
     /// How many levels the value nests, itself included: a stored
@@ -476,6 +488,12 @@ where
     Self: serde::Serialize + for<'de> serde::Deserialize<'de>,
 {
     type Read = L::Read;
+    fn read_numbers(read: &Self::Read) -> Vec<(crate::pose2::Pose2Number, &Self)> {
+        L::read_numbers(read)
+    }
+    fn read_numbers_mut(read: &mut Self::Read) -> Vec<(crate::pose2::Pose2Number, &mut Self)> {
+        L::read_numbers_mut(read)
+    }
     fn var_ids(&self, out: &mut Vec<VarId>) {
         let mut reads = Vec::new();
         ExprTree::var_reads(self, &mut reads);
@@ -493,6 +511,12 @@ impl sealed::Sealed for VarId {}
 
 impl Slot for VarId {
     type Read = VarId;
+    fn read_numbers(_read: &VarId) -> Vec<(crate::pose2::Pose2Number, &Self)> {
+        Vec::new()
+    }
+    fn read_numbers_mut(_read: &mut VarId) -> Vec<(crate::pose2::Pose2Number, &mut Self)> {
+        Vec::new()
+    }
     fn var_ids(&self, out: &mut Vec<VarId>) {
         out.push(*self);
     }
@@ -514,6 +538,12 @@ impl sealed::Sealed for StoredLeaf {}
 impl LeafSet for StoredLeaf {
     const FORM: &'static str = "Expr";
     type Read = VarId;
+    fn read_numbers(_read: &VarId) -> Vec<(crate::pose2::Pose2Number, &Expr)> {
+        Vec::new()
+    }
+    fn read_numbers_mut(_read: &mut VarId) -> Vec<(crate::pose2::Pose2Number, &mut Expr)> {
+        Vec::new()
+    }
     fn write(&self, _dim: Dimension, _out: &mut String) {
         match *self {}
     }
@@ -617,6 +647,20 @@ impl sealed::Sealed for AuthoredLeaf {}
 impl LeafSet for AuthoredLeaf {
     const FORM: &'static str = "Formula";
     type Read = crate::Operand;
+    fn read_numbers(read: &crate::Operand) -> Vec<(crate::pose2::Pose2Number, &crate::Formula)> {
+        match read {
+            crate::Operand::Pose2(def) => def.scalars(),
+            _ => Vec::new(),
+        }
+    }
+    fn read_numbers_mut(
+        read: &mut crate::Operand,
+    ) -> Vec<(crate::pose2::Pose2Number, &mut crate::Formula)> {
+        match read {
+            crate::Operand::Pose2(def) => def.scalars_mut(),
+            _ => Vec::new(),
+        }
+    }
     fn write(&self, dim: Dimension, out: &mut String) {
         match self {
             Self::Name(name) => out.push_str(name.as_str()),
@@ -1913,6 +1957,10 @@ pub struct VarEnv<T> {
     /// of a turn ([`Expr::constant_turns`]), by variable: what a
     /// rotation reads its sine and cosine from ([`eval_angle`]).
     pub(crate) turns: SharedMap<VarId, Ratio>,
+    /// The written points, by variable: the two variables each one's
+    /// coordinates are, bound as any other is, so a coordinate that reads
+    /// a block's index is read at each member's value.
+    pub(crate) points: SharedMap<VarId, [VarId; 2]>,
 }
 
 impl<T> VarEnv<T> {
@@ -1962,6 +2010,7 @@ impl<T> Default for VarEnv<T> {
             refused: SharedMap::default(),
             written: SharedMap::default(),
             turns: SharedMap::default(),
+            points: SharedMap::default(),
         }
     }
 }

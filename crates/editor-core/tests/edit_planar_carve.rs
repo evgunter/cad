@@ -34,17 +34,17 @@ fn volume(body: &Body<f64>) -> f64 {
 /// chamfer's setback or a fillet's radius: the document, its extrude
 /// node and its blend node.
 fn bored_square_doc(chamfer: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
-    let at = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+    let at = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)].into()));
     let loops = vec![
         LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             at(1.0, 0.0),
             at(1.0, 1.0),
             at(0.0, 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]),
         LoopProgram::Circle {
-            centre: [len(0.988), len(0.988)],
+            centre: [len(0.988), len(0.988)].into(),
             radius: len(A),
         },
     ];

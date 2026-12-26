@@ -8677,7 +8677,7 @@ mod properties_pane_tests {
             slot: SlotId::Profile {
                 loop_: 1,
                 step: 0,
-                arg: pncad::document::StepArg::CenterX,
+                arg: pncad::document::PointArg::Center.x(),
             },
             value: crate::props::SlotValue::Continuous(at),
         }
@@ -8988,7 +8988,7 @@ mod properties_pane_tests {
             slot: SlotId::Profile {
                 loop_: 1,
                 step: 0,
-                arg: pncad::document::StepArg::CenterX,
+                arg: pncad::document::PointArg::Center.x(),
             },
             value: crate::props::SlotValue::Continuous(0.05),
         };
@@ -23435,8 +23435,8 @@ mod properties_pane_tests {
     /// along it.
     mod trace_tool {
         use pncad::document::{
-            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-            SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
+            DrawnOn, LoopProgram, Node, PointArg, ProfileProgram, ProgramStep, ProgramTarget,
+            RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
@@ -23827,7 +23827,7 @@ mod properties_pane_tests {
                         == SlotId::Profile {
                             loop_: 0,
                             step: 5,
-                            arg: StepArg::TargetY,
+                            arg: PointArg::Target.y(),
                         }
                 })
                 .and_then(|row| row.value.ok()?.one().map(|value| value.as_f64()));
@@ -23886,7 +23886,7 @@ mod properties_pane_tests {
                     slot: SlotId::Profile {
                         loop_: 0,
                         step: 5,
-                        arg: StepArg::TargetX,
+                        arg: PointArg::Target.x(),
                     },
                     text: "w".to_owned(),
                 },
@@ -23913,7 +23913,7 @@ mod properties_pane_tests {
             };
             assert_eq!(now[2..4], was[2..4], "trace steps kept");
             assert_eq!(after.ids, before.ids, "ids kept");
-            let (_, xs) = far_corner(&pane, profile, StepArg::TargetX);
+            let (_, xs) = far_corner(&pane, profile, PointArg::Target.x());
             let (y, _) = far_corner_y(&pane, profile);
             assert_eq!(
                 xs.as_deref(),
@@ -23985,13 +23985,13 @@ mod properties_pane_tests {
                 .perform_batch(vec![SessionOp::CommitVariableGesture { var: w }]);
             pane.quiet();
             pane.settle_draft();
-            let (_, xs) = far_corner(&pane, profile, StepArg::TargetX);
+            let (_, xs) = far_corner(&pane, profile, PointArg::Target.x());
             assert_eq!(xs.as_deref(), Some("w"));
             assert_eq!(far_corner_y(&pane, profile).0, Some(BACK - 0.1));
         }
 
         fn far_corner_y(pane: &Driven, profile: RecipeNodeId) -> (Option<f64>, Option<String>) {
-            far_corner(pane, profile, StepArg::TargetY)
+            far_corner(pane, profile, PointArg::Target.y())
         }
 
         /// **A trace step's neighbour removed or moved lands, and the
@@ -24581,7 +24581,9 @@ mod properties_pane_tests {
     /// the plate fixture with its far corners' x read off `w`.
     mod held_driven_profile {
         use eframe::egui;
-        use pncad::document::{Dimension, FreeVar, RecipeNodeId, SlotId, StepArg, VarId, VarName};
+        use pncad::document::{
+            Dimension, FreeVar, PointArg, RecipeNodeId, SlotId, StepArg, VarId, VarName,
+        };
         use pncad::geom_core::Point2;
         use pncad::profile::{Step, Target};
 
@@ -24609,12 +24611,12 @@ mod properties_pane_tests {
                 },
                 SessionOp::SetSlotExpression {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetX),
+                    slot: outline(1, PointArg::Target.x()),
                     text: "w".to_owned(),
                 },
                 SessionOp::SetSlotExpression {
                     node: profile(),
-                    slot: outline(2, StepArg::TargetX),
+                    slot: outline(2, PointArg::Target.x()),
                     text: "w".to_owned(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
@@ -24659,7 +24661,7 @@ mod properties_pane_tests {
                 held_point(driven, step).x
             } else {
                 driven
-                    .row(profile(), outline(step as u32, StepArg::TargetX))
+                    .row(profile(), outline(step as u32, PointArg::Target.x()))
                     .value
                     .expect("reads")
                     .one()
@@ -24751,7 +24753,7 @@ mod properties_pane_tests {
             let refused = apply_direct(&mut driven);
             assert!(refused.is_none(), "{refused:?}");
             assert_eq!(
-                source(&driven, outline(1, StepArg::TargetX)).as_deref(),
+                source(&driven, outline(1, PointArg::Target.x())).as_deref(),
                 Some("w")
             );
         }
@@ -24783,7 +24785,7 @@ mod properties_pane_tests {
             assert!(refused.is_none(), "{refused:?}");
             assert_eq!(source(&driven, last).as_deref(), Some("w / 5.0"));
             assert_eq!(
-                source(&driven, outline(2, StepArg::TargetX)).as_deref(),
+                source(&driven, outline(2, PointArg::Target.x())).as_deref(),
                 Some("w")
             );
         }
@@ -24833,7 +24835,7 @@ mod properties_pane_tests {
                 &mut driven,
                 SessionOp::SetSlotExpression {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetX),
+                    slot: outline(1, PointArg::Target.x()),
                     text: "w".to_owned(),
                 },
             );
@@ -24851,7 +24853,7 @@ mod properties_pane_tests {
                 );
             driven.quiet();
             let refused = apply_direct(&mut driven);
-            (refused, source(&driven, outline(1, StepArg::TargetX)))
+            (refused, source(&driven, outline(1, PointArg::Target.x())))
         }
 
         fn sketch_fresh(mode: pncad::profile::ArcMode) -> pncad::profile::ArcData<f64> {
@@ -24876,12 +24878,12 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slots: vec![outline(1, StepArg::TargetX)],
+                    slots: vec![outline(1, PointArg::Target.x())],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slots: vec![outline(1, StepArg::TargetY)],
+                    slots: vec![outline(1, PointArg::Target.y())],
                     unit: pncad::quantity::CM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
@@ -24902,8 +24904,8 @@ mod properties_pane_tests {
                     );
                 driven.quiet();
                 land(&mut driven);
-                let rx = driven.row(profile(), outline(1, StepArg::TargetX));
-                let ry = driven.row(profile(), outline(1, StepArg::TargetY));
+                let rx = driven.row(profile(), outline(1, PointArg::Target.x()));
+                let ry = driven.row(profile(), outline(1, PointArg::Target.y()));
                 let (lx, ly) = (
                     rx.value
                         .as_ref()
@@ -24931,10 +24933,10 @@ mod properties_pane_tests {
             touch_far_y(&mut driven, 0.05);
             land(&mut driven);
             for step in [1, 2] {
-                let row = driven.row(profile(), outline(step, StepArg::TargetX));
+                let row = driven.row(profile(), outline(step, PointArg::Target.x()));
                 assert_eq!(row.source.as_deref(), Some("w"), "step {step} kept w");
             }
-            let moved = driven.row(profile(), outline(3, StepArg::TargetY));
+            let moved = driven.row(profile(), outline(3, PointArg::Target.y()));
             assert_eq!(
                 moved
                     .value
@@ -25014,7 +25016,7 @@ mod properties_pane_tests {
                 &mut driven,
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slots: vec![outline(0, StepArg::PointX)],
+                    slots: vec![outline(0, PointArg::Point.x())],
                     unit: pncad::quantity::MM.def(),
                 },
             );
@@ -25052,7 +25054,7 @@ mod properties_pane_tests {
             driven.quiet();
             touch_far_y(&mut driven, 0.05);
             land(&mut driven);
-            let row = driven.row(profile(), outline(2, StepArg::TargetX));
+            let row = driven.row(profile(), outline(2, PointArg::Target.x()));
             assert_eq!(row.source.as_deref(), Some("width"));
         }
     }
@@ -25063,7 +25065,7 @@ mod properties_pane_tests {
     /// argument's own field.
     mod profile_editor_fields {
         use eframe::egui;
-        use pncad::document::{RecipeNodeId, SlotId, StepArg};
+        use pncad::document::{PointArg, RecipeNodeId, SlotId, StepArg};
         use pncad::profile::{Step, Target};
 
         use super::{Driven, startup_node};
@@ -25147,7 +25149,7 @@ mod properties_pane_tests {
         /// nor the document.
         #[test]
         fn a_driven_argument_opens_in_the_editor_with_its_number_locked() {
-            let slot = outline(2, StepArg::TargetX);
+            let slot = outline(2, PointArg::Target.x());
             let mut driven = Driven::with(vec![
                 SessionOp::DeclareVar {
                     name: pncad::document::VarName::from_static("w"),
@@ -25336,7 +25338,7 @@ mod properties_pane_tests {
                     },
                     SessionOp::SetSlotExpression {
                         node: profile(),
-                        slot: outline(2, StepArg::TargetX),
+                        slot: outline(2, PointArg::Target.x()),
                         text: expression.to_owned(),
                     },
                     SessionOp::Select(Selection::Node(profile())),
@@ -25767,7 +25769,7 @@ mod properties_pane_tests {
                 .iter()
                 .any(|(run, _)| run == crate::pane::properties::OFFERED);
             let doc = driven.app.session.committed_doc();
-            let slot = doc.slot(profile(), outline(1, StepArg::TargetX));
+            let slot = doc.slot(profile(), outline(1, PointArg::Target.x()));
             let constant = slot.map(|var| doc.lowers_to_constant(var));
             eprintln!(
                 "offered {offered} constant {constant:?} target {:?}",
@@ -26068,7 +26070,7 @@ mod properties_pane_tests {
                 states + 1,
                 "one history state"
             );
-            let row = driven.row(profile(), outline(0, StepArg::PointX));
+            let row = driven.row(profile(), outline(0, PointArg::Point.x()));
             assert!(row.driver.is_driven(), "the anchor's x is driven: {row:?}");
             assert_eq!(
                 row.value
@@ -26078,7 +26080,7 @@ mod properties_pane_tests {
                 Some(0.01),
                 "by w/7"
             );
-            let far = driven.row(profile(), outline(3, StepArg::TargetY));
+            let far = driven.row(profile(), outline(3, PointArg::Target.y()));
             assert_eq!(
                 far.value
                     .ok()
@@ -26121,7 +26123,7 @@ mod properties_pane_tests {
                 states + 1,
                 "one history state"
             );
-            let row = driven.row(profile(), outline(1, StepArg::TargetX));
+            let row = driven.row(profile(), outline(1, PointArg::Target.x()));
             assert!(
                 row.source.as_deref().is_some_and(|src| src.contains('w')),
                 "the new step carries the formula: {row:?}"
@@ -26210,7 +26212,7 @@ mod properties_pane_tests {
                 let formula = crate::session::parse_text(&before, text).expect("it parses");
                 assert!(
                     pncad::document::slot_admits(
-                        outline(0, StepArg::PointX),
+                        outline(0, PointArg::Point.x()),
                         crate::sketch::ReadAs::Loops,
                         &formula
                     )
@@ -26246,7 +26248,7 @@ mod properties_pane_tests {
             type_into_x(&mut driven, 0, "w/7");
             let states = driven.app.session.history().len();
             let frames = type_into_x(&mut driven, 0, "0.005");
-            let row = driven.row(profile(), outline(0, StepArg::PointX));
+            let row = driven.row(profile(), outline(0, PointArg::Point.x()));
             assert!(!row.driver.is_driven(), "a literal now: {row:?}");
             assert_eq!(
                 row.value
@@ -26289,7 +26291,7 @@ mod properties_pane_tests {
                 driven.app.drafts.refused_value(),
                 Some((
                     profile(),
-                    crate::drafts::StepsEdit::held_slot((0, 0), StepArg::PointX)
+                    crate::drafts::StepsEdit::held_slot((0, 0), PointArg::Point.x())
                 )),
                 "the text stands at its field"
             );
@@ -26308,7 +26310,7 @@ mod properties_pane_tests {
             assert!(doc.var_named("zz").is_some(), "declared");
             assert_eq!(
                 driven
-                    .row(profile(), outline(0, StepArg::PointX))
+                    .row(profile(), outline(0, PointArg::Point.x()))
                     .source
                     .as_deref(),
                 Some("zz / 2.0"),
@@ -26374,7 +26376,7 @@ mod properties_pane_tests {
             .expect("the leg is held");
             held.write_entry(
                 (0, 2),
-                StepArg::TargetX,
+                PointArg::Target.x(),
                 &crate::drafts::HeldEntry::Text("q/2".to_owned()),
                 &landed,
             )
@@ -26395,7 +26397,7 @@ mod properties_pane_tests {
             };
             let why = failure.line.to_string();
             assert!(
-                why.contains(&outline(2, StepArg::TargetX).label(crate::sketch::ReadAs::Loops)),
+                why.contains(&outline(2, PointArg::Target.x()).label(crate::sketch::ReadAs::Loops)),
                 "named at its row as drawn: {why}"
             );
         }
@@ -26452,8 +26454,8 @@ mod properties_pane_tests {
         /// that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
-            let x = outline(0, StepArg::PointX);
-            let y = outline(0, StepArg::PointY);
+            let x = outline(0, PointArg::Point.x());
+            let y = outline(0, PointArg::Point.y());
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
@@ -26506,7 +26508,7 @@ mod properties_pane_tests {
         /// field if one does, whether the draft is pending, and what
         /// the status line says.
         fn left(driven: &mut Driven) -> (crate::props::SlotRow, Option<String>, bool, String) {
-            let row = driven.row(profile(), outline(0, StepArg::PointX));
+            let row = driven.row(profile(), outline(0, PointArg::Point.x()));
             let standing = driven
                 .app
                 .drafts
@@ -27843,7 +27845,7 @@ mod properties_pane_tests {
                 slot: SlotId::Profile {
                     loop_: 0,
                     step: 0,
-                    arg: pncad::document::StepArg::PointX,
+                    arg: pncad::document::PointArg::Point.x(),
                 },
                 value: crate::props::SlotValue::Continuous(0.001),
             }]);
@@ -28032,7 +28034,7 @@ mod properties_pane_tests {
             let other = SlotId::Profile {
                 loop_: 0,
                 step: 2,
-                arg: pncad::document::StepArg::TargetX,
+                arg: pncad::document::PointArg::Target.x(),
             };
             enter(
                 &mut driven,
@@ -28470,11 +28472,11 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let fresh = || {
@@ -28611,11 +28613,11 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
             ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let fresh = || {
@@ -28694,14 +28696,14 @@ mod properties_pane_tests {
     /// y is set to 20 mm, the value row 2's y already holds.
     #[test]
     fn a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
-        use pncad::document::StepArg;
+        use pncad::document::PointArg;
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
         let (mut driven, profile) = with_profile_added(vec![
@@ -28716,7 +28718,7 @@ mod properties_pane_tests {
         let slot = SlotId::Profile {
             loop_: 0,
             step: 3,
-            arg: StepArg::TargetY,
+            arg: PointArg::Target.y(),
         };
         driven.perform(SessionOp::SetSlot {
             node: profile,
@@ -33271,7 +33273,7 @@ mod properties_pane_tests {
                 slot: SlotId::Profile {
                     loop_: 0,
                     step: 1,
-                    arg: pncad::document::StepArg::TargetX,
+                    arg: pncad::document::PointArg::Target.x(),
                 },
                 text: "30 mm".to_owned(),
             });

@@ -896,9 +896,9 @@ fn every_refusing_finding_has_a_holding_gap(doc: &ProfileDoc, what: &str) {
 fn ball(doc: ProfileDoc, r: f64) -> (ProfileDoc, RecipeNodeId) {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(crate::fixture::len2([0.0, -r])),
+        ProgramStep::Start(crate::fixture::len2([0.0, -r]).into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(crate::fixture::len2([0.0, r])),
+            target: ProgramTarget::Point(crate::fixture::len2([0.0, r]).into()),
             b: crate::fixture::scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -1013,7 +1013,7 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
         revolved(
             doc,
             LoopProgram::Circle {
-                centre: crate::fixture::len2([major, 0.0]),
+                centre: crate::fixture::len2([major, 0.0]).into(),
                 radius: len(minor),
             },
         )
@@ -1443,7 +1443,7 @@ fn r2_probe_meeting_axes_do_not_say_coaxial() {
         revolved(
             doc,
             LoopProgram::Circle {
-                centre: crate::fixture::len2([major, 0.0]),
+                centre: crate::fixture::len2([major, 0.0]).into(),
                 radius: len(minor),
             },
         )

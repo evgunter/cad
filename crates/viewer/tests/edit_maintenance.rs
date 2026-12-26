@@ -27,8 +27,8 @@ use test_utils::refusal::tagged;
 
 use editor_core::{appearance::Attr, appearance::Rgba8};
 use pncad::document::{
-    Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, StepArg, VarName,
+    Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, PointArg, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{EntityKind, RoleSeg, StableName};
@@ -293,9 +293,9 @@ fn a_delete_that_strands_an_appearance_key_reaches_the_line() {
 /// a frame on each of its first two walls; `(doc, profile, extrude)`.
 fn framed_triangle(label: &str) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, 1.0]))),
+        ProgramStep::Start(common::len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, 1.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let doc: Doc<ProfileProgram> = Doc::empty_derived(label, Tol::witness());
@@ -310,7 +310,7 @@ fn apex_y() -> SlotId {
     SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::TargetY,
+        arg: PointArg::Target.y(),
     }
 }
 
@@ -402,9 +402,9 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, -1.0]))),
+        ProgramStep::Start(common::len2([0.0, 0.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, -1.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
     let mut session = DocSession::inline(doc, Tol::witness());
@@ -434,7 +434,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
         dy: common::scl(dy),
     };
     let mut steps = vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
+        ProgramStep::Start(common::len2([0.0, 0.0]).into()),
         toward(1.0, 0.0),
     ];
     if filleted {
@@ -443,7 +443,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
             ProgramStep::Tangent,
             ProgramStep::Fillet(common::len(0.5)),
             toward(0.0, 1.0),
-            ProgramStep::At(common::len2([2.0, 0.5])),
+            ProgramStep::At(common::len2([2.0, 0.5]).into()),
             ProgramStep::Line(common::len(1.5)),
         ]);
     } else {
@@ -454,7 +454,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
         ]);
     }
     steps.extend([
-        ProgramStep::LineTo(ProgramTarget::Point(common::len2([0.0, 2.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([0.0, 2.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     LoopProgram::Chain(steps)
@@ -512,7 +512,7 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
 #[test]
 fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
     let split = |n: u32| LoopProgram::CircleSplit {
-        centre: [common::len(1.0), common::len(1.0)],
+        centre: [common::len(1.0), common::len(1.0)].into(),
         radius: common::len(0.5),
         n,
         phase: Formula::zero(Dimension::Angle),
@@ -585,7 +585,7 @@ fn a_parameter_edit_through_a_degenerate_hole_reports_nothing() {
     );
     let square = common::rectangle_loop([0.0, 0.0], 2.0, 2.0);
     let hole = LoopProgram::Circle {
-        centre: [common::len(1.0), common::len(1.0)],
+        centre: [common::len(1.0), common::len(1.0)].into(),
         radius: pncad::document::Formula::named(hole_r.clone(), Dimension::Length),
     };
     let (doc, _, extrude) = extruded(&doc, vec![square, hole]);

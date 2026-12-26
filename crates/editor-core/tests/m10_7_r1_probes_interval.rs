@@ -224,22 +224,30 @@ fn bracket_with(
         .unwrap()
     } else {
         LoopProgram::Chain(vec![
-            editor_core::ProgramStep::Start([
-                Formula::neg(half(2.0)).expect("a shallow negation"),
-                Formula::neg(half(4.0)).expect("a shallow negation"),
-            ]),
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                half(2.0),
-                Formula::neg(half(4.0)).expect("a shallow negation"),
-            ])),
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                half(2.0),
-                half(4.0),
-            ])),
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                Formula::neg(half(2.0)).expect("a shallow negation"),
-                half(4.0),
-            ])),
+            editor_core::ProgramStep::Start(
+                [
+                    Formula::neg(half(2.0)).expect("a shallow negation"),
+                    Formula::neg(half(4.0)).expect("a shallow negation"),
+                ]
+                .into(),
+            ),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                [
+                    half(2.0),
+                    Formula::neg(half(4.0)).expect("a shallow negation"),
+                ]
+                .into(),
+            )),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                [half(2.0), half(4.0)].into(),
+            )),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(
+                [
+                    Formula::neg(half(2.0)).expect("a shallow negation"),
+                    half(4.0),
+                ]
+                .into(),
+            )),
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
         ])
     };
@@ -256,7 +264,7 @@ fn bracket_with(
     let hole = |r: &mut Recorder, cx: Formula| {
         let profile = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [cx, len(0.0)],
+                centre: [cx, len(0.0)].into(),
                 radius: div(w(), 16.0),
             }],
             ids: Vec::new(),

@@ -44,12 +44,13 @@ fn mm(x: f64) -> Formula {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start(
+        [mm(points[0][0]), mm(points[0][1])].into(),
+    )];
     for p in &points[1..] {
-        steps.push(ProgramStep::LineTo(ProgramTarget::Point([
-            mm(p[0]),
-            mm(p[1]),
-        ])));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point(
+            [mm(p[0]), mm(p[1])].into(),
+        )));
     }
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     LoopProgram::Chain(steps)
@@ -57,7 +58,7 @@ fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
 
 fn rect(w: f64, h: f64) -> LoopProgram<Formula> {
     LoopProgram::Rectangle {
-        centre: [mm(w / 2.0), mm(h / 2.0)],
+        centre: [mm(w / 2.0), mm(h / 2.0)].into(),
         width: mm(w),
         height: mm(h),
     }
@@ -65,7 +66,7 @@ fn rect(w: f64, h: f64) -> LoopProgram<Formula> {
 
 fn circle(x: f64, y: f64, r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [mm(x), mm(y)],
+        centre: [mm(x), mm(y)].into(),
         radius: mm(r),
     }
 }
@@ -500,7 +501,7 @@ fn a_stated_size_holds_on_cylinders() {
     let s = solid(
         "r4-cyl4",
         vec![LoopProgram::CircleSplit {
-            centre: [mm(0.0), mm(0.0)],
+            centre: [mm(0.0), mm(0.0)].into(),
             radius: mm(20.0),
             n: 4,
             phase: Formula::angle_in(0.0, quantity::DEG).unwrap(),

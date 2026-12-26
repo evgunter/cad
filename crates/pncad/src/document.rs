@@ -151,14 +151,19 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
-    LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
+    LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PointArg, PortKind,
     RecipeNodeId, SlotDimension, SlotId, SlotKind, Spell, StationMove, TubeWindow,
     extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
-// `SlotId::AxisLine`.
-pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+// `SlotId::AxisLine`. A point a step reads is one too (`PointArg`, its
+// coordinates two `Length`s), and `PointElsewhere` is one read in two
+// sets of coordinates.
+pub use editor_core::program::{ArgRow, SlotPayload};
+pub use editor_core::{
+    DrawnPiece, LineFault, LineMove, PointElsewhere, Pose2Def, Pose2Number, SketchAxis,
+};
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
     SourceFault, YieldsFault,

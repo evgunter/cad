@@ -769,7 +769,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![LoopProgram::Circle {
-                centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                centre: [common::len(0.02), Formula::zero(Dimension::Length)].into(),
                 radius: common::len(0.005),
             }],
         },

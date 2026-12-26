@@ -116,7 +116,7 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let profile = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
+                centre: [centre, len(0.0)].into(),
                 radius: param(radius),
             }],
             ids: Vec::new(),

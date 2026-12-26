@@ -82,10 +82,10 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
         )
         .expect("two lengths")
     };
-    let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
+    let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y].into()));
     let program = ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(-1.0), len(-1.0)]),
+            ProgramStep::Start([len(-1.0), len(-1.0)].into()),
             to(len(1.0), len(-1.0)),
             to(x(0.0), len(1.0)),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -355,17 +355,12 @@ fn a_slot_that_refuses_at_the_nominal_refuses_its_node() {
 fn the_probe_document_carries_the_parameter_only_in_the_profile() {
     let doc = doc_at(0.0);
     let var = doc.var_named(p().as_str()).expect("the profile's variable");
-    let Some(Node::Profile(program)) = doc.node(profile(&doc)).map(|n| n.written(&doc)) else {
-        panic!("a profile first");
-    };
     let mut program_refs = Vec::new();
-    let _ = program.try_map_slots(
-        &mut |slot| {
-            slot.var_reads(&mut program_refs);
-            Ok::<_, ()>(slot.clone())
-        },
-        &mut |_, read| Ok(read.clone()),
-    );
+    for slot in doc.slots(profile(&doc)) {
+        let read = doc.slot(profile(&doc), slot).expect("a held slot");
+        doc.written(&editor_core::Expr::var(read, Dimension::Length))
+            .var_reads(&mut program_refs);
+    }
     assert!(
         program_refs.iter().any(|(v, _)| *v == var),
         "the program holds the parameter"

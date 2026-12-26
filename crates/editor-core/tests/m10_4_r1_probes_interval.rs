@@ -212,18 +212,16 @@ fn arc_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
     // touch.
     let half_w = Formula::mul(param("w", Dimension::Length), scl(0.5)).expect("Length · Scalar");
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            param("w", Dimension::Length),
-            len(0.0),
-        ])),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            param("w", Dimension::Length),
-            len(1.0),
-        ])),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point(
+            [param("w", Dimension::Length), len(0.0)].into(),
+        )),
+        ProgramStep::LineTo(ProgramTarget::Point(
+            [param("w", Dimension::Length), len(1.0)].into(),
+        )),
         ProgramStep::ArcTo(ProgramArcData::Via {
-            q: [half_w, len(1.25)],
-            target: ProgramTarget::Point([len(0.0), len(1.0)]),
+            q: [half_w, len(1.25)].into(),
+            target: ProgramTarget::Point([len(0.0), len(1.0)].into()),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);

@@ -604,6 +604,9 @@ fn arrows_into(
         .operand_reads(id)
         .into_iter()
         .filter(|read| !spaces.contains(&read.seat))
+        // A step's point reaches an operation through its numbers alone,
+        // which draw as the profile's other numbers do.
+        .filter(|read| !matches!(read.seat, OperandSlot::Point { .. }))
         .filter(|read| {
             read.seat != OperandSlot::AxisLine || read.reaches.iter().any(|&at| Some(at) != turned)
         })

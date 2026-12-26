@@ -438,7 +438,7 @@ fn cylinder(label: &str, tol: Tol) -> ProfileDoc {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)].into(),
                 radius: crate::fixture::len(1.0),
             }],
             ids: Vec::new(),
@@ -626,7 +626,7 @@ fn family_of_cylinders(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)].into(),
                 radius: crate::fixture::len(1.0),
             }],
             ids: Vec::new(),
@@ -1023,7 +1023,7 @@ fn a_leaf_served_its_values_counts_its_products_gather() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)].into(),
                 radius: crate::fixture::len(1.0),
             }],
             ids: Vec::new(),

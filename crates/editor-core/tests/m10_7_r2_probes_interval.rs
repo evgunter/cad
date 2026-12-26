@@ -100,9 +100,9 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     }
 
     // The L, with a PARAMETRIC fillet at its inner corner — the arc.
-    let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y]);
+    let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y].into());
     let bracket_loop = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
         ProgramStep::LineTo(pt(plen("arm"), len(0.0))),
         ProgramStep::LineTo(pt(plen("arm"), len(1.0e-3))),
         ProgramStep::Toward {
@@ -114,7 +114,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
             dx: scl(0.0),
             dy: scl(1.0),
         },
-        ProgramStep::FarEndTo([len(1.0e-3), len(3.0e-3)]),
+        ProgramStep::FarEndTo([len(1.0e-3), len(3.0e-3)].into()),
         ProgramStep::LineTo(pt(len(0.0), len(3.0e-3))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -134,7 +134,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let bore = |r: &mut Recorder, x: f64, radius: &'static str| {
         let profile = r.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(x), len(0.5e-3)],
+                centre: [len(x), len(0.5e-3)].into(),
                 radius: plen(radius),
             }],
             ids: Vec::new(),
@@ -444,19 +444,22 @@ fn collinear_walls() -> ProfileDoc {
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
             // The DECLARED straight continuation: `LineTo` at a zero-turn
             // junction is refused by the profile door (`JunctionTurnWithinTolerance`
             // — an undeclared zero-turn joint), so the split vertex is
             // authored the way the vocabulary spells it.
-            ProgramStep::LineTo(ProgramTarget::Point([
-                Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
-                len(0.0),
-            ])),
+            ProgramStep::LineTo(ProgramTarget::Point(
+                [
+                    Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
+                    len(0.0),
+                ]
+                .into(),
+            )),
             ProgramStep::Tangent,
-            ProgramStep::LineTo(ProgramTarget::Point([w(), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)])),
+            ProgramStep::LineTo(ProgramTarget::Point([w(), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),

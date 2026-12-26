@@ -59,11 +59,11 @@ use std::sync::Arc;
 use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
-    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
+    ArgRow, CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
+    DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
+    FreeVar, Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node,
+    Operand, OperandSlot, PartResolver, Pose2Def, ProductError, ProfileProgram, RecipeNodeId,
+    Recorded, Recording, RunOf, SlotId, SlotPayload, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -370,7 +370,8 @@ fn variable_definition(
 /// kept step carried from the committed program** — the variable the
 /// document holds, so its identity and its distribution survive the
 /// reshaping; what moved is written as the program holds it, over an
-/// expression as over a literal ([`SessionOp::SetSlot`]'s rule).
+/// expression as over a literal ([`SessionOp::SetSlot`]'s rule), and
+/// each point of one, whole, whose two coordinates both do.
 ///
 /// A step is the committed one when `ids` keeps its id; the argument
 /// is the same one when it has the same
@@ -409,50 +410,60 @@ fn carry_unmoved(
             })
         })
         .collect();
-    let old = Node::Profile(current.clone());
-    let mut new = Node::Profile(ProfileProgram {
+    let mut new = ProfileProgram {
         loops,
         ids: Vec::new(),
         on: None,
-    });
-    for slot in old.own_slots() {
-        let SlotId::Profile { loop_, step, arg } = slot else {
-            unreachable!(
-                "a profile node lists only profile slots, and {} is not one",
-                slot.label(sketch::ReadAs::Loops)
-            )
-        };
-        // A step the program drops: nothing of it is written.
-        let Some(&(new_loop, new_step)) = now.get(&(loop_, step)) else {
-            continue;
-        };
-        let Some(&committed) = old.expr(slot) else {
-            unreachable!(
-                "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
-                slot.label(sketch::ReadAs::Loops)
-            )
-        };
-        let moved = SlotId::Profile {
-            loop_: new_loop,
-            step: new_step,
-            arg,
-        };
-        // An argument written as it was keeps the variable it read, so
-        // its identity and its distribution survive the reshaping
-        // (`Node::authored`'s rule).
-        let reader = Formula::var(committed, arg.dimension());
-        let written =
-            Formula::from(doc.written(&pncad::document::Expr::var(committed, arg.dimension())));
-        if let Some(held) = new.expr_mut(moved)
-            && (held.bit_eq(&reader) || sketch::written_as(held, &written))
-        {
+    };
+    // An argument written as it was keeps the variable it read, so its
+    // identity and its distribution survive the reshaping
+    // (`Node::authored`'s rule).
+    let keep = |held: &mut Formula, committed: VarId, dim: Dimension| {
+        let reader = Formula::var(committed, dim);
+        let written = Formula::from(doc.written(&pncad::document::Expr::var(committed, dim)));
+        let kept = held.bit_eq(&reader) || sketch::written_as(held, &written);
+        if kept {
             *held = reader;
         }
-    }
-    let Node::Profile(program) = new else {
-        unreachable!("the carried program was built as a profile node")
+        kept
     };
-    program.loops
+    for ((loop_, step), row) in current.args() {
+        // A step the program drops: nothing of it is written.
+        let Some(&(loop_, step)) = now.get(&(loop_, step)) else {
+            continue;
+        };
+        match row {
+            ArgRow::Number(arg, &committed) => {
+                let mut rows = new.rows_mut().into_iter();
+                if let Some((_, held)) = rows.find(|&(at, _)| at == (loop_, step, arg)) {
+                    keep(held, committed, arg.dimension());
+                }
+            }
+            // A point both of whose coordinates are written as they were is
+            // the point it was; else each coordinate keeps what it can.
+            ArgRow::Point(arg, &point) => {
+                let seat = OperandSlot::Point { loop_, step, arg };
+                let mut reads = new.read_rows_mut().into_iter();
+                let Some((_, held)) = reads.find(|&(at, _)| at == seat) else {
+                    continue;
+                };
+                let committed = doc
+                    .var(point)
+                    .and_then(|held| held.def().pose2()?.written());
+                let (Some(&[x, y]), Operand::Pose2(def)) = (committed, &mut *held) else {
+                    continue;
+                };
+                if let Pose2Def::Written { at } = &mut **def {
+                    let [kept_x, kept_y] =
+                        [(0, x), (1, y)].map(|(k, was)| keep(&mut at[k], was, Dimension::Length));
+                    if kept_x && kept_y {
+                        *held = Operand::Var(point);
+                    }
+                }
+            }
+        }
+    }
+    new.loops
 }
 
 /// The sources a save copies pinned versions from: the session's own

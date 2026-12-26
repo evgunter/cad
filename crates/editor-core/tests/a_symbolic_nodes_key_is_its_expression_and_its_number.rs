@@ -281,7 +281,7 @@ fn holed_slab() -> ProfileDoc {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
             LoopProgram::Circle {
-                centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)],
+                centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)].into(),
                 radius: crate::fixture::len(0.25),
             },
         ],

@@ -440,7 +440,7 @@ fn the_hole_radii_are_addressable_slots() {
     // variable that name holds.
     let circle = |lp: &editor_core::LoopProgram| match lp {
         editor_core::LoopProgram::Circle { centre, radius } => (
-            centre.map(|c| s.doc.written(&editor_core::Expr::var(c, Dimension::Length))),
+            s.doc.written_operand(*centre),
             s.doc.unparse(
                 &s.doc
                     .written(&editor_core::Expr::var(*radius, Dimension::Length)),
@@ -473,14 +473,14 @@ fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
     let tol = Tol::witness();
     let at = |x: f64, y: f64| [len(x), len(y)];
     let pen_loop = LoopProgram::Chain(vec![
-        ProgramStep::Start(at(0.0, 0.0)),
+        ProgramStep::Start(at(0.0, 0.0).into()),
         ProgramStep::Angle(Formula::zero(Dimension::Angle)),
         ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
-        ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0))),
+        ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let circle = || LoopProgram::Circle {
-        centre: at(5.0, 5.0),
+        centre: at(5.0, 5.0).into(),
         radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
     };
     let inserted = |doc: &ProfileDoc, loops| {

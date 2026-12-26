@@ -1969,7 +1969,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(1.0),
             }],
             ids: Vec::new(),

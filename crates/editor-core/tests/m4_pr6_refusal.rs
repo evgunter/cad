@@ -497,8 +497,8 @@ fn program_structure_doors_refuse_typed_at_load() {
     crate::wire::retype_slot_var(
         &mut v,
         |v| {
-            &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"][0]["Circle"]["centre"]
-                [0]
+            let loops = &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"];
+            crate::wire::coordinate(v, &loops[0]["Circle"]["centre"], 0)
         },
         "Angle",
         "rad",

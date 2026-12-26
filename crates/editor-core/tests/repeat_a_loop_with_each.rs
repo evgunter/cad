@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::fixture::{self, insert, len};
 use editor_core::{
     Dimension, DocEdit, EditError, Evaluation, FreeValue, FreeVar, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramRefusal, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, StepArg, StraySeat,
+    NodeErrorKind, PointArg, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramRefusal,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, StraySeat,
     ValuePayload, VarDecl, VarId, VarName, resolve,
 };
 use geom_core::Tol;
@@ -64,7 +64,7 @@ fn centre(doc: &ProfileDoc) -> [editor_core::Formula; 2] {
 /// The hole: `circle(c(k), r)`.
 fn hole(doc: &ProfileDoc) -> LoopProgram<editor_core::Formula> {
     LoopProgram::Circle {
-        centre: centre(doc),
+        centre: centre(doc).into(),
         radius: len(HOLE),
     }
 }
@@ -481,7 +481,7 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_edit_door() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 0,
-        arg: StepArg::CenterX,
+        arg: PointArg::Center.x(),
     };
     let x = editor_core::Formula::mul(fixture::scalar_of(p.k), len(0.1)).unwrap();
     let refused = editor_core::apply(
@@ -508,7 +508,7 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_edit_door() {
 }
 
 /// **The same read in a file refuses at the load door**: the saved
-/// plate with the square's centre `x` and the hole's swapped, so the
+/// plate with the square's centre and the hole's swapped, so the
 /// square reads `k`. Red if the load door admits it.
 #[test]
 fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
@@ -517,10 +517,10 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
     let key = p.profile.0.to_string();
     let doctored = crate::wire::doctored(&text, |v| {
         let loops = &mut v["snapshot"]["nodes"][key.as_str()]["Profile"]["loops"];
-        let square = loops[0]["Rectangle"]["centre"][0].clone();
-        let hole = loops[1]["Each"]["body"]["Circle"]["centre"][0].clone();
-        loops[0]["Rectangle"]["centre"][0] = hole;
-        loops[1]["Each"]["body"]["Circle"]["centre"][0] = square;
+        let square = loops[0]["Rectangle"]["centre"].clone();
+        let hole = loops[1]["Each"]["body"]["Circle"]["centre"].clone();
+        loops[0]["Rectangle"]["centre"] = hole;
+        loops[1]["Each"]["body"]["Circle"]["centre"] = square;
     });
     match editor_core::load(&doctored, Tol::witness()) {
         Err(editor_core::PersistError::ProfileProgram { refusal, .. }) => assert_eq!(
@@ -530,7 +530,7 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
                 seat: StraySeat::Slot(SlotId::Profile {
                     loop_: 0,
                     step: 0,
-                    arg: StepArg::CenterX,
+                    arg: PointArg::Center.x(),
                 }),
             }
         ),
@@ -867,7 +867,7 @@ fn plate_of(
 #[test]
 fn a_validation_refusal_names_each_loops_written_loop_and_member() {
     let p = plate_of("repeat-overlap", 2, |doc| LoopProgram::Circle {
-        centre: centre(doc),
+        centre: centre(doc).into(),
         radius: len(1.5),
     });
     let ev = run(&p.doc);
@@ -1007,7 +1007,7 @@ fn a_handle_on_a_block_is_refused_as_repeated() {
 #[test]
 fn a_reshaping_reports_a_blocks_piece_it_takes() {
     let split = |doc: &ProfileDoc, n: u32| LoopProgram::CircleSplit {
-        centre: centre(doc),
+        centre: centre(doc).into(),
         radius: len(HOLE),
         n,
         phase: editor_core::Formula::zero(Dimension::Angle),

@@ -2911,7 +2911,7 @@ impl ViewerBehavior<'_> {
         if self.leaves_the_tool(entry) {
             let zero = || Formula::zero(Dimension::Length);
             let origin = [zero(), zero()];
-            let start = pncad::document::ProgramStep::Start(origin);
+            let start = pncad::document::ProgramStep::Start(origin.into());
             let chain = pncad::document::LoopProgram::Chain(vec![start]);
             self.push_labelled(PATH_NOUN, SessionOp::AddPath { chain });
         }

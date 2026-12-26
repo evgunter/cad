@@ -91,7 +91,7 @@ fn prism(
 
 fn disc(radius: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(radius),
     }
 }

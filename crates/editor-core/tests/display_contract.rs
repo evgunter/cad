@@ -19,9 +19,10 @@ use editor_core::{
     CapEnd, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind, EvalError,
     FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault, MateRef,
     MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError, ParseError,
-    PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError, ResolveFault,
-    ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError, StableName,
-    StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName, resolve::Diagnosis,
+    PartFault, PointArg, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError,
+    ResolveFault, ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError,
+    StableName, StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName,
+    resolve::Diagnosis,
 };
 use editor_core::{ListFault, Mispaired, NameLookupError, NodeStanding, SpokenName, SpokenNode};
 use geom_core::BandError;
@@ -1026,6 +1027,7 @@ test_utils::f6_variants! {
         PoseShape,
         LineShape,
         AxisLine,
+        PointElsewhere,
         ReadCycle,
         WitnessSite,
         WitnessOnMissingNode,
@@ -1074,7 +1076,7 @@ fn a_node_refusal_names_its_slot_by_its_label() {
     let slot = SlotId::Profile {
         loop_: 0,
         step: 2,
-        arg: StepArg::CenterX,
+        arg: PointArg::Center.x(),
     };
     let dumps = ["Profile", "CenterX", "loop_", "{", "}"];
     assert_f6(
@@ -1209,7 +1211,10 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     step: editor_core::StepId::new(0, 8),
                 },
             },
-            vec!["is not a line of a profile a door writes", "mint log"],
+            vec![
+                "is not a line or a point of a profile a door writes",
+                "mint log",
+            ],
         ),
         (
             SnapshotError::AxisLine {
@@ -1221,6 +1226,27 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec![
                 "Revolve 000000000005 cannot turn about its line",
                 "not in the coordinates of the profile being turned",
+            ],
+        ),
+        (
+            SnapshotError::PointElsewhere {
+                node: held(5, "Profile"),
+                slot: SlotId::Operand(editor_core::OperandSlot::Point {
+                    loop_: 1,
+                    step: 0,
+                    arg: PointArg::Center,
+                }),
+                var: Box::new(editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, 7),
+                    None,
+                )),
+                of: Box::new(held(6, "Profile")),
+            },
+            vec![
+                "Profile 000000000005 cannot read",
+                "loop 1 step 0 · centre",
+                "a point of Profile 000000000006",
+                "in other coordinates",
             ],
         ),
         (
@@ -2864,13 +2890,13 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
     let profile_slot = SlotId::Profile {
         loop_: 1,
         step: 3,
-        arg: StepArg::CenterX,
+        arg: PointArg::Center.x(),
     };
     let scalar_slot = SlotId::Radius;
     let component_slot = SlotId::AxisLine(editor_core::LineMove::SlideX);
     let banned = [
         test_utils::f6::variant_identifier(&profile_slot),
-        test_utils::f6::variant_identifier(&StepArg::CenterX),
+        test_utils::f6::variant_identifier(&PointArg::Center.x()),
         test_utils::f6::variant_identifier(&scalar_slot),
         test_utils::f6::variant_identifier(&component_slot),
         "{".to_string(),
@@ -3242,7 +3268,7 @@ fn a_recorded_program_refusal_says_what_the_lift_could_not_take() {
         (
             RecordedProgramError::NotationOffProgram {
                 step: 3,
-                arg: StepArg::TargetX,
+                arg: PointArg::Target.x(),
             },
             vec!["target x", "step 3", "no argument at"],
         ),

@@ -107,7 +107,7 @@ pub fn shape_of_recorded<T: geom_core::Real>(step: &Step<T>) -> StepShape {
 }
 
 /// A program step, values erased.
-pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
+pub(crate) fn shape_of_program<S: crate::expr::Slot>(step: &ProgramStep<S>) -> StepShape {
     use profile::StepForm as F;
     match step {
         ProgramStep::Start(_) => F::Start,
@@ -210,7 +210,7 @@ pub fn step_kernel(shape: StepShape) -> profile::StepForm {
     }
 }
 
-fn target_of_program<S>(t: &ProgramTarget<S>) -> TargetShape {
+fn target_of_program<S: crate::expr::Slot>(t: &ProgramTarget<S>) -> TargetShape {
     match t {
         ProgramTarget::Point(_) => TargetShape::Point,
         ProgramTarget::Start => TargetShape::Start,
@@ -221,7 +221,7 @@ fn target_of_program<S>(t: &ProgramTarget<S>) -> TargetShape {
     }
 }
 
-fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
+fn arc_of_program<S: crate::expr::Slot>(spec: &ProgramArcData<S>) -> ArcShape {
     use profile::ArcForm as A;
     match spec {
         ProgramArcData::Radius { side, .. } => A::Radius(*side),
@@ -236,7 +236,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
     }
 }
 
-impl<S> LoopProgram<S> {
+impl<S: crate::expr::Slot> LoopProgram<S> {
     /// **This loop's program, values erased**: one [`StepShape`] per
     /// authored step, in program order; a block's are its body's.
     #[must_use]
@@ -281,7 +281,10 @@ impl AuthoredStep {
 
     /// Step `index` of `program`, or `None` past its end.
     #[must_use]
-    pub fn of_program<S>(program: &LoopProgram<S>, index: usize) -> Option<Self> {
+    pub fn of_program<S: crate::expr::Slot>(
+        program: &LoopProgram<S>,
+        index: usize,
+    ) -> Option<Self> {
         let mut prefix = program.shape();
         if index >= prefix.len() {
             return None;
@@ -314,7 +317,7 @@ impl AuthoredStep {
     /// Whether this is an address in `program`: its prefix is
     /// `program`'s own.
     #[must_use]
-    pub fn is_in<S>(&self, program: &LoopProgram<S>) -> bool {
+    pub fn is_in<S: crate::expr::Slot>(&self, program: &LoopProgram<S>) -> bool {
         let shape = program.shape();
         shape.get(..self.prefix.len()) == Some(self.prefix.as_slice())
     }
@@ -492,7 +495,7 @@ impl ProfileProgram {
 ///
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
-pub fn keep_grid<S>(
+pub fn keep_grid<S: crate::expr::Slot>(
     loops: &[LoopProgram<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {

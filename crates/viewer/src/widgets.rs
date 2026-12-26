@@ -74,7 +74,7 @@ pub(crate) mod tabbing;
 pub(crate) mod typing;
 
 use eframe::egui;
-use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
+use pncad::document::{Dimension, Frame, PointArg, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
@@ -2846,7 +2846,7 @@ fn number_arg(
 
 /// The incoming spec's role, or the arrival spec's twin of it — a
 /// fused step's second spec carries roles of its own
-/// ([`StepArg::Target2X`]).
+/// ([`PointArg::Target2`]).
 fn twin(second: bool, incoming: StepArg, arrival: StepArg) -> StepArg {
     if second { arrival } else { incoming }
 }
@@ -2874,8 +2874,8 @@ pub(crate) fn target_fields(
     let mut kind = target.kind();
     let before = kind;
     let coordinates = [
-        twin(second, StepArg::TargetX, StepArg::Target2X),
-        twin(second, StepArg::TargetY, StepArg::Target2Y),
+        twin(second, PointArg::Target.x(), PointArg::Target2.x()),
+        twin(second, PointArg::Target.y(), PointArg::Target2.y()),
     ];
     let (driven, read) = (args.driven(row), args.read_as());
     let drops = |option: TargetKind| match option {
@@ -3049,8 +3049,8 @@ pub(crate) fn arc_fields(
         ArcData::Via { q, target } => {
             ui.label("via");
             let via = (
-                twin(second, StepArg::ViaX, StepArg::Via2X),
-                twin(second, StepArg::ViaY, StepArg::Via2Y),
+                twin(second, PointArg::Via.x(), PointArg::Via2.x()),
+                twin(second, PointArg::Via.y(), PointArg::Via2.y()),
             );
             point_args(ui, args, row, via, q);
             target_fields(ui, salt, (args, row, second), targets, target);
@@ -3058,8 +3058,8 @@ pub(crate) fn arc_fields(
         ArcData::Center { c, winding, target } => {
             ui.label("centre");
             let centre = (
-                twin(second, StepArg::CenterX, StepArg::Center2X),
-                twin(second, StepArg::CenterY, StepArg::Center2Y),
+                twin(second, PointArg::Center.x(), PointArg::Center2.x()),
+                twin(second, PointArg::Center.y(), PointArg::Center2.y()),
             );
             point_args(ui, args, row, centre, c);
             winding_picker(ui, salt, winding);
@@ -3186,8 +3186,8 @@ pub(crate) fn path_step_fields(
     // Length — because what a number MEANS is the thing a row has to
     // say, and a shared arm can only give two different quantities one
     // name.
-    const POINT: (StepArg, StepArg) = (StepArg::PointX, StepArg::PointY);
-    const CENTRE: (StepArg, StepArg) = (StepArg::CenterX, StepArg::CenterY);
+    const POINT: (StepArg, StepArg) = (PointArg::Point.x(), PointArg::Point.y());
+    const CENTRE: (StepArg, StepArg) = (PointArg::Center.x(), PointArg::Center.y());
     match step {
         Step::Start(point) | Step::At(point) => point_args(ui, args, row, POINT, point),
         Step::FarEndTo(point) => {

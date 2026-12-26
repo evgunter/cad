@@ -219,9 +219,9 @@ fn carve(
 fn d_rod() -> Ruled {
     let c = rod_chord_at(ROD_FLAT);
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(ROD_FLAT), len(c.half)]),
+        ProgramStep::Start([len(ROD_FLAT), len(c.half)].into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
+            target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)].into()),
             b: scl(c.wall_bulge),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -259,15 +259,15 @@ fn sunk_rod() -> Ruled {
     let c = rod_chord_at(ROD_FLAT);
     let xv = c.half;
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([-1.0, -1.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([xv, 0.0]))),
+        ProgramStep::Start(len2([-1.0, -1.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([xv, 0.0]).into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([-xv, 0.0])),
+            target: ProgramTarget::Point(len2([-xv, 0.0]).into()),
             b: scl(c.section_bulge),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     carve(
@@ -737,16 +737,16 @@ fn the_closest_pair_a_row_must_tell_apart_is_a_foot_and_its_source_vertex() {
 fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let c = rod_chord_at(ROD_FLAT);
     let mut loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::Start([len(ROD_FLAT), len(c.half)]),
+        ProgramStep::Start([len(ROD_FLAT), len(c.half)].into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)]),
+            target: ProgramTarget::Point([len(ROD_FLAT), len(-c.half)].into()),
             b: scl(c.wall_bulge),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
     if bored {
         loops.push(LoopProgram::Circle {
-            centre: [len(0.297), len(0.395)],
+            centre: [len(0.297), len(0.395)].into(),
             radius: len(0.002),
         });
     }

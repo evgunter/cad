@@ -74,12 +74,12 @@ fn operand(ev: &Evaluation<f64>, n: RecipeNodeId) -> topo::AtRestBody<f64> {
 /// the collar's seam (`+x`), spanning `y ∈ [y0, y0 + h]`.
 fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("a_mate_on_a_full_turn_bore", Tol::witness());
-    let to = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
+    let to = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]).into());
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start(len2([0.3, 0.0])),
+                ProgramStep::Start(len2([0.3, 0.0]).into()),
                 ProgramStep::LineTo(to(0.6, 0.0)),
                 ProgramStep::LineTo(to(0.6, 1.0)),
                 ProgramStep::LineTo(to(0.3, 1.0)),
@@ -97,7 +97,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.3),
             }],
             ids: Vec::new(),

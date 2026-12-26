@@ -300,6 +300,99 @@ pub enum Axis3 {
     Z,
 }
 
+/// **Which of a step's points an argument is**
+/// ([`crate::OperandSlot::Point`]): named by what the point is in the
+/// verb's vocabulary, as [`StepArg`] names a number.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PointArg {
+    /// An authored on-path point (`start`, `at`, the far-end `to`).
+    Point,
+    /// Where a leg runs to (`line_to`, `ellipse_to`, `arc_onto` and the
+    /// arc modes with an endpoint).
+    Target,
+    /// A `Via` mode's through-point.
+    Via,
+    /// A carrier's centre (the `Center` mode, `circle`, `circle_split`),
+    /// an ellipse's, or a `rectangle`'s.
+    Center,
+    /// Where a fused step's arrival spec runs to: a fused step carries
+    /// two specs, so the arrival's roles are distinct.
+    Target2,
+    /// The arrival spec's through-point.
+    Via2,
+    /// The arrival spec's carrier centre.
+    Center2,
+}
+
+impl PointArg {
+    /// The address of its x.
+    #[must_use]
+    pub const fn x(self) -> StepArg {
+        StepArg::Coordinate {
+            point: self,
+            along: crate::SketchAxis::X,
+        }
+    }
+
+    /// The address of its y.
+    #[must_use]
+    pub const fn y(self) -> StepArg {
+        StepArg::Coordinate {
+            point: self,
+            along: crate::SketchAxis::Y,
+        }
+    }
+
+    /// The same point of a fused step's arrival spec.
+    #[must_use]
+    pub(crate) fn arrival(self) -> Self {
+        match self {
+            Self::Point => Self::Point,
+            Self::Target | Self::Target2 => Self::Target2,
+            Self::Via | Self::Via2 => Self::Via2,
+            Self::Center | Self::Center2 => Self::Center2,
+        }
+    }
+
+    /// The point as a reader says it.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::Target => "target",
+            Self::Via => "via",
+            Self::Center => "centre",
+            Self::Target2 => "arrival target",
+            Self::Via2 => "arrival via",
+            Self::Center2 => "arrival centre",
+        }
+    }
+
+    /// [`Self::label`] and a coordinate's letter.
+    #[must_use]
+    pub fn coordinate_label(self, along: crate::SketchAxis) -> &'static str {
+        use crate::SketchAxis::{X, Y};
+        match (self, along) {
+            (Self::Point, X) => "point x",
+            (Self::Point, Y) => "point y",
+            (Self::Target, X) => "target x",
+            (Self::Target, Y) => "target y",
+            (Self::Via, X) => "via x",
+            (Self::Via, Y) => "via y",
+            (Self::Center, X) => "centre x",
+            (Self::Center, Y) => "centre y",
+            (Self::Target2, X) => "arrival target x",
+            (Self::Target2, Y) => "arrival target y",
+            (Self::Via2, X) => "arrival via x",
+            (Self::Via2, Y) => "arrival via y",
+            (Self::Center2, X) => "arrival centre x",
+            (Self::Center2, Y) => "arrival centre y",
+        }
+    }
+}
+
 /// A profile-program step's ARGUMENT ROLE — the closed per-verb enum
 /// that, with a loop and step index, addresses one expression inside a
 /// [`crate::ProfileProgram`] (LIB-SWITCH §4c, VQ3). Roles are named by
@@ -309,26 +402,20 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
-    /// far-end `to`).
-    PointX,
-    /// That point's y.
-    PointY,
-    /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
-    /// `ellipse_to`, `arc_onto` — the `Point` target
-    /// form).
+    /// **One coordinate of a point argument**: a number of the point's
+    /// definition ([`crate::Pose2Def::Written`]), addressed at the step
+    /// reading the point. No program holds it, so what is there is what
+    /// the document's definition says ([`crate::OperandSlot::Point`]).
+    Coordinate {
+        /// Which of the step's points.
+        point: PointArg,
+        /// Which coordinate.
+        along: crate::SketchAxis,
+    },
+    /// The x a leg runs to ([`crate::ProgramTarget::AtX`]).
     TargetX,
-    /// That target's y.
+    /// The y a leg runs to ([`crate::ProgramTarget::AtY`]).
     TargetY,
-    /// A `Via` mode's through-point x.
-    ViaX,
-    /// That through-point's y.
-    ViaY,
-    /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
-    CenterX,
-    /// That centre's y.
-    CenterY,
     /// A `toward` director's x component (Scalar — ratio only), or an
     /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
     /// `ellipse`'s.
@@ -353,19 +440,10 @@ pub enum StepArg {
     SweepVal,
     /// **§2c** an `ArcLen` spec's arc length.
     ArcLenVal,
-    /// **§2c** a fused step's ARRIVAL-spec carrier centre x (the spec₂
-    /// role twin — a fused step carries two specs, so the arrival's
-    /// roles are distinct).
-    Center2X,
-    /// That centre's y.
-    Center2Y,
-    /// The arrival spec's through-point x.
-    Via2X,
-    /// That through-point's y.
-    Via2Y,
-    /// The arrival spec's target x.
+    /// The arrival spec's x to run to: a fused step carries two specs, so
+    /// the arrival's roles are distinct.
     Target2X,
-    /// That target's y.
+    /// The arrival spec's y to run to.
     Target2Y,
     /// The arrival spec's carrier radius.
     CarrierRadius2,
@@ -414,14 +492,9 @@ impl StepArg {
     /// bare `2`.
     pub fn label(self) -> &'static str {
         match self {
-            Self::PointX => "point x",
-            Self::PointY => "point y",
+            Self::Coordinate { point, along } => point.coordinate_label(along),
             Self::TargetX => "target x",
             Self::TargetY => "target y",
-            Self::ViaX => "via x",
-            Self::ViaY => "via y",
-            Self::CenterX => "centre x",
-            Self::CenterY => "centre y",
             Self::DirX => "direction x",
             Self::DirY => "direction y",
             Self::AngleVal => "angle",
@@ -433,10 +506,6 @@ impl StepArg {
             Self::CarrierRadius => "carrier radius",
             Self::SweepVal => "sweep",
             Self::ArcLenVal => "arc length",
-            Self::Center2X => "arrival centre x",
-            Self::Center2Y => "arrival centre y",
-            Self::Via2X => "arrival via x",
-            Self::Via2Y => "arrival via y",
             Self::Target2X => "arrival target x",
             Self::Target2Y => "arrival target y",
             Self::CarrierRadius2 => "arrival carrier radius",
@@ -457,22 +526,13 @@ impl StepArg {
     /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
-            Self::PointX
-            | Self::PointY
+            Self::Coordinate { .. }
             | Self::TargetX
             | Self::TargetY
-            | Self::ViaX
-            | Self::ViaY
-            | Self::CenterX
-            | Self::CenterY
             | Self::Length
             | Self::Radius
             | Self::CarrierRadius
             | Self::ArcLenVal
-            | Self::Center2X
-            | Self::Center2Y
-            | Self::Via2X
-            | Self::Via2Y
             | Self::Target2X
             | Self::Target2Y
             | Self::CarrierRadius2
@@ -509,14 +569,9 @@ impl StepArg {
     pub fn is_radius(self) -> bool {
         match self {
             Self::Radius | Self::CarrierRadius | Self::CarrierRadius2 => true,
-            Self::PointX
-            | Self::PointY
+            Self::Coordinate { .. }
             | Self::TargetX
             | Self::TargetY
-            | Self::ViaX
-            | Self::ViaY
-            | Self::CenterX
-            | Self::CenterY
             | Self::DirX
             | Self::DirY
             | Self::AngleVal
@@ -526,10 +581,6 @@ impl StepArg {
             | Self::Phase
             | Self::SweepVal
             | Self::ArcLenVal
-            | Self::Center2X
-            | Self::Center2Y
-            | Self::Via2X
-            | Self::Via2Y
             | Self::Target2X
             | Self::Target2Y
             | Self::SweepVal2
@@ -925,6 +976,31 @@ impl SlotId {
 }
 
 impl SlotId {
+    /// **The number of a 2-D definition this addresses**, as the seat
+    /// reading the definition and which number: the inverse of
+    /// [`crate::OperandSlot::number`]. `None` for a slot that holds its
+    /// own.
+    #[must_use]
+    pub fn definition_number(self) -> Option<(crate::OperandSlot, crate::pose2::Pose2Number)> {
+        use crate::pose2::Pose2Number;
+        match self {
+            Self::AxisLine(moved) => Some((crate::OperandSlot::AxisLine, Pose2Number::Move(moved))),
+            Self::Profile {
+                loop_,
+                step,
+                arg: StepArg::Coordinate { point, along },
+            } => Some((
+                crate::OperandSlot::Point {
+                    loop_,
+                    step,
+                    arg: point,
+                },
+                Pose2Number::Coordinate(along),
+            )),
+            _ => None,
+        }
+    }
+
     /// The word that agrees with the slot's label as a sentence's subject
     /// ([`crate::OperandSlot::agree`]).
     #[must_use]
@@ -1429,7 +1505,6 @@ macro_rules! row_readers {
         }
     };
 }
-pub(crate) use row_readers;
 
 /// The expression a slot table's rows pair with `key`, `None` when no
 /// row names it — the one lookup every slot and role table is read
@@ -4859,14 +4934,14 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::Start([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()].into()),
                     ProgramStep::Line(zero()),
-                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()].into())),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
                 ]),
                 LoopProgram::Circle {
-                    centre: [zero(), zero()],
+                    centre: [zero(), zero()].into(),
                     radius: zero(),
                 },
             ],

@@ -1357,13 +1357,13 @@ mod tests {
         let doc = crate::ProfileDoc::empty_derived("refused-words", tol);
         let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
         let mut steps: Vec<_> = (square[1..].iter())
-            .map(|&at| crate::ProgramTarget::Point(crate::test_support::len2(at)))
+            .map(|&at| crate::ProgramTarget::Point(crate::test_support::len2(at).into()))
             .chain([crate::ProgramTarget::Start])
             .map(crate::ProgramStep::LineTo)
             .collect();
         steps.insert(
             0,
-            crate::ProgramStep::Start(crate::test_support::len2(square[0])),
+            crate::ProgramStep::Start(crate::test_support::len2(square[0]).into()),
         );
         let profile = crate::Node::Profile(crate::ProfileProgram {
             loops: vec![crate::LoopProgram::Chain(steps)],

@@ -219,9 +219,9 @@ pub use names::{
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
-    LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
-    SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
-    StepId, StrutId, StrutIdFault, TubeWindow, straight,
+    LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PointArg, PortKind,
+    RecipeNodeId, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId,
+    StationMove, StepArg, StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
@@ -234,7 +234,9 @@ pub use persist::{
     load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
-pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use pose2::{
+    DrawnPiece, LineFault, LineMove, PointElsewhere, Pose2Def, Pose2Number, SketchAxis,
+};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{

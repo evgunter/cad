@@ -293,7 +293,7 @@ fn pins(d: f64, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut pin = |cx: f64| {
         let profile = r_.insert(Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
+                centre: [len(cx), len(0.0)].into(),
                 radius: len(r),
             }],
             ids: Vec::new(),

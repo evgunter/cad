@@ -327,13 +327,13 @@ pub(crate) fn d_tab_at(
         scl(bulge_nominal)
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-4.0e-3), len(-2.0e-3)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(4.0e-3), len(-2.0e-3)])),
+        ProgramStep::Start([len(-4.0e-3), len(-2.0e-3)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(4.0e-3), len(-2.0e-3)].into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([len(4.0e-3), len(2.0e-3)]),
+            target: ProgramTarget::Point([len(4.0e-3), len(2.0e-3)].into()),
             b: bulge,
         }),
-        ProgramStep::LineTo(ProgramTarget::Point([len(-4.0e-3), len(2.0e-3)])),
+        ProgramStep::LineTo(ProgramTarget::Point([len(-4.0e-3), len(2.0e-3)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
@@ -352,7 +352,8 @@ pub(crate) fn d_tab_at(
             centre: [
                 Formula::named(VarName::from_static("hole_x"), Dimension::Length),
                 len(0.0),
-            ],
+            ]
+            .into(),
             radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
         }],
         ids: Vec::new(),

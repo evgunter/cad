@@ -794,12 +794,12 @@ mod tests {
         let tol = Tol::witness();
         let [foot, top] = inner;
         let [out_foot, out_top] = outer;
-        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)]));
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)].into()));
         let (doc, profile) = inserted(
             doc,
             Node::Profile(crate::ProfileProgram {
                 loops: vec![crate::LoopProgram::Chain(vec![
-                    ProgramStep::Start([foot, len(lo)]),
+                    ProgramStep::Start([foot, len(lo)].into()),
                     to(out_foot, lo),
                     to(out_top, hi),
                     to(top, hi),

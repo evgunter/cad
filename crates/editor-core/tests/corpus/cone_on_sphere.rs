@@ -30,11 +30,11 @@ pub const RIM: (f64, f64) = (0.75, -1.0);
 /// The cone-on-sphere corpus document.
 pub fn document() -> CorpusDoc {
     let mut r = Recorder::new();
-    let to = |x, y| ProgramTarget::Point(len2([x, y]));
+    let to = |x, y| ProgramTarget::Point(len2([x, y]).into());
     let sphere = revolved(
         &mut r,
         vec![
-            ProgramStep::Start(len2([0.0, -SPHERE_R])),
+            ProgramStep::Start(len2([0.0, -SPHERE_R]).into()),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(0.0, SPHERE_R),
                 b: scl(1.0),
@@ -45,7 +45,7 @@ pub fn document() -> CorpusDoc {
     let cone = revolved(
         &mut r,
         vec![
-            ProgramStep::Start(len2([0.0, APEX])),
+            ProgramStep::Start(len2([0.0, APEX]).into()),
             ProgramStep::LineTo(to(RIM.0, RIM.1)),
             ProgramStep::LineTo(to(0.0, RIM.1)),
             ProgramStep::LineTo(ProgramTarget::Start),

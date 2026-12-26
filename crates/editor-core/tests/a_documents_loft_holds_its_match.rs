@@ -1283,7 +1283,7 @@ fn struts_on_a_repeated_holes_sides_build_and_cross_a_split() {
     let holes = || LoopProgram::Each {
         index: Formula::var(k, editor_core::Dimension::Count),
         body: Box::new(LoopProgram::Circle {
-            centre: [Formula::mul(scalar_of(k), len(2.5)).unwrap(), len(0.0)],
+            centre: [Formula::mul(scalar_of(k), len(2.5)).unwrap(), len(0.0)].into(),
             radius: len(1.0),
         }),
     };
@@ -1513,10 +1513,10 @@ fn three_sections_are_named_once_and_load_back_named_alike() {
 /// A rounded rectangle about the origin, its first side the bottom one.
 fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
     use editor_core::{ProgramArcData as A, ProgramStep as S, ProgramTarget as T};
-    let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
+    let at = |x: f64, y: f64| T::Point([len(x), len(y)].into());
     let (x, y) = (w / 2.0, h / 2.0);
     LoopProgram::Chain(vec![
-        S::Start([len(r - x), len(-y)]),
+        S::Start([len(r - x), len(-y)].into()),
         S::LineTo(at(x - r, -y)),
         S::Tangent,
         S::ArcTo(A::End {
@@ -1908,10 +1908,10 @@ fn an_arcs_ends_name_the_struts_there_as_drawn() {
 #[test]
 fn vertices_along_a_straight_side_name_their_own_struts() {
     use editor_core::{ProgramStep as S, ProgramTarget as T};
-    let to = |x: f64, y: f64| S::LineTo(T::Point([len(x), len(y)]));
+    let to = |x: f64, y: f64| S::LineTo(T::Point([len(x), len(y)].into()));
     // The bottom side is cut at x = -2 and x = 1.
     let cut = LoopProgram::Chain(vec![
-        S::Start([len(-4.0), len(-4.0)]),
+        S::Start([len(-4.0), len(-4.0)].into()),
         to(-2.0, -4.0),
         S::Tangent,
         S::Line(len(3.0)),

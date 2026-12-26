@@ -119,13 +119,13 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramResolveFault, ProgramStep,
-    ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData, ProgramResolveFault,
+    ProgramStep, ProgramTarget, SlotId, StepArg,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 /// One document spec per arc mode — the mode census's witness.
@@ -152,11 +152,11 @@ fn mode_witness(mode: ArcMode) -> ProgramArcData<Formula> {
             b: scl(0.3),
         },
         ArcMode::Via => ProgramArcData::Via {
-            q: len2([4.5, 0.5]),
+            q: len2([4.5, 0.5]).into(),
             target: point(5.0, 1.0),
         },
         ArcMode::Center => ProgramArcData::Center {
-            c: len2([6.0, 1.0]),
+            c: len2([6.0, 1.0]).into(),
             winding: profile::ArcSweep::Cw,
             target: ProgramTarget::Start,
         },
@@ -218,8 +218,8 @@ fn target_witness(kind: TargetKind) -> ProgramTarget<Formula> {
 /// same-mode sweep says nothing about a step whose two specs differ.
 fn chain_steps() -> Vec<ProgramStep<Formula>> {
     let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
-        ProgramStep::At(len2([0.5, 0.25])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
+        ProgramStep::At(len2([0.5, 0.25]).into()),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -252,7 +252,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .enumerate()
             .map(|(i, kind)| ProgramStep::EllipseTo {
-                c: len2([5.5, 2.5]),
+                c: len2([5.5, 2.5]).into(),
                 along: [scl(0.6), scl(0.8)],
                 factor: scl(1.6),
                 winding: [profile::ArcSweep::Ccw, profile::ArcSweep::Cw][i % 2],
@@ -305,11 +305,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
         // a tag the corpus never carries is a tag the persisted-
         // spelling pin below says nothing about.
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: len2([6.0, 3.0]),
+            c: len2([6.0, 3.0]).into(),
             winding: profile::ArcSweep::Ccw,
             target: point(7.0, 3.0),
         }),
-        ProgramStep::FarEndTo(len2([7.0, 2.0])),
+        ProgramStep::FarEndTo(len2([7.0, 2.0]).into()),
         ProgramStep::CloseTo,
     ]);
     steps
@@ -322,7 +322,7 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
 fn traced_steps() -> Vec<ProgramStep<Formula>> {
     use editor_core::{TraceCrossing, TracePassage, TraceSense};
     vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::LineTo(ProgramTarget::OnTrace {
             face: 0,
@@ -335,7 +335,7 @@ fn traced_steps() -> Vec<ProgramStep<Formula>> {
         ProgramStep::Tangent,
         ProgramStep::LineTo(ProgramTarget::AtY(len(4.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
-            c: len2([1.0, 4.0]),
+            c: len2([1.0, 4.0]).into(),
             winding: profile::ArcSweep::Cw,
             target: ProgramTarget::OnTrace {
                 face: 0,
@@ -360,9 +360,9 @@ fn corpus() -> ProfileProgram {
     corpus_whole().0
 }
 
-/// [`corpus`] lowered, and its environment.
-fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
-    let (mut program, env) = lowered(&ProfileProgram {
+/// [`corpus`] lowered, and the document its variables are in.
+fn corpus_whole() -> (ProfileProgram, ProfileDoc) {
+    let (mut program, doc) = lowered(&ProfileProgram {
         loops: vec![
             LoopProgram::Chain(chain_steps()),
             LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
@@ -386,27 +386,50 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
         frame: editor_core::VarId::new(0, 9_001),
         faces: vec![editor_core::VarId::new(0, 9_002)],
     });
-    (program, env)
+    (program, doc)
 }
 
-/// A program lowered as the door lowers it, and the environment its
-/// variables evaluate in.
-fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, VarEnv<f64>) {
+/// A program lowered as the door lowers it, and the document its
+/// variables are in.
+fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, ProfileDoc) {
     let mut doc = editor_core::test_support::scratch(geom_core::Tol::witness());
     let program = editor_core::test_support::stored_program(&mut doc, program);
-    (program, doc.var_env())
+    (program, doc)
+}
+
+/// Every slot of `program`, each with the variable it reads in `doc`: a
+/// number's own, and each coordinate of a point's definition at its
+/// address in the step.
+fn addressed(program: &ProfileProgram, doc: &ProfileDoc) -> Vec<(SlotId, editor_core::VarId)> {
+    use editor_core::{OperandSlot, program::ArgRow};
+    program
+        .args()
+        .into_iter()
+        .flat_map(|((loop_, step), row)| match row {
+            ArgRow::Number(arg, &var) => vec![(SlotId::Profile { loop_, step, arg }, var)],
+            ArgRow::Point(arg, &read) => {
+                let seat = OperandSlot::Point { loop_, step, arg };
+                let def = doc.var(read).and_then(|held| held.def().pose2());
+                (def.expect("the corpus's points are written").scalars())
+                    .into_iter()
+                    .map(|(at, &var)| (seat.number(at).expect("a point's number"), var))
+                    .collect()
+            }
+        })
+        .collect()
 }
 
 /// The corpus lowered, less the loops that read a trace (which
-/// resolve only against an evaluation), and its environment. The
-/// corpus is resolved and serialized directly, never inserted.
-fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
-    let (mut program, env) = corpus_whole();
+/// resolve only against an evaluation), and the document its variables
+/// are in. The corpus is resolved and serialized directly, never
+/// inserted.
+fn corpus_lowered() -> (ProfileProgram, ProfileDoc) {
+    let (mut program, doc) = corpus_whole();
     program
         .loops
         .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopProgram::Each { .. }));
     program.on = None;
-    (program, env)
+    (program, doc)
 }
 
 // `ProgramStep`'s chain variants and `Verb`'s are named identically
@@ -440,7 +463,9 @@ struct StepMembers {
 /// Exhaustive rather than swept into a trailing arm, for this file's
 /// standing reason: which modes carry a target is what the census's
 /// target side assumes, so a mode that gains one is adjudicated here.
-fn spec_target<S: std::fmt::Debug>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
+fn spec_target<S: editor_core::Slot + std::fmt::Debug>(
+    spec: &ProgramArcData<S>,
+) -> Option<&ProgramTarget<S>> {
     match spec {
         ProgramArcData::Bulge { target, .. }
         | ProgramArcData::Via { target, .. }
@@ -459,7 +484,7 @@ fn spec_target<S: std::fmt::Debug>(spec: &ProgramArcData<S>) -> Option<&ProgramT
 /// A variant name comes from the `Debug` rendering because no document
 /// enum carries a tag door of its own; what forces the SET to be
 /// complete is `ALL_NAMES`, not this.
-fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
+fn step_members<S: editor_core::Slot + std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
     let spec_entry = |spec: &ProgramArcData<S>| {
         (
             variant_name(&format!("{spec:?}")),
@@ -504,7 +529,7 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
 /// `ArcMode::ALL` entry and `LineTo` once per `TargetKind::ALL` entry,
 /// so *"chain step 16 (ArcTo)"* leaves a reader counting
 /// [`chain_steps`] to learn which member's arm is the short one.
-fn step_label<S: std::fmt::Debug>(step: &ProgramStep<S>) -> String {
+fn step_label<S: editor_core::Slot + std::fmt::Debug>(step: &ProgramStep<S>) -> String {
     let m = step_members(step);
     let members: Vec<String> = m
         .specs
@@ -525,12 +550,16 @@ fn step_label<S: std::fmt::Debug>(step: &ProgramStep<S>) -> String {
 /// **The one position label**, so the verb clause and the slot
 /// localiser below name a chain step the same way — `loop_` and `step`
 /// being exactly what a `SlotId::Profile` carries.
-fn position_label<S: std::fmt::Debug>(loop_: usize, step: usize, what: &ProgramStep<S>) -> String {
+fn position_label<S: editor_core::Slot + std::fmt::Debug>(
+    loop_: usize,
+    step: usize,
+    what: &ProgramStep<S>,
+) -> String {
     format!("loop {loop_} chain step {step} ({})", step_label(what))
 }
 
 /// A loop's own label: the chain's length, or the carrier's form.
-fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
+fn loop_label<S: editor_core::Slot + std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
     match loop_ {
         LoopProgram::Chain(steps) => format!("Chain of {} steps", steps.len()),
         LoopProgram::Circle { .. }
@@ -558,9 +587,9 @@ fn every_table_verb_is_a_document_program() {
     // a second corpus kept in step by hand, and it lines up with the
     // resolved loops only while `corpus()`'s first loop happens to be
     // the chain. Walking every chain loop drops that assumption too.
-    let (program, env) = corpus_lowered();
+    let (program, doc) = corpus_lowered();
     let resolved = program
-        .resolve(&env)
+        .resolve(&doc.var_env::<f64>())
         .expect("the corpus resolves at f64")
         .loops;
 
@@ -643,7 +672,7 @@ fn every_table_verb_is_a_document_program() {
 #[test]
 fn every_target_form_is_a_document_program() {
     for kind in TargetKind::ALL {
-        let (program, env) = lowered(&ProfileProgram {
+        let (program, doc) = lowered(&ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![ProgramStep::LineTo(
                 target_witness(*kind),
             )])],
@@ -651,7 +680,7 @@ fn every_target_form_is_a_document_program() {
             on: None,
         });
         let resolved = program
-            .resolve(&env)
+            .resolve(&doc.var_env::<f64>())
             .expect("a one-step target witness resolves at f64")
             .loops;
         let profile::Step::LineTo(got) = &resolved[0][0] else {
@@ -677,8 +706,8 @@ fn every_target_form_is_a_document_program() {
     // what this clause assumes, and a verb that gains one is
     // adjudicated here.
     let seen: Vec<TargetKind> = {
-        let (program, env) = corpus_lowered();
-        program.resolve(&env)
+        let (program, doc) = corpus_lowered();
+        program.resolve(&doc.var_env::<f64>())
     }
     .expect("the corpus resolves at f64")
     .loops
@@ -752,7 +781,7 @@ fn every_target_form_is_a_document_program() {
 #[test]
 fn every_arc_mode_is_a_document_program() {
     for mode in ArcMode::ALL {
-        let (program, env) = lowered(&ProfileProgram {
+        let (program, doc) = lowered(&ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![ProgramStep::ArcTo(mode_witness(
                 *mode,
             ))])],
@@ -760,7 +789,7 @@ fn every_arc_mode_is_a_document_program() {
             on: None,
         });
         let resolved = program
-            .resolve(&env)
+            .resolve(&doc.var_env::<f64>())
             .expect("a one-step mode witness resolves at f64")
             .loops;
         let profile::Step::ArcTo(spec) = &resolved[0][0] else {
@@ -778,8 +807,8 @@ fn every_arc_mode_is_a_document_program() {
     }
 
     let corpus_modes: Vec<ArcMode> = {
-        let (program, env) = corpus_lowered();
-        program.resolve(&env)
+        let (program, doc) = corpus_lowered();
+        program.resolve(&doc.var_env::<f64>())
     }
     .expect("the corpus resolves at f64")
     .loops
@@ -1097,10 +1126,10 @@ fn every_document_verb_survives_the_wire() {
     );
 }
 
-/// The expressions of a program, counted from the wire rather than
-/// from a number written here: a stored slot is its variable's id, so
-/// the ids (and the numbers) in its loops' serialization ARE its
-/// expressions. It holds for the one-step programs below for the same
+/// The reads of a program, counted from the wire rather than
+/// from a number written here: a stored slot is its variable's id, and a
+/// stored point is its variable's, so the ids (and the numbers) in its
+/// loops' serialization ARE its reads. It holds for the one-step programs below for the same
 /// reason it holds for the corpus: each is one of the corpus's own
 /// chain steps, so the property is inherited rather than re-argued.
 fn literal_count(program: &ProfileProgram) -> usize {
@@ -1132,8 +1161,8 @@ fn literal_count(program: &ProfileProgram) -> usize {
     out
 }
 
-/// Every position in a program that enumerates a number of slots other
-/// than its own expression count, rendered with both counts.
+/// Every position in a program that enumerates a number of arguments
+/// other than its own read count, rendered with both counts.
 ///
 /// The census's count clause compares WHOLE-PROGRAM totals, so a verb
 /// or arc mode whose slot enumeration is short reads as a bare delta
@@ -1189,10 +1218,10 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 ids: Vec::new(),
                 on: None,
             };
-            let (slots, exprs) = (alone.rows().len(), literal_count(&alone));
-            if slots != exprs {
+            let (args, reads) = (alone.args().len(), literal_count(&alone));
+            if args != reads {
                 out.push(format!(
-                    "{label} has {exprs} expressions and enumerates {slots} slots"
+                    "{label} has {reads} reads and enumerates {args} arguments"
                 ));
             }
         }
@@ -1202,7 +1231,7 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
 
 /// Slot addressing is a BIJECTION onto the program's expressions:
 /// every slot addresses one, no two address the same one, and there
-/// are exactly as many slots as expressions. Enumeration and
+/// are exactly as many arguments, a number or a point each, as reads. Enumeration and
 /// addressing read one role table (`loop_roles` in `program.rs`), so
 /// what each clause catches is a fault in that table: a row whose role
 /// repeats another's — a fused step's arrival spec written at the
@@ -1211,8 +1240,7 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
 /// reaches, which only the count clause can see.
 ///
 /// The count comes from the wire rather than from a number written
-/// here: every expression in the corpus is a bare literal, so the
-/// `Literal` tags in its serialization ARE its expressions.
+/// here ([`literal_count`]).
 ///
 /// Blind spot, stated: this walks the corpus, so it says nothing about
 /// step shapes the corpus omits. The corpus carries every mode in each
@@ -1222,39 +1250,28 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
 /// DIFFERENT pair of modes.
 #[test]
 fn every_enumerated_slot_addresses_a_distinct_expression() {
-    let program = corpus();
-    let node = Node::Profile(program.clone());
-    let slots = node.own_slots();
-    let expressions = literal_count(&program);
-    // A bijection between two empty sets is a bijection. The corpus is
-    // asserted non-empty on BOTH sides before the equality, so a
-    // program that enumerated nothing, or one whose expressions all
-    // vanished, reds here rather than passing as a clean bijection.
-    assert!(
-        expressions > 0 && !slots.is_empty(),
-        "the corpus carries {expressions} expressions and enumerates {} slots — \
-         a program with neither satisfies every clause below vacuously",
-        slots.len()
-    );
+    let (program, doc) = corpus_whole();
+    let (args, reads) = (program.args().len(), literal_count(&program));
+    // A bijection between two empty sets is a bijection, so the corpus is
+    // asserted non-empty on both sides before the equality.
+    assert!(args > 0 && reads > 0, "{args} arguments over {reads} reads");
     assert_eq!(
-        slots.len(),
-        expressions,
-        "the program has {expressions} expressions and enumerates {} slots; \
+        args,
+        reads,
+        "the program has {reads} reads and enumerates {args} arguments; \
          the positions whose own counts disagree are {mismatched:#?}",
-        slots.len(),
         mismatched = positions_whose_slot_count_disagrees(&program),
     );
-    let env = corpus_lowered().1;
-    let mut addresses: Vec<(*const editor_core::VarId, SlotId)> = Vec::new();
-    for slot in &slots {
-        let Some(var) = node.expr(*slot) else {
-            panic!("{slot:?} is enumerated but addresses nothing");
-        };
-        let addr: *const editor_core::VarId = var;
-        if let Some((_, first)) = addresses.iter().find(|(seen, _)| *seen == addr) {
-            panic!("{slot:?} addresses the expression {first:?} already addresses");
+    let slots = addressed(&program, &doc);
+    let env = doc.var_env::<f64>();
+    for (k, (slot, var)) in slots.iter().enumerate() {
+        for (first, other) in &slots[..k] {
+            assert_ne!(slot, first, "one address enumerated twice");
+            assert_ne!(
+                var, other,
+                "{slot:?} addresses the expression {first:?} already addresses"
+            );
         }
-        addresses.push((addr, *slot));
         let SlotId::Profile { arg, .. } = slot else {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
@@ -1275,9 +1292,8 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
 /// evaluator through one leaf that tags a refusal with the role the
 /// table pairs with the refusing expression. The bijection census above
 /// reads only the enumeration's side. So each enumerated slot's
-/// expression is replaced, one at a time, by a reference to a parameter
-/// nothing binds, and the program's resolution must refuse AT that
-/// slot — a resolver arm that named a role of its own, or tagged the
+/// variable is bound to a count, which no slot here reads, one at a time
+/// (each slot of the corpus reads its own), and the program's resolution must refuse AT that slot — a resolver arm that named a role of its own, or tagged the
 /// wrong step, would point the user at the wrong field here, and
 /// nowhere else; and a row the table omits fails the leaf's lookup on
 /// every resolution of that step shape, which reds this test too.
@@ -1285,25 +1301,14 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
 /// Blind spot, stated: the corpus's, as for the census above.
 #[test]
 fn every_enumerated_slot_is_where_its_refusal_reports() {
-    let (program, env) = corpus_lowered();
-    let node = Node::Profile(program);
-    let slots = node.own_slots();
+    let (program, doc) = corpus_lowered();
+    let slots = addressed(&program, &doc);
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
-    let unbound = editor_core::VarId::new(0, u64::MAX);
     let mut misplaced = Vec::new();
-    for slot in &slots {
-        let mut broken = node.clone();
-        let expr = broken.expr_mut(*slot).unwrap_or_else(|| {
-            panic!(
-                "{} is enumerated but addresses nothing",
-                slot.label(profile::ReadAs::Loops)
-            )
-        });
-        *expr = unbound;
-        let Node::Profile(broken) = broken else {
-            unreachable!("a profile node written through `expr_mut` is a profile node")
-        };
-        match broken.resolve(&env) {
+    for (slot, var) in &slots {
+        let mut env = doc.var_env::<f64>();
+        env.bind(*var, editor_core::expr::ParamValue::Count(1));
+        match program.resolve(&env) {
             Err(ProgramResolveFault::Expr { slot: reported, .. }) if reported == *slot => {}
             Err(ProgramResolveFault::Expr { slot: reported, .. }) => misplaced.push(format!(
                 "{} refuses at {}",
@@ -1341,9 +1346,15 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
 /// A role on a step shape that has no such field answers `None`.
 fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
     use StepArg as A;
+    use editor_core::PointArg as P;
+    use editor_core::SketchAxis;
     use profile::{ArcData as D, Step as S, Target};
-    let target = |t: &Target<f64>, x: bool| match t {
-        Target::Point(p) => Some(if x { p.x } else { p.y }),
+    let at = |p: &geom_core::Point2<f64>, along| match along {
+        SketchAxis::X => p.x,
+        SketchAxis::Y => p.y,
+    };
+    let target = |t: &Target<f64>, along| match t {
+        Target::Point(p) => Some(at(p, along)),
         Target::Start | Target::StartArriving => None,
     };
     // A spec's field for an incoming-spec role.
@@ -1352,10 +1363,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
             Some(*r)
         }
         (D::Bulge { b, .. }, A::Bulge) => Some(*b),
-        (D::Via { q, .. }, A::ViaX) => Some(q.x),
-        (D::Via { q, .. }, A::ViaY) => Some(q.y),
-        (D::Center { c, .. }, A::CenterX) => Some(c.x),
-        (D::Center { c, .. }, A::CenterY) => Some(c.y),
+        (
+            D::Via { q, .. },
+            A::Coordinate {
+                point: P::Via,
+                along,
+            },
+        ) => Some(at(q, along)),
+        (
+            D::Center { c, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(c, along)),
         (D::Sweep { angle, .. }, A::SweepVal) => Some(*angle),
         (D::ArcLen { len, .. }, A::ArcLenVal) => Some(*len),
         (
@@ -1363,8 +1384,11 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
             | D::Via { target: t, .. }
             | D::Center { target: t, .. }
             | D::End { target: t },
-            A::TargetX | A::TargetY,
-        ) => target(t, role == A::TargetX),
+            A::Coordinate {
+                point: P::Target,
+                along,
+            },
+        ) => target(t, along),
         _ => None,
     };
     let (incoming, arrival) = match step {
@@ -1374,16 +1398,30 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         _ => (None, None),
     };
     match (step, arg) {
-        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointX) => Some(p.x),
-        (S::Start(p) | S::At(p) | S::FarEndTo(p), A::PointY) => Some(p.y),
+        (
+            S::Start(p) | S::At(p) | S::FarEndTo(p),
+            A::Coordinate {
+                point: P::Point,
+                along,
+            },
+        ) => Some(at(p, along)),
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
-        (S::LineTo(t) | S::EllipseTo { target: t, .. }, A::TargetX | A::TargetY) => {
-            target(t, arg == A::TargetX)
-        }
-        (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
-        (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
+        (
+            S::LineTo(t) | S::EllipseTo { target: t, .. },
+            A::Coordinate {
+                point: P::Target,
+                along,
+            },
+        ) => target(t, along),
+        (
+            S::EllipseTo { c, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(c, along)),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
         (S::EllipseTo { along, .. }, A::DirY) => Some(along.y),
         (S::EllipseTo { factor, .. }, A::Stretch) => Some(*factor),
@@ -1396,29 +1434,47 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
             | S::CircleSplit { radius, .. },
             A::Radius,
         ) => Some(*radius),
-        (S::Circle { centre, .. } | S::CircleSplit { centre, .. }, A::CenterX) => Some(centre.x),
-        (S::Circle { centre, .. } | S::CircleSplit { centre, .. }, A::CenterY) => Some(centre.y),
+        (
+            S::Circle { centre, .. } | S::CircleSplit { centre, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(centre, along)),
         (S::CircleSplit { phase, .. }, A::Phase) => Some(*phase),
-        (S::Ellipse { centre, .. }, A::CenterX) => Some(centre.x),
-        (S::Ellipse { centre, .. }, A::CenterY) => Some(centre.y),
+        (
+            S::Ellipse { centre, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(centre, along)),
         (S::Ellipse { along, .. }, A::DirX) => Some(along.x),
         (S::Ellipse { along, .. }, A::DirY) => Some(along.y),
         (S::Ellipse { a, .. }, A::SemiAlong) => Some(*a),
         (S::Ellipse { b, .. }, A::SemiAcross) => Some(*b),
-        (S::Rectangle { centre, .. }, A::CenterX) => Some(centre.x),
-        (S::Rectangle { centre, .. }, A::CenterY) => Some(centre.y),
+        (
+            S::Rectangle { centre, .. },
+            A::Coordinate {
+                point: P::Center,
+                along,
+            },
+        ) => Some(at(centre, along)),
         (S::Rectangle { width, .. }, A::Width) => Some(*width),
         (S::Rectangle { height, .. }, A::Height) => Some(*height),
         (_, A::CarrierRadius2) => spec(arrival, A::CarrierRadius),
         (_, A::Bulge2) => spec(arrival, A::Bulge),
-        (_, A::Via2X) => spec(arrival, A::ViaX),
-        (_, A::Via2Y) => spec(arrival, A::ViaY),
-        (_, A::Center2X) => spec(arrival, A::CenterX),
-        (_, A::Center2Y) => spec(arrival, A::CenterY),
         (_, A::SweepVal2) => spec(arrival, A::SweepVal),
         (_, A::ArcLenVal2) => spec(arrival, A::ArcLenVal),
-        (_, A::Target2X) => spec(arrival, A::TargetX),
-        (_, A::Target2Y) => spec(arrival, A::TargetY),
+        (_, A::Coordinate { point, along }) => {
+            let (from, point) = match point {
+                P::Via2 => (arrival, P::Via),
+                P::Center2 => (arrival, P::Center),
+                P::Target2 => (arrival, P::Target),
+                point => (incoming, point),
+            };
+            spec(from, A::Coordinate { point, along })
+        }
         (_, role) => spec(incoming, role),
     }
 }
@@ -1430,45 +1486,32 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
 /// `program.rs`), so a table row that pairs a role with the wrong
 /// field — `ViaX` with the via's y — is read the same wrong way by every
 /// consumer, agrees with itself, and moves y when a user edits "via x".
-/// So each slot's expression is replaced, one at a time, by a sentinel
-/// literal, the program is resolved, and the resolved kernel step must
+/// So each slot's variable is bound, one at a time, to a sentinel, the program is resolved, and the resolved kernel step must
 /// carry the sentinel in the field [`field_named`] reads for that role.
 ///
 /// Blind spot, stated: the corpus's, as for the censuses above.
 #[test]
 fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
-    let (program, env) = corpus_lowered();
-    let node = Node::Profile(program);
-    let slots = node.own_slots();
+    let (program, doc) = corpus_lowered();
+    let slots = addressed(&program, &doc);
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
+    let env = doc.var_env::<f64>();
     // Finite and valid in every dimension; no corpus literal is this.
     let sentinel = 7.123_456_789;
-    let probed = editor_core::VarId::new(0, u64::MAX);
     let mut misread = Vec::new();
-    for slot in &slots {
+    for (slot, var) in &slots {
         let SlotId::Profile { loop_, step, arg } = *slot else {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
-        let mut probe = node.clone();
-        let expr = probe.expr_mut(*slot).unwrap_or_else(|| {
-            panic!(
-                "{} is enumerated but addresses nothing",
-                slot.label(profile::ReadAs::Loops)
-            )
-        });
-        *expr = probed;
         let mut env = env.clone();
         env.bind(
-            probed,
+            *var,
             editor_core::expr::ParamValue::Continuous {
                 dim: arg.dimension(),
                 value: sentinel,
             },
         );
-        let Node::Profile(probe) = probe else {
-            unreachable!("a profile node written through `expr_mut` is a profile node")
-        };
-        let loops = probe
+        let loops = program
             .resolve(&env)
             .unwrap_or_else(|fault| panic!("the literal corpus refuses: {fault}"))
             .loops;
@@ -1697,9 +1740,9 @@ fn the_persisted_spelling_of_the_program_is_pinned() {
 /// recording lifts to.
 #[test]
 fn lifting_then_erasing_is_erasing_the_recording() {
-    let (program, env) = corpus_lowered();
+    let (program, doc) = corpus_lowered();
     let resolved = program
-        .resolve(&env)
+        .resolve(&doc.var_env::<f64>())
         .expect("the corpus resolves at f64")
         .loops;
     for (l, steps) in resolved.iter().enumerate() {

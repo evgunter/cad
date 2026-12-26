@@ -154,7 +154,7 @@ fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
 /// The circle of radius `r` about the pin's centre.
 fn about_the_pin(r: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
-        centre: [Formula::zero(Dimension::Length), len(PIN_Y)],
+        centre: [Formula::zero(Dimension::Length), len(PIN_Y)].into(),
         radius: len(r),
     }
 }

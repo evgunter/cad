@@ -80,7 +80,7 @@ fn rod(doc: ProfileDoc, rim: Rim, foot: f64, height: f64) -> (ProfileDoc, Recipe
             return in_world(doc, Operand::output(rod, 0), &at, Tol::witness());
         }
         Rim::TwoArcs => LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(1.0),
         },
         Rim::Open => half_disc(),
@@ -136,9 +136,9 @@ fn split_at_the_touch(
 /// The half of the unit disc on `y >= 0`, its rim one open arc.
 fn half_disc() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0]).into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([-1.0, 0.0])),
+            target: ProgramTarget::Point(len2([-1.0, 0.0]).into()),
             b: scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -336,7 +336,7 @@ fn a_touch_at_a_bosss_foot_is_outside_the_pinched_half() {
             (LoopProgram::polygon(square).unwrap(), -0.5, 0.5),
             (
                 LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
+                    centre: [len(0.0), len(0.0)].into(),
                     radius: len(0.5),
                 },
                 0.0,

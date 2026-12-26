@@ -883,7 +883,7 @@ pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), 
         .map_err(SceneDocError::Dimension)?;
     // The hole sits on the plate's centre.
     let hole = LoopProgram::Circle {
-        centre: [length(width * 0.5)?, length(depth * 0.5)?],
+        centre: [length(width * 0.5)?, length(depth * 0.5)?].into(),
         radius: length(PLATE_HOLE_RADIUS)?,
     };
     let doc: Doc<ProfileProgram> = Doc::empty_derived("gui-0-plate", tol);

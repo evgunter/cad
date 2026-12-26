@@ -126,10 +126,10 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         },
     );
     let outer = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-0.6), len(-0.4)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(-0.4)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(0.4)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(-0.6), len(0.4)])),
+        ProgramStep::Start([len(-0.6), len(-0.4)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(-0.4)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(0.4)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(-0.6), len(0.4)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let (doc, profile) = insert(
@@ -395,9 +395,9 @@ fn r1_plane_gap_matches_its_formula_and_rides_the_outer_chart_normal() {
 /// meridian (bulge-1 semicircle) revolved 2π about y.
 fn ball(doc: &editor_core::ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r]).into()),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([0.0, c + r])),
+            target: ProgramTarget::Point(len2([0.0, c + r]).into()),
             b: scl(1.0),
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -470,7 +470,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
     let circle = |cx: f64, r: f64| {
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
+                centre: [len(cx), len(0.0)].into(),
                 radius: len(r),
             }],
             ids: Vec::new(),
@@ -605,7 +605,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
                     LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
                         .expect("finite corners"),
                     LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
+                        centre: [len(0.0), len(0.0)].into(),
                         radius: len(bore_r),
                     },
                 ],
@@ -625,7 +625,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             &doc,
             Node::Profile(ProfileProgram {
                 loops: vec![LoopProgram::Circle {
-                    centre: [len(off), len(0.0)],
+                    centre: [len(off), len(0.0)].into(),
                     radius: len(pin_r),
                 }],
                 ids: Vec::new(),
@@ -670,12 +670,12 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
     for (c, expect) in [(0.3, 0.45), (0.75, 0.0), (0.9, -0.15)] {
         let doc = ProfileDoc::empty(DocumentId::derive("m10-2-r1-socket"), Tol::witness());
         let meridian = LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([0.0, 1.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.5]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.5]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, -1.5]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -1.5]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -1.0]))),
+            ProgramStep::Start(len2([0.0, 1.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.5]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.5]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, -1.5]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -1.5]).into())),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -1.0]).into())),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Start,
                 b: scl(1.0),
@@ -744,7 +744,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(0.3),
             }],
             ids: Vec::new(),
@@ -763,7 +763,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         &doc,
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(1.0)],
+                centre: [len(0.0), len(1.0)].into(),
                 radius: len(0.2),
             }],
             ids: Vec::new(),
@@ -1206,7 +1206,7 @@ fn r1_own_document_web_and_flip() {
     let circle = |cx: f64| {
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
+                centre: [len(cx), len(0.0)].into(),
                 radius: Formula::named(VarName::from_static("r"), Dimension::Length),
             }],
             ids: Vec::new(),

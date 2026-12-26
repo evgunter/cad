@@ -127,7 +127,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
             let mut profile = crate::fixture::desc(vec![square]);
             profile.loops = vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
+                centre: [len(0.0), len(0.0)].into(),
                 radius: len(*r),
             }];
             let (doc, p) = insert(doc, Node::Profile(profile));
@@ -4384,10 +4384,10 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
     let mut steps = Vec::new();
     for (i, &(x, y, b)) in corners.iter().enumerate() {
         if i == 0 {
-            steps.push(ProgramStep::Start(crate::fixture::len2([x, y])));
+            steps.push(ProgramStep::Start(crate::fixture::len2([x, y]).into()));
         }
         let target = match corners.get(i + 1) {
-            Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y])),
+            Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y]).into()),
             None => ProgramTarget::Start,
         };
         steps.push(if b == 0.0 {

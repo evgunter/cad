@@ -836,7 +836,7 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
             slot: editor_core::SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: editor_core::StepArg::PointX,
+                arg: editor_core::PointArg::Point.x(),
             },
             value: x.into(),
             fresh: Vec::new(),
@@ -952,12 +952,12 @@ fn a_members_own_values_decide_which_pieces_it_names() {
         doc,
         Node::Profile(editor_core::ProfileProgram {
             loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start(fixture::len2([0.0, 0.0])),
+                ProgramStep::Start(fixture::len2([0.0, 0.0]).into()),
                 toward(1.0, 0.0),
                 ProgramStep::Fillet(fixture::len(0.3)),
                 toward(0.0, 1.0),
-                ProgramStep::FarEndTo(fixture::len2([2.0, 2.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, 2.0]))),
+                ProgramStep::FarEndTo(fixture::len2([2.0, 2.0]).into()),
+                ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, 2.0]).into())),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ])],
             ids: Vec::new(),
@@ -1051,7 +1051,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         Formula::mul(fixture::scalar_of(k), fixture::len(0.6)).unwrap(),
     )
     .unwrap();
-    let doc = written_at(doc, profile, 0, editor_core::StepArg::PointX, x);
+    let doc = written_at(doc, profile, 0, editor_core::PointArg::Point.x(), x);
     let (doc, ext) = insert(
         doc,
         Node::Extrude {
@@ -1102,7 +1102,7 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
     let circle = |radius| {
         Node::Profile(editor_core::ProfileProgram {
             loops: vec![editor_core::LoopProgram::Circle {
-                centre: [fixture::len(0.0), fixture::len(0.0)],
+                centre: [fixture::len(0.0), fixture::len(0.0)].into(),
                 radius,
             }],
             ids: Vec::new(),

@@ -92,7 +92,10 @@ fn turned_rounded(angle: f64) -> LoopProgram<Formula> {
         let (s, c) = angle.sin_cos();
         [len(c * x - s * y), len(s * x + c * y)]
     };
-    let mut steps = vec![S::Start(at(-2.0, -4.0)), S::LineTo(T::Point(at(2.0, -4.0)))];
+    let mut steps = vec![
+        S::Start(at(-2.0, -4.0).into()),
+        S::LineTo(T::Point(at(2.0, -4.0).into())),
+    ];
     for (k, to) in [(4.0, -2.0), (2.0, 4.0), (-4.0, 2.0)]
         .into_iter()
         .enumerate()
@@ -103,7 +106,7 @@ fn turned_rounded(angle: f64) -> LoopProgram<Formula> {
         steps.extend([
             S::Tangent,
             S::ArcTo(A::End {
-                target: T::Point(at(to.0, to.1)),
+                target: T::Point(at(to.0, to.1).into()),
             }),
         ]);
     }
@@ -241,9 +244,9 @@ fn every_part_of_a_random_stack_has_a_name_of_its_own() {
                 _ => {
                     let h = r / 2.0;
                     let cut = rng.range(-0.8, 0.8) * h;
-                    let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
+                    let at = |x: f64, y: f64| T::Point([len(x), len(y)].into());
                     LoopProgram::Chain(vec![
-                        S::Start([len(-h), len(-h)]),
+                        S::Start([len(-h), len(-h)].into()),
                         S::LineTo(at(cut, -h)),
                         S::Tangent,
                         S::Line(len(h - cut)),

@@ -101,17 +101,17 @@ fn toward(dx: f64, dy: f64) -> ProgramStep<Formula> {
 }
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
-    ProgramTarget::Point(len2([x, y]))
+    ProgramTarget::Point(len2([x, y]).into())
 }
 
 /// A fillet opened off `(0, 0)` heading `+x`, its arrival anchored at
 /// `(4, 2)`, then `leg` from that anchor, closing back.
 fn after_an_open_fillet(leg: ProgramStep<Formula>) -> Vec<LoopProgram<Formula>> {
     vec![LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0]).into()),
         toward(1.0, 0.0),
         ProgramStep::Fillet(len(0.5)),
-        ProgramStep::At(len2([4.0, 2.0])),
+        ProgramStep::At(len2([4.0, 2.0]).into()),
         leg,
         ProgramStep::LineTo(ProgramTarget::Start),
     ])]
@@ -171,7 +171,7 @@ fn a_fused_arc_off_an_open_fillet_refuses_when_evaluated() {
     let doc = ProfileDoc::empty_derived("door-step-order-fused", Tol::witness());
     let fused = ProgramStep::ArcFillet {
         spec: editor_core::ProgramArcData::Via {
-            q: len2([5.0, 3.0]),
+            q: len2([5.0, 3.0]).into(),
             target: point(4.0, 4.0),
         },
         radius: len(0.5),
@@ -191,7 +191,7 @@ fn a_fused_arc_off_an_open_fillet_refuses_when_evaluated() {
 fn an_arc_closing_on_its_own_entry_refuses_when_evaluated() {
     let doc = ProfileDoc::empty_derived("door-step-order-entry", Tol::witness());
     let closing = vec![LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([1.0, 2.0])),
+        ProgramStep::Start(len2([1.0, 2.0]).into()),
         ProgramStep::ArcOnto(ProgramTarget::StartArriving),
     ])];
     assert_eq!(
@@ -214,8 +214,8 @@ fn a_file_whose_chain_opens_with_an_anchor_loads_and_refuses_when_evaluated() {
         ]),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
-    assert_eq!(text.matches("\"Start\": [").count(), 1);
-    let text = text.replace("\"Start\": [", "\"At\": [");
+    assert_eq!(text.matches("\"Start\": \"").count(), 1);
+    let text = text.replace("\"Start\": \"", "\"At\": \"");
     let loaded = load(&text, Tol::witness()).expect("the load door judges no order of steps");
     let ev = eval::<f64>(&loaded);
     let said = fixture::own_failure(&ev, id)
@@ -238,7 +238,7 @@ fn a_file_whose_chain_opens_with_an_anchor_loads_and_refuses_when_evaluated() {
 fn a_circle_split_of_one_arc_refuses_at_both_doors() {
     let doc = ProfileDoc::empty_derived("door-step-order-split", Tol::witness());
     let split = |n| LoopProgram::CircleSplit {
-        centre: [len(0.0), len(0.0)],
+        centre: [len(0.0), len(0.0)].into(),
         radius: len(1.0),
         n,
         phase: Formula::zero(editor_core::Dimension::Angle),

@@ -512,18 +512,19 @@ fn a_path_authored_in_millimetres_remembers_its_notation() {
     };
     let written = |expr: &pncad::document::Formula| expr.display_unit().map(|unit| unit.symbol());
     let [
-        ProgramStep::Start([x, y]),
+        ProgramStep::Start(start),
         ProgramStep::Angle(theta),
         ProgramStep::Toward { dx, dy },
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point([tx, ty]),
+            target: ProgramTarget::Point(target),
             b,
         }),
     ] = lowered.as_slice()
     else {
         panic!("the steps lower one for one: {lowered:?}");
     };
-    for length in [x, y, tx, ty] {
+    let points = [start, target].map(|point| point.written_point().expect("written in place"));
+    for length in points.into_iter().flatten() {
         assert_eq!(written(length), Some("mm"));
     }
     assert_eq!(written(theta), Some("deg"));

@@ -83,7 +83,7 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 pub fn straight_path(metres: f64) -> crate::AuthoredNode {
     Node::Path(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            crate::ProgramStep::Start(len2([0.0, 0.0])),
+            crate::ProgramStep::Start(len2([0.0, 0.0]).into()),
             crate::ProgramStep::Angle(ang(0.0)),
             crate::ProgramStep::Line(len(metres)),
         ])],
@@ -246,7 +246,7 @@ pub fn stored_reading(
                 let Ok(lowered) = def.try_map(&mut |_, f| {
                     Ok::<_, core::convert::Infallible>(
                         crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
-                            .expect("a line's number lowers as given"),
+                            .expect("a line's or a point's number lowers as given"),
                     )
                 });
                 crate::edit::line_into(&mut doc.borrow_mut(), lowered)
@@ -347,8 +347,19 @@ pub fn stored_program(doc: &mut ProfileDoc, program: &ProfileProgram<Formula>) -
 ///
 /// If `program` does not lower in `doc`.
 pub fn stored_loop(doc: &mut ProfileDoc, program: &LoopProgram<Formula>) -> LoopProgram {
+    let doc = core::cell::RefCell::new(doc);
     program
-        .try_map_slots(&mut |f| crate::edit::lower_slot_into(doc, f))
+        .try_map_slots(
+            &mut |f| crate::edit::lower_slot_into(&mut doc.borrow_mut(), f),
+            &mut |step, arg, read| {
+                let seat = crate::OperandSlot::Point {
+                    loop_: 0,
+                    step,
+                    arg,
+                };
+                crate::edit::lower_read_into(&mut doc.borrow_mut(), seat, read)
+            },
+        )
         .expect("a loop the document can answer lowers")
 }
 

@@ -66,8 +66,8 @@ pub fn rod_loop(bump: bool) -> LoopProgram<Formula> {
     let c = rod_chord_at(ROD_FLAT);
     let xv = c.half;
     let mut steps = vec![
-        ProgramStep::Start(len2([-1.0, -1.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
+        ProgramStep::Start(len2([-1.0, -1.0]).into()),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]).into())),
     ];
     if bump {
         let (dx, dy) = (BUMP.0 - 1.0, BUMP.1 + 1.0);
@@ -78,13 +78,13 @@ pub fn rod_loop(bump: bool) -> LoopProgram<Formula> {
         steps.push(ProgramStep::Line(len(dx.hypot(dy))));
     }
     steps.extend([
-        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([xv, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([xv, 0.0]).into())),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([-xv, 0.0])),
+            target: ProgramTarget::Point(len2([-xv, 0.0]).into()),
             b: scl(c.section_bulge),
         }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.0]).into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     LoopProgram::Chain(steps)

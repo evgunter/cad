@@ -2369,10 +2369,10 @@ fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+            ProgramStep::Start([len(0.0), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),
@@ -2796,10 +2796,10 @@ fn square_at(s: f64, x: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(x), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
+            ProgramStep::Start([len(x), len(0.0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),
@@ -3013,7 +3013,7 @@ fn expr_literal_refusals_are_matchable_through_the_facade() {
 fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::RecipeNodeId) {
     use pncad::document::{FreeVar, VarName};
     let hole = |cx: f64, cy: f64| LoopProgram::Circle {
-        centre: [len(cx), len(cy)],
+        centre: [len(cx), len(cy)].into(),
         radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
     };
 
@@ -3030,10 +3030,10 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     .doc;
 
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(0.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(2.0)])),
-        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0)])),
+        ProgramStep::Start([len(0.0), len(0.0)].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(0.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(2.0)].into())),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0)].into())),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let (doc, profile) = insert(
@@ -6037,7 +6037,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(0.5),
         }],
         ids: Vec::new(),
@@ -9492,10 +9492,10 @@ fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::Aut
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(x0), len(y0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+            ProgramStep::Start([len(x0), len(y0)].into()),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)].into())),
+            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)].into())),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),

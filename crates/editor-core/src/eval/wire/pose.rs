@@ -1453,6 +1453,7 @@ fn line_words<T>(
             return;
         }
         Pose2Def::Along { piece } => piece,
+        Pose2Def::Written { .. } => unreachable!("a revolve's seat reads no point"),
     };
     let written = doc
         .profile_of_step(piece.step)

@@ -30,7 +30,8 @@
 //! completed by the constraint and the side; a loft's `section`, a
 //! union's or a `⊔`'s `member`, a subtract's `cut`, a measure's `measured` and a clearance
 //! assertion's `cleared` name one entry of a list, completed by its
-//! position; `index` names
+//! position; `point` names one point argument of a profile's step,
+//! completed as `program` is; `index` names
 //! one index of an indexed read, completed by the seat it reads at and
 //! the index's position. There is nothing to answer with, so each
 //! answers nothing —

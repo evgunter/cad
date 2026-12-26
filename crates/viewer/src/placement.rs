@@ -200,6 +200,7 @@ partial_mirror! {
         Profile => "a value, never a pose",
         Path => "a value, never a pose",
         Axis2 => "a line of a profile, never a 3-D pose",
+        Point2 => "a point of a profile, never a 3-D pose",
         Face => "a pick, which the pose is read off",
         Edge => "a pick, which the pose is read off",
         Vertex => "a pick, which the pose is read off",

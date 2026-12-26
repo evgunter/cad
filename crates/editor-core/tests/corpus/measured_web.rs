@@ -72,7 +72,7 @@ pub fn document() -> CorpusDoc {
     let hole = |cx: f64| {
         Node::Profile(ProfileProgram {
             loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
+                centre: [len(cx), len(0.0)].into(),
                 radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
             }],
             ids: Vec::new(),

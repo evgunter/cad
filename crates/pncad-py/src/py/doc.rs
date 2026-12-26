@@ -3262,8 +3262,8 @@ impl Node {
                 arg,
             };
             Ok([
-                slot_expr(py2, at(d::StepArg::PointX), &p.0)?,
-                slot_expr(py2, at(d::StepArg::PointY), &p.1)?,
+                slot_expr(py2, at(d::PointArg::Point.x()), &p.0)?,
+                slot_expr(py2, at(d::PointArg::Point.y()), &p.1)?,
             ])
         };
         let corners = points
@@ -4553,7 +4553,10 @@ impl VarDecl {
     #[getter]
     fn expr(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            d::VarDecl::Free(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Index { .. }
+            | d::VarDecl::Point2(_)
+            | d::VarDecl::Source(_) => None,
             d::VarDecl::Defined(expr) => Some(super::expr::Formula(expr.clone())),
         }
     }
@@ -4563,7 +4566,10 @@ impl VarDecl {
     fn value(&self) -> Option<FreeVar> {
         match &self.0 {
             d::VarDecl::Free(free) => Some(FreeVar(free.clone())),
-            d::VarDecl::Defined(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            d::VarDecl::Defined(_)
+            | d::VarDecl::Index { .. }
+            | d::VarDecl::Point2(_)
+            | d::VarDecl::Source(_) => None,
         }
     }
 
@@ -4572,7 +4578,10 @@ impl VarDecl {
     fn count(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { count, .. } => Some(super::expr::Formula(count.clone())),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Defined(_)
+            | d::VarDecl::Point2(_)
+            | d::VarDecl::Source(_) => None,
         }
     }
 
@@ -4583,7 +4592,10 @@ impl VarDecl {
     fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            d::VarDecl::Free(_)
+            | d::VarDecl::Defined(_)
+            | d::VarDecl::Point2(_)
+            | d::VarDecl::Source(_) => None,
         }
     }
 
@@ -4603,6 +4615,10 @@ impl VarDecl {
                         format!("VarDecl.index({count}, after={})", d::unparse(w, &|_| None))
                     }
                 }
+            }
+            d::VarDecl::Point2(at) => {
+                let [x, y] = at.each_ref().map(|along| d::unparse(along, &|_| None));
+                format!("VarDecl.point2({x}, {y})")
             }
             d::VarDecl::Source(body) => match body.at.len() {
                 0 => format!("VarDecl.source({})", body.read),

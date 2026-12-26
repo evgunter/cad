@@ -54,7 +54,7 @@ fn turned_disc_union() -> (ProfileDoc, [RecipeNodeId; 3]) {
     });
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: len(radius),
         }],
         ids: Vec::new(),

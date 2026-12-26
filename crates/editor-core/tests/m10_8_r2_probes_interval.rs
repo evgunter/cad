@@ -116,7 +116,7 @@ fn pad_built(
 
     // The rounded rectangle: four straight legs joined by four
     // PARAMETRIC fillet arcs, all sharing one radius parameter.
-    let pt = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
+    let pt = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]).into());
     let first_leg = if first_leg_by_angle {
         vec![
             ProgramStep::Angle(crate::fixture::ang(core::f64::consts::FRAC_PI_2)),
@@ -127,7 +127,7 @@ fn pad_built(
     };
     let pad_loop = LoopProgram::Chain(
         [
-            vec![ProgramStep::Start([len(-HALF_W), len(0.0)])],
+            vec![ProgramStep::Start([len(-HALF_W), len(0.0)].into())],
             first_leg,
             vec![
                 ProgramStep::Tangent,
@@ -136,21 +136,21 @@ fn pad_built(
                     dx: scl(1.0),
                     dy: scl(0.0),
                 },
-                ProgramStep::FarEndTo([len(HALF_W - 2.0 * CORNER), len(HALF_H)]),
+                ProgramStep::FarEndTo([len(HALF_W - 2.0 * CORNER), len(HALF_H)].into()),
                 ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(0.0),
                     dy: scl(-1.0),
                 },
-                ProgramStep::FarEndTo([len(HALF_W), len(-HALF_H + 2.0 * CORNER)]),
+                ProgramStep::FarEndTo([len(HALF_W), len(-HALF_H + 2.0 * CORNER)].into()),
                 ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(-1.0),
                     dy: scl(0.0),
                 },
-                ProgramStep::FarEndTo([len(-HALF_W + 2.0 * CORNER), len(-HALF_H)]),
+                ProgramStep::FarEndTo([len(-HALF_W + 2.0 * CORNER), len(-HALF_H)].into()),
                 ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::CloseTo,
@@ -172,7 +172,7 @@ fn pad_built(
 
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
+            centre: [len(0.0), len(0.0)].into(),
             radius: plen("bore_r"),
         }],
         ids: Vec::new(),

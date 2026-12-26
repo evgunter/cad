@@ -125,11 +125,11 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     // leg out authored as a LENGTH since it rides the inherited
     // direction (the corpus bracket's form, `m4_pr6_golden`).
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-HALF_L), neg_w.clone()]),
-        ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w])),
+        ProgramStep::Start([len(-HALF_L), neg_w.clone()].into()),
+        ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w].into())),
         ProgramStep::Tangent,
         ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point([len(HALF_L), plen("half_w")]),
+            target: ProgramTarget::Point([len(HALF_L), plen("half_w")].into()),
         }),
         ProgramStep::Tangent,
         ProgramStep::Line(len(2.0 * HALF_L)),
@@ -151,7 +151,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
-            centre: [len(HALF_L), len(0.0)],
+            centre: [len(HALF_L), len(0.0)].into(),
             radius: plen("bore_r"),
         }],
         ids: Vec::new(),

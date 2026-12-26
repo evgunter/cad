@@ -68,8 +68,8 @@ fn subdivided_axis_run_is_representable_through_the_program_layer() {
     // does not have would be turned away for that instead.
     let node = Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start(len2([0.0, 1.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
+            ProgramStep::Start(len2([0.0, 1.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]).into())),
             ProgramStep::Tangent,
             ProgramStep::Line(len(1.0)),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
@@ -100,10 +100,10 @@ fn full_mixed_profile_names_poles_and_anchors_the_off_axis_vertex() {
     let b = (core::f64::consts::FRAC_PI_8).tan();
     let (doc, rev) = revolve_chain(
         vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+            ProgramStep::Start(len2([0.0, 0.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]).into())),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point(len2([0.0, 1.0])),
+                target: ProgramTarget::Point(len2([0.0, 1.0]).into()),
                 b: scl(b),
             }),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -130,8 +130,8 @@ fn full_mixed_profile_names_poles_and_anchors_the_off_axis_vertex() {
 fn subdivided_axis_run(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     revolve_chain(
         vec![
-            ProgramStep::Start(len2([0.0, 1.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
+            ProgramStep::Start(len2([0.0, 1.0]).into()),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]).into())),
             ProgramStep::Tangent,
             ProgramStep::Line(len(1.0)),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
