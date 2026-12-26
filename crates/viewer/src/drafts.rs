@@ -5022,7 +5022,10 @@ mod tests {
             notation,
         )
         .expect("finite");
-        let rounded = Step::ArcOnto(Target::Point(Point2::new(0.0, 0.02)));
+        let rounded = Step::ArcOnto(pncad::profile::DirectedTarget::Point {
+            p: Point2::new(0.0, 0.02),
+            dir: pncad::profile::toward(1.0, 0.0),
+        });
         edit.set_step(&doc, (0, 2), rounded);
         assert_eq!(
             edit.ids(),

@@ -77,8 +77,8 @@ use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
-    arc_specs_at,
+    ArcData, ArcMode, ArcSide, ArcSweep, DirectedTarget, Direction, SpecForms, Step, Target,
+    TargetKind, TipState, arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
@@ -2871,8 +2871,7 @@ pub(crate) fn target_fields(
     admitted: Option<&Admitted<'_, TargetKind>>,
     target: &mut Target<f64>,
 ) {
-    let mut kind = target.kind();
-    let before = kind;
+    let before = target.kind();
     let coordinates = [
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
@@ -2883,19 +2882,121 @@ pub(crate) fn target_fields(
         TargetKind::Start | TargetKind::StartArriving => closes_a_path(read)
             .or_else(|| drops_driven(&driven, &coordinates, &[], option.phrase())),
     };
-    let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
-    combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
-        for &option in TargetKind::ALL {
-            let says = (option.phrase(), target_kind_meaning(option));
-            offer(ui, (admitted, &drops), &mut kind, option, says);
-        }
-    });
+    let kind = target_kind_picker(ui, salt, (admitted, &drops), before);
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
     match target {
         Target::Point(point) => point_args(ui, args, row, coordinates.into(), point),
         Target::Start | Target::StartArriving => {}
+    }
+}
+
+/// The picker of a target's form, and the form it now stands at.
+fn target_kind_picker(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (admitted, drops): (
+        Option<&Admitted<'_, TargetKind>>,
+        &dyn Fn(TargetKind) -> Option<String>,
+    ),
+    mut kind: TargetKind,
+) -> TargetKind {
+    let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
+    combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
+        for &option in TargetKind::ALL {
+            let says = (option.phrase(), target_kind_meaning(option));
+            offer(ui, (admitted, drops), &mut kind, option, says);
+        }
+    });
+    kind
+}
+
+/// **`arc_onto`'s target**: where the arc ends, as [`target_fields`] says
+/// it, then the direction it arrives along, but where the start's own is
+/// taken.
+///
+/// Switching where it ends keeps the direction, which both forms that
+/// write one share. Switching the direction's form puts a fresh one in
+/// its place.
+fn directed_target_fields(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (args, row): (&mut dyn ArgDoors, usize),
+    target: &mut DirectedTarget<f64>,
+) {
+    const COORDINATES: [StepArg; 2] = [StepArg::TargetX, StepArg::TargetY];
+    const ANGLE: [StepArg; 1] = [StepArg::AngleVal];
+    const TOWARD: [StepArg; 2] = [StepArg::DirX, StepArg::DirY];
+    let before = target.kind();
+    let (driven, read) = (args.driven(row), args.read_as());
+    let written = [&COORDINATES[..], &ANGLE, &TOWARD].concat();
+    let kept = [&ANGLE[..], &TOWARD].concat();
+    let drops =
+        |option: TargetKind| match option {
+            TargetKind::Point => None,
+            TargetKind::Start => closes_a_path(read)
+                .or_else(|| drops_driven(&driven, &written, &kept, option.phrase())),
+            TargetKind::StartArriving => closes_a_path(read)
+                .or_else(|| drops_driven(&driven, &written, &[], option.phrase())),
+        };
+    let kind = target_kind_picker(ui, salt, (None, &drops), before);
+    if kind != before {
+        *target = sketch::re_ended(target, sketch::fresh_target(kind));
+    }
+    if let DirectedTarget::Point { p, .. } = target {
+        point_args(ui, args, row, COORDINATES.into(), p);
+    }
+    let (DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir }) = target else {
+        return;
+    };
+    let label = |toward: bool| {
+        if toward {
+            "arriving toward"
+        } else {
+            "arriving at angle"
+        }
+    };
+    let was = matches!(dir, Direction::Toward { .. });
+    let mut toward = was;
+    let drops = |option: bool| {
+        drops_driven(
+            &driven,
+            if was { &TOWARD } else { &ANGLE },
+            &[],
+            label(option),
+        )
+    };
+    let least = widest(ui, [false, true].map(label));
+    combo(ui, ("path_arrival", salt), label(toward), least).show_ui(ui, |ui| {
+        for option in [false, true] {
+            let meaning = if option {
+                "the direction the arc arrives along, as exact x and y components"
+            } else {
+                "the direction the arc arrives along, as an angle"
+            };
+            offer(
+                ui,
+                (None, &drops),
+                &mut toward,
+                option,
+                (label(option), meaning),
+            );
+        }
+    });
+    if toward != was {
+        *dir = if toward {
+            Direction::Toward { dx: 0.0, dy: 1.0 }
+        } else {
+            sketch::fresh_direction()
+        };
+    }
+    match dir {
+        Direction::Angle(angle) => number_arg(ui, args, row, StepArg::AngleVal, "angle", angle),
+        Direction::Toward { dx, dy } => {
+            number_arg(ui, args, row, StepArg::DirX, "dx", dx);
+            number_arg(ui, args, row, StepArg::DirY, "dy", dy);
+        }
     }
 }
 
@@ -3202,9 +3303,8 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target) | Step::ArcOnto(target) => {
-            target_fields(ui, salt, (args, row, false), None, target);
-        }
+        Step::LineTo(target) => target_fields(ui, salt, (args, row, false), None, target),
+        Step::ArcOnto(target) => directed_target_fields(ui, salt, (args, row), target),
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
         Step::EllipseTo {
             c,

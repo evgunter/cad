@@ -8,7 +8,7 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{ArcData, Step, Target, TipState, Verb};
+use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
@@ -1394,7 +1394,9 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
-        Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
+        Step::ArcOnto(at @ DirectedTarget::Point { p, .. }) if p.equals_exactly(*start) => {
+            Step::ArcOnto(sketch::re_ended(at, Target::Start))
+        }
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
         }),
@@ -2816,7 +2818,10 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{
+        ArcData, DirectedTarget, Direction, PathErrorKind, SketchPlane, Step, Target, TipState,
+        Verb,
+    };
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -6299,7 +6304,10 @@ mod tests {
             }) => Step::ArcTo(ArcData::End {
                 target: Target::Point(far),
             }),
-            Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
+            Step::ArcOnto(DirectedTarget::Point { .. }) => Step::ArcOnto(DirectedTarget::Point {
+                p: far,
+                dir: Direction::Angle(HUGE),
+            }),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
                 along: pncad::geom_core::Vec2::new(HUGE, HUGE),
@@ -6351,7 +6359,13 @@ mod tests {
             Step::ArcTo(ArcData::End {
                 target: Target::Start,
             }),
-            Step::ArcOnto(Target::Start),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Angle(1.0),
+            }),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
+            }),
+            Step::ArcOnto(DirectedTarget::StartArriving),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
                 b: 0.5,
