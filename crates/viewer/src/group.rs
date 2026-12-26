@@ -579,24 +579,23 @@ impl Group {
         body.is_some() && listed.any(|listed| drawn_as(doc, listed) == body)
     }
 
-    /// The bodies and members that a press would have the product show twice:
-    /// those that `shows`, what it shows now, has by themselves already, and
-    /// not by this group.
-    pub(crate) fn doubled(&self, shows: &Shows<'_>) -> Vec<(VarId, u32)> {
-        let by = match &self.in_world {
-            InWorld::Copies { one, .. } => shows.lists.iter().any(|(_, entries)| {
-                let mut entries = entries.iter();
-                entries.any(|entry| entry.var() == *one)
-            }),
-            InWorld::Nowhere | InWorld::OfOneMember(_) => false,
+    /// Whether a press would have a body stand twice in the product that lists
+    /// `product`: one that an entry shows which the press leaves, neither the
+    /// group's copy nor a body that the group takes in.
+    pub(crate) fn doubles(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        product: &[crate::lists::Entry],
+    ) -> bool {
+        let stays = |entry: &&crate::lists::Entry| {
+            let copy = matches!(&self.in_world, InWorld::Copies { one, .. } if *one == entry.var());
+            !copy && !self.holds(doc, entry.var())
         };
-        let by = self.list.filter(|_| by);
-        let own = by.map(|list| Shows::by_a_list(shows.doc, shows.standing, list));
-        let here = |var, at| own.as_ref().is_some_and(|own| own.stands(var, at));
-        let shown = self.shown.iter().copied();
-        shown
-            .filter(|&(var, at)| shows.stands(var, at) && !here(var, at))
-            .collect()
+        let others: Vec<crate::lists::Entry> = product.iter().filter(stays).cloned().collect();
+        let others = Shows::by_the_product(doc, standing, &others);
+        let mut shown = self.shown.iter();
+        shown.any(|&(var, at)| others.stands(var, at))
     }
 
     /// Whether its `⊔` holds every body of it, as it is now.

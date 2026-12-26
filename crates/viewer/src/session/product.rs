@@ -265,8 +265,7 @@ impl Door {
         let group = group.filter(|group| !used_up || group.has_listed(doc, body));
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
-            let doubled = group.doubled(&shows);
-            if !doubled.is_empty() && asked == Asked::AsListed {
+            if asked == Asked::AsListed && group.doubles(doc, standing, product) {
                 return already(node);
             }
             return match &group.in_world {
