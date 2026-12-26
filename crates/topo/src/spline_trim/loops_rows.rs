@@ -9,7 +9,9 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
 use super::super::{Chain, Patch, Piece, Rect, Trim, TrimChart, bezier_cells};
-use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, chains_bound_a_region};
+use super::{
+    EARLY_WINDOWS, LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, chains_bound_a_region,
+};
 
 type P = [f64; 2];
 
@@ -271,19 +273,62 @@ fn arcs_that_run_side_by_side_clear() {
     assert_eq!(read(METRE, &bowed(0.0)), Err(LoopsUnread::Near([0, 1])));
 }
 
-/// **Windows read early take nothing from the halvings that clear a pair
-/// without them**: arcs side by side at gaps that take most of
-/// [`PAIR_VISITS`], on an even chart, where a window reads no more than the
-/// whole chart does.
+/// **Arcs side by side a few bands apart clear**, though a window reads no
+/// more there than the whole even chart does, and the halvings take most of
+/// [`PAIR_VISITS`]; and so on an uneven sheet.
 ///
-/// *Breaks if* early windows are charged to the pair's readings and nothing
-/// else caps them.
+/// *Breaks if* early windows are charged to the pair's readings with nothing
+/// to cap them.
 #[test]
 fn arcs_at_gaps_of_a_few_bands_clear() {
-    for gap in [25.0, 30.0, 50.0, 100.0, 200.0] {
-        let read = read(METRE, &bowed(gap * 1e-9_f64.max(eps())));
-        assert_eq!(read, Ok(()), "{gap}");
+    let e = eps().max(1e-9);
+    for gap in [25.0, 30.0, 100.0] {
+        assert_eq!(read(METRE, &bowed(gap * e)), Ok(()), "{gap}");
     }
+    let uneven = grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]);
+    assert_eq!(read_on(uneven, &bowed(30.0 * e)), Ok(()), "uneven");
+}
+
+/// **Whatever clears without a window read early clears with them**, in as
+/// many readings: arcs side by side and a ring by the outline, over sheets
+/// even and uneven, at caps from a few readings to thousands.
+///
+/// *Breaks if* an early window is charged to the pair's readings.
+#[test]
+fn windows_read_early_cost_the_walk_nothing() {
+    let sheets = [
+        grid([-6.0, 0.0, 6.0], [-6.0, 0.0, 6.0]),
+        grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]),
+        grid([-6.0, -5.8, 6.0], [-6.0, 5.8, 6.0]),
+    ];
+    let mut cleared = 0;
+    for (k, chart) in sheets.iter().enumerate() {
+        for gap in [3.0, 30.0, 300.0, 3e3, 3e4, 3e5] {
+            let gap = gap * eps();
+            let ring = hole(square([0.8 - gap, 0.5], 0.1));
+            for loops in [bowed(gap), [outline(), ring]] {
+                let (trim, cells, trees) = trimmed_on(chart.clone(), &loops);
+                let apart = LoopsApart {
+                    trim: &trim,
+                    cells: &cells,
+                    band: band(),
+                    whole: trim.domain_arms(&cells, band()),
+                };
+                for visits in (2..13).map(|k| 1 << k) {
+                    let clears = |early| {
+                        let spent = (visits, early);
+                        (apart.clear(band().escalate(), &trees[0], &trees[1], spent)).is_some()
+                    };
+                    if clears(0) {
+                        cleared += 1;
+                        let what = "sheet, gap, readings";
+                        assert!(clears(EARLY_WINDOWS), "{what}: {k}, {gap:e}, {visits}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(cleared > 50, "{cleared} compared");
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -354,7 +399,7 @@ fn a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed() {
             let [.., a, b] = &trees[..] else {
                 panic!("two loops");
             };
-            let read = apart.clear(band().escalate(), a, b, visits);
+            let read = apart.clear(band().escalate(), a, b, (visits, EARLY_WINDOWS));
             assert!(read.is_some(), "pose {k} takes more than {visits} readings");
         }
     }
@@ -594,7 +639,7 @@ fn a_walk_that_runs_out_answers_nothing() {
         band: band(),
         whole: trim.domain_arms(&cells, band()),
     };
-    let clear = |visits| apart.clear(band().escalate(), &trees[1], &trees[0], visits);
+    let clear = |visits| apart.clear(band().escalate(), &trees[1], &trees[0], (visits, 0));
     assert!(clear(1 << 12).is_some_and(|way| way > 0.009));
     for visits in [0, 1, 2, 5] {
         assert_eq!(clear(visits), None, "{visits}");
@@ -603,7 +648,7 @@ fn a_walk_that_runs_out_answers_nothing() {
     let least = Tree::leaf(segment([0.5, 0.5], 0.0)).unwrap();
     assert!(least.halves().is_none());
     assert_eq!(
-        apart.clear(band().escalate(), &least, &least, 1 << 12),
+        apart.clear(band().escalate(), &least, &least, (1 << 12, 0)),
         None
     );
 }

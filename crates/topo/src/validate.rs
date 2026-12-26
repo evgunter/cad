@@ -6354,7 +6354,8 @@ impl ValidationError {
             Self::LoopsNotShownApart { .. } => write!(
                 f,
                 "two loops of the boundary of a face on a spline surface could not be shown \
-                 apart: they cross, touch, or run too close to tell. {LOOPS_CLEAR}"
+                 apart: they cross, touch, or run too close to tell, which on an uneven surface \
+                 can be many times the tolerance. {LOOPS_CLEAR}"
             ),
             Self::LoopPlaceUnread { .. } => write!(
                 f,

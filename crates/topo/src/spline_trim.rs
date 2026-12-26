@@ -707,11 +707,6 @@ impl<S: Decide<Value = S>> Piece<S> {
         Self::segment(self.first(), self.first()).bbox()
     }
 
-    /// [`Self::start_box`] of the last node.
-    fn end_box(&self) -> Option<Rect> {
-        Self::segment(self.last(), self.last()).bbox()
-    }
-
     /// **The hull of the nodes out of homogeneous form**, which holds the
     /// piece (the convex-hull property, every weight positive): each
     /// node's `h/w` at the scalar, read as its bracket. `None` for a

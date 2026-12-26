@@ -51,12 +51,12 @@ const WINDOW_VISITS: usize = 1 << 6;
 // work-bound: cap — pairs are halved to their way's size before a window is read, and what `PAIR_VISITS` then cannot clear is not shown apart
 const EARLY_WINDOWS: usize = 1 << 8;
 
-/// How many of the nearest pairs [`LoopsApart::within`] keeps at each
+/// How many of the nearest pairs [`LoopsApart::shown_within`] keeps at each
 /// halving.
 // work-bound: cap — the loops' nearest places may go unread, and a gap in the band refuses as `ValidationError::LoopsNotShownApart`
 const NEAREST: usize = 32;
 
-/// The share of the way asked for that [`LoopsApart::within`] halves its
+/// The share of the way asked for that [`LoopsApart::shown_within`] halves its
 /// pairs to, in the whole chart's arms, where a pair reads as smaller than
 /// it is by as much as the chart's speeds vary. A price: pairs left larger
 /// show a gap in the band less often.
@@ -445,7 +445,7 @@ impl<S: Decide<Value = S>> Trim<S> {
 /// in any direction ([`Meter::strip`]) the pieces, so two loops that run
 /// side by side take as many pieces as their gap's square root asks and
 /// not as many as the gap. Loops not shown clear are in the band only where
-/// two of their places are shown within it ([`Self::within`]).
+/// two of their places are shown within it ([`Self::shown_within`]).
 struct LoopsApart<'a, S: Real> {
     trim: &'a Trim<S>,
     cells: &'a [Patch<S>],
@@ -458,7 +458,7 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     /// The verdict, decided once on the least way read between the loops.
     /// Loops not clear of each other by all of the band are asked again
     /// for a way past its zero end. Found, their gap is in the band where two
-    /// of their places are also shown within its end ([`Self::within`]).
+    /// of their places are also shown within its end ([`Self::shown_within`]).
     /// Otherwise they are not shown apart: a lower bound in the band says
     /// nothing of how wide the gap is.
     ///
@@ -472,11 +472,12 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         b: &Tree,
         charged: Band,
     ) -> Result<(), Option<geom_core::Indeterminate>> {
-        let shown = [charged.escalate(), charged.zero()]
+        let end = charged.escalate();
+        let at_least = [end, charged.zero()]
             .into_iter()
-            .find_map(|need| self.clear(need, a, b, PAIR_VISITS))
-            .filter(|&least| least > charged.escalate() || self.within(charged.escalate(), a, b));
-        let Some(least) = shown else {
+            .find_map(|need| self.clear(need, a, b, (PAIR_VISITS, EARLY_WINDOWS)));
+        let told = |&least: &f64| least > end || self.shown_within(end, a, b).is_some();
+        let Some(least) = at_least.filter(told) else {
             // Refused on the record, with no margin.
             unread::<T>(self.band).map_err(|_| None)?;
             return Err(None);
@@ -486,11 +487,16 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     }
 
     /// The least way read between `a` and `b`, where every pair of their
-    /// pieces has one past `need` within `visits` readings; `None` where
-    /// one was not found. The pairs wait on a list of their own: loops that
+    /// pieces has one past `need` within `visits` readings and `early`
+    /// windows ([`EARLY_WINDOWS`]); `None` where one was not found. The pairs wait on a list of their own: loops that
     /// touch halve as deep as their coordinates resolve.
-    fn clear(&self, need: f64, a: &Tree, b: &Tree, mut visits: usize) -> Option<f64> {
-        let mut early = EARLY_WINDOWS;
+    fn clear(
+        &self,
+        need: f64,
+        a: &Tree,
+        b: &Tree,
+        (mut visits, mut early): (usize, usize),
+    ) -> Option<f64> {
         let mut least = f64::MAX;
         let mut pairs = vec![(a.clone(), b.clone())];
         while let Some((a, b)) = pairs.pop() {
@@ -521,13 +527,14 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         Some(least)
     }
 
-    /// Whether a point of `a` and one of `b` are shown no further than
-    /// `reach` apart along the wall. The pairs nearest each other on the
+    /// An upper bound on the way between `a` and `b`, no more than `reach`,
+    /// off a point of each. The pairs nearest each other on the
     /// whole chart's meter are halved together, and at a small share of
-    /// `reach` the ends of each are read ([`Trim::way_at_most`]). `false`
+    /// `reach` a point of each is read ([`Trim::way_at_most`]). `None`
     /// says nothing: the nearest places may have been passed over. A chart
-    /// with no arms over its whole is metered by the shares of its domain.
-    fn within(&self, reach: f64, a: &Tree, b: &Tree) -> bool {
+    /// with no arms over its whole is metered as though its domain were a
+    /// metre each way, so its pairs may be passed over, or halved less.
+    fn shown_within(&self, reach: f64, a: &Tree, b: &Tree) -> Option<f64> {
         let (du, dv) = self.trim.domain.size();
         let meter = Meter {
             arms: self.whole.map_or([1.0 / du, 1.0 / dv], |m| m.arms),
@@ -560,18 +567,15 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
                 break;
             }
         }
-        let ends = |t: &Tree| match &t.under {
-            Under::Piece(piece) => [piece.start_box(), piece.end_box()],
-            Under::Halves(_) => [None, None],
+        let start = |t: &Tree| match &t.under {
+            Under::Piece(piece) => piece.start_box(),
+            Under::Halves(_) => None,
         };
-        pairs.iter().any(|(_, a, b)| {
-            let (of_a, of_b) = (ends(a), ends(b));
-            of_a.iter().flatten().any(|p| {
-                of_b.iter().flatten().any(|q| {
-                    let way = self.trim.way_at_most(self.cells, p.hull(*q));
-                    way.is_some_and(|way| way <= reach)
-                })
-            })
+        pairs.iter().find_map(|(_, a, b)| {
+            let way = self
+                .trim
+                .way_at_most(self.cells, start(a)?.hull(start(b)?))?;
+            (way <= reach).then_some(way)
         })
     }
 
