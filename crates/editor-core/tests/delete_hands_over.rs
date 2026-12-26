@@ -448,6 +448,40 @@ fn a_name_that_a_deleted_gather_minted_stays_as_it_is() {
     assert_eq!(held, [foot]);
 }
 
+/// **One pose that reads the deleted union and what stands on it** is handed
+/// over in one edit, and the name it holds further on returns once: a split
+/// of the block by a wall as a chamfer of the union has it, slid along the
+/// same wall's normal as the union has it.
+#[test]
+fn a_pose_that_reads_a_deleted_gather_and_past_it_is_handed_over() {
+    let mut chain = Chain::new();
+    let block = Operand::output(chain.block, 0);
+    let wall = fixture::fname(chain.block, fixture::wall(&chain.doc, chain.block, 1));
+    let boss = chain.put(Step::Union, 1.1);
+    let read = |chain: &Chain| {
+        RoleRead::plain(fixture::plane(Operand::select(
+            chain.end.clone(),
+            vec![chain.name(&wall)],
+        )))
+    };
+    let direct = read(&chain);
+    chain.put(Step::Chamfer(0), 0.0);
+    let slid = editor_core::pose::PoseDef::Slide {
+        pose: read(&chain),
+        along: RoleRead::through(direct.read, editor_core::pose::PoseRole::Normal),
+        by: len(-1.9),
+    };
+    let split = chain.insert(Node::Split {
+        target: block.into(),
+        tool: RoleRead::plain(Operand::Pose(Box::new(slid))),
+    });
+    let ev = fixture::run(&chain.doc, &chain.opts);
+    assert!(ev.stand(split).is_ok(), "{:?}", ev.node_error(split));
+    let doc = deleted(&chain.doc, boss);
+    let ev = fixture::run(&doc, &chain.opts);
+    assert!(ev.stand(split).is_ok(), "{:?}", ev.node_error(split));
+}
+
 /// **A delete repairs no name but what its own node carried**: a selection
 /// that never resolved, by the name that a part's copy has only past an
 /// operation, is as it was once some other body is deleted.
