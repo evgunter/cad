@@ -49,7 +49,7 @@ fn no<E: core::fmt::Debug>(verb: &'static str) -> impl FnOnce(E) -> String {
     move |e| {
         format!(
             "{verb}: {}",
-            format!("{e:?}").chars().take(160).collect::<String>()
+            format!("{e:?}").chars().take(2600).collect::<String>()
         )
     }
 }
@@ -226,6 +226,7 @@ fn prism(frame: Frame, loops: Vec<Loop2>, depth: f64) -> Built {
     let distance = Extrusion::Distance {
         depth,
         side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     };
     extrude(&drawn(frame, loops)?, distance, tol())
         .map(|e| e.body)
@@ -536,7 +537,7 @@ fn lofts(m: &mut Make) -> Built {
         z += m.len(0.4, 1.0);
     }
     let degree = 1 + m.rng.below(n - 1);
-    sweep::loft_profiles(&sections, degree, tol())
+    sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, degree, tol())
         .map(|l| l.body)
         .map_err(no("loft"))
 }
@@ -1016,7 +1017,11 @@ fn said(e: &StepImportError) -> String {
         .take_while(|c| c.is_alphanumeric())
         .collect();
     if asked::<String>("SURVEY_RAW").is_some() {
-        return format!("{variant}\t{}", e.render().replace(['\n', '\t'], " "));
+        return format!(
+            "{variant}\t{} DEBUG {e:?}",
+            e.render().replace(['\n', '\t'], " ")
+        )
+        .replace('\n', " ");
     }
     let mut told = String::new();
     for c in e.render().chars() {
@@ -1127,6 +1132,25 @@ fn survey_round_trips() {
     let family: String = asked("SURVEY_FAMILY").unwrap_or_default();
     let dump: Option<String> = asked("SURVEY_DUMP");
     std::panic::set_hook(Box::new(|_| {}));
+    if asked::<String>("SURVEY_SHAPES").is_some() {
+        for (n, b) in shapes() {
+            if !n.contains("bend on") {
+                continue;
+            }
+            match b {
+                Err(e) => println!("ROW\tshape\t{n}\t-\tUNBUILT\t{e}\t0"),
+                Ok(b) => {
+                    for (l, u) in [("eps", None), ("1e-6", Some(1e-6)), ("1e-5", Some(1e-5))] {
+                        let path = dump.as_ref().map(|d| format!("{d}/{n}-{l}.step"));
+                        let from = Instant::now();
+                        let a = trip(&b, u, path.as_deref());
+                        println!("ROW\tshape\t{n}\t{l}\t{a}\t{}", from.elapsed().as_millis());
+                    }
+                }
+            }
+        }
+        return;
+    }
     if let Some(dir) = asked::<String>("SURVEY_FILES") {
         return files(&dir);
     }
@@ -1192,4 +1216,767 @@ fn survey_round_trips() {
             });
         }
     });
+}
+
+fn shapes() -> Vec<(String, Built)> {
+    let mut out: Vec<(String, Built)> = Vec::new();
+    let w = Frame::world;
+    let block3 = |x: f64, y: f64, z: f64| block(w(), x, y, z);
+    let side = |x: f64, y: f64, z: f64| leaned(at(x, y, z), UnitVec3::exact_y(), FRAC_PI_2);
+    let mut add = |n: String, f: &dyn Fn() -> Built| {
+        let b = catch_unwind(AssertUnwindSafe(f)).unwrap_or(Err("PANIC".into()));
+        out.push((n, b));
+    };
+    // tangent ogive: base 10 radius, 30 tall. centre at (10-R,0), R=(100+900)/20=50
+    add("bullet".into(), &|| {
+        let a = (30.0f64 / 50.0).asin();
+        let mut h = half(&[(0.0, 0.0), (0.01, 0.0), (0.0, 0.03)]);
+        h[1].1 = (a / 4.0).tan();
+        turned(w(), h, Revolution::Full)
+    });
+    add("tangent-dome-lens".into(), &|| {
+        let mut h = half(&[(0.0, 0.0), (0.01, 0.0), (0.01, 0.01), (0.0, 0.015)]);
+        h[2].1 = 0.1;
+        turned(w(), h, Revolution::Full)
+    });
+    // countersunk hole: bore 3, sink from r3 to r6 (90 deg) at top z=5, in 60x40x10 plate
+    let sink = |x: f64, y: f64, half_angle_tan: f64, r: f64, wide: f64| {
+        let d = (wide - r) / half_angle_tan;
+        turned(
+            at(x, y, 0.0),
+            half(&[
+                (0.0, -0.02),
+                (r, -0.02),
+                (r, 0.005 - d),
+                (wide, 0.005),
+                (wide, 0.02),
+                (0.0, 0.02),
+            ]),
+            Revolution::Full,
+        )
+    };
+    add("sink-inside".into(), &|| {
+        cut(
+            &block3(0.06, 0.04, 0.01)?,
+            &sink(0.0, 0.0, 1.0, 0.003, 0.006)?,
+        )
+    });
+    for x in [0.0245, 0.025, 0.0265] {
+        add(format!("sink-over-side-{x}"), &|| {
+            cut(
+                &block3(0.06, 0.04, 0.01)?,
+                &sink(x, 0.0, 1.0, 0.003, 0.006)?,
+            )
+        });
+    }
+    for g in [0.008, 0.01, 0.0115] {
+        add(format!("two-sinks-{g}"), &|| {
+            cut(
+                &cut(
+                    &block3(0.06, 0.04, 0.01)?,
+                    &sink(0.0, 0.0, 1.0, 0.003, 0.006)?,
+                )?,
+                &sink(g, 0.0, 1.0, 0.003, 0.006)?,
+            )
+        });
+    }
+    add("sink-cross-bore".into(), &|| {
+        cut(
+            &cut(
+                &block3(0.06, 0.04, 0.02)?,
+                &turned(
+                    w(),
+                    half(&[
+                        (0.0, -0.02),
+                        (0.003, -0.02),
+                        (0.003, 0.002),
+                        (0.011, 0.01),
+                        (0.011, 0.02),
+                        (0.0, 0.02),
+                    ]),
+                    Revolution::Full,
+                )?,
+            )?,
+            &bar(side(0.0, 0.0, 0.004), 0.002, 0.0, 0.05)?,
+        )
+    });
+    add("drill-tip-cross-bore".into(), &|| {
+        cut(
+            &cut(
+                &block3(0.06, 0.04, 0.02)?,
+                &turned(
+                    w(),
+                    half(&[(0.0, -0.004), (0.005, 0.0), (0.005, 0.02), (0.0, 0.02)]),
+                    Revolution::Full,
+                )?,
+            )?,
+            &bar(side(0.0, 0.0, -0.001), 0.002, 0.0, 0.05)?,
+        )
+    });
+    // tees and cross bores
+    for (r, q) in [
+        (0.01, 0.006),
+        (0.01, 0.0063),
+        (0.0123, 0.0047),
+        (0.01, 0.002),
+        (0.01, 0.009),
+    ] {
+        add(format!("tee-{r}-{q}"), &|| {
+            union(
+                &bar(w(), r, -0.03, 0.03)?,
+                &bar(side(0.0, 0.0, 0.0), q, 0.0, 0.03)?,
+            )
+        });
+        add(format!("cross-hole-{r}-{q}"), &|| {
+            cut(
+                &bar(w(), r, -0.03, 0.03)?,
+                &bar(side(0.0, 0.0, 0.0), q, -0.03, 0.03)?,
+            )
+        });
+        add(format!("bores-{r}-{q}"), &|| {
+            cut(
+                &cut(&block3(0.05, 0.05, 0.05)?, &bar(w(), r, -0.06, 0.06)?)?,
+                &bar(side(0.0, 0.0, 0.0), q, -0.06, 0.06)?,
+            )
+        });
+        add(format!("bores-off-{r}-{q}"), &|| {
+            cut(
+                &cut(&block3(0.05, 0.05, 0.05)?, &bar(w(), r, -0.06, 0.06)?)?,
+                &bar(side(0.0, 0.0015, 0.0), q, 0.0, 0.06)?,
+            )
+        });
+        add(format!("bores-lean-{r}-{q}"), &|| {
+            cut(
+                &cut(&block3(0.05, 0.05, 0.05)?, &bar(w(), r, -0.06, 0.06)?)?,
+                &bar(leaned(w(), UnitVec3::exact_y(), 1.0), q, 0.0, 0.08)?,
+            )
+        });
+    }
+    add("equal-bars-cut".into(), &|| {
+        cut(
+            &bar(w(), 0.01, -0.03, 0.03)?,
+            &bar(side(0.0, 0.0, 0.0), 0.01, -0.03, 0.03)?,
+        )
+    });
+    add("equal-bars-union".into(), &|| {
+        union(
+            &bar(w(), 0.01, -0.03, 0.03)?,
+            &bar(side(0.0, 0.0, 0.0), 0.01, -0.03, 0.03)?,
+        )
+    });
+    add("holes-touch".into(), &|| {
+        cut(
+            &cut(
+                &block3(0.06, 0.04, 0.01)?,
+                &bar(at(-0.005, 0.0, 0.0), 0.005, -0.02, 0.02)?,
+            )?,
+            &bar(at(0.005, 0.0, 0.0), 0.005, -0.02, 0.02)?,
+        )
+    });
+    add("hole-touches-side".into(), &|| {
+        cut(
+            &block3(0.06, 0.04, 0.01)?,
+            &bar(at(0.025, 0.0, 0.0), 0.005, -0.02, 0.02)?,
+        )
+    });
+    // cones and leaning holes
+    add("two-leaned-holes".into(), &|| {
+        cut(
+            &cut(&block3(0.06, 0.04, 0.01)?, &bar(w(), 0.003, -0.02, 0.02)?)?,
+            &bar(
+                leaned(at(0.004, 0.0, 0.0), UnitVec3::exact_x(), 0.5),
+                0.003,
+                -0.03,
+                0.03,
+            )?,
+        )
+    });
+    add("sink-leaned-hole".into(), &|| {
+        cut(
+            &cut(
+                &block3(0.06, 0.04, 0.01)?,
+                &sink(0.0, 0.0, 2.0, 0.003, 0.006)?,
+            )?,
+            &bar(
+                leaned(at(0.005, 0.0, 0.0), UnitVec3::exact_x(), 0.5),
+                0.003,
+                -0.03,
+                0.03,
+            )?,
+        )
+    });
+    // blend meets blend: rounded block less a rounded-rect post
+    // lofts
+    let loft = |ls: Vec<(f64, Loop2)>, d: usize| -> Built {
+        let s: Vec<_> = ls
+            .into_iter()
+            .map(|(z, l)| drawn(at(0.0, 0.0, z), vec![l]))
+            .collect::<Result<_, _>>()?;
+        sweep::loft_profiles(&s, &sweep::LoftMatch::InOrder, d, tol())
+            .map(|l| l.body)
+            .map_err(no("loft"))
+    };
+    let vase = || {
+        loft(
+            vec![
+                (-0.03, disc(0.0, 0.0, 0.01)),
+                (0.0, disc(0.0, 0.0, 0.015)),
+                (0.03, disc(0.0, 0.0, 0.008)),
+            ],
+            2,
+        )
+    };
+    add("vase".into(), &vase);
+    add("vase-hole".into(), &|| {
+        cut(&vase()?, &bar(side(0.0, 0.0, 0.0), 0.003, 0.0, 0.05)?)
+    });
+    let pillow = || {
+        loft(
+            vec![
+                (-0.03, rect(0.0, 0.0, 0.02, 0.02)),
+                (0.0, rect(0.0, 0.0, 0.03, 0.03)),
+                (0.03, rect(0.0, 0.0, 0.02, 0.02)),
+            ],
+            2,
+        )
+    };
+    add("pillow-hole".into(), &|| {
+        cut(&pillow()?, &bar(side(0.0, 0.0, 0.0), 0.003, 0.0, 0.05)?)
+    });
+    add("pillow-bore-down".into(), &|| {
+        cut(&pillow()?, &bar(w(), 0.003, -0.05, 0.05)?)
+    });
+    add("pillow-slot-block".into(), &|| {
+        cut(&pillow()?, &block(at(0.015, 0.0, 0.0), 0.02, 0.01, 0.01)?)
+    });
+    add("round-to-square".into(), &|| {
+        loft(
+            vec![
+                (0.0, round_rect(0.0, 0.0, 0.02, 0.02, 0.003)),
+                (0.03, round_rect(0.0, 0.0, 0.03, 0.03, 0.003)),
+            ],
+            1,
+        )
+    });
+    add("round-rect-3".into(), &|| {
+        loft(
+            vec![
+                (0.0, round_rect(0.0, 0.0, 0.02, 0.02, 0.003)),
+                (0.02, round_rect(0.0, 0.0, 0.03, 0.03, 0.003)),
+                (0.04, round_rect(0.0, 0.0, 0.02, 0.03, 0.003)),
+            ],
+            2,
+        )
+    });
+    add("slot-3".into(), &|| {
+        loft(
+            vec![
+                (0.0, slot(0.0, 0.0, 0.01, 0.005, 0.0)),
+                (0.02, slot(0.0, 0.0, 0.015, 0.007, 0.0)),
+                (0.04, slot(0.0, 0.0, 0.01, 0.006, 0.0)),
+            ],
+            2,
+        )
+    });
+    add("slot-turned".into(), &|| {
+        loft(
+            vec![
+                (0.0, slot(0.0, 0.0, 0.01, 0.005, 0.0)),
+                (0.02, slot(0.0, 0.0, 0.01, 0.005, 0.4)),
+            ],
+            1,
+        )
+    });
+    add("bend-hole".into(), &|| {
+        let legs = [PathLeg::Turn {
+            axis: RevolveAxis {
+                origin: Point2::new(0.03, 0.0),
+                dir: Vec2::new(0.0, 1.0),
+            },
+            angle: FRAC_PI_2,
+        }];
+        let bend = path_sweep(&drawn(w(), vec![disc(0.0, 0.0, 0.008)])?, &legs, tol())
+            .map_err(no("p"))?
+            .body;
+        cut(&bend, &bar(side(0.0, 0.0, 0.015), 0.003, -0.05, 0.05)?)
+    });
+    let shaft = |c: f64| {
+        turned(
+            w(),
+            half(&[
+                (0.0, 0.0),
+                (0.01 - c, 0.0),
+                (0.01, c),
+                (0.01, 0.03),
+                (0.0, 0.03),
+            ]),
+            Revolution::Full,
+        )
+    };
+    for (z, q) in [
+        (0.004, 0.003),
+        (0.005, 0.0035),
+        (0.003, 0.0025),
+        (0.0035, 0.002),
+    ] {
+        add(format!("chamfered-shaft-cross-hole-{z}-{q}"), &|| {
+            cut(&shaft(0.002)?, &bar(side(0.0, 0.0, z), q, -0.03, 0.03)?)
+        });
+        add(format!("chamfered-shaft-blind-hole-{z}-{q}"), &|| {
+            cut(&shaft(0.002)?, &bar(side(0.0, 0.0, z), q, 0.0, 0.03)?)
+        });
+        add(format!("chamfered-shaft-keyway-{z}-{q}"), &|| {
+            cut(
+                &shaft(0.002)?,
+                &block(at(0.01, 0.0, z), 0.006, 2.0 * q, 2.0 * q)?,
+            )
+        });
+    }
+    for x in [0.014, 0.016, 0.018] {
+        add(format!("sink-over-round-rim-{x}"), &|| {
+            cut(
+                &bar(w(), 0.02, -0.005, 0.005)?,
+                &sink(x, 0.0, 1.0, 0.003, 0.006)?,
+            )
+        });
+    }
+    for (g, a) in [(0.008, 0.3), (0.007, 0.5), (0.009, -0.4)] {
+        add(format!("sink-then-leaned-{g}-{a}"), &|| {
+            cut(
+                &cut(
+                    &block3(0.06, 0.04, 0.01)?,
+                    &sink(0.0, 0.0, 1.0, 0.003, 0.006)?,
+                )?,
+                &bar(
+                    leaned(at(g, 0.0, 0.0), UnitVec3::exact_x(), a),
+                    0.003,
+                    -0.03,
+                    0.03,
+                )?,
+            )
+        });
+        add(format!("sink-then-hole-{g}-{a}"), &|| {
+            cut(
+                &cut(
+                    &block3(0.06, 0.04, 0.01)?,
+                    &sink(0.0, 0.0, 1.0, 0.003, 0.006)?,
+                )?,
+                &bar(at(g, 0.0, 0.0), 0.003, -0.03, 0.03)?,
+            )
+        });
+    }
+    for d in [1, 2, 3] {
+        add(format!("rect-loft-4-{d}"), &|| {
+            loft(
+                vec![
+                    (0.0, rect(0.0, 0.0, 0.03, 0.02)),
+                    (0.01, rect(0.0, 0.0, 0.02, 0.03)),
+                    (0.02, rect(0.0, 0.0, 0.03, 0.02)),
+                    (0.03, rect(0.0, 0.0, 0.02, 0.03)),
+                ],
+                d,
+            )
+        });
+    }
+    add("tee-through-leaned".into(), &|| {
+        cut(
+            &bar(w(), 0.01, -0.03, 0.03)?,
+            &bar(leaned(w(), UnitVec3::exact_y(), 0.9), 0.006, -0.05, 0.05)?,
+        )
+    });
+    add("ball-hole".into(), &|| {
+        cut(
+            &ball(w(), 0.02)?,
+            &bar(at(0.004, 0.0, 0.0), 0.004, -0.03, 0.03)?,
+        )
+    });
+    add("ball-notch".into(), &|| {
+        cut(
+            &ball(w(), 0.02)?,
+            &bar(at(0.02, 0.0, 0.0), 0.006, -0.03, 0.03)?,
+        )
+    });
+    let tube_path = |r: f64, hole: bool| -> Built {
+        let poles = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 0.0, 0.02),
+            Point3::new(0.01, 0.0, 0.04),
+            Point3::new(0.03, 0.0, 0.05),
+        ];
+        let k =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let path = geom::NurbsCurve3::new(k, poles, vec![1.0; 4]).unwrap();
+        let b = sweep::sweep_body(
+            &[bulge_loop(disc(0.0, 0.0, r))],
+            SketchPlane::from_frame(w()),
+            &path,
+            5,
+            3,
+            tol(),
+        )
+        .map_err(no("sweep_body"))?
+        .body;
+        if hole {
+            cut(&b, &bar(side(0.0, 0.0, 0.012), 0.002, -0.05, 0.05)?)
+        } else {
+            Ok(b)
+        }
+    };
+    add("handle".into(), &|| tube_path(0.005, false));
+    add("handle-hole".into(), &|| tube_path(0.005, true));
+    add("ring-hole".into(), &|| {
+        cut(
+            &ring(w(), 0.03, 0.01)?,
+            &bar(at(0.03, 0.0, 0.0), 0.004, -0.03, 0.03)?,
+        )
+    });
+    add("ring-off-hole".into(), &|| {
+        cut(
+            &ring(w(), 0.03, 0.01)?,
+            &bar(at(0.033, 0.0, 0.0), 0.004, -0.03, 0.03)?,
+        )
+    });
+    add("ring-cut-plane".into(), &|| {
+        cut(
+            &ring(w(), 0.03, 0.01)?,
+            &block(at(0.035, 0.0, 0.0), 0.03, 0.1, 0.1)?,
+        )
+    });
+    out
+}
+mod m4 {
+    use super::*;
+    const R: f64 = 0.25;
+    fn elbow(major: f64, up: bool) -> Built {
+        let f = at(major, 0.0, 0.0)
+            .compose(Frame::rotation(UnitVec3::exact_x(), FRAC_PI_2).unwrap())
+            .unwrap();
+        let w = if up {
+            TubeWindow::Arc {
+                t0: PI - 1.0,
+                t1: PI,
+            }
+        } else {
+            TubeWindow::Arc {
+                t0: PI,
+                t1: PI + 1.0,
+            }
+        };
+        sweep::tube_along_arc(f, major, w, R, tol())
+            .map(|r| r.body)
+            .map_err(no("tube"))
+    }
+    fn swept_elbow() -> Built {
+        let legs = vec![
+            PathLeg::Line { length: 1.0 },
+            PathLeg::Turn {
+                axis: RevolveAxis {
+                    origin: Point2::new(1.0, 0.0),
+                    dir: Vec2::new(0.0, 1.0),
+                },
+                angle: 1.0,
+            },
+        ];
+        path_sweep(
+            &drawn(at(0.0, 0.0, -1.0), vec![disc(0.0, 0.0, R)])?,
+            &legs,
+            tol(),
+        )
+        .map(|p| p.body)
+        .map_err(no("path_sweep"))
+    }
+    /// A solid flare of the bar's radius at z = 0, opening upward by `f`.
+    fn flare(f: f64) -> Built {
+        let b = -(PI / 8.0).tan();
+        turned(
+            Frame::world(),
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(R, 0.0), b),
+                (Point2::new(R + f, f), 0.0),
+                (Point2::new(R + f, f + 0.1), 0.0),
+                (Point2::new(0.0, f + 0.1), 0.0),
+            ],
+            Revolution::Full,
+        )
+    }
+    fn rims(b: &Solid, z: f64) -> Vec<slotmap_key> {
+        b.edges()
+            .filter(|&(k, _)| {
+                let c = b.stored_curve(k).unwrap();
+                let (t0, t1) = c.params();
+                let m = c.carrier().eval(0.5 * (t0 + t1));
+                (m.z - z).abs() < 1e-9 && ((m.x * m.x + m.y * m.y).sqrt() - R).abs() < 1e-9
+            })
+            .map(|(k, _)| k)
+            .collect()
+    }
+    fn filleted(b: Solid, z: f64, r: f64) -> Built {
+        let e = rims(&b, z);
+        sweep::fillet::fillet_edges(&b, &e, r, tol())
+            .map(|b| b.body)
+            .map_err(no("fillet"))
+    }
+    fn wall() -> Built {
+        block(at(0.0, 0.0, 0.0), 2.0, 2.0, 2.0)
+    }
+    fn shapes() -> Vec<(&'static str, Built)> {
+        let w = Frame::world;
+        let g = || -> Built { block(w(), 0.6, 2.0 * R, 0.5) };
+        let boss = || -> Built {
+            union(
+                &block(at(0.0, 0.0, 0.35), 1.5, 1.5, 0.5)?,
+                &bar(w(), R, -0.6, 0.35)?,
+            )
+        };
+        let make: Vec<(&'static str, Box<dyn Fn() -> Built>)> = vec![
+            ("elbow swept", Box::new(swept_elbow)),
+            (
+                "elbow united",
+                Box::new(|| union(&bar(w(), R, -1.0, 0.0)?, &elbow(1.0, true)?)),
+            ),
+            (
+                "two elbows united",
+                Box::new(|| union(&elbow(1.0, false)?, &elbow(1.0, true)?)),
+            ),
+            (
+                "two unequal elbows united",
+                Box::new(|| union(&elbow(0.7, false)?, &elbow(1.0, true)?)),
+            ),
+            ("bend on a flare", Box::new(|| union(&elbow(1.0, false)?, &flare(0.1)?))),
+            ("bend on a ball", Box::new(|| union(&elbow(1.0, false)?, &ball(w(), R)?))),
+            ("bend on a taper", Box::new(|| union(&elbow(1.0, false)?, &cone(w(), (R, 0.0), (0.4 * R, 0.6))?))),
+            (
+                "boss, foot filleted",
+                Box::new(move || filleted(boss()?, 0.1, 0.1)),
+            ),
+            (
+                "boss, foot united",
+                Box::new(|| union(&bar(w(), R, -0.6, 0.0)?, &flare(0.1)?)),
+            ),
+            (
+                "boss, tip filleted",
+                Box::new(|| filleted(bar(w(), R, -0.6, 0.1)?, 0.1, 0.1)),
+            ),
+            (
+                "capsule revolved",
+                Box::new(|| {
+                    turned(
+                        w(),
+                        vec![
+                            (Point2::new(0.0, -0.6), 0.0),
+                            (Point2::new(R, -0.6), 0.0),
+                            (Point2::new(R, 0.0), (PI / 8.0).tan()),
+                            (Point2::new(0.0, R), 0.0),
+                        ],
+                        Revolution::Full,
+                    )
+                }),
+            ),
+            (
+                "capsule united",
+                Box::new(|| union(&bar(w(), R, -0.6, 0.0)?, &ball(w(), R)?)),
+            ),
+            (
+                "bore, ball nosed, drilled then balled",
+                Box::new(|| cut(&cut(&wall()?, &bar(w(), R, -1.5, 0.0)?)?, &ball(w(), R)?)),
+            ),
+            (
+                "bore, ball nosed, by a united tool",
+                Box::new(|| cut(&wall()?, &union(&bar(w(), R, -1.5, 0.0)?, &ball(w(), R)?)?)),
+            ),
+            (
+                "cone rounded by a ball",
+                Box::new(|| {
+                    let a = 0.4f64;
+                    let (s, c) = a.sin_cos();
+                    let q = R / c;
+                    let z = q * s;
+                    union(
+                        &cone(at(0.0, 0.0, -z), (R + 0.6 * s / c, -0.6), (R, 0.0))?,
+                        &ball(at(0.0, 0.0, -z - 0.0 - (q * s - z)), q)?,
+                    )
+                }),
+            ),
+            (
+                "slot drawn",
+                Box::new(move || {
+                    cut(
+                        &block(w(), 2.0, 2.0, 0.5)?,
+                        &prism(at(0.0, 0.0, -0.4), vec![slot(0.0, 0.0, 0.3, R, 0.0)], 0.8)?,
+                    )
+                }),
+            ),
+            (
+                "slot milled",
+                Box::new(move || {
+                    cut(
+                        &cut(
+                            &cut(
+                                &block(w(), 2.0, 2.0, 0.5)?,
+                                &bar(at(0.3, 0.0, 0.0), R, -0.4, 0.4)?,
+                            )?,
+                            &bar(at(-0.3, 0.0, 0.0), R, -0.4, 0.4)?,
+                        )?,
+                        &block(w(), 0.6, 2.0 * R, 0.8)?,
+                    )
+                }),
+            ),
+            (
+                "link united",
+                Box::new(move || {
+                    union(
+                        &union(&g()?, &bar(at(0.3, 0.0, 0.0), R, -0.25, 0.25)?)?,
+                        &bar(at(-0.3, 0.0, 0.0), R, -0.25, 0.25)?,
+                    )
+                }),
+            ),
+            (
+                "bar continued",
+                Box::new(|| union(&bar(w(), R, -0.6, 0.0)?, &bar(w(), R, 0.0, 0.5)?)),
+            ),
+        ];
+        make.into_iter().map(|(n, f)| (n, f())).collect()
+    }
+    #[allow(non_camel_case_types)]
+    type slotmap_key = topo::EdgeKey;
+    fn told(b: &Built) -> String {
+        match b {
+            Ok(b) => match volume(b) {
+                Ok((v, _)) => format!("{v:.9}"),
+                Err(e) => format!("UNMEASURED {}", &e[..e.len().min(120)]),
+            },
+            Err(e) => format!("REFUSED {}", e.chars().take(2600).collect::<String>()),
+        }
+    }
+    #[test]
+    fn m4_probe() {
+        let b3 = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+            block(
+                at(0.5 * (x.0 + x.1), 0.5 * (y.0 + y.1), 0.5 * (z.0 + z.1)),
+                x.1 - x.0,
+                y.1 - y.0,
+                z.1 - z.0,
+            )
+            .unwrap()
+        };
+        let tools = vec![
+            ("side", b3((0.037, 3.0), (-3.0, 3.0), (-3.0, 3.0))),
+            ("notch", b3((0.137, 3.0), (-3.0, 3.0), (-0.053, 0.041))),
+            ("corner", b3((0.1, 0.43), (0.11, 0.6), (-0.053, 0.041))),
+            (
+                "drill",
+                bar(
+                    Frame::rotation(UnitVec3::exact_x(), FRAC_PI_2)
+                        .unwrap()
+                        .compose(at(0.21, 0.003, 0.0))
+                        .unwrap(),
+                    0.06,
+                    -2.0,
+                    2.0,
+                )
+                .unwrap(),
+            ),
+            (
+                "plane at the joint",
+                b3((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0)),
+            ),
+        ];
+        for (n, b) in shapes() {
+            if !n.contains("bend on") {
+                continue;
+            }
+            println!("M4 {n}: {}", told(&b));
+            let Ok(b) = b else { continue };
+            let text = step_export::step_string(&b, &step_export::StepOptions::default(), tol());
+            let back = text.ok().and_then(|t| {
+                match import_step(&t, &crate::common::own_import_options(), tol()) {
+                    Ok(StepImport::Solid { body, .. }) => Some(body),
+                    Ok(_) => None,
+                    Err(e) => {
+                        println!("M4   back: {}", said(&e));
+                        None
+                    }
+                }
+            });
+            for (tn, t) in &tools {
+                for (on, op) in [("cut", topo::subtract as Op), ("common", topo::intersect)] {
+                    let go = |b: &Solid| {
+                        catch_unwind(AssertUnwindSafe(|| joined("op", op, b, t)))
+                            .unwrap_or(Err("PANIC".into()))
+                    };
+                    println!("M4   {tn} {on}: {}", told(&go(&b)));
+                    if let Some(k) = &back {
+                        println!("M4     back: {}", told(&go(k)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Swept elbows of a few sizes, cut across the joint.
+    #[test]
+    fn m4_elbows() {
+        let b3 = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| block(at(0.5 * (x.0 + x.1), 0.5 * (y.0 + y.1), 0.5 * (z.0 + z.1)), x.1 - x.0, y.1 - y.0, z.1 - z.0).unwrap();
+        for (r, ring) in [(0.25, 1.0), (0.25, 0.7), (0.1, 1.0), (0.25, 2.0), (0.01, 0.03), (0.0123, 0.0371), (0.25, 0.5), (0.25, 1.3)] {
+            for bend_first in [false, true] {
+                for turned_by in [0.0, 0.7] {
+                let line = PathLeg::Line { length: ring };
+                let turn = PathLeg::Turn { axis: RevolveAxis { origin: Point2::new(ring, 0.0), dir: Vec2::new(0.0, 1.0) }, angle: 1.0 };
+                let legs = if bend_first { vec![turn, line] } else { vec![line, turn] };
+                let about = |f: Frame| Frame::rotation(UnitVec3::exact_y(), if bend_first { -1.0 } else { 0.0 }).unwrap().compose(f).unwrap();
+                let joint = if bend_first { let (s, c) = 1.0f64.sin_cos(); at(ring - ring * c, 0.0, ring * s).compose(Frame::rotation(UnitVec3::exact_y(), 1.0).unwrap()).unwrap() } else { at(0.0, 0.0, ring) };
+                let _ = about;
+                let body = path_sweep(&drawn(Frame::world(), vec![disc(0.0, 0.0, r)]).unwrap(), &legs, tol()).map(|p| p.body).map_err(no("path_sweep"));
+                let Ok(body) = body else { println!("E {r} {ring}: no sweep"); continue };
+                let spin = Frame::rotation(UnitVec3::exact_x(), turned_by).unwrap();
+                let body = moved(body, spin).unwrap();
+                let tools = [("side", b3((0.15 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (-9.0 * r, 9.0 * r))), ("notch", b3((0.55 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("saw", b3((-9.0 * r, -0.3 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("drill", bar(Frame::rotation(UnitVec3::exact_x(), FRAC_PI_2).unwrap().compose(at(0.21 * r, 0.003 * r, 0.0)).unwrap(), 0.24 * r, -8.0 * r, 8.0 * r).unwrap()), ("flat", b3((-9.0 * r, 9.0 * r), (0.7 * r, 9.0 * r), (-9.0 * r, 9.0 * r)))];
+                let mut out = Vec::new();
+                for (n, t) in tools {
+                    let t = moved(t, spin.compose(joint).unwrap()).unwrap();
+                    let a = catch_unwind(AssertUnwindSafe(|| cut(&body, &t))).unwrap_or(Err("PANIC".into()));
+                    out.push(format!("{n} {}", match a { Ok(_) => "ok".to_owned(), Err(e) => e.split("refusal: ").last().unwrap().chars().take(70).collect() }));
+                }
+                println!("E tube {r} ring {ring} {} at {turned_by}: {}", if bend_first { "bend-straight" } else { "straight-bend" }, out.join(" | "));
+                }
+            }
+        }
+    }
+
+    /// Which edge refuses, and where along the pipe a cut across it does.
+    #[test]
+    fn m4_where() {
+        let b = swept_elbow().unwrap();
+        for (k, _) in b.edges() {
+            let c = b.stored_curve(k).unwrap();
+            let car: String = format!("{:?}", c.carrier()).chars().take(150).collect();
+            let d: String = format!("{:?}", c.description()).chars().take(420).collect();
+            println!("W {k:?} {:?} {car} || {d}", c.params());
+            if let geom_brep::EdgeDescription::Intersection { pair, selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)) } = c.description() {
+                let band = geom_core::Band::linear(tol()).unwrap();
+                let (t0, t1) = c.params();
+                for cut in [0.1, 0.4, 0.5, 0.7, 0.9] {
+                    let t = t0 + (t1 - t0) * cut;
+                    for (key, image) in pair.keys().into_iter().zip(row.images()) {
+                        let wall = b.get_surface(key).unwrap();
+                        for (lo, hi) in [(t0, t), (t, t1)] {
+                            let read = geom_brep::PcurveCache::certify(image.clone(), lo, hi, c.carrier(), wall, band);
+                            println!("W split {k:?} on {key:?} over {lo:.3}..{hi:.3}: {}", match read { Ok(_) => "ok".to_owned(), Err(e) => format!("{e:?}").chars().take(300).collect() });
+                        }
+                    }
+                }
+            }
+        }
+        let r = R;
+        let b3 = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| block(at(0.5 * (x.0 + x.1), 0.5 * (y.0 + y.1), 0.5 * (z.0 + z.1)), x.1 - x.0, y.1 - y.0, z.1 - z.0).unwrap();
+        for a in [-0.53, 0.0, 0.31, 0.62] {
+            let place = if a <= 0.0 { at(0.0, 0.0, a) } else { let (s, c) = f64::sin_cos(a); at(1.0 - c, 0.0, s).compose(Frame::rotation(UnitVec3::exact_y(), a).unwrap()).unwrap() };
+            for (n, t) in [("over x+", b3((0.55 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over x-", b3((-9.0 * r, -0.3 * r), (-9.0 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over y+", b3((-9.0 * r, 9.0 * r), (0.7 * r, 9.0 * r), (-0.2 * r, 0.16 * r))), ("over y-", b3((-9.0 * r, 9.0 * r), (-9.0 * r, -0.7 * r), (-0.2 * r, 0.16 * r))), ("above", b3((-9.0 * r, 9.0 * r), (-9.0 * r, 9.0 * r), (0.01 * r, 0.31 * r)))] {
+                let t = moved(t, place).unwrap();
+                println!("W at {a} {n}: {}", told(&cut(&b, &t)));
+            }
+        }
+    }
 }
