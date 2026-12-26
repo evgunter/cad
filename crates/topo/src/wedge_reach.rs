@@ -181,6 +181,50 @@ pub(crate) struct FacePoints<'a, T: geom_core::Real> {
 /// holder).
 type Walked<T> = RefCell<SecondaryMap<FaceKey, Rc<[Point3<T>]>>>;
 
+/// **How a wall that leaves a line on a face parts from it**, square to the
+/// line and to second order, on the side that it leans to. Beside a line that
+/// the two are near tangent along, a wall may lean one way by a hair and bend
+/// back the other.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WallParts<T> {
+    /// The size of the wall's rate off the face, not zero.
+    steep: T,
+    /// How hard it bends back from the lean's side, none where it does not.
+    back: T,
+}
+
+impl<T: geom_core::Real> WallParts<T> {
+    /// Of the surfaces `[wall, face]` at `p`. `into` is the wall's unit
+    /// direction off the line, `side` the face's own along it or against it,
+    /// and `floor` the face's unit outward normal. Both surfaces have an
+    /// implicit form, so neither is a spline.
+    pub(crate) fn at(
+        [wall, face]: [&geom::Surface<T>; 2],
+        p: geom_core::Point3<T>,
+        [into, side, floor]: [geom_core::Vec3<T>; 3],
+    ) -> Self {
+        let bend = |s, along, across| geom_brep::implicit_graph_acceleration(s, p, along, across);
+        let normal = geom_brep::implicit_gradient(wall, p).normalize();
+        let bend = bend(wall, into, normal) * normal.dot(floor)
+            - bend(face, side, floor) * side.dot(into).powi(2);
+        let lean = into.dot(floor);
+        let steep = lean.abs();
+        let back = (-(bend * lean / steep)).max(T::zero());
+        Self { steep, back }
+    }
+
+    /// How far the wall is on the lean's side at `r` off the line.
+    pub(crate) fn off(self, r: T) -> T {
+        r * (self.steep - self.back * r / T::from_f64(2.0))
+    }
+
+    /// The farthest it goes to that side within `below` of the line: at
+    /// `steep/back`, or at `below` where that is nearer.
+    pub(crate) fn farthest(self, below: T) -> T {
+        self.off(self.steep * below / self.steep.max(self.back * below))
+    }
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// The boundary members the point walks have visited on this thread.

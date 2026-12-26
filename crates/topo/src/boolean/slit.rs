@@ -3014,14 +3014,14 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         .sign
         {
             leans @ (Sign::Negative | Sign::Positive) => {
+                let along = floor.cross(dir.map(Real::without_tangent)).normalize();
                 let back = turns_back(
-                    (surface(wall), surface(f)),
+                    [surface(wall), surface(f)],
                     curve.carrier().value_view().eval(at.without_tangent()),
-                    [into, normal, floor, dir.map(Real::without_tangent)],
+                    [into, along, floor],
                     arm.below().length(),
                     band,
-                    refused,
-                )?;
+                );
                 (leans == Sign::Negative) != back
             }
             // Tangent to the face along a straight line: the wall leaves
@@ -3213,54 +3213,33 @@ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign>
 /// **Whether a wall that leaves the line on one side of the floor never leaves
 /// the band there, and is on the other side at its reach `below`**: beside a line
 /// that the two are tangent along, a wall leans one way by a hair and bends the
-/// other. An edge lies in the floor there too, as far as the band goes, and the
-/// wall is on the side that it bends to.
+/// other ([`crate::wedge_reach::WallParts`]). An edge lies in the floor there
+/// too, as far as the band goes, and the wall is on the side that it bends to.
 ///
-/// Square to the edge the wall parts from the floor as `lean·r + bend·r²/2` at
-/// `r` off it, to second order ([`geom_brep::implicit_graph_acceleration`]). The
-/// farthest it goes to the lean's side within its reach is decided against the
-/// band (`SlitRead::RiderWallDips`), as the census reads the same wall beside a
-/// touch, and where that is Zero so is how far across it is at its reach
-/// (`SlitRead::RiderWallTurns`). `into` is the wall's unit direction off the
-/// line, `normal` and `floor` the two outward normals at `p`, and `line` the
-/// edge's direction. A spline has no such bend here, and its lean answers.
-///
-/// # Errors
-///
-/// Either distance in the band's gap; `refused(Tangent)` for a wall that is on
-/// neither side by more than the band.
+/// Only where both are shown (`SlitRead::RiderWallDips`,
+/// `SlitRead::RiderWallTurns`). A wall not shown to stay in the band on the
+/// lean's side is on that side beside the line, as its lean was decided, and
+/// the lune it makes there is refused as narrow in a result that keeps it,
+/// and is no matter in one that does not. A spline has no such bend here, and
+/// its lean answers.
 fn turns_back<T: Decide>(
-    (wall, floor_is): (&geom::Surface<T>, &geom::Surface<T>),
+    surfaces: [&geom::Surface<T>; 2],
     p: Point3<T::Value>,
-    [into, normal, floor, line]: [geom_core::Vec3<T::Value>; 4],
+    dirs: [geom_core::Vec3<T::Value>; 3],
     below: T::Value,
     band: Band,
-    refused: impl Fn(EdgeInFaceGap) -> BooleanError,
-) -> Result<bool, BooleanError> {
-    if [wall, floor_is].iter().any(|s| s.spline_chart().is_some()) {
-        return Ok(false);
+) -> bool {
+    if surfaces.iter().any(|s| s.spline_chart().is_some()) {
+        return false;
     }
-    let bend = |s: &geom::Surface<T>, along, across| {
-        geom_brep::implicit_graph_acceleration(&s.value_view(), p, along, across)
+    let [wall, floor] = surfaces.map(geom::Surface::value_view);
+    let parts = crate::wedge_reach::WallParts::at([&wall, &floor], p, dirs);
+    let shows = |name, off| {
+        let why = "the lean answers, decided at the wall's reach";
+        geom_core::k_stats::one_sided(name, Margin::of(off), band, why).shows()
     };
-    let half = <T::Value as Real>::from_f64(0.5);
-    let lean = into.dot(floor);
-    let along = floor.cross(line).normalize();
-    let bend = bend(wall, into, normal) * normal.dot(floor)
-        - bend(floor_is, along, floor) * along.dot(into).powi(2);
-    // The bend that turns the wall back from the lean's side.
-    let steep = lean.abs();
-    let back = (-(bend * lean / steep)).max(T::Value::zero());
-    let r = steep * below / steep.max(back * below);
-    let dips = Margin::of(r * (steep - back * r * half));
-    if crate::validate::decide(SlitRead::RiderWallDips, dips, band)? != Sign::Zero {
-        return Ok(false);
-    }
-    let across = Margin::of(below * (back * below * half - steep));
-    match crate::validate::decide(SlitRead::RiderWallTurns, across, band)? {
-        Sign::Positive => Ok(true),
-        Sign::Zero | Sign::Negative => Err(refused(EdgeInFaceGap::Tangent)),
-    }
+    shows(SlitRead::RiderWallDips, parts.farthest(below)) == Some(Sign::Zero)
+        && shows(SlitRead::RiderWallTurns, -parts.off(below)) == Some(Sign::Positive)
 }
 
 /// **Whether a wall lying on the floor's own sheet along the line goes

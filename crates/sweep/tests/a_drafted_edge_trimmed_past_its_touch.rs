@@ -6,8 +6,10 @@
 //! the wall at that point and trimmed where it stands `0.8·ε` off it.
 //!
 //! It holds what the Boolean answers of such a touch, wherever the edge is
-//! trimmed. The end rule's own reading of that end does not show here
-//! (`geom_brep`'s `curve_face::line_run_rows` holds it).
+//! trimmed: an edge that leaves the wall refuses, and one trimmed at both ends
+//! beside the touch lies in the wall and builds. The end rule's own reading of
+//! that end does not show here (`geom_brep`'s `curve_face::line_run_rows` holds
+//! it).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
@@ -73,10 +75,9 @@ fn block(foot: f64) -> AtRestBody<f64> {
 }
 
 /// **With the touch on the wall every op refuses at that edge and wall**,
-/// the edge trimmed beside the touch at one end or at both, where the
-/// whole edge stands within `ε` of the wall. The stretch of the edge within
-/// the band of the wall lies on the face, and the curved lane takes no
-/// touch the face holds with no declared cover.
+/// the edge trimmed beside the touch at one end. The stretch of the edge
+/// within the band of the wall lies on the face, and the curved lane takes
+/// no touch the face holds with no declared cover.
 #[test]
 fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
     let half = clear().max(0.1);
@@ -105,12 +106,86 @@ fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
         };
         assert!(touches(face, wall_of, edge, edge_of), "at the leaned edge");
     };
-    for foot in [-half - 0.1, -trim()] {
-        let b = block(foot);
-        for (x, y) in [(&a, &b), (&b, &a)] {
-            refuses(topo::union(x, y, tol()), x, y);
-            refuses(topo::subtract(x, y, tol()), x, y);
-            refuses(topo::intersect(x, y, tol()), x, y);
+    let b = block(-half - 0.1);
+    for (x, y) in [(&a, &b), (&b, &a)] {
+        refuses(topo::union(x, y, tol()), x, y);
+        refuses(topo::subtract(x, y, tol()), x, y);
+        refuses(topo::intersect(x, y, tol()), x, y);
+    }
+}
+
+/// What the block trimmed at both ends shares with the cylinder, by the
+/// midpoint rule across the block's section and along its run: at each `y`
+/// the section runs from `x = 0.3` to its notch or its slanted side, and the
+/// cylinder cuts it at `√(1 − Y²)`.
+fn shared() -> f64 {
+    const ACROSS: usize = 12_000;
+    const ALONG: usize = 8;
+    let (c, long) = ((1.0 - LEAN * LEAN).sqrt(), 2.0 * trim());
+    let mut sum = 0.0;
+    for i in 0..ACROSS {
+        let y = -0.6 + 1.2 * (i as f64 + 0.5) / ACROSS as f64;
+        let side = if y.abs() < 0.5 {
+            1.0 + y.abs()
+        } else {
+            1.5 - 12.0 * (y.abs() - 0.5)
+        };
+        for k in 0..ALONG {
+            let w = long * ((k as f64 + 0.5) / ALONG as f64 - 0.5);
+            let across = y * c + w * LEAN;
+            sum += side.min((1.0 - across * across).sqrt()) - 0.3;
         }
     }
+    sum * 1.2 / ACROSS as f64 * long / ALONG as f64
+}
+
+/// **Trimmed at both ends beside the touch, the whole edge lies in the wall
+/// and the ops build** at their volumes, in both orders. The cylinder less
+/// the block builds too, and the block less the cylinder would be two parts
+/// that touch along the edge, which refuses as that. The edge's far end
+/// stands up to `4 · 0.8·ε` off the wall's tangent plane at its near one, in
+/// the band's gap, and that is no reading of its side of the wall.
+#[test]
+fn a_drafted_edge_that_lies_in_the_wall_builds() {
+    let half = clear().max(0.1);
+    let (a, b) = (cylinder(-half, half), block(-trim()));
+    let volume = |r: Result<topo::BooleanResult<f64>, topo::BooleanError>, what: &str| {
+        let Ok(topo::BooleanResult::Body(out)) = r else {
+            panic!("{what}: builds, got {r:?}");
+        };
+        let pinned = topo::test_support::pinned_resolution(tol());
+        let m = topo::mass_properties(&out.body, tol(), pinned).unwrap();
+        m.enclosure.volume
+    };
+    // The block's section is 1.07 m².
+    let (va, vb) = (core::f64::consts::PI * 2.0 * half, 1.07 * 2.0 * trim());
+    let both = shared();
+    // Within the band the faces may stand anywhere, and the oracle's own rule
+    // is good to 1e-9.
+    let slack = 1e-8 + 10.0 * Band::linear(tol()).unwrap().zero();
+    for (x, y, order) in [(&a, &b, "A, B"), (&b, &a, "B, A")] {
+        for (r, want, op) in [
+            (topo::union(x, y, tol()), va + vb - both, "∪"),
+            (topo::intersect(x, y, tol()), both, "∩"),
+        ] {
+            let got = volume(r, &format!("{order} {op}"));
+            assert!(
+                (got - want).abs() < slack,
+                "{order} {op}: {got} against {want}"
+            );
+        }
+    }
+    let got = volume(topo::subtract(&a, &b, tol()), "A ∖ B");
+    assert!((got - va + both).abs() < slack, "A ∖ B: {got}");
+    let r = topo::subtract(&b, &a, tol());
+    assert!(
+        matches!(
+            r,
+            Err(topo::BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::PartsTouch,
+                ..
+            })
+        ),
+        "B ∖ A: {r:?}"
+    );
 }

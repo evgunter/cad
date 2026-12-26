@@ -6485,22 +6485,16 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     if leans == Sign::Zero {
         return wall_along_face(body, wall, face, (e, span), band);
     }
-    let bend = {
-        let (sw, sf) = (
-            body.proven_face(wall).expect_described(),
-            body.proven_face(face).expect_described(),
-        );
-        let normal = geom_brep::implicit_gradient(sw, p).normalize();
-        geom_brep::implicit_graph_acceleration(sw, p, sheet, normal) * normal.dot(floor)
-            - geom_brep::implicit_graph_acceleration(sf, p, side, floor) * side.dot(sheet).powi(2)
-    };
-    // The bend that turns the wall back. The two part farthest at `r`, at
-    // `|lean|/back` or at the run's end where that is nearer, by
-    // `|lean|·r − back·r²/2`, a distance, read on the lean's own side.
-    let back = if leans == Sign::Positive { -bend } else { bend }.max(T::zero());
-    let steep = lean.abs();
-    let r = steep * below / steep.max(back * below);
-    let parts = Margin::of(lean * (r * (T::one() - back * r / (steep * T::from_f64(2.0)))));
+    let surface = |f: FaceKey| body.proven_face(f).expect_described();
+    let parts =
+        crate::wedge_reach::WallParts::at([surface(wall), surface(face)], p, [sheet, side, floor])
+            .farthest(below);
+    // Read on the lean's own side.
+    let parts = Margin::of(if leans == Sign::Positive {
+        parts
+    } else {
+        -parts
+    });
     let parted =
         decide(CensusRead::WallParts, parts, band).map_err(|e| beside_in_band(e.erased()))?;
     match (leans, parted) {

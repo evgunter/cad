@@ -1205,6 +1205,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     .and_then(|(_, on)| on)
                     .filter(|on| on.by.at_first_order()),
             )),
+            // An edge that lies in the face as far as it runs may still end in
+            // the band's gap of the tangent plane here, a bent face's sagitta
+            // off it. It is on the face, and ties with no plane.
+            Some(_) if matches!(&first, Err(e) if e.escalated().is_some()) => {
+                Ok((SideCode::On, None))
+            }
             _ => first.and_then(|(code, on)| {
                 super::sectors::charge_tie(on.as_ref().map(|on| (&on.by, on.decided)), band)?;
                 Ok((code, on))
