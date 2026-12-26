@@ -31,7 +31,7 @@ What a smaller reach does to bodies the suites hold, at 1e-9:
 
 - step-import's 450 measurements: none moves at 8. At 4 the four of one
   body move, their widths 1.5 times what they were, at 1e-15. At 1 those
-  and 13 more move, and all 13 get narrower, seven of them by 8 to 48 %.
+  and 13 more move, and all 13 get narrower, eight of them by 8 to 48 %.
 - `a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`: at 4 only
   `a_region_near_its_shells_point_is_read_about_it_bit_for_bit` changes. It
   holds a region 13 extents off to being uncarried, so it would have to
