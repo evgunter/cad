@@ -39,3 +39,14 @@ goes to Ev as one.
 Moved from `work/paths/` to PROFILEREST (`work/profilerest/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## The path sweep reads the same slack (2026-12-26, PYDOOR's `sweep-tilt` lane)
+
+The path door checks a self-aiming arc's departure over the same arm
+(`departure_check`, `crates/profile/src/path.rs`), so an arc that nearly
+closes may leave a declared tangent by `ε / chord` while it reaches `2r`.
+A sweep along the path leaves along the joint's own direction and keeps the
+arc's length (`path_legs`, `crates/editor-core/src/eval/wire.rs`), so past
+such an arc its end cap is off the path's end by about `ε·r / chord`. That
+is by derivation and was not measured. The error is a translation, and
+does not grow with the legs after it.
