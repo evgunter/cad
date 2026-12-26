@@ -1252,7 +1252,6 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
         contact: crate::validate::RingContact,
     ) -> (FaceKey, FaceKey) {
         use crate::validate::RingContact as C;
-        let first = |lp| Cell::Vertex(loop_vertices(staged, lp)[0]);
         let (a, b) = match contact {
             C::Vertex {
                 ring_vertex,
@@ -1274,10 +1273,6 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
                 ring_edge,
                 outer_edge,
             } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
-            C::Circles {
-                ring_loop,
-                outer_loop,
-            } => (first(ring_loop), first(outer_loop)),
         };
         let across = |cell: Cell| {
             let drafted = |f: &FaceKey| self.wall_of(*f).is_some();
