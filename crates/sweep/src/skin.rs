@@ -1245,10 +1245,7 @@ fn one_weight_within<T: SpanLocate>(
     let Some(Fitted { rows, .. }) = fitted(strip, degrees, limit, spread)? else {
         return Ok(None);
     };
-    let plain = |c: &NurbsCurve3<T>| {
-        (c.weights().iter())
-            .all(|&w| (w.point_value()).is_some_and(|v| w.same_in_every_channel(T::from_f64(v))))
-    };
+    let plain = |c: &NurbsCurve3<T>| (c.weights().iter()).all(|w| w.plain_constant().is_some());
     if strip.iter().all(plain) {
         return Ok(Some(rows));
     }
@@ -1380,8 +1377,7 @@ fn onto_chord<T: SpanLocate>(
         return None;
     }
     let scale = chord.norm() / along.norm();
-    let over = over * (scale / over.norm());
-    let up = up * (T::one() / up.norm());
+    let (up, over) = (up.normalize(), over.normalize() * scale);
     let mut control: Vec<Point3<T>> = (arc.control().iter())
         .map(|&q| {
             let v = q - a;
