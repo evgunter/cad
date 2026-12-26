@@ -279,7 +279,8 @@ impl<T: geom_core::Real> Meeting<T> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the spans are one curve: over both whole spans where
+    /// `Some` where the spans are one curve, which does not say that they meet
+    /// ([`Self::meets`]): over both whole spans where
     /// the pose read the carriers so ([`Pose::Coincident`]), or over the
     /// run and no farther, where two lines are within the zero of each
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
@@ -1236,6 +1237,15 @@ impl<T: geom_core::Real> Meetings<T> {
     #[must_use]
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
+    }
+
+    /// **Whether the spans have a point in common**, as far as is decided: an
+    /// end left open beside a run ([`Self::undecided`]) can be another. That
+    /// they are one curve does not say so ([`Self::shared`]): two arcs of one
+    /// circle can stand apart. A run has a point of it listed.
+    #[must_use]
+    pub fn meets(&self) -> bool {
+        !self.points.is_empty() || !self.beside.is_empty()
     }
 }
 
