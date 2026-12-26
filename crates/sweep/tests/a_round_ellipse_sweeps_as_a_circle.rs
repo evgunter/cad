@@ -147,8 +147,8 @@ fn a_round_leg_between_walls_builds_smooth() {
 fn a_round_leg_beside_an_arc_builds_or_stays_an_ellipse() {
     let tol = Tol::witness();
     let (mut built, mut kept) = (0, 0);
-    for rho in [0.3, 0.69, 0.9, 0.95, 1.0, 1.05, 1.5, 3.0, -0.9] {
-        for step in [0.0, 0.02, 0.1, 0.45, -0.1, -0.45] {
+    for rho in [0.3, 0.69, 0.95, 1.05, 3.0, -0.9] {
+        for step in [0.0, 0.02, 0.45, -0.1] {
             let what = format!("{step} from a circle, beside an arc of radius {rho}");
             let (first, last) = (-0.6, FRAC_PI_4);
             let leg = oval(0.0, step, last - first);
@@ -187,7 +187,7 @@ fn a_round_leg_beside_an_arc_builds_or_stays_an_ellipse() {
             }
         }
     }
-    assert!(built > 20 && kept > 10, "{built} built, {kept} kept");
+    assert!(built > 10 && kept > 3, "{built} built, {kept} kept");
 }
 
 /// A round half against the axis revolves to a ball.

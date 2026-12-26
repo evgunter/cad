@@ -4338,6 +4338,15 @@ failure-output = "immediate-final"
 #   0.25 s  editor-core::all a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided
 # A loft between two round ellipses (this box, dev, alone):
 #    1.6 s  sweep::all a_round_ellipse_sweeps_as_a_circle::a_round_whole_ellipse_lofts
+#    6.2 s   sweep::all a_round_ellipse_sweeps_as_a_circle::a_round_leg_beside_an_arc_builds_or_stays_an_ellipse
+#    0.32 s  sweep::all a_round_ellipse_sweeps_as_a_circle::a_round_leg_between_walls_builds_smooth
+# What a round ellipse's circle answers for, and a path with a round leg
+# (this box, dev, beside other rows):
+#    6.8 s   editor-core::all a_round_ellipses_circle_answers_for_its_zero::an_ellipse_on_its_quarter_turn_is_loud_where_its_axes_only_agree
+#    2.3 s   editor-core::all a_round_ellipses_circle_answers_for_its_zero::a_sensitivity_to_one_semi_axis_is_unknown_at_the_circle
+#    2.1 s   editor-core::all a_round_ellipses_circle_answers_for_its_zero::a_stackup_over_one_semi_axis_names_what_it_cannot_spread
+#    0.44 s  editor-core::all a_document_sweeps_along_its_path::a_run_after_a_round_leg_ends_where_it_was_drawn
+#    0.37 s  editor-core::all a_document_sweeps_along_its_path::a_round_ellipse_arc_sweeps_as_a_circles
 # A loft turned short of a full turn, its heads beside a collapsed side (this box, opt-level 1, four at a time):
 #    1.8 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded
 #    1.6 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded
@@ -4757,7 +4766,8 @@ not (
   (binary_id(editor-core::all) & test(=a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided)) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
-  (binary_id(sweep::all) & test(=a_round_ellipse_sweeps_as_a_circle::a_round_whole_ellipse_lofts)) |
+  (binary_id(sweep::all) & (test(=a_round_ellipse_sweeps_as_a_circle::a_round_whole_ellipse_lofts) | test(=a_round_ellipse_sweeps_as_a_circle::a_round_leg_beside_an_arc_builds_or_stays_an_ellipse) | test(=a_round_ellipse_sweeps_as_a_circle::a_round_leg_between_walls_builds_smooth))) |
+  (binary_id(editor-core::all) & (test(=a_round_ellipses_circle_answers_for_its_zero::an_ellipse_on_its_quarter_turn_is_loud_where_its_axes_only_agree) | test(=a_round_ellipses_circle_answers_for_its_zero::a_sensitivity_to_one_semi_axis_is_unknown_at_the_circle) | test(=a_round_ellipses_circle_answers_for_its_zero::a_stackup_over_one_semi_axis_names_what_it_cannot_spread) | test(=a_document_sweeps_along_its_path::a_run_after_a_round_leg_ends_where_it_was_drawn) | test(=a_document_sweeps_along_its_path::a_round_ellipse_arc_sweeps_as_a_circles))) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
   (binary_id(sweep::all) & test(=a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record)) |
   (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members) | test(=solid_contain::waiting_rows::on_demand_against_first::a_ray_by_a_thin_plates_corner_over_a_box_is_every_members) | test(=solid_contain::waiting_rows::on_demand_against_first::a_point_by_a_thin_plate_over_a_box_is_every_members))) |
