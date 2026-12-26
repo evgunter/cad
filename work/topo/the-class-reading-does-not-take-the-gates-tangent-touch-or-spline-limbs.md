@@ -2,10 +2,12 @@
 id: the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs
 kind: issue
 title: The class reading takes the gate's residual and within-band readings, not the chart arm, the new pair's limbs, or the other face's reading
-status: open
+status: closed
 opened: 2026-12-10
 priority: P3
 cost: E
+closed: 2026-12-26
+branch: sectarms/a-spline-end-on-a-plane-is-met
 ---
 
 
@@ -31,3 +33,22 @@ A fixture would show one of these. Two candidates:
 - a cylinder face moved onto a twin record, bounded by a tangent edge to a plane, with its touch at the band edge.
 
 If none is reachable, close the row with that argument. If one is reachable, either the class reads that limb too, or the gate's refusal for a limb the class does not take is typed as a limit rather than a defect.
+
+## Closed: the refusal is typed by which reading refused
+
+A fixture shows one: a brick reaching 0.97 zeros into a cut loft's face, first
+in a union, moves its side onto the cut's plane, and the one-arc proof of the
+edge between that plane and the wall stops short
+(`crates/sweep/tests/a_brick_through_what_a_cut_took_from_a_loft.rs`
+`a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit`). It
+refused `OneRecordUncertified` as a kernel defect.
+
+`EulerOpError::past_the_class_reading` (`crates/topo/src/one_record.rs`) now
+types as a limit a refusal of how the edge's two surfaces meet
+(`CertifyError::of_the_pair`: the angle, the touch, the tube), and of the
+chart arm in band. Still a defect:
+
+- a residual or a bound of one, which the class reads;
+- a chart arm past the band, which no rounding of an image reaches;
+- a miss against the edge's other face, which passed before the act. No pose
+  shows one, and typing it a limit would hide a carrier that had moved.

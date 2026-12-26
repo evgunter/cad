@@ -1,7 +1,7 @@
 ---
 id: a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result
 kind: issue
-title: A brick 0.97 to 0.99 zeros off a cut round loft's face refuses, in one order as an abort
+title: A brick 0.99 zeros off a cut round loft's face refuses as an abort in one order
 status: open
 opened: 2026-12-25
 priority: P1
@@ -47,9 +47,25 @@ The refusal is `Euler(DescriptionUncertified { edge: Minted, error: Escalated
   whether the chord's carrier is fitted, which the operator's refusal does
   not carry.
 
-The cure is one of two: the incidence that takes the vertex reads how far
-the section stands from it, and refuses in band there; or the operator's
-refusal says whether its carrier is fitted, and stands as that.
+## The cure of the `Join`, waiting on ONEROUND
 
-Not traced: `EdgeUndescribed` at 0.97 (`PlaneNurbs(TubeNotOneArc { rungs: 1,
-cause: Short })`, a typed limit).
+`oneround/rim-near-a-node` (cf17502e506) changes the same refusal: a chord's
+end off its vertex is ranked by its margin where the carrier is exact, and
+stays the kernel's fault on a marched one, whose own miss of the curve can
+be what was measured. Its review found up to 15 ε of that beside a shallow
+crossing. The chord here is marched, so by reading it still aborts there.
+
+On top of it, the vertex decides whose the margin is: its distance off each
+of the two faces, with the angle they cross at, gives how far it stands from
+the curve they meet in. Over ε by itself it is the input's margin, as here at
+1.01354 zeros. Otherwise the fit missed, and it is the kernel's.
+
+## The two at 0.97
+
+One cause: the edge between the brick's face and the wall refuses
+`PlaneNurbs(TubeNotOneArc { rungs: 1, cause: Short })`, which has its own row,
+`a-brick-near-the-band-off-a-cut-loft-has-an-edge-not-shown-to-be-one-arc`.
+`EdgeUndescribed` is the output's description pass meeting it, and
+`OneRecordUncertified` the move of the brick's face onto the cut's plane.
+Both are typed limits. The second was an abort that called itself a kernel
+defect.

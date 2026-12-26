@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_brep::roots::Unsettled;
+use geom_core::ladder::Refusal;
 use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
@@ -549,6 +550,29 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
         };
         holds(&format!("{zeros} zeros"), &body, shape, want, tol);
     }
+}
+
+/// **An edge of the result that the gate cannot show to be one arc is the
+/// kernel's limit, whoever reports it.** Uniting the round loft with a brick
+/// that reaches 0.97 zeros into its cut face moves the brick's side onto the
+/// cut's plane, and the proof that the side's edge along the wall is one arc
+/// stops short of the edge's end there. The class reading held the edge on
+/// that plane and does not read the wall with it, so the refusal is no
+/// defect. *Red* where it is typed as one, and where the pose builds: then
+/// hold it to its shape above.
+#[test]
+fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
+    let tol = Tol::witness();
+    let body = CUT.of(&loft(true, tol), tol).unwrap();
+    let brick = [(0.3 - 0.97 * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)];
+    let refused = topo::union(&a_brick(brick, tol), &body, tol).unwrap_err();
+    assert!(
+        matches!(refused, BooleanError::OneRecordUncertified { .. }),
+        "{refused:?}"
+    );
+    assert_eq!(refused.refusal(), Ok(Refusal::Limit), "{refused}");
+    let said = refused.to_string();
+    assert!(said.ends_with(geom_core::NOT_YET_ENDING), "{said}");
 }
 
 /// **The limit of the walk's budget**
