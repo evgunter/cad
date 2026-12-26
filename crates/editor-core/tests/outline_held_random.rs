@@ -587,8 +587,8 @@ fn short(path: bool, steps: &[Step<f64>]) -> Option<Box<Short>> {
     }
 }
 
-/// The steps a chain is ended with: each that closes first, then points
-/// all round, near and far.
+/// The steps a chain is ended with: each that closes first, `start` for
+/// a chain of no steps, then points all round, near and far.
 fn ends(path: bool) -> Vec<Step<f64>> {
     let mut ends = Vec::new();
     if !path {
@@ -605,7 +605,12 @@ fn ends(path: bool) -> Vec<Step<f64>> {
             Step::ArcOnto(Target::StartArriving),
         ]);
     }
-    ends.extend([Step::Line(1.5), Step::Line(20.0), Step::Tangent]);
+    ends.extend([
+        Step::Start(Point2::new(0.0, 0.0)),
+        Step::Line(1.5),
+        Step::Line(20.0),
+        Step::Tangent,
+    ]);
     for side in [ArcSide::Left, ArcSide::Right] {
         for r in [0.7, 6.0, 40.0] {
             ends.push(Step::ArcTo(ArcData::Sweep {
