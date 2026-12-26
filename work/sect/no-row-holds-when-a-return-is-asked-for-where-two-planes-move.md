@@ -18,6 +18,11 @@ that choice pass every row they were run against, on PR 11177's head:
 - asked never: the same made `(from, |_| true)`, which should place an inward
   corner past a return, where it is another corner of the two old planes.
 
+A third mutant there passes them too: a curve read apart from the old corner
+is taken all the same (`gaps_apart` of `passes_nearest` not asked), which
+should refuse `PathUnread`. It needs a held wall that the shared section meets
+in two components.
+
 Run: topo's `offset_derive` and `replace_face` rows (107), and `sweep`'s
 `an_offset_corner_travels_along_its_held_edge` and `shell_general_door` (18),
 at 1e-9. The same mutant of the one-plane rule (`!travel.outward` dropped in
