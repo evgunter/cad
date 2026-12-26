@@ -19,8 +19,10 @@ from pncad import (
     CapEnd,
     Center,
     Cmp,
+    CurveKind,
     Doc,
     DocEdit,
+    EdgeTurn,
     EntityKind,
     EvalError,
     Formula,
@@ -42,6 +44,7 @@ from pncad import (
     circle,
     evaluate,
     m,
+    rad,
 )
 
 
@@ -184,6 +187,85 @@ class TestPlaneDistance(unittest.TestCase):
         self.assertIsNone(refusal.candidates)
         self.assertIsNone(refusal.face)
         self.assertIsNone(refusal.dim)
+
+
+class TestEdgeTurn(unittest.TestCase):
+    """The KEPT turn: how the two faces meet at an edge, by the angle the
+    material fills there."""
+
+    EDGES = Selector.of(NamePat.of_kind(EntityKind.Edge))
+
+    def turning(self, ev, body, turns):
+        return ev.select_where(body, self.EDGES, [GeomPred.edge_turn(turns)])
+
+    def test_a_notch_is_concave_and_a_set_is_either(self):
+        doc = Doc()
+        corners = [(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)]
+        outline = doc.insert(
+            Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners])
+        )
+        body = doc.insert(Node.extrude(outline, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        convex = self.turning(ev, body, EdgeTurn.Convex)
+        concave = self.turning(ev, body, EdgeTurn.Concave)
+        self.assertEqual((len(convex), len(concave)), (17, 1))
+        self.assertEqual(self.turning(ev, body, EdgeTurn.Smooth), [])
+        sharp = [EdgeTurn.Convex, EdgeTurn.Concave]
+        self.assertEqual(self.turning(ev, body, sharp), ev.all_edges(body))
+        self.assertIn("{Convex, Concave}", repr(GeomPred.edge_turn(sharp[::-1])))
+
+        faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+        self.assertEqual(ev.select_where(body, faces, [GeomPred.edge_turn(sharp)]), [])
+
+    def test_a_cylinders_seams_are_smooth(self):
+        doc = Doc()
+        disc = doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m)))
+        rod = doc.insert(Node.extrude(disc, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+        seams = ev.select_where(rod, self.EDGES, [GeomPred.curve_kind(CurveKind.Line)])
+        self.assertTrue(seams)
+        self.assertEqual(self.turning(ev, rod, EdgeTurn.Smooth), seams)
+
+    def test_asking_for_no_turn_refuses(self):
+        doc = Doc()
+        cube = unit_cube(doc)
+        with self.assertRaises(SelectRefusal) as caught:
+            self.turning(evaluate(doc), cube, [])
+        self.assertEqual(caught.exception.reason, "no_turn_asked")
+        self.assertIsNone(caught.exception.name)
+
+    def test_an_edge_with_no_answer_refuses_and_its_kinds_leave_it_out(self):
+        """A square turned about a line that meets it in one corner alone:
+        its rims run into that corner."""
+        doc = Doc()
+        corners = [(0, 0), (1, 1), (0, 2), (-1, 1)]
+        first, *then = (
+            doc.insert(
+                Node.polygon([
+                    (Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in corners
+                ])
+            )
+            for _ in range(3)
+        )
+        wedge = doc.insert(
+            Node.loft(
+                first,
+                [
+                    (section, [StationMove.spin("x", Formula.angle_in(by, rad))])
+                    for section, by in zip(then, (0.4, 0.8), strict=True)
+                ],
+                LoftMatch.in_order(),
+                Formula.count(2),
+            )
+        )
+        ev = evaluate(doc)
+        with self.assertRaises(SelectRefusal) as caught:
+            self.turning(ev, wedge, EdgeTurn.Convex)
+        self.assertEqual(caught.exception.reason, "turn_unread")
+        self.assertIn(caught.exception.name, ev.all_edges(wedge))
+        walls = GeomPred.adjacent_kinds(SurfaceKind.Nurbs, SurfaceKind.Nurbs)
+        rule = [walls, GeomPred.edge_turn([EdgeTurn.Convex, EdgeTurn.Concave])]
+        self.assertEqual(len(ev.select_where(wedge, self.EDGES, rule)), 3)
 
 
 class TestFaceLean(unittest.TestCase):
@@ -399,7 +481,7 @@ import json
 import sys
 import threading
 
-from pncad import Doc, DocEdit, Formula, NamePat, Node, SegPat, VarDecl, VarName, evaluate, m
+from pncad import Doc, Formula, NamePat, Node, SegPat, VarName, evaluate, m
 
 copies, wraps = int(sys.argv[1]), int(sys.argv[2])
 said = {}
@@ -422,12 +504,13 @@ def run():
     node = doc.insert(Node.extrude(square, one))
     source = node
     for level in range(copies):
-        k = VarName(f"k{level}")
-        doc.apply(DocEdit.declare_var(k, VarDecl.index(1)))
-        node = doc.insert(
-            Node.linear_pattern(k, source, doc.space(node), [("x", Formula.length_in(2, m))])
+        node = doc.linear_pattern(
+            1,
+            source,
+            doc.space(node),
+            [("x", Formula.length_in(2, m))],
+            name=VarName(f"k{level}"),
         )
-        doc.apply(DocEdit.set_yields(k, [doc.output(node)]))
         source = node[0]
     face = evaluate(doc).all_faces(node)[0]
     try:

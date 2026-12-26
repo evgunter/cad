@@ -227,11 +227,13 @@ jobs:
             # The filter's selftest reads the script, the slow-set parser it
             # imports, and the member graph (a manifest edit is TIER=all).
             flag filter_selftest "touched '^scripts/(ci-filter|slow_set)\.py$'"
-            # k-lint's predicate roster reads its MINT_SOURCES as text, so an
-            # edit there is the roster's own subject too. The committed sweeps
+            # k-lint's stated-resolutions row reads the kernel's sources as
+            # text, and the measurement lanes and doors are where its subject
+            # would appear. The committed sweeps
             # under docs/ are read the same way, by tess-lint's baseline
-            # census and k-lint's threshold provenance.
-            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # census and k-lint's threshold provenance, and so are the sweep's
+            # CSV writers, by k-lint's header_producers.
+            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$|crates/sweep/tests/k_report\.rs$|crates/editor-core/tests/(m4_pr8_k_probe|m10_3_driver_k_probe_interval)\.rs$|demos/tour/src/probe\.rs$)'"
             # What a font reader's bytes and its answers are made from. The
             # root's own files are here for the interpreter that they pin, which
             # native-check pins again, and for its toolchain and its lints.
@@ -303,6 +305,7 @@ jobs:
         run: |
           python3 scripts/slow_set.py --selftest
           python3 scripts/check-slow-set-names.py --selftest
+          python3 scripts/leave-tests-out.py --selftest
       - name: fast-set time check self-test
         run: |
           python3 scripts/check-fast-set-times.py --selftest
@@ -511,14 +514,15 @@ jobs:
           shared-key: build-default
           save-if: false
       # Integration-test binaries, and the unit-test harnesses of topo,
-      # geom-brep and editor-core, build at opt-level 0; every library stays
-      # at 1 (scripts/rustc-test-crates-opt0.sh says which and why; the
-      # measurement is in work/green/kernel-shard-long-pole-is-one-test-binary.md).
+      # geom-brep, editor-core and mesh, build at opt-level 0; every library
+      # keeps its own level (scripts/rustc-test-crates-opt0.sh says which and
+      # why; the measurements are in docs/LOCAL-BUILD-PERF.md, "Unit-test
+      # harnesses at opt 0" and "mesh's two test crates at opt 0").
       # Set through $GITHUB_ENV AFTER rust-cache: the variable is RUST*-
       # prefixed, so rust-cache would hash it into the key and miss the
       # entry cache-prime saved. It reaches only workspace members, which
       # the cache does not hold anyway.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -555,17 +559,17 @@ jobs:
         run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}
       # A wrapper that stops applying costs the build again and nothing
       # else shows it, so every such test binary this build wrote must be
-      # in the wrapper's log, rewritten, or kept at a level above 1.
+      # in the wrapper's log, and rewritten.
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
@@ -661,7 +665,9 @@ jobs:
   # (SLOW_SCOPE) and the test targets holding them
   # (SLOW_TARGETS): this job builds those targets alone, no example, no
   # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
-  # The test job checks that every slow-set name exists.
+  # What those targets hold beside the selection, thousands of tests to run a
+  # few dozen, is left out of the build (scripts/leave-tests-out.py): the test
+  # job builds it. The test job checks that every slow-set name exists.
   slow:
     name: slow set (the tests this diff adds or edits)
     runs-on: ubuntu-latest
@@ -688,7 +694,7 @@ jobs:
           save-if: false
       # The test job's opt-level-0 wrapper, set after rust-cache for the
       # same reason.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -700,6 +706,10 @@ jobs:
       # After rust-cache too, which hashes the manifests this edits.
       - name: a crate's unit-test harness does not wait for its own library
         run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ needs.filter.outputs.slow_expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -716,14 +726,14 @@ jobs:
         run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then

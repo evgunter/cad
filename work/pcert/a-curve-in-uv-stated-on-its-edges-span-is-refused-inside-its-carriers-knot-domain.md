@@ -63,3 +63,21 @@ restricting the carrier to the span), or the door says in its refusal
 that the image must be on its carrier's knots. Not checked: whether a
 `General` on a curved chart (`PatchClass::Enclosed`) refuses the same
 way; whether a carrier with interior knots asks the image for them too.
+
+## Read 2026-12-26 (nothing run)
+
+The refusal is one test: `surface_curve_residual`
+(`geom-core/src/spline/compose/tensor.rs`) returns
+`ComposeError::DomainMismatch` where the two curves' knot domains are not
+equal. `chart_composite` (`geom-brep/src/ssi/certify.rs`) drops that error
+(`map_err(|_| ..)`) for the shared text about channel counts or domains.
+
+- A carrier's interior knots are not asked of the image: past the domain
+  test the composite merges both curves' interior knots into one break
+  list. Only the ends have to agree.
+- A curved chart likely refuses the same way: `stated.rs` sends every
+  `StatedDoor::Patch`, whatever its class, to `fitted_certificate`. The
+  path from there for `PatchClass::Enclosed` was not traced.
+
+For the second choice under "Owed", the cause is already typed at the
+composite and is lost only in `chart_composite`.

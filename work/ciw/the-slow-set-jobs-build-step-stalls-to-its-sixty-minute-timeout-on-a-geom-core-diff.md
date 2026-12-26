@@ -20,3 +20,8 @@ A build that sometimes finishes and sometimes hangs for 60 minutes on the same t
 Wanted:
 - the build step's own log on a stalled attempt (whether it stops printing, and where);
 - a bound on concurrent rustc jobs, or a step timeout that fails fast with a message rather than eating the job's hour.
+
+2026-12-25: rustc's peak on topo's unit-test binary is now 9.8 GB, and beside
+one other big binary it was killed for memory on a 15 GB machine without swap,
+seen while measuring. `scripts/leave-tests-out.py` takes the tests this job
+does not run out of that build. Whether the stall ends with it is not shown.

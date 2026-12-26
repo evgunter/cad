@@ -50,3 +50,16 @@ azimuth, which was not checked by a drawing.
 ## Done when
 
 Every op of the table builds, with the volumes of the same cut turned clear.
+
+## Read 2026-12-26 (nothing run)
+
+The first four do not stop in one place. "a carried chord would cross its
+component's seat" is raised in `crates/topo/src/chord_join.rs` where a chord's
+travel along its section, from departure to arrival, does not read positive.
+"an island's outer-loop references read different answers" is
+`read_paths_from` in the same file: the winding from two points of a face's outer
+loop to the island disagreed. Its doc names the caller that reads it
+mid-operation, `ring_run_turn` in `boolean/join.rs`. "a shell ... inside another
+piece's material" is `pieces.rs`, over the shells of a body. The pole and
+region words were not traced. So the first two stop while the sections are
+joined, and the shell words come later. One cause upstream of all is still open.
