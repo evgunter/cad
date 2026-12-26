@@ -93,3 +93,42 @@ outer-equator box fixture's three results in
 change came with PR 7801's spline arm. The piece-sort sites listed above
 were not re-measured.
 
+## 2026-12-24: the tilted rod answers at 1e-6 and 1e-9, and not at 1e-12
+
+Since the interior-loop guard reads two implicit faces
+(`sectarms/guard-two-implicit-faces`), `germ_tilted_rod`'s rods past the
+inner equator build, and the piece sort and `point_in_solid` answer each at ε
+1e-6 and 1e-9. At 1e-12 some still refuse, by the count of the edge's spans
+and not by the face's arm:
+`a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`.
+
+## Read 2026-12-26 (nothing run)
+
+- Can a spline chord alone still raise `PartialTorusFace`? By reading, no.
+  The one place that mints it is the torus arm in
+  `crates/topo/src/solid_contain.rs`, where `torus_face_region` answers
+  `None`. That comes from `region::boundary`, which gives `None` only for an
+  edge with no certified curve that is no placeholder, or a carrier kind
+  outside the admitted list; the torus's list is `Circle`, `Spiric`, `Nurbs`.
+- So a site that still stops with this refusal has an edge of another kind
+  or an uncertified one, and not a spline chord by itself.
+- The skip arms are still in `germ_torus_doors.rs`, `germ_interior_oval.rs`,
+  `germ_plane_torus_frame.rs` and `germ_torus_rods.rs` (`crates/sweep/tests`).
+  They let a refusal through, so a green run does not show it happens.
+- Next step: run those four with the skip arms made failures. If none goes
+  red, what this row names is done and the arms can come out.
+
+## Second read 2026-12-26 (nothing run)
+
+- Left open: it needs a run. The refusal as titled is gone by reading:
+  `torus_face_region_as` admits `Nurbs`, and `region::boundary` answers `None`
+  only for another carrier kind or an uncertified edge that is no placeholder.
+  `germ_tilted_rod.rs` `holds` now checks a volume and point probes.
+- The skips are still there, each citing this row or its refusal:
+  `subtract_and_intersect_reach_the_doors_union_does` (`germ_torus_doors.rs`),
+  and arms in `germ_interior_oval.rs`, `germ_plane_torus_frame.rs` (two) and
+  `germ_torus_rods.rs`. `germ_coplanar_conic.rs` also still has a
+  `PartialTorusFace` arm. The doc of `PieceSortError::Probe` (`pieces.rs`)
+  still says that such a difference reaches the refusal.
+- To close: make those arms failures, run them at each ε, then take the arms
+  and the `pieces.rs` sentence out.

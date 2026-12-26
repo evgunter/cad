@@ -31,10 +31,10 @@
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
-//!    built from its ratio vectors by `build_axes`, kept bit for bit
-//!    where the file states it rigid within its rounding, and its move
-//!    reported beyond that ([`NormalizationKind::PlacementReMinted`]); a
-//!    cone placed at its base circle is moved to its apex; a NURBS
+//!    built from its ratio vectors by `build_axes`, which keeps a frame
+//!    that it brings no nearer square as the file states it, and its move
+//!    is reported where it is beyond rounding
+//!    ([`NormalizationKind::PlacementReMinted`]); a cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
 //!    ([`NormalizationKind::OneRecord`]); a relation between two
@@ -56,10 +56,10 @@
 //!    pole or an apex), else, where the description leaves it free along
 //!    one built carrier, at the foot of its printed point on that
 //!    carrier, each interval by the carrier's own inverse; each printed
-//!    carrier is read on its built one over its trim, certified by locus
-//!    where [`on_built`] has an arm for the pair and at its ends and
-//!    middle where it has none. No curve or point the file printed is a cache. Surfaces attach (one
-//!    kernel surface key per surface record: the faces citing one entity
+//!    carrier is certified on its built one over its whole trim, for every
+//!    pair of kinds ([`on_built`]), and a built spline on the printed trim
+//!    it stands for. No curve or point the file printed is a cache.
+//!    Surfaces attach (one kernel surface key per surface record: the faces citing one entity
 //!    share it), `same_sense` lands as [`topo::Face::sense`] honored, not
 //!    healed, and the one built description is **certified** by the
 //!    kernel's own gates at ε; a smooth join the must-carry rule answers
@@ -203,12 +203,15 @@
 //!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
-//!   inch and degree both, never a table of what an inch is — and the
-//!   units that govern are the ones the geometry's own context names,
-//!   so a mass-property unit cluster and Open CASCADE's dimensionless
-//!   per-pcurve `GEOMETRIC_REPRESENTATION_CONTEXT(2)` are simply not
-//!   consulted. A file's angle scale reaches the one angle in the
-//!   subset, a cone's `semi_angle`.
+//!   inch and degree both, never a table of what an inch is. A length or
+//!   an angle is read in the units that the context of its own
+//!   representation states, so the parts and the levels of an assembly
+//!   may each state their own, and a mass-property unit cluster or Open
+//!   CASCADE's dimensionless per-pcurve
+//!   `GEOMETRIC_REPRESENTATION_CONTEXT(2)` is not consulted. A context
+//!   that states no unit for what is read in it, or two, refuses. The one
+//!   angle in the subset is a cone's `semi_angle`. An uncertainty is read
+//!   in the unit its own record names.
 //! - **Directions and vectors**: a `VECTOR` may have any positive
 //!   magnitude and a `DIRECTION` need not be normalized (both are
 //!   ratios per ISO 10303-42); an `AXIS2_PLACEMENT_3D` may leave its
@@ -220,11 +223,14 @@
 //!   `INTERSECTION_CURVE`) is read as the 3-D curve it states. Its
 //!   pcurves are not read: the importer mints its own and certifies the
 //!   3-D curve on both faces.
-//! - **Assemblies**: one rigid `ITEM_DEFINED_TRANSFORMATION` covering
-//!   all of a file's content places the body through
-//!   [`topo::transform_rigid`]. Per-component placement, and any
-//!   transformation stated as an operator (which can mirror or
-//!   scale), refuse typed.
+//! - **Assemblies**: each path of `ITEM_DEFINED_TRANSFORMATION`s from a
+//!   part up to the root places one copy of the part, by the motions
+//!   composed along it. The first placement of a pair is read in the
+//!   placed representation's unit and the second in its holder's. A
+//!   transformation stated as an operator (which can mirror or scale) and
+//!   a `MAPPED_ITEM` refuse typed, and so does a file whose placements ask
+//!   for more copies than one import makes
+//!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -268,6 +274,7 @@ mod recognize;
 mod recognize_curve;
 mod signed_zero;
 mod snap;
+mod stand_off;
 mod units;
 
 pub use error::{
@@ -276,6 +283,7 @@ pub use error::{
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
+pub use interpret::{AgreesAt, Rest};
 
 use geom_core::Tol;
 
@@ -602,9 +610,19 @@ pub enum NormalizationKind {
     /// printed one is not reported. Keyed by the `EDGE_CURVE`; its census
     /// pair is empty.
     CarrierBuilt {
-        /// The move (metres): the farthest of the printed carrier's ends,
-        /// quarters and middle from the built carrier, measured as read
-        /// (zero for the same locus under another datum).
+        /// The move (metres): a certified bound on how far any point of
+        /// the printed carrier over the edge stands off the built
+        /// carrier's locus, or, where that is more, a distance that a point
+        /// of the built edge is proved to stand off the printed one (a bulb
+        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// bound, and may be loose**: never by more than the file band's
+        /// zero, which any bound here is within. Two splines on one basis
+        /// are read by their farthest pair of controls, which can stand
+        /// farther apart than the curves do; a pair with another closed form
+        /// at rounding; any other within an eighth of the zero of the
+        /// distance it bounds, so the same locus may read as that and not as
+        /// zero, and within the zero itself where an eighth would take too
+        /// long.
         moved_by: f64,
     },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,
@@ -1103,7 +1121,25 @@ fn import_bytes(
                             .into_body()
                         }
                         None => {
-                            let (built, joins, held) = assemble::build_one_solid(spec, tol, file)?;
+                            // What a miss offers is said for the file, so
+                            // the solids not built yet are read for theirs.
+                            let built_one = assemble::build_one_solid(spec, tol, file);
+                            let (built, joins, held) = built_one.map_err(|refused| {
+                                let later: std::collections::BTreeSet<usize> = model.instances
+                                    [index + 1..]
+                                    .iter()
+                                    .map(|later| later.solid)
+                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .collect();
+                                let (solids, eps_in) = (&solids, &model.eps_in);
+                                let shells = later.into_iter().flat_map(|s| {
+                                    let shells = solids[s].voids.iter();
+                                    std::iter::once(&solids[s].outer)
+                                        .chain(shells)
+                                        .map(move |shell| (shell, eps_in[s]))
+                                });
+                                build::widened(refused, shells, tol)
+                            })?;
                             normalizations.extend(joins);
                             holders.extend(held);
                             let one =

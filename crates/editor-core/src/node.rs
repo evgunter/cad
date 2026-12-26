@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use crate::expr::{Dimension, Slot};
 use crate::mate::BundleRows as _;
 use crate::operand::Bodies;
+use crate::pose2::DrawnPiece;
 use crate::var::VarId;
 // The contact vocabulary is the KERNEL's (CONTACT-DESIGN C4, M9-1
 // PR-1). Imported, never redefined: the boolean's own refusals must
@@ -100,6 +101,77 @@ impl SectionId {
         Self(MintId::new(ordinal, digest))
     }
 }
+
+/// **The identity of one strut of a loft's match**
+/// ([`LoftMatch::Struts`]; `names/README.md`, N1): minted as a
+/// [`SectionId`] is, by `InsertNode`, or by `SetLoftSections` for a strut
+/// it adds, and never reused. What a loft has at a strut that ends part
+/// way along a side is named by it, so a strut listed, dropped or moved
+/// along its side renames nothing at another.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub struct StrutId(pub MintId);
+
+impl StrutId {
+    /// The strut id with mint ordinal `ordinal` and digest head
+    /// `digest` ([`MintId::new`]).
+    #[must_use]
+    pub const fn new(ordinal: u32, digest: u64) -> Self {
+        Self(MintId::new(ordinal, digest))
+    }
+}
+
+/// **Why an edit door refused the ids of a loft's struts**, as
+/// [`SectionIdFault`] says it of its sections'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrutIdFault {
+    /// A loft entering the document by `InsertNode` already carries
+    /// ids: they are minted by the door, never supplied.
+    Preminted,
+    /// A strut `SetLoftSections` was given keeps an id that is not a
+    /// strut of the loft the node holds.
+    NotThisLofts {
+        /// The id.
+        strut: StrutId,
+    },
+    /// `SetLoftSections` keeps one id on two struts.
+    Repeated {
+        /// The id.
+        strut: StrutId,
+    },
+}
+
+impl crate::Say for StrutIdFault {
+    fn say(&self, f: &mut crate::Sentence, _by: crate::Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::Preminted => f.write_str(
+                "the loft's struts already carry ids; a loft entering the document carries \
+                 none, and the insert mints them",
+            ),
+            Self::NotThisLofts { strut } => crate::say!(
+                f,
+                crate::ByTag::Strut(*strut),
+                " is not a strut of the loft this node holds, so there is nothing for its id \
+                 to keep; a new strut carries no id"
+            ),
+            Self::Repeated { strut } => crate::say!(
+                f,
+                crate::ByTag::Strut(*strut),
+                "'s id stands for two struts"
+            ),
+        }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for StrutIdFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
+    }
+}
+
+impl core::error::Error for StrutIdFault {}
 
 /// **Why an edit door refused a loft's section ids**
 /// (`names/README.md`, N1): `Preminted` at `InsertNode`, the others at
@@ -242,8 +314,8 @@ pub enum StepArg {
     PointX,
     /// That point's y.
     PointY,
-    /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
-    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// A leg target's x (`line_to`, `arc_to`'s modes with an endpoint,
+    /// `ellipse_to`, `arc_onto` — the `Point` target
     /// form).
     TargetX,
     /// That target's y.
@@ -484,6 +556,10 @@ impl StepArg {
 pub enum SlotId {
     /// An extrude's distance (Length).
     Distance,
+    /// How far an extrude's far end stands sideways of its profile along
+    /// one of the profile's own axes (Length), `0` along both for a
+    /// straight extrude.
+    Slide(crate::SketchAxis),
     /// A fillet's constant blend radius (Length).
     Radius,
     /// A chamfer's setback along both supports (Length). Named apart
@@ -553,6 +629,15 @@ pub enum SlotId {
         /// The move's place in the station.
         step: usize,
     },
+    /// **How far along its side a strut of a loft ends**
+    /// ([`LoftStrutEnd::Along`]): a part of the side's length, from the
+    /// start of the piece as drawn.
+    StrutFraction {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// Which section, in skin order.
+        section: usize,
+    },
     /// A slide value's length ([`crate::mate::Value`]).
     ValueSlide {
         /// Which constraint of the placement: the value.
@@ -598,6 +683,17 @@ pub enum SlotId {
         seat: crate::OperandSlot,
         /// Which of the family's indices, from 0.
         k: usize,
+    },
+    /// Index `k` of the `key`th member that entry `entry` of the node's
+    /// list leaves out of its family ([`crate::Spell::All`], `…xs less
+    /// xs[k]`): a `Count`, as a member read's index is, so STRUCTURAL.
+    LeftOut {
+        /// Which entry of the node's one list, from 0.
+        entry: u32,
+        /// Which of the members it leaves out, from 0.
+        key: u32,
+        /// Which of the family's indices, from 0.
+        k: u32,
     },
     /// One expression inside a profile PROGRAM (LIB-SWITCH §4c): loop
     /// index, step index, argument role. The LOOP coordinate is a VQ3
@@ -684,6 +780,7 @@ impl SlotId {
     pub fn dimension(self) -> Option<Dimension> {
         Some(match self {
             Self::Distance
+            | Self::Slide(_)
             | Self::Radius
             | Self::ChamferDistance
             | Self::ShellThickness
@@ -696,9 +793,10 @@ impl SlotId {
             | Self::TubeWindowStart
             | Self::TubeWindowEnd => Dimension::Angle,
             Self::AxisLine(moved) => moved.dimension(),
-            Self::VDegree | Self::Index { .. } => Dimension::Count,
+            Self::VDegree | Self::Index { .. } | Self::LeftOut { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
+            Self::StrutFraction { .. } => Dimension::Scalar,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
             Self::ValueSpin { .. } => Dimension::Angle,
             // Profile-program roles carry V2's per-role table. One is
@@ -721,7 +819,7 @@ impl SlotId {
     /// holding any slot of a node asks [`crate::Doc::slot_dimension`].
     pub fn expr_dimension(self) -> Dimension {
         self.dimension()
-            .unwrap_or_else(|| unreachable!("{self} is a slot whose address fixes no dimension"))
+            .unwrap_or_else(|| unreachable!("{self:?} is a slot whose address fixes no dimension"))
     }
 
     /// **Spec D6's slot rule over ONE address and one candidate
@@ -736,12 +834,14 @@ impl SlotId {
     /// pair rather than a node.
     pub(crate) fn dimension_fault<L: crate::expr::LeafSet>(
         self,
+        read: profile::ReadAs,
         expr: &crate::expr::ExprTree<L>,
     ) -> Option<SlotDimensionFault> {
         // A lone `0` stands at every slot's dimension (VR6).
         let refused = self != Self::Bound && self.dimension() != Some(expr.dim());
         (refused && !expr.is_zero()).then(|| SlotDimensionFault {
             slot: self,
+            read,
             expected: self.kind(),
             found: expr.dim(),
         })
@@ -762,9 +862,15 @@ impl SlotId {
     /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
-    pub fn label(self) -> String {
+    ///
+    /// A step's argument is said as one of a program read as `read`: a
+    /// path's by its step alone. [`Node::slot_label`] says it as its node
+    /// does.
+    pub fn label(self, read: profile::ReadAs) -> String {
         match self {
             Self::Distance => "distance".to_owned(),
+            Self::Slide(crate::SketchAxis::X) => "slide x".to_owned(),
+            Self::Slide(crate::SketchAxis::Y) => "slide y".to_owned(),
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
@@ -783,11 +889,27 @@ impl SlotId {
             Self::Index { seat, k } => {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
+            Self::LeftOut { entry, key, k } => {
+                let nth = |n: u32| u64::from(n) + 1;
+                let mut label = format!("entry {}'s left-out member", nth(entry));
+                if key > 0 {
+                    label += &format!(" ({})", nth(key));
+                }
+                if k > 0 {
+                    label += &format!(", index {}", nth(k));
+                }
+                label
+            }
             Self::Profile { loop_, step, arg } => {
-                format!("loop {loop_} step {step} · {}", arg.label())
+                format!("{} · {}", read.step_at(loop_, step), arg.label())
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
+            Self::StrutFraction { strut, section } => format!(
+                "strut {} fraction on section {}",
+                crate::operand::ordinal(strut),
+                crate::operand::ordinal(section)
+            ),
             Self::ValueSlide { .. } => String::from("slide value"),
             Self::ValueSpin { .. } => String::from("spin value"),
             Self::ClearanceBound(end) => format!("{} bound", end.label()),
@@ -811,12 +933,6 @@ impl SlotId {
             Self::Operand(seat) => seat.agree(one, many),
             _ => one,
         }
-    }
-}
-
-impl core::fmt::Display for SlotId {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.label())
     }
 }
 
@@ -1030,6 +1146,169 @@ pub struct LoftSection<R = crate::VarId, S = crate::VarId> {
     /// mints. Every section of a loft the document holds carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<SectionId>,
+}
+
+/// **Which point of one section of a loft joins which point of the
+/// next** (`crates/sweep/README.md`, "A loft's correspondence is written
+/// on the loft"). The sections do not say, so every loft carries one, and
+/// it is the rule that is stored and not the points it gives: an edit to
+/// a profile moves them.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoftMatch<S = crate::VarId> {
+    /// Vertex `k` of every section's loop on one strut, counted from each
+    /// loop's written start. Every section needs as many.
+    InOrder,
+    /// The author's own struts, in any order. Every vertex of every
+    /// section needs one.
+    Struts(Vec<LoftStrut<S>>),
+    /// Two points correspond where the sections face the same way: one
+    /// plane touches both with both on one side of it. Every outline has
+    /// to be convex and every section parallel to the first. A wall that
+    /// comes to a corner needs v-degree 1, and only there are holes held to
+    /// keep clear of each other.
+    Wrap,
+}
+
+/// **One strut of [`LoftMatch::Struts`]**: a seam of the loft, through
+/// one point of every section.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoftStrut<S = crate::VarId> {
+    /// Where it meets each section, first to last.
+    pub ends: Vec<LoftStrutEnd<S>>,
+    /// The strut's minted id, as [`LoftSection::id`] is a section's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<StrutId>,
+}
+
+/// **Where a strut meets one section**, by the piece of its profile that
+/// the author drew, so the point goes where the piece goes.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum LoftStrutEnd<S = crate::VarId> {
+    /// The vertex, or the station, where `piece` starts. An edit that puts
+    /// a corner inside the piece leaves the end where the piece that keeps
+    /// the name starts.
+    Vertex {
+        /// The piece.
+        piece: DrawnPiece,
+    },
+    /// Part way along `piece`.
+    Along {
+        /// The piece.
+        piece: DrawnPiece,
+        /// How far, by arc length from where the piece starts as drawn,
+        /// as a part of its whole length ([`SlotId::StrutFraction`]).
+        fraction: S,
+    },
+}
+
+impl<S> LoftStrutEnd<S> {
+    /// The piece it is on.
+    #[must_use]
+    pub fn piece(&self) -> &DrawnPiece {
+        match self {
+            Self::Vertex { piece } | Self::Along { piece, .. } => piece,
+        }
+    }
+
+    /// The piece it is on, to re-point.
+    pub(crate) fn piece_mut(&mut self) -> &mut DrawnPiece {
+        match self {
+            Self::Vertex { piece } | Self::Along { piece, .. } => piece,
+        }
+    }
+}
+
+macro_rules! strut_rows {
+    ($matching:expr, $out:expr) => {{
+        if let LoftMatch::Struts(struts) = $matching {
+            for (strut, listed) in struts.into_iter().enumerate() {
+                let LoftStrut { ends, id: _ } = listed;
+                for (section, end) in ends.into_iter().enumerate() {
+                    if let LoftStrutEnd::Along { piece: _, fraction } = end {
+                        $out.push((SlotId::StrutFraction { strut, section }, fraction));
+                    }
+                }
+            }
+        }
+    }};
+}
+
+impl<S> LoftMatch<S> {
+    /// The struts listed, none where the match lists none.
+    #[must_use]
+    pub fn struts(&self) -> &[LoftStrut<S>] {
+        match self {
+            Self::InOrder | Self::Wrap => &[],
+            Self::Struts(struts) => struts,
+        }
+    }
+
+    /// The struts listed, to write.
+    pub(crate) fn struts_mut(&mut self) -> &mut [LoftStrut<S>] {
+        match self {
+            Self::InOrder | Self::Wrap => &mut [],
+            Self::Struts(struts) => struts,
+        }
+    }
+
+    /// The fraction rows, shared.
+    pub(crate) fn rows(&self) -> Vec<(SlotId, &S)> {
+        let mut out = Vec::new();
+        strut_rows!(self, out);
+        out
+    }
+
+    /// The fraction rows, exclusive.
+    pub(crate) fn rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        let mut out = Vec::new();
+        strut_rows!(self, out);
+        out
+    }
+
+    /// **This match in another slot form** ([`Node::try_map_slots`]'s
+    /// rule).
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `f`.
+    pub fn try_map<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<LoftMatch<S2>, E> {
+        Ok(match self {
+            Self::InOrder => LoftMatch::InOrder,
+            Self::Wrap => LoftMatch::Wrap,
+            Self::Struts(struts) => LoftMatch::Struts(
+                struts
+                    .iter()
+                    .map(|LoftStrut { ends, id }| {
+                        Ok(LoftStrut {
+                            ends: ends
+                                .iter()
+                                .map(|end| {
+                                    Ok(match end {
+                                        LoftStrutEnd::Vertex { piece } => LoftStrutEnd::Vertex {
+                                            piece: piece.clone(),
+                                        },
+                                        LoftStrutEnd::Along { piece, fraction } => {
+                                            LoftStrutEnd::Along {
+                                                piece: piece.clone(),
+                                                fraction: f(fraction)?,
+                                            }
+                                        }
+                                    })
+                                })
+                                .collect::<Result<_, E>>()?,
+                            id: *id,
+                        })
+                    })
+                    .collect::<Result<_, E>>()?,
+            ),
+        })
+    }
 }
 
 macro_rules! station_rows {
@@ -1409,6 +1688,78 @@ pub enum InputFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
+    /// A key a family's splice leaves out carries more indices than the
+    /// family's rank ([`Self::IndexRank`], of a left-out key), or none.
+    /// Fewer is a row's ([`crate::Spell`]).
+    LeftOutRank {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys, from 0.
+        key: usize,
+        /// How many indices the key carries.
+        found: usize,
+        /// How many indices the family is keyed by.
+        rank: usize,
+    },
+    /// A family's splice writes one key among those it leaves out twice
+    /// (`…xs less xs[1], xs[1]`), or one in a row it leaves out
+    /// (`…g less g[1], g[1, 0]`): the two say one thing, so one of them
+    /// is a mistake. It is read off what is written, two reads of one
+    /// variable or two equal number literals; two keys whose values only
+    /// come to agree refuse at evaluation
+    /// ([`crate::NodeErrorKind::MemberLeftOut`]).
+    LeftOutTwice {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys is written again, from 0.
+        key: usize,
+    },
+    /// **A splice whose key names one member** (`…g[1, 0]`): a splice reads
+    /// a family or a row of it, and one member is read as itself, `g[1, 0]`.
+    /// Refused where an entry is written; a document that holds one opens,
+    /// and reads that member.
+    SplicedMember {
+        /// The list seat it is spliced in at.
+        seat: crate::OperandSlot,
+    },
+    /// **A row read and left out by one entry** (`…g[1] less g[1]`), which
+    /// lists nothing at any count. Refused where an entry is written.
+    LeftOutRow {
+        /// The list seat the row is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys covers the row, from 0.
+        key: usize,
+    },
+}
+
+impl InputFault {
+    /// What the edit could not do with the member, as a door's sentence
+    /// opens, and what to do instead.
+    pub(crate) fn refused_and_recourse(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::IndexedFamily | Self::IndexRank { .. } => (
+                "cannot read that member",
+                "read the family whole, or spell its members in a list with one index each",
+            ),
+            Self::LeftOutRank { .. } => (
+                "cannot leave that member out",
+                "name the member left out by one value per index of its family, outer first, or a \
+                 row of them by fewer",
+            ),
+            Self::LeftOutTwice { .. } => (
+                "cannot leave that member out",
+                "name each member left out once",
+            ),
+            Self::SplicedMember { .. } => (
+                "cannot splice that member in",
+                "write it as one member of the list",
+            ),
+            Self::LeftOutRow { .. } => (
+                "cannot leave that row out",
+                "take the entry out of the list, or leave out members of its row",
+            ),
+        }
+    }
 }
 
 // The ONE prose vocabulary for this fault, forwarded by every door
@@ -1424,6 +1775,34 @@ impl core::fmt::Display for InputFault {
                 f,
                 "the read at its {seat} carries {found} indices, and the family it reads is \
                  keyed by {rank} — a member is read by one value per index, outer first"
+            ),
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => write!(
+                f,
+                "left-out member {} of the family at its {seat} carries {found} indices, and the \
+                 family is keyed by {rank}",
+                crate::operand::ordinal(*key)
+            ),
+            Self::LeftOutTwice { seat, key } => write!(
+                f,
+                "the family at its {seat} leaves one member out twice, the second time as left-out \
+                 member {}",
+                crate::operand::ordinal(*key)
+            ),
+            Self::SplicedMember { seat } => write!(
+                f,
+                "the splice at its {seat} carries an index for every one of its family's, so it \
+                 names one member and no row"
+            ),
+            Self::LeftOutRow { seat, key } => write!(
+                f,
+                "the entry at its {seat} reads one row and leaves all of it out, by left-out \
+                 member {}",
+                crate::operand::ordinal(*key)
             ),
         }
     }
@@ -1444,6 +1823,36 @@ pub enum ListFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
+    /// [`InputFault::LeftOutRank`].
+    LeftOutRank {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys, from 0.
+        key: usize,
+        /// How many indices the key carries.
+        found: usize,
+        /// How many indices the family is keyed by.
+        rank: usize,
+    },
+    /// [`InputFault::LeftOutTwice`].
+    LeftOutTwice {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys is written again, from 0.
+        key: usize,
+    },
+    /// [`InputFault::SplicedMember`].
+    SplicedMember {
+        /// The list seat it is spliced in at.
+        seat: crate::OperandSlot,
+    },
+    /// [`InputFault::LeftOutRow`].
+    LeftOutRow {
+        /// The list seat the row is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys covers the row, from 0.
+        key: usize,
+    },
 }
 
 impl InputFault {
@@ -1453,6 +1862,20 @@ impl InputFault {
         match self {
             Self::IndexedFamily => ListFault::IndexedFamily,
             Self::IndexRank { seat, found, rank } => ListFault::IndexRank { seat, found, rank },
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
+            Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
+            Self::SplicedMember { seat } => ListFault::SplicedMember { seat },
+            Self::LeftOutRow { seat, key } => ListFault::LeftOutRow { seat, key },
         }
     }
 }
@@ -1462,6 +1885,20 @@ impl From<ListFault> for InputFault {
         match fault {
             ListFault::IndexedFamily => Self::IndexedFamily,
             ListFault::IndexRank { seat, found, rank } => Self::IndexRank { seat, found, rank },
+            ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
+            ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
+            ListFault::SplicedMember { seat } => Self::SplicedMember { seat },
+            ListFault::LeftOutRow { seat, key } => Self::LeftOutRow { seat, key },
         }
     }
 }
@@ -1499,6 +1936,8 @@ impl core::fmt::Display for ListFault {
 pub(crate) struct SlotDimensionFault {
     /// The offending slot.
     pub slot: SlotId,
+    /// What the node's steps are read as, which the slot is said by.
+    pub read: profile::ReadAs,
     /// The kind the address fixes: a scalar slot's dimension, or an
     /// operand's kind, which no expression has.
     pub expected: crate::SlotKind,
@@ -1510,6 +1949,7 @@ impl core::fmt::Display for SlotDimensionFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
             slot,
+            read,
             expected,
             found,
         } = self;
@@ -1517,14 +1957,14 @@ impl core::fmt::Display for SlotDimensionFault {
             crate::SlotKind::Is(kind) if let Some(dim) = kind.dimension() => write!(
                 f,
                 "slot {} needs {} {dim} expression, got {} {found}",
-                slot.label(),
+                slot.label(*read),
                 dim.article(),
                 found.article()
             ),
             _ => write!(
                 f,
                 "slot {} reads {expected}, not {} {found} expression",
-                slot.label(),
+                slot.label(*read),
                 found.article()
             ),
         }
@@ -1579,7 +2019,13 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// boss, its start cap the profile's plane and its end cap `d` up
     /// `z`; a `−` depth is a pocket's tool, the sweep of `|d|` whose
     /// start cap sits `d` along `z` and whose end cap is the profile's
-    /// plane.
+    /// plane. The end off the profile's plane stands `slide` sideways of
+    /// the profile, on either side of it, so the extrude leans; the
+    /// slide moves neither end plane.
+    ///
+    /// The depth and the slide are the form its author wrote, and every
+    /// reader takes the translation they come to
+    /// ([`crate::extrude_translation`]), never the two slots.
     Extrude {
         /// The profile node extruded.
         profile: S::Read,
@@ -1587,6 +2033,10 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// that is zero, or that the band cannot sign, refuses
         /// (`sweep::Extrusion::Distance`).
         distance: S,
+        /// How far the far end stands sideways of the profile along the
+        /// profile's x and its y — Length, [`SlotId::Slide`]`(X | Y)`:
+        /// [`straight`] for an extrude along the profile's normal.
+        slide: [S; 2],
     },
     /// Revolve an upstream profile about an axis in its own plane.
     ///
@@ -1717,6 +2167,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// data: reversing it reverses the produced surface's
         /// v-direction.
         then: Vec<LoftSection<S::Read, S>>,
+        /// Which points of the sections join.
+        matching: LoftMatch<S>,
         /// The v-direction interpolation degree ([`SlotId::VDegree`]);
         /// must satisfy `1 ≤ degree ≤ sections − 1`, checked at
         /// evaluation against the resolved value.
@@ -1900,7 +2352,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     Union {
         /// The members, in fold order (D9: the order is the list's, and
         /// the list is data).
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **The intersect** (DM4): the material in every member, over the
     /// kernel's intersection verb, judged and folded as [`Node::Union`]
@@ -1910,7 +2362,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// piece.
     Intersect {
         /// The members, in fold order.
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **The subtract** (DM4): `from` cut by every tool, its two seats
     /// named, since difference neither commutes nor associates. The cut
@@ -1929,7 +2381,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// The bodies cut away, read as a union's members are, each at
         /// a [`crate::OperandSlot::Cut`] seat, or a family read whole at
         /// [`crate::OperandSlot::Cuts`].
-        tool: crate::Bodies<crate::BodyRead<S>>,
+        tool: crate::Bodies<S>,
     },
     /// **The assemble** (`⊔`, D10 `[operations.operators]`): its
     /// members side by side as the pieces of one body, each a separate
@@ -1945,7 +2397,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// members with the pieces they meet, carrying the `⊔`'s records.
     Assemble {
         /// The members, in graft order.
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **A placement** (D10 `[placement.placement]`): one copy of its
     /// `source` under the one rigid motion its constraints pin, defining
@@ -2195,7 +2647,12 @@ macro_rules! node_rows {
             Node::Extrude {
                 profile: _,
                 distance,
-            } => $out.push((S::Distance, distance)),
+                slide,
+            } => {
+                $out.push((S::Distance, distance));
+                let axes = [crate::SketchAxis::X, crate::SketchAxis::Y];
+                $out.extend(axes.map(S::Slide).into_iter().zip(slide));
+            }
             Node::Fillet {
                 radius,
                 selection: _,
@@ -2236,11 +2693,13 @@ macro_rules! node_rows {
                 first: _,
                 first_id: _,
                 then,
+                matching,
                 v_degree,
             } => {
                 for (k, section) in then.into_iter().enumerate() {
                     $out.extend(section.$rows(k + 1));
                 }
+                $out.extend(matching.$rows());
                 $out.push((S::VDegree, v_degree));
             }
             Node::Sweep {
@@ -2276,14 +2735,10 @@ macro_rules! node_rows {
             Node::Mirror { body, plane: _ } => index_rows!(O::Body, body, $rows, $out),
             Node::Subtract { from, tool } => {
                 index_rows!(O::From, from, $rows, $out);
-                for (seat, cut) in tool.$rows() {
-                    index_rows!(crate::operand::Seats::CUTS.of(seat), cut, $rows, $out);
-                }
+                $out.extend(tool.$rows(crate::operand::Seats::CUTS));
             }
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
-                for (seat, member) in members.$rows() {
-                    index_rows!(seat, member, $rows, $out);
-                }
+                $out.extend(members.$rows(crate::operand::Seats::MEMBERS));
             }
             // A clearance's bounds are lengths, one slot per end of its
             // band.
@@ -2329,11 +2784,22 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
+    /// **What this node's steps are read as**, `None` for a node that is
+    /// written in none: the one place that says which nodes are.
+    pub fn read_as(&self) -> Option<profile::ReadAs> {
+        match self {
+            Node::Profile(_) => Some(profile::ReadAs::Loops),
+            Node::Path(_) => Some(profile::ReadAs::Path),
+            _ => None,
+        }
+    }
+
     /// **A slot's name on this node**: [`SlotId::label`], except where
     /// the address does not carry what a person calls it: a value's
     /// number is named by the freedom it sets
     /// ([`crate::mate::Coord::value_label`]), and a loft station's by
-    /// its move ([`station_label`]).
+    /// its move ([`station_label`]). A path's step is of no loop
+    /// ([`SlotId::label`]).
     pub fn slot_label(&self, slot: SlotId) -> String {
         if let (
             SlotId::StationSlide { section, step } | SlotId::StationSpin { section, step },
@@ -2351,7 +2817,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         ) = (slot, self)
             && bounds.shape() != crate::measure::BoundShape::Within
         {
-            return SlotId::Bound.label();
+            return SlotId::Bound.label(profile::ReadAs::default());
         }
         let value = match slot {
             SlotId::ValueSlide { constraint } | SlotId::ValueSpin { constraint } => {
@@ -2363,7 +2829,8 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             }
             _ => None,
         };
-        value.map_or_else(|| slot.label(), |value| value.coord.value_label())
+        let read = self.read_as().unwrap_or_default();
+        value.map_or_else(|| slot.label(read), |value| value.coord.value_label())
     }
 
     /// The expression in a named slot, `None` if this node type does
@@ -2412,13 +2879,17 @@ impl<P> Node<P> {
     ///
     /// Every arm names its variant's fields, with `_` for the ones that
     /// are not operands, so a reference added to a node does not
-    /// compile until it is stated an operand or not.
+    /// compile until it is stated an operand or not. The body seats
+    /// come first at every kind, read off [`Self::body_reads`], so a body
+    /// read is an operand by construction.
     pub fn operand_rows(&self) -> Vec<(crate::OperandSlot, VarId)>
     where
         P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
-        match self {
+        let bodies = self.body_reads().into_iter();
+        let mut rows: Vec<_> = bodies.map(|(seat, body)| (seat, body.read)).collect();
+        rows.extend(match self {
             // Each constraint's pose reads, in bundle order, `on` before
             // a pose `to`; a world read reads no variable.
             Node::InstantiatePart {
@@ -2436,12 +2907,11 @@ impl<P> Node<P> {
                 v
             }
             Node::Place {
-                source,
+                source: _,
                 target,
                 constraints,
             } => {
-                let mut v: Vec<(O, VarId)> = vec![(O::Source, source.read)];
-                v.push((O::Space, *target));
+                let mut v = vec![(O::Space, *target)];
                 v.extend(side_rows(constraints));
                 v
             }
@@ -2459,6 +2929,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, *profile)],
             Node::Revolve {
                 profile,
@@ -2470,6 +2941,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                matching: _,
                 v_degree: _,
             } => core::iter::once(*first)
                 .chain(then.iter().map(|section| section.profile))
@@ -2507,26 +2979,15 @@ impl<P> Node<P> {
                     .map(|(i, r)| (O::Measured(verb, i), *r))
                     .collect()
             }
-            Node::Split { target, tool } => vec![(O::Target, target.read), (O::Tool, tool.read)],
-            Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
-            Node::Subtract { from, tool } => core::iter::once((O::From, from.read))
-                .chain(
-                    tool.rows_in(crate::operand::Seats::CUTS)
-                        .into_iter()
-                        .map(|(o, r)| (o, r.read)),
-                )
-                .collect(),
-            // In LIST ORDER: the order is the fold's (D9).
-            Node::Union {
-                members,
-            }
-            | Node::Intersect {
-                members,
-            }
-            | Node::Assemble {
-                members,
-            } => members.rows().into_iter().map(|(o, r)| (o, r.read)).collect(),
-        }
+            Node::Split { target: _, tool } => vec![(O::Tool, tool.read)],
+            Node::Mirror { body: _, plane } => vec![(O::Plane, plane.read)],
+            // Body seats alone, in LIST ORDER: the order is the fold's (D9).
+            Node::Subtract { from: _, tool: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ } => Vec::new(),
+        });
+        rows
     }
 
     /// [`Self::operand_rows`], writable, in the same order: the reads a
@@ -2574,6 +3035,7 @@ impl<P> Node<P> {
             Node::Extrude {
                 profile,
                 distance: _,
+                slide: _,
             } => vec![(O::Profile, profile)],
             Node::Revolve {
                 profile,
@@ -2585,6 +3047,7 @@ impl<P> Node<P> {
                 first,
                 first_id: _,
                 then,
+                matching: _,
                 v_degree: _,
             } => core::iter::once(first)
                 .chain(then.iter_mut().map(|section| &mut section.profile))
@@ -2630,14 +3093,14 @@ impl<P> Node<P> {
             }
             Node::Subtract { from, tool } => core::iter::once((O::From, &mut from.read))
                 .chain(
-                    tool.rows_mut_in(crate::operand::Seats::CUTS)
+                    tool.seated_mut_in(crate::operand::Seats::CUTS)
                         .into_iter()
                         .map(|(o, r)| (o, &mut r.read)),
                 )
                 .collect(),
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
                 members
-                    .rows_mut()
+                    .seated_mut_in(crate::operand::Seats::MEMBERS)
                     .into_iter()
                     .map(|(o, r)| (o, &mut r.read))
                     .collect()
@@ -2670,8 +3133,10 @@ impl<P> Node<P> {
     }
 
     /// **What is wrong with this node's indexed reads**, if anything:
-    /// an index at a family argument, or a read carrying other than its
-    /// family's rank of indices.
+    /// an index at a family argument, a read carrying other than its
+    /// family's rank of indices, a splice's or a left-out key carrying more
+    /// or a left-out one none ([`crate::Spell`]: fewer is a row), or a key
+    /// left out twice.
     ///
     /// ONE definition with two callers: the edit doors' per-node checks
     /// and the load door's `validate_document`, each rendering it in its
@@ -2694,15 +3159,68 @@ impl<P> Node<P> {
         {
             return Some(InputFault::IndexedFamily);
         }
+        // A read whose body is gone is a strand (VR7): it refuses at
+        // evaluation, and its family's rank is no longer there to ask.
         self.body_reads().into_iter().find_map(|(seat, read)| {
-            // A read whose body is gone is a strand (VR7): it refuses at
-            // evaluation, and its family's rank is no longer there to ask.
-            let rank = doc.member_rank_fault(read.read, read.at.len())?;
-            Some(InputFault::IndexRank {
-                seat,
-                found: read.at.len(),
-                rank,
-            })
+            let less = self.family_read(seat);
+            // A splice reads a family, or by a shorter key a row of it.
+            let row = |rank| less.is_some() && read.at.len() < rank;
+            if let Some(rank) = doc
+                .member_rank_fault(read.read, read.at.len())
+                .filter(|&rank| !row(rank))
+            {
+                return Some(InputFault::IndexRank {
+                    seat,
+                    found: read.at.len(),
+                    rank,
+                });
+            }
+            let less = less.filter(|less| !less.is_empty())?;
+            let rank = doc.member_rank(read.read);
+            let ranked = less.iter().enumerate().find_map(|(key, at)| {
+                let found = at.len();
+                rank.filter(|&rank| found == 0 || rank < found).map(|rank| {
+                    InputFault::LeftOutRank {
+                        seat,
+                        key,
+                        found,
+                        rank,
+                    }
+                })
+            });
+            ranked.or_else(|| left_out_twice(doc, seat, less))
+        })
+    }
+
+    /// **An entry that this node's list is written with and that no list
+    /// needs**: a splice of one member, or of a row that it leaves out. One
+    /// that `held`, the node as it stood, has already is passed over, so
+    /// that an edit of a list beside one is not refused for it.
+    pub(crate) fn written_splice_fault(
+        &self,
+        doc: &crate::doc::Doc<P>,
+        held: Option<&Self>,
+    ) -> Option<InputFault>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        fn splices<P>(node: &Node<P>) -> Vec<Splice<'_>> {
+            let spliced = |(seat, read)| Some((seat, read, node.family_read(seat)?));
+            node.body_reads().into_iter().filter_map(spliced).collect()
+        }
+        let had = held.map(splices).unwrap_or_default();
+        let one = same_index(doc);
+        splices(self).into_iter().find_map(|(seat, read, less)| {
+            let known = |(_, at, out): &Splice<'_>| (*at, *out) == (read, less);
+            if !read.is_indexed() || had.iter().any(known) {
+                return None;
+            }
+            if doc.member_rank(read.read) == Some(read.at.len()) {
+                return Some(InputFault::SplicedMember { seat });
+            }
+            let all = |key: &Vec<VarId>| crate::key_covers(key, &read.at, &one);
+            let key = less.iter().position(all)?;
+            Some(InputFault::LeftOutRow { seat, key })
         })
     }
 
@@ -2803,8 +3321,45 @@ where
     pub(crate) fn formula_dimension_fault(&self) -> Option<SlotDimensionFault> {
         self.rows()
             .into_iter()
-            .find_map(|(slot, expr)| slot.dimension_fault(expr))
+            .find_map(|(slot, expr)| slot.dimension_fault(self.read_as().unwrap_or_default(), expr))
     }
+}
+
+/// A splice that a node reads: its seat, what it reads, and what it leaves
+/// out.
+type Splice<'n> = (
+    crate::OperandSlot,
+    &'n crate::BodyRead<VarId>,
+    &'n [Vec<VarId>],
+);
+
+/// Whether two indices are one as they are written: one variable, or two
+/// literals of one number.
+fn same_index<P>(doc: &crate::doc::Doc<P>) -> impl Fn(&VarId, &VarId) -> bool + '_ {
+    let literal = |index: VarId| {
+        doc.var_name(index)
+            .is_none()
+            .then(|| crate::edit::written_count(doc, index))
+            .flatten()
+    };
+    move |&a, &b| a == b || literal(a).is_some_and(|n| literal(b) == Some(n))
+}
+
+/// **The first key of `less`, a splice's at `seat`, that names a member
+/// which one before it names too** ([`InputFault::LeftOutTwice`]): the same
+/// key, or a row and a member of it.
+fn left_out_twice<P>(
+    doc: &crate::doc::Doc<P>,
+    seat: crate::OperandSlot,
+    less: &[Vec<VarId>],
+) -> Option<InputFault> {
+    let one = same_index(doc);
+    let twice = |(at, key): (usize, &Vec<VarId>)| {
+        let mut before = less[..at].iter();
+        before.any(|before| crate::operand::keys_meet(before, key, &one))
+    };
+    let key = less.iter().enumerate().position(twice)?;
+    Some(InputFault::LeftOutTwice { seat, key })
 }
 
 /// `f` over each of `a`'s values, in order: the arrays a slot table
@@ -2959,6 +3514,43 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
+    /// **What a loft's sections join by**; `None` for a node that is not
+    /// a loft.
+    #[must_use]
+    pub fn loft_match(&self) -> Option<&LoftMatch<S>> {
+        match self {
+            Self::Loft { matching, .. } => Some(matching),
+            _ => None,
+        }
+    }
+
+    /// [`Self::loft_match`], to write.
+    pub(crate) fn loft_match_mut(&mut self) -> Option<&mut LoftMatch<S>> {
+        match self {
+            Self::Loft { matching, .. } => Some(matching),
+            _ => None,
+        }
+    }
+
+    /// **The ids of the struts a loft's match lists**, in list order, each
+    /// `None` where the strut carries none yet; `None` for a node that is
+    /// not a loft.
+    #[must_use]
+    pub fn loft_strut_ids(&self) -> Option<Vec<Option<StrutId>>> {
+        Some(self.loft_match()?.struts().iter().map(|s| s.id).collect())
+    }
+
+    /// **Writes a door's minted `ids` onto the struts of a loft's match**,
+    /// in list order, one per strut; a node that is not a loft is
+    /// untouched.
+    pub(crate) fn set_loft_strut_ids(&mut self, ids: Vec<StrutId>) {
+        if let Some(matching) = self.loft_match_mut() {
+            for (strut, id) in matching.struts_mut().iter_mut().zip(ids) {
+                strut.id = Some(id);
+            }
+        }
+    }
+
     /// **The operation's output signature** (D10, Operations): the
     /// fixed list of named, typed ports its variant defines, in port
     /// order, possibly none. The insert door mints one variable per
@@ -3017,6 +3609,17 @@ impl<P, S: Slot> Node<P, S> {
     }
 }
 
+/// **The slide of a straight extrude** ([`Node::Extrude`]): the constant
+/// `0` along each of the profile's axes, the far end standing square over
+/// the profile.
+#[must_use]
+pub fn straight() -> [crate::Formula; 2] {
+    [
+        crate::Formula::zero(Dimension::Length),
+        crate::Formula::zero(Dimension::Length),
+    ]
+}
+
 impl<P, S: Slot> Node<P, S> {
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
@@ -3044,9 +3647,14 @@ impl<P, S: Slot> Node<P, S> {
         Ok(match self {
             Node::Profile(p) => Node::Profile(payload(p, f, read)?),
             Node::Path(p) => Node::Path(payload(p, f, read)?),
-            Node::Extrude { profile, distance } => Node::Extrude {
+            Node::Extrude {
+                profile,
+                distance,
+                slide,
+            } => Node::Extrude {
                 profile: read(O::Profile, profile)?,
                 distance: f(distance)?,
+                slide: map_array(slide, f)?,
             },
             Node::Revolve {
                 profile,
@@ -3081,6 +3689,7 @@ impl<P, S: Slot> Node<P, S> {
                 first,
                 first_id,
                 then,
+                matching,
                 v_degree,
             } => Node::Loft {
                 first: read(O::Section(0), first)?,
@@ -3090,6 +3699,7 @@ impl<P, S: Slot> Node<P, S> {
                     .enumerate()
                     .map(|(k, section)| section.try_map(|r| read(O::Section(k + 1), r), f))
                     .collect::<Result<_, E>>()?,
+                matching: matching.try_map(f)?,
                 v_degree: f(v_degree)?,
             },
             Node::Sweep {
@@ -3137,16 +3747,16 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Subtract { from, tool } => Node::Subtract {
                 from: from.try_map(O::From, f, read)?,
-                tool: tool.try_map_in(crate::operand::Seats::CUTS, |o, r| r.try_map(o, f, read))?,
+                tool: tool.try_map_slots(crate::operand::Seats::CUTS, f, read)?,
             },
             Node::Union { members } => Node::Union {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Intersect { members } => Node::Intersect {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Assemble { members } => Node::Assemble {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Place {
                 source,
@@ -3203,11 +3813,11 @@ impl<P, S: Slot> Node<P, S> {
             Node::Split { target, .. } => vec![(O::Target, target)],
             Node::Mirror { body, .. } => vec![(O::Body, body)],
             Node::Subtract { from, tool, .. } => core::iter::once((O::From, from))
-                .chain(tool.rows_in(crate::operand::Seats::CUTS))
+                .chain(tool.seated_in(crate::operand::Seats::CUTS))
                 .collect(),
             Node::Union { members, .. }
             | Node::Intersect { members, .. }
-            | Node::Assemble { members, .. } => members.rows(),
+            | Node::Assemble { members, .. } => members.seated(),
             Node::Place { source, .. } => vec![(O::Source, source)],
             Node::Profile(_)
             | Node::Path(_)
@@ -3237,12 +3847,27 @@ impl<P, S: Slot> Node<P, S> {
         match self {
             Node::Union { members, .. }
             | Node::Intersect { members, .. }
-            | Node::Assemble { members, .. } => members.row_in(Seats::MEMBERS, seat),
+            | Node::Assemble { members, .. } => members.read_in(Seats::MEMBERS, seat),
             Node::Subtract { from, tool, .. } => match seat {
                 crate::OperandSlot::From => Some(from),
-                _ => tool.row_in(Seats::CUTS, seat),
+                _ => tool.read_in(Seats::CUTS, seat),
             },
             _ => find_row(self.body_reads(), seat),
+        }
+    }
+
+    /// **The members a family read at list seat `seat` leaves out**, by
+    /// key: `Some` where the seat reads a family, spliced into the list
+    /// (`…xs`, `…xs less xs[k]`) or as the whole argument, `None` where
+    /// it reads one body or is no list seat.
+    pub fn family_read(&self, seat: crate::OperandSlot) -> Option<&[Vec<S>]> {
+        use crate::operand::Seats;
+        match self {
+            Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
+                members.family_in(Seats::MEMBERS, seat)
+            }
+            Node::Subtract { tool, .. } => tool.family_in(Seats::CUTS, seat),
+            _ => None,
         }
     }
 
@@ -3254,7 +3879,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Mirror { body, .. }, O::Body) => Some(body),
             (Node::Subtract { from, .. }, O::From) => Some(from),
             (Node::Subtract { tool, .. }, _) => tool
-                .rows_mut_in(crate::operand::Seats::CUTS)
+                .seated_mut_in(crate::operand::Seats::CUTS)
                 .into_iter()
                 .find_map(|(at, read)| (at == seat).then_some(read)),
             (
@@ -3263,7 +3888,7 @@ impl<P, S: Slot> Node<P, S> {
                 | Node::Assemble { members, .. },
                 _,
             ) => members
-                .rows_mut()
+                .seated_mut_in(crate::operand::Seats::MEMBERS)
                 .into_iter()
                 .find_map(|(at, read)| (at == seat).then_some(read)),
             (Node::Place { source, .. }, O::Source) => Some(source),
@@ -3280,22 +3905,9 @@ impl<P, S: Slot> Node<P, S> {
         if let Some(role) = self.seat_role(seat) {
             return crate::SlotKind::Is(role.of());
         }
-        // A splice, `…xs`, reads a family whole (D10 `[repetition]`): in
-        // a boolean's members or a subtract's tools alike.
-        let spliced = match (self, seat) {
-            (
-                Node::Union { members, .. }
-                | Node::Intersect { members, .. }
-                | Node::Assemble { members, .. },
-                crate::OperandSlot::Member(i),
-            )
-            | (Node::Subtract { tool: members, .. }, crate::OperandSlot::Cut(i)) => {
-                matches!(members, crate::Bodies::Spelled(entries)
-                    if entries.get(i).is_some_and(crate::Spell::is_splice))
-            }
-            _ => false,
-        };
-        if spliced {
+        // A splice, `…xs`, reads a family (D10 `[repetition]`): in a
+        // boolean's members or a subtract's tools alike.
+        if self.family_read(seat).is_some() {
             return crate::SlotKind::Is(crate::VarKind::Bodies);
         }
         self.body_read(seat)
@@ -3960,6 +4572,149 @@ fn edges_of(
     )
 }
 
+/// **What a node holds beside its reads and its expressions**
+/// ([`Node::own_exprs`]), as [`Node::beside`] says it.
+struct Beside<'a, P, S: Slot> {
+    /// A profile's or a path's program.
+    program: Option<&'a P>,
+    /// A placement's bundle.
+    constraints: &'a [crate::mate::Constraint<S>],
+    /// A loft's sections, by their ids.
+    sections: Vec<SectionId>,
+    /// The struts of a loft's match, by their ids. Where each ends is read
+    /// off the node's own equality, a fraction being an expression.
+    struts: Vec<StrutId>,
+}
+
+impl<P, S: Slot> Node<P, S> {
+    /// What the node holds beside its reads and its expressions. Every kind and
+    /// every field is named, so that one added compiles only once it is
+    /// said here whether it is such a thing.
+    fn beside(&self) -> Beside<'_, P, S> {
+        let nothing = Beside {
+            program: None,
+            constraints: &[],
+            sections: Vec::new(),
+            struts: Vec::new(),
+        };
+        match self {
+            Node::Profile(program) | Node::Path(program) => Beside {
+                program: Some(program),
+                ..nothing
+            },
+            Node::Place {
+                source: _,
+                target: _,
+                constraints,
+            }
+            | Node::Datum {
+                target: _,
+                constraints,
+            }
+            | Node::InstantiatePart {
+                doc_ref: _,
+                interface: _,
+                target: _,
+                constraints,
+            } => Beside {
+                constraints,
+                ..nothing
+            },
+            Node::Loft {
+                first: _,
+                first_id: _,
+                then: _,
+                matching: _,
+                v_degree: _,
+            } => Beside {
+                sections: (self.loft_section_ids().into_iter().flatten().flatten()).collect(),
+                struts: (self.loft_strut_ids().into_iter().flatten().flatten()).collect(),
+                ..nothing
+            },
+            Node::Extrude {
+                profile: _,
+                distance: _,
+                slide: _,
+            }
+            | Node::Revolve {
+                profile: _,
+                axis: _,
+                angle: _,
+            }
+            | Node::Tube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+            }
+            | Node::HollowTube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+                wall: _,
+            }
+            | Node::Sweep {
+                profile: _,
+                path: _,
+                heading: _,
+            }
+            | Node::Fillet {
+                radius: _,
+                selection: _,
+            }
+            | Node::Chamfer {
+                distance: _,
+                selection: _,
+            }
+            | Node::Shell {
+                thickness: _,
+                open: _,
+            }
+            | Node::Draft {
+                walls: _,
+                neutral: _,
+                pull: _,
+                angle: _,
+            }
+            | Node::Split { target: _, tool: _ }
+            | Node::Mirror { body: _, plane: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ }
+            | Node::Subtract { from: _, tool: _ }
+            | Node::World
+            | Node::Space
+            | Node::Measure { primitive: _ }
+            | Node::Assertion(_) => nothing,
+        }
+    }
+}
+
+impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **Every id minted for something the node holds**: its constraints',
+    /// its sections', its struts' and its program's steps'.
+    pub(crate) fn mints(&self) -> Vec<crate::mint::Minted> {
+        use crate::mint::Minted;
+        let Beside {
+            program,
+            constraints,
+            sections,
+            struts,
+        } = self.beside();
+        (constraints.iter().map(|c| Minted::Constraint(c.id)))
+            .chain(sections.into_iter().map(Minted::Section))
+            .chain(struts.into_iter().map(Minted::Strut))
+            .chain(
+                (program
+                    .and_then(P::step_ids)
+                    .into_iter()
+                    .flatten()
+                    .flatten())
+                .map(|&step| Minted::Step(step)),
+            )
+            .collect()
+    }
+}
+
 impl<P, S> Node<P, S>
 where
     P: PartialEq + crate::program::SlotPayload<S>,
@@ -3975,32 +4730,23 @@ where
         if self != other {
             return false;
         }
-        // The expressions no slot addresses ([`payload_expr`]) are
-        // invisible to the slot walk below, so they are compared here:
-        // otherwise a `0.0` and a `-0.0` in an assertion's value would
-        // be one node to every D7 comparator.
-        match (payload_expr(self), payload_expr(other)) {
-            (Some(a), Some(b)) if !a.bit_eq(b) => return false,
-            (Some(_), Some(_)) | (None, None) => {}
-            _ => return false,
-        }
-        // A constraint's own scalars are float payload no slot
-        // addresses, and the `PartialEq` above compares them by value:
-        // they compare here, by bits.
-        if let (Some(a), Some(b)) = (self.bundle(), other.bundle())
-            && (a.len() != b.len() || !a.iter().zip(b).all(|(x, y)| x.bit_eq(y)))
-        {
-            return false;
-        }
-        // Equal payloads have identical slot sets; compare each
-        // slot's literal bits (slots() order is deterministic).
-        self.own_slots()
-            .into_iter()
-            .all(|slot| match (self.expr(slot), other.expr(slot)) {
-                (Some(a), Some(b)) => a.bit_eq(b),
-                (None, None) => true,
-                _ => false,
-            })
+        // That compares floats by their value, so what holds one is compared
+        // again by its bits: otherwise a `0.0` and a `-0.0` would be one
+        // node to every D7 comparator.
+        let Beside {
+            // By its own equality, above.
+            program: _,
+            constraints,
+            // Ids.
+            sections: _,
+            struts: _,
+        } = self.beside();
+        let theirs = other.beside().constraints;
+        // Equal nodes hold as many expressions, in one order.
+        let exprs = (self.own_exprs().into_iter()).zip(other.own_exprs());
+        constraints.len() == theirs.len()
+            && (constraints.iter().zip(theirs)).all(|(a, b)| a.bit_eq(b))
+            && exprs.into_iter().all(|(a, b)| a.bit_eq(b))
     }
 }
 
@@ -4059,6 +4805,154 @@ fn map_constraints<S: Slot, S2: Slot, E>(
         .iter()
         .map(|c| c.try_map(&mut *read, f))
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod bits {
+    use crate::test_support::len;
+    use crate::{
+        BodyRead, Coord, LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram,
+        RecipeNodeId, TargetAxis,
+    };
+    use geom_core::Tol;
+
+    /// **Every expression of a node's own, turned to the other zero alone,
+    /// makes another node of it**, for kinds of node that hold one each
+    /// way, and no two of a node's have one address.
+    #[test]
+    fn each_number_of_each_kind_of_node_is_compared_by_its_bits() {
+        use crate::{
+            AssertionRelation, AuthoredNode, Axis3, Claim, LoftSection, ProgramStep, ProgramTarget,
+            StationMove, TubeWindow, VarId,
+        };
+        let zero = || len(0.0);
+        let read = || Operand::Var(VarId::WORLD);
+        let section = |station| LoftSection {
+            profile: read(),
+            station,
+            id: None,
+        };
+        let slide = || StationMove::Slide {
+            along: Axis3::Z,
+            by: zero(),
+        };
+        let strut = crate::LoftStrut {
+            ends: vec![crate::LoftStrutEnd::Along {
+                piece: crate::DrawnPiece {
+                    step: crate::StepId::new(0, 1),
+                    role: crate::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+                fraction: zero(),
+            }],
+            id: None,
+        };
+        let program = || ProfileProgram {
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Line(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::Turn(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ]),
+                LoopProgram::Circle {
+                    centre: [zero(), zero()],
+                    radius: zero(),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        };
+        let doc = ProfileDoc::empty_derived("r-delta-bits", Tol::witness());
+        let values = || {
+            let by = vec![
+                (Coord::slide(TargetAxis::X), zero()),
+                (Coord::slide(TargetAxis::Y), zero()),
+                (Coord::SPIN, zero()),
+            ];
+            Placed::of(&doc, Vec::new(), by).bundle()
+        };
+        let clearance = |bounds| {
+            Node::Assertion(Claim::Clearance {
+                a: read(),
+                b: read(),
+                bounds,
+            })
+        };
+        let value = |value: f64| {
+            Node::Assertion(Claim::Value {
+                value: len(value),
+                bound: zero(),
+                relation: AssertionRelation::AtMost,
+            })
+        };
+        let nodes: Vec<(&str, usize, AuthoredNode)> = vec![
+            ("profile", 9, Node::Profile(program())),
+            ("path", 9, Node::Path(program())),
+            (
+                "tube",
+                5,
+                Node::HollowTube {
+                    major_radius: zero(),
+                    minor_radius: zero(),
+                    window: TubeWindow::Arc {
+                        t0: zero(),
+                        t1: zero(),
+                    },
+                    wall: zero(),
+                },
+            ),
+            (
+                "loft",
+                5,
+                Node::Loft {
+                    first: read(),
+                    first_id: None,
+                    then: vec![section(vec![slide(), slide()]), section(vec![slide()])],
+                    matching: crate::LoftMatch::Struts(vec![strut]),
+                    v_degree: zero(),
+                },
+            ),
+            (
+                "indexed place",
+                // Its two indices, then a value for each of six freedoms.
+                8,
+                Node::place(
+                    BodyRead::indexed(RecipeNodeId::WORLD, vec![zero(), zero()]),
+                    read(),
+                    values(),
+                ),
+            ),
+            ("datum", 6, Node::datum(read(), values())),
+            ("value", 1, value(0.0)),
+            (
+                "band",
+                2,
+                clearance(crate::ClearanceBounds::Within {
+                    lo: zero(),
+                    hi: zero(),
+                }),
+            ),
+        ];
+        for (kind, count, node) in &nodes {
+            let slots = node.own_slots();
+            let unlike: std::collections::BTreeSet<_> =
+                slots.iter().map(|slot| format!("{slot:?}")).collect();
+            assert_eq!((slots.len(), unlike.len()), (*count, *count), "{kind}");
+            assert!(node.bit_eq(&node.clone()), "{kind}");
+            for slot in slots {
+                let mut other = node.clone();
+                *other.expr_mut(slot).expect("its own slot") = len(-0.0);
+                assert!(!node.bit_eq(&other), "{kind}: {slot:?}");
+                assert!(!other.bit_eq(node), "{kind}: {slot:?}, turned about");
+            }
+        }
+        // What is claimed about has no slot.
+        assert_eq!(value(0.0), value(-0.0), "the premise, by value");
+        assert!(!value(0.0).bit_eq(&value(-0.0)));
+    }
 }
 
 #[cfg(test)]

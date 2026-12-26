@@ -125,7 +125,7 @@ fn rim<T: Real>(cyl: topo::SurfaceKey, carrier: Curve3<T>) -> EdgeCurveSpec<T> {
             wrap: false,
             declared: None,
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     }
@@ -244,7 +244,7 @@ fn try_pipe<T: Decide + AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: T::zero(),
             param_end: T::from_f64(TAU),
         };
@@ -380,7 +380,7 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
     // The resolution is read over the whole surface, caps included: a
     // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
     // unit of the measured area.
-    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.surface_area);
+    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.area_bracket());
     let (vpad, apad) = (
         512.0 * eps * area * (1.0 + 1e-6),
         1536.0 * eps * area / pose.r * (1.0 + 1e-6),
@@ -451,13 +451,13 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval(
             let volume = Interval::pi() * r * r * h;
             let cap = Interval::pi() * r * r;
             let area = Interval::tau() * r * h + cap + cap / Interval::from_f64(pose.theta).cos();
-            for (what, got, pad, exact) in [
-                ("volume", mp.volume, mp.volume_pad, volume),
-                ("area", mp.surface_area, mp.area_pad, area),
+            for (what, got, exact) in [
+                ("volume", mp.volume_bracket(), volume),
+                ("area", mp.area_bracket(), area),
             ] {
                 assert!(
-                    got.lo() - pad <= exact.hi() && exact.lo() <= got.hi() + pad,
-                    "{at}: {what} {got:?} ± {pad:e} must meet the analytic {exact:?}"
+                    got.lo() <= exact.hi() && exact.lo() <= got.hi(),
+                    "{at}: {what} {got:?} must meet the analytic {exact:?}"
                 );
             }
         }
@@ -497,7 +497,7 @@ fn injectivity<T: geom_brep::ScalarLanes + Bounds + CertifiedBounds + topo::AtRe
 /// [`injectivity`] of a hand-built sheet tier 3's local battery refuses
 /// with a first finding whose text holds `finding`: construction state
 /// that is no body, asked on fixture facts
-/// ([`topo::Geometric::fixture`]: the runs tier 3 would keep, no class,
+/// ([`topo::Geometric::fixture`]: none of tier 3's, no class and
 /// no pole), which is all it can be asked on. Red the day tier 3 passes
 /// it, or refuses it another way: the row then says so.
 fn injectivity_of_a_sheet<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
@@ -815,7 +815,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
             pair: SurfacePair::new(cyl, floor),
             selector: geom_brep::CurveSelector::Witness(f.p((-r, 0.0, z0))),
         },
-        carrier: circle,
+        carrier: geom_brep::StatedCurve::new(circle),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     };
@@ -882,7 +882,7 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
                 centre.2 - r * u2.2,
             ))),
         },
-        carrier: lower,
+        carrier: geom_brep::StatedCurve::new(lower),
         param_start: T::zero(),
         param_end: T::from_f64(TAU),
     };

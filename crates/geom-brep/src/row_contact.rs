@@ -11,8 +11,8 @@
 //! exists to exclude, so neither class is ever read off sampled feet: the
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
-//! along a line or conic row, or of two spline charts' nets along a row
-//! they share, straight or an arc.
+//! along a line or conic row, or the angle two spline charts leave the
+//! edge at along a row of both.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
@@ -68,6 +68,37 @@ pub fn analytic_shared_row<T: Decide>(
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
     ))
+}
+
+/// **Whether `carrier` over `(t0, t1)` is a row that reaches a singular
+/// point of either wall's chart**: a cone's ruling to its apex. The shared
+/// row's certificate refuses such a row ([`RowRefusal::Singular`]). False
+/// for a wall whose chart gives the carrier no image, or one that is no
+/// analytic row.
+///
+/// # Errors
+///
+/// As `row_clear_of_singularities`, where a wall's reading is undecided.
+pub fn row_reaches_a_singularity<T: Decide>(
+    walls: [(SurfaceKey, &Surface<T>); 2],
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Result<bool, CertifyError> {
+    for (key, wall) in walls {
+        let Ok(image) = crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band) else {
+            continue;
+        };
+        match row_clear_of_singularities(key, wall, &image, (t0, t1), band) {
+            Ok(()) | Err(CertifyError::Unimplemented) => {}
+            Err(CertifyError::Row {
+                refusal: RowRefusal::Singular,
+                ..
+            }) => return Ok(true),
+            Err(undecided) => return Err(undecided),
+        }
+    }
+    Ok(false)
 }
 
 /// **A row of `wall` keeps clear of its chart's singular points over
@@ -160,18 +191,12 @@ pub fn analytic_row_contact<T: Decide>(
     let [(ka, a, ca), (kb, b, cb)] = walls;
     row_clear_of_singularities(ka, a, ca.pcurve(), span, band)?;
     row_clear_of_singularities(kb, b, cb.pcurve(), span, band)?;
-    row_contact(
-        [(a, ca.pcurve()), (b, cb.pcurve())],
-        carrier,
-        span,
-        extent,
-        band,
-    )
-    .unwrap_or(Err(CertifyError::Unimplemented))
+    row_contact([(a, ca), (b, cb)], carrier, span, extent, band)
+        .unwrap_or(Err(CertifyError::Unimplemented))
 }
 
 /// **A shared row's contact class over the whole row**, its walls each
-/// with its row image of `carrier` over `span`, by the one reader of an
+/// with its certified row image of `carrier` over `span`, by the one reader of an
 /// edge's contact ([`crate::contact`]) at `extent`. `None` where no
 /// identity of that reader reaches the row.
 ///
@@ -182,7 +207,7 @@ pub fn analytic_row_contact<T: Decide>(
 /// [`CertifyError::Escalated`] ([`crate::CertCheck::Transversality`])
 /// where the reader decides neither over a stretch.
 pub(crate) fn row_contact<T: Decide>(
-    walls: [(&Surface<T>, &Pcurve<T>); 2],
+    walls: [(&Surface<T>, &PcurveCache<T>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     extent: Lever<T>,

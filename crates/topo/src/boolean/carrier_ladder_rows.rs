@@ -10,8 +10,8 @@ use geom_brep::carrier_eq::fixtures::{OrientationPose, orientation_in_zero_band}
 use geom_brep::{CarrierEqError, CarrierRelation, PlaneRung, oriented_plane_eq};
 use geom_core::{Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
-use super::BooleanError;
 use super::carrier_pair::{carrier_pair_decided, carrier_pair_relation};
+use super::{BooleanDecision, BooleanError};
 
 fn band() -> geom_core::Band {
     geom_core::Band::linear(Tol::witness()).unwrap()
@@ -77,7 +77,8 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             Err(geom_brep::TorusPoseRefusal::Coincident) => Some(true),
             Err(
                 geom_brep::TorusPoseRefusal::Undecided { .. }
-                | geom_brep::TorusPoseRefusal::CoreDistance { .. },
+                | geom_brep::TorusPoseRefusal::CoreDistance { .. }
+                | geom_brep::TorusPoseRefusal::Spent(_),
             ) => None,
             Ok(_) => Some(false),
         };
@@ -168,7 +169,9 @@ fn an_orientation_decided_zero_ends_as_its_untagged_margin() {
             margin: MarginDiag::value(cos_arm),
             ..diag
         };
-        let text = |d| BooleanError::plane_identity(PlaneRung::Orientation, d);
+        let text = |d| {
+            BooleanError::escalated_on(BooleanDecision::of_plane_rung(PlaneRung::Orientation), d)
+        };
         assert_eq!(
             text(diag).render(geom_brep::recourse::Reading::Build),
             text(untagged).render(geom_brep::recourse::Reading::Build),

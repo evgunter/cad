@@ -43,8 +43,7 @@
 //! there is a located miss ([`PcurveCertifyError::MissLocated`]).
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::k_stats::decide_reported;
-use geom_core::predicate::{Band, Decided, Sign};
+use geom_core::predicate::{Band, Sign};
 use geom_core::{Decide, Margin, Real, Vec3};
 
 use super::trig::{Trig, Trig3};
@@ -66,11 +65,9 @@ geom_core::decisions! {
         FocalSense,
         /// A focal-section image's tube rate is a whole turn.
         FocalTubeRate,
-        /// The bound is zero.
+        /// The residual is zero over the span, from its bound, and where
+        /// that does not show it, from the largest miss on a grid.
         Bound,
-        /// The largest miss sampled is zero, which locates a refused
-        /// bound.
-        Miss,
     }
 }
 
@@ -85,6 +82,7 @@ geom_core::decisions! {
 const GRID_DENSITY: f64 = 16.0;
 
 /// The most points the search reads.
+// work-bound: cap — the bound has refused already, and a miss that the coarser grid does not meet is told as unsettled
 const GRID_CAP: usize = 4096;
 
 /// **The residual of a harmonic image `(u, v)` on `surface` against
@@ -426,7 +424,7 @@ fn spiric_residual<T: Decide>(
 /// [`PcurveCheck::ImageIdentity`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn focal_residual<T: Decide>(
     pcurve: &super::Pcurve<T>,
@@ -483,9 +481,9 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
             Trig3::constant(apex - origin)
                 .times(&q2)
@@ -534,21 +532,21 @@ fn winding_past() -> PcurveCertifyError {
     )
 }
 
-/// The span's midpoint `t_m` and a half-width `h` with every `t` the
-/// interval admits inside `[t_m − h, t_m + h]`: both read off the span's
-/// outer ends, `f64` structure (C6), `h` rounded outward.
+/// A point `t_m` of the span, the middle of its outer ends (`f64`
+/// structure, C6), and the half-width `h` about it: the farther of the
+/// span's two ends, held at `T`, so `h` moves as the ends do. At
+/// `Interval` `h` encloses the distance to the farther end over every
+/// value the ends admit, so its upper end reaches every `t` of the span,
+/// and where an end is no point its lower end does not. At `f64` the
+/// difference is rounded to nearest, so an end can lie outside
+/// `[t_m − h, t_m + h]` by that rounding, as every `f64` bound here can
+/// miss by one.
 fn centre<T: Real>(span: EdgeSpan<T>) -> (T, T) {
-    let (lo, hi) = span.outer;
-    let mid = geom_core::bracket_mid((lo, hi));
-    let h = (hi - mid).max(mid - lo).next_up();
-    (
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
-        //   span's midpoint, a selection: the residual is exact about whichever point it is handed
-        T::from_f64(mid),
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the span's
-        //   half-width about its midpoint, read off its outer ends, f64 structure (C6) rounded outward
-        T::from_f64(h),
-    )
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
+    //   span's midpoint, a selection: the residual is exact about whichever point it is handed
+    let mid: T = T::from_f64(geom_core::bracket_mid(span.outer));
+    let (t0, t1) = span.params;
+    (mid, (t1 - mid).abs().max((mid - t0).abs()))
 }
 
 /// The scalar a free channel is, or the cosine and sine an angle channel
@@ -560,7 +558,7 @@ enum Read<T> {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
@@ -616,9 +614,9 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = free(&v)?;
             Trig3::constant(apex - geom_core::Point3::origin())
                 .plus(&Trig3::along(&slant.scaled(cos_a), axis))
@@ -630,6 +628,11 @@ fn chart_image<T: Real>(
             Trig3::constant(center - geom_core::Point3::origin())
                 .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
                 .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
+        }
+        Surface::Spheroid { .. } => {
+            return Err(PcurveCertifyError::UnsupportedChart {
+                chart: surface.kind(),
+            });
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
@@ -647,36 +650,40 @@ fn chart_image<T: Real>(
 }
 
 /// **The bound's verdict**: `Zero` certifies, and the bound is the
-/// certificate's envelope. Otherwise the miss is read at a grid over the
-/// span and its maximum decided: past the band, a located miss, the
-/// largest the grid saw; else a bound past the band is
-/// [`PcurveCertifyError::ResidualExceeded`] at [`PcurveCheck::Envelope`]
-/// (nothing located, a sum of upper bounds), and one in band
-/// [`PcurveCertifyError::Escalated`] there. A bound that reads negative
-/// is no sum of magnitudes over a positive floor: the image's structure,
-/// read wrong.
+/// certificate's envelope. Where it is not zero the miss is measured at a
+/// grid over the span ([`geom_core::k_stats::decide_measured`]): the largest
+/// that the grid saw, past the band, is a located miss; else the row is
+/// [`PcurveCertifyError::Escalated`] at [`PcurveCheck::Envelope`], between
+/// the two.
 ///
 /// `frequency` is the residual's highest frequency, which sets the grid;
 /// `miss` is the meter `|C(t) − S(P(t))|` at a point.
 pub(super) fn verdict<T: Decide>(
     bound: T,
     frequency: usize,
-    (span, kind): (EdgeSpan<T>, PcurveKind),
+    span: EdgeSpan<T>,
     band: Band,
     miss: impl Fn(T) -> T,
-) -> Result<T, PcurveCertifyError> {
-    let refused = match geom_core::k_stats::decide(ClosedBoundRead::Bound, Margin::of(bound), band)
-    {
-        Ok(Sign::Zero) => return Ok(bound),
-        Ok(Sign::Negative) => {
-            return Err(unheld(
-                kind,
-                "the residual's bound reads negative, which no sum of magnitudes over a \
-                 positive floor does",
-            ));
-        }
-        refused => refused,
-    };
+) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
+    // Formed at `T`, and a bound all the same: the sum of the coefficients'
+    // sizes, which the residual need not reach.
+    let bound = geom_core::Held::bound_read(bound);
+    let measured = || largest_on_a_grid(frequency, span, miss);
+    match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
+        Ok(Ok(passed)) => Ok(passed),
+        Ok(Err(margin)) => Err(PcurveCertifyError::MissLocated { margin }),
+        Err(cause) => Err(PcurveCertifyError::Escalated {
+            check: PcurveCheck::Envelope,
+            sample: 0,
+            cause: cause.erased(),
+        }),
+    }
+}
+
+/// The largest `miss` on [`verdict`]'s grid over `span`. A poisoned one
+/// (a NaN at `f64`, which `max` would drop) is the grid's answer, so no
+/// point is skipped silently.
+fn largest_on_a_grid<T: Real>(frequency: usize, span: EdgeSpan<T>, miss: impl Fn(T) -> T) -> T {
     let (lo, hi) = span.outer;
     #[allow(
         clippy::cast_precision_loss,
@@ -687,43 +694,20 @@ pub(super) fn verdict<T: Decide>(
         let per_radian = GRID_DENSITY * (frequency.max(1) as f64);
         (((hi - lo) * per_radian).ceil() as usize).clamp(2, GRID_CAP)
     };
-    let misses: Vec<T> = (0..=points)
-        .map(|i| {
-            #[allow(clippy::cast_precision_loss)]
-            let t = lo + (hi - lo) * (i as f64 / points as f64);
-            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-            //   place: verdict: a grid point of the span's outer ends where the miss is read to
-            //   locate it, f64 structure (C6), a selection
-            miss(T::from_f64(t))
-        })
-        .collect();
-    // A poison miss on the grid (a NaN at f64, which `max` would drop)
-    // locates nothing: the grid is left unread and the bound's own
-    // refusal is the ending, so no grid point is skipped silently.
-    let largest = if misses.iter().any(|m| m.is_poison()) {
-        None
-    } else {
-        Some(misses.into_iter().fold(T::zero(), T::max))
-    };
-    if let Some(Ok(Decided {
-        sign: Sign::Positive,
-        margin,
-    })) =
-        largest.map(|largest| decide_reported(ClosedBoundRead::Miss, Margin::of(largest), band))
-    {
-        return Err(PcurveCertifyError::MissLocated { margin });
+    let mut largest = T::zero();
+    for i in 0..=points {
+        #[allow(clippy::cast_precision_loss)]
+        let t = lo + (hi - lo) * (i as f64 / points as f64);
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: verdict: a grid point of the span's outer ends where the miss is read to
+        //   locate it, f64 structure (C6), a selection
+        let m = miss(T::from_f64(t));
+        if m.is_poison() {
+            return m;
+        }
+        largest = largest.max(m);
     }
-    Err(match refused {
-        Err(cause) => PcurveCertifyError::Escalated {
-            check: PcurveCheck::Envelope,
-            sample: 0,
-            cause: cause.erased(),
-        },
-        Ok(_) => PcurveCertifyError::ResidualExceeded {
-            check: PcurveCheck::Envelope,
-            sample: 0,
-        },
-    })
+    largest
 }
 
 /// **A closed-form image in the form this door reads**, decided once by
@@ -779,21 +763,14 @@ pub(super) fn certify<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<super::PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<super::PcurveVerdict<T>, PcurveCertifyError> {
     let residual = residual_of((image, form), span, carrier, surface, band)?;
     let miss = |t: T| {
         let p = image.eval(t);
         carrier.eval(t).distance(surface.eval(p.x, p.y))
     };
-    let kind = PcurveKind::of(image);
-    let bound = verdict(
-        residual.bound(),
-        residual.frequency(),
-        (span, kind),
-        band,
-        miss,
-    )?;
-    Ok(super::PcurveCertificate::closed(
+    let bound = verdict(residual.bound(), residual.frequency(), span, band, miss)?;
+    Ok(super::PcurveVerdict::closed(
         0,
         T::zero(),
         bound,

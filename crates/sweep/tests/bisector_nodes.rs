@@ -134,7 +134,7 @@ fn assert_family(
         );
         // The two solids touch at the nodes along curved faces, which
         // the census's cross-solid backstop cannot read yet
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`):
         // that refusal is admitted, and nothing else.
         assert!(
             d.three_prime
@@ -189,16 +189,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let b = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let b = extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
@@ -2164,14 +2157,13 @@ fn slanted_bores_build_every_operation_one_difference_pinched_to_itself() {
 /// bore's and never meeting it. The node pass reads every wall pair whose
 /// boxes overlap, so a reading that refuses for such a pair (here the
 /// parallelism, in band) must pre-empt nothing: at every `α` and every
-/// operation the boolean answers what its own route does — the body, or
-/// at the witness band and `α = 3e-9` the fallback extent's refusal, the
-/// tilt read across the operation's region (`7e-9` there) in band — and
-/// never the node reading's escalation.
+/// operation the boolean answers what its own route does, the body, and
+/// never the node reading's escalation. At the witness band and `α = 3e-9`
+/// the tilt across the operation's region (`7e-9`) is in band, so the two
+/// walls' section is not read, and the two faces clear the pair.
 #[test]
 fn a_tilted_pin_in_a_bore_keeps_its_own_route() {
     let tol = Tol::witness();
-    let witness = geom_core::Band::linear(tol).unwrap().zero() == 1e-9;
     let hole = bored(
         [(-2.0, 2.0), (-2.0, 2.0), (-2.0, 2.0)],
         spin(&cyl(1.0, 3.0), Vec3::new(0.0, 0.0, 1.0), PHI),
@@ -2193,14 +2185,7 @@ fn a_tilted_pin_in_a_bore_keeps_its_own_route() {
             ("pin ∖ bore", topo::subtract(&b, &a, tol)),
         ] {
             let what = format!("α = {alpha:e}, {op}");
-            if witness && alpha == 3e-9 {
-                assert!(
-                    matches!(r, Err(topo::BooleanError::FallbackExtentUnsupported { .. })),
-                    "{what}: the fallback extent's refusal, got {r:?}"
-                );
-            } else {
-                assert!(r.is_ok(), "{what}: builds, got {r:?}");
-            }
+            assert!(r.is_ok(), "{what}: builds, got {r:?}");
         }
     }
 }
@@ -2581,7 +2566,7 @@ fn assert_pipe_cross(
             cut("∖")
         );
         // The two solids touch at the nodes along curved faces
-        // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+        // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
         assert!(
             d.three_prime
                 .as_ref()
@@ -2742,7 +2727,7 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                 for (order, r) in [("A, B", &ab), ("B, A", &ba)] {
                     // At the narrowest band alone, a body that builds may
                     // fail its at-rest volume on a chart junction in band
-                    // (`work/tesslie/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
+                    // (`work/tesslane/main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12.md`).
                     let unmeasured = zero < 1e-11
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })

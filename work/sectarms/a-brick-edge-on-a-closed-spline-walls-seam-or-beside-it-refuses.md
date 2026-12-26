@@ -1,0 +1,56 @@
+---
+id: a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses
+kind: issue
+title: A pocket in the side of a closed spline barrel refuses three ways as its brick's edge stands on the wall's seam, beside it or a little off
+status: open
+opened: 2026-12-24
+priority: P0
+cost: M
+---
+
+The solid is a straight barrel of one closed spline wall, radius about 1,
+z = 0 to 1 (`topo::test_support::barrel_solid(&straight_barrel(), (0.2,
+0.7))`), whose seam is the generator through (1, 0). The tool is a brick
+that makes a pocket in its side: x 0.7 to 3, y from `y0` to 0.3, z 0.3 to
+0.7. On main 1ac9d0096e, alike at ε 1e-6 and 1e-9, and at 1.37e-12 for the
+first two:
+
+| `y0` | `subtract` | `intersect` |
+|---|---|---|
+| 0 | `SplineCrossingUnsettled { operand: B, face_of: A, why: Floor }` | the same |
+| -0.01 | `Join(BooleanJoin(UnpairedLooseEnds { count: 4 }))` | the same |
+| 0.02 | `Escalated { decision: LeverArm(Seam), margin: Invalid }`, predicate `WedgeRead::Arm` | builds, tier 3 |
+
+At `y0 = 0` two of the brick's straight edges pierce the wall on its seam.
+At -0.01 the brick's lower face crosses the wall beside the seam and the
+pocket runs over it. At 0.02 the pocket is clear of the seam, and only the
+subtraction refuses.
+
+These are not the crossing of a spline **edge** at its own knot, which
+builds since PR 10365: the edge here is a line and the wall the spline. None
+of the three is traced, and they may be three causes.
+
+**Perhaps the third row's cause again (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: a
+spheroid stored as a net, less a square post up its axis, refuses the same
+`LeverArm(Seam)` at `WedgeRead::Arm`, as a quarter turn and in four walls. Not
+traced.
+
+## Read 2026-12-26 (nothing run)
+
+Where does the third row's `LeverArm(Seam)` with an invalid margin come from?
+Likely from the must-carry rule asked of a spline pair, not from any length.
+
+- `describe_edges` (`crates/topo/src/boolean/ops.rs`) reads an edge's two faces
+  by `seam_reading`, which reads a spline by its chart. Where they are smooth
+  it goes on to `must_carry_reading` whatever the kinds.
+- `must_carry_over_edge` (`crates/geom-brep/src/dihedral.rs`) reads both faces
+  as `FaceJet::Implicit`. A spline has no implicit form (`implicit.rs` answers
+  poison), and the doc of `must_carry_reads` says that the rule then "answers
+  in band at its first station whatever the geometry".
+- `must_carry_reads` is the test for that, and this call does not ask it.
+- So any edge on that worklist between two spline faces that meet smoothly
+  should refuse so: a piece of the closed wall's own seam, or a net's quarter
+  walls, as the spheroid above. Which edge is on the list at 0.02, and why the
+  pocket's subtraction alone puts it there, is not traced.
+- Next step: a run that names the edge. The first two rows of the table do not
+  come from this place.

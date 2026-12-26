@@ -410,10 +410,16 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   cover, goes on the slate of the live program whose charter it fits
   best** (Ev, 2026-11-03). If that program disagrees, it re-homes the
   item by moving it.
-- **Claiming moves the file.** A program claiming another's item
-  MOVES it into its own directory with
-  `git mv` in the PR that claims it, keeps the id, and sets `parent:`
-  to the unit that carries it.
+- **Whoever works on an item holds the program that it sits in**, so
+  that the board shows who has it, and nobody picks it up twice. An
+  orchestrator that takes on another program's work does one of two
+  things, before it dispatches any of it:
+  - **move the item to its own program**: `git mv` it into its own
+    directory, keep the id, and set `parent:` if a unit of its own
+    carries it;
+  - **take on the other program as well**, where no orchestrator holds
+    it: set that program `active`, and say in its log who has it. It
+    then hands that program back like its own.
 - **A rides-along is its own file**, with `rides_with:` naming its
   carrier. Closing the carrier does not close the passenger; lint
   refuses a live passenger on a closed carrier.
@@ -474,11 +480,12 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   `python3 scripts/work.py territory --base origin/main` on the
   branch. Use `origin/main`, never a bare `main`: in a worktree or
   remote checkout the local `main` ref is typically far behind, and
-  the answer against it is wrong without looking wrong. The command
+  the answer against it would be wrong without looking wrong, so the
+  command refuses a local base that is behind its branch on origin. It
   reads the branch's prefix and diff and names every path another
   program owns, and every path the branch's own program shares with
-  another ("owned by X" against "also claimed by X"). It warns; it
-  does not block. A path it names is a prompt to check what the other
+  another ("owned by X" against "also claimed by X"). Naming a path
+  is a warning and does not block. A path it names is a prompt to check what the other
   program's live rows are doing there, not by itself a coupling.
 - **`keep_out` is for the next reader**, not for a checker. Write one
   when the relationship between two programs' ground is worth

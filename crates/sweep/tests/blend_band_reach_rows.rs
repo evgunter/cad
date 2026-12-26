@@ -5,11 +5,9 @@
 //! convex and concave edges are requested together. Each refusal stands
 //! beside a control that builds. The interval rows read faces that are
 //! not coaxial with the band — planes parallel to its axis, a sphere off
-//! it — and must give f64's verdict. The rest pin the shapes the meter
-//! refuses on a body no chain can blend today: a spine with a tangent
-//! end face (a typed run-out, not an unbounded window) and an open arc
-//! taken over its whole turn
-//! (`work/band/blend-reach-takes-an-open-arc-link-over-the-whole-turn.md`).
+//! it — and must give f64's verdict. The rest read an open link's
+//! window: a spine with a tangent end face (a typed run-out, not an
+//! unbounded window), and an open arc, metered over its own arc alone.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,6 +17,7 @@ use sweep::blend::{BlendError, BlendRequest, fillet_edges};
 use sweep::test_support::{RealizedBody, RevolvedBody, band_reach, corners, finished, keyed};
 use topo::{AtRestBody, Body, EdgeKey, EntityId, validate_geometric};
 
+use crate::common::beside::{Said, said};
 use crate::common::cavity::{brick, cut, edges_with_corners, rod};
 use crate::common::interval::iv;
 
@@ -160,7 +159,7 @@ fn verdicts(
             meets: sweep::blend::Meet::edges(fe),
             size: geom_core::Size::fixture(r),
         },
-        band(),
+        (band(), tol()),
     );
     let at_interval = band_reach(
         &BlendRequest {
@@ -169,7 +168,7 @@ fn verdicts(
             meets: sweep::blend::Meet::edges(ie),
             size: geom_core::Size::fixture(iv(r)),
         },
-        band(),
+        (band(), tol()),
     );
     (at_f64, at_interval)
 }
@@ -240,12 +239,17 @@ fn a_sphere_off_a_circular_band_s_axis_meters_alike_at_both_scalars() {
 /// **A concave boss foot beside a wall hovering `0.05` over the
 /// plate**, a second solid, so no boundary feature on the plate shows
 /// it and only the reach can. At that height the band reaches
-/// `ρ = 0.5677`: the wall `0.05` and `0.06` off the boss refuses, and
-/// `0.075` and `0.1` off it builds.
+/// `ρ = 0.5677`: it reaches the wall `0.05` and `0.06` off the boss, which the
+/// fillet says, and of the wall `0.075` and `0.1` off it nothing is said.
 #[test]
-fn a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach() {
+fn a_concave_boss_foot_reads_a_hovering_wall_in_its_reach() {
     let r = 0.2;
-    for (gap, refuses) in [(0.05, true), (0.06, true), (0.075, false), (0.1, false)] {
+    for (gap, want) in [
+        (0.05, Said::Overlap),
+        (0.06, Said::Overlap),
+        (0.075, Said::Clear),
+        (0.1, Said::Clear),
+    ] {
         let plate = brick(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, 1.0));
         let boss = rod(Point2::new(0.0, 0.0), 0.5, 0.5, 2.0);
         let wall = brick(
@@ -257,11 +261,14 @@ fn a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach() {
         let foot = edges_with_corners(&body, |p| {
             (p.z - 1.0).abs() < 1e-9 && (p.x.hypot(p.y) - 0.5).abs() < 1e-9
         });
-        match (refuses, built(&format!("gap {gap}"), &body, &foot, r)) {
-            (true, Err(e)) => assert!(is_reach(&e), "gap {gap}: {e:?}"),
-            (false, Ok(_)) => {}
-            (_, out) => panic!("gap {gap}: refuses {refuses}, got {out:?}"),
-        }
+        let f = fillet_edges(&body, &foot, r, tol())
+            .unwrap_or_else(|e| panic!("gap {gap}: another solid refuses nothing: {:?}", e.error));
+        assert_eq!(
+            validate_geometric(&f.body, tol()),
+            Ok(()),
+            "gap {gap}: tier 3"
+        );
+        assert_eq!(said(&f.made), want, "gap {gap}: {:?}", f.made);
     }
 }
 
@@ -297,7 +304,7 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
             meets: sweep::blend::Meet::edges(both.clone()),
             size: geom_core::Size::fixture(r),
         };
-        match (refuses, band_reach(&req, band())) {
+        match (refuses, band_reach(&req, (band(), tol()))) {
             (true, Err(BlendError::FaceClearance { at, .. })) => {
                 assert!(
                     matches!(at, EntityId::Edge(_)),
@@ -307,6 +314,70 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
             (false, Ok(())) => {}
             (_, out) => panic!("r {r}: refuses {refuses}, got {out:?}"),
         }
+    }
+}
+
+/// **Two boss feet whose bands meet on the plate**, requested together:
+/// each band is metered against the other's reach, which has no face yet.
+/// `10 mm` into each other no cell clears them, and the refusal says the
+/// floor. Where they just touch, along one point, the reading ends out of
+/// cells and names the cap, though no more would certify them: a miss, as
+/// a wall that just touches a band is
+/// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+/// `10 µm` apart they are clear.
+#[test]
+fn two_boss_feet_meter_each_other_and_say_which_stop_they_met() {
+    // Pinned red at ε 1e-6, where the feet's exact touch escalates their
+    // clearance inside the band and is told neither stop. Red there since
+    // PR 10835 added the row
+    // (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "two boss feet touching at ε 1e-6",
+        &[
+            "gap 0: Escalated { site: Chain, decision: FaceClearance",
+            "margin: MarginDiag(Value(-4.100096529402464e-6",
+            "predicate: Some(\"sweep::BlendDecision::FaceClearance\")",
+        ],
+        two_boss_feet_say_which_stop_they_met,
+    );
+}
+
+fn two_boss_feet_say_which_stop_they_met() {
+    let r = 0.2;
+    for (gap, said) in [(-1e-2, "the floor"), (0.0, "the cap"), (1e-5, "clear")] {
+        let d = 2.0 * (0.5 + r) + gap;
+        let plate = brick(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, 1.0));
+        let plate = finished("the plate", plate, tol());
+        let boss = |x: f64| rod(Point2::new(x, 0.0), 0.5, 0.5, 2.0);
+        let body = fuse(&fuse(&plate, &boss(0.0)), &boss(d));
+        let foot = |x: f64| {
+            edges_with_corners(&body, |p| {
+                (p.z - 1.0).abs() < 1e-9 && ((p.x - x).hypot(p.y) - 0.5).abs() < 1e-9
+            })
+        };
+        let both: Vec<EdgeKey> = foot(0.0).into_iter().chain(foot(d)).collect();
+        let req = BlendRequest {
+            body: &body,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(both),
+            size: geom_core::Size::fixture(r),
+        };
+        let told = match band_reach(&req, (band(), tol())) {
+            Ok(()) => "clear",
+            Err(BlendError::ReachSpent {
+                at: EntityId::Edge(_),
+                ..
+            }) => "the cap",
+            Err(BlendError::FaceClearance {
+                at: EntityId::Edge(_),
+                bounded: true,
+                ..
+            }) => "the floor",
+            Err(e) => panic!("gap {gap}: {e:?}"),
+        };
+        assert_eq!(told, said, "gap {gap}");
     }
 }
 
@@ -321,10 +392,7 @@ fn bulged(pts: Vec<(Point2<f64>, f64)>, z0: f64, z1: f64) -> Body<f64> {
         .expect("the profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol(),
     )
     .expect("the extrusion")
@@ -384,23 +452,19 @@ fn a_spine_into_a_junction_ends_its_window_at_the_shared_section() {
             meets: sweep::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(0.2),
         };
-        band_reach(&req, band()).unwrap_or_else(|e| {
+        band_reach(&req, (band(), tol())).unwrap_or_else(|e| {
             panic!("{what}: the junction's section ends the window, got {e:?}")
         });
     }
 }
 
-/// **An open arc link is read over its whole turn** (filed): the reach
-/// has no ends, so nothing caps it at the boss's flat and the flat, the
-/// face the arc runs into, is metered and refuses — a D-boss's flat
-/// `x = 0.5` and a 120° segment boss's flat `y = −0.5`, wherever a post
-/// stands. The request's verdict names the least of its bounds, and the
-/// flat's is below a post's, so a post across the segment's circle,
-/// clear of the band itself but not certified so, is not what is named.
-/// Each refusal flips when an open arc's reach is bounded by its ends,
-/// whose caps are what would excuse the flat.
+/// **An open arc link is read over its own arc**, ending in the plane of
+/// each face it runs into: a D-boss's flat `x = 0.5` and a 120° segment
+/// boss's flat `y = −0.5`, on the reach's boundary, are not metered, and
+/// a post past the flat clears wherever it stands, on the arc's circle
+/// or off it. A void under the arc itself is in the band and refuses.
 #[test]
-fn an_open_arc_link_s_reach_is_its_whole_turn() {
+fn an_open_arc_links_reach_is_its_own_arc() {
     let plate = || brick(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, 1.0));
     let arc_of = |b: &Body<f64>| -> Vec<topo::EdgeKey> {
         edges_with_corners(b, |q| {
@@ -427,68 +491,68 @@ fn an_open_arc_link_s_reach_is_its_whole_turn() {
         &rod(Point2::new(0.0, 0.0), 1.0, 0.5, 2.0),
         &brick(Point3::new(-2.0, -0.5, 0.0), Point3::new(2.0, 2.0, 3.0)),
     );
-    // The flat of each boss, as `(axis, offset)` of its plane.
-    let (d_flat, segment_flat) = ((0, 0.5), (1, -0.5));
-    for (what, boss, flat, post) in [
+    let reach = |body: &Body<f64>, what: &str| {
+        let req = BlendRequest {
+            body,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(arc_of(body)),
+            size: geom_core::Size::fixture(0.2),
+        };
+        assert!(!req.meets.is_empty(), "{what}: the arc");
+        band_reach(&req, (band(), tol()))
+    };
+    for (what, boss, ((x0, y0), (x1, y1))) in [
         (
             "D boss, post on the circle",
             &d_boss,
-            d_flat,
             ((0.85, -0.1), (1.15, 0.1)),
         ),
         (
             "D boss, post off the circle",
             &d_boss,
-            d_flat,
             ((1.3, -0.1), (1.6, 0.1)),
         ),
         (
             "segment, post across the circle",
             &segment,
-            segment_flat,
             ((-0.1, 0.85), (0.1, 1.15)),
         ),
         (
             "segment, post off the circle",
             &segment,
-            segment_flat,
             ((-0.1, 1.5), (0.1, 1.8)),
         ),
     ] {
-        let ((x0, y0), (x1, y1)) = post;
         let body = fuse(
             &fuse(&finished("the plate", plate(), tol()), boss),
             &brick(Point3::new(x0, y0, 0.5), Point3::new(x1, y1, 2.5)),
         );
-        let req = BlendRequest {
-            body: &body,
-            records: &topo::ContactRecords::default(),
-            meets: sweep::blend::Meet::edges(arc_of(&body)),
-            size: geom_core::Size::fixture(0.2),
-        };
-        assert!(!req.meets.is_empty(), "{what}: the arc");
-        let e = band_reach(&req, band()).expect_err("the whole turn takes in the flat");
-        let BlendError::FaceClearance {
-            at: EntityId::Face(f),
-            bounded: true,
-            ..
-        } = e
-        else {
-            panic!("{what}: a face refused uncertified, got {e:?}");
-        };
-        let surface = body.face_surface(f);
-        let Ok(geom::Surface::Plane { frame, .. }) = surface else {
-            panic!("{what}: a plane face, got {surface:?}");
-        };
-        let (origin, normal) = (frame.origin(), frame.axis());
-        let (k, offset) = flat;
-        let n = normal.normalize();
-        let along = |v: [f64; 3]| v[k];
-        let on_flat = (along([n.x, n.y, n.z]).abs() - 1.0).abs() < 1e-12
-            && (along([origin.x, origin.y, origin.z]) - offset).abs() < 1e-12;
+        reach(&body, what).unwrap_or_else(|e| panic!("{what}: clear of the arc, got {e:?}"));
+    }
+    // Under the arc's middle, outside the ball at `(0.8, 1.8)` in its
+    // own meridian.
+    for (what, boss, lo, hi) in [
+        (
+            "D boss, void under the arc",
+            &d_boss,
+            Point3::new(-0.985, -0.01, 1.96),
+            Point3::new(-0.96, 0.01, 1.98),
+        ),
+        (
+            "segment, void under the arc",
+            &segment,
+            Point3::new(-0.01, -0.985, 1.96),
+            Point3::new(0.01, -0.96, 1.98),
+        ),
+    ] {
+        let hollow = cut(what, boss, &brick(lo, hi));
+        let e = reach(&hollow, what).expect_err("the void stands in the band");
         assert!(
-            on_flat,
-            "{what}: the face named is the flat, got {surface:?}"
+            matches!(
+                e,
+                BlendError::FaceClearance { .. } | BlendError::FaceClearanceUncertified { .. }
+            ),
+            "{what}: got {e:?}"
         );
     }
 }

@@ -94,7 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any_found};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
@@ -122,13 +122,16 @@ geom_core::decisions! {
         /// Two crossing sectors' planes meet in a line, read again at a
         /// longer lever than the pair search read it at.
         GermLine,
+        /// A pair's run holds another pair's cut, nested in it or crossing it,
+        /// asked of every run at the vertex together.
+        CutHeld,
     }
 }
 
 impl super::refusal_routes::OneQuestion for InsertRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder => {
+            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder | Self::CutHeld => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::GermLine => BooleanDecision::SelfCheck(SelfCheck::GermLine),
@@ -1448,6 +1451,7 @@ pub(super) fn reconcile_shared<T: Decide>(
 
 /// The most pairs one vertex's choice of starts reads
 /// ([`choose_starts`]): `2^CHOICE_PAIRS` choices at most.
+// work-bound: cap — refuses as `BooleanError::SharedVertexCrossings`
 const CHOICE_PAIRS: usize = 12;
 
 /// **The starts of the pairs at one shared vertex**, chosen together:
@@ -1522,7 +1526,28 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 
 /// Whether a run at the vertex of one of `members` holds another
 /// member's cut ([`held_cut`]): a held cut's owner. Any run that holds
-/// one answers, whatever another read ([`climb`], [`Answering::Any`]).
+/// one answers, whatever another read ([`climb_any_found`]).
+///
+/// One question, [`InsertRead::CutHeld`]. [`choose_starts`] goes on from
+/// whether a cut is held, which is the answer on the record. Whose it is
+/// is on none, and only names the second partner of the refusal it raises.
+///
+/// **A yes alone does not hold at every member.** A run read in band over a
+/// box and passed over may stop the ladder at a member with a fault: two struts
+/// of one code that tie there at both ends ([`strut_tree`]), or two runs that
+/// tie at one end and whose other ends only the tie's reading orders
+/// ([`tied_held`]). Read alone, this question certifies such a box.
+///
+/// **No choice of starts rests on such a yes.** [`choose_starts`] settles only
+/// where every run answers no, and each no has read the other pairs' cuts
+/// against both ends of its run, decided over the whole box: apart, or tied. A
+/// pair's two starts have the same cuts, so every choice, the ones read before
+/// it too, compares the same ones, and each comparison reads at a member as it
+/// did over the box. A fault is a pattern of those comparisons, and so is met
+/// over the box or at no member
+/// (`starts_rows::a_choice_of_starts_is_every_members`). *Not yet* for a caller
+/// that goes on from a yes, of which there is none
+/// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
     members: &[usize],
@@ -1540,12 +1565,13 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb(Answering::Any, reads, |(run, cuts)| {
-        Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
-    })
-    .into_reading()
-    .and_then(Option::transpose)
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
+    climb_any_found(
+        InsertRead::CutHeld,
+        reads,
+        |(run, cuts)| held_cut(secs, run, &cuts, band),
+        BooleanError::refusal,
+    )
 }
 
 /// Contact `c`'s two vertices as solid `slot` reads it: its own, then
@@ -1679,13 +1705,8 @@ fn held_cut<T: Decide>(
     );
     let before = |p: Cut<T>, q: Cut<T>| walks_before(secs, p, q, band);
     // Any cut the run holds answers, whatever an earlier cut read
-    // ([`climb`], [`Answering::Any`]). The owner is a witness only
-    // (`Answering::Any`'s diagnostic payload): [`choose_starts`] reads
-    // whether a cut is held to choose the pairs' starts, and the owner
-    // only names the second partner of the `SharedVertexCrossings`
-    // refusal it raises where no choice is clear. A cut read in
-    // band is kept by its standing ([`BooleanError::refusal`]), refusing
-    // only where no other cut is held. Within a cut, a strut that nests
+    // ([`climb`], [`Answering::Any`]), its owner a witness as [`blocked`]
+    // says. Within a cut, a strut that nests
     // is not held, and nor is a cut the walk places off the run: two
     // readings, either answering "not held" ([`unheld_walk`]), the walk
     // read past a nesting in band; past the walk, `tied_held` reads only
@@ -1720,7 +1741,7 @@ fn held_cut<T: Decide>(
             _ => true,
         })
     };
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
@@ -2725,21 +2746,16 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 ) -> Result<Leaned<T>, BooleanError> {
     // What the door read of the pair, which the questions below refuse
     // alike declared or not: no class settles them.
-    let read = declared.read(
-        &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-        Coincide::TangentLocus,
-        &[],
-    );
+    let read = declared.declared_read(&[(super::Operand::A, sa.face, super::Operand::B, sb.face)]);
     // A junction's locus is its rim, a BOUND of both sectors, not a line
     // through their interiors: its codes (the rim bound `On`, every other
     // `Out`, `sectors::junction_bound_side`) name the germ's ray as any
     // crossing record's do, so it is read as one. Only a tangency's line
     // lies inside both faces, where the codes name no ray.
-    let tangent = match read {
-        DeclarationRead::Spent(GlueClass::Tangent) => true,
-        DeclarationRead::Spent(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation)
-        | DeclarationRead::Settles(_)
-        | DeclarationRead::Moot => false,
+    let class = declared.class_of(super::Operand::A, sa.face, super::Operand::B, sb.face);
+    let tangent = match class {
+        Some(GlueClass::Tangent) => true,
+        Some(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation) | None => false,
     };
     if !tangent {
         if let Some(fan) = super::fan::Fan::of(sa, sb) {
@@ -3089,9 +3105,8 @@ mod tests {
         )
         .expect_err("mid-band");
         let in_band = || {
-            Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
+            Err(BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
                 diag.erased(),
             ))
         };
@@ -4228,10 +4243,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::SelfCheck(SelfCheck::GermLine),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::SelfCheck(SelfCheck::GermLine))
             ),
             "{err:?}"
         );
@@ -4847,10 +4859,7 @@ mod tests {
                         tie(sign),
                         band
                     ),
-                    Err(BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                        ..
-                    })
+                    Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
                 ),
                 "a tie that {what} refuses"
             );
@@ -5044,3 +5053,15 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "held_cut_question_rows.rs"]
+mod held_cut_question_rows;
+
+#[cfg(test)]
+#[path = "overlapping_pieces_rows.rs"]
+mod overlapping_pieces_rows;
+
+#[cfg(test)]
+#[path = "starts_rows.rs"]
+mod starts_rows;

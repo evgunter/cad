@@ -74,14 +74,11 @@ fn cone_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
 
 fn describe_cones(what: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
-        if let Ok(Surface::Cone {
-            frame, half_angle, ..
-        }) = body.face_surface(k)
-        {
+        if let Ok(Surface::Cone { frame, slope, .. }) = body.face_surface(k) {
             let (apex, axis) = (frame.origin(), frame.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
-                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={half_angle:?}",
+                "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={slope:?}",
                 f.sense.same_sense(),
                 apex,
                 axis
@@ -314,8 +311,14 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     };
     let got = refusal(r1, PI / 6.0);
     assert!(
-        matches!(got, topo::ReplaceFaceError::TogetherAxialEdge { .. }),
-        "conical wedge a 1/12 turn: an edge with no forward span, got {got_at}",
+        matches!(
+            got,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::UsedUp(_),
+                ..
+            }
+        ),
+        "conical wedge a 1/12 turn: an edge whose corners pass, got {got_at}",
         got_at = got.render(geom_brep::recourse::Reading::Build)
     );
     // A wedge of the whole cone, its apex in the body: the apex corner,

@@ -32,6 +32,24 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
     let one = |e| vec![(format!("{kind:?}"), SectionUnbuilt::Carry(e))];
     match kind {
         CarryRefusalKind::Unminted => each("Unminted", NoCarrier::VARIANTS, CarryRefusal::Unminted),
+        CarryRefusalKind::OpenArc => [
+            geom_brep::ConicArcError::SpansUnsettled,
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+            )),
+            geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
+                geom_core::SplineError::KnotRunsNotIncreasing { index: 2 },
+            )),
+        ]
+        .into_iter()
+        .map(|source| {
+            let conic = geom_brep::OpenConic::Hyperbola;
+            (
+                format!("OpenArc({source:?})"),
+                SectionUnbuilt::Carry(CarryRefusal::OpenArc { conic, source }),
+            )
+        })
+        .collect(),
         CarryRefusalKind::NoLane => one(CarryRefusal::NoLane { scalar: "Interval" }),
         CarryRefusalKind::March => one(CarryRefusal::March(geom_brep::SsiError::InvalidMarchTol {
             value: -1.0,
@@ -85,7 +103,7 @@ fn samples(kind: SectionUnbuiltKind) -> Vec<(String, SectionUnbuilt)> {
         SectionUnbuiltKind::Refused => vec![(
             "Refused".to_owned(),
             SectionUnbuilt::Refused(geom_brep::SectionError::DegenerateOperand {
-                what: "a cone's half-angle is not definitely positive",
+                what: "a net's height is poisoned",
             }),
         )],
         SectionUnbuiltKind::Carry => CarryRefusalKind::iter().flat_map(carried).collect(),
@@ -158,6 +176,50 @@ fn a_refused_carry_renders_as_its_refusal() {
     }
 }
 
+/// **A cap reached reading a pair's section is never "not yet"**: the germ
+/// pair stands as the kernel's limit and ends on its last resort, whether
+/// the reading ran out or the march did, and every other cause stands "not
+/// yet".
+#[test]
+fn a_cap_reached_under_a_germ_pairs_section_stands_as_the_kernels_limit() {
+    use geom_core::ladder::Refusal;
+    use geom_core::work::{Allowed, Cap, Counted};
+    const CAP: Cap = Cap::new(
+        &Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = Allowed::fixed(CAP).ran_out(8);
+    let pair = |why| BooleanError::GermSectionUnbuilt {
+        a_face: crate::FaceKey::default(),
+        a_kind: SurfaceKind::Torus,
+        b_face: crate::FaceKey::default(),
+        b_kind: SurfaceKind::Cylinder,
+        why,
+    };
+    let image = || geom_brep::SsiError::WallImage(geom_brep::WallImageStop::Spent(out));
+    for why in [
+        SectionUnbuilt::Refused(geom_brep::SectionError::Spent(out)),
+        SectionUnbuilt::Carry(CarryRefusal::March(image())),
+        SectionUnbuilt::Carry(CarryRefusal::SideRow(image())),
+    ] {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Unsettled)), "{e:?}");
+        let text = e.render(Reading::Build);
+        assert!(
+            text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
+                && text.contains("the kernel's bound of 8 cells ran out"),
+            "{text}"
+        );
+    }
+    for (name, why) in SectionUnbuiltKind::iter().flat_map(samples) {
+        let e = pair(why);
+        assert!(matches!(e.refusal(), Ok(Refusal::Limit)), "{name}");
+    }
+}
+
 /// **The spans of a door-ended arm's text a filed row owns**, admitted
 /// the shared way (`test_utils::refusal::problems_admitting`): an
 /// admission whose span the text no longer holds is itself a problem.
@@ -165,12 +227,12 @@ const ADMITTED: &[Admission<'static>] = &[
     Admission {
         row: "March",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
     Admission {
         row: "SideRow",
         span: "ssi:",
-        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
     },
 ];
 

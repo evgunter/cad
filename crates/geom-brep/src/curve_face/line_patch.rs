@@ -82,8 +82,10 @@
 //!   near cell is grown first, and is a stretch only where its growth
 //!   reads nothing.
 //! - **Anything else** is halved, down to the floor (a cell no wider than
-//!   half the band's zero, or [`CELL_DEPTH`] halvings), where it is a
-//!   stretch.
+//!   half the band's zero), where it is a stretch. A cell still wider after
+//!   [`CELL_DEPTH`] halvings is a stretch too, on that cap
+//!   ([`Unsettled::Spent`]): the floor is asked first, so one that met both
+//!   says the floor.
 //!
 //! A crossing found is **narrowed**, part by part (a half, then the other
 //! way, then at three eighths; across a grown region's knot lines, a
@@ -115,8 +117,10 @@
 //!
 //! Nothing in a stretch is counted. A decision in the gap of a residual
 //! is the stretch's diagnostics; a cell whose weights are not shown
-//! positive is a refusal of the whole reading, and so is a walk past its
-//! budget. Every test on the way is one-sided and leaves nothing
+//! positive is a refusal of the whole reading, and so is a walk past the
+//! cells it may visit ([`CELL_VISITS`]), whatever stretches it had: the
+//! cells it left unread are why the rest of the line is not read. Every
+//! test on the way is one-sided and leaves nothing
 //! ([`geom_core::k_stats::one_sided`]); a refusal leaves what sent the walk
 //! to it, so one that leaves nothing undecided holds at every member of a
 //! box.
@@ -133,9 +137,11 @@
 
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::{binomial_pairs, binomials};
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -162,23 +168,60 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most. The chart's cell walks'
-/// knobs differ by what each walk asks: this one halves until a crossing
-/// reads or a region is within the band, and narrows a found one to the
-/// band's escalation, about forty halvings below a metre-sized cell at
-/// ε 1e-9, before it closes on it ([`CLOSE_DEPTH`]); `spline_incidence`'s (96, with 4096 visits) halves toward one
-/// sample's foot, past the band's zero with headroom; `topo`'s spline
-/// face placement's (48 quarterings, 8192 visits) quarters, each level
-/// two halvings.
+/// How many times an undecided cell is halved at most.
+///
+/// Spending it refuses: a chart's parameters are told apart some twenty
+/// halvings further each way, so a patch more than about 2³² floors across
+/// comes here with its cells still narrowing. A crossing once found is
+/// narrowed under a number of its own ([`NARROW_DEPTH`]). The chart's cell
+/// walks' knobs differ by what each walk asks: this one halves until a
+/// crossing reads or a region is within the band; `spline_incidence`'s (96,
+/// with 4096 visits) halves toward one sample's foot, past the band's zero
+/// with headroom; `topo`'s spline face placement's (48 quarterings, 8192
+/// visits) quarters, each level two halvings.
+// work-bound: cap — the cell is left undecided as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_DEPTH: usize = 64;
+
+/// How many times a found crossing's cell is halved at most toward the
+/// band's escalation (the walk's `narrowed`). The band ends the narrowing
+/// first, about forty halvings below a metre-sized cell at ε 1e-9.
+///
+/// The cell reached holds the crossing, and is the rectangle placed against
+/// the trim.
+// work-bound: construction — the cell reached is the rectangle placed against the trim
+const NARROW_DEPTH: usize = 64;
+
 /// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
-const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
+/// signs (the walk's `closed`): 64 each way, past an `f64`'s resolution of
+/// a cell, so the scalar's own resolution stops it first.
+///
+/// Every region returned holds the crossing, and the parameter stored for it
+/// is read off the region where the closing stopped.
+// work-bound: construction — the parameter stored is read off the region reached
+const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+// work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
+/// [`CELL_DEPTH`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_DEPTH`, as its refusal holds it
+const DEPTH_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_halvings",
+        unit: "halvings of a patch's cell",
+    },
+    CELL_DEPTH,
+);
+/// [`CELL_VISITS`], as the refusal that spends it holds it.
+// work-bound: cap — `CELL_VISITS`, as its refusal holds it
+const VISITS_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_cells",
+        unit: "cells of a patch",
+    },
+    CELL_VISITS,
+);
 /// The cuts a found crossing's cell is narrowed by, in the order tried:
 /// across its longer way at the middle, across its shorter way, then the
 /// same at three eighths.
@@ -190,6 +233,11 @@ const CUTS: [(Fraction, bool); 4] = [
 ];
 
 /// How many times a boundary row is halved at most.
+///
+/// A row not read there leaves its cell to another ray or to be halved, and
+/// the region that a crossing is then found in, whose rectangle is placed
+/// against the face's trim, is another.
+// work-bound: construction — the crossing is found by another ray or in a halved cell, whose region is the one placed
 const ROW_DEPTH: usize = 48;
 
 /// **One crossing of the line with the chart** ([`read`]).
@@ -330,13 +378,25 @@ impl Read {
         proved: P,
         x: T,
     ) -> OneSided {
-        const WHY: &str = "a region whose sides are not shown is cut, or refused";
         match self {
-            Self::Past(band) => one_sided(name, Margin::of(x), band, WHY),
-            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), WHY),
+            Self::Past(band) => one_sided(name, Margin::of(x), band, CUT),
+            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), CUT),
         }
     }
 }
+
+/// Why a region whose sides are not shown is cut. That a crossing found is
+/// there is a proof. That no member of the box is refused is none: one that
+/// reads a wider region whole may find it over a claim, and is a stretch where
+/// the overlap is not shown empty.
+const CUT: &str = "what is shown of a region is true of its parts, and a region refused rests on \
+                   what it was not shown; a member refused for an overlap is drawn for in \
+                   `a_boxs_crossings_are_every_members`";
+
+/// Why a found crossing's region is cut no further where its ends are not
+/// shown apart. What it claims is its rectangle before the cutting.
+const HELD: &str = "a member that cuts on has a smaller region about the same crossing; that it is \
+                    refused for none is drawn for in `a_boxs_crossings_are_every_members`";
 
 /// **What a region was not shown**, off the record until the region is
 /// refused ([`stretch`]).
@@ -373,8 +433,9 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     let mut side = None;
     for x in values {
         let at = read.side_as(name, proved, x);
-        match at.shows() {
-            Some(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
+        let shown = at.prunes(SizedPass::NonZero);
+        match shown {
+            Some(s) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
             }
             Some(_) => return None,
@@ -440,34 +501,31 @@ impl<T: Real> Form<T> {
 
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
+    /// Each binomial enters as the integer or its enclosure
+    /// ([`binomial_pairs`]), so at an enclosure scalar the coefficients
+    /// enclose the exact ones at every degree.
     fn times(&self, other: &Self) -> Self {
         let (du, dv) = (self.du + other.du, self.dv + other.dv);
+        let (wu, wv): (Vec<T>, Vec<T>) = (
+            binomial_pairs(self.du, other.du),
+            binomial_pairs(self.dv, other.dv),
+        );
         let mut c = vec![T::zero(); (du + 1) * (dv + 1)];
         for i in 0..=self.du {
             for j in 0..=self.dv {
                 for k in 0..=other.du {
                     for l in 0..=other.dv {
-                        let w = binomial(self.du, i)
-                            * binomial(other.du, k)
-                            * binomial(self.dv, j)
-                            * binomial(other.dv, l);
+                        let w = wu[i * (other.du + 1) + k] * wv[j * (other.dv + 1) + l];
                         let at = (i + k) * (dv + 1) + (j + l);
-                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
-                        //   constant (a count held as f64): a product of four binomial
-                        //   coefficients, an exact small integer
-                        c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
+                        c[at] = c[at] + w * self.at(i, j) * other.at(k, l);
                     }
                 }
             }
         }
-        for i in 0..=du {
-            for j in 0..=dv {
-                let at = i * (dv + 1) + j;
-                let over = binomial(du, i) * binomial(dv, j);
-                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
-                //   count held as f64): a product of two binomial coefficients, an exact small
-                //   integer
-                c[at] = c[at] / T::from_f64(over);
+        let (ou, ov): (Vec<T>, Vec<T>) = (binomials(du), binomials(dv));
+        for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
+            for (x, v) in line.iter_mut().zip(&ov) {
+                *x = *x / (*u * *v);
             }
         }
         Self { du, dv, c }
@@ -658,10 +716,10 @@ impl<T: Decide> Walk<T> {
                     SplineFaceRead::PastTheBand,
                     Margin::of(x.dot(n)),
                     self.band,
-                    "a region with no coefficient shown past the band is refused",
+                    "a proof: a region with no coefficient shown past the band is refused on it",
                 );
                 wanting.note(&at);
-                matches!(at.shows(), Some(Sign::Positive | Sign::Negative))
+                at.prunes(SizedPass::NonZero).is_some()
             });
             if !past {
                 pending.sides = pending.sides.then(wanting);
@@ -691,16 +749,10 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        let side = prove_one_sided(
-                            LinePatchRead::Cone,
-                            Margin::sign_of(det),
-                            "a region not shown one-to-one is cut, or refused",
-                        );
+                        let side = prove_one_sided(LinePatchRead::Cone, Margin::sign_of(det), CUT);
                         wanting.note(&side);
-                        match side.shows() {
-                            Some(s @ (Sign::Positive | Sign::Negative))
-                                if sign.is_none_or(|k| k == s) =>
-                            {
+                        match side.prunes(SizedPass::NonZero) {
+                            Some(s) if sign.is_none_or(|k| k == s) => {
                                 sign = Some(s);
                             }
                             _ => return None,
@@ -733,12 +785,7 @@ impl<T: Decide> Walk<T> {
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradient_boxes:
-        //   a part's width scales its numerator boxes into chart parameters, a place lifted into T
-        let scale = [
-            T::from_computed(1.0 / (u1 - u0)),
-            T::from_computed(1.0 / (v1 - v0)),
-        ];
+        let width = [cut_width::<T>(u0, u1), cut_width::<T>(v0, v1)];
         let mut out = Vec::with_capacity(4);
         for n in normals {
             let r = form(&|h| n.x * h[0] + n.y * h[1] + n.z * h[2]);
@@ -747,8 +794,8 @@ impl<T: Decide> Walk<T> {
                     .times(&r.derivative(along_u))
                     .less(&r.times(&w.derivative(along_u)));
                 let (lo, hi) = hull(g.c.into_iter())?;
-                // A positive scale keeps each hull's order.
-                out.push((lo * scale[k], hi * scale[k]));
+                // A positive width keeps each hull's order.
+                out.push((lo / width[k], hi / width[k]));
             }
         }
         out.try_into().ok()
@@ -764,12 +811,15 @@ impl<T: Decide> Walk<T> {
     }
 
     /// A cell's extent: the diagonal of its control points' box, on their
-    /// brackets' middles (a place, deciding nothing); NaN for the poison.
+    /// brackets' middles (a place, deciding nothing); NaN where one is no
+    /// finite number.
     fn extent(cell: &Cell<T>) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for x in points(&cell.net) {
             for (k, c) in [x.x, x.y, x.z].into_iter().enumerate() {
-                let c = c.middle().unwrap_or(f64::NAN);
+                let Some(c) = c.middle().filter(|c| c.is_finite()) else {
+                    return f64::NAN;
+                };
                 lo[k] = lo[k].min(c);
                 hi[k] = hi[k].max(c);
             }
@@ -834,14 +884,9 @@ impl<T: Decide> Walk<T> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            let wide = one_sided(
-                LinePatchRead::Narrow,
-                Margin::of(hi - lo),
-                self.band,
-                "a region cut no further holds the crossing still",
-            );
+            let wide = one_sided(LinePatchRead::Narrow, Margin::of(hi - lo), self.band, HELD);
             pending.route.note(&wide);
-            if !wide.shows_positive() || region.depth() >= CELL_DEPTH {
+            if wide.prunes(SizedPass::Positive).is_none() || region.depth() >= NARROW_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -894,13 +939,10 @@ impl<T: Decide> Walk<T> {
     ) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            let apart = prove_one_sided(
-                LinePatchRead::NarrowSpread,
-                Margin::sign_of(hi - lo),
-                "a region cut no further holds the crossing still",
-            );
+            let apart =
+                prove_one_sided(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo), HELD);
             wanting.note(&apart);
-            if !apart.shows_positive() {
+            if apart.prunes(SizedPass::Positive).is_none() {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -1085,7 +1127,7 @@ fn row_parity<T: Decide>(
                 h[1] / h[2],
             );
             wanting.note(&at);
-            at.shows()
+            at.prunes(SizedPass::NonZero)
         };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
@@ -1142,7 +1184,8 @@ pub enum Closing {
     /// The scalar no longer tells the region's two ends apart along the
     /// line: the bracket is as short as the scalar states one.
     Spread,
-    /// The depth cap, with the ends still apart.
+    /// The closing's last halving ([`CLOSE_DEPTH`]), with the ends still
+    /// apart: the bracket keeps the length it came to.
     Depth,
     /// No cut of the region read one part holding the crossing and
     /// every other clear, with the first decision in the gap among them
@@ -1236,9 +1279,9 @@ pub fn read_measured<T: Decide>(
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
             let _ = cut_for.rests();
-            return Err(PatchRefusal::Whole(MeetFault::Unsettled(
-                Unsettled::Exhausted,
-            )));
+            return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
+                Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),
+            ))));
         }
         // A cell inside a claim holds no crossing but its claim's.
         if claims.iter().any(|c| inside(cell.rect, *c)) {
@@ -1261,14 +1304,16 @@ pub fn read_measured<T: Decide>(
                     Grown::Unhulled => return Err(unhulled(pending)),
                     Grown::Open => {
                         cut_for = cut_for.then(pending.all());
-                        undecided(&walk, &mut stack, &mut unread, region, pending);
+                        // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
+                        undecided(&walk, &mut stack, &mut unread, region, pending)?;
                         continue;
                     }
                 }
             }
             Verdict::Open => {
                 cut_for = cut_for.then(pending.all());
-                undecided(&walk, &mut stack, &mut unread, region, pending);
+                // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
+                undecided(&walk, &mut stack, &mut unread, region, pending)?;
                 continue;
             }
         };
@@ -1350,16 +1395,30 @@ fn unhulled<T>(pending: Pending) -> PatchRefusal<T> {
     })
 }
 
-/// An undecided cell (module docs): within the band, a stretch; at the
-/// floor (a cell no wider than half the band's zero, or [`CELL_DEPTH`]
-/// halvings), a stretch; else halved onto the stack.
+/// **Why a cell is cut no further**, or `None` where it is halved: the
+/// floor, asked first, where it is not `wide` (no wider than half the band's
+/// zero), then the halvings it may make ([`CELL_DEPTH`]).
+fn stopped(wide: bool, depth: usize) -> Option<Unsettled> {
+    if !wide {
+        return Some(Unsettled::Floor);
+    }
+    (depth >= CELL_DEPTH).then(|| Unsettled::Spent(Allowed::fixed(DEPTH_CAP).ran_out(depth)))
+}
+
+/// An undecided cell (module docs): within the band, a stretch; cut no
+/// further ([`stopped`]), a stretch; else halved onto the stack.
+///
+/// # Errors
+///
+/// The whole patch's, where the cell has a control point that is no finite
+/// number.
 fn undecided<T: Decide>(
     walk: &Walk<T>,
     stack: &mut Vec<(Cell<T>, Wanting)>,
     unread: &mut Vec<Unread<T>>,
     region: Region<T>,
     mut pending: Pending,
-) {
+) -> Result<(), PatchRefusal<T>> {
     if walk.within(&region, &mut pending) {
         if pending.sides.undecided().is_none() {
             // One residual is decided within the zero all over the region,
@@ -1369,25 +1428,40 @@ fn undecided<T: Decide>(
             pending.route = Wanting::default();
         }
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
-        return;
+        return Ok(());
     }
     let Some(cell) = region.parts.into_iter().next() else {
-        return;
+        return Ok(());
     };
     let floor = Walk::<T>::extent(&cell);
-    // A NaN extent (the poison) is at the floor.
-    let wide = matches!(
-        floor.partial_cmp(&(0.5 * walk.band.zero())),
-        Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal)
-    );
-    if cell.depth >= CELL_DEPTH || !wide {
-        unread.push(stretch(walk, &Region::of(cell), pending, Unsettled::Floor));
-        return;
+    if floor.is_nan() {
+        // No carrier to read a part of: the whole patch, whatever stretches
+        // it had.
+        let _ = pending.all().rests();
+        return Err(PatchRefusal::Whole(MeetFault::Unsupported {
+            pose: "a spline chart with a control point that is no finite number",
+        }));
+    }
+    let wide = floor >= 0.5 * walk.band.zero();
+    if let Some(why) = stopped(wide, cell.depth) {
+        unread.push(stretch(walk, &Region::of(cell), pending, why));
+        return Ok(());
     }
     let (a, b) = walk.halves(&cell, Fraction::Half, false);
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
+    Ok(())
+}
+
+/// A rectangle's width between two cuts, which are places: what brings the
+/// derivatives over a part's own unit parameters to the chart's
+/// ([`Walk::gradient_boxes`]). The cone test joins the parts' boxes, so
+/// their widths against each other can set its sign. The scaled boxes hold
+/// the chart's gradients wherever the cuts were put, so the verdict is as
+/// sound at any.
+fn cut_width<T: Real>(lo: f64, hi: f64) -> T {
+    T::from_place(hi) - T::from_place(lo)
 }
 
 /// The rectangle cut at `fraction` along `u` (`along_u`) or `v`: the
@@ -1424,6 +1498,8 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 
 /// An unread region's stretch, and what it rests on, on the record: its
 /// diagnostics where one of its sides fell in the gap, else the limit `why`.
+/// A cap is told only of a region with no side there: one with a side in the
+/// gap may be undecided at any size.
 /// What sent the walk here ([`Pending::before`], [`Pending::route`]) goes
 /// with either where a narrower box may decide it, so a stretch that leaves
 /// nothing undecided is one at every member.
@@ -1576,6 +1652,63 @@ mod rows {
         let h = core::f64::consts::FRAC_1_SQRT_2;
         let weights = vec![1.0, 1.0, h, h, 1.0, 1.0];
         NurbsSurface::new(knots(2), knots(1), control, weights).unwrap()
+    }
+
+    /// **A form's product encloses the exact one past the binomials an
+    /// `f64` holds.** Two terms that nearly cancel: `u`-rows with a one at
+    /// `i` and `i + 1`, and with a one at `k − i` and a minus one at
+    /// `k − i − 1`, whose product's coefficient `k` is
+    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. A
+    /// lattice of such coefficients is held against the exact ones, at the
+    /// degrees a patch of degree 30 reads its gradient at and past row 56
+    /// in one factor. The terms' own outward rounding is wider than half
+    /// an ulp, so this row does not see a weight that was rounded: the row
+    /// on the weights does (`geom_core::spline::pieces`,
+    /// `a_pair_of_binomials_encloses_its_integer`).
+    #[test]
+    fn a_forms_product_encloses_at_every_degree() {
+        use crate::exact_q::Q;
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        // Pascal's rows in exact integers.
+        let row = |n: usize| -> Vec<Q> {
+            let one = || num_bigint::BigInt::from(1);
+            let mut row = vec![one()];
+            for _ in 0..n {
+                let mut next = vec![one()];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(one());
+                row = next;
+            }
+            row.into_iter().map(Q::whole).collect()
+        };
+        let bump = |n: usize, at: usize, second: f64| Form::<Interval> {
+            du: n,
+            dv: 0,
+            c: (0..=n)
+                .map(|i| match i {
+                    _ if i == at => 1.0,
+                    _ if i == at + 1 => second,
+                    _ => 0.0,
+                })
+                .map(|x| Interval::from_bounds(x, x))
+                .collect(),
+        };
+        for (m, n) in [(30, 29), (57, 6)] {
+            let (a, b, over) = (row(m), row(n), row(m + n));
+            for i in (0..m).step_by(3) {
+                for j in (0..n).step_by(5) {
+                    let held = bump(m, i, 1.0).times(&bump(n, j, -1.0));
+                    let k = i + j + 1;
+                    let exact = a[i + 1].mul(&b[j]).sub(&a[i].mul(&b[j + 1])).div(&over[k]);
+                    let x = held.c[k];
+                    assert!(
+                        exact.within(x.lo(), x.hi()),
+                        "({m}, {n}) at ({i}, {j}): {x:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -1769,6 +1902,144 @@ mod rows {
         line([o.x, o.y, o.z], [d.x, d.y, d.z])
     }
 
+    /// **The cone test reads a region's parts at the chart's one scale.** A
+    /// flat sheared sheet cut at `u = 0.1` into two cells of widths `0.1`
+    /// and `0.9`: its gradients are the same all over, so the region of both
+    /// is shown one-to-one. Red where the widths are dropped: each part's
+    /// `u` derivatives are then over its own unit, nine times apart, and
+    /// the joined boxes' determinants take both signs.
+    #[test]
+    fn a_region_of_two_unequal_parts_is_read_at_one_scale() {
+        let m = |k| NonZeroUsize::new(k).unwrap();
+        let across = Knots::new(vec![(0.0, m(2)), (0.1, m(1)), (1.0, m(2))], 1).unwrap();
+        let mut control = Vec::new();
+        for u in [0.0, 0.1, 1.0] {
+            for v in [0.0, 1.0] {
+                control.push(Point3::new(u + 1.5 * v, u + v, 0.0));
+            }
+        }
+        let s = NurbsSurface::new(across, knots(1), control, vec![1.0; 6]).unwrap();
+        let Cut { cells, pu, pv } = Cut::of(&s, Vec3::zero()).unwrap();
+        let walk = Walk {
+            frame: Frame::of(&line([1.0, 0.8, -0.5], [0.0, 0.0, 1.0])),
+            span: (0.0, 1.0),
+            pu,
+            pv,
+            band: band(),
+            cut: cells,
+            domain: [0.0, 1.0, 0.0, 1.0],
+        };
+        let region = walk.region([0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(region.parts.len(), 2, "a part of each cell");
+        let shown = walk.one_to_one(&region, &mut Wanting::default());
+        assert!(shown.is_some(), "the sheet is one-to-one");
+    }
+
+    /// **A cell's floor is asked before its halvings**: each stop says
+    /// itself, and a cell that met both says the floor. Mutant: the halvings
+    /// asked first.
+    #[test]
+    fn a_cell_at_its_floor_and_its_last_halving_says_the_floor() {
+        assert_eq!(stopped(true, CELL_DEPTH - 1), None);
+        assert_eq!(stopped(false, 3), Some(Unsettled::Floor));
+        assert_eq!(stopped(false, CELL_DEPTH), Some(Unsettled::Floor));
+        let Some(Unsettled::Spent(cap)) = stopped(true, CELL_DEPTH) else {
+            panic!("a wide cell at its last halving is out of halvings")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_halvings", CELL_DEPTH)
+        );
+    }
+
+    /// A square pyramid's flank pinched at its tip, the origin, `size`
+    /// across: one cell, its side `u = 1` one point.
+    fn pinched(size: f64) -> NurbsSurface<f64> {
+        let control = [[-0.5, -0.5, -0.7], [0.5, -0.5, -0.7], [0.0; 3], [0.0; 3]]
+            .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
+            .to_vec();
+        NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A net with a control point that is no number is refused whole**, as
+    /// unreadable and on no cap, whichever of the four it is. Mutant: the
+    /// extent's bounds taken past a NaN, which walks every cell and says the
+    /// cap.
+    #[test]
+    fn a_net_with_no_number_in_it_is_refused_whole() {
+        let through = line([0.1, 0.1, -1.0], [0.0, 0.0, 1.0]);
+        for bad in [f64::NAN, f64::INFINITY] {
+            for k in 0..4 {
+                let mut control = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]
+                    .map(|[x, y]| Point3::new(x, y, 0.0))
+                    .to_vec();
+                control[k].z = bad;
+                let net = NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap();
+                let got = read(&through, (0.0, 2.0), &net, band());
+                assert!(
+                    matches!(got, Err(PatchRefusal::Whole(MeetFault::Unsupported { .. }))),
+                    "{bad} at {k}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A face says which end its walk met**, on a line `1.2` zeros past the
+    /// flank's tip, with a gap too narrow for a side to fall in. At `1` m the
+    /// cells come to the floor well inside their halvings; at `10¹⁰` m the
+    /// halvings run out above it; at `10⁹` m the last halving reaches it too,
+    /// and the floor is said. Mutants: the halvings asked first (`10⁹` says
+    /// the cap); the cap told as the floor (`10¹⁰` does).
+    #[test]
+    fn a_walk_past_a_tip_says_its_floor_or_its_cap() {
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let past = line([1.2e-9, -1.0, 0.0], [0.0, 1.0, 0.0]);
+        for (size, last, spent) in [(1.0, false, false), (1e9, true, false), (1e10, true, true)] {
+            let mut m = Measure::default();
+            let got = read_measured(&past, (0.0, 2.0), &pinched(size), tight, &mut m);
+            let Err(PatchRefusal::Stretches { unread, .. }) = got else {
+                panic!("{size:e}: a line within the band of a tip is not read: {got:?}")
+            };
+            assert_eq!(m.depth == CELL_DEPTH, last, "{size:e}: {m:?}");
+            let says = |want: fn(&Unsettled) -> bool| {
+                (unread.iter()).any(|u| matches!(&u.fault, MeetFault::Unsettled(why) if want(why)))
+            };
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Floor)),
+                !spent,
+                "{size:e}"
+            );
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Spent(_))),
+                spent,
+                "{size:e}"
+            );
+        }
+    }
+
+    /// **A line touching a bowl runs out of the cells a walk may visit**, and
+    /// the whole reading is refused on that cap, not on the stretches read
+    /// before it.
+    #[test]
+    fn a_walk_along_a_touch_that_runs_out_of_cells_says_so() {
+        // `z = x² + y²` over a unit square about the origin.
+        let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
+        let control = (row.iter())
+            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1)))
+            .collect();
+        let bowl = NurbsSurface::new(knots(2), knots(2), control, vec![1.0; 9]).unwrap();
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let touch = line([-1.0, 0.1, 0.01], [1.0, 0.0, 0.0]);
+        let got = read_measured(&touch, (0.0, 2.0), &bowl, tight, &mut Measure::default());
+        let Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(cap)))) = got else {
+            panic!("a touch is walked past its cells: {got:?}")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_cells", CELL_VISITS)
+        );
+    }
+
     #[test]
     fn a_crossing_on_a_knot_line_is_read_once() {
         // `u = 0.5` is a cut between cells: the crossing lies on both
@@ -1939,8 +2210,10 @@ mod rows {
     }
 
     /// Fuzz: a box of lines the patch reads whole reads as every member
-    /// does, and a box it refuses with nothing on the record claims no
-    /// more than that it did not settle.
+    /// does, none of them refused where the box leaves nothing, and a box it
+    /// refuses with nothing on the record claims no more than that it did not
+    /// settle. No member drawn so far has reached the claimed-rectangle overlap
+    /// rule, the one step that no proof covers.
     #[test]
     fn a_boxs_crossings_are_every_members() {
         std::thread::scope(|scope| {
@@ -1964,7 +2237,7 @@ mod rows {
             (s >> 11) as f64 / (1u64 << 53) as f64
         };
         let on = |x: f64| <Interval as Real>::from_f64(x);
-        let (mut read_whole, mut refused, mut wrong) = (0, 0, 0);
+        let (mut read_whole, mut refused, mut wrong, mut stopped) = (0, 0, 0, 0);
         {
             let boxed_chart = chart.fixture_at(on);
             for _ in 0..80 {
@@ -2000,9 +2273,14 @@ mod rows {
                         for _ in 0..4 {
                             let mut m = |x: f64| x + (2.0 * unit() - 1.0) * r;
                             let l = line([m(o[0]), m(o[1]), m(o[2])], d);
-                            if let Ok(own) = read(&l, span, chart, band()) {
-                                let own: Vec<Sign> = own.iter().map(|c| c.incidence).collect();
-                                wrong += usize::from(signs(&own) != signs(&have));
+                            match read(&l, span, chart, band()) {
+                                Ok(own) => {
+                                    let own: Vec<Sign> = own.iter().map(|c| c.incidence).collect();
+                                    wrong += usize::from(signs(&own) != signs(&have));
+                                }
+                                Err(_) => {
+                                    stopped += usize::from(rec.recorded().escalations.is_empty());
+                                }
                             }
                         }
                     }
@@ -2022,6 +2300,6 @@ mod rows {
             }
         }
         assert!(read_whole > 10 && refused > 5);
-        assert_eq!(wrong, 0);
+        assert_eq!((wrong, stopped), (0, 0), "members read otherwise, refused");
     }
 }

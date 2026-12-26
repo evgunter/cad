@@ -67,6 +67,10 @@ mod a_foreign_carrier_splits_at_each_c0_knot;
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
+mod a_printed_curve_that_bulges_between_samples_is_measured;
+#[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
+mod a_printed_rim_is_read_on_its_own_stretch;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
@@ -77,8 +81,14 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_rim_on_uneven_weights_that_dips_is_never_sound.rs"]
+mod a_rim_on_uneven_weights_that_dips_is_never_sound;
+#[path = "a_rim_that_comes_back_to_the_plate_is_never_sound.rs"]
+mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_ruled_vase_comes_back.rs"]
+mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -95,6 +105,10 @@ mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
+#[path = "a_swept_bar_round_trips.rs"]
+mod a_swept_bar_round_trips;
+#[path = "a_turned_seam_round_trips.rs"]
+mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
@@ -119,6 +133,8 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_length_is_read_in_its_own_contexts_unit.rs"]
+mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
 #[path = "freecad.rs"]

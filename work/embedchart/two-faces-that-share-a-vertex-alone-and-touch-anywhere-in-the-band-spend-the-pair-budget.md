@@ -87,6 +87,13 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
 
 `every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` still lists it at 20 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
 
+**Slower on 2026-12-25.** The same row was still running after 2 h 31 min at
+`25653778f81`, with no verdict, on a loaded box. Crown 0 took 228 s at rest and
+205 s turned at `eceb1b21f0e`, 214 s and 208 s at `25653778f81`; crown 84 took
+96 s and 113 s at rest. So PR 10905, which is between the two, did not do it:
+the pairs asked are equal, and none reads `Embedded`. How much of the rise over
+48 to 73 s is the box is not separated, and no merge is named.
+
 ## 2026-12-23: the slanted rims row spends the pair budget at ε 1e-6 (GREEN lane C)
 
 `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses` (slow set, added by #9557) stops at ε 1e-6 on nightly run 51255719130 (main `d35fffba5b`), the first night whose 1e-6 leg reached it:

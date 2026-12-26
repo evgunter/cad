@@ -76,8 +76,10 @@ face.
 ## DM3 — A member is read by index; a split's halves are ports
 
 - **A split defines two `Body` outputs**, `above` and `below`, each a
-  variable with its own table of names. A name is scoped by the variable
-  that holds its body (N1), so a half's names do not spell the half.
+  variable with its own table of names. What the split only passes on
+  keeps its name, and the variable says which half it is read in. What
+  the split makes or divides says its half (N1), since the halves can
+  meet again in one body.
   Reading the split as a whole names no one output, and refuses.
 - **A member of a family is read as `xs[i]`**, one `Count` expression
   per index, inside a binder or outside one, and that is the only way to
@@ -92,10 +94,13 @@ face.
   and `Union([xs[0], …])` name alike: they read the same things.
 - **A selection reads one body**, so it reads a member the same way:
   `Select { body: xs[i], names }`.
-- **At a mate's side an index is absent, a literal, or a free `Count`
-  variable**, because the mate's walk reads the member off the document
-  and never off an evaluated value. One defined by an expression refuses
-  (`SideIndex`).
+- **A mate's side is a seat like any other**, so its index may be any
+  `Count` expression. What has to know the member without evaluating
+  refuses, naming the mate, where an expression picks it: today that is
+  `split`, which records a mate that crosses the cut. *Not yet*: such an
+  index is refused at a mate's side (`SideIndex`), and `split` passes
+  over the mate in silence
+  (`work/refs/a-split-passes-over-a-mate-whose-member-an-expression-picks.md`).
 - **A slot admits its kind.** A body slot refuses a profile, and refuses
   a family with the recourse `{k in xs: op(xs[k])}`. A list slot takes a
   family whole (DM4).
@@ -119,11 +124,10 @@ the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
 as a member's is: one outside the family's range is unresolved and typed,
-and the members that stay keep their own keys and names. Every reader
-of a `Bodies` takes any of these. *Not yet:* a family less a member
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`). A list of one builds that body, and an empty
-one builds the typed empty body, so a family whose count reaches 1 or 0
-still builds. *Not yet:* naming a written-out list so that several
+and the members that stay keep their own keys and names. Every reader of
+a `Bodies` takes any of these. A list of one builds that body, and an
+empty one builds the typed empty body, so a family whose count reaches 1
+or 0 still builds. *Not yet:* naming a written-out list so that several
 readers share it
 (`work/selfref/a-written-out-list-of-bodies-cannot-be-named.md`).
 
@@ -134,20 +138,20 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation wraps the
-  name of what it carries in `From { read, of }`, where `read` is the
-  variable the body came through and `of` its name there. One segment
-  serves every operation and every seat.
-  - The key is the read, not the node that minted the inner name, since
-    two placements of one body carry identical tables; nor the operation
-    read, since two outputs of one operation are two variables.
+- **A name records neither the depth nor the read.** An operation that
+  gathers bodies passes on their names (names README, N1), since in a run
+  of operations the read is the depth. What has to be told apart is told by
+  what made it several: two placements of one body by the placements' marks,
+  and an assemble's pieces by the ids that its members got when they were
+  listed.
   - No position is recorded, so removing a member leaves the others'
     names alone.
 - **`SetMembers` is the one edit to a list**, and it states the whole
   new list. It refuses a member that is not live, a cycle, and a family
   written as one member. A loft's sections may be re-pointed by it, but
   are added, dropped and reordered by `SetLoftSections`, since each
-  after the first carries a station.
+  after the first carries a station. The same edit writes the loft's
+  match, since each strut of one ends once on every section.
 - **What follows the list's order says so.** The order is the author's
   statement. It decides which description a glue keeps (the first
   listed; a subtract keeps `from`'s) and which member a refused fold
@@ -172,7 +176,7 @@ parents. This is why:
 - **A row names member cells.** One the fold minted is spelled as the
   member cells it is made of, so one fact has one spelling. Its relation
   is `Meet`, the carriers sharing a point; `OnCarrier` stays only for
-  one member vertex on one member cell.
+  one member's own vertex or edge on one member cell.
 - **A step builds the same body and rows from a verdict it is handed as
   from one it decides.**
 
@@ -225,8 +229,9 @@ returns to what it carried; a name it minted is stranded.
 
 The edit stays legal, because a name is not an edge. But a consequence
 nobody sees until the next evaluation is what an edit's maintenance
-report exists to prevent, so the door reports every name whose referent
-the edit removed, typed, on `Applied.maintenance`. That covers names in
+report exists to prevent. A read that an edit leaves unresolved is
+reported by that edit too (DESIGN `[recipe.unresolved]`). For names, the
+door reports every one whose referent the edit removed, typed, on `Applied.maintenance`. That covers names in
 payloads, in selections and in the appearance store
 (`StrandedAppearance`). The N5 ladder still diagnoses them, and `Rebind`
 repairs them.
@@ -266,8 +271,10 @@ could; and `crates/profile` has no word for an authored step.
   only the direction, so a segment keeps its number or is reflected (`s
   ↦ n − 1 − s`).
 - **A canonical segment is a position, not a name**, and the same anchor
-  pairs each with the piece whose name it has. A loft pairs position `k`
-  of every section into one wall, named by the pieces it joined.
+  pairs each with the piece whose name it has. A loft's match says which
+  point of each section a strut joins; `in_order` takes vertex `k` of
+  every section, which is a position. A wall is named by the pieces it
+  lies on.
 - **The anchor is checked** against canonicalization's own record of the
   reversal. A disagreement is the evaluation contradicting itself, and
   asserts. A record that is absent or misshapen refuses.

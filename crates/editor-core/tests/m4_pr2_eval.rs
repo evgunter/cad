@@ -10,7 +10,7 @@
 use crate::fixture;
 
 use editor_core::Halted;
-use editor_core::test_support::{evaluate, evaluate_to_a_stop};
+use editor_core::test_support::evaluate_to_a_stop;
 use editor_core::{
     BooleanValue, CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, SlotId,
     ValuePayload,
@@ -18,18 +18,6 @@ use editor_core::{
 use fixture::{die, len};
 use geom_core::Tol;
 use topo::{Body, validate, validate_closed};
-
-fn run(
-    doc: &editor_core::ProfileDoc,
-    prior: Option<&Evaluation<f64>>,
-    parallel: bool,
-) -> Evaluation<f64> {
-    let opts = EvalOptions {
-        parallel,
-        ..EvalOptions::default()
-    };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
-}
 
 /// The final boolean body of an evaluation.
 fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &Body<f64> {
@@ -116,7 +104,7 @@ fn final_body(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> &Body<f64>
 #[test]
 fn doc_param_edit_recomputes_the_param_cone() {
     let d = die();
-    let full = run(&d.doc, None, false);
+    let full = fixture::run_after(&d.doc, None, &fixture::parallel(false));
     // pip_depth 0.125 → 0.0625: every pip master extrude and all 42
     // downstream pip nodes recompute; the 7 profiles
     // and the cube extrude are reused.
@@ -135,7 +123,7 @@ fn doc_param_edit_recomputes_the_param_cone() {
         )
         .unwrap()
         .doc;
-    let memo = run(&edited, Some(&full), false);
+    let memo = fixture::run_after(&edited, Some(&full), &fixture::parallel(false));
     assert_eq!((memo.recomputed, memo.reused), (48, 8));
     let vol = topo::test_support::pinned_volume(
         "the measured body",
@@ -171,9 +159,10 @@ fn a_parameter_driven_depth_builds_on_the_side_its_sign_says() {
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(h.clone(), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let heights = |doc: &ProfileDoc| {
-        let ev = run(doc, None, false);
+        let ev = fixture::run_after(doc, None, &fixture::parallel(false));
         let body = match &ev.value(block).expect("the block builds").payload {
             ValuePayload::Body(b) => b,
             other => panic!("expected a body, got {}", other.kind_name()),
@@ -229,7 +218,7 @@ fn poisoning_hits_descendants_only_and_is_walkable() {
         )
         .unwrap()
         .doc;
-    let ev = run(&broken, None, false);
+    let ev = fixture::run_after(&broken, None, &fixture::parallel(false));
 
     // The root cause: Failed with (node, slot) context, unaltered.
     match crate::fixture::own_failure(&ev, d.pz_extrude) {
@@ -318,6 +307,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: small_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big_p) = fixture::on_frame(
@@ -332,6 +322,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         Node::Extrude {
             profile: big_p.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, big) = fixture::slid(doc, small, big, [0.0, 0.0, -1.0]);
@@ -350,7 +341,7 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
             members: editor_core::Bodies::spelled(vec![sub.into(), big.into()]),
         },
     );
-    let ev = run(&doc, None, false);
+    let ev = fixture::run_after(&doc, None, &fixture::parallel(false));
     match &ev.value(sub).expect("empty is a VALUE").payload {
         ValuePayload::Boolean(BooleanValue::Empty) => {}
         other => panic!("expected typed empty, got {}", other.kind_name()),
@@ -379,6 +370,7 @@ fn split_evaluates_both_parts_role_tagged() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // The tool: the plane z = 0.5 read off the cube, its normal +z
@@ -391,7 +383,7 @@ fn split_evaluates_both_parts_role_tagged() {
             tool,
         },
     );
-    let ev = run(&doc, None, false);
+    let ev = fixture::run_after(&doc, None, &fixture::parallel(false));
     // The tool binds with a NORMALIZED normal.
     let Some(Node::Split { tool, .. }) = doc.node(split_node) else {
         panic!("a split")

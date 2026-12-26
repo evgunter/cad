@@ -416,10 +416,7 @@ fn stadium_prism() -> Body<f64> {
     .expect("the stadium validates");
     sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .expect("the stadium extrudes")

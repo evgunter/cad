@@ -29,8 +29,8 @@ pub struct PieceRows<S> {
 /// A Bernstein row at the scalar `S`, `v`, with the magnitude row `m` of
 /// the terms it is summed from: `v`'s coefficients are the function's, and
 /// `m`'s bound every term they were summed from. Empty where a product
-/// passed the exact binomials' degree
-/// ([`super::derivative::row_product`]), and so is every row made from it.
+/// has no row ([`super::derivative::row_product`]), and so is every row
+/// made from it.
 #[derive(Clone)]
 struct Row<S> {
     v: Vec<S>,
@@ -104,8 +104,8 @@ impl<S: Real> CanonicalSurface<S> {
     /// The products are Bernstein products
     /// ([`super::derivative::row_product`], the generic scalar's one
     /// home), computed in `S`'s own arithmetic: reals at `f64`,
-    /// enclosures at an interval scalar. `None` where a product passes
-    /// the exact binomials' degree ([`super::derivative::QUOTIENT_MAX_DEGREE`]).
+    /// enclosures at an interval scalar, at every degree. `None` on an
+    /// empty row.
     /// The torus is posed as `pose` says, which the caller reads from the
     /// piece's own `f64` data ([`TorusPose::of`]); the other forms read
     /// no pose.
@@ -127,7 +127,7 @@ impl<S: Real> CanonicalSurface<S> {
     /// tighter association for certification rows, with its bit-identity
     /// rows pinned), and its squares `compose`'s symmetric pass. The two
     /// homes are by precision
-    /// (`work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
+    /// (`work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
     #[must_use]
     pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<PieceRows<S>> {
         let ([x, y, z], w) = (g.map(Row::of), Over(Row::of(w)));
@@ -281,6 +281,60 @@ mod tests {
                 factor <= 16.0,
                 "{label}: the rows round {factor} units of the term magnitude {terms:e}"
             );
+        }
+    }
+
+    /// **The term magnitude bounds the `f64` rows' rounding past the
+    /// binomials an `f64` holds**: a cylinder's numerator on carriers of
+    /// degree 3, 29 and 60, five coefficients across each row within
+    /// sixteen units of rounding of the term magnitude from the exact
+    /// rational one. Measured over whole rows, the farthest stands at 1.3
+    /// units at degree 3, 2.0 at 29 and 4.5 at 60, so the bound is these
+    /// degrees' and not every degree's
+    /// (`work/splice/the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree.md`).
+    #[test]
+    fn the_term_magnitude_bounds_the_f64_rows_rounding_through_degree_60() {
+        use super::super::compose::exact_q::Q;
+        let whole = |k: usize| Q::from_f64(k as f64);
+        let choose = |n: usize, k: usize| {
+            (1..=k).fold(Q::from_f64(1.0), |c, j| {
+                c.mul(&whole(n - j + 1)).div(&whole(j))
+            })
+        };
+        let radius = 1e3;
+        let form = CanonicalSurface::Cylinder { radius };
+        for d in [3, 29, 60] {
+            let row = |f: &dyn Fn(f64) -> f64| -> Vec<f64> {
+                (0..=d).map(|i| f(i as f64 / d as f64)).collect()
+            };
+            let w = row(&|t| 1.0 + 0.1 * (7.0 * t).sin());
+            let x = row(&|t| 1e3 * (0.7 - 0.1 * t));
+            let y = row(&|t| 1e3 * (0.9 * t - 0.3));
+            let z = row(&|t| 1e2 * t);
+            let pose = form.pose([&x, &y, &z], &w, |v| v);
+            let rows = form.piece_rows([&x, &y, &z], &w, pose).unwrap();
+            let binom: Vec<Q> = (0..=d).map(|k| choose(d, k)).collect();
+            let square = |r: &[f64], k: usize| {
+                (k.saturating_sub(d)..=k.min(d)).fold(Q::from_f64(0.0), |acc, i| {
+                    let term = Q::from_f64(r[i]).mul(&Q::from_f64(r[k - i]));
+                    acc.add(&term.mul(&binom[i]).mul(&binom[k - i]))
+                })
+            };
+            let r2 = Q::from_f64(-radius * radius);
+            let unit = f64::EPSILON / 2.0;
+            let reach = 16.0 * unit * rows.terms;
+            for (k, &c) in rows.num.iter().enumerate().step_by((d / 2).max(1)) {
+                let exact = square(&x, k)
+                    .add(&square(&y, k))
+                    .add(&square(&w, k).mul(&r2))
+                    .div(&choose(2 * d, k));
+                let off = exact.add(&Q::from_f64(-c)).to_f64_report().abs();
+                assert!(
+                    off <= reach,
+                    "degree {d}, coefficient {k}: {} units",
+                    off / (unit * rows.terms)
+                );
+            }
         }
     }
 }

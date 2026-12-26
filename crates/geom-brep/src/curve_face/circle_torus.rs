@@ -269,7 +269,7 @@ pub(crate) struct Axes<T: geom_core::Real> {
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn axes<T: Decide>(
     circle: &geom::Circle<T>,

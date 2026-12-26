@@ -306,6 +306,10 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 surface, p_base, n_face, extent, band,
                             )
                             .map_err(|e| match e {
+                                // Not read yet, whichever door admits it.
+                                geom_brep::WallBendError::Unread(kind) => {
+                                    SplitReduceError::CurvedBooleanUnsupported { face, kind }
+                                }
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a)'s bend, which only a \
                                      cylinder or a cone reaches"
@@ -615,12 +619,13 @@ fn edge_wedge<T: crate::props::AtRestPolicy>(
             .mid_point(),
     };
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
+    let sides = [(own_face, s_own), (mate_face, s_mate)];
     let spline = [own, mate]
         .into_iter()
         .any(|s| matches!(s.carrier, SectorCarrier::Spline(_)));
     if spline {
         if spline_edge_smooth(body, he, (s_own, s_mate), extent, band)
-            .map_err(|refused| refused.at(vertex, mate_face))?
+            .map_err(|refused| refused.at(vertex, mate_face, sides))?
         {
             return Ok(None);
         }
@@ -628,7 +633,12 @@ fn edge_wedge<T: crate::props::AtRestPolicy>(
         match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
             Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
             Ok(geom_brep::Dihedral::Corner(_)) => {}
-            Err(escalation) => return Err(sliver(escalation.diag())),
+            Err(escalation) => {
+                return Err(match escalation.rung() {
+                    geom_brep::WedgeRung::Kind(kind) => kind_unread(kind, sides),
+                    _ => sliver(escalation.diag()),
+                });
+            }
         }
     }
     // The mate runs the edge backwards, so its face's interior lies at
@@ -653,6 +663,16 @@ fn edge_wedge<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// The split's refusal of a wedge whose face of `kind` has no curvature
+/// read, on the one of `sides` that is of it.
+fn kind_unread<T: Real>(
+    kind: geom::SurfaceKind,
+    [own, mate]: [(crate::entity::FaceKey, &geom::Surface<T>); 2],
+) -> SplitReduceError {
+    let (face, _) = if own.1.kind() == kind { own } else { mate };
+    SplitReduceError::CurvedBooleanUnsupported { face, kind }
+}
+
 /// Why the wedge of an edge beside a spline wall was not read.
 enum SplineWedge {
     /// Its dihedral reads in the band.
@@ -660,12 +680,21 @@ enum SplineWedge {
     /// A wall has no one normal at the edge, or no image of it to read one
     /// at.
     NoNormal,
+    /// The face beside the wall is of a kind no curvature is read of.
+    Kind(geom::SurfaceKind),
 }
 
 impl SplineWedge {
-    /// The split's refusal at `vertex`, on `face`.
-    fn at(self, vertex: VertexKey, face: crate::entity::FaceKey) -> SplitReduceError {
+    /// The split's refusal at `vertex`, on `face`; on the one of `sides`
+    /// that is of the kind, where it is the kind that is not read.
+    fn at<T: Real>(
+        self,
+        vertex: VertexKey,
+        face: crate::entity::FaceKey,
+        sides: [(crate::entity::FaceKey, &geom::Surface<T>); 2],
+    ) -> SplitReduceError {
         match self {
+            Self::Kind(kind) => kind_unread(kind, sides),
             Self::Undecided(diag) => SplitReduceError::SliverSector {
                 vertex,
                 face,
@@ -698,10 +727,13 @@ fn spline_edge_smooth<T: crate::props::AtRestPolicy>(
         .unwrap_or_else(|| unreachable!("{edge:?} of the orbit has both its halves"));
     let side = |h, s| seam_face(body, h, s, Some(curve), band).ok_or(SplineWedge::NoNormal);
     let faces = [side(he, s_own)?, side(mate, s_mate)?];
-    match seam_reading(faces, curve.mid_point(), extent, band) {
+    let middle = geom::mid_param(curve.params().0, curve.params().1);
+    let tangent = geom_brep::Station::on(curve.carrier(), middle).tangent();
+    match seam_reading(faces, curve.mid_point(), Some(tangent), extent, band) {
         Ok(geom_brep::DihedralClass::Smooth) => Ok(true),
         Ok(geom_brep::DihedralClass::Transverse) => Ok(false),
         Err(SeamUnread::Lever(e)) => Err(SplineWedge::Undecided(e.diag())),
+        Err(SeamUnread::Kind(kind, _)) => Err(SplineWedge::Kind(kind)),
         Err(SeamUnread::Crease(_) | SeamUnread::SmoothAtAFit) => Err(SplineWedge::NoNormal),
     }
 }

@@ -348,7 +348,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
 
 /// **The klein elbow at `T = Interval`**: the carried-datum arm, the
 /// kind-changing spiric mint (its six `decide` sites), both endpoint
-/// meters, the rim window's forward read (`topo::OffsetAxialRead::EdgeWindow`)
+/// meters, the rim window's forward read (`topo::ReplaceFaceRead::MovedEdgeRun`)
 /// and the equator seams' re-author — each end's out-of-plane decide
 /// and the turned start's verification — execute at the certified
 /// scalar, and the hollow passes tier 3 there: check 7 measures the
@@ -401,19 +401,19 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
             let theta = core::f64::consts::FRAC_PI_2;
             let want = disc_cut_volume(theta, 0.05, 0.0, 1.2, r)
                 - disc_cut_volume(theta, 0.05, 2.0, 1.2, r - 0.05);
-            let slack = props.enclosure.volume_pad + 1e-10 * want;
+            let slack = 1e-10 * want;
             println!(
                 "[measured] the interval elbow: volume [{}, {}] ± {}, oracle {want}",
-                props.enclosure.volume.lo(),
-                props.enclosure.volume.hi(),
+                props.enclosure.volume_bracket().lo(),
+                props.enclosure.volume_bracket().hi(),
                 props.enclosure.volume_pad
             );
             assert!(
-                props.enclosure.volume.lo() - slack <= want
-                    && want <= props.enclosure.volume.hi() + slack,
+                props.enclosure.volume_bracket().lo() - slack <= want
+                    && want <= props.enclosure.volume_bracket().hi() + slack,
                 "the interval elbow's volume [{}, {}] ± {} misses the oracle {want}",
-                props.enclosure.volume.lo(),
-                props.enclosure.volume.hi(),
+                props.enclosure.volume_bracket().lo(),
+                props.enclosure.volume_bracket().hi(),
                 props.enclosure.volume_pad
             );
         }

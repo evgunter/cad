@@ -42,6 +42,7 @@ fn recorded(body: &Body<f64>) -> topo::RecordedAtRest {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     )
 }
 

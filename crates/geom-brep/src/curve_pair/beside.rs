@@ -1,4 +1,5 @@
-//! Whether two spans that share an end stand apart past it.
+//! Whether two spans that share an end stand apart past it, and the parts
+//! of one span that may meet each other.
 //!
 //! Two edges that leave one vertex stand within the band of each other
 //! beside it, on every body, so [`super::meet`] may refuse them there: how
@@ -7,7 +8,12 @@
 //! about somewhere else must not be taken for one about the vertex. This
 //! reads where.
 //!
-//! **The reading.** Each span is read against the other. It is cut into
+//! **Away from every shared end** the two are read by their control nets
+//! ([`mod@super::apart`]): two spans that share no end, and what is left of
+//! two that a line parts beside the end they share ([`parted_by_lines`]). A
+//! span with no net, a spiric, is read by the walk below instead.
+//!
+//! **The walk.** Each span is read against the other. It is cut into
 //! pieces, and a piece is done where every point of it reads past the
 //! escalation from the other span ([`clear_of`]). Else it is cut at a
 //! point that reads clear by the escalation and a [`SPARE`] more, one of
@@ -40,12 +46,20 @@
 //! ([`keeps_a_side`]). What it still allows is a pass over the other span
 //! less than the escalation deep, and a return into the band on the side it
 //! left on, neither a crossing by the band.
+//!
+//! **One span against itself** is two spans of one curve: the parts of it
+//! that run on ([`parts_that_run_on`]), none of which meets itself, read
+//! against each other. Two parts beside each other share the cut between
+//! them as an end.
 
-use geom::CurveKind;
+use core::convert::Infallible;
+
+use geom::{Curve3, CurveKind};
 use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
-use geom_core::{Band, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
+use super::apart::{NotApart, PartsUnread, least_way, parts};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
@@ -59,8 +73,15 @@ geom_core::decisions! {
         Slab,
         /// Two pieces stand apart, whichever reading answers.
         Clear,
+        /// Two spans stand apart by their control nets.
+        Nets,
         /// Two pieces stand farther apart than a side is asked of them.
         Far,
+        /// A span runs on past the line between it and the one it leaves
+        /// a shared end with.
+        Leaves,
+        /// The same, as the question its one reading answers.
+        RunsOn,
         /// A piece keeps to one side of the other.
         Side,
         /// A piece keeps to its side or stands far, whichever reading
@@ -79,8 +100,9 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// end on `a` and on `b`. `false` where that is not shown: an end that is
 /// not shared or a stretch away from every shared end not read past the
 /// escalation, a stretch from one shared end to another, one whose side is
-/// not kept, or a walk past its budget. The spans lie in one plane, of
-/// normal `normal`.
+/// not kept, or a walk past its budget. Spans that share an end lie in one
+/// plane, of normal `normal`. Of two that share none it is only a direction
+/// that the slabs between their pieces stand along, any of which is sound.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -91,8 +113,163 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     let shared = |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
         [SpanEnd::Start, SpanEnd::Stop].map(|which| ends.iter().any(|pair| on(pair) == which))
     };
-    past_ends(a, b, shared(|pair| pair.0), normal, band)
-        && past_ends(b, a, shared(|pair| pair.1), normal, band)
+    match ends {
+        [] => stand_apart(a, b, normal, band),
+        ends if parted_by_lines(a, b, ends, normal, band) => true,
+        _ => {
+            past_ends(a, b, shared(|pair| pair.0), normal, band)
+                && past_ends(b, a, shared(|pair| pair.1), normal, band)
+        }
+    }
+}
+
+/// **Whether `a` and `b` stand past the escalation all along**, no end of
+/// theirs shared: by their control nets ([`least_way`]), and by the walk
+/// ([`past_ends`]) where one has none, the spiric above all.
+fn stand_apart<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    normal: Vec3<T>,
+    band: Band,
+) -> bool {
+    match least_way(a, b, normal, band) {
+        Ok(least) => {
+            let nets = || attempt(BesideRead::Nets, Margin::<T>::at_least(least), band);
+            matches!(
+                read_in_turn(BesideRead::Clear, [nets], |ask| Ok::<_, Infallible>(ask())),
+                Ok(Ok(_))
+            )
+        }
+        Err(NotApart::NotShown) => false,
+        // The points of `a` past the band of `b` leave none of `b`'s in it.
+        Err(NotApart::Unread) => past_ends(a, b, [false; 2], normal, band),
+    }
+}
+
+/// **Whether a line through each shared end parts the two spans beside
+/// it, and the rest of each stands past the band of the other**: the
+/// cheap reading of a corner whose sides leave along two directions, or
+/// run on through it. The parts beside an end are halved until a line
+/// parts them ([`leave_apart`]). `false` claims nothing: two spans that
+/// leave an end along one ray have no such line.
+fn parted_by_lines<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    ends: &[(SpanEnd, SpanEnd)],
+    normal: Vec3<T>,
+    band: Band,
+) -> bool {
+    let half = T::from_f64(0.5);
+    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, normal, band);
+    match *ends {
+        [(x, y)] => {
+            if leave_apart((a, x), (b, y), band) {
+                return true;
+            }
+            let e = band.escalate_width().at::<T>();
+            let mut share = half;
+            loop {
+                let ([near_a, far_a], [near_b, far_b]) =
+                    (parts_at(a, x, share), parts_at(b, y, share));
+                if leave_apart((&near_a, x), (&near_b, y), band) {
+                    return apart(&far_a, b) && apart(&far_b, &near_a);
+                }
+                let long = |span: &Span<'_, T>| halves(stretch(span, span.params()), e);
+                if !(long(&near_a) && long(&near_b)) {
+                    return false;
+                }
+                share = share * half;
+            }
+        }
+        [(x, y), (z, w)] if x != z && y != w => {
+            let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
+            parted_by_lines(&at_x, &at_y, &[(x, y)], normal, band)
+                && parted_by_lines(&at_z, &at_w, &[(z, w)], normal, band)
+                && apart(&at_x, &at_w)
+                && apart(&at_z, &at_y)
+        }
+        _ => false,
+    }
+}
+
+/// `span`'s part beside `end`, `share` of it long in parameter, and the
+/// rest of it.
+fn parts_at<'a, T: geom::StoresFoot>(
+    span: &Span<'a, T>,
+    end: SpanEnd,
+    share: T,
+) -> [Span<'a, T>; 2] {
+    let (t0, t1) = span.params();
+    let (at, far) = match end {
+        SpanEnd::Start => (t0 + (t1 - t0) * share, SpanEnd::Stop),
+        SpanEnd::Stop => (t1 - (t1 - t0) * share, SpanEnd::Start),
+    };
+    [span.cut(end, at), span.cut(far, at)]
+}
+
+/// **Whether a line through the one end they share stands between two
+/// spans**: each runs on along the one unit `d`, away from the end and
+/// from the other, at every point of it. Their distance is then at least
+/// the sum of how far each has run along `d`, so they stand within the
+/// band of each other only beside the end, each on its own side, and each
+/// one's far end is past the band. `d` halves the turn from the one's way
+/// into the end to the other's way out.
+fn leave_apart<T: geom::StoresFoot>(
+    (a, on_a): (&Span<'_, T>, SpanEnd),
+    (b, on_b): (&Span<'_, T>, SpanEnd),
+    band: Band,
+) -> bool {
+    let out = |span: &Span<'_, T>, end: SpanEnd| {
+        let (t0, t1) = span.params();
+        match end {
+            SpanEnd::Start => span.carrier().deriv(t0),
+            SpanEnd::Stop => -span.carrier().deriv(t1),
+        }
+        .normalize()
+    };
+    let d = (out(a, on_a) - out(b, on_b)).normalize();
+    let runs = |span: &Span<'_, T>, end: SpanEnd, d: Vec3<T>| {
+        let along = match end {
+            SpanEnd::Start => d,
+            SpanEnd::Stop => -d,
+        };
+        let far = || run_along(span.carrier(), span.params(), along);
+        any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band)
+    };
+    runs(a, on_a, d) && runs(b, on_b, -d)
+}
+
+/// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
+/// were each point of it to go on at the least rate any does: positive only
+/// where every one of them goes on. [`mod@super::apart`]'s parts read the same
+/// of a spline's control net; this is any carrier's, a spiric's too, and one
+/// margin at the scalar for the funnel to decide.
+fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T>) -> T {
+    let h = (r - l).abs();
+    let turn = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * h * T::from_f64(0.5);
+    (carrier.deriv(geom::mid_param(l, r)).dot(d) - turn) * h
+}
+
+/// **The parts of `span` none of which meets itself**, in order, each the
+/// next's start: two points of one within the band of each other have all
+/// of the part between them there ([`parts`], which reads a spline's
+/// control nets). Whether the span meets itself is then whether two of its
+/// parts meet anywhere but at the cut between them. A line and a turn of a
+/// conic or a spiric are each one part, which their closed forms show.
+///
+/// # Errors
+///
+/// [`PartsUnread`] where a spline is not shown to be made of such parts.
+pub fn parts_that_run_on<T: geom::StoresFoot>(
+    span: &Span<'_, T>,
+    band: Band,
+) -> Result<Vec<(T, T)>, PartsUnread> {
+    match span.carrier().kind() {
+        CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse | CurveKind::Spiric => {
+            Ok(vec![span.params()])
+        }
+        CurveKind::Nurbs | CurveKind::Periodic => parts(span, band),
+    }
 }
 
 /// [`apart_past_ends`] of the points of `a`, whose start and stop are
@@ -166,8 +343,7 @@ enum Bend<T: geom::StoresFoot> {
     /// piece, so the turn is at most the piece's reach. A height whose second
     /// derivative is at most `m` falls at most `m·h²/8` under its chord's.
     Turning { along: Vec3<T>, turn: T, over: T },
-    /// On any other carrier: `κ·ℓ²/8`, over a run of length `ℓ` curving at
-    /// most `κ`.
+    /// On any other carrier: `m·h²/8`, `m` the most `|C″|` is on the piece.
     Within(T),
 }
 
@@ -193,8 +369,8 @@ impl<T: geom::StoresFoot> Piece<T> {
                 over: (r - l).powi(2) * T::from_f64(0.125),
             },
             CurveKind::Line | CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => {
-                let curving = geom::carrier_speed::curvature_hi_over(carrier, (l, r));
-                Bend::Within(curving * reach.powi(2) * T::from_f64(0.5))
+                let turning = geom::carrier_speed::accel_hi_over(carrier, (l, r));
+                Bend::Within(turning * (r - l).powi(2) * T::from_f64(0.125))
             }
         };
         Self {
@@ -288,13 +464,25 @@ fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: 
 }
 
 /// The most metres a point of the run `(l, r)` of `span` lies from its
-/// middle, at the greatest speed on the run where the speed varies.
+/// middle, at the greatest speed on the run where the speed varies: on a
+/// spline, whose nets bound the whole, the middle's and what `C″` can add
+/// to it on the run, where that is less.
 fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
     let carrier = span.carrier();
     let fastest = match carrier.kind() {
         CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_sup(carrier),
-        CurveKind::Ellipse | CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => {
+        CurveKind::Ellipse | CurveKind::Spiric => {
             geom::carrier_speed::speed_sup_between(carrier, l, r)
+        }
+        CurveKind::Nurbs | CurveKind::Periodic => {
+            let whole = span.speed_sup();
+            let gains = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * (r - l).abs();
+            let here = carrier.deriv(geom::mid_param(l, r)).norm() + gains * T::from_f64(0.5);
+            if geom_core::is_finite_length(here) {
+                SupSpeed::new(here.min(whole.get()))
+            } else {
+                whole
+            }
         }
     };
     reach(fastest, (l, r))
@@ -362,11 +550,22 @@ fn any_past<T: geom::StoresFoot, const N: usize>(
     band: Band,
 ) -> bool {
     let read = read_in_turn(name, gaps, |(name, gap)| {
-        let read = decide_positive(name, Margin::of(gap()), band);
-        Ok::<_, core::convert::Infallible>(read.map(|()| Sign::Positive).map_err(|cause| {
-            let ending = cause.erased().into();
-            Ended { ending, report: () }
-        }))
+        Ok::<_, Infallible>(attempt(name, Margin::of(gap()), band))
     });
     matches!(read, Ok(Ok(_)))
+}
+
+/// Whether `margin` reads past the band, as one attempt of a question read
+/// in turn.
+fn attempt<T: geom::StoresFoot, A: MarginTerms>(
+    name: BesideRead,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<Sign, Ended<()>> {
+    decide_positive(name, margin, band)
+        .map(|()| Sign::Positive)
+        .map_err(|cause| Ended {
+            ending: cause.erased().into(),
+            report: (),
+        })
 }

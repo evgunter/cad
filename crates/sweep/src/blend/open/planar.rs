@@ -33,9 +33,10 @@
 //! and leaving the split's piece as the section between the two links'
 //! band faces ([`crate::blend::junction`]), or, across a cut between two
 //! faces of one record, killing that piece too, so one band face runs on
-//! over the cut ([`junction::carry_through`]). A torus link between two
-//! junctions carves its strips with its trim circles, its mate the one
-//! curved support the carve takes. A face whose
+//! over the cut ([`junction::carry_through`]). A torus or frustum link
+//! carves its strips with its trim circles, between junctions and
+//! cut-offs, and its supports are the curved ones the carve takes, its
+//! feet on them lying on edges the carve has split. A face whose
 //! every boundary edge is requested is the case where every vertex of
 //! its cycle is a station, and the carve takes nothing else from it.
 //!
@@ -54,13 +55,14 @@ use geom_core::{Band, Bounds, Decide, Point3, Real, Size, Tol, Vec3};
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use super::end_face::{CapSliver, CutRims, EndCut, cut_off, fold_sliver};
+use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, fold_sliver};
 use crate::blend::admit::{
     AdmittedOpen, CornerFaces, CornerLinks, Foot, HostJunction, OpenBand, PlannedStation,
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
-    BallSection, chamfer_corner_patch, corner_ball, frame_about, frame_along, line_meet, perp_unit,
+    BallSection, BandRecord, RimStation, chamfer_corner_patch, corner_ball, frame_about,
+    frame_along, line_meet, perp_unit,
 };
 use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
 use crate::blend::battery::signed;
@@ -71,10 +73,12 @@ use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
     disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
-    retire_fragment, split_fragment, unbuilt_geometry, unresolved, unwalked,
+    retire_fragment, split_fragment, unbuilt_end, unbuilt_geometry, unresolved, unwalked,
 };
 use crate::blend::trihedron::{VALENCE, off_edge};
-use crate::blend::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused};
+use crate::blend::{
+    BlendDecision, BlendError, BlendKind, BlendSite, UnbuiltEnd, carrier_frame_refused,
+};
 use geom_brep::Convexity;
 
 /// One corner: a trivalent vertex all of whose edges are requested.
@@ -661,7 +665,8 @@ pub(in crate::blend) fn junction_plan<'a, T: Decide>(
     })
 }
 
-/// One link of a band with junctions, planned: its host, its two trims
+/// One link of a band with junctions, or of a lone band about a circular
+/// rim ([`own_trims`]), planned: its host, its two trims
 /// ([`junction::mixed_trims`]) and the surface its run's band face
 /// carries ([`junction::band_chart`]).
 pub(in crate::blend) struct MixedLinkPlan<T: Real> {
@@ -672,15 +677,23 @@ pub(in crate::blend) struct MixedLinkPlan<T: Real> {
     pub(in crate::blend) surface: Surface<T>,
 }
 
-/// Plan every link of `open`, a band with junctions, off the source:
-/// each link's host is the face its junction shares, and each run's
-/// band chart ([`OpenBand::runs`]) is read at the first junction its
-/// first link meets.
+/// **Whether `open`'s links are planned one by one** ([`MixedLinkPlan`]):
+/// a band with junctions, and a lone link about a circular rim, whose
+/// trims are arcs and whose face needs its own chart.
+pub(in crate::blend) fn own_trims<T: Decide>(open: &OpenBand<'_, T>) -> bool {
+    !open.junctions().is_empty() || open.first().link().arm.is_coaxial()
+}
+
+/// Plan every link of `open` ([`own_trims`]) off the source: each link's
+/// host is the face its junction shares, or `face_a` on a lone link,
+/// where neither support is one; each run's band chart
+/// ([`OpenBand::runs`]) is read at the first junction its first link
+/// meets, if any.
 ///
 /// # Errors
 ///
-/// [`BlendError::BodyNotIntact`] for a link meeting no planned
-/// junction; [`junction::mixed_trims`]' and [`junction::band_chart`]'s.
+/// [`BlendError::BodyNotIntact`] for a link of a band with junctions
+/// meeting no planned one; [`junction::mixed_trims`]' and [`junction::band_chart`]'s.
 pub(in crate::blend) fn mixed_link_plans<T: Decide>(
     body: &Body<T>,
     open: &OpenBand<'_, T>,
@@ -698,14 +711,25 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
                 )
             })
     };
+    // A lone link meets no junction: its host is `face_a`, and its chart
+    // is read at none.
+    let lone = open.junctions().is_empty();
     let mut plans = Vec::new();
     for run in open.runs() {
         let links = run.map(AdmittedOpen::link);
-        let (first, _) = met(links.first())?;
-        let surface = junction::band_chart(body, &links, Some(&first.reading), band)?;
+        let reading = if lone {
+            None
+        } else {
+            Some(&met(links.first())?.0.reading)
+        };
+        let surface = junction::band_chart(body, &links, reading, band)?;
         for &l in links.iter() {
-            let (jp, mate) = met(l)?;
-            let host = jp.junction.host();
+            let (host, mate) = if lone {
+                (l.face_a, l.face_b)
+            } else {
+                let (jp, mate) = met(l)?;
+                (jp.junction.host(), mate)
+            };
             plans.push(MixedLinkPlan {
                 edge: l.edge(),
                 host,
@@ -800,12 +824,14 @@ pub(in crate::blend) struct CutOffPlan<'a, T: Real> {
 /// Plan the cut-off of `link` at `vertex`: each support's trimline
 /// carried along itself to the end face, and the end curve of the
 /// `section` the battery picked — a chamfer's chord, a fillet's arc of
-/// a circle or an ellipse about the spine's crossing.
+/// a circle or an ellipse about the spine's crossing. A band about a
+/// circular rim ends square to it, so its trim circles are carried along
+/// the rim's tangent at the vertex, from their ends there.
 ///
 /// # Errors
 ///
 /// [`EndCut::plan`]'s, and [`BlendError::UnsupportedGeometry`] when a
-/// trimline is not a line or a fillet's band is not a cylinder.
+/// trimline is neither a line nor a rim's trim circle.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
 // band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
@@ -816,20 +842,49 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
     band: Band,
 ) -> Result<CutOffPlan<'a, T>, BlendError> {
     let l = link.link();
-    let geom::Line {
-        origin: q_a,
-        dir: along,
-    } = open_trimline(l, l.face_a)?;
-    let q_b = open_trimline(l, l.face_b)?.origin;
+    let ((q_a, q_b), along, spine) = if l.arm.is_coaxial() {
+        let p = point_of(body, vertex)
+            .ok_or_else(|| unresolved(EntityId::Vertex(vertex), "a cut-off's old vertex"))?;
+        let (trim_a, trim_b) = junction::mixed_trims(body, l, l.face_a)?;
+        let starts_on_a = host_side_half(body, l, l.face_a)
+            .and_then(|h| body.get_half_edge(h))
+            .is_some_and(|h| h.start == vertex);
+        let q_a = trim_a.foot(p, starts_on_a);
+        let RimStation { tangent, ball } =
+            RimStation::of(&l.blend.record.band, p).ok_or_else(|| {
+                disagrees(
+                    EntityId::Edge(l.edge()),
+                    "a band about a circular rim has no axis",
+                )
+            })?;
+        let spine = match (l.blend.record.band, ball) {
+            (BandRecord::Torus { tube, .. }, Some(ball)) => Some(SpineAt {
+                point: ball.centre,
+                radius: tube,
+                toward_a: q_a - ball.centre,
+                across: Some(ball.normal),
+            }),
+            _ => None,
+        };
+        ((q_a, trim_b.foot(p, !starts_on_a)), tangent.get(), spine)
+    } else {
+        let geom::Line {
+            origin: q_a,
+            dir: along,
+        } = open_trimline(l, l.face_a)?;
+        let q_b = open_trimline(l, l.face_b)?.origin;
+        let spine = SpineAt::of_cylinder(&l.blend.surface);
+        ((q_a, q_b), along.get(), spine)
+    };
     let end = EndCut::plan(
         body,
         vertex,
         l.edge(),
         (l.face_a, l.face_b),
         (q_a, q_b),
-        along.get(),
+        along,
         section,
-        (&l.blend.surface, band),
+        (spine, band),
     )?;
     Ok(CutOffPlan { link, end })
 }
@@ -928,9 +983,15 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
             ));
         }
     };
-    let mitre = match kind {
-        BlendKind::Chamfer => ContactCarrier::Chord,
-        BlendKind::Fillet => {
+    let mitre = match (turn.meet.seam, kind) {
+        (Some(seam), _) => ContactCarrier::Seam {
+            curve: seam
+                .carrier(band.zero())
+                .ok_or_else(|| unbuilt_end(UnbuiltEnd::SeamUnread { vertex, kind }))?,
+            turn: vertex,
+        },
+        (None, BlendKind::Chamfer) => ContactCarrier::Chord,
+        (None, BlendKind::Fillet) => {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), MITRE_NOT_AN_ELLIPSE);
             let p = point_of(body, vertex)
                 .ok_or_else(|| unresolved(EntityId::Vertex(vertex), "a turn's vertex"))?;
@@ -967,6 +1028,8 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
                     decision: BlendDecision::MitreSection,
                     source: margin.reading(),
                 },
+                // The bisector pose's closed form or its refusal: no cap
+                // is reached here.
                 _ => unbuilt(),
             })?;
             let EqualCylinderSection::TwoEllipses { e1, .. } = section else {
@@ -1082,8 +1145,9 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         plan.mixed,
         plan.supports,
     );
-    // A link of a band with junctions reads its trims off its own plan,
-    // a straight one's as the arm's trimline and a torus's as its circle.
+    // A link planned on its own ([`own_trims`]) reads its trims off that
+    // plan, a straight one's as the arm's trimline and a torus's as its
+    // circle.
     let mixed_trim = |edge: EdgeKey, face: FaceKey| -> Result<Option<&MixedTrim<T>>, BlendError> {
         let Some(m) = mixed.iter().find(|m| m.edge == edge) else {
             return Ok(None);
@@ -1106,9 +1170,6 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     // ends in an arc; the chamfer's meets them at an angle and closes
     // its corner and its ends on chords.
     let trim_carrier = |edge: EdgeKey, face: FaceKey| -> Result<ContactCarrier<T>, BlendError> {
-        if let Some(trim) = mixed_trim(edge, face)? {
-            return Ok(trim.contact());
-        }
         match kind {
             BlendKind::Fillet => {
                 let l = opens
@@ -1350,7 +1411,25 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 point_of(body, x).ok_or_else(|| unresolved(EntityId::Vertex(x), "a foot"))?,
                 point_of(body, y).ok_or_else(|| unresolved(EntityId::Vertex(y), "a foot"))?,
             );
-            let spec = match mixed_trim(chord.edge, f)? {
+            let trim = match mixed_trim(chord.edge, f)? {
+                Some(trim) => {
+                    let turned = |v: VertexKey, p: Point3<T>| {
+                        turns
+                            .iter()
+                            .any(|t| t.turn.vertex == v && t.turn.meet.seam.is_some())
+                            .then_some(p)
+                    };
+                    let ends = [turned(chord.from, px), turned(chord.to, py)];
+                    Some(trim.ending(ends).ok_or_else(|| {
+                        disagrees(
+                            EntityId::Edge(chord.edge),
+                            "a turning band's trim has no end",
+                        )
+                    })?)
+                }
+                None => None,
+            };
+            let spec = match &trim {
                 Some(trim) => trim.spec(px, py).ok_or_else(|| {
                     unbuilt_geometry(EntityId::Edge(chord.edge), "a band's trim arc on a support")
                 })?,
@@ -1366,7 +1445,10 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 .map_err(|e| op("trimline mef", e))?;
             described.push((
                 created.edge,
-                trim_carrier(chord.edge, f)?,
+                match &trim {
+                    Some(trim) => trim.contact(),
+                    None => trim_carrier(chord.edge, f)?,
+                },
                 crate::blend::chain::LinkAt::edge(chord.edge),
             ));
             // The chord runs foot(from) → foot(to): it parallels its
@@ -1695,7 +1777,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                     .ok_or_else(|| unresolved(EntityId::Edge(e), "a merged strip's face"))
             };
             let f = face_of(o.edge())?;
-            let surface = if band.junctions().is_empty() {
+            let surface = if !own_trims(band) {
                 o.link().blend.surface.clone()
             } else {
                 mixed
@@ -1999,7 +2081,7 @@ mod tests {
             let admitted: Vec<AdmittedOpen<'_, f64>> = chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c)
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
                         .expect("a cube's links are plane–plane")
                         .first()
                 })
@@ -2153,7 +2235,7 @@ mod tests {
                 .chains
                 .iter()
                 .map(|c| {
-                    OpenBand::admit(&body, c)
+                    OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
                         .expect("plane–plane links")
                         .first()
                 })

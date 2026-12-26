@@ -1085,6 +1085,18 @@ pub enum EulerOpError {
         /// no key before the mutation phase.
         chord: bool,
     },
+    /// The merge left two faces on one spline record, and an edge between
+    /// them is still there after its surgery: described in that record's
+    /// chart, it does not certify. Raised on the merge's staged body, so
+    /// the caller's is untouched.
+    OutlivesMerge {
+        /// The edge still there.
+        edge: EdgeKey,
+        /// The faces it lies between, its plus half's first.
+        faces: [FaceKey; 2],
+        /// The write gate's refusal.
+        error: Box<CertifyError>,
+    },
     /// A describing door ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing),
     /// [`Body::kef_describing`](crate::construction::Construct::kef_describing), [`Body::kfmrh_describing`](crate::construction::Construct::kfmrh_describing)) was handed
     /// no re-description for these edges, and the move would strand
@@ -1400,6 +1412,8 @@ pub enum EulerOpError {
         edge: EdgeKey,
         /// The reading's diagnostic.
         diag: geom_core::Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
     /// station of the must-carry rule over a child reads the two faces
@@ -1666,6 +1680,15 @@ impl EulerOpError {
                 door.carried()
             ),
             Self::ClassUnheld { refusal } => refusal.to_string(),
+            Self::OutlivesMerge {
+                edge,
+                faces: [plus, minus],
+                error,
+            } => format!(
+                "edge {edge:?} between faces {plus:?} and {minus:?}, left on one spline \
+                 surface, is still there after the merge and cannot be described in that \
+                 surface's chart: {error}"
+            ),
             Self::RechartOffBoundary { door, face, on } => format!(
                 "{}: face {face:?}'s boundary does not lie on the plane it moves onto ({on} is \
                  off it)",
@@ -1809,16 +1832,11 @@ impl EulerOpError {
                 at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
             )
             .to_string(),
-            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+            Self::SplitSmoothUnspanned { diag, spent, .. } => geom_brep::recourse::undecided_at(
                 diag,
                 "whether a piece of a split smooth edge stays smooth between the points it is \
                  read at",
-                at.map(|at| {
-                    geom_brep::recourse::not_yet(
-                        geom_brep::recourse::RefusedArm::Undecided(diag),
-                        at,
-                    )
-                }),
+                at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at)),
             )
             .to_string(),
             Self::SplitSmoothBendEscalated { diag, .. } => geom_brep::recourse::undecided_at(
@@ -2083,6 +2101,11 @@ pub(crate) fn every_euler_op_error_once()
             edges: vec![ek],
             chord: false,
         },
+        EulerOpError::OutlivesMerge {
+            edge: ek,
+            faces: [fc, fc],
+            error: Box::new(CertifyError::Unimplemented),
+        },
         EulerOpError::RechartUndescribed {
             door: RechartDoor::SetFaceSurfacesDescribing,
             edges: vec![ek],
@@ -2213,6 +2236,7 @@ pub(crate) fn every_euler_op_error_once()
                 predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
+            spent: None,
         },
         EulerOpError::SplitSmoothRefuted {
             edge: ek,
@@ -4306,8 +4330,10 @@ impl<T: Decide> Body<T> {
         let edge_data = self.proven_edge(edge);
         match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
-            crate::null::CurveGeom::NoCarrier(_)
-                if run.contains(&edge_data.record().he_plus)
+            // Not a withheld edge: it has a locus, which the move changes.
+            curve
+                if curve.stands_at_no_locus()
+                    && run.contains(&edge_data.record().he_plus)
                     && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)
@@ -6299,7 +6325,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(s_seed, s_plus),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(chord)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(chord))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -6325,16 +6351,15 @@ mod tests {
     #[test]
     fn a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it() {
         // Pinned red: the pcurve pass reports the split circle's image,
-        // which the wall misses at the cap of its chain at this ε, ahead
-        // of the pillow's unminted face
+        // whose refinement on the wall runs out at this ε, ahead of the
+        // pillow's unminted face
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
             &[test_utils::least_eps()],
             "the fan mev split",
             &[
-                "FittedCertificate { limb: Some(ImageMiss)",
-                "at the cap of the chain",
+                "WallImage(Spent(",
                 "Pcurve { finding: Unminted",
             ],
             a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it_row,
@@ -6433,13 +6458,20 @@ mod tests {
                 )
             })
             .unwrap();
-        // Both checks run before the pcurve pass (check 8). The pillow
+        // Both checks run before check 6, which reads no side of the rowless
+        // spline face, and before the pcurve pass (check 8). The pillow
         // reads its rowless spline face as unminted, an image derivable
         // for every edge, and the split's circle, in the patch's plane,
         // has one too: its `General` image.
         let at = expected
             .iter()
-            .position(|e| matches!(e, crate::ValidationError::Pcurve { .. }))
+            .position(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::CurvedSideUnread { .. }
+                        | crate::ValidationError::Pcurve { .. }
+                )
+            })
             .unwrap_or(expected.len());
         expected.splice(
             at..at,
@@ -6460,15 +6492,9 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
-        // The two vertices stand on one point key, and the plane face's
-        // boundary passes both: a pinch whose corner has the M7-8 edge, a
-        // NURBS curve, for a side, which tier 3's loop arm does not read.
-        expected.push(crate::ValidationError::LoopSelfMeetingUndecided {
-            face: plane_face,
-            r#loop: body.get_face(plane_face).unwrap().outer,
-            parts: [created.vertex, start].map(crate::Cell::Vertex),
-            why: crate::SelfMeetingUnread::Unsided,
-        });
+        // The two vertices stand on one point key, a pinch of the plane
+        // face's boundary. The pillow's own two edges along one line leave
+        // that loop undecided already, and it reports one finding.
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a
@@ -6494,6 +6520,33 @@ mod tests {
         found.remove(
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        // The plane face's loop turns no way that a reading can tell, in
+        // either body, and each is refused for its own reason. The pillow's
+        // is its two edges, which lie along one segment. The split's holds
+        // the circle as well, which that plane sees edge-on, so no two of
+        // its edges are the whole of why: there is no room beside it.
+        let turn_unread = |findings: &mut Vec<crate::ValidationError>| {
+            let unread = |e: &crate::ValidationError| {
+                matches!(e, crate::ValidationError::LoopTurnUndecided { .. })
+            };
+            let at = findings
+                .iter()
+                .position(unread)
+                .expect("the turn is not read");
+            match findings.remove(at) {
+                crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
+                    assert_eq!(face, plane_face);
+                    unread.why
+                }
+                _ => unreachable!("the finding at its own place"),
+            }
+        };
+        let pillows = turn_unread(&mut expected);
+        assert!(
+            matches!(pillows, crate::LoopTurnWhy::Together(_)),
+            "{pillows:?}"
+        );
+        assert_eq!(turn_unread(&mut found), crate::LoopTurnWhy::Thin);
         assert_eq!(found, expected);
     }
 

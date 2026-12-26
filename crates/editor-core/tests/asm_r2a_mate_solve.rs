@@ -53,6 +53,7 @@ fn part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -366,7 +367,7 @@ fn row2_a_v_block_refuses_and_one_wall_refuses_unpinned() {
     assert!(
         matches!(
             &refused,
-            MateFault::Overconstrained { placement, constraints, free: 1 }
+            MateFault::Overconstrained { placement, constraints, free: 1, .. }
                 if *placement == ids[1] && constraints.len() == 2
         ),
         "the second wall fixes the normal the first fixes: {refused:?}"
@@ -527,7 +528,7 @@ fn row4d_a_no_mates_document_round_trips_identically_below_the_header() {
     let text = save(&doc, Tol::witness()).expect("saves");
     let back = load(&text, Tol::witness()).expect("loads");
     assert!(back.bit_eq(&doc), "the round trip is bit-exact");
-    let body = |t: &str| t.split_once('\n').expect("a header").1.to_string();
+    let body = |t: &str| crate::wire::header_and_body(t).1.to_string();
     assert_eq!(
         body(&text),
         body(&save(&back, Tol::witness()).expect("saves")),
@@ -685,7 +686,7 @@ fn row5b_a_second_pin_refuses_whatever_its_spacing() {
         assert!(
             matches!(
                 &fault,
-                MateFault::Overconstrained { placement, constraints, free: 0 }
+                MateFault::Overconstrained { placement, constraints, free: 0, .. }
                     if *placement == ids[1] && constraints.len() == 2 && constraints.contains(&first.id)
             ),
             "{what}: {fault:?}"
@@ -931,6 +932,7 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = fixture::place(doc, block);

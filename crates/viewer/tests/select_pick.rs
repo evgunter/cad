@@ -70,6 +70,7 @@ fn patterned_blocks(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -788,6 +789,67 @@ fn undo_across_the_selections_birth_leaves_it_unresolved() {
     );
 }
 
+/// **A held node id is judged by the document in hand**
+/// (`crates/editor-core/IDENTITY.md`, DI1): undoing past its mint makes
+/// it foreign and redoing restores it; on a sibling branch a different
+/// insert leaves it foreign, and the identical one mints it again.
+#[test]
+fn a_held_node_is_foreign_on_a_sibling_branch_until_the_identical_insert() {
+    let tol = Tol::witness();
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("held-across-branches", tol);
+    let (doc, profile) = common::square_profile(&doc, 0.02, tol);
+    let mut session = DocSession::inline(doc, tol);
+    let extrude = |session: &mut DocSession, depth: f64| {
+        common::session_insert(
+            session,
+            SessionOp::AddExtrude {
+                profile,
+                distance: common::len(depth),
+            },
+        )
+    };
+    let step = |session: &mut DocSession, op: SessionOp| {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    };
+    // Whether the document in hand minted the held node, and whether
+    // the selection holding it is live.
+    let held = |session: &DocSession, node: RecipeNodeId| {
+        assert_eq!(
+            session.selection(),
+            &Selection::Node(node),
+            "the hold itself never moves"
+        );
+        (
+            session.committed_doc().has_minted(node),
+            session.standing().live(),
+        )
+    };
+
+    let picked = extrude(&mut session, 0.01);
+    step(&mut session, SessionOp::Select(Selection::Node(picked)));
+    assert_eq!(held(&session, picked), (true, true));
+
+    step(&mut session, SessionOp::Undo);
+    assert_eq!(held(&session, picked), (false, false), "undone: foreign");
+    step(&mut session, SessionOp::Redo);
+    assert_eq!(held(&session, picked), (true, true), "redone: restored");
+
+    step(&mut session, SessionOp::Undo);
+    let other = extrude(&mut session, 0.02);
+    assert_ne!(other, picked, "a different insert mints a different id");
+    assert_eq!(
+        held(&session, picked),
+        (false, false),
+        "the sibling branch never minted the held id"
+    );
+
+    step(&mut session, SessionOp::Undo);
+    let again = extrude(&mut session, 0.01);
+    assert_eq!(again, picked, "the identical insert mints the same id");
+    assert_eq!(held(&session, picked), (true, true));
+}
+
 #[test]
 fn a_selection_with_no_evaluation_behind_it_is_not_reported_as_live() {
     let tol = Tol::witness();
@@ -926,6 +988,7 @@ fn two_boxes(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
