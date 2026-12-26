@@ -10,10 +10,10 @@ use std::collections::BTreeSet;
 use crate::fixture::{self, ang, insert, len, len2, scl, step};
 use editor_core::{
     AuthoredNode, Dimension, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
-    Formula, FreeVar, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
-    OperandSlot, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, StepId, VarDecl, VarId, VarName,
-    load, save,
+    Formula, FreeVar, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
+    OperandSlot, PieceRole, Pose2Def, Pose2Fault, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, StepId, VarDecl,
+    VarId, VarName, load, save,
 };
 use geom_core::Tol;
 
@@ -218,7 +218,7 @@ fn the_line_of_each_piece_is_the_segment_drawn() {
                 match editor_core::apply(&doc, &about, Tol::witness()) {
                     Ok(_) => assert!(is_line, "{name}: loop {l} piece {k} taken"),
                     Err(EditError::AxisLine {
-                        fault: LineFault::Arc { .. },
+                        fault: Pose2Fault::Arc { .. },
                         ..
                     }) => {
                         assert!(!is_line, "{name}: loop {l} piece {k} refused as an arc");
@@ -688,7 +688,7 @@ fn a_file_refuses_what_the_door_refuses() {
         matches!(
             door,
             Err(EditError::AxisLine {
-                fault: LineFault::NoSuchPiece { .. },
+                fault: Pose2Fault::NoSuchPiece { .. },
                 ..
             })
         ),
@@ -762,7 +762,7 @@ fn a_like_profile_never_takes_the_line() {
     };
     match editor_core::apply(&now, &swap, Tol::witness()) {
         Err(EditError::AxisLine {
-            fault: LineFault::OtherCoordinates { .. },
+            fault: Pose2Fault::OtherCoordinates { .. },
             ..
         }) => {}
         other => panic!("{:?}", other.map(|_| ())),
@@ -937,7 +937,7 @@ fn a_piece_of_a_blocks_member() {
     assert!(matches!(
         editor_core::apply(&doc, &edit, Tol::witness()),
         Err(EditError::AxisLine {
-            fault: LineFault::NoSuchPiece { .. },
+            fault: Pose2Fault::NoSuchPiece { .. },
             ..
         })
     ));

@@ -1048,7 +1048,7 @@ test_utils::f6_variants! {
         SelectionShape,
         SelectionBody,
         PoseShape,
-        LineShape,
+        Pose2Shape,
         AxisLine,
         PointElsewhere,
         ReadCycle,
@@ -1228,9 +1228,9 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec!["is not a pose a door writes", "flips a flip"],
         ),
         (
-            SnapshotError::LineShape {
+            SnapshotError::Pose2Shape {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), None),
-                fault: editor_core::LineFault::Unminted {
+                fault: editor_core::Pose2Fault::Unminted {
                     step: editor_core::StepId::new(0, 8),
                 },
             },
@@ -1242,7 +1242,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         (
             SnapshotError::AxisLine {
                 node: held(5, "Revolve"),
-                fault: editor_core::LineFault::OtherCoordinates {
+                fault: editor_core::Pose2Fault::OtherCoordinates {
                     of: editor_core::RecipeNodeId::new(0, 6),
                 },
             },

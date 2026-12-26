@@ -18,8 +18,8 @@ use editor_core::pose::PoseValue;
 use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
-    Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
-    OperandSlot, PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep,
+    Formula, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand, OperandSlot,
+    PersistError, PieceRole, Pose2Def, Pose2Fault, ProfileDoc, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef,
     VarId, load, save,
 };
@@ -425,7 +425,7 @@ fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
 }
 
 /// What the edit door says of `turned` about `line`.
-fn refused(doc: &ProfileDoc, edit: DocEdit<ProfileProgram>) -> LineFault {
+fn refused(doc: &ProfileDoc, edit: DocEdit<ProfileProgram>) -> Pose2Fault {
     match editor_core::apply(doc, &edit, Tol::witness()) {
         Err(EditError::AxisLine { fault, .. }) => fault,
         other => panic!("refused as no line of the profile: {:?}", other.map(|_| ())),
@@ -454,7 +454,7 @@ fn a_piece_with_no_line_refuses_at_both_doors() {
     let arc = leg(&doc, half, 2);
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(arc.clone()))),
-        LineFault::Arc { piece: arc.clone() }
+        Pose2Fault::Arc { piece: arc.clone() }
     );
     let undrawn = DrawnPiece {
         role: PieceRole::RunOut,
@@ -462,12 +462,12 @@ fn a_piece_with_no_line_refuses_at_both_doors() {
     };
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(undrawn.clone()))),
-        LineFault::NoSuchPiece { piece: undrawn }
+        Pose2Fault::NoSuchPiece { piece: undrawn }
     );
     let side = leg(&doc, half, 1).step.full().to_string();
     let error = load_refusal(&doc, &side, &arc.step.full().to_string());
     assert!(
-        matches!(&error, SnapshotError::AxisLine { node, fault: LineFault::Arc { .. } }
+        matches!(&error, SnapshotError::AxisLine { node, fault: Pose2Fault::Arc { .. } }
             if node.id() == turned),
         "{error:?}"
     );
@@ -485,12 +485,12 @@ fn a_step_never_minted_refuses_at_both_doors() {
     };
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(piece))),
-        LineFault::Unminted { step: never }
+        Pose2Fault::Unminted { step: never }
     );
     let side = leg(&doc, half, 1).step.full().to_string();
     let error = load_refusal(&doc, &side, &never.full().to_string());
     assert!(
-        matches!(&error, SnapshotError::LineShape { fault: LineFault::Unminted { step }, .. }
+        matches!(&error, SnapshotError::Pose2Shape { fault: Pose2Fault::Unminted { step }, .. }
             if *step == never),
         "{error:?}"
     );
@@ -564,7 +564,7 @@ fn a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates() {
         };
         assert_eq!(
             refused(&elsewhere, on),
-            LineFault::OtherCoordinates { of: other },
+            Pose2Fault::OtherCoordinates { of: other },
             "a profile drawn on another frame shares no coordinates"
         );
     }
@@ -597,7 +597,7 @@ fn a_line_of_other_coordinates_refuses_at_both_doors() {
     let side = leg(&doc, other, 1);
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(side.clone()))),
-        LineFault::OtherCoordinates { of: other }
+        Pose2Fault::OtherCoordinates { of: other }
     );
     let line = doc.axis_line(doc.node(turned).unwrap()).unwrap().0;
     let shared = DocEdit::InsertNode {
@@ -615,7 +615,7 @@ fn a_line_of_other_coordinates_refuses_at_both_doors() {
     let own = leg(&doc, half, 1).step.full().to_string();
     let error = load_refusal(&doc, &own, &side.step.full().to_string());
     assert!(
-        matches!(&error, SnapshotError::AxisLine { fault: LineFault::OtherCoordinates { of }, .. }
+        matches!(&error, SnapshotError::AxisLine { fault: Pose2Fault::OtherCoordinates { of }, .. }
             if *of == other),
         "{error:?}"
     );
@@ -639,7 +639,7 @@ fn a_kept_step_that_becomes_an_arc_refuses_the_edit() {
         &doc,
         redrawn(half, bent, ids.into_iter().map(Some).collect()),
     );
-    assert!(matches!(fault, LineFault::Arc { .. }), "{fault:?}");
+    assert!(matches!(fault, Pose2Fault::Arc { .. }), "{fault:?}");
 }
 
 /// **The numbers of a moved axis are slots of the revolve**: listed with

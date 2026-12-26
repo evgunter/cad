@@ -240,12 +240,12 @@ pub(crate) enum Walk {
     /// refused typed at evaluation. A step argument's kind is
     /// [`Walk::SlotRead`]'s, not a second spelling here.
     Program,
-    /// [`first_line_fault`] over the lines of profiles and the revolves
-    /// that turn about them ([`crate::LineFault`]), and over the points
+    /// [`first_pose2_fault`] over the lines of profiles and the revolves
+    /// that turn about them ([`crate::Pose2Fault`]), and over the points
     /// that steps read ([`crate::PointElsewhere`]): the predicates the
     /// edit door asks. After [`Walk::Program`],
     /// whose lattice says which pieces a program draws.
-    Line,
+    Pose2,
     /// [`validate_snapshot`] over the document's structural invariants
     /// — the ones `apply` maintains, re-checked because a parsed
     /// snapshot is not trusted and an in-memory one can be corrupted
@@ -281,7 +281,7 @@ impl Walk {
         Walk::PayloadRead,
         Walk::OperandRead,
         Walk::Program,
-        Walk::Line,
+        Walk::Pose2,
         Walk::Snapshot,
         Walk::UnnamedReader,
     ];
@@ -352,7 +352,7 @@ impl Walk {
                     refusal: Box::new(refusal),
                 }
             }),
-            Walk::Line => first_line_fault(snapshot).map(super::PersistError::Snapshot),
+            Walk::Pose2 => first_pose2_fault(snapshot).map(super::PersistError::Snapshot),
             Walk::Snapshot => validate_snapshot(snapshot)
                 .err()
                 .map(super::PersistError::Snapshot),
@@ -707,13 +707,13 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// The first line of a profile, in id order, no door could have written,
 /// or point, then the first revolve whose line is not in its profile's
 /// coordinates, then the first point read in two sets of coordinates
-/// ([`Walk::Line`]). A line along a piece whose step was dropped since
+/// ([`Walk::Pose2`]). A line along a piece whose step was dropped since
 /// loads, and refuses at evaluation.
-fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
+fn first_pose2_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let shape = snapshot.vars.iter().find_map(|(&id, var)| {
-        Some(SnapshotError::LineShape {
+        Some(SnapshotError::Pose2Shape {
             var: snapshot.spoken_var(id),
-            fault: snapshot.line_shape_fault(var.def().pose2()?)?,
+            fault: snapshot.pose2_shape_fault(var.def().pose2()?)?,
         })
     });
     let axis = || {
@@ -1524,12 +1524,12 @@ pub enum SnapshotError {
         fault: crate::pose::PoseFault,
     },
     /// A line or a point of a profile no door could have written
-    /// ([`crate::LineFault`]).
-    LineShape {
+    /// ([`crate::Pose2Fault`]).
+    Pose2Shape {
         /// The line's or the point's variable.
         var: SpokenVar,
         /// Why.
-        fault: crate::LineFault,
+        fault: crate::Pose2Fault,
     },
     /// A revolve whose line is not in its profile's coordinates — the edit
     /// doors' [`crate::EditError::AxisLine`].
@@ -1537,7 +1537,7 @@ pub enum SnapshotError {
         /// The revolve.
         node: SpokenNode,
         /// Why.
-        fault: crate::LineFault,
+        fault: crate::Pose2Fault,
     },
     /// A point read in two sets of coordinates — the edit doors'
     /// [`crate::EditError::PointElsewhere`].
@@ -2023,7 +2023,7 @@ impl crate::Say for SnapshotError {
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
-            Self::LineShape { var, fault } => say!(
+            Self::Pose2Shape { var, fault } => say!(
                 f,
                 by.var(var),
                 " is not a line or a point of a profile a door writes: ",
@@ -2823,7 +2823,7 @@ mod tests {
             OutputSignature,
             Selection,
             Pose,
-            Line,
+            Pose2,
             DefinitionRead,
             ObservedRead,
             DefinitionCycle,
@@ -2849,7 +2849,7 @@ mod tests {
             | Walk::OutputSignature
             | Walk::Selection
             | Walk::Pose
-            | Walk::Line
+            | Walk::Pose2
             | Walk::DefinitionRead
             | Walk::ObservedRead
             | Walk::DefinitionCycle
@@ -2882,7 +2882,7 @@ mod tests {
             SelectionShape,
             SelectionBody,
             PoseShape,
-            LineShape,
+            Pose2Shape,
             AxisLine,
             PointElsewhere,
             ReadCycle,
@@ -2937,9 +2937,9 @@ mod tests {
                 Walk::Selection
             }
             SnapshotError::PoseShape { .. } => Walk::Pose,
-            SnapshotError::LineShape { .. }
+            SnapshotError::Pose2Shape { .. }
             | SnapshotError::AxisLine { .. }
-            | SnapshotError::PointElsewhere { .. } => Walk::Line,
+            | SnapshotError::PointElsewhere { .. } => Walk::Pose2,
             // An operand's kind is the operand walk's; the expression
             // walks raise the rest, and the slot walk runs first.
             SnapshotError::SlotVarKind {
@@ -3092,15 +3092,15 @@ mod tests {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 fault: crate::pose::PoseFault::DoubleFlip,
             },
-            SnapshotError::LineShape {
+            SnapshotError::Pose2Shape {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
-                fault: crate::LineFault::Unminted {
+                fault: crate::Pose2Fault::Unminted {
                     step: crate::StepId::new(0, 8),
                 },
             },
             SnapshotError::AxisLine {
                 node: node(),
-                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
+                fault: crate::Pose2Fault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::PointElsewhere {
                 node: node(),

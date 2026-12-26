@@ -162,7 +162,7 @@ pub use editor_core::{
 // sets of coordinates.
 pub use editor_core::program::{ArgRow, SlotPayload};
 pub use editor_core::{
-    DrawnPiece, LineFault, LineMove, PointElsewhere, Pose2Def, Pose2Number, SketchAxis,
+    DrawnPiece, LineMove, PointElsewhere, Pose2Def, Pose2Fault, Pose2Number, SketchAxis,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,

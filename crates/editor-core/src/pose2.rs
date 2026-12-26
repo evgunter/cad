@@ -329,10 +329,11 @@ impl<S> Pose2Def<S> {
     }
 }
 
-/// **Why a line is no axis of the revolve reading it**, decided from the
-/// document alone ([`Doc::line_fault`]).
+/// **Why a line or a point of a profile is not one a document may hold, or
+/// a line no axis of the revolve reading it**, decided from the
+/// document alone ([`Doc::pose2_shape_fault`], [`Doc::line_fault`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LineFault {
+pub enum Pose2Fault {
     /// The line is of a profile in other coordinates than the one the
     /// revolve turns: neither that profile nor one drawn on its frame.
     OtherCoordinates {
@@ -367,7 +368,7 @@ pub enum LineFault {
     },
 }
 
-impl LineFault {
+impl Pose2Fault {
     /// What to do about it, where the fault itself says no way out.
     pub(crate) fn recourse(&self) -> &'static str {
         match self {
@@ -390,7 +391,7 @@ impl LineFault {
     }
 }
 
-impl crate::Say for LineFault {
+impl crate::Say for Pose2Fault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::OtherCoordinates { of } => crate::say!(
@@ -433,7 +434,7 @@ impl crate::Say for LineFault {
 }
 
 /// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
-impl core::fmt::Display for LineFault {
+impl core::fmt::Display for Pose2Fault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
@@ -527,11 +528,11 @@ impl<P: ProfilePayload> Doc<P> {
     /// than its own. A variable or a step the document minted and no
     /// longer holds is legal: its reader is unresolved, refused at
     /// evaluation (VR7).
-    pub(crate) fn line_shape_fault(&self, def: &Pose2Def) -> Option<LineFault> {
+    pub(crate) fn pose2_shape_fault(&self, def: &Pose2Def) -> Option<Pose2Fault> {
         if let Some(piece) = def.piece()
             && !self.mint.has_step(piece.step)
         {
-            return Some(LineFault::Unminted { step: piece.step });
+            return Some(Pose2Fault::Unminted { step: piece.step });
         }
         def.scalars().into_iter().find_map(|(at, &var)| {
             let found = match self.var(var) {
@@ -539,7 +540,7 @@ impl<P: ProfilePayload> Doc<P> {
                 held => held.map(crate::Var::kind),
             };
             let holds = found.is_some_and(|kind| kind.dimension() == Some(at.dimension()));
-            (!holds).then_some(LineFault::Scalar { at, var, found })
+            (!holds).then_some(Pose2Fault::Scalar { at, var, found })
         })
     }
 
@@ -554,7 +555,7 @@ impl<P: ProfilePayload> Doc<P> {
     /// ([`Self::share_coordinates`]): a piece is of the profile holding
     /// its step, and an axis is of the profiles the line's readers read,
     /// which all share theirs.
-    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
+    pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<Pose2Fault> {
         let Node::Revolve { profile, axis, .. } = node else {
             return None;
         };
@@ -571,21 +572,21 @@ impl<P: ProfilePayload> Doc<P> {
                     .filter(|&of| !self.share_coordinates(of, turned)),
                 _ => None,
             })?;
-            return Some(LineFault::OtherCoordinates { of });
+            return Some(Pose2Fault::OtherCoordinates { of });
         };
         let of = self.profile_of_step(piece.step)?;
         if !self.share_coordinates(of, turned) {
-            return Some(LineFault::OtherCoordinates { of });
+            return Some(Pose2Fault::OtherCoordinates { of });
         }
         let Some(Node::Profile(payload) | Node::Path(payload)) = self.nodes.get(&of) else {
             unreachable!("a step is held by the program found holding it")
         };
         // A program that draws nothing is refused as a program.
         match payload.partition().ok()?.straight(piece) {
-            None => Some(LineFault::NoSuchPiece {
+            None => Some(Pose2Fault::NoSuchPiece {
                 piece: piece.clone(),
             }),
-            Some(false) => Some(LineFault::Arc {
+            Some(false) => Some(Pose2Fault::Arc {
                 piece: piece.clone(),
             }),
             Some(true) => None,
@@ -614,7 +615,7 @@ impl<P: ProfilePayload> Doc<P> {
 
     /// The first revolve whose line is no line of its profile's
     /// coordinates ([`Self::line_fault`]).
-    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineFault)> {
+    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, Pose2Fault)> {
         self.nodes
             .iter()
             .find_map(|(&id, node)| Some((id, self.line_fault(id, node)?)))
