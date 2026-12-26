@@ -4788,6 +4788,10 @@ struct KnownColumns<T: geom_core::Real> {
     on: geom::Surface<T>,
     /// The edge's heights along the axis.
     heights: (T, T),
+    /// The row that a face of the edge's meets the wall in, where one does:
+    /// the edge is a rim of the cylinder, and meets the wall where that row
+    /// crosses the columns and nowhere else.
+    row: Option<T>,
 }
 
 /// How an edge of `x` stands to `wall`, a face of `y`, where that is a
@@ -4809,7 +4813,7 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
         return Ok(None);
     }
     let of = x.proven_edge(edge);
-    let mut columns = None;
+    let (mut columns, mut row) = (None, None);
     for f in [of.record().he_plus, of.record().he_minus]
         .into_iter()
         .filter_map(|h| x.face_of_half_edge(h))
@@ -4819,6 +4823,7 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
             Some(Ok(ScrewStand::Columns(found))) => {
                 columns = Some((found, x.proven_face(f).expect_described().clone()));
             }
+            Some(Ok(ScrewStand::Row { v, .. })) => row = Some(v),
             _ => {}
         }
     }
@@ -4839,6 +4844,7 @@ fn against_a_screw<T: geom_brep::ScalarLanes>(
             at: found.iter().map(|c| c.u).collect(),
             on,
             heights: cover.range_along(stated.screw.frame.axis()),
+            row,
         })
     });
     if known.is_none() {
@@ -4903,6 +4909,25 @@ fn column_meetings<T: geom::StoresFoot>(
     };
     let edge = (swept.carrier(), swept.params());
     for &u in &known.at {
+        if let Some(v) = known.row {
+            let point = chart.eval(u, v);
+            let on = swept.contact(point, edge.1.0, band).map_err(|refusal| {
+                refusal.escalation().map_or_else(
+                    |_| unread(),
+                    |diag| BooleanError::Escalated {
+                        decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
+                        diag,
+                    },
+                )
+            })?;
+            if let Some(Hit::On { t, .. }) = on
+                && let Some(uv) = u.middle().zip(v.middle())
+                && let Some(event) = event(OnChart { t, point, uv })?
+            {
+                return Ok(Some(event));
+            }
+            continue;
+        }
         let Ok(column) = geom_brep::nurbs_iso::interior_iso_u(chart, u) else {
             return Err(unread());
         };

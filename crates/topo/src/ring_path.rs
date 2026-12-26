@@ -1166,14 +1166,17 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of `curve`, a certified spline edge described as the
-    /// intersection of `surface` (the face's) and another; `None` for
-    /// any other edge.
+    /// intersection of `surface` (the face's) and another, or as an image
+    /// in its chart; `None` for any other edge.
     pub(crate) fn of_edge(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
     ) -> Option<Self> {
         match curve.description() {
             geom_brep::EdgeDescription::Intersection { pair, .. } if pair.contains(surface) => {
+                Self::spline(curve.carrier(), curve.params())
+            }
+            geom_brep::EdgeDescription::Chart(row) if row.surface == surface => {
                 Self::spline(curve.carrier(), curve.params())
             }
             _ => None,

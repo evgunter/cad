@@ -1257,6 +1257,16 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
         _ => None,
     };
     let Some(patch) = patch else {
+        if let [(outer, hes)] = loops
+            && let Some((screw, turn)) = stepped_wall(body, (surface, payload), outer, hes, centre)?
+        {
+            return Ok(screw
+                .rounds::<T>(band, accept)?
+                .map_bounds(|b| FaceCutBounds {
+                    flux: turn.signed(b.flux),
+                    area: b.area,
+                }));
+        }
         screw_took_general_route(surface, "the measure of a trimmed face");
         return trimmed_face(body, payload, loops, band, (window, held), centre, accept);
     };
@@ -1296,28 +1306,34 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     rounds: quad::CellRounds<'_>,
     centre: Option<Point3<Interval>>,
 ) -> Result<Option<quad::CellsRun>, PropsError> {
-    let Some(patch) = rectangle_patch(body, (surface, payload), outer, hes, centre)? else {
-        return Ok(None);
-    };
-    let mut out = if let Some(screw) = patch.screw(surface, centre) {
-        screw.cells()
-    } else {
+    let patch = rectangle_patch(body, (surface, payload), outer, hes, centre)?;
+    let (mut out, turn) = if let Some(patch) = &patch
+        && let Some(screw) = patch.screw(surface, centre)
+    {
+        (screw.cells(), patch.turn)
+    } else if let Some(patch) = &patch {
         screw_took_general_route(surface, "the measure of a face's cells");
-        quad::nurbs_patch_face_cells::<T>(
+        let read = quad::nurbs_patch_face_cells::<T>(
             &patch.net(payload)?,
             patch.rect.corners(),
             patch.perimeter,
             patch.boundary_defect,
             band,
             rounds,
-        )?
+        )?;
+        (read, patch.turn)
+    } else if let Some((screw, turn)) = stepped_wall(body, (surface, payload), outer, hes, centre)?
+    {
+        (screw.cells(), turn)
+    } else {
+        return Ok(None);
     };
     // The winding carries the S10 orientation into every cell's flux and
     // the face's rest, as into the whole face's ([`nurbs_face`]).
     for cell in out.cells.iter_mut().flatten() {
-        cell.flux = patch.turn.signed(cell.flux);
+        cell.flux = turn.signed(cell.flux);
     }
-    out.rest = patch.turn.signed(out.rest);
+    out.rest = turn.signed(out.rest);
     Ok(Some(out))
 }
 
@@ -1371,19 +1387,43 @@ impl RectanglePatch {
     }
 }
 
-/// [`RectanglePatch`] of a face whose loop walks a rectangle of its
-/// chart; `None` where the loop is no rectangle of it: a net image
-/// (fitted or general) bounds it, or its iso images walk a polygon of more than four sides
-/// ([`trim_rectangle`]), the trimmed lane's.
+/// **A loop of a spline face whose images are all rows and columns of its
+/// chart**, read once for every lane that takes such a loop.
+struct IsoWalk<T: Decide> {
+    lift: crate::pcurves::Lift<T>,
+    /// Each row's envelope, in the lift's order.
+    envelopes: Vec<f64>,
+    /// The boundary's metric length.
+    perimeter: f64,
+    /// The area that the rows' envelopes leave beside it.
+    strips: f64,
+}
+
+impl<T: Decide + Bounds + CertifiedEnclosure> IsoWalk<T> {
+    /// The area between the true boundary and the chart lines that it is
+    /// read as: the strips, and the joints' ([`joint_defect`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+    // only through QuadLane::certified and never formed at a dual
+    fn defect(&self, surface: &Surface<T>, jumps: &[(usize, Side)]) -> f64 {
+        let Ok((sup_u, sup_v)) = geom_brep::chart_stretch_sup(surface) else {
+            unreachable!("a spline chart's partials have a sup of their own")
+        };
+        let mag = |x: T| Interval::from_certified(x).mag();
+        let sups = (mag(sup_u.get()), mag(sup_v.get()));
+        self.strips + joint_defect(&self.lift, sups, &self.envelopes, jumps)
+    }
+}
+
+/// [`IsoWalk`] of a face's outer loop; `None` where a net image (fitted or
+/// general) bounds it, or it passes the seam of its closed chart.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
+fn iso_walk<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
-    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
+    payload: &geom::NurbsSurface<T>,
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
-    centre: Option<Point3<Interval>>,
-) -> Result<Option<RectanglePatch>, PropsError> {
+) -> Result<Option<IsoWalk<T>>, PropsError> {
     if hes
         .iter()
         .filter_map(|he| body.pcurve(*he))
@@ -1392,7 +1432,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok(None);
     }
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
-    let mut boundary_defect = 0.0f64;
+    let mut strips = 0.0f64;
     let mut perimeter = 0.0f64;
     for (le, he) in outer.iter().zip(hes) {
         let cache = body.pcurve(*he).ok_or(PropsError::QuadratureUnsupported {
@@ -1419,7 +1459,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         let len = carrier_metric_length(&le.carrier, t0, t1)?;
         let envelope = Interval::from_certified(cache.certificate().envelope).mag();
         perimeter += len;
-        boundary_defect += len * envelope;
+        strips += len * envelope;
         envelopes.insert(*he, envelope);
     }
     let Some(r#loop) = hes
@@ -1454,21 +1494,132 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     if past_its_seam(&lift, payload) {
         return Ok(None);
     }
-    let collapsed = collapsed_sides(payload);
-    let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&lift, &collapsed)? else {
+    let envelopes = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
+    Ok(Some(IsoWalk {
+        lift,
+        envelopes,
+        perimeter,
+        strips,
+    }))
+}
+
+/// **A screw's wall that its loop bounds in more than four rows and columns
+/// of its chart**, measured from its flat section as a rectangle of it is
+/// ([`quad::ScrewPatch`]), and the way the loop walks it: a wall turned down
+/// or bored for part of its length. By Green's sum over the loop's rows, the
+/// region is each row's rectangle down to one row below them all, taken or
+/// given back as the row runs. `None` for any other face, and for a loop
+/// that is not shown to meet itself nowhere.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn stepped_wall<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
+    outer: &[LoopEdge<T>],
+    hes: &[HalfEdgeKey],
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<(quad::ScrewPatch, Turn)>, PropsError> {
+    let Some(net) = surface.approx().and_then(|a| a.screw_net()) else {
         return Ok(None);
     };
-    let envelopes: Vec<f64> = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
-    let Ok((sup_u, sup_v)) = geom_brep::chart_stretch_sup(surface) else {
-        unreachable!("a spline chart's partials have a sup of their own")
+    let Some(walk) = iso_walk(body, payload, outer, hes)? else {
+        return Ok(None);
     };
-    let mag = |x: T| Interval::from_certified(x).mag();
-    boundary_defect += joint_defect(
-        &lift,
-        (mag(sup_u.get()), mag(sup_v.get())),
-        &envelopes,
-        &jumps,
-    );
+    let (sides, jumps) = trim_sides(&walk.lift, &[])?;
+    let Some((parts, turn)) = stepped_parts(&sides) else {
+        return Ok(None);
+    };
+    let defect = walk.defect(surface, &jumps);
+    let parts: Vec<_> = (parts.iter())
+        .map(|&(taken, rect)| (taken, rect.corners()))
+        .collect();
+    Ok(quad::ScrewPatch::stepped(&net, &parts, walk.perimeter, defect, centre).map(|p| (p, turn)))
+}
+
+/// The rectangles whose sum, each taken (`true`) or given back, is the region
+/// that `sides` walk once, and the way they walk it; `None` where the sides
+/// are not shown to be a closed walk of rows and columns by turns that meets
+/// itself nowhere but where one side ends and the next starts.
+fn stepped_parts(sides: &[Side]) -> Option<(Vec<(bool, ChartRect)>, Turn)> {
+    use geom_brep::ChartAxis;
+    let n = sides.len();
+    if n < 4 || !(0..n).all(|k| sides[k].axis != sides[(k + 1) % n].axis) {
+        return None;
+    }
+    // Side `k` holds its value and runs between its neighbours'.
+    let run = |k: usize| (sides[(k + n - 1) % n].value, sides[(k + 1) % n].value);
+    for k in 0..n {
+        let (from, to) = run(k);
+        let stated = match sides[k].way {
+            Way::WithChannel => from < to,
+            Way::AgainstChannel => to < from,
+        };
+        if !stated {
+            return None;
+        }
+    }
+    let span = |(a, b): (f64, f64)| (a.min(b), a.max(b));
+    let holds = |(lo, hi): (f64, f64), x: f64| lo <= x && x <= hi;
+    for j in 0..n {
+        for k in j + 1..n {
+            let (a, b) = (span(run(j)), span(run(k)));
+            let apart = if sides[j].axis == sides[k].axis {
+                sides[j].value != sides[k].value || a.1 < b.0 || b.1 < a.0
+            } else {
+                // Neighbours share the corner that both end at.
+                k == j + 1
+                    || (j == 0 && k == n - 1)
+                    || !(holds(a, sides[k].value) && holds(b, sides[j].value))
+            };
+            if !apart {
+                return None;
+            }
+        }
+    }
+    let rows = || (0..n).filter(|&k| sides[k].axis == ChartAxis::V);
+    let base = rows().map(|k| sides[k].value).fold(f64::INFINITY, f64::min);
+    // The lowest row has the region above it, so it runs with `u` where the
+    // walk is counter-clockwise.
+    let lowest = rows().find(|&k| sides[k].value == base)?;
+    let turn = if sides[lowest].way == Way::WithChannel {
+        Turn::CounterClockwise
+    } else {
+        Turn::Clockwise
+    };
+    let parts = rows()
+        .filter(|&k| sides[k].value > base)
+        .map(|k| {
+            let rect = ChartRect {
+                u: span(run(k)),
+                v: (base, sides[k].value),
+            };
+            (sides[k].way != sides[lowest].way, rect)
+        })
+        .collect();
+    Some((parts, turn))
+}
+
+/// [`RectanglePatch`] of a face whose loop walks a rectangle of its
+/// chart; `None` where the loop is no rectangle of it: a net image
+/// (fitted or general) bounds it, or its iso images walk a polygon of more than four sides
+/// ([`trim_rectangle`]), the trimmed lane's.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
+    outer: &[LoopEdge<T>],
+    hes: &[HalfEdgeKey],
+    centre: Option<Point3<Interval>>,
+) -> Result<Option<RectanglePatch>, PropsError> {
+    let Some(walk) = iso_walk(body, payload, outer, hes)? else {
+        return Ok(None);
+    };
+    let collapsed = collapsed_sides(payload);
+    let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&walk.lift, &collapsed)? else {
+        return Ok(None);
+    };
+    let boundary_defect = walk.defect(surface, &jumps);
     let control = about(
         payload
             .control()
@@ -1487,7 +1638,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         control,
         rect,
         turn,
-        perimeter,
+        perimeter: walk.perimeter,
         boundary_defect,
     }))
 }
@@ -1685,6 +1836,62 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     collapsed: &[(geom_brep::ChartSide, f64)],
 ) -> Result<Option<TrimRectangle>, PropsError> {
     let refuse = |what| PropsError::QuadratureUnsupported { what };
+    let (sides, jumps) = trim_sides(lift, collapsed)?;
+    let sides = match <[Side; 4]>::try_from(sides) {
+        Ok(sides) => sides,
+        Err(sides) if sides.len() > 4 && jumps.is_empty() => {
+            // A polygon walked once meets each of its corners once; a
+            // rectangle walked twice (eight sides) repeats its own, and
+            // the trimmed lane would count its area twice. Repeated
+            // corners are the cheap check, not a simplicity proof.
+            let corner = |k: usize| {
+                let (a, b) = (sides[k], sides[(k + 1) % sides.len()]);
+                let (u, v) = if a.axis == geom_brep::ChartAxis::U {
+                    (a.value, b.value)
+                } else {
+                    (b.value, a.value)
+                };
+                (u.to_bits(), v.to_bits())
+            };
+            let corners: std::collections::BTreeSet<_> = (0..sides.len()).map(corner).collect();
+            if corners.len() < sides.len() {
+                return Err(refuse(
+                    "the NURBS-face boundary meets one of its chart corners twice — a \
+                     multiply-wound region is outside both lanes",
+                ));
+            }
+            return Ok(None);
+        }
+        Err(_) => {
+            return Err(refuse(
+                "the NURBS-face boundary is not four sides of its chart — a trimmed \
+                 or multiply-wound region is outside the rectangle lane (the \
+                 cut-loft unit's)",
+            ));
+        }
+    };
+    let TrimRectangle { rect, turn, .. } = TrimRectangle::walked(sides).ok_or(refuse(
+        "the NURBS-face boundary does not traverse its UV rectangle exactly once — \
+         a trimmed or multiply-wound region is outside the rectangle lane (the \
+         cut-loft unit's)",
+    ))?;
+    Ok(Some(TrimRectangle { rect, turn, jumps }))
+}
+
+/// **The chart lines that a loop's images hold, in walk order**, and the
+/// joints that walk a collapsed side ([`TrimRectangle::jumps`]):
+/// [`trim_rectangle`]'s reading of the loop, whatever its sides walk.
+///
+/// # Errors
+///
+/// As [`trim_rectangle`]'s, for a loop that is no whole loop of such images.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn trim_sides<T: Decide + Bounds + CertifiedEnclosure>(
+    lift: &crate::pcurves::Lift<T>,
+    collapsed: &[(geom_brep::ChartSide, f64)],
+) -> Result<(Vec<Side>, Vec<(usize, Side)>), PropsError> {
+    let refuse = |what| PropsError::QuadratureUnsupported { what };
     match lift.winding() {
         None => {
             return Err(refuse(
@@ -1774,45 +1981,7 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
             jumps.push((*next_row, pole));
         }
     }
-    let sides = match <[Side; 4]>::try_from(sides) {
-        Ok(sides) => sides,
-        Err(sides) if sides.len() > 4 && jumps.is_empty() => {
-            // A polygon walked once meets each of its corners once; a
-            // rectangle walked twice (eight sides) repeats its own, and
-            // the trimmed lane would count its area twice. Repeated
-            // corners are the cheap check, not a simplicity proof.
-            let corner = |k: usize| {
-                let (a, b) = (sides[k], sides[(k + 1) % sides.len()]);
-                let (u, v) = if a.axis == geom_brep::ChartAxis::U {
-                    (a.value, b.value)
-                } else {
-                    (b.value, a.value)
-                };
-                (u.to_bits(), v.to_bits())
-            };
-            let corners: std::collections::BTreeSet<_> = (0..sides.len()).map(corner).collect();
-            if corners.len() < sides.len() {
-                return Err(refuse(
-                    "the NURBS-face boundary meets one of its chart corners twice — a \
-                     multiply-wound region is outside both lanes",
-                ));
-            }
-            return Ok(None);
-        }
-        Err(_) => {
-            return Err(refuse(
-                "the NURBS-face boundary is not four sides of its chart — a trimmed \
-                 or multiply-wound region is outside the rectangle lane (the \
-                 cut-loft unit's)",
-            ));
-        }
-    };
-    let TrimRectangle { rect, turn, .. } = TrimRectangle::walked(sides).ok_or(refuse(
-        "the NURBS-face boundary does not traverse its UV rectangle exactly once — \
-         a trimmed or multiply-wound region is outside the rectangle lane (the \
-         cut-loft unit's)",
-    ))?;
-    Ok(Some(TrimRectangle { rect, turn, jumps }))
+    Ok((sides, jumps))
 }
 
 /// One piece of a run as [`side`] reads it: its line's held value and its
