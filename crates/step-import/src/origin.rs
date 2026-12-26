@@ -1061,6 +1061,52 @@ mod tests {
         assert_eq!(of.edges.len(), 4);
     }
 
+    /// A piece of a divided face is told by every line on its boundary and by
+    /// every edge that it keeps.
+    #[test]
+    fn a_piece_says_every_line_and_every_edge_round_it() {
+        use crate::entities::{BoundRole, FaceSpec, LoopSpec};
+        let mut solid = one_edge();
+        let edge = solid.edges[&10].clone();
+        let other = KnotLine {
+            direction: KnotDirection::V,
+            ..LINE
+        };
+        for (id, line) in [(101, LINE), (102, other)] {
+            solid.edges.insert(id, edge.clone());
+            let ends = [1, 2];
+            solid.made.edge(id, MadeEdge::KnotLine { line, ends });
+        }
+        solid.edges.insert(11, edge);
+        let face = |edges: &[u64]| FaceSpec {
+            id: 3,
+            record: 40,
+            sense: true,
+            loops: vec![LoopSpec {
+                role: BoundRole::Outer,
+                uses: edges
+                    .iter()
+                    .map(|&edge| EdgeUse {
+                        edge,
+                        forward: true,
+                    })
+                    .collect(),
+            }],
+        };
+        solid.faces = vec![face(&[10, 101, 11, 102]), face(&[101])];
+        let whole = |id| EdgeSource::Whole(WholeEdge::Stated(id));
+        // A use up a line of constant `u` keeps its face, on its left,
+        // below the line; up one of constant `v`, above it.
+        assert_eq!(
+            shell_origins(&solid).unwrap().faces[0],
+            FaceSource::Piece {
+                of: 3,
+                borders: [(LINE, KnotSide::Below), (other, KnotSide::Above)].into(),
+                keeps: [whole(10), whole(11)].into(),
+            }
+        );
+    }
+
     /// The vertex at `edge`'s own knot `knot`.
     fn at_knot(edge: u64, knot: usize) -> VertexOrigin {
         VertexOrigin::Division {

@@ -800,11 +800,11 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/nested/ --------------------------------------
-    // Boxes in an assembly whose sub-assemblies are placed twice at two
-    // levels: 28 copies.
+    // A cube in a sub-assembly that is placed twice in one placed twice,
+    // and once in the root: five copies.
     (
         "tests/fixtures/nested/two_levels.step",
-        Pass(28, 28, 168, 336, 224),
+        Pass(5, 5, 30, 60, 40),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
     // The undeclared-pole state, import-door half: a

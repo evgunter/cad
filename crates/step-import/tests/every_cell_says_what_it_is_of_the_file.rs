@@ -747,8 +747,6 @@ fn a_seamed_a_wrapped_and_a_merged_body_are_answered() {
     sweep(
         &fixtures([
             "band/band_a.stp",
-            // Its seams are given to faces far down its shell's list.
-            "band/ftc11_uref_off.stp",
             "freecad/sphere.step",
             "seam-region/side_cut_equator_split.step",
         ]),
@@ -762,6 +760,16 @@ fn a_seamed_a_wrapped_and_a_merged_body_are_answered() {
             "division at a seam",
             "division at a wrap edge",
         ],
+    );
+}
+
+/// Two seams that import gives to faces far down their shell's list. A
+/// vertex where one ends says which.
+#[test]
+fn a_division_at_a_seam_says_whose_seam() {
+    sweep(
+        &fixtures(["band/ftc11_uref_off.stp"]),
+        &["division at a seam"],
     );
 }
 
@@ -786,10 +794,6 @@ fn a_body_divided_at_its_knots_is_answered() {
 #[test]
 fn a_piece_states_every_line_and_every_stretch() {
     let [path] = fixtures(["c0-knot/line_crosses_twice.step"]);
-    sweep(
-        std::slice::from_ref(&path),
-        &["face a piece", "a line's later crossing"],
-    );
     let (origins, _) = solid(&std::fs::read_to_string(path).unwrap());
     let mut pieces: Vec<(Vec<usize>, usize)> = origins
         .faces()
@@ -806,6 +810,13 @@ fn a_piece_states_every_line_and_every_stretch() {
         pieces,
         [(vec![1], 1), (both, 5), (vec![2], 2), (vec![2], 2)]
     );
+    let later = origins.vertices().filter(|(_, o)| {
+        let VertexOrigin::Division { at, .. } = &o.origin else {
+            return false;
+        };
+        matches!(at, Division::KnotLine { crossing: 1, .. })
+    });
+    assert_eq!(later.count(), 2);
 }
 
 /// A bore's rim that import divides where a neighbour's seam ends on it, and
@@ -821,9 +832,9 @@ fn an_edge_divided_and_joined_again_is_the_files_edge() {
     }
 }
 
-/// The part's representation is placed by #418 in one that #445 and #454
-/// place, in one that #459 and #468 place. Each copy says its holders from
-/// the nearest out.
+/// The part's representation is placed by #188 in one that #197 and #206
+/// place, in one that #211 and #220 place; #229 places the first in the root
+/// too. Each copy says its holders from the nearest out.
 #[test]
 fn holders_are_the_nearest_first() {
     let [path] = fixtures(["nested/two_levels.step"]);
@@ -831,12 +842,12 @@ fn holders_are_the_nearest_first() {
     let held: BTreeSet<Vec<u64>> = instances
         .iter()
         .map(PlacedInstance::copy)
-        .filter(|copy| copy.solid == 162 && copy.relationship == Some(418))
+        .filter(|copy| copy.solid == 162 && copy.relationship == Some(188))
         .map(|copy| copy.within)
         .collect();
-    let through = [[445, 459], [445, 468], [454, 459], [454, 468]];
+    let through = [[197, 211], [197, 220], [206, 211], [206, 220]];
     let mut want = BTreeSet::from(through.map(Vec::from));
-    want.insert(vec![477]);
+    want.insert(vec![229]);
     assert_eq!(held, want);
 }
 
