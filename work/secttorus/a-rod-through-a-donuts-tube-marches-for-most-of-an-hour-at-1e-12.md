@@ -50,3 +50,7 @@ SECTARMS' `the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12`
 are neighbouring costs; neither names this pose.
 
 - 2026-12-22 (GREEN, lane D): eleven of fourteen stack samples of another curved row at ε 1e-12 stand in the same rebuild, on main at `48ce8e0285`. It is held as SCALAR's `work/scalar/every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled.md`; time this pose again once that is fixed.
+
+## Read 2026-12-26 (nothing run)
+
+Question: is the re-timing this row waits on due? Yes. `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` closed on 2026-12-23 (PR 9957): a spline now holds the scale that each foot re-read from its cover, which is where this row's one stack sample stood. `marched_runs` in `a_rod_down_the_donuts_tube_answers_its_chord_integral.rs` still stands the row down below ε 1e-10, so nothing has timed the pose at 1e-12 since. The next step is that one timed run of the three ops.

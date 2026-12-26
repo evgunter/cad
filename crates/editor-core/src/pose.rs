@@ -1689,7 +1689,8 @@ impl Carrier {
             ),
             K::Pivot => matches!(
                 self,
-                Self::Surface(S::Cone | S::Torus | S::Spindle) | Self::Curve(C::Circle)
+                Self::Surface(S::Cone | S::Spheroid | S::Torus | S::Spindle)
+                    | Self::Curve(C::Circle)
             ),
             K::Flag => matches!(self, Self::Surface(S::Plane) | Self::Curve(C::Line)),
             _ => false,
