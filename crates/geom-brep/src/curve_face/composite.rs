@@ -177,7 +177,7 @@ pub(crate) use chart::{Chart, chart};
 
 mod walk;
 pub(in crate::curve_face) use walk::method;
-pub(crate) use walk::{Bracket, Closing};
+pub(crate) use walk::{Bracket, Closing, off_conic};
 
 #[cfg(test)]
 mod rows;

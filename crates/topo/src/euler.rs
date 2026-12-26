@@ -6493,6 +6493,13 @@ mod tests {
         found.remove(
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        // Off the plane face it bounds, the circle has no side of that
+        // face's other edges at the point.
+        expected.push(crate::ValidationError::PinchCornerUnread {
+            face: plane_face,
+            vertex: created.vertex,
+            why: geom_brep::claim::edge::Unread::Direction,
+        });
         assert_eq!(found, expected);
     }
 

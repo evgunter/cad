@@ -1629,6 +1629,9 @@ mod edge_join_pair_loci;
 #[path = "a_knife_edge_fillet_builds_where_its_ball_is_defined.rs"]
 mod a_knife_edge_fillet_builds_where_its_ball_is_defined;
 
+#[path = "corners_along_one_tangent.rs"]
+mod corners_along_one_tangent;
+
 #[path = "review_4831_probes.rs"]
 mod review_4831_probes;
 

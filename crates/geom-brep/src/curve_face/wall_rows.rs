@@ -438,11 +438,288 @@ fn a_closed_span_in_band_elsewhere_has_a_side_at_both_ends() {
     let whole = (0.0, std::f64::consts::TAU);
     for gap in [5.0 * ZERO, -5.0 * ZERO] {
         let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
-        let span = Span::new(&circle, whole);
-        let left = |from| departure(ANY_READING, &span, from, &cylinder, band());
-        let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
-        assert!(matches!(start, Ok(Leaves::Below)), "{gap:e}: {start:?}");
-        assert!(matches!(stop, Ok(Leaves::Above)), "{gap:e}: {stop:?}");
+        for (from, side) in [
+            (SpanEnd::Start, Leaves::Below),
+            (SpanEnd::Stop, Leaves::Above),
+        ] {
+            let left = departure(
+                ANY_READING,
+                &Span::new(&circle, whole),
+                from,
+                &cylinder,
+                band(),
+            );
+            assert!(
+                left.is_ok_and(|got| got == side),
+                "{gap:e}, from its {from:?}: {left:?}"
+            );
+        }
+    }
+}
+
+/// **A line or a circle out of a point of a cone or a torus leaves to the
+/// side it first stands clear on**: off either nappe or any part of the
+/// tube, at any tilt off the tangent plane, bent either way, held to its
+/// distance from the surface read densely along it.
+#[test]
+fn a_departure_off_a_cone_or_a_torus_is_its_height_over_it() {
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_departure_off_a_cone_or_a_torus_is_its_height_over_it");
+    let (mut answered, mut wrong) = (0, Vec::new());
+    let cases = fuzz::scaled(400);
+    for case in 0..cases {
+        let sign = |rng: &mut fuzz::Rng| if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let alpha = rng.range(0.1, 1.4);
+        let (s, c) = alpha.sin_cos();
+        let slant = rng.log_uniform(0.05, 20.0) * sign(&mut rng);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ring = slant.abs();
+        let tube = ring * rng.range(0.05, 0.95);
+        let on_a_cone = rng.below(2) == 0;
+        let (surface, at, up, ruling) = if on_a_cone {
+            let at = Point3::new(s * ring, 0.0, c * slant);
+            let cone = geom::Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(alpha),
+            };
+            let up = Vec3::new(c, 0.0, -s * slant.signum());
+            (cone, at, up, (at - Point3::origin()).normalize())
+        } else {
+            let (sv, cv) = rng.range(-PI, PI).sin_cos();
+            let torus = geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(ring, tube, geom_core::Tol::witness()),
+            };
+            let at = Point3::new(ring + tube * cv, 0.0, tube * sv);
+            (torus, at, Vec3::new(cv, 0.0, sv), Vec3::new(-sv, 0.0, cv))
+        };
+        let spin = rng.range(-PI, PI);
+        let tilt = match rng.below(3) {
+            0 => 0.0,
+            1 => rng.log_uniform(1e-9, 1.0) * sign(&mut rng),
+            _ => rng.range(-1.5, 1.5),
+        };
+        let flat = ruling * spin.cos() + up.cross(ruling) * spin.sin();
+        let ahead = flat * tilt.cos() + up * tilt.sin();
+        let reach = rng.log_uniform(0.01, 3.0) * slant.abs();
+        let (carrier, params) = if rng.below(2) == 0 {
+            let dir = geom_core::UnitVec3::squared(ahead);
+            (Curve3::line(at, dir), (0.0, reach))
+        } else {
+            let r = rng.log_uniform(0.05, 20.0) * slant.abs();
+            let turn = rng.range(-PI, PI);
+            let across = ahead.cross(up).normalize();
+            let inward = across * turn.cos() + ahead.cross(across) * turn.sin();
+            let axis = (-inward).cross(ahead);
+            let carrier = Curve3::circle(at + inward * r, axis, Size::fixture(r), -inward);
+            (carrier, (0.0, (reach / r).min(6.0)))
+        };
+        let height = |t: f64| {
+            let q = carrier.eval(t);
+            if on_a_cone {
+                q.x.hypot(q.y) * c - q.z.abs() * s
+            } else {
+                (q.x.hypot(q.y) - ring).hypot(q.z) - tube
+            }
+        };
+        let first = (1..=40_000)
+            .map(|k| height(params.1 * (f64::from(k) / 40_000.0).powi(2)))
+            .find(|h| h.abs() > 10.0 * ZERO);
+        let left = departure(
+            ANY_READING,
+            &Span::new(&carrier, params),
+            SpanEnd::Start,
+            &surface,
+            band(),
+        );
+        let side = match left {
+            Ok(Leaves::Above) => Some(1.0),
+            Ok(Leaves::Below) => Some(-1.0),
+            Ok(Leaves::On) => None,
+            Err(_) => continue,
+        };
+        answered += 1;
+        let fits = match (side, first) {
+            (Some(side), Some(first)) => side * first > 0.0,
+            // Past the band between two samples, at the far end or not at all.
+            (Some(_), None) => true,
+            (None, first) => first.is_none(),
+        };
+        if !fits {
+            wrong.push(format!(
+                "{} case {case}: {left:?}, first {first:?}, {alpha} {slant} {tilt} {carrier:?}",
+                fuzz::replay()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    assert!(10 * answered > 9 * cases, "{answered} of {cases} answered");
+}
+
+/// **What a conic dips below its end's height is bounded by its harmonic**:
+/// a circle or an ellipse out of a point of a plane, and a circle out of a
+/// point of a sphere, near its tangent plane, bending to either side. The
+/// bound holds the deepest point of the whole curve, and is within twice it.
+#[test]
+fn a_dip_past_a_tangent_end_is_its_harmonics() {
+    use super::carrier_distance::{dips, height};
+    use geom_core::NonzeroSign;
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_dip_past_a_tangent_end_is_its_harmonics");
+    let mut read = 0;
+    let cases = fuzz::scaled(80);
+    for case in 0..cases {
+        let radius = rng.log_uniform(0.1, 10.0);
+        let sphere = rng.below(2) == 0;
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, -radius),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let surface = if sphere {
+            geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            }
+        } else {
+            geom::Surface::Plane {
+                frame: frame.with_origin(Point3::origin()),
+            }
+        };
+        // Out of the origin along +x but for `tilt`, bending toward `out`.
+        let tilt = rng.log_uniform(1e-6, 1e-2) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let turn = rng.range(-1.4, 1.4) + if rng.below(2) == 0 { 0.0 } else { PI };
+        let ahead = Vec3::new(tilt.cos(), 0.0, tilt.sin());
+        let out = ahead.cross(Vec3::unit_y()) * -turn.cos() + Vec3::unit_y() * turn.sin();
+        let a = rng.log_uniform(0.1, 10.0);
+        let centre = Point3::origin() + out * a;
+        let (axis, size) = ((-out).cross(ahead), Size::fixture);
+        let carrier = if sphere || rng.below(2) == 0 {
+            Curve3::circle(centre, axis, size(a), -out)
+        } else {
+            let b = a * rng.range(0.2, 0.95);
+            Curve3::ellipse(centre, axis, size(a), size(b), -out).unwrap()
+        };
+        let over = |t: f64| height(&surface, carrier.eval(t)).unwrap().0;
+        // An end shown to stand off is no end on the surface.
+        for side in [NonzeroSign::Positive, NonzeroSign::Negative] {
+            let lifted = carrier
+                .translated(Vec3::unit_z() * side.unit::<f64>() * -1e-3)
+                .unwrap();
+            assert_eq!(
+                dips(&surface, &lifted, 0.0, side, 1e-4),
+                None,
+                "case {case}"
+            );
+        }
+        for side in [NonzeroSign::Positive, NonzeroSign::Negative] {
+            let Some(most) = dips(&surface, &carrier, 0.0, side, f64::INFINITY) else {
+                continue;
+            };
+            // Finest by the end, where a slight tilt dips.
+            let deepest = (0..=2_000)
+                .map(|k| PI * 10_f64.powf(-f64::from(k) / 250.0))
+                .flat_map(|t| [t, -t])
+                .map(|t| -over(t) * side.unit::<f64>())
+                .fold(0.0, f64::max);
+            // A sphere's is over twice its radius near it, and the bound's
+            // over once.
+            let loose = if sphere { 2.3 } else { 1.1 };
+            let step = 1e-4 * deepest + 1e-12;
+            assert!(
+                deepest <= most + step,
+                "case {case} {side:?}: {deepest:e} past {most:e}"
+            );
+            if most < 1e-4 * a.min(radius) {
+                read += 1;
+                assert!(
+                    most <= loose * deepest + step,
+                    "case {case} {side:?}: {most:e} for {deepest:e}"
+                );
+            }
+        }
+    }
+    assert!(read * 4 >= cases, "{read} of {cases} near a tie");
+}
+
+/// **A length read as a cone's reach over a run is no more than any point
+/// of the run has**: off either nappe, a run long or short beside its
+/// distance from the apex.
+#[test]
+fn a_cones_reach_over_a_run_is_no_more_than_at_any_point_of_it() {
+    use super::carrier_distance::{MedialDistance, cone_reach};
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_cones_reach_over_a_run_is_no_more_than_at_any_point_of_it");
+    let mut positive = 0;
+    let cases = fuzz::scaled(300);
+    for case in 0..cases {
+        let alpha = rng.range(0.1, 1.4);
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let from = Point3::new(rng.range(-2.0, 2.0), 0.0, rng.range(-2.0, 2.0));
+        let mut to = || rng.range(-1.0, 1.0);
+        let ahead = geom_core::UnitVec3::squared(Vec3::new(to(), to(), to()));
+        let length = rng.log_uniform(1e-3, 2.0);
+        let line = Curve3::line(from, ahead);
+        let Some(MedialDistance::Bounded(read)) = cone_reach(&cone, &line, (0.0, length), band())
+        else {
+            panic!("case {case}: a cone has a reach");
+        };
+        // The distances from a point's foot on the surface to the axis along
+        // the normal and to the plane through the apex square to it.
+        let least = (0..=200)
+            .map(|k| line.eval(length * f64::from(k) / 200.0) - Point3::origin())
+            .map(|q| q.x.hypot(q.y) * q.z.abs() / q.norm())
+            .fold(f64::INFINITY, f64::min);
+        assert!(read <= least, "case {case}: {read:e} past {least:e}");
+        positive += usize::from(read > 0.0);
+    }
+    assert!(positive * 4 >= cases, "{positive} of {cases} bounded");
+}
+
+/// **An edge whose end is enclosed no closer than the band's zero leaves to
+/// the side it bends to**: a circle out of a point of a plane or of a ball,
+/// tangent there, over an enclosure wider than the zero.
+#[test]
+fn an_end_enclosed_past_the_zero_leaves_by_its_harmonic() {
+    use geom_core::Interval;
+    let f = <Interval as geom_core::Real>::from_f64;
+    let v = |x: f64, y: f64, z: f64| Vec3::new(f(x), f(y), f(z));
+    let fine = Band::new(1e-12, 1e-11).unwrap();
+    let blur = Interval::from_bounds(-1.3e-12, 1.3e-12);
+    let frame = |down: f64| {
+        geom::Frame::new(
+            Point3::new(f(0.0), f(0.0), f(-down)),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        )
+    };
+    let plane = geom::Surface::Plane { frame: frame(0.0) };
+    let ball = geom::Surface::Sphere {
+        frame: frame(1.0),
+        radius: geom::Radius::fixture(f(1.0), geom_core::Tol::witness()),
+    };
+    for (surface, bend, side) in [
+        (&plane, 0.5_f64, Leaves::Above),
+        (&plane, -0.5, Leaves::Below),
+        (&ball, 0.5, Leaves::Above),
+        (&ball, -0.5, Leaves::Below),
+    ] {
+        let circle = Curve3::circle(
+            Point3::new(f(0.0), f(0.0), f(bend) + blur),
+            v(0.0, -bend.signum(), 0.0),
+            Size::fixture(f(0.5)),
+            v(0.0, 0.0, -bend.signum()),
+        );
+        let span = Span::new(&circle, (f(0.0), f(1.0)));
+        let left = departure(ANY_READING, &span, SpanEnd::Start, surface, fine);
+        assert!(
+            left.as_ref().is_ok_and(|got| *got == side),
+            "{bend} off {:?}: {left:?}",
+            surface.kind()
+        );
     }
 }
 

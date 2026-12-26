@@ -23,9 +23,10 @@ boundary's other sides, is spelled three times:
 - `crates/mesh/src/planar.rs` `Pinches::id_in`
   (`TessellateError::PinchWedge`). It reads sectors of the CDT round a
   handle, against each pass's two constraint sides, across loops.
-- `crates/topo/src/validate.rs` `wedge_holds` and `pinch_corners_at`,
-  check 9's corner arm. It groups by point key and uses levered signs
-  about the outward normal at the point, within one loop (two loops
+- `crates/topo/src/validate.rs` `pinch_corners_at`, check 9's corner
+  arm. It groups by point key and reads the corner by its edges
+  (`geom_brep::claim::corner`) about the outward normal at the point,
+  within one loop (two loops
   meeting are the contact arms').
 
 No shared core exists, so the three can drift. The oracle and the

@@ -2,12 +2,11 @@
 id: the-bound-side-reading-takes-the-departure-record
 kind: unit
 title: The bound-side reading and the boolean's sector passes take the departure record and the corner's arm; the seams the departure unit left close
-status: parked
+status: open
 opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
-blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 
@@ -58,3 +57,7 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
   - The ball rows repeat at ε 1e-6 and at 1 mm size. That PR charges `g` where the charge was `2g`, so it widens the wrong window by `g` (`k = 4..7`); with the vertices at one point, and past either window, the side was already false.
   - **No Boolean tried reaches it**: a pyramid with such an edge on a quarter cylinder's corner, radius 1 m, 0.1 m, 30 mm, 10 mm and 1 mm, the vertices together and `g` apart, refuses `CurvedPierceUnsupported` first in every op.
   - Rows at today's false outcome, which this item turns: `boolean::vtxfac::tests::an_edge_a_curved_partner_bends_away_from_is_read_by_its_tangent` and `an_arc_bending_under_a_plane_face_is_read_by_its_tangent`.
+
+- 2026-12-24: opened, `a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray` being closed. Every corner now reads its edges themselves (`geom_brep::claim::corner_holds`), so of the seams above the corner readers are gone: `boolean::fate`'s bisector rays, `validate::WedgeSide` and its cusp arm, `star::corner`'s jet, the census's placed corners. `bound_side`, `Sector::seam`, `Star::span`, `vtxfac::cone_classes`, `fate::tip_wraps`' count and `sectors::exact_lever` stand as written.
+
+- 2026-12-24: three of the bullets above have lost their subject. No production code read a placed reach, a wedge's two sides or `SideLength::unplaced` any more once every corner of edges went through `geom_brep::claim::corner`, so `PlacedReach`, `EdgeReach::placed_at`, `SideLength`, `decide_at_lever_off` and `decide_at_levers` are deleted, with the gap rule. That settles "Nothing checks that a wedge's two sides are read at one point", "Three words for one thing" and the `unplaced` bullet.

@@ -118,68 +118,17 @@ pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leav
     let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
     let (deriv, _) = curve.walk_tangents(plus);
-    Some(Leaving::out(
-        (he, h.edge, plus),
-        [deriv, curve.walk_departure_deriv2(plus)],
-        (curve.carrier(), curve.params()),
-    ))
-}
-
-impl<T: Decide> Leaving<T> {
-    /// `he`'s side, the half of its edge `plus` says, that leaves with the
-    /// first two derivatives `jet` over the part `t0..t1` of `carrier`.
-    fn out(
-        (he, edge, plus): (HalfEdgeKey, EdgeKey, bool),
-        [deriv, deriv2]: [Vec3<T>; 2],
-        (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
-    ) -> Self {
-        Self {
-            he,
-            edge,
-            plus,
-            dir: deriv.normalize(),
-            bend: geom_brep::curvature_vector(deriv, deriv2),
-            extent: geom_brep::edge_extent_inf(carrier, t0, t1),
-            reach: geom_brep::edge_extent_sup(carrier, t0, t1),
-            straight: matches!(carrier, geom::Curve3::Line(_)),
-        }
-    }
-
-    /// Its curvature vector where it leaves.
-    pub(crate) fn bend(&self) -> Vec3<T> {
-        self.bend
-    }
-}
-
-/// The two sides out of a point inside `he`'s edge, at the carrier's
-/// parameter `t`: `he`'s, the way it runs, and its mate's, each as
-/// [`leaving`] reads one out of its start, over the part of the edge ahead
-/// of it; with the carrier's derivative there along `he`. `None` as there.
-pub(crate) fn leaving_inside<T: Decide>(
-    body: &Body<T>,
-    he: HalfEdgeKey,
-    t: T,
-) -> Option<([Leaving<T>; 2], Vec3<T>)> {
-    let edge = body.half_edges.get(he)?.edge;
-    let mate = crate::validate::mate(body, he)?;
-    let view = body.edge(edge)?;
-    let (record, curve) = (view.record(), view.certified()?);
-    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
-    let (deriv, deriv2) = (carrier.deriv(t), carrier.deriv2(t));
-    let out = |he| {
-        let plus = record.he_plus == he;
-        let (deriv, ahead) = if plus {
-            (deriv, (t, t1))
-        } else {
-            (-deriv, (t0, t))
-        };
-        (
-            Leaving::out((he, edge, plus), [deriv, deriv2], (carrier, ahead)),
-            deriv,
-        )
-    };
-    let ((ahead, deriv), (behind, _)) = (out(he), out(mate));
-    Some(([ahead, behind], deriv))
+    let (t0, t1) = curve.params();
+    Some(Leaving {
+        he,
+        edge: h.edge,
+        plus,
+        dir: deriv.normalize(),
+        bend: geom_brep::curvature_vector(deriv, curve.walk_departure_deriv2(plus)),
+        extent: geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
+        reach: geom_brep::edge_extent_sup(curve.carrier(), t0, t1),
+        straight: matches!(curve.carrier(), geom::Curve3::Line(_)),
+    })
 }
 
 /// Whether `x` and `y` leave their vertex along one ray: `false` only
@@ -363,11 +312,6 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
         Some(false) => TieRefused::Narrow(TieGap::Zero),
         None => TieRefused::Unread,
     }
-}
-
-/// Whether `x` and `y` are both straight.
-pub(crate) fn both_straight<T: geom_core::Real>(x: &Leaving<T>, y: &Leaving<T>) -> bool {
-    x.straight && y.straight
 }
 
 /// Whether `x` and `y` leave their vertex the same way ([`sense`]
@@ -557,34 +501,6 @@ pub(crate) fn read_at_corner<T: Decide>(
         Ok(None) => read_tie(x, y, None, band),
         Err(diag) => Err(TieRefused::InBand(diag)),
     }
-}
-
-/// **`tie`'s turn about `normal`**: Positive where its second side
-/// stands counterclockwise of its first about `normal`, read one order
-/// down from the kept parting, the whole of it ([`turn_about`] at the
-/// tie's arm). For a reader of a kept tie in its own plane (check 9's
-/// corner arm).
-///
-/// # Errors
-///
-/// [`turn_about`]'s two: its escalation, `Some`; `None` where it reads
-/// Zero or does not read.
-pub(crate) fn turn_of<T: Decide>(
-    tie: &TiedVertex<T>,
-    normal: Vec3<T>,
-    band: Band,
-) -> Result<Sign, Option<Indeterminate>> {
-    turn_about(
-        normal,
-        tie.ray,
-        tie.parting.dot(normal.cross(tie.ray)),
-        tie.arm,
-        band,
-    )
-    .map_err(|refused| match refused {
-        TieRefused::InBand(diag) => Some(diag),
-        _ => None,
-    })
 }
 
 /// What tier 3 does with a tie it read ([`settle`]).

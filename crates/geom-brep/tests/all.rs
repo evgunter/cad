@@ -143,6 +143,10 @@ mod cone_pair_section;
 mod conic_sizes_are_decided;
 #[path = "coplanar_ellipses_one_locus.rs"]
 mod coplanar_ellipses_one_locus;
+#[path = "corners_from_any_seat.rs"]
+mod corners_from_any_seat;
+#[path = "corners_of_conics.rs"]
+mod corners_of_conics;
 #[path = "cylinder_green_conditioning.rs"]
 mod cylinder_green_conditioning;
 #[path = "cylinder_pair_section.rs"]
@@ -151,6 +155,8 @@ mod cylinder_pair_section;
 mod d290_r2_e2e;
 #[path = "decoration_plane_mint.rs"]
 mod decoration_plane_mint;
+#[path = "departures_sampled.rs"]
+mod departures_sampled;
 #[path = "edge_extent_bounds.rs"]
 mod edge_extent_bounds;
 #[path = "ellipse_semi_axis_order_gate.rs"]

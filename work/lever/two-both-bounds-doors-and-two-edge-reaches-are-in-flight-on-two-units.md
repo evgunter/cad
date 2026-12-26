@@ -2,11 +2,10 @@
 id: two-both-bounds-doors-and-two-edge-reaches-are-in-flight-on-two-units
 kind: issue
 title: Two both-bounds doors and two EdgeReach types are in flight on two units: decide_at_reach over ReachBounds (the turn lever) beside decide_at_lever over LeverBounds (sector-departure, from validate)
-status: parked
+status: open
 opened: 2026-12-01
 priority: P1
 cost: M
-blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 
@@ -75,3 +74,7 @@ The slack rule's Zero is not always a decided coincidence. Under `topo::link::me
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 - 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
+
+- 2026-12-24: opened, the item it was parked on being closed. No corner in `topo` reads `EdgeReach::placed_at` or `PlacedReach` any more (`geom_brep/src/extent.rs`), and nothing else in `topo` does; `EdgeReach` itself is still what a departure carries.
+
+- 2026-12-24: `decide_at_lever_off` and `decide_at_levers` are deleted with `PlacedReach`, their one reader, so the gap rule for a Zero at one length is gone and the slack rule of `topo::link::metric` is the one left beside the band alone. `geom_core::k_stats::decide_across_served` has no reader outside its own rows. What this row still owes is one both-bounds door, one bounds type and two names for the two reaches.

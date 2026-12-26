@@ -2,8 +2,9 @@
 id: the-identity-clause-reads-two-zero-angle-sectors-along-one-ray-as-overlapping
 kind: issue
 title: bounds_overlap's identity clause reads two zero-angle sectors along one ray as overlapping, even nested and disjoint
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -21,3 +22,13 @@ The reviewer found no path that reaches the clause in that shape today; the prob
 ## Owed
 
 Either a guard the clause states (a zero-angle sector is no wedge), or a reading that tells the slivers apart where they can arise. Cheapest is the guard, with the probe as its row.
+
+## Closed
+
+`bounds_overlap` and its identity clause are gone. `sector_overlap` reads
+each bound of one sector against the other's two edges, by where they stand,
+so two slivers along one ray overlap where one's bound stands inside the
+other and not where they are nested apart; one whose own two bounds run
+together refuses (`Unread::OneBound`). Rows
+`boolean::sectors::tests::two_slivers_along_one_ray_overlap_only_where_they_do`
+and `a_corner_of_one_ray_neither_overlaps_nor_is_run_into`.

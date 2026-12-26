@@ -44,6 +44,10 @@
 //! ([`TurnOrder::quarter_fractions`]). Which refusals read as the turn
 //! is one rule, [`reads_slit_tip_turn`].
 //!
+//! **The outside of two edges on one tangent** is all of the turn but a
+//! sliver. Its halves would be half turns, so it is cut twice
+//! ([`CornerShape::AllButSliver`]).
+//!
 //! **Where the rungs do not apply.** They assume the face has a tangent
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
@@ -118,10 +122,15 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
-use crate::{EdgeReach, LeverBounds, OutwardNormal, SideLength};
+use crate::claim::at_least;
+use crate::claim::edge::{
+    EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side, leave_apart,
+};
+use crate::{EdgeReach, LeverBounds, OutwardNormal};
 use geom_core::k_stats::gate_rejection;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass, UnitVec3, Vec3,
+    Band, Decide, Decided, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, SizedPass,
+    UnitVec3, Vec3,
 };
 
 geom_core::decisions! {
@@ -162,19 +171,15 @@ pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
 /// of the two bounds' reaches, at each bound ([`LeverBounds::min`]),
 /// exact where both are.
 ///
-/// It is built from the corner's two bounds' reaches read at one point
-/// ([`Self::of`]: an unplaced reach, or a reach placed there from another
-/// point, the gap between their rays carried into every reading), or
-/// from one reach both bounds run ([`Self::of_one`]). A reading at the
-/// arm is the turn between two directions out of the vertex times a
-/// length: between two line bounds it is how far one bound's far point
-/// stands off the other's line, and a Zero says nothing parts over the
-/// part where both run. Between curved bounds it is neither: the edges
-/// leave their tangents, so a definite sign or a Zero there is the
-/// tangents' turn at a far distance, no point's stand-off
-/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
-/// A verdict used over more (a whole face, a whole edge) reads the
-/// extent it is used over, not this.
+/// It is built from the corner's two bounds' reaches read from one point
+/// ([`Self::of`]), or from one reach both bounds run ([`Self::of_one`]). A
+/// reading at the arm is the turn between two directions out of the vertex
+/// times a length: between two line bounds it is how far one bound's far
+/// point stands off the other's line, and a Zero says nothing parts over the
+/// part where both run. Between curved bounds it is neither, since the edges
+/// leave their tangents: two that leave close together are ordered by the
+/// edges ([`corner_shape`]). A verdict used over more (a whole face, a whole
+/// edge) reads the extent it is used over, not this.
 ///
 /// The arm is read only through its named readings
 /// ([`Self::decide_levered`], [`Self::decide_parting`]), never as one
@@ -194,17 +199,12 @@ pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
 /// let _ = arm.decide((SectorRead::Arm, SectorRead::ArmStraddle), |l| geom_core::Margin::levered(1.0, l), band);
 /// ```
 ///
-/// and an unplaced reach's bounds leave it only through its listed seam
-/// ([`EdgeReach::outside_the_arm`]), a placed one's not at all:
+/// and a reach's bounds leave it only through its listed seam
+/// ([`EdgeReach::outside_the_arm`]):
 ///
 /// ```compile_fail,E0599
 /// let reach: geom_brep::EdgeReach<f64> = todo!();
 /// let _ = reach.bounds();
-/// ```
-///
-/// ```compile_fail,E0599
-/// let reach: geom_brep::PlacedReach<f64> = todo!();
-/// let _ = reach.outside_the_arm();
 /// ```
 ///
 /// Stable rustdoc does not check a `compile_fail` block's error code,
@@ -229,11 +229,6 @@ pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
 /// let reach: geom_brep::EdgeReach<f64> = todo!();
 /// let _ = reach.outside_the_arm();
 /// ```
-///
-/// ```no_run
-/// let reach: geom_brep::PlacedReach<f64> = todo!();
-/// let _ = reach.at();
-/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct CornerArm<T: Real> {
     bounds: LeverBounds<T>,
@@ -241,43 +236,30 @@ pub struct CornerArm<T: Real> {
     finite: bool,
     /// Either reach's chord underflowed the format.
     underflowed: bool,
-    /// The gap between the two reaches' rays
-    /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
-    gap: Option<T>,
 }
-
-/// A reach a corner's arm is built of: an unplaced one or a placed one
-/// ([`CornerArm::of`]).
-pub trait ArmSide<T: Real>: Into<SideLength<T>> + Copy {}
-impl<T: Real> ArmSide<T> for EdgeReach<T> {}
-impl<T: Real> ArmSide<T> for crate::PlacedReach<T> {}
 
 impl<T: Real> CornerArm<T> {
     /// **The arm of the corner between two bounds with reaches `own` and
-    /// `next`**, each unplaced or placed at the corner: the lesser at each
-    /// bound. Two unplaced reaches leave the corner's one point and have no
-    /// gap; where one is placed, the gap between the two rays is carried.
+    /// `next`**, both out of the corner's point: the lesser at each bound.
     ///
     /// # Panics
     ///
-    /// Where the two are read at different points. Every caller pairs two
-    /// departures of one vertex, or places a reach at the corner's point
-    /// first, so only a kernel bug reaches it (`docs/DESIGN.md`,
-    /// `[failure]`: a state that can only be a kernel bug panics).
+    /// Where the two are read from different points. Every caller pairs two
+    /// departures of one vertex, so only a kernel bug reaches it
+    /// (`docs/DESIGN.md`, `[failure]`: a state that can only be a kernel bug
+    /// panics).
     #[must_use]
-    pub fn of(own: impl ArmSide<T>, next: impl ArmSide<T>) -> Self {
-        let (own, next): (SideLength<T>, SideLength<T>) = (own.into(), next.into());
-        let (p, q) = (own.read_at(), next.read_at());
+    pub fn of(own: EdgeReach<T>, next: EdgeReach<T>) -> Self {
+        let (p, q) = (own.from(), next.from());
         assert!(
-            matches!((p, q), (Some(p), Some(q)) if crate::extent::same_point(p, q)),
+            crate::extent::same_point(p, q),
             "a corner's arm from two reaches read at different points: {p:?} and {q:?}"
         );
-        let (a, b) = (own.bounds(), next.bounds());
+        let (a, b) = (own.bounds, next.bounds);
         Self {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
-            underflowed: own.underflowed() || next.underflowed(),
-            gap: own.corner_gap(next),
+            underflowed: own.underflowed || next.underflowed,
         }
     }
 
@@ -285,12 +267,10 @@ impl<T: Real> CornerArm<T> {
     /// about a line edge, both its sheets the edge's whole length).
     #[must_use]
     pub fn of_one(reach: EdgeReach<T>) -> Self {
-        let side: SideLength<T> = reach.into();
         Self {
-            bounds: side.bounds(),
-            finite: side.bounds().is_finite(),
-            underflowed: side.underflowed(),
-            gap: None,
+            bounds: reach.bounds,
+            finite: reach.bounds.is_finite(),
+            underflowed: reach.underflowed,
         }
     }
 
@@ -302,7 +282,6 @@ impl<T: Real> CornerArm<T> {
             bounds,
             finite: bounds.is_finite(),
             underflowed: false,
-            gap: None,
         }
     }
 }
@@ -311,9 +290,7 @@ impl<T: Decide> CornerArm<T> {
     /// **A reading at the arm, through the both-bounds door**
     /// ([`decide_at_lever`](crate::decide_at_lever)): `margin` at the arm
     /// where it is exact, else at both bounds, a verdict only where they
-    /// agree, their straddle under `names.1`; where a reach was placed at
-    /// the corner from another point, its gap carried
-    /// ([`EdgeReach::placed_at`]). Private: a caller outside this module
+    /// agree, their straddle under `names.1`. Private: a caller outside this module
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
@@ -323,7 +300,7 @@ impl<T: Decide> CornerArm<T> {
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
     ) -> Result<Decided, N::Escalation> {
-        crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
+        crate::decide_at_lever(names, self.bounds, margin, band)
     }
 
     /// **The dimensionless `x` levered at the arm**, decided with the
@@ -408,10 +385,11 @@ impl SectorRung {
 
 /// Why [`sector_shape`] refused.
 ///
-/// Two causes, kept apart because their recourses are different
+/// Three causes, kept apart because their recourses are different
 /// sentences: a bound whose reach is not a NUMBER is not a coincidence
-/// at any tolerance and no tolerance lever reaches it, while everything
-/// the rungs themselves refuse is a band question carrying a classifier
+/// at any tolerance and no tolerance lever reaches it, two edges whose
+/// order was not read have no number to report, while everything the
+/// rungs themselves refuse is a band question carrying a classifier
 /// payload.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SectorFault {
@@ -426,6 +404,9 @@ pub enum SectorFault {
     /// arm's refusal on purpose: no tolerance lever reaches it, since its
     /// length is zero at every band.
     UnderflowedChord,
+    /// The corner's two edges leave within 60° of each other, and what
+    /// orders them was not read ([`corner_shape`]).
+    Unread(crate::claim::edge::Unread),
     /// A rung refused or escalated.
     Rung {
         /// Which rung.
@@ -631,11 +612,14 @@ pub enum CornerShape<T: Real> {
     Sector(SectorShape<T>),
     /// The face's full turn round bounds read [`CornerBounds::SlitTip`].
     FullTurn(FullTurn<T>),
+    /// All of the turn but the sliver between two edges that leave along one
+    /// tangent, cut at [`FullTurn::wide_cuts`].
+    AllButSliver(FullTurn<T>),
 }
 
-/// A face's full turn round [`CornerBounds::SlitTip`] bounds, from the
-/// next bound counter-clockwise (about the face's outward normal) round
-/// to the corner's own, the two along one ray.
+/// A face's full turn round its bounds, or all of it but a sliver
+/// ([`CornerShape::AllButSliver`]), from the next bound counter-clockwise
+/// (about the face's outward normal) round to the corner's own.
 #[derive(Clone, Copy, Debug)]
 pub struct FullTurn<T: Real> {
     /// Unit direction of the next bound, the turn's start.
@@ -682,23 +666,64 @@ impl<T: Real> FullTurn<T> {
             TurnOrder::FromOwn => [-q, back, q],
         }
     }
+
+    /// Two directions that cut the turn into convex pieces, listed in
+    /// `order`: some 143° from `unit_next` either way about, where the cosine
+    /// is −4/5 and the sine ±3/5. A cut is one more bound to be read against
+    /// the other faces there, and drawings put those at a quarter or a sixth
+    /// of a turn from an edge.
+    pub fn wide_cuts(&self, order: TurnOrder) -> [Vec3<T>; 2] {
+        let fifths = |k| T::integer(k) / T::integer(5);
+        let (back, up) = (self.unit_next.get() * -fifths(4), self.quarter * fifths(3));
+        match order {
+            TurnOrder::FromNext => [back + up, back - up],
+            TurnOrder::FromOwn => [back - up, back + up],
+        }
+    }
 }
 
-/// [`sector_shape`], with a reading that the bounds leave along one ray
-/// read by `bounds`: for [`CornerBounds::SlitTip`] the face's full turn,
-/// otherwise a spike as the rungs refuse it.
+/// **The shape of a corner of the face on `surface`, between two edges**,
+/// `edges` the corner's own and the next as they leave the vertex.
+///
+/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each other,
+/// one of them curved, are ordered by the edges themselves ([`edge_side`])
+/// and by no turn between their tangents: the corner is convex where its own
+/// edge stands left of the next, reflex where right, and a spike where the
+/// two run together. A reflex one is all of the turn but a sliver. Where
+/// halves of it would not show short of a half turn at the arm it is cut
+/// twice ([`CornerShape::AllButSliver`]). Any other corner is read by the
+/// rungs ([`sector_shape`]): between two lines the turn at the arm is one's
+/// far point off the other, and at 60° or more the directions are far from a
+/// tie but for a straight corner, which is cut whichever side of a half turn
+/// it falls.
+///
+/// A reading that the bounds leave along one ray is read by `bounds`: for
+/// [`CornerBounds::SlitTip`] the face's full turn, otherwise a spike as
+/// the rungs refuse it.
 ///
 /// # Errors
 ///
 /// As [`sector_shape`], but for the full turn round
-/// [`CornerBounds::SlitTip`] bounds.
-pub fn corner_shape<T: Decide>(
+/// [`CornerBounds::SlitTip`] bounds; and [`SectorFault::Unread`].
+pub fn corner_shape<T: crate::ScalarLanes>(
     (own, next): (UnitVec3<T>, UnitVec3<T>),
+    edges: [&EdgeRun<T>; 2],
     arm: CornerArm<T>,
-    normal: OutwardNormal<T>,
+    (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
     bounds: CornerBounds,
     band: Band,
 ) -> Result<CornerShape<T>, SectorFault> {
+    if bounds == CornerBounds::Distinct
+        && edges
+            .iter()
+            .any(|e| !matches!(e.carrier, geom::Curve3::Line(_)))
+        && !leave_apart(own.get(), next.get())
+    {
+        sector_arm(arm, band)?;
+        if let Some(shape) = close_shape((own, next), edges, arm, (normal, surface), band)? {
+            return Ok(shape);
+        }
+    }
     match sector_shape(
         (own, next),
         arm,
@@ -716,6 +741,68 @@ pub fn corner_shape<T: Decide>(
         }
         Err(fault) => Err(fault),
     }
+}
+
+/// [`corner_shape`] of two edges ordered by themselves; `None` where their
+/// carriers leave 60° or more apart, which the directions told may stand a
+/// rounding short of.
+fn close_shape<T: crate::ScalarLanes>(
+    (own, next): (UnitVec3<T>, UnitVec3<T>),
+    [own_edge, next_edge]: [&EdgeRun<T>; 2],
+    arm: CornerArm<T>,
+    (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
+    band: Band,
+) -> Result<Option<CornerShape<T>>, SectorFault> {
+    let face = FaceAt {
+        surface,
+        normal: normal.vec(),
+    };
+    let rung = SectorRung::Straight { full_circle: false };
+    let side = edge_side(own_edge, next_edge, face, band).map_err(|why| match why {
+        EdgeSideRefusal::InBand(diag) => SectorFault::Rung { rung, diag },
+        EdgeSideRefusal::Unread(why) => SectorFault::Unread(why),
+    })?;
+    let bisector = match side {
+        EdgeSide::Clear(clear) if clear.side() == NonzeroSign::Positive => None,
+        EdgeSide::Clear(_) => {
+            // All the turn but the sliver from own to next: halved, each
+            // half is short of a half turn by half the sliver, which has to
+            // show at the arm.
+            let sliver = own.get().cross(next.get()).dot(normal.vec());
+            let halves = arm.bounds.below().length() * sliver / T::integer(2);
+            if !at_least(halves, band.escalate_width().at()) {
+                return Ok(Some(CornerShape::AllButSliver(FullTurn {
+                    unit_next: next,
+                    unit_own: own,
+                    quarter: normal.vec().cross(next.get()),
+                })));
+            }
+            Some(UnitVec3::squared(-(own.get() + next.get())))
+        }
+        EdgeSide::Together(_) => {
+            let cos = own.get().dot(next.get());
+            let along = arm
+                .decide(
+                    (SectorRead::Straight, SectorRead::StraightStraddle),
+                    |l| Margin::levered(cos, l),
+                    band,
+                )
+                .map_err(refused(rung))?;
+            return Err(refused(rung)(gate_rejection(
+                SectorRead::Straight,
+                along,
+                band,
+                SizedPass::Negative,
+            )));
+        }
+        EdgeSide::Over(_) => return Err(SectorFault::Unread(Unread::OffFace)),
+        EdgeSide::Apart => return Ok(None),
+    };
+    Ok(Some(CornerShape::Sector(SectorShape {
+        unit_own: own,
+        unit_next: next,
+        bisector,
+    })))
 }
 
 /// **Whether a refused corner is a whole turn**: `bounds` is
@@ -1060,125 +1147,12 @@ mod tests {
         );
     }
 
-    /// **A reach read from another point** widens by the distance between
-    /// the two, either way, and is read from the new point: 2 from the
-    /// origin is between 1.5 and 2.5 from a point 0.5 off it.
-    #[test]
-    fn a_reach_read_from_another_point_widens_by_their_distance() {
-        let o = geom_core::Point3::origin();
-        let at = geom_core::Point3::new(0.0, 0.5, 0.0);
-        let r = EdgeReach::of_chord(o, o + Vec3::new(2.0, 0.0, 0.0)).placed_at(at);
-        let bounds = SideLength::from(r).bounds();
-        let (b, a) = (bounds.below().length(), bounds.above().length());
-        assert!(
-            (b - 1.5).abs() < 1e-12 && (a - 2.5).abs() < 1e-12,
-            "{b}, {a}"
-        );
-        let _ = CornerArm::of(r, EdgeReach::of_chord(at, at + Vec3::new(0.0, 1.0, 0.0)));
-    }
-
-    /// **A placed reach is decided at both bounds whatever its two points
-    /// read**: placed at the point it was read from, and over a box at a
-    /// point that encloses it, a reading logs the same decisions. Red
-    /// where a reach at its own point keeps its exact lever, which only a
-    /// point scalar can read.
-    #[test]
-    fn a_placed_reach_logs_alike_over_a_box() {
-        use geom_core::{Interval, k_stats::Bracket};
-        fn read<T: geom_core::Decide>(from: T, at: T) -> Vec<String> {
-            let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
-            let ray = |d: Vec3<T>| {
-                SideLength::from(EdgeReach::of_chord(on(from), on(from) + d).placed_at(on(at)))
-            };
-            let (a, b) = (
-                ray(Vec3::new(T::one(), T::zero(), T::zero())),
-                ray(Vec3::new(T::zero(), T::one(), T::zero())),
-            );
-            let band = Band::new(1e-9, 1e-8).unwrap();
-            let bracket = Bracket::open();
-            let got = b.decide_levered(a, (StandIn::Reading, StandIn::Another), T::one(), band);
-            assert_eq!(got, Ok(Sign::Positive));
-            let log = bracket.finish().verdicts;
-            log.iter().map(|v| format!("{v:?}")).collect()
-        }
-        let boxed = |w: f64| Interval::from_bounds(2.0 - w, 2.0 + w);
-        assert_eq!(read(2.0, 2.0), read(boxed(1e-12), boxed(2e-12)));
-    }
-
-    /// **A corner logs alike at `f64`, `Interval` and `Sym<Interval>`
-    /// where its two rays' points differ only in how they were computed**:
-    /// `x` and `(x + x) − x` are one double at `f64` and two enclosures
-    /// over a box. Read as two sides and as a corner's arm, at each sign,
-    /// as a check. Red where the gap's reading sets how many decisions are
-    /// logged.
-    #[test]
-    fn a_corner_of_two_computed_points_logs_alike_over_a_box() {
-        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
-        use geom_core::{Interval, Sym, k_stats::Bracket};
-        fn read<T: geom_core::Decide>(x: T) -> (bool, Vec<String>) {
-            let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
-            let (p, q) = (on(x), on((x + x) - x));
-            let ray = |from: geom_core::Point3<T>, d: Vec3<T>| {
-                EdgeReach::of_chord(from, from + d).placed_at(p)
-            };
-            let (a, b) = (
-                ray(p, Vec3::new(T::one(), T::zero(), T::zero())),
-                ray(q, Vec3::new(T::zero(), T::one(), T::zero())),
-            );
-            let band = Band::new(1e-9, 1e-8).unwrap();
-            let names = (StandIn::Reading, StandIn::Another);
-            let bracket = Bracket::open();
-            for (sine, sign) in [
-                (T::one(), Sign::Positive),
-                (-T::one(), Sign::Negative),
-                (T::zero(), Sign::Zero),
-            ] {
-                geom_core::k_stats::checking(|| {
-                    let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
-                    assert_eq!(sides, Ok(sign), "two sides");
-                    let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
-                    assert_eq!(arm, Ok(sign), "an arm");
-                });
-            }
-            let log = bracket.finish();
-            assert!(log.escalations.is_empty(), "each question is answered");
-            assert!(
-                log.verdicts
-                    .iter()
-                    .all(|v| v.role == geom_core::k_stats::Role::Check),
-                "recorded in the caller's role"
-            );
-            let log = log.verdicts.iter().map(|v| format!("{v:?}")).collect();
-            (crate::extent::same_point(p, q), log)
-        }
-        let (lo, hi) = (2.0 - 1e-12, 2.0 + 1e-12);
-        let boxed = Interval::from_bounds(lo, hi);
-        let (one, at_f64) = read(2.0);
-        let (one_boxed, at_interval) = read(boxed);
-        let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 8,
-        };
-        let ((one_sym, at_sym), _) = with_session(budget, || {
-            read(Sym::param_over(ParamSymbol::new(0xb7), boxed, lo, hi))
-        });
-        assert!(
-            one && !one_boxed && !one_sym,
-            "the two points read as one at `f64` alone: {one}, {one_boxed}, {one_sym}"
-        );
-        // Two questions, each at both bounds of a placed reach: a definite
-        // sign is two entries there, a Zero one.
-        assert_eq!(at_f64.len(), 2 * 2 * (2 + 2 + 1));
-        assert_eq!(at_f64, at_interval);
-        assert_eq!(at_f64, at_sym);
-    }
-
     /// **A corner whose two bounds disagree refuses, whichever way it
-    /// turns**: between placed reaches of 1 and of 100 a sine of `±5e-10`
+    /// turns**: between reaches of 1 and of 100 a sine of `±5e-10`
     /// stands within the band at one length and past it at the other, a
     /// straddle under the straddle name and no panic on a negative side.
     #[test]
-    fn a_placed_corner_straddling_its_bounds_refuses_on_either_side() {
+    fn a_corner_straddling_its_bounds_refuses_on_either_side() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let names = (StandIn::Reading, StandIn::Another);
         let o = geom_core::Point3::origin();
@@ -1188,52 +1162,19 @@ mod tests {
                 above: geom_core::test_support::fixture_lever(100.0),
             },
             o,
-        )
-        .placed_at(o);
+        );
         for sine in [5e-10, -5e-10] {
             let got = CornerArm::of(side, side).decide_levered(names, sine, band);
             assert_eq!(got.unwrap_err().decision(), StandIn::Another, "{sine:e}");
         }
     }
 
-    /// **Each reading of a gapped corner is one K sample under its row**: a
-    /// definite sign is the far row's and the floor's at each bound of the
-    /// placed reach, a Zero the far row's alone.
-    #[cfg(feature = "probe")]
+    /// **A corner's vertex known only within a box shortens no arm**: its
+    /// two sides leave one point by construction, so a short corner's arm is
+    /// read past the band at `Interval`, where the distance of its wide
+    /// vertex from itself would swallow it.
     #[test]
-    fn a_gapped_corner_leaves_a_sample_per_reading() {
-        use geom_core::{Probe, k_stats};
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let (reading, another) = (StandIn::Reading.erased(), StandIn::Another.erased());
-        let zero = Probe::from_f64(0.0);
-        let o = geom_core::Point3::new(zero, zero, zero);
-        let x = Vec3::new(Probe::from_f64(1.0), zero, zero);
-        let side = EdgeReach::of_chord(o, o + x).placed_at(o);
-        for (sine, want) in [
-            (1.0, vec![reading, another, reading, another]),
-            (0.0, vec![reading, reading]),
-        ] {
-            k_stats::start_recording();
-            let _ = CornerArm::of(side, side).decide_levered(
-                (StandIn::Reading, StandIn::Another),
-                Probe::from_f64(sine),
-                band,
-            );
-            let got: Vec<_> = k_stats::take_samples()
-                .iter()
-                .map(|s| s.predicate)
-                .collect();
-            assert_eq!(got, want, "{sine}");
-        }
-    }
-
-    /// **A corner's own two sides carry no gap over a box as wide as a
-    /// coordinate**: they leave one point by construction, so a short
-    /// corner's arm is read past the band at `Interval`, where the
-    /// distance of its wide vertex from itself would swallow it. Red where
-    /// the two sides of one corner carry that distance.
-    #[test]
-    fn a_corners_own_sides_carry_no_gap_over_a_wide_box() {
+    fn a_corners_arm_is_read_past_the_band_over_a_wide_box() {
         use geom_core::Interval;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let zero = Interval::from_f64(0.0);
@@ -1245,86 +1186,13 @@ mod tests {
         assert_eq!(sector_arm(CornerArm::of(side, side), band), Ok(()));
     }
 
-    /// **Two enclosures that read equal are not one point**: two rays out
-    /// of points each known only to within `±5e-9` carry the `1e-8` the
-    /// two may stand apart, so a reading of `1.25e-8`, past a band
-    /// escalating at `1e-8`, stands in band.
+    /// **A lens thinner than the band is a spike and no corner**: two circle
+    /// arcs of radius 1000 from `V` to `W`, chord `L ≈ 1.265e-3`, bulging
+    /// apart by `h = 0.2e-9` each. Every point of each is within `2h` of the
+    /// other, so they run together, though their tangents' turn `sin 2α`
+    /// levered at the arm is `≈ 1.6e-9`, past the escalation.
     #[test]
-    fn two_points_read_as_one_enclosure_carry_their_gap() {
-        use geom_core::Interval;
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = (StandIn::Reading, StandIn::Another);
-        let zero = Interval::from_f64(0.0);
-        let p = geom_core::Point3::new(Interval::from_bounds(-5e-9, 5e-9), zero, zero);
-        let ray = |y: f64| {
-            let to = p + Vec3::new(zero, Interval::from_f64(y), zero);
-            SideLength::from(EdgeReach::of_chord(p, to))
-        };
-        let x = Interval::from_f64(1.25e-8);
-        let got = ray(1.0).decide_levered(ray(-1.0), names, x, band);
-        assert!(got.is_err(), "the points may stand apart: {got:?}");
-    }
-
-    /// **Two rays out of one point, placed together, carry a gap of zero
-    /// between them; two out of two points carry the distance between those
-    /// points.** Two halves of one edge, both minted at its foot `f` and
-    /// placed at `q`, `2e-9` off: their mutual turn, exactly zero, reads
-    /// Zero at the arm, as unplaced. Two reaches minted `2e-9` either side
-    /// of `q` and placed there: the gap between their rays is `4e-9`, the
-    /// sum, so a reading `1.25e-8` past a band escalating at `1e-8` stands
-    /// in band (it would stand past it by the greater gap alone).
-    #[test]
-    fn a_pair_carries_the_gap_between_its_rays() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = (StandIn::Reading, StandIn::Another);
-        let f = geom_core::Point3::origin();
-        let q = geom_core::Point3::new(0.0, 2e-9, 0.0);
-        let half = |d: Vec3<f64>| EdgeReach::of_chord(f, f + d).placed_at(q);
-        let halves = CornerArm::of(
-            half(Vec3::new(1.0, 0.0, 0.0)),
-            half(Vec3::new(-1.0, 0.0, 0.0)),
-        );
-        assert_eq!(halves.decide_levered(names, 0.0, band), Ok(Sign::Zero));
-        let g = 2e-9;
-        let at = |y: f64| {
-            let m = geom_core::Point3::new(0.0, y, 0.0);
-            EdgeReach::of_chord(m, m + Vec3::new(1.0, 0.0, 0.0)).placed_at(f)
-        };
-        let apart = CornerArm::of(at(g), at(-g));
-        assert!(
-            apart.decide_levered(names, 1.25e-8, band).is_err(),
-            "in band by the summed gap"
-        );
-        let (a, b) = (SideLength::from(at(g)), SideLength::from(at(-g)));
-        assert!(
-            a.decide_levered(b, names, 1.25e-8, band).is_err(),
-            "a side alike"
-        );
-        assert_eq!(
-            SideLength::from(half(Vec3::new(1.0, 0.0, 0.0))).decide_levered(
-                SideLength::from(half(Vec3::new(-1.0, 0.0, 0.0))),
-                names,
-                0.0,
-                band
-            ),
-            Ok(Sign::Zero),
-            "two halves of one foot, a side alike"
-        );
-    }
-
-    /// **A lens thinner than the band reads definitely convex, a row at
-    /// today's outcome, which is false**, on the merge base alike (the
-    /// review's probe of the departure unit;
-    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
-    /// Two circle arcs of radius 1000 from `V` to `W`, chord
-    /// `L ≈ 1.265e-3`, bulging apart by `h = 0.2e-9` each: every point of
-    /// each within `2h` of the other, an in-band sliver, but the tangents'
-    /// turn `sin 2α` levered at the arm (each arc's reach, its chord) is
-    /// `≈ 1.6e-9`, past the escalation, so the corner reads definitely
-    /// convex. A definite sign between two curved bounds is the tangents'
-    /// turn at a far distance, which is no point's stand-off.
-    #[test]
-    fn a_lens_thinner_than_the_band_reads_definitely_convex() {
+    fn a_lens_thinner_than_the_band_is_a_spike() {
         use geom::Curve3;
         use geom_core::Point3;
         let (r, h) = (1000.0_f64, 0.2e-9_f64);
@@ -1341,7 +1209,7 @@ mod tests {
             let reach = EdgeReach::of_chord(v, w);
             (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
         };
-        let ((a, ra, ca, ha), (b, rb, _, _)) = (arc(1.0), arc(-1.0));
+        let ((a, ra, ca, ha), (b, rb, cb, hb)) = (arc(1.0), arc(-1.0));
         let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);
         let gap = (0..=200)
             .map(|k| {
@@ -1355,31 +1223,103 @@ mod tests {
         );
         let band = Band::new(1e-9, 1.5e-9).unwrap();
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
-        let shape = sector_shape((a, b), CornerArm::of(ra, rb), n, false, band);
+        let [own, next] = [(ca, ha), (cb, hb)].map(|(carrier, half)| EdgeRun {
+            carrier,
+            params: (0.0, 2.0 * half),
+            from: crate::curve_pair::SpanEnd::Start,
+        });
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(v, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let shape = corner_shape(
+            (a, b),
+            [&own, &next],
+            CornerArm::of(ra, rb),
+            (n, &plane),
+            CornerBounds::Distinct,
+            band,
+        );
+        let spike = |fault| reads_slit_tip_turn(CornerBounds::SlitTip, &fault, Sign::Positive);
         assert!(
-            matches!(shape, Ok(SectorShape { bisector: None, .. })),
-            "today: definitely convex: {shape:?}"
+            shape.as_ref().is_err_and(|&fault| spike(fault)),
+            "{shape:?}"
         );
     }
 
-    /// **A reach placed at another point carries the gap into the arm's
-    /// decision**: a side of `2e-9` at an arm of 1, past the band
-    /// `(1e-9, 1.5e-9)`, reads Positive from the reach's own point, and in
-    /// band from a point `1e-9` off it (`2e-9 − 1e-9` is not past the
-    /// escalation); `3e-9` stands past it by more than the gap.
+    /// **A close corner turns as its edges stand, against their tangents**:
+    /// a circle of radius 1 whose tangent leaves a tilt `t` above a circle of
+    /// radius 2, both bending down, stands over it by `t²`, a thousandth of
+    /// the band's zero, and below it from arc length `4t` on. So the corner
+    /// from the tighter to the wider is convex, and the one the other way
+    /// round is reflex and cut opposite the two.
     #[test]
-    fn an_arm_placed_from_another_point_decides_past_its_gap() {
-        let band = Band::new(1e-9, 1.5e-9).unwrap();
+    fn a_close_corner_turns_as_its_edges_stand() {
+        enum Cut {
+            Not,
+            At(Vec3<f64>),
+            Twice,
+        }
         let o = geom_core::Point3::origin();
-        let a = geom_core::Point3::new(0.0, 1e-9, 0.0);
-        let bound = EdgeReach::of_chord(o, o + Vec3::new(1.0, 0.0, 0.0));
-        let at_o = CornerArm::of(bound, bound);
-        let side = EdgeReach::of_chord(a, a + Vec3::new(1.0, 0.0, 0.0)).placed_at(o);
-        let off = CornerArm::of(bound, side);
-        let names = (StandIn::Reading, StandIn::Another);
-        assert_eq!(at_o.decide_levered(names, 2e-9, band), Ok(Sign::Positive));
-        assert!(off.decide_levered(names, 2e-9, band).is_err(), "in band");
-        assert_eq!(off.decide_levered(names, 3e-9, band), Ok(Sign::Positive));
+        let arc = |r: f64, tilt: f64| {
+            let out = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
+            let carrier = geom::Curve3::circle(
+                o - out * r,
+                -Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                out,
+            );
+            EdgeRun {
+                carrier,
+                params: (0.0, 1.0),
+                from: crate::curve_pair::SpanEnd::Start,
+            }
+        };
+        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, (1e-3 * band().zero()).sqrt()));
+        let n = OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |edges: [&EdgeRun<f64>; 2]| {
+            let [(a, ra), (b, rb)] = edges.map(|e| {
+                let far = e.carrier.eval(e.params.1);
+                (
+                    UnitVec3::squared(e.carrier.deriv(0.0)),
+                    EdgeReach::of_chord(o, far),
+                )
+            });
+            let (arm, bounds) = (CornerArm::of(ra, rb), CornerBounds::Distinct);
+            match corner_shape((a, b), edges, arm, (n, &plane), bounds, band()) {
+                Ok(CornerShape::Sector(shape)) => match shape.bisector {
+                    Some(cut) => Cut::At(cut.get()),
+                    None => Cut::Not,
+                },
+                Ok(CornerShape::AllButSliver(turn)) => {
+                    let mut last = b.get();
+                    for cut in turn.wide_cuts(TurnOrder::FromNext) {
+                        assert!(last.cross(cut).z > 0.5, "short of a half turn");
+                        last = cut;
+                    }
+                    assert!(last.cross(a.get()).z > 0.5, "short of a half turn");
+                    Cut::Twice
+                }
+                other => panic!("a corner: {other:?}"),
+            }
+        };
+        assert!(matches!(read([&wide, &tight]), Cut::Not), "convex");
+        assert!(matches!(read([&tight, &wide]), Cut::Twice), "past the turn");
+        // Short of the whole turn by a sliver whose half shows at the arm.
+        let short = 1e3 * band().zero();
+        let Cut::At(cut) = read([&arc(1.0, -short), &wide]) else {
+            panic!("reflex, {short:e} short of the whole turn")
+        };
+        assert!((cut + Vec3::unit_x()).norm() < 10.0 * short, "{cut:?}");
+        // On one tangent, or a hair off it either way, halves would be half
+        // turns.
+        for tilt in [0.0, 0.1, -0.1].map(|share| share * band().zero()) {
+            let level = arc(1.0, tilt);
+            assert!(matches!(read([&wide, &level]), Cut::Not), "{tilt:e}");
+            assert!(matches!(read([&level, &wide]), Cut::Twice), "{tilt:e}");
+        }
     }
 
     /// The SAME reading on a one-edge orbit is the legitimate strut
@@ -1453,7 +1393,12 @@ mod tests {
     fn bounds_along_one_ray_are_a_full_turn_only_at_a_slit_tip() {
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let (dirs, arm) = corner(Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 0.0, 0.0));
-        let read = |bounds| corner_shape(dirs, arm, n, bounds, band());
+        let o = geom_core::Point3::origin();
+        let edge = EdgeRun::along(o, dirs.0, 2.0);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |bounds| corner_shape(dirs, [&edge, &edge], arm, (n, &plane), bounds, band());
         assert!(
             matches!(
                 read(CornerBounds::Distinct),

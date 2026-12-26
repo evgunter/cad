@@ -2,12 +2,13 @@
 id: a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray
 kind: issue
 title: a curved edge's definite sign at a corner is levered at its samples' chord from the vertex, which is no point's stand-off from the other direction's line
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
 branch: lever/corner-side
 refs: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
+closed: 2026-12-24
 ---
 
 
@@ -159,3 +160,16 @@ Ev approved the reading on PR 9905, decision 2. The specification is
 The brief is `briefs/corner-side.md` on `lever/briefs`.
 
 - 2026-12-23: the same false side at a vertex pair's cone, with its tables and rows, is dated on `the-bound-side-reading-takes-the-departure-record`.
+
+## Closed (2026-12-24)
+
+Every corner in `topo` and the lens in `sector_shape` read an edge against
+the other edge itself: a known point past the band, the part before it on one
+side. The two false rows named above now read as the edges stand:
+`sector_shape::tests::a_lens_thinner_than_the_band_is_a_spike` and
+`pinched_curves::a_tilt_between_two_curved_sides_is_a_valid_pinch`.
+
+What is left, each on its own item: the tied vertex and `injective.rs`'s pairs
+(`lever/corner-side-3`), `two-directions-near-a-tie-are-still-levered-at-curved-edges`,
+`two-curved-edges-in-no-common-plane-have-no-side` and
+`the-crossing-check-refuses-two-tangent-edges-whose-corner-reads-decided`.

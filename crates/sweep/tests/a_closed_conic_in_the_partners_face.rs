@@ -67,7 +67,7 @@ use topo::{
 };
 
 use crate::common::differential::{
-    VOLUME_PAD_BUDGET, every_op_both_orders, judged_within, outcome,
+    VOLUME_PAD_BUDGET, every_op_both_orders, finest_pad, judged_within, outcome,
 };
 use crate::common::oracles::{ball_volume, cap_volume};
 use crate::common::poses::torax_pose;
@@ -175,11 +175,21 @@ fn every_op(
     b: &AtRestBody<f64>,
     v: (f64, f64, f64),
 ) -> Vec<(&'static str, Option<[usize; 5]>)> {
+    every_op_within(what, (a, b), v, VOLUME_PAD_BUDGET)
+}
+
+/// [`every_op`], its volume enclosures no wider than `pad`.
+fn every_op_within(
+    what: &str,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    v: (f64, f64, f64),
+    pad: f64,
+) -> Vec<(&'static str, Option<[usize; 5]>)> {
     every_op_both_orders(a, b, v, tol())
         .into_iter()
         .map(|(op, r, want)| {
             let row = format!("{what}: {op}");
-            (op, holds(&row, r, want, VOLUME_PAD_BUDGET))
+            (op, holds(&row, r, want, pad))
         })
         .collect()
 }
@@ -779,7 +789,7 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// `z = 0` beside the boss, its hole tangent inside the boss's rim)
 /// overlaps the operands, and the floors' sectors read it as they read
 /// it opposed: the hole's rim leaves the touch inside the boss's wall
-/// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
+/// (`boolean::sectors` `sector_overlap`). Every op builds its closed
 /// form in one shell, in both forms. ∩ is the crescent prism pinched
 /// along the ruling through the touch, in the form main builds for a
 /// nested internal kiss: each wall's own π seam on the ruling and an
@@ -1143,8 +1153,8 @@ fn one_shell_or_gap_at(
 /// **A fate cut whose kept rim leaves along the dropped face's boundary
 /// and bends into it**: the kept copy's rim, tangent inside the dropped
 /// copy's, leaves their touch along the dropped face's boundary edge at
-/// first order, and the cut places it in the corner it bends into one
-/// order down (`boolean::fate`'s `corner_holds`). `A ∩ B` of the
+/// first order, and the cut places it in the corner it stands in
+/// further on (`geom_brep::claim::corner::corner_holds`). `A ∩ B` of the
 /// two-arc rods of
 /// [`a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit`],
 /// `B` over `z ∈ [0, 0.5]`, keeps `A`'s floor and cuts `B`'s along `A`'s
@@ -1579,7 +1589,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// the arcs between them lie on each other: the section runs along
 /// them, and the long arcs leave their far ends at an angle of about
 /// `2s` that the short arcs' length cannot resolve but the long arcs'
-/// can. The union is one shell (`boolean::sectors` `coincident_run`).
+/// can. The union is one shell (`geom_brep::claim::edge_side`).
 /// Where only one side of the tip is cut, the other side is a true
 /// crescent at the tip, which the union glues over, one shell; where
 /// only one rim is cut, the union refuses, in either order, at the result's
@@ -1590,8 +1600,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε, so a reflex arc never reaches
-/// the reading as a run here (`coincident_run` admits arcs of at most a
-/// half-turn).
+/// the reading as a run here.
 ///
 /// The unions by ε (default, 1e-6, the least), `A ∪ B` then `B ∪ A`.
 #[test]
@@ -2278,8 +2287,8 @@ fn rim_about(c: (f64, f64), r: f64, az: &[f64]) -> ProfileLoop<f64> {
 /// **Short arcs at a crescent's tip, turned and at the finest band**:
 /// the pose of [`short_arcs_at_a_crescents_tip`] at `s = 3e-7`, whose
 /// cuts either side of the tip lie within the band at ε 1e-12 too, so
-/// the skip in `boolean::sectors` `crescent` is read there (that row's
-/// table builds nothing at 1e-12), with the tip turned to azimuth `φ`.
+/// the short arcs are one edge there too (that row's table builds
+/// nothing at 1e-12), with the tip turned to azimuth `φ`.
 /// Every union is one shell at the closed form, `SOUND`. At ε 1e-6 the
 /// profile escalates on the short arcs.
 ///
@@ -2522,6 +2531,62 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
                 _ => topo::subtract(x, y, tol()),
             };
             reads_as(&format!("{op}, one segment {one}"), r, want, reads);
+        }
+    }
+}
+
+/// **Two shafts through one plate, leaning alike and touching along a
+/// line**: a boss on the plate's top cut from one, a hole through the plate
+/// cut by the other, inside its section and outside it. Their rims are
+/// ellipses in the top that leave the touch along one tangent, and the
+/// walls stand square to the top there only where the shafts lean across the
+/// line of their centres. Every operation answers at its volume.
+#[test]
+fn the_rims_of_two_leaning_shafts_that_touch_build_every_op() {
+    const LEAN: f64 = 0.3;
+    let (boss_r, hole_r) = (0.3_f64, 0.1_f64);
+    let cut = |r: Result<BooleanResult<f64>, BooleanError>| {
+        r.unwrap().body().expect("a body is left").body.clone()
+    };
+    let slab = fin(
+        "the slab",
+        brick((-2.0, 2.0), (-2.0, 2.0), (0.0, 0.5), tol()),
+    );
+    let plate = plate();
+    // A shaft's section by the top is longer than round by its lean.
+    let section = |r: f64| PI * r * r / LEAN.cos();
+    let (boss_v, holed_v) = (0.5 * section(boss_r), 2.0 - 0.5 * section(hole_r));
+    for turn in [0.0_f64, 0.02, 0.3, FRAC_PI_2, 2.5] {
+        let about = Vec3::new(turn.cos(), turn.sin(), 0.0);
+        let lean = Affine3::rotation_about_axis(Point3::origin(), about, LEAN);
+        let shaft = |centre: Vec3<f64>, r: f64, azimuth: f64| {
+            let body = extruded(vec![circle(0.0, 0.0, r, azimuth)], -2.0, 4.0);
+            let there = moved(&moved(&body, &lean), &Affine3::translation(centre));
+            fin("a shaft", there)
+        };
+        let [x, y, axis] =
+            [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|v| lean.transform_vec(v));
+        // Where the boss's section stands farthest along `x`: the azimuth
+        // the wall's normal has no `y` at, and the way there from the centre
+        // of a section, per metre of radius.
+        let azimuth = (-x.y).atan2(y.y);
+        let normal = x * azimuth.cos() + y * azimuth.sin();
+        let touch = normal - axis * (normal.z / axis.z);
+        let boss = cut(topo::intersect(
+            &shaft(Vec3::zero(), boss_r, azimuth),
+            &slab,
+            tol(),
+        ));
+        for (gap, facing) in [(boss_r - hole_r, 0.0), (boss_r + hole_r, PI)] {
+            let holed = cut(topo::subtract(
+                &plate,
+                &shaft(touch * gap, hole_r, azimuth + facing),
+                tol(),
+            ));
+            let what = format!("turned {turn}, centres {gap} apart");
+            // The plate has 12 m² of surface and the boss under 2.
+            let pad = finest_pad(tol(), 14.0);
+            every_op_within(&what, (&boss, &holed), (boss_v, holed_v, 0.0), pad);
         }
     }
 }

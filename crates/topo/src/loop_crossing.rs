@@ -13,7 +13,7 @@
 //! edge, two vertices at one place on two keys, two edges' interiors) the
 //! face's sectors beside the two passes are read against each other by
 //! the corner arm's own reading
-//! ([`crate::validate::TieReads::sector_holds`]). Where the two sectors
+//! ([`crate::validate::Sector::holds`]). Where the two sectors
 //! lie apart, or the two voids beside them do, the parts of the face
 //! there lie apart and it covers nothing twice: a **touch**. Any other
 //! two **cross**, and refuse. The corner arm asks more at a pinch on one
@@ -56,8 +56,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::CurveKind;
+use geom_brep::claim::edge::FaceAt;
 use geom_brep::curve_pair::{Hit, MeetUnread, Meeting, Sense, Span, SpanEnd};
-use geom_core::{Band, Indeterminate, Point3, Vec3};
+use geom_core::{Band, Indeterminate, Point3};
 
 use crate::body::Body;
 use crate::cell::Cell;
@@ -65,7 +66,7 @@ use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
 use crate::rest_facts::SelfTouch;
-use crate::validate::{CensusContact, Sector, SectorUnread, TieReads};
+use crate::validate::{CensusContact, Sector, SectorUnread};
 
 /// Why tier 3 could not decide whether a face's boundary crosses itself
 /// ([`crate::ValidationError::LoopSelfMeetingUndecided`]).
@@ -90,12 +91,11 @@ pub enum SelfMeetingUnread {
     /// The meeting reader did not run to an answer, and no margin says
     /// how far it was.
     Unread(MeetUnread),
-    /// The two parts meet and leave along one ray, and how they part one
-    /// order down is not decided.
-    Tied(crate::TieRefused),
-    /// The two parts meet where the side of one is not read: an edge with
-    /// no departure (a NURBS edge), or a corner whose own two sides leave
-    /// along one carrier.
+    /// Which side of one part the other leaves on was not read, no number
+    /// lying in the band.
+    Side(geom_brep::claim::edge::Unread),
+    /// The two parts meet where the face has no sector to read: an edge
+    /// whose carrier is not certified.
     Unsided,
 }
 
@@ -184,8 +184,9 @@ fn surface_boundary<T: geom_core::Real>(lp: CycleLoop<'_, T>) -> Kept {
 /// The arm on one loop: what it reads, and what it has found.
 struct Arm<'a, 'b, T: geom_core::Real> {
     body: &'a Body<T>,
-    ties: &'b TieReads<'a, T>,
-    normal: Vec3<T>,
+    /// The ties tier 3 refused.
+    ties: &'b [(VertexKey, [EdgeKey; 2])],
+    face: FaceAt<'a, T>,
     band: Band,
     /// The loop's corners at each point key.
     corners: BTreeMap<PointKey, Vec<Sector<T>>>,
@@ -194,12 +195,12 @@ struct Arm<'a, 'b, T: geom_core::Real> {
     undecided: Option<SelfMeeting>,
 }
 
-/// **Whether loop `lp` of a planar face with outward normal `normal`
-/// crosses itself** (module docs), and each touch it makes. The first
+/// **Whether loop `lp` of the planar face `face` crosses itself**
+/// (module docs), and each touch it makes. The first
 /// crossing found is reported over an undecided pair, and the first
 /// undecided pair only where no crossing is found. An edge in `refused`
 /// is one check 2 refused, whose carrier does not reach its vertices, and
-/// is not read.
+/// is not read; `ties` are those tier 3 refused.
 ///
 /// # Panics
 ///
@@ -207,10 +208,10 @@ struct Arm<'a, 'b, T: geom_core::Real> {
 /// or two of its readings contradicting, which no body reaches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges, as over a face's rings (argued beside topo::census in geom-core real.rs)
-pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
-    lp: CycleLoop<'_, T>,
-    normal: Vec3<T>,
-    ties: &TieReads<'_, T>,
+pub(crate) fn loop_self_meetings<'a, T: geom_brep::ScalarLanes + geom_core::Bounds>(
+    lp: CycleLoop<'a, T>,
+    face: FaceAt<'a, T>,
+    ties: &[(VertexKey, [EdgeKey; 2])],
     refused: &[EdgeKey],
     band: Band,
 ) -> (Option<SelfMeeting>, Vec<SelfTouch>) {
@@ -254,14 +255,13 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
     let mut arm = Arm {
         body,
         ties,
-        normal,
+        face,
         band,
         corners: corners(body, &kept),
         read: BTreeSet::new(),
         touches: Vec::new(),
         undecided: None,
     };
-    arm.unsided_pinches();
     for (k, own) in boxes.iter().enumerate() {
         let mut others = tree.overlapping(LOOP_EDGE_PAIRS, own);
         others.sort_unstable();
@@ -283,7 +283,10 @@ fn corners<T: geom_core::Decide>(
     for &(he, before) in kept {
         let vertex = proven(&body.half_edges, he, EntityId::HalfEdge).start;
         let point = proven(&body.vertices, vertex, EntityId::Vertex).point;
-        let side = |he| crate::validate::side(body, he);
+        let side = |he| {
+            let edge = body.half_edges.get(he)?.edge;
+            Some((he, edge, crate::star::corner::edge_run(body, he)?))
+        };
         if let (Some(out), Some(back)) =
             (side(he), crate::validate::mate(body, before).and_then(side))
         {
@@ -295,27 +298,11 @@ fn corners<T: geom_core::Decide>(
     at
 }
 
-impl<T: geom::StoresFoot> Arm<'_, '_, T> {
+impl<T: geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// Keeps the first undecided meeting.
     fn undecide(&mut self, cells: [Cell; 2], why: SelfMeetingUnread) {
         self.undecided
             .get_or_insert(SelfMeeting::Undecided(cells, why));
-    }
-
-    /// **A pinch on one point key with a side not read** is undecided
-    /// here: the corner arm, which reads every other one, is silent on it.
-    fn unsided_pinches(&mut self) {
-        let found = self.corners.values().find_map(|at| {
-            let [first, second, ..] = at.as_slice() else {
-                return None;
-            };
-            at.iter()
-                .any(Sector::unsided)
-                .then(|| [first, second].map(Sector::cell))
-        });
-        if let Some(cells) = found {
-            self.undecide(cells, SelfMeetingUnread::Unsided);
-        }
     }
 
     /// Two edges of the loop read against each other: the two parts that
@@ -331,7 +318,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         let (met, unread) = crate::census::meet_unlogged_past(
             &a.span,
             &b.span,
-            Some((&ends, self.normal)),
+            Some((&ends, self.face.normal)),
             crate::census::MeetingAsked::Whole,
             self.band,
         );
@@ -460,8 +447,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         )
         .map_err(|why| match why {
             SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
-            SectorUnread::Tied(cause) => Some(SelfMeetingUnread::Tied(cause)),
-            SectorUnread::Unsided => Some(SelfMeetingUnread::Unsided),
+            SectorUnread::Side(why) => Some(SelfMeetingUnread::Side(why)),
             SectorUnread::RefusedTie => None,
         })
     }
@@ -479,15 +465,12 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     ///
     /// A reading neither answer stands without.
     fn two_cross(&self, x: &Sector<T>, y: &Sector<T>) -> Result<bool, SectorUnread> {
-        for sector in [x, y] {
-            self.ties.sector_turns(self.normal, sector, self.band)?;
-        }
         let overlap = |x: &Sector<T>, y: &Sector<T>| {
             any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
                 other
                     .sides
                     .iter()
-                    .map(|d| self.ties.sector_holds(self.normal, sector, d, self.band))
+                    .map(|d| sector.holds(d, self.face, self.ties, self.band))
             }))
         };
         match (overlap(x, y), overlap(&x.void(), &y.void())) {

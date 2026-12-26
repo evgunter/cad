@@ -2621,7 +2621,8 @@ impl ValidationError {
             | Self::PinchCornerCrossed { .. }
             | Self::PinchCornerEscalated { .. }
             | Self::LoopCrossesItself { .. }
-            | Self::LoopSelfMeetingUndecided { .. } => F::FaceRegion,
+            | Self::LoopSelfMeetingUndecided { .. }
+            | Self::PinchCornerUnread { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
             | Self::SliverInsideOut { .. }
             | Self::VolumeSignUnresolved { .. }

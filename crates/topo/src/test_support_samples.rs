@@ -2093,6 +2093,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
+                "PinchCornerUnread",
+                ValidationError::PinchCornerUnread {
+                    face,
+                    vertex,
+                    why: geom_brep::claim::edge::Unread::Budget,
+                },
+            ),
+            (
                 "LoopSelfMeetingUndecided",
                 ValidationError::LoopSelfMeetingUndecided {
                     face,
@@ -2310,25 +2318,24 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 cause,
             },
         ));
+    }
+    for (name, why) in [
+        (
+            "Side",
+            crate::SelfMeetingUnread::Side(geom_brep::claim::edge::Unread::Budget),
+        ),
+        ("Unsided", crate::SelfMeetingUnread::Unsided),
+    ] {
         s.push((
-            format!("LoopSelfMeetingUndecided/Tied/{name}"),
+            format!("LoopSelfMeetingUndecided/{name}"),
             ValidationError::LoopSelfMeetingUndecided {
                 face,
                 r#loop: crate::LoopKey::default(),
                 parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
-                why: crate::SelfMeetingUnread::Tied(cause),
+                why,
             },
         ));
     }
-    s.push((
-        "LoopSelfMeetingUndecided/Unsided".to_string(),
-        ValidationError::LoopSelfMeetingUndecided {
-            face,
-            r#loop: crate::LoopKey::default(),
-            parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
-            why: crate::SelfMeetingUnread::Unsided,
-        },
-    ));
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),

@@ -18,3 +18,12 @@ The reviewer's arithmetic: the two faces lie in `x = −1` (the two blocks' end 
 Wanted: whether the strip the region door reads is the one the reviewer computed, and if so the pair read `ThinInBand` (or undecided), with the row's expectation moved by the change that fixes it.
 
 - 2026-12-24 (tracker clean-up) — P3 M, unbanded before: a false refusal, on a strip thinner than the band.
+
+## 2026-12-23: the pinned pose no longer reads it (LEVER, the corners unit)
+
+The row's first pose now reads the end faces `ThinInBand`: the two corners
+that stand `ε/2` off the other block's edge are decided contacts, their edges
+together with it over the `2φ` both run, where the corner reading used to
+escalate and the region door then answered `SameSideInterference`. The door's
+own answer on a strip inside the band is not changed by that unit, so this
+stays open for a pair that still reaches it.

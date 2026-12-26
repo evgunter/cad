@@ -13,9 +13,8 @@ Found by PR 5852's review.
 
 ## What
 
-`crates/topo/src/boolean/fate.rs:395`, `impl From<CutError> for
-BooleanError`, turns every placement limit of a fate cut (`Limit`,
-`fate.rs:322`) into `ClassificationInvariant { what: limit.what() }`.
+`crates/topo/src/boolean/fate.rs`, `impl From<CutError> for
+BooleanError`, turns every placement limit of a fate cut (`Limit`) into `ClassificationInvariant { what: limit.what() }`.
 That variant is the voice of a kernel bug: an invariant the kernel
 broke. A placement limit is not one; it is a geometry the corner
 reading does not part, and the refusal should say so in a typed
@@ -25,25 +24,23 @@ uncut and records it); the section path, which has no such fallback,
 refuses with the invariant's words.
 
 `Limit::NoCorner` ("a fate cut's end lies in no corner of the dropped
-face", `fate.rs:935`) is reached by at least these limits of the
-reading, none of them a broken invariant:
+face", `fate.rs`, `place`) and `Limit::SeveralCorners` are reached by
+limits of the reading, none of them a broken invariant. The corner
+reading (`geom_brep::claim::corner`) orders a kept edge and a corner's two
+bounds by where they stand, splines, equal bends and a cusp's reflex side
+among them. What is left:
 
-- **A spline or spiric bound.** Its bend carries no bound
-  (`geom_brep::BendBounds::Unbounded`), so a kept edge leaving along it
-  at first order is not read one order down (`corner_holds`'s
-  `Holds::Along`) and falls to the secant pass, which can find no
-  corner.
-- **A tie.** A kept edge leaving along either bound of a corner with
-  an equal bend reads `Holds::Tied`; where it does not run along that
-  bound to the cut's other end, `place` refuses rather than read the
-  secant (`fate.rs:930`), whose verdict there would follow the two
-  edges' lengths rather than their sides.
-- **A reflex cusp.** Where a corner's two curved bounds leave along
-  one ray and the face takes the reflex side, `wraps` reads only a
-  dangling edge or two straight edges at a tip, so the corner is read
-  as the cusp between the bounds (`fate.rs:677`, `wraps()? || both`),
-  and a direction off the ray, its sides of the two bounds opposite,
-  never reads `both`: the corner holds nothing the face holds.
+- **An edge along a bound that does not end where the cut does**: `place`
+  refuses it.
+- **An edge that stands over a bound** along the face's normal
+  (`Holds::Over`).
+- **An end that two corners hold.** Measured: three of 80 pairs of prisms
+  that share a corner with headings 1e-7 rad apart, `B ∩ A` of the first
+  prism over `z ∈ [0, 1]` with the second flush on it. One: the first's
+  corner has edges heading −90° (a line, 0.61 m) and 0° (curvature −1,
+  0.5063 m), the second's −90° (curvature −0.7, 0.47 m) and 135°
+  (curvature 1.6, 0.39 m), both turned 1e-7 rad. The other five
+  operations of that pair do not refuse so.
 
 The same voice, for a different limit:
 `work/cleave/a-glued-slit-intersection-refuses-a-classification-invariant-since-5505.md`.

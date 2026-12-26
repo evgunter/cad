@@ -584,7 +584,7 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 }
 
 /// The needle channel at width `w = m·ε` (fill face tilt `s`), each of
-/// whose five runs builds: the union in both orders reads one
+/// its five runs built: the union in both orders reads one
 /// solid whose cavity is the channel, its signed volume `−area` and its
 /// corners the channel's; the bar through `∖` and `∩` in both orders is
 /// one shell, volume `area`, corners the channel's. Every operand and
