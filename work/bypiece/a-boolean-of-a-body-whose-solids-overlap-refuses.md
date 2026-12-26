@@ -87,9 +87,7 @@ once. So the target's side needs a run per operand solid.
 `topo::boolean_by_solid` runs once for each solid of an operand whose solids
 may overlap, and assembles what the runs leave (`crates/topo/README.md`,
 `[topo.by-solid]`). Each run names the solids it read. A union that would
-fuse two overlapping solids of one operand refuses `SolidsOverlap`, at this
-door, at the pair Boolean's and in the n-ary fold, so a document's union of
-the crossed bars with a tool through both names the two bars.
+fuse two overlapping solids of one operand refuses `SolidsOverlap`, naming them.
 
 Held to the rule over drawn bricks
 (`crates/topo/tests/a_boolean_of_overlapping_solids.rs`): every draw in
