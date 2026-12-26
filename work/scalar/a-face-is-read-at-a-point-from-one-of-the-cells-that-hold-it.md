@@ -131,6 +131,29 @@ Both sentences go with the mend.
 a side of the other. A face cut away up to the crossing holds only slivers beside
 its side there. Two such faces, each (-3, 0), (3, 0), (3, 1), (0, 0), (-3, 1) and
 the second turned by a quarter, cross at the origin and share nothing, and the
-answer was `true`. The cones answer there now, as in the witness search. By the
-traces above no assembly was seen to reach this reading, so nothing downstream is
-known to have been wrong.
+answer was `true`. The cones answer there now, as in the witness search.
+
+**The wrong `true` reached a finding.** Two prisms with those outlines, side by
+side over z 0 to 1, are disjoint, and main's `finish_assembled` says
+`SameSideInterference` of their tops (seen on main at `7686611d88e`). With the mend
+it says `TouchInterference` of the two upright edges at the origin instead, which
+is wrong too and another reading's:
+`work/censusread/a-solids-material-about-an-edge-is-read-without-its-other-wall-there.md`.
+
+## Later operations do read the records that are no longer made (2026-12-26)
+
+Found by the review of PR 11369, and seen again on both trees.
+
+- **A cut that main refuses builds.** A slab with a spike's tip on its own wall,
+  its touch on record, and a triangle standing on the tip: as the tool of a cut,
+  main refuses `ToolSeatUnread`, for the triangle's own record of the tip. It
+  builds, at the volume worked out by hand
+  (`a_cut_by_what_stands_on_a_slabs_own_touch_builds`). The review tried seven such
+  cuts of the slab above, and all seven build.
+- **An intersection that main builds is refused.** The slab above grafted bare, so
+  that its own nine touches are findings and on no record, with the triangle on it,
+  met with a box over z 0.5 to 1.5. Main builds it, since the triangle's records at
+  the tips stood in for the slab's own. It now refuses `ResultInvalid`, for three
+  `VertexOnEdge` of the slab at its own tips that no record holds. The refusal is
+  true of that operand. The review met no such refusal where the slab's touches
+  are on record.

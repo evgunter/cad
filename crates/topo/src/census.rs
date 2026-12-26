@@ -21860,7 +21860,7 @@ mod tests {
             crate::test_support_fixtures::prism_z::<Interval>(&square, 0.0, 1.0, Tol::witness());
         let wide = 1e3 * band().zero();
         let by = Vec3::new(
-            Interval::new(-wide, wide),
+            Interval::from_bounds(-wide, wide),
             Interval::zero(),
             Interval::zero(),
         );
@@ -32411,8 +32411,8 @@ pub(crate) mod arc_interiors {
     /// sides**: with a face placed on another edge than the one that meets,
     /// in either place, a touch is not read; and an edge with one face on
     /// both sides of it, a strut, shares with whatever touches it, from
-    /// either side. Red
-    /// where the guard goes, or a seam's face is held to one side.
+    /// either side. Red where the guard goes, or where a seam's face is held to
+    /// one side, by the touch or by the cones.
     #[test]
     fn a_touch_reads_its_own_edges_and_a_seam_fills_both_sides() {
         let (c, _, _, v) = frame();
@@ -32513,6 +32513,19 @@ pub(crate) mod arc_interiors {
                 &mut errors,
             );
             assert_eq!(said, Ok(true), "a seam, from the side {side}");
+            // The strut's cone alone, which the touch above does not ask.
+            let at = (met.point, Angles::Asked);
+            let cones = cones_meet(
+                &body,
+                &geo,
+                pair,
+                at,
+                axis,
+                Facing::Same,
+                band(),
+                &mut errors,
+            );
+            assert_eq!(cones, Ok(true), "a seam's cone, from the side {side}");
         }
     }
 
