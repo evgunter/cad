@@ -113,9 +113,11 @@ fn assert_refused(
     (operand, vertex): (Operand, VertexKey),
     (face, read): (FaceKey, VertexFaceRead),
 ) {
-    let Some((decision, diag)) = err.escalated() else {
+    let (BooleanError::Escalated(asked) | BooleanError::CurvedPierceEscalated { asked, .. }) = err
+    else {
         panic!("{what}: an escalation: {err:?}");
     };
+    let (decision, diag) = (asked.decision(), asked.reading());
     let end = EndAtFace {
         operand,
         vertex,
