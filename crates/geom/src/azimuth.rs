@@ -371,16 +371,22 @@ impl<T: Decide> Azimuth<T> {
     /// `(−1, τ − 1]`, and one on the cut reads the closed end `τ − 1`. One
     /// in band just inside the open end, at angle `−1 + δ`, reads
     /// `τ − 1 + δ`: the turned formula, a hair past the window, which
-    /// placement's marks take back. A direction whose length may be zero
-    /// ([`geom_core::structure_nonzero`]'s structure decision) names no
-    /// angle, and every angle names its zero-length vector alike: it reads
+    /// placement's marks take back.
+    ///
+    /// **A direction of no length** is named by every angle alike and reads
     /// `0`, the chart's `u_ref`, at every scalar, as `atan2(0, 0)` does at
     /// `f64` (a pole's zero-radius parallel, a sub-band rim's centre on the
-    /// axis). At `Interval` the rule broadens the same way: an enclosure of
-    /// the length that straddles zero reads `0` too, although the direction
-    /// it encloses may have length. A direction with a component that is not
-    /// finite is no direction of no length: it names none, and reads NaN, as
-    /// [`Self::near`] does.
+    /// axis). An enclosure that reaches zero length
+    /// ([`Self::is_undirected`]) may hold a direction of any angle, so it
+    /// reads the whole window, which holds a name of each of its members'
+    /// angles, the zero one's `0` among them: never a narrow answer.
+    ///
+    /// **Every reading of a finite direction states its cut side** under
+    /// its row, so two readings of one direction leave alike records. One of
+    /// no length lies on the cut line, zero. An enclosure that reaches it
+    /// is undecided, or zero where all of it is in band, and never decides
+    /// a side. A direction with a component that is not finite names no
+    /// angle, states nothing, and reads NaN, as [`Self::near`] does.
     pub fn principal(self, band: Band) -> T {
         self.principal_in(Window::Angle, band)
     }
@@ -391,7 +397,8 @@ impl<T: Decide> Azimuth<T> {
     /// read's one jump is the window's cut. The sheet's window is the angle
     /// window's read renamed by whole turns to within half a turn of zero
     /// ([`Period::near`], a tie to `π`), so its one jump is at `±π`. A
-    /// direction of no length reads `0`, in every window.
+    /// direction of no length reads `0`, in every window, and an enclosure
+    /// that reaches one reads all of `window`.
     pub fn principal_in(self, window: Window, band: Band) -> T {
         self.read_in_as(window, AzimuthCut::Chart, band)
     }
@@ -452,12 +459,7 @@ impl<T: Decide> Azimuth<T> {
             return T::from_f64(f64::NAN);
         }
         if self.is_undirected() {
-            if self.y.point_value().is_some() && self.x.point_value().is_some() {
-                return reference;
-            }
-            let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
-            debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
-            return self.carried(window);
+            return self.undirected(reference, reference);
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
@@ -471,16 +473,17 @@ impl<T: Decide> Azimuth<T> {
         name(Period::angle(), read, reference)
     }
 
-    /// `answer`, an undirected reading's, as refused as the direction it
-    /// is read for: at points, itself; otherwise with a zero of the
-    /// components' own added, which moves no bound and carries their
-    /// refusal.
-    fn carried(self, answer: T) -> T {
+    /// **An undirected direction's reading**: `none` at points, where the
+    /// direction has no length; otherwise the whole turn about `about`,
+    /// which holds a name of every angle, with a zero of the components'
+    /// own added, which moves no bound and carries their refusal.
+    fn undirected(self, none: T, about: T) -> T {
         if self.y.point_value().is_some() && self.x.point_value().is_some() {
-            answer
-        } else {
-            answer + (self.y + self.x) * T::zero()
+            return none;
         }
+        let window = (about - T::pi()).enclosure_hull(about + T::pi());
+        debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
+        window + (self.y + self.x) * T::zero()
     }
 
     fn read_in_as(self, window: Window, row: impl Names, band: Band) -> T {
@@ -491,10 +494,7 @@ impl<T: Decide> Azimuth<T> {
         {
             return T::from_f64(f64::NAN);
         }
-        if self.is_undirected() {
-            return self.carried(T::zero());
-        }
-        match window {
+        let read = match window {
             Window::Angle | Window::Latitude => {
                 stable_azimuth_as(row, self.y, self.x, window.start(), band)
             }
@@ -502,7 +502,12 @@ impl<T: Decide> Azimuth<T> {
                 stable_azimuth_as(row, self.y, self.x, Window::Angle.start(), band),
                 T::zero(),
             ),
+        };
+        // Past the decision, which a direction of no length states too.
+        if self.is_undirected() {
+            return self.undirected(T::zero(), window.centre());
         }
+        read
     }
 }
 
@@ -777,6 +782,85 @@ mod tests {
                 n.lo() - 1e-8 <= want && want <= n.hi() + 1e-8,
                 "angle {angle} about {reference}: {n:?} misses {want}"
             );
+        }
+    }
+
+    /// **An enclosure that reaches zero length reads a name of every
+    /// member's angle, and decides no cut side.** Boxes that reach zero
+    /// about it, at a corner and along an edge, one of them a crest's
+    /// (`x` exactly zero, `y` mostly positive), in each window: each
+    /// sampled member's own read is in the box's, up to whole turns, and
+    /// the box leaves the row undecided. Red where the box reads the `0` of
+    /// a direction of no length, or says nothing.
+    #[test]
+    fn a_box_that_reaches_zero_length_holds_each_members_angle_and_is_undecided() {
+        use geom_core::Interval;
+        use geom_core::k_stats::detached;
+        use geom_core::test_support::RawEnds as _;
+        let band = Band::new(1e-9, 1e-7).unwrap();
+        let tau = f64::tau();
+        for (y, x) in [
+            ((-0.044, 1.304), (0.0, 0.0)),
+            ((-1.0, 1.0), (-1.0, 1.0)),
+            ((0.0, 1.0), (0.0, 2.0)),
+            ((-1.0, 0.0), (-2.0, 0.0)),
+            ((-1.0, 1.0), (-3.0, 0.0)),
+        ] {
+            let of = |(lo, hi)| Interval::from_bounds(lo, hi);
+            for window in [Window::Angle, Window::Latitude, Window::Sheet] {
+                let (read, run) = detached(|| Azimuth::of(of(y), of(x)).principal_in(window, band));
+                let what = format!("{y:?} × {x:?} in {window:?}: {read:?}");
+                let left = &run.recorded().escalations;
+                assert!(run.recorded().verdicts.is_empty(), "{what}: decided");
+                assert_eq!(left.len(), 1, "{what}: undecided, once");
+                assert_eq!(left[0].predicate(), AzimuthCut::Chart.erased(), "{what}");
+                assert!(read.is_certified(), "{what}: certified");
+                assert!(read.hi() - read.lo() < tau + 1e-12, "{what}: one turn");
+                let at = |(lo, hi): (f64, f64), k: u32| lo + (hi - lo) * f64::from(k) / 8.0;
+                for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
+                    let member = Azimuth::of(at(y, i), at(x, j));
+                    let own = member.principal_in(window, band);
+                    assert!(
+                        [-tau, 0.0, tau]
+                            .iter()
+                            .any(|turn| read.lo() <= own + turn && own + turn <= read.hi()),
+                        "{what}: misses {member:?} at {own}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A direction of no length reads `0` and lies on the cut line**, at
+    /// a point of either scalar: it states the cut side as every member of
+    /// a box in band about it does, and as the box does, so none of their
+    /// records parts from another's.
+    #[test]
+    fn a_direction_of_no_length_states_the_side_a_box_in_band_about_it_states() {
+        use geom_core::Interval;
+        use geom_core::k_stats::{Detached, detached};
+        use geom_core::test_support::RawEnds as _;
+        let band = Band::new(1e-9, 1e-7).unwrap();
+        let on_the_line = |run: &Detached, what: &str| {
+            let run = run.recorded();
+            assert!(run.escalations.is_empty(), "{what}: undecided");
+            let said: Vec<_> = run.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            assert_eq!(said, [(AzimuthCut::Chart.erased(), Sign::Zero)], "{what}");
+        };
+        let zero = Interval::from_f64(0.0);
+        for window in [Window::Angle, Window::Latitude, Window::Sheet] {
+            let (read, run) = detached(|| Azimuth::of(0.0, 0.0).principal_in(window, band));
+            assert_eq!(read.to_bits(), 0.0_f64.to_bits(), "{window:?}");
+            on_the_line(&run, "a point");
+            let (read, run) = detached(|| Azimuth::of(zero, zero).principal_in(window, band));
+            assert_eq!((read.lo(), read.hi()), (0.0, 0.0), "{window:?}");
+            on_the_line(&run, "a point at Interval");
+            let hair = Interval::from_bounds(-1e-12, 1e-12);
+            let (read, run) = detached(|| Azimuth::of(hair, hair).principal_in(window, band));
+            assert!(read.hi() - read.lo() > 6.28, "{window:?}: {read:?}");
+            on_the_line(&run, "a box in band");
+            let (_, run) = detached(|| Azimuth::of(1e-12, -1e-12).principal_in(window, band));
+            on_the_line(&run, "a member of it");
         }
     }
 
