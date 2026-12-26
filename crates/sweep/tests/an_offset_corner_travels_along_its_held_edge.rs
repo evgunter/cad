@@ -25,15 +25,17 @@ fn loft(
     degree: usize,
     tol: Tol,
 ) -> AtRestBody<f64> {
-    let loops: Vec<_> = stations
+    let sections: Vec<_> = stations.iter().map(|&(z, w)| (z, section(w))).collect();
+    loft_through(&sections, degree, tol)
+}
+
+/// The loft through each polygon at its `z`.
+fn loft_through(sections: &[(f64, [(f64, f64); 4])], degree: usize, tol: Tol) -> AtRestBody<f64> {
+    let loops: Vec<_> = sections
         .iter()
-        .map(|&(_, w)| {
-            vec![ProfileLoop::polygon(
-                section(w).map(|(x, y)| Point2::new(x, y)),
-            )]
-        })
+        .map(|&(_, ps)| vec![ProfileLoop::polygon(ps.map(|(x, y)| Point2::new(x, y)))])
         .collect();
-    let places: Vec<_> = stations
+    let places: Vec<_> = sections
         .iter()
         .map(|&(z, _)| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)))
         .collect();
@@ -496,6 +498,78 @@ fn two_moves_together_need_no_body_between_them() {
         let alone = moved(&body, face, d, tol);
         assert!(alone.is_err(), "{what} alone has the corner's arm");
     }
+}
+
+/// **A twisted wall changes nothing**: its two sides rise and fall apart, so
+/// the curve the two planes' line sweeps on it is no straight cut of a
+/// profile. The corner goes along it to its place, with one plane in and the
+/// other out each way round. Where the line rises clear of the wall before it
+/// comes to its new place, the curve turns back, the moved body has no such
+/// corner, and the move refuses and names it.
+#[test]
+fn two_moves_together_on_a_twisted_wall() {
+    let tol = Tol::witness();
+    let twisted = |sides: [(f64, f64); 5], degree: usize| {
+        let sections: Vec<_> = (sides.into_iter().zip([-1.0, -0.5, 0.0, 0.5, 1.0]))
+            .map(|((a, b), z)| (z, [(-1.0, -1.0), (1.0, -1.0), (1.0, b), (-1.0, a)]))
+            .collect();
+        loft_through(&sections, degree, tol)
+    };
+    // The slab under `y = high + slope x`, for `x` in `[-0.95, c]`.
+    let arm = |whole: &AtRestBody<f64>, (slope, high): (f64, f64), (z0, z1): (f64, f64), c: f64| {
+        let top = |x: f64| high + slope * x;
+        let keep = [(-0.95, -0.5), (c, -0.5), (c, top(c)), (-0.95, top(-0.95))];
+        let keep = prism(keep, z0, z1 - z0, tol);
+        left(topo::intersect(whole, &keep, tol), "the arm", tol)
+    };
+    let both = |body: &AtRestBody<f64>, slope: f64, c: f64, (d, rise): (f64, f64)| {
+        let end = end_face(body, c);
+        let top = plane_face(body, |p, n| {
+            p.y > 0.0 && n.x.abs() > 0.05 && n.y.abs() > 0.9
+        });
+        let up = rise / slope.hypot(1.0);
+        moved_together(body, &[(end, d), (top, up)], tol)
+    };
+
+    let sides = [
+        (1.223, 0.808),
+        (0.998, 1.107),
+        (0.778, 0.769),
+        (0.908, 1.35),
+        (1.095, 0.729),
+    ];
+    let (whole, slope, high) = (twisted(sides, 3), 0.287, 0.968);
+    let (zs, c) = ((-0.602, 0.829), 0.334);
+    if let Some(body) = arm(&whole, (slope, high), zs, c) {
+        for (d, rise) in [(0.107, -0.082), (-0.12, 0.021), (-0.402, 0.002)] {
+            let direct = arm(&whole, (slope, high + rise), zs, c + d);
+            let pose = format!("the end moved {d}, the top {rise}");
+            is_the_cut_or_in_band(both(&body, slope, c, (d, rise)), direct, &pose, tol);
+        }
+    }
+
+    let sides = [
+        (0.876, 1.281),
+        (1.274, 0.935),
+        (1.156, 1.044),
+        (1.385, 1.038),
+        (1.123, 0.998),
+    ];
+    let (whole, slope, high) = (twisted(sides, 2), 0.167, 1.073);
+    let Some(body) = arm(&whole, (slope, high), (-0.437, 0.777), 0.245) else {
+        return;
+    };
+    let off = both(&body, slope, 0.245, (0.26, 0.032));
+    assert!(
+        matches!(
+            off,
+            Err(ReplaceFaceError::CornerSection {
+                verdict: topo::CornerVerdict::NoRoot,
+                ..
+            })
+        ),
+        "the line clear of the wall: {off:?}"
+    );
 }
 
 /// **A section that dips on its way keeps its first place on the moved
