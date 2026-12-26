@@ -1067,24 +1067,24 @@ fn interior_meeting<T: geom::StoresFoot>(
 
 /// **Every meeting [`meet_unlogged`] places on both of `a`'s and `b`'s
 /// interiors**, read as [`interiors_meeting`] reads the first, and
-/// whether the reading settled ([`meetings_of`]). `None` where a
-/// decision escalated or an edge is not read (pushed).
+/// what left it unsettled ([`meetings_of`]). `None` where a decision
+/// escalated or an edge is not read (pushed).
 pub(super) fn interior_meetings<T: geom::StoresFoot>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     asked: MeetingAsked,
     band: Band,
     errors: &mut PairFindings,
-) -> Option<(Vec<Interior<T>>, bool)> {
+) -> Option<(Vec<Interior<T>>, Option<MeetFault>)> {
     let mut read = |e| read(body, e, band).map_err(|why| why.report(errors)).ok();
     let (ra, rb) = (read(a)?, read(b)?);
     meetings_of(body, &ra, &rb, asked, band, errors)
 }
 
 /// The meetings on two read edges' interiors, in the order the meeting
-/// lists them, and whether it settled: `false` where it refused after
-/// placing some, or left an end undecided beside a run, so the list need
-/// not be all of them. A refusal that placed none is pushed, and reads
+/// lists them, and what left it unsettled: why it refused after placing
+/// some, or left an end undecided beside a run, so the list need not be all
+/// of them. A refusal that placed none is pushed, and reads
 /// `None`, though it may know that the two meet ([`MeetRefusal::unplaced`]):
 /// what reads a meeting here reads where it is.
 fn meetings_of<T: geom::StoresFoot>(
@@ -1094,7 +1094,7 @@ fn meetings_of<T: geom::StoresFoot>(
     asked: MeetingAsked,
     band: Band,
     errors: &mut PairFindings,
-) -> Option<(Vec<Interior<T>>, bool)> {
+) -> Option<(Vec<Interior<T>>, Option<MeetFault>)> {
     // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
     let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
@@ -1115,30 +1115,29 @@ fn meetings_of<T: geom::StoresFoot>(
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
-            let settled = met.undecided.is_none();
-            return Some((all(&met.points, &met.beside, met.shared), settled));
+            return Some((all(&met.points, &met.beside, met.shared), met.undecided));
         }
         Err(refusal) => {
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {
-                return Some((found, false));
+                return Some((found, Some(refusal.fault)));
             }
             refusal
         }
     };
-    let why = match meeting_unread(
-        refusal.fault,
-        format_args!("edges {:?} and {:?}", ra.edge, rb.edge),
-    ) {
-        Ok(why) => why,
-        Err(cause) => {
-            errors.undecided(cause);
-            return None;
-        }
-    };
-    refuse_meeting(ra.edge, why, errors);
-    refuse_meeting(rb.edge, why, errors);
+    refuse_unsettled([ra.edge, rb.edge], refusal.fault, errors);
     None
+}
+
+/// Pushes the refusal of the meeting of two edges that `fault` left open.
+pub(super) fn refuse_unsettled([a, b]: [EdgeKey; 2], fault: MeetFault, errors: &mut PairFindings) {
+    match meeting_unread(fault, format_args!("edges {a:?} and {b:?}")) {
+        Ok(why) => {
+            refuse_meeting(a, why, errors);
+            refuse_meeting(b, why, errors);
+        }
+        Err(cause) => errors.undecided(cause),
+    }
 }
 
 /// **What runs cover, over a box and at its members** ([`runs_cover`]).

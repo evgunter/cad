@@ -8287,31 +8287,41 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     (b, sides_b): (EdgeKey, (FaceKey, FaceKey)),
     errors: &mut PairFindings,
 ) -> CandidateRead {
-    let met = match curved::interiors_meeting(body, a, b, band, errors) {
-        Some(Some(met)) => met,
-        Some(None) => return CandidateRead::Clear,
+    let asked = MeetingAsked::Whether;
+    let (all, left) = match curved::interior_meetings(body, (a, b), asked, band, errors) {
+        Some((all, _)) if all.is_empty() => return CandidateRead::Clear,
+        Some(read) => read,
         None => return CandidateRead::Unread,
     };
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    let spot = Spot::of_edges((a, b), &met);
     let recorded = declared.ee_recorded(a, b);
-    let answered = !recorded && {
-        let ((), answered) =
-            declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
-                let contact = if met.overlap {
-                    CensusContact::EdgeEdgeOverlap { a, b }
-                } else {
-                    CensusContact::EdgeEdgeCross { a, b, side: None }
-                };
-                errors.push(ValidationError::UnrecordedContact {
-                    contact,
-                    witness: witness(met.point),
-                    margin: Some(met.margin),
+    // A confirmed pair answers for a meeting where it lies, so each is asked
+    // of it. The first that none answers for is the finding of the two edges.
+    let answered = !recorded
+        && all.iter().all(|met| {
+            let spot = Spot::of_edges((a, b), met);
+            let ((), answered) =
+                declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
+                    let contact = if met.overlap {
+                        CensusContact::EdgeEdgeOverlap { a, b }
+                    } else {
+                        CensusContact::EdgeEdgeCross { a, b, side: None }
+                    };
+                    errors.push(ValidationError::UnrecordedContact {
+                        contact,
+                        witness: witness(met.point),
+                        margin: Some(met.margin),
+                    });
                 });
-            });
-        answered
-    };
+            answered
+        });
+    // Where it answered for every one found, whether there are more is open.
+    if answered && let Some(fault) = left {
+        curved::refuse_unsettled([a, b], fault, errors);
+    }
+    let met = &all[0];
+    let spot = Spot::of_edges((a, b), met);
     // As pass 5's overlap: a record or a confirmed pair answers for the
     // run, never for its sides (D1); an aligned pair holding it is that
     // overlap, reported once as the pair's interference. No row reaches
@@ -8324,7 +8334,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
         && (recorded || answered)
         && !declared.overlap_holds(body, geo, cells, sides, spot, band)
     {
-        errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+        errors.extend(curved_overlap_sides(body, (a, b), met, band));
     }
     CandidateRead::Stands
 }
@@ -12412,6 +12422,7 @@ mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
+mod seat_between;
 #[cfg(test)]
 mod standing_rows;
 pub(crate) mod stands_on;
@@ -15386,6 +15397,16 @@ fn backstop_reaches<T: Decide + crate::props::AtRestPolicy + Bounds>(
     reaches
 }
 
+/// What may part two faces ([`backstop_face_proximity`]).
+enum PartedBy<'a, T> {
+    /// The two reach boxes along one world axis.
+    Along([(T, T); 2]),
+    /// The plane of a seat of the two solids ([`seat_between`]).
+    Seat(&'a [FaceKey; 2]),
+    /// The pair's own reading ([`faces_apart`]).
+    Faces,
+}
+
 /// **Arm 1 of [`sweep_cross_solid_backstop`]: cross-solid proximity** —
 /// curved × curved, (F5) curved × planar, and the planar × planar pairs
 /// the exact sweeps cannot see (a pair is theirs only when BOTH faces are
@@ -15535,8 +15556,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // Two questions, in turn. **Whether the pair touches as
                 // recorded** ([`StandsOnRead::Stands`]) is asked only where a
                 // touch of it is on record, or lent by a pair that is.
-                // **Whether something parts the two** ([`SeparatingRead::Apart`])
-                // is one question: a pair that one reading parts is apart at
+                // **Whether something parts the two** ([`SeparatingRead::Apart`]),
+                // a gap, or a seat's plane but for touches that other passes ask
+                // for, is one question: a pair that one reading parts is apart at
                 // every member, whatever the ones before it left undecided. One
                 // that none parts stands, and one that a reading refused is
                 // unread. Each leaves its one escalation where a margin was in
@@ -15545,7 +15567,14 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // was left undecided, and the pair has one of either.
                 let on_record = held(a, b);
                 let meets = met.contains(&(a.face, b.face));
-                let clear = (!meets || !on_record.is_empty())
+                // The seats whose plane may lie between the two, where every
+                // touch of theirs is asked for by the passes over their edges
+                // and vertices ([`seat_between`]): a finding of one leaves
+                // nothing more to say of the pair.
+                let seats = std::cell::OnceCell::new();
+                let seats =
+                    || seats.get_or_init(|| seat_between::seats(body, declared, a.face, b.face));
+                let clear = (!meets || !on_record.is_empty() || !seats().is_empty())
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
                         let stands = k_stats::read_in_turn(
                             StandsOnRead::Stands,
@@ -15570,20 +15599,40 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                             return (CandidateRead::Clear, true);
                         }
                         // reader_door: door — the question's own escalation is on the record, and the pair is named below
-                        if meets || matches!(stands, Ok(Err(Unanswered::Escalated { .. }))) {
+                        if matches!(stands, Ok(Err(Unanswered::Escalated { .. })))
+                            || (meets && seats().is_empty())
+                        {
                             return (CandidateRead::Stands, false);
                         }
                         let (x, y) = ((body, a.face), (body, b.face));
                         let mut refused = false;
-                        let attempts = axes.into_iter().map(Some).chain([None]);
+                        // A gap parts no pair that is found meeting.
+                        let along = axes.into_iter().filter(|_| !meets).map(PartedBy::Along);
+                        let between = core::iter::once_with(|| seats().iter().map(PartedBy::Seat));
+                        let attempts = along
+                            .chain(between.flatten())
+                            .chain((!meets).then_some(PartedBy::Faces));
                         let read =
-                            k_stats::read_in_turn(SeparatingRead::Apart, attempts, |along| {
-                                let parts = if let Some(along) = along {
-                                    gap(along)
-                                } else {
-                                    let parts = face_pair::faces_parted(x, y, &[], pad, band);
-                                    refused = parts.is_none();
-                                    parts == Some(true)
+                            k_stats::read_in_turn(SeparatingRead::Apart, attempts, |parting| {
+                                let parts = match parting {
+                                    PartedBy::Along(along) => gap(along),
+                                    PartedBy::Seat(&seat) => {
+                                        let walls = [a.face, b.face];
+                                        match seat_between::parts(body, walls, seat, band) {
+                                            Ok(()) => true,
+                                            Err(why) => {
+                                                return Ok(Err(Ended {
+                                                    ending: why.ending(),
+                                                    report: (),
+                                                }));
+                                            }
+                                        }
+                                    }
+                                    PartedBy::Faces => {
+                                        let parts = face_pair::faces_parted(x, y, &[], pad, band);
+                                        refused = parts.is_none();
+                                        parts == Some(true)
+                                    }
                                 };
                                 Ok::<_, core::convert::Infallible>(if parts {
                                     Ok(Sign::Positive)
@@ -17821,18 +17870,18 @@ fn edges_meet<T: geom::StoresFoot>(
     }
     match curved::interior_meetings(body, (x, y), asked, band, &mut errors) {
         None => Err(first_finding(errors)),
-        Some((mut all, settled)) => match all.first() {
+        Some((mut all, left)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
             // The run is listed first, by a point in it, and what lies
             // beside it after.
             Some(m) if m.overlap => {
-                let only_runs = settled && all.iter().all(|m| m.overlap);
+                let only_runs = left.is_none() && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
                     run: Run::Curved(all.swap_remove(0)),
                     only_runs,
                 })
             }
-            Some(_) if settled && all.len() == 1 => {
+            Some(_) if left.is_none() && all.len() == 1 => {
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
                     margin: m.margin,
@@ -17879,8 +17928,8 @@ pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
     match curved::interior_meetings(body, (x, y), MeetingAsked::Whether, band, &mut errors) {
         None => Err(first_finding(errors)),
         Some((all, _)) if all.iter().any(|m| m.overlap) => Ok(true),
-        Some((_, true)) => Ok(false),
-        Some((_, false)) => Err(EdgesUnread::NotOne),
+        Some((_, None)) => Ok(false),
+        Some((_, Some(_))) => Err(EdgesUnread::NotOne),
     }
 }
 
@@ -19653,9 +19702,9 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
                     }
                 } else {
                     let whole = MeetingAsked::Whole;
-                    let (met, settled) =
+                    let (met, left) =
                         curved::interior_meetings(body, (x, y), whole, band, &mut refused)?;
-                    if !settled || met.is_empty() || met.iter().any(|m| m.overlap) {
+                    if left.is_some() || met.is_empty() || met.iter().any(|m| m.overlap) {
                         return None;
                     }
                     met.iter().map(|m| m.point).collect()
