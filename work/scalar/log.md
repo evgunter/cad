@@ -4357,7 +4357,12 @@ the lanes report.
    PR 11092 that covers 3 and 4 (its slow rows were not run before it merged).
 5. **P1, a face is read at a point from every cell of it there** (row
    `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it`): branch
-   `scalar/a-face-read-from-every-cell`. Next: single full review, merge.
+   `scalar/a-face-read-from-every-cell`, pushed at `0549081d7c3`; its lane was
+   asked for a draft PR that says what ran. Known at 07:42Z: its new rows pass, a
+   coin row is red and not explained, and one seed of the pose battery (seed 3)
+   has 12 wrong volumes *under the old reading too*, so on main: find what
+   they are first, since a wrong volume that passes is a P0. Next: single full review,
+   merge.
 6. **PR 11000, caps.** Ev, 2026-12-26: the caps stay, and can a cap correspond
    to time, at least to an order of magnitude? First numbers, posted there:
    within a kind of body a step is even to 2-12 times over the middle 80% of
@@ -4384,8 +4389,8 @@ the lanes report.
 waits on EMBEDGATE's gate; `a-torus-face-outside-its-loops-…`,
 `two-regions-of-one-surface-…` and `the-pcurve-door-…` are parked.
 
-**`topo`'s slow set on main** (`02e2b622d81`), as far as it got (see the last
-lines of this entry): nine reds, all on file. One is SCALAR's to mend, and easy:
+**`topo`'s slow set on main** (`02e2b622d81`), as far as it got (about 720 of
+897 rows by 07:45Z): nine reds, all on file. One is SCALAR's to mend, and easy:
 `main-red-topos-own-code-reads-a-faces-surface-through-the-public-door`. The
 others have open rows of GREEN's, GERM's or EMBEDCORNER's by the tests' names:
 `every_withdrawn_tolerance_stays_withdrawn`,
