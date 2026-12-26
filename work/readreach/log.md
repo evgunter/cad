@@ -102,3 +102,11 @@ PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's 
 
 - The lane merged main at `1f288813f5`. The PR is out of draft, so the hosted gate runs.
 - **My read of the shipped diff found one gap**: `same_frame` stopped refusing an invalid frame when it moved to `same_number`, which says yes to two refusals, and the bound read after it never reads the axis. Found by reading, reached from no document. The fix is with the lane.
+
+## 2026-12-26 11:30Z: the rules moved; the selection's arm is dispatched (READREACH orchestrator)
+
+- **The reviewer comparison ended on 2026-12-24** (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). PR 9980's reviews were already in, so it finishes as drawn and carries no row. Its draw and reports stay on `analysis/reviewer-compare/readreach-1223`.
+- **What PR 9980 is worth has moved**: main's PR 10503 brought the tilted cut and its pocket to the same leaf verdicts by another road. What is left is one view of a value's ends (E12), half the leaves of the gather, and the readers that took equal ends for one number.
+- **How it merges**: the lane's local suites cover `20f46413c7`. After its last push (the `same_frame` refusal and six topo rows to the slow set) I need the sweep crate, a compile and lint on the new head, and not a second whole gate.
+- **Unit 4, a selection's arm** (`readreach/a-selections-arm`), stacked on PR 9980. Tier: single, full, since believing an enclosure takes more than reading it. It finds out first which makers still matter now that every read of ends is the door's.
+- It is the last P1 on the slate. The two lane rows are P2: they are opened, and a successor's unless the arm unit makes one cheap.

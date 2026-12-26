@@ -8,13 +8,15 @@ The branch prefix is **`readreach/`**. The away-channel tag is `(READREACH orche
 
 Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a selection's arm, a measure's range, any bracket) encloses the expression over a box at the read door, and what was built because a value read wide is re-judged once it does.
 
-## In flight (2026-12-23)
+## In flight (2026-12-26)
 
 1. **One view of a moving value's ends** (`readreach/one-view-of-ends`, PR 9980). At `Sym`, a value that moves has its ends, its certified bracket, its validity and the lanes' bracket read all answered by the read door, computed once per node per leaf. It carries `bracket-reads-…`, `door-bracket-and-bracket-read-…`, and the validity and off-log halves of `a-validity-check-…` and `a-values-validity-…`; the P2 rows on a reported range and on chart windows are re-read when it lands.
 2. **Plain spellings**: landed (PR 9973). No spelling was removed: each serves a value that the door does not narrow (`Real::meet_readings` states the class).
 3. **Early forms**: landed (PR 9976).
 
-Then a selection's arm, the halves of the two validity rows that are left, once unit 1 shows what the arm still costs: the door's walk already reads only the arm the decision takes. Unit 1's landing also un-parks the two lane rows.
+4. **A selection's arm** (`readreach/a-selections-arm`), stacked on unit 1: what is left of the two validity rows, and the last P1. The door's walk already reads only the arm the decision takes, so the unit starts by finding which makers still matter.
+
+Unit 1 opens the two lane rows (P2).
 
 ## Slate (2026-12-20)
 
