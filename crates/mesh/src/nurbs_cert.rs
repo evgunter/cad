@@ -387,6 +387,62 @@ impl NurbsFaceBound {
     }
 }
 
+impl NurbsFaceBound {
+    /// **[`Self::split_steps`] over a window `(du, dv)`**: the count of
+    /// pieces that one axis is cut into, and the other axis's step at what
+    /// that piece leaves of `budget`.
+    ///
+    /// A piece is no longer than the window and no longer than the step, so
+    /// the step along the other axis, solved from the piece and not from the
+    /// step, is at least the split's: a narrow wall that is one column wide
+    /// takes the rows that one column of its own width needs. The first axis
+    /// is `v` where one row serves the whole window, else `u`. The aspect cap
+    /// holds on the solved step too.
+    fn steps_within(&self, (du, dv): (f64, f64), budget: f64) -> SplitSteps {
+        let split = self.split_steps(budget);
+        let speeds = (self.mu1, self.mv1);
+        let piece = |d: f64, h: f64| d / (d / h).ceil().max(1.0);
+        if split.hv >= dv {
+            let hv = piece(dv, split.hv);
+            let hu = solved((self.mvv, self.muv, self.muu), hv, budget);
+            SplitSteps {
+                hu: capped(hu, hv, (speeds.1, speeds.0)).max(split.hu),
+                hv,
+                cap: split.cap,
+            }
+        } else {
+            let hu = piece(du, split.hu);
+            let hv = solved((self.muu, self.muv, self.mvv), hu, budget);
+            SplitSteps {
+                hu,
+                hv: capped(hv, hu, speeds).max(split.hv),
+                cap: split.cap,
+            }
+        }
+    }
+}
+
+/// The step `y` that spends what a step `x` leaves of `budget`:
+/// `a·x² + 2·b·x·y + c·y² = budget`, `+∞` where nothing charges it. Written
+/// so that a `c` or a `b` of zero divides nothing by zero.
+fn solved((a, b, c): (f64, f64, f64), x: f64, budget: f64) -> f64 {
+    let left = (budget - a * x.powi(2)).max(0.0);
+    let bx = b * x;
+    left / (bx + (bx.powi(2) + c * left).sqrt())
+}
+
+/// `step`, no more than [`ASPECT_CAP`] times as long in space as the step
+/// `other` beside it, at the speeds `(other's, step's)`. A direction
+/// that does not move leaves nothing to cap.
+fn capped(step: f64, other: f64, (so, ss): (f64, f64)) -> f64 {
+    let most = ASPECT_CAP * other * so / ss;
+    if so > 0.0 && ss > 0.0 && most.is_finite() {
+        step.min(most)
+    } else {
+        step
+    }
+}
+
 /// One chosen point of the split selection
 /// ([`NurbsFaceBound::split_steps`]): the two UV steps, plus whether
 /// the 3-D aspect cap is what bound the choice — the meter's
@@ -852,29 +908,36 @@ pub(crate) struct RowSteps {
     pub steps: (f64, f64),
 }
 
-/// A run of pieces as the band schedule joins them
-/// ([`NurbsCellGrid::band_schedule`]): one band, with what it is charged.
+/// A trim box `[u, v]` and the budget its lattice is sized on: what every
+/// band of the schedule is sized in ([`NurbsCellGrid::band_schedule`]).
+#[derive(Clone, Copy)]
+struct Window {
+    du: f64,
+    v: (f64, f64),
+    budget: f64,
+}
+
+/// A run of pieces as one band, with what it is charged.
+#[derive(Clone, Copy)]
 struct Run {
     charged: NurbsFaceBound,
     counts: BandCounts,
 }
 
 impl Run {
-    /// The band `v` over a trim box `du` wide, at the steps that what it is
-    /// `charged` allows.
+    /// The band over `v` at the steps that what it is `charged` allows.
     fn sized(
         charged: NurbsFaceBound,
         v: (f64, f64),
-        du: f64,
-        budget: f64,
+        window: Window,
     ) -> Result<Self, TessellateError> {
-        let steps = charged.split_steps(budget);
+        let steps = charged.steps_within((window.du, v.1 - v.0), window.budget);
         Ok(Self {
             charged,
             counts: BandCounts {
                 va: v.0,
                 vb: v.1,
-                nuc: crate::sizing::ceil_count(du, steps.hu)?,
+                nuc: crate::sizing::ceil_count(window.du, steps.hu)?,
                 nvc: crate::sizing::ceil_count(v.1 - v.0, steps.hv)?,
                 cap: steps.cap,
                 strip: false,
@@ -882,11 +945,68 @@ impl Run {
         })
     }
 
-    /// The lattice's cost in it: its columns on each of its row lines, both
-    /// its ends counted, since two bands each lay their columns on a cut
-    /// between them.
-    fn cost(&self) -> u64 {
-        self.counts.nuc as u64 * (self.counts.nvc as u64 + 1)
+    /// The nodes the band lays: its interior columns on each of its row
+    /// lines but those at the window's ends, where the boundary's points
+    /// stand. A cut is a line of both its bands, each at its own columns.
+    fn nodes(&self, window: Window) -> u64 {
+        let c = &self.counts;
+        let cuts = u64::from(c.va > window.v.0) + u64::from(c.vb < window.v.1);
+        (c.nuc as u64 - 1) * (c.nvc as u64 - 1 + cuts)
+    }
+
+    /// This run and the next as one, where that lays no more nodes. A
+    /// join that no count holds is none.
+    fn joined(&self, next: &Self, window: Window) -> Option<Self> {
+        let one = Self::sized(
+            self.charged.sup(next.charged),
+            (self.counts.va, next.counts.vb),
+            window,
+        )
+        .ok()?;
+        (one.nodes(window) <= self.nodes(window) + next.nodes(window)).then_some(one)
+    }
+
+    /// **The bands of a run of `pieces` that no crease cuts**: the whole as
+    /// one band, or its halves' bands where those lay fewer nodes, joined
+    /// across the middle while a join lays no more. So it never lays more
+    /// than a band per piece would, nor than the one band, and asks
+    /// `O(n)` runs.
+    fn banded(
+        pieces: &[(NurbsFaceBound, (f64, f64))],
+        window: Window,
+    ) -> Result<Vec<Self>, TessellateError> {
+        let charged = pieces
+            .iter()
+            .fold(NurbsFaceBound::ZERO, |m, (b, _)| m.sup(*b));
+        let whole = Self::sized(
+            charged,
+            (pieces[0].1.0, pieces[pieces.len() - 1].1.1),
+            window,
+        );
+        if pieces.len() == 1 {
+            return Ok(vec![whole?]);
+        }
+        let (low, high) = pieces.split_at(pieces.len() / 2);
+        let mut bands = Self::banded(low, window)?;
+        let mut high = Self::banded(high, window)?.into_iter();
+        for mut next in high.by_ref() {
+            let mut joins = false;
+            while let Some(one) = bands.last().and_then(|b| b.joined(&next, window)) {
+                bands.pop();
+                next = one;
+                joins = true;
+            }
+            bands.push(next);
+            if !joins {
+                break;
+            }
+        }
+        bands.extend(high);
+        let laid = |bands: &[Self]| bands.iter().map(|b| b.nodes(window)).sum::<u64>();
+        Ok(match whole {
+            Ok(whole) if whole.nodes(window) <= laid(&bands) => vec![whole],
+            _ => bands,
+        })
     }
 }
 
@@ -1308,13 +1428,23 @@ impl NurbsCellGrid {
     /// beside those cells is held to (`crate::chords`). A cone about the row
     /// `apex` has no step along its rulings: `+∞`.
     pub(crate) fn row_steps(&self, budget: f64, apex: Option<f64>) -> Vec<RowSteps> {
+        let over = |cuts: &[f64]| cuts[cuts.len() - 1] - cuts[0];
+        let chart = (over(&self.u_cuts), over(&self.v_cuts));
         self.v_cuts
             .windows(2)
             .map(|w| {
-                let (hu, hv) = self.charged((w[0], w[1]), apex).grid_steps(budget);
+                let charged = self.charged((w[0], w[1]), apex);
+                let steps = charged.steps_within(chart, budget);
                 RowSteps {
                     v: (w[0], w[1]),
-                    steps: (hu, if apex.is_some() { f64::INFINITY } else { hv }),
+                    steps: (
+                        steps.hu,
+                        if apex.is_some() {
+                            f64::INFINITY
+                        } else {
+                            steps.hv
+                        },
+                    ),
                 }
             })
             .collect()
@@ -1388,31 +1518,17 @@ impl NurbsCellGrid {
         let mut edges = vec![v.0];
         edges.extend(self.v_cuts.iter().copied().filter(|c| *c > v.0 && *c < v.1));
         edges.push(v.1);
-        let mut runs: Vec<Run> = Vec::new();
-        for w in edges.windows(2) {
-            let charged = self.charged((w[0], w[1]), apex);
-            let mut run = Run::sized(charged, (w[0], w[1]), du, budget)?;
-            while let Some(before) = runs.last() {
-                #[allow(clippy::float_cmp)] // a cut is the held value itself
-                let crease = self.creases_v.iter().any(|c| *c == run.counts.va);
-                // A joined run past the cap on a count is not joined.
-                let joined = Run::sized(
-                    before.charged.sup(run.charged),
-                    (before.counts.va, run.counts.vb),
-                    du,
-                    budget,
-                );
-                match joined {
-                    Ok(joined) if !crease && joined.cost() <= before.cost() + run.cost() => {
-                        runs.pop();
-                        run = joined;
-                    }
-                    _ => break,
-                }
-            }
-            runs.push(run);
+        let pieces: Vec<_> = edges
+            .windows(2)
+            .map(|w| (self.charged((w[0], w[1]), apex), (w[0], w[1])))
+            .collect();
+        let window = Window { du, v, budget };
+        #[allow(clippy::float_cmp)] // a cut is the held value itself
+        let runs = pieces.chunk_by(|a, _| !self.creases_v.iter().any(|c| *c == a.1.1));
+        let mut bands: Vec<BandCounts> = Vec::new();
+        for run in runs {
+            bands.extend(Run::banded(run, window)?.iter().map(|r| r.counts));
         }
-        let mut bands: Vec<BandCounts> = runs.into_iter().map(|r| r.counts).collect();
         for i in 0..bands.len() {
             bands[i].strip = is_trim_strip(&bands, i);
         }

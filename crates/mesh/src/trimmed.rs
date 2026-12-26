@@ -722,6 +722,8 @@ pub(crate) fn tessellate_trimmed(
         v0 = v0.min(v);
         v1 = v1.max(v);
     }
+    let opens_in_rulings =
+        row.spline_apex().is_some() && polygon.is_radial(|id| singular.contains(&id));
     let (lattice, nurbs_stats, metric) = match row {
         ChartRow::Analytic(ref a) => {
             // The row's steps at the face's target, the steps the chord
@@ -756,12 +758,14 @@ pub(crate) fn tessellate_trimmed(
             )
         }
         ChartRow::Spline { grid, apex } => {
+            // Rows are what keeps a triangle from reaching round the apex
+            // where the rulings are not laid.
             let (mut cand, stats) = per_cell_candidates(
                 grid,
                 (u0, u1),
                 (v0, v1),
                 crate::nurbs_cert::lattice_budget(tol.delta),
-                apex,
+                apex.filter(|_| opens_in_rulings),
             )?;
             if let Some(c) = &creases {
                 c.cut_candidates(&mut cand)?;
@@ -822,6 +826,7 @@ pub(crate) fn tessellate_trimmed(
         tol,
         runs: &runs,
         clearance,
+        opens_in_rulings,
     };
     // The lattice the face lays: every node clear of the boundary
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
@@ -1028,6 +1033,9 @@ struct TrimmedFace<'a> {
     /// The runs of the polygon the development holds as one CDT vertex
     /// each ([`developed_runs`]); none in the chart.
     runs: &'a [Run],
+    /// Whether the face is triangulated along the rulings to its boundary's
+    /// points ([`Self::lay_rulings`]).
+    opens_in_rulings: bool,
 }
 
 /// One attempt's triangulation, between inserting its points and
@@ -1234,6 +1242,9 @@ impl TrimmedFace<'_> {
             return Err(TessellateError::TrimLoopOrientation { face: fk });
         };
         self.chain_crease_lines(&mut at)?;
+        if self.opens_in_rulings {
+            self.lay_rulings(&mut at);
+        }
         let Emitted {
             interior,
             triangles,
@@ -1500,6 +1511,33 @@ impl TrimmedFace<'_> {
         match chain_creases(&mut at.cdt, &mut at.on_crease) {
             Some(through) if through.is_empty() => Ok(()),
             Some(_) | None => Err(TessellateError::Triangulation { face: self.fk }),
+        }
+    }
+
+    /// **The rulings of a spline face that opens about its apex**: the
+    /// ruling to each point of its boundary, as an edge. The certificate
+    /// charges a triangle there for how far round the apex it reaches and
+    /// nothing for its reach along a ruling
+    /// ([`crate::nurbs_cert::NurbsCellGrid::cert_about`]), and between two
+    /// neighbouring rulings a triangle reaches one boundary chord round,
+    /// which is what the chord pass sizes. Without them the triangulation
+    /// is free to join the points another face chords a side ruling at to
+    /// the far side of this one.
+    ///
+    /// The polygon is a graph over the angle ([`TrimPolygon::is_radial`]), so
+    /// each ruling is inside it, and one that the triangulation will not
+    /// take is left out: the certificate reads the triangles that are there.
+    /// Like the crease lines they are no side of the face.
+    fn lay_rulings(&self, at: &mut Cdt) {
+        let is_apex = |i: usize| self.singular.contains(&self.polygon.points[i].2);
+        let Some(apex) = (0..at.handles.len()).find(|&i| is_apex(i)) else {
+            return;
+        };
+        for i in (0..at.handles.len()).filter(|&i| !is_apex(i)) {
+            let (from, to) = (at.handles[apex], at.handles[i]);
+            if from != to {
+                let _ = at.cdt.try_add_constraint(from, to);
+            }
         }
     }
 
@@ -3968,6 +4006,26 @@ impl TrimPolygon {
             edges,
             ends,
         }
+    }
+
+    /// **Whether the polygon is a graph over `u` about the points
+    /// `at_apex` names**: one loop, its apex points in one run, and `u`
+    /// never turning back over the rest. About the apex that is a boundary
+    /// each ruling meets once, or runs along.
+    fn is_radial(&self, at_apex: impl Fn(u32) -> bool) -> bool {
+        let points = self.outer();
+        let n = points.len();
+        let Some(first) =
+            (0..n).find(|&i| at_apex(points[(i + n - 1) % n].2) && !at_apex(points[i].2))
+        else {
+            return false;
+        };
+        let round = || (0..n).map(|k| points[(first + k) % n]);
+        let open = round().take_while(|p| !at_apex(p.2)).count();
+        let us: Vec<f64> = round().take(open).map(|p| p.0).collect();
+        self.ends.len() == 1
+            && round().skip(open).all(|p| at_apex(p.2))
+            && (us.is_sorted() || us.is_sorted_by(|a, b| a >= b))
     }
 
     /// Appends a ring.
