@@ -153,9 +153,9 @@ impl<T: crate::props::AtRestPolicy> Describing<'_, T> {
             faces,
             tol,
         )?;
-        let rows = self
-            .body
-            .description_rows(&[(edge, &certified)], |_| Ok(Vec::new()), tol)?;
+        let rows =
+            self.body
+                .description_rows(&[(edge, &certified)], None, |_| Ok(Vec::new()), tol)?;
 
         // ---- Mutation (infallible from here on): the edge's curve and
         // its faces' pcurve rows, neither of which a walk reads. ----

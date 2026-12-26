@@ -1483,7 +1483,9 @@ impl<T: Decide> Body<T> {
     /// are on that the description re-mints
     /// ([`Body::description_remints`]), for
     /// [`crate::pcurves::apply_site_rows`]. `described` is every edge the
-    /// door describes, with the curve it installs; `rewired` reads every
+    /// door describes, with the curve it installs; `merged` is the vertex
+    /// the door kills and the one that takes its half-edges, so each joint
+    /// is decided where the door leaves it; `rewired` reads every
     /// loop the door's own surgery rewires, as the door leaves it (none
     /// for [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), whose description moves no key; the
     /// loops the kill unsplices for [`Body::kev_describing`](crate::construction::Construct::kev_describing)), and runs
@@ -1514,6 +1516,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn description_rows(
         &self,
         described: &[(EdgeKey, &EdgeCurve<T>)],
+        merged: Option<(VertexKey, VertexKey)>,
         rewired: impl FnOnce(&Self) -> Result<Vec<(LoopKey, Vec<HalfEdgeKey>)>, EulerOpError>,
         tol: Tol,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
@@ -1573,7 +1576,10 @@ impl<T: Decide> Body<T> {
                     })
                     .collect())
             },
-            SiteCarriers::Described(described),
+            SiteCarriers::Described {
+                curves: described,
+                merged,
+            },
             tol,
         )
     }

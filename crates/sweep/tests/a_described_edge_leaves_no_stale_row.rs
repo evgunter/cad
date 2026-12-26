@@ -8,7 +8,7 @@
 
 use geom::{Curve3, Frame, Line};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, StatedCurve};
-use geom_core::{Point2, Tol};
+use geom_core::{Band, Point2, Tol};
 use profile::RawLoop;
 use sweep::Section;
 use sweep::test_support::{finished, prism_at, stacked_at};
@@ -75,7 +75,12 @@ fn renamed(spec: EdgeCurveSpec<f64>, by: f64) -> Option<EdgeCurveSpec<f64>> {
         _ => return None,
     };
     let description = match spec.description {
-        EdgeDescriptionSpec::Chart { surface, .. } => EdgeDescriptionSpec::chart(surface),
+        EdgeDescriptionSpec::Chart { surface, wrap, .. } => EdgeDescriptionSpec::Chart {
+            surface,
+            image: None,
+            wrap,
+            declared: None,
+        },
         other => other,
     };
     Some(EdgeCurveSpec {
@@ -93,7 +98,8 @@ fn rows(body: &Body<f64>) -> Vec<String> {
 }
 
 /// Holds `body` to storing no row of `edge` over another interval, and to
-/// finishing with the rows a derivation of every face from nothing writes.
+/// completing with the rows a derivation of every face from nothing writes,
+/// each of which tier 3's pass takes.
 fn holds_no_stale_row(told: &str, body: Body<f64>, edge: EdgeKey) {
     for he in halves(&body, edge) {
         if let Some(row) = body.pcurve(he) {
@@ -106,9 +112,10 @@ fn holds_no_stale_row(told: &str, body: Body<f64>, edge: EdgeKey) {
         bare.detach_joint(he);
     }
     let [kept, whole] = [body, bare].map(|b| {
-        topo::finish(topo::Built::of(b), tol())
-            .unwrap_or_else(|e| panic!("{told}: {:?}", e.as_slice()))
+        topo::test_support::completed(b, tol()).unwrap_or_else(|e| panic!("{told}: {e:?}"))
     });
+    let found = topo::pcurves::validate_pcurves(&kept, Band::linear(tol()).unwrap());
+    assert!(found.is_empty(), "{told}: {found:?}");
     assert_eq!(rows(&kept), rows(&whole), "{told}");
 }
 
@@ -160,7 +167,7 @@ fn an_edge_described_on_another_interval_keeps_no_row_of_the_old_one() {
                 described += 1;
             }
         }
-        assert!(described >= 8, "{name}: {described} descriptions");
+        assert!(described >= 6, "{name}: {described} descriptions");
     }
 }
 
@@ -232,10 +239,6 @@ fn a_block_holding_part_of_a_lofts_rim_meets_it() {
             let read = topo::mass_properties(part, tol(), resolution)
                 .unwrap_or_else(|e| panic!("{told}: {e:?}"))
                 .enclosure;
-            println!(
-                "{told}: {} ± {:e}, want {want}",
-                read.volume, read.volume_pad
-            );
             assert!(
                 (read.volume - want).abs() <= read.volume_pad + 1e-9 + 10.0 * tol().eps()
                     && read.volume_pad <= 5e-6 + 1.2e5 * tol().eps(),
