@@ -7,7 +7,7 @@ use demo_tour::klein::*;
 use pncad::authoring::p2;
 use pncad::geom::Surface;
 use pncad::geom_core::{Tol, WorkAllowance};
-use pncad::prelude::{Open, Start};
+use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, OffsetAxialRead, ReplaceFaceError, ShellError, shell_open};
@@ -96,8 +96,7 @@ fn the_bottle_joins_and_cuts_to_its_volumes() {
 fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
     let (low, outer) = (ZNECK - RRIM / (flare / 2.0).tan(), RRIM + WALL / 2.0);
     let foot = p2(R + RRIM + outer * flare.cos(), low + outer * flare.sin());
-    let outline = Open
-        .at(p2(0.0, ZTUBE))
+    let outline = start(p2(0.0, ZTUBE))
         .line_to(p2(RI, ZTUBE), tol)
         .expect("across the tube's end")
         .line_to(p2(RI, low), tol)

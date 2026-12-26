@@ -33,7 +33,7 @@ use pncad::document::{
     evaluate, parse_formula,
 };
 use pncad::geom_core::{Point3, Tol, Vec3};
-use pncad::prelude::{AuthoredNode, Open, StableName, Start, p2};
+use pncad::prelude::{AuthoredNode, StableName, Start, p2, start};
 use pncad::profile::{ArcSweep, Center, ClosedLoop};
 use pncad::select::{ProfilePieces, band, band_rim};
 use pncad::topo::readback::euler_counts;
@@ -137,7 +137,7 @@ fn ang(v: f64) -> Formula {
 
 /// The pot's meridian: base, foot, belly, mouth, and back down the axis.
 fn pot_meridian(tol: Tol) -> ClosedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(R_FOOT, 0.0), tol)
         .expect("the base")
         .line_to(p2(R_FOOT, Y_FOOT), tol)
@@ -167,7 +167,7 @@ const MOUTH: usize = 3;
 /// The lid's meridian: underside, skirt, dome, knob, and back down the
 /// axis.
 fn lid_meridian(tol: Tol) -> ClosedLoop<f64> {
-    Open.at(p2(0.0, LID_BASE))
+    start(p2(0.0, LID_BASE))
         .line_to(p2(R_FLANGE, LID_BASE), tol)
         .expect("the underside")
         .line_to(p2(R_NECK, Y_FLANGE), tol)

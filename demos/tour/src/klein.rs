@@ -24,7 +24,7 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_6};
 
 use pncad::authoring::{p2, v2, validated};
 use pncad::geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
-use pncad::prelude::{ConstructedLoop, Open, Start, circle};
+use pncad::prelude::{ConstructedLoop, Start, circle, start};
 use pncad::profile::{End, SketchPlane};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::{AtRestBody, Body};
@@ -71,7 +71,7 @@ fn section(flare: f64, rim: f64, tol: Tol) -> ConstructedLoop<f64> {
     let (sin, cos) = flare.sin_cos();
     // Where the flare meets a rim of radius `r`.
     let foot = |r: f64| p2(R + rim + r * cos, low + r * sin);
-    Open.at(p2(RI, ZTOP))
+    start(p2(RI, ZTOP))
         .toward(0.0, -1.0, tol)
         .expect("down the neck")
         .fillet(RF + half, tol)
