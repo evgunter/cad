@@ -51,7 +51,11 @@ cut from, at a corner is read so, and is sound
 
 - *At a corner that the Boolean or the splitter cuts*, since 2026-12-26
   (`splitdoor/corner-directions`), which reads this same home: an edge beside a
-  spline face still bounds its corner's sectors by its slope.
+  spline face still bounds its corner's sectors by its slope. Refusing there
+  instead fails 71 of the 85 slow tests of `topo` and `sweep` that cut such a
+  corner, lofts split, joined and cut. The reader of a spline face's crease does
+  take such an edge as one whose direction is not known
+  (`star::Departure::is_fitted`), and no test there changes.
 
 ## Done when
 

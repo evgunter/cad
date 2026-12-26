@@ -104,10 +104,11 @@ reach (`EdgeReach::drifting`), so a corner's arm charges it to every sign it
 decides, a Zero too, and a bound's side of a face charges it alike
 (`BoundSupport::drift`). A reader with a sign of its own beside the inside of an
 edge takes `ground::course`, which gives a direction only where its error moves
-no such sign past the band's zero. So nowhere does a decided side turn on what
+no such sign past the band's zero. So no side that these decide turns on what
 the error leaves open. A direction that is not decided refuses:
-`EdgeDirectionUnread` in the Boolean and the splitter. The order of germs round a
-vertex takes the direction and charges no error.
+`EdgeDirectionUnread` in the Boolean and the splitter. *Not charged*: the order
+of germs round a vertex, and which side of a bound's wall is the bound's left,
+which take the direction alone.
 
 **Where the faces are of a kind that cannot say**
 (`ground::edge_direction`), the edge's own tangent stands, at a corner, at a

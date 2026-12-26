@@ -62,3 +62,4 @@
   tell by their kind. Filed, both P1:
   `a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there` and
   `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope`.
+- 2026-12-26 (seam, SPLITDOOR `splitdoor/corner-directions`): `census::ground` moved to `star::ground`, so that the Boolean and the splitter reach it. `star::Departure` carries the direction with its error, and `census::departure` takes it from there. The faces it reads are the surfaces the edge is described on, and the faces beside it only where it is described otherwise.
