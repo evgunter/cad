@@ -1400,6 +1400,7 @@ impl<T: geom_core::Real> Through<T> {
             unread_partners: _,
             null_copies: _,
             cone_splits: _,
+            copied_after: _,
             edge_joins: _,
             killed_lineage: _,
             carved_lineage: _,

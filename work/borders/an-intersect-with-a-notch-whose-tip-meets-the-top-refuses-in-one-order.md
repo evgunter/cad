@@ -2,10 +2,11 @@
 id: an-intersect-with-a-notch-whose-tip-meets-the-top-refuses-in-one-order
 kind: issue
 title: An intersect of a block and a block with a V notch from below, whose tip meets the first one's top, refuses its names in one of its two orders
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -27,4 +28,23 @@ The same words refuse a groove from below that reaches the floor of a pocket and
 past the pocket on both sides, in both orders: `p` 3 high, the pocket
 `[1,7] × [1,5] × [1,4]`, the groove `(3,1) (2,-1) (4,-1)` over `[-1,7]`.
 
-Not traced.
+## Why
+
+The point where the tip meets the top's rim is a vertex of both operands. The boolean
+fused the two there, and then parted the vertex into one per side of the tip
+(`crates/topo/src/boolean/slit.rs`). The naming read the copy as the vertex it was split
+from, and not as what had fused into that one before. So the copy held A's keys alone,
+and where the rim was B's it had no class to read. With `q` over `[1,5]` the point is
+`q`'s own corner, and the copy did not know it.
+
+## Closed
+
+The kernel says of each copy that a parting makes how many fusions came before it
+(`BooleanNaming::copied_after`), and the naming reads the copy as all that its vertex was
+then (`Fused::stands_for`, `crates/editor-core/src/names/emit_topo.rs`). A fusion made
+after the copy is of the other cone alone. Pinned by
+`a_notch_that_touches_a_top_names_in_every_order` in every order, the third member's six
+among them.
+
+The groove that reaches a pocket's floor has another cause, and is
+`a-groove-that-reaches-a-pockets-floor-refuses-its-names`.
