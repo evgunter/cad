@@ -4142,6 +4142,12 @@ impl Wanting {
         (out, Self::over(undecided.into_iter().map(|e| e.source)))
     }
 
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(recorded.escalations.iter().map(|e| e.source))
+    }
+
     /// These readings, in order.
     fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
         undecided.into_iter().fold(Self::default(), |held, first| {

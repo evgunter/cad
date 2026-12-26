@@ -350,7 +350,8 @@ use crate::boxes::{edge_box, face_box, sweep_pad};
 #[cfg(test)]
 use crate::chart_region::RegionLane;
 use crate::chart_region::{ChartRegionError, RegionLaneOf};
-use crate::contain::{ContainError, FaceContainment, contfp};
+use crate::contain::{ContainDecision, ContainError, FaceContainment, contfp};
+use crate::containment::LoopDecision;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
@@ -6531,11 +6532,13 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
 /// halves a seam cuts a bore into are one cylinder, so whichever holds the
 /// foot answers. A wall that ends on the cylinder where they meet, a
 /// plug's side across its bore, holds no such point. `false` where
-/// anything there is undecided, which stays on the record over a box, and for
-/// a cone, whose second meeting is not parallel to the line.
+/// anything there is undecided, and for a cone, whose second meeting is not
+/// parallel to the line. What the search went without leaves one reading on the
+/// record where a smaller box may settle it, since some members of the box may
+/// then be through.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not, but for the first reading that parts a box's members"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second meeting's search: spliced where it finds the wall through, superseded where it does not, but for one reading of what it went without over a box"
 )]
 fn wall_comes_back<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -6573,50 +6576,60 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let past = round.map_or(past, |w| w + (past - w).normalize() * (p - w).norm());
     let foot = c + (past - c).normalize() * (p - c).norm();
     let along = |at: Point3<T>| e.p0 + (at - p);
-    // The first reading left undecided that parts a box's members.
-    let parted = core::cell::Cell::new(None);
-    let note = |e: Indeterminate| parted.set(parted.get().or(parts_members(&e).then_some(e)));
-    let positive = |name: CensusRead, m| match decide(name, Margin::of(m), band) {
-        Ok(sign) => sign == Sign::Positive,
-        Err(e) => {
-            note(*e.source());
-            false
-        }
-    };
+    // What the search went without, which some member of a box may be shown: the
+    // parts of the search that are read whole, by their records, and the runs by
+    // what was refused of them.
+    let open = core::cell::Cell::new(Wanting::default());
+    let note = |left: &k_stats::Recorded| open.set(open.get().then(Wanting::left_by(left)));
+    let positive = |name: CensusRead, m| decide(name, Margin::of(m), band) == Ok(Sign::Positive);
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
-        let unread = |_, why: crate::line_runs::FaceUnread, refused: &mut Vec<_>| {
-            refused.extend(why.reading());
+        let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
+            // A station from the zero of the face's boundary into its gap is
+            // inside at no member: on the boundary at some and in band at the
+            // others. At any other question a zero goes on, and may find it
+            // inside.
+            let on_the_boundary = matches!(
+                why,
+                crate::line_runs::FaceUnread::Placement(ContainError::Escalated {
+                    decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
+                    ..
+                })
+            );
+            let left = (why.reading())
+                .filter(|left| !(on_the_boundary && left.edge_reach().inside()))
+                .map(|source| k_stats::Escalation { source });
+            note(&k_stats::Recorded {
+                escalations: left.into_iter().collect(),
+                ..Default::default()
+            });
         };
-        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), unread)
-            .unwrap_or_else(|refused| {
-                refused.into_iter().for_each(note);
-                Vec::new()
-            })
+        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), refused)
+            .unwrap_or_default()
+    };
+    // A part of the search read whole: an open reading of it that a smaller box
+    // may settle may let a member go on, at a zero as at a sign.
+    let whole = |part: &dyn Fn() -> bool| {
+        let read = geom_core::k_stats::sealed(part);
+        note(read.recorded());
+        read.splice()
     };
     let behind = |f| {
         let (p0, p1) = (along(foot), along(foot) + e.dir.get() * e.len);
-        match line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band) {
-            Some(Ok(true)) => {}
-            Some(Ok(false)) | None => return false,
-            Some(Err(e)) => {
-                note(*e.source());
-                return false;
-            }
-        }
-        let normal = crate::face_normal::face_outward_normal_at(body, f, foot, band);
-        if let Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) = &normal {
-            note(*diag);
-        }
-        normal.ok().flatten().is_some_and(|n| {
-            // A few of the band by the step's making where the wall turns
-            // back. Where it bends away the meeting is behind the line, and
-            // at a slight lean the step comes out far along the wall, off
-            // the cylinder by more.
-            let depth = (foot - past).dot(n.vec());
-            positive(CensusRead::WallBack, depth)
-                && positive(CensusRead::WallBack, few * two - depth)
-        })
+        let on = line_on_quadric_carrier(surface(f), p0, p1, CensusRead::WallBackOn, band);
+        matches!(on, Some(Ok(true)))
+            && crate::face_normal::face_outward_normal_at(body, f, foot, band)
+                .ok()
+                .flatten()
+                .is_some_and(|n| {
+                    // A few of the band by the step's making where the wall
+                    // turns back. Where it bends away the meeting is behind
+                    // the line, and at a slight lean the step comes out far
+                    // along the wall, off the cylinder by more.
+                    let depth = (foot - past).dot(n.vec());
+                    positive(CensusRead::WallBack, depth)
+                        && positive(CensusRead::WallBack, few * two - depth)
+                })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
     let read = geom_core::k_stats::sealed(|| {
@@ -6626,34 +6639,25 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 .faces()
                 .map(|(f, _)| f)
                 .filter(|&f| f != wall && census_entity_solid(body, EntityId::Face(f)) == solid)
-                .filter(|&f| matches!(surface(f), geom::Surface::Cylinder { .. }) && behind(f))
+                .filter(|&f| {
+                    matches!(surface(f), geom::Surface::Cylinder { .. }) && whole(&|| behind(f))
+                })
                 .flat_map(|f| runs(f, foot))
                 .any(|(b0, b1)| {
-                    walls
-                        .iter()
-                        .any(|&(a0, a1)| positive(CensusRead::SpanGap, a1.min(b1) - a0.max(b0)))
+                    let meets = |&(a0, a1): &(T, T)| a1.min(b1) - a0.max(b0);
+                    let shared = |a| positive(CensusRead::SpanGap, meets(a));
+                    whole(&|| walls.iter().any(shared))
                 })
     });
     // Found through, its decisions are the answer. Else the wall is clear by
-    // what it parts by, and nothing rests on them, but where the search passed
-    // a reading that parts the box's members: some may be through, which is
-    // another answer, so that reading stands.
+    // what it parts by, and nothing rests on them, but where the search went
+    // without a reading that a smaller box may settle: some members may be
+    // through, which is another answer, so that reading stands.
     let through = read.splice_where(|&through| through);
-    if !through && let Some(source) = parted.get() {
-        geom_core::k_stats::relog(&geom_core::k_stats::Recorded {
-            escalations: vec![geom_core::k_stats::Escalation { source }],
-            ..Default::default()
-        });
+    if !through && open.get().may_settle() {
+        let _ = open.get().rests();
     }
     through
-}
-
-/// Whether an undecided reading may part a box's members, one past the band
-/// where another is in it ([`wall_comes_back`]). A point scalar has one member,
-/// and a box wholly in the band has none that the search reads through.
-fn parts_members(e: &Indeterminate) -> bool {
-    let loose = e.in_band() && !e.terminal_sliver;
-    e.margin.over_a_box() && (!e.edge_reach().inside() || loose)
 }
 
 /// [`wall_beside`] where the wall is tangent to the face along the line:

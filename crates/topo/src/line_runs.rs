@@ -73,7 +73,9 @@ pub(crate) enum FaceUnread {
 impl FaceUnread {
     /// The reading in band that left the run unread: a station placed in band
     /// of the face's boundary, or the boundary pass meeting the line in band;
-    /// `None` for any other.
+    /// `None` for any other. Some of the others are undecided too, and carry no
+    /// reading to hand on: a trim with no verdict, a schedule of rays that ran
+    /// out, and a boundary that the pass could not read.
     pub(crate) fn reading(self) -> Option<geom_core::Indeterminate> {
         use geom_brep::curve_face::BoundaryRefusal;
         use geom_brep::curve_pair::MeetKind;
@@ -164,7 +166,10 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// one face's boundary does not stop the line answering at the next.
 ///
 /// `unread(i, why, held)` pushes face `i`'s refusal, at a station or of
-/// its boundary. With `all`, every run must be read: a run left unread
+/// its boundary. It is called for each run left unread beside one that
+/// answers, though what it pushes is then dropped: a caller for which the
+/// other run is another answer notes it there
+/// (`census::wall_comes_back`). With `all`, every run must be read: a run left unread
 /// refuses even where another answers, as a touch's ends read off the
 /// runs need (`boolean::touch_reach_of`); without it, one run inside both faces
 /// answers ([`line_through_both_faces`]).
@@ -301,11 +306,10 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         }
     }
     let interior = runs.iter().any(|r| r.interior);
-    if interior && !all {
-        return Ok(runs);
-    }
+    // Handed on before a run answers too: a caller that reads which runs there
+    // are, and not that there is one, went without these.
+    let mut why = Vec::new();
     if open_unknown || !open.is_empty() || unknown {
-        let mut why = Vec::new();
         for (i, face_read) in read.into_iter().enumerate() {
             if let Err(u) = face_read {
                 unread(i, u, &mut why);
@@ -314,7 +318,12 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         for (i, refusal) in open {
             unread(i, FaceUnread::Boundary(refusal), &mut why);
         }
-        return Err(why);
+        if all || !interior {
+            return Err(why);
+        }
+    }
+    if interior && !all {
+        return Ok(runs);
     }
     match held {
         Some(why) if all || !interior => Err(why),
