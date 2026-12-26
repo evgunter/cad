@@ -144,6 +144,7 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    Turn,
     AtStrut,
     Between,
     AtFacing,
@@ -248,6 +249,7 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
+            RoleSeg::Turn(..) => Self::Turn,
             RoleSeg::AtStrut(..) => Self::AtStrut,
             RoleSeg::Between(..) => Self::Between,
             RoleSeg::AtFacing(..) => Self::AtFacing,
@@ -313,6 +315,7 @@ impl SegTag {
             | Self::LoftSectionVertex
             | Self::SubArc
             | Self::SubArcJoint
+            | Self::Turn
             | Self::AtStrut
             | Self::Between
             | Self::AtFacing
@@ -383,6 +386,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Turn(_)
         | RoleSeg::AtStrut(_)
         | RoleSeg::Between(..)
         | RoleSeg::AtFacing(..)
