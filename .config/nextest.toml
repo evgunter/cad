@@ -5033,6 +5033,12 @@ failure-output = "immediate-final"
 #    1.7 s  editor-core::all a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval::a_turned_flush_union_certifies_over_the_same_moves
 # A pin on a ring's axis, assembled, under a union with a block that turns:
 #    2.5 s  editor-core::all a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box
+# A rod's rim and a flare's over a box on the radius they share, and the touch
+# there read over boxes (this box, opt 1, ε 1e-9):
+#    21 s   editor-core::all a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius
+#    27 s  geom-brep::all a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have
+#    3.6 s  geom-brep::all a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances
+#    3.3 s  geom-brep::all a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch
 # Spans across a closed spline wall's seam, since PR 10909 (hosted, alone, scaled to the median runner, 2026-12-26):
 #    47.3 s  geom-brep curve_face::spline_face::closed_wall_rows::a_crossing_beside_a_seam_between_uneven_knot_spans_is_one_meeting
 #    16.3 s  geom-brep curve_face::spline_face::closed_wall_rows::a_crossing_on_a_closed_walls_seam_is_one_meeting
@@ -5156,6 +5162,8 @@ not (
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::an_undecided_side_of_a_divided_ring_escalates_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
   (binary_id(editor-core::all) & test(=a_pin_in_a_ring_certifies_over_a_box::a_pin_in_a_ring_under_a_union_certifies_over_a_box)) |
+  (binary_id(editor-core::all) & test(=a_flared_rod_certifies_over_a_box_on_its_radius::a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius)) |
+  (binary_id(geom-brep::all) & (test(=a_touch_is_shown_by_its_two_distances::a_drawn_rim_reads_no_touch_that_its_members_do_not_have) | test(=a_touch_is_shown_by_its_two_distances::a_rim_of_a_boxed_radius_touches_by_its_two_distances) | test(=a_touch_is_shown_by_its_two_distances::two_distances_within_eps_whose_sum_is_past_it_show_no_touch))) |
   (binary_id(topo::all) & test(=a_split_past_a_cut_certifies_over_the_height_of_its_plane::a_split_past_a_cut_certifies_over_the_height_of_its_plane)) |
   (binary_id(topo) & test(=splitting::still_edge_rows::a_straight_edge_leaves_its_corner_as_narrow_as_it_runs)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name)) |

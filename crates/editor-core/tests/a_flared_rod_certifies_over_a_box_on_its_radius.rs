@@ -39,13 +39,15 @@ fn turned(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     })
 }
 
-/// A rod of radius `r = 1 ± 1e-6` and length 2, and on its end a flare of
+/// A rod of radius `r = 1 ± h` and length 2, and on its end a flare of
 /// tube radius 0.5 that turns 60° outward from its rim: one leaf holds the
-/// whole box. Red where the touch is asked of the enclosure of the pair's
+/// whole box. `h` is 1e-6 at the default ε, and goes as its root: some
+/// readings of the two bodies are second order in the box, `70h²` at most.
+/// Red where the touch is asked of the enclosure of the pair's
 /// separation alone, which is thirteen half-widths wide: no leaf certifies.
 #[test]
 fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
-    let half = 1e-6;
+    let half = (Tol::witness().eps() * 1e-3).sqrt();
     let mut r = Recorder::new();
     let radius = VarName::from_static("radius");
     r.push(DocEdit::DeclareVar {
@@ -55,8 +57,8 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
             value: 1.0,
             display_unit: UnitSym::canonical_for(Dimension::Length),
             distribution: Some(Distribution::Uniform {
-                lo: 1.0 - half,
-                hi: 1.0 + half,
+                lo: -half,
+                hi: half,
             }),
         }),
     });

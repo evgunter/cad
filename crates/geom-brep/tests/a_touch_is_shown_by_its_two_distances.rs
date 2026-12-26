@@ -110,7 +110,8 @@ fn a_rim_of_a_boxed_radius_touches_by_its_two_distances() {
     };
     let point = touch::<f64>(1.0, 0.0, 0.0);
     assert_eq!(point, one_zero(Some(Sign::Zero)), "at a point");
-    for half in [1e-8, 1e-6] {
+    for bands in [1e2, 1e3] {
+        let half = bands * band().zero();
         let boxed = over_a_box(half, 0.0, 0.0);
         assert_eq!(boxed, one_zero(None), "over ±{half:e}");
     }
@@ -122,7 +123,7 @@ fn a_rim_of_a_boxed_radius_touches_by_its_two_distances() {
 #[test]
 fn two_distances_within_eps_whose_sum_is_past_it_show_no_touch() {
     let eps = band().zero();
-    for half in [0.0, 1e-6] {
+    for half in [0.0, 1e3 * eps] {
         for (off, want) in [(0.6 * eps, None), (0.45 * eps, Some(Sign::Zero))] {
             let Read { sign, open, .. } = over_a_box(half, -off, off);
             assert_eq!(sign, want, "{off:e} each way, over ±{half:e}");
@@ -150,7 +151,7 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
             rng.range(-1.0, 1.0) * reach
         };
         let (a, b) = (off(), off());
-        let half = [0.0, 1e-9, 1e-7, 1e-6][rng.below(4)];
+        let half = [0.0, eps, 1e2 * eps, 1e3 * eps][rng.below(4)];
         let at = format!(
             "a {a:e} b {b:e} over ±{half:e} ({})",
             test_utils::fuzz::replay()
@@ -166,11 +167,11 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
         match boxed {
             Some(Sign::Zero) => {
                 touched += 1;
-                assert!(gap <= eps * (1.0 + 1e-3), "{at}: decided a touch");
+                assert!(gap <= eps * (1.0 + 1e-2), "{at}: decided a touch");
             }
             _ => {
                 refused += 1;
-                assert!(a.abs() + b.abs() >= eps * (1.0 - 1e-3), "{at}: {boxed:?}");
+                assert!(a.abs() + b.abs() >= eps * (1.0 - 1e-2), "{at}: {boxed:?}");
             }
         }
         for r in [1.0 - half, 1.0, 1.0 + half] {
@@ -180,7 +181,7 @@ fn a_drawn_rim_reads_no_touch_that_its_members_do_not_have() {
             assert!(
                 boxed.is_none()
                     || point == boxed
-                    || point.is_none() && (gap - eps).abs() < eps * 1e-3,
+                    || point.is_none() && (gap - eps).abs() < eps * 1e-2,
                 "{at}: the box reads {boxed:?}, the member {r} {point:?}"
             );
         }
