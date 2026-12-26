@@ -2,11 +2,12 @@
 id: one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider
 kind: issue
 title: Where a region was lost from merged tops, one member's part of it that is in two pieces is read as one divider
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [two-parts-of-one-lost-region-that-stand-apart-are-one-divider]
+closed: 2026-12-26
 ---
 
 
