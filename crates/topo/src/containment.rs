@@ -2092,9 +2092,8 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
 /// normal `normal` and the ray's direction `d`, which the walk's
 /// schedule decided in the loop's plane, levered over its extent
 /// (`LoopRead::ArcArm`, [`walk_schedule`]): the frame they state
-/// about the normal held as the caller's unit
-/// ([`geom_core::UnitVec3::along`],
-/// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
+/// about the normal
+/// ([`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the schedule's, so
 /// nothing is decided again here.
 fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> geom::Frame<T> {

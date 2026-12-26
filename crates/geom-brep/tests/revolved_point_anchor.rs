@@ -536,7 +536,7 @@ fn on_an_origin_axis_a_whole_range_is_the_composite_maps_point_bit_for_bit() {
     for angle in [TAU, -1.0, 1e-8, core::f64::consts::PI] {
         for at in [[0.0, 0.0, 0.0], [1000.0, -700.0, 300.0], [-3.0, 0.5, 2.0]] {
             let n = Vec3::new(0.3, -0.2, 1.0).normalize();
-            // The axis lifted as a direction, its polar enclosure, which
+            // The axis lifted as a direction, its read's enclosure, which
             // both spellings read.
             let n_i = geom_core::UnitVec3::along(n).fixture_at(iv);
             let c = MappedCurve::whole(MappedSource::RevolvedPoint {

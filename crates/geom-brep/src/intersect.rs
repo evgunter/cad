@@ -2189,7 +2189,7 @@ fn frame_seam<N: geom_core::decision::Names, T: Decide>(
 /// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
 /// which `SectionPoseRead::PlaneTorusAxisIn` decided in the plane, so the pair is square
 /// to rounding and nothing is left to degenerate. The frame is the one the pair states
-/// about `w` held as the section's unit
+/// about `w`
 /// ([`UnitVec3::along`](geom_core::UnitVec3::along),
 /// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
 fn section_circle<T: Real>(

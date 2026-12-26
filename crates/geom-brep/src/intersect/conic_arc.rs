@@ -299,7 +299,7 @@ impl<T: Real> OpenConicSection<T> {
             // squared about the normal, nothing decided.
             frame: {
                 // The plane's normal as it is held, a frame's axis in a
-                // bare vector ([`super::SectionPlane`]), not squared again.
+                // bare vector ([`super::SectionPlane`]).
                 let normal = geom_core::UnitVec3::along(n);
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(normal, u),

@@ -145,7 +145,7 @@ fn hunt(
     let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
     let line_i = Curve3::line(
         Point3::new(f(line.origin.x), f(line.origin.y), f(line.origin.z)),
-        // The direction lifted as a direction, its polar enclosure: a
+        // The direction lifted as a direction, its read's enclosure: a
         // point box of a rounded unit vector encloses none, and `checked`
         // would poison it.
         line.dir.fixture_at(f),

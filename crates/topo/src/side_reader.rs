@@ -933,8 +933,6 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
     let ball = query.ball(aim)?;
-    // The aim squared: the face's normal is unit only to its carrier's
-    // convention, and the ray's advance is in metres.
     let dir = -UnitVec3::along(out);
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);

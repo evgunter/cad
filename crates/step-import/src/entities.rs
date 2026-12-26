@@ -844,8 +844,7 @@ impl<'a> Resolver<'a> {
                 } else {
                     location - axis * (radius / slope.get())
                 };
-                // The placement's own frame, moved to the apex: its axes
-                // as adopted, not squared again.
+                // The placement's own frame, moved to the apex.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
                     slope,

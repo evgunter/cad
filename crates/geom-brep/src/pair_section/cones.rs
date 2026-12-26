@@ -425,7 +425,7 @@ pub(super) fn parallel_plane<T: Decide>(
     let mid = two.apex + delta * T::from_f64(0.5);
     let site = crate::intersect::PlaneSite::new(
         mid,
-        // `n / |n|`, a normalization: checked.
+        // `n / |n|`, a normalization.
         geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
@@ -953,7 +953,7 @@ impl<T: Real> RuledCone<T> {
         match self.partner.kind {
             FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]): checked, its bits kept.
+            // took it ([`Form::cylinder`]).
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,

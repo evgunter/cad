@@ -30,7 +30,7 @@ fn v<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
     Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z))
 }
 
-/// A unit direction `(x, y, z)`, checked at `f64` and lifted into `T` as
+/// The direction along `(x, y, z)`, lifted into `T` as
 /// a direction (`UnitVec3`'s walk).
 fn unit<T: Real>(x: f64, y: f64, z: f64) -> geom_core::UnitVec3<T> {
     geom_core::UnitVec3::along(Vec3::new(x, y, z)).fixture_at(T::from_f64)

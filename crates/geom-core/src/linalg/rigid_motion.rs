@@ -6779,13 +6779,11 @@ mod mint_rows {
         }
     }
 
-    /// **How far off unit a held axis arrives does not reach the frame**:
-    /// axes made as callers make them, [`UnitVec3::along`] of `m.turn(d)`,
-    /// and unit axes scaled by up to 40 u either side, where `held` keeps
-    /// them as given, through each door that takes a held `w`
+    /// **How long a held axis is does not reach the frame**: axes a frame
+    /// turned, and drawn vectors of any length, through each door that takes a held `w`
     /// (`squared_about`, `squared_about_stated`, `aimed`,
     /// `from_aim_and_reference`). Every frame stands within `MINT_UNITS` of
-    /// a rotation, and its `w` is the axis over its length. Red with the
+    /// a rotation, and its `w` is the axis's read to rounding. Red with the
     /// held axis stored as given.
     #[test]
     fn a_frame_about_a_held_axis_is_a_rotation_at_every_length() {
@@ -6813,13 +6811,12 @@ mod mint_rows {
                     units(&m)
                 );
                 assert!(
-                    same_bits(m.w().get(), UnitVec3::along(w.get()).get()),
-                    "{door} of {what}: w is not the axis over its length"
+                    (m.w().get() - w.get()).norm() <= 4.0 * f64::EPSILON,
+                    "{door} of {what}: w is not the axis's read"
                 );
             }
         };
         let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_lengths");
-        let mut off_unit = 0usize;
         for _ in 0..fuzz::scaled(1_000) {
             let d = &mut rng;
             let (a, b, r) = (vec(d, 1.0), vec(d, 1.0), vec(d, 1.0));
@@ -6828,20 +6825,14 @@ mod mint_rows {
             }
             // As callers make it: a held axis turned by a frame.
             let m = RigidMotion::squared(o, a, b);
+            check(m.turn(UnitVec3::along(r)), r + a, "a turned axis");
+            let s = d.range(-9.0, 9.0).exp();
             check(
-                UnitVec3::along(m.turn(UnitVec3::along(r)).get()),
-                r + a,
-                "a turned axis",
+                UnitVec3::along(a * s),
+                b,
+                &format!("an axis held at length {:e}", a.norm() * s),
             );
-            let s = 1.0 + d.range(-40.0, 40.0) * crate::UNIT_ROUNDOFF;
-            let raw = UnitVec3::along(a).get() * s;
-            let w = UnitVec3::along(raw);
-            if same_bits(w.get(), raw) {
-                off_unit += usize::from((raw.dot(raw) - 1.0).abs() > 9.0 * crate::UNIT_ROUNDOFF);
-                check(w, b, &format!("an axis held at length {s}"));
-            }
         }
-        assert!(off_unit > 0, "held kept no axis well off unit");
         println!("held axes: worst {worst:.2}u");
     }
 

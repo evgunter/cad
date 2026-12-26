@@ -997,7 +997,7 @@ fn the_carrier_datum_read_names_every_datum_that_describes_no_curve() {
             vec![],
         ),
         (
-            // A zero vector has no direction: squared, it is poison.
+            // A zero vector has no direction, and reads as poison.
             "line, zero dir squared",
             Curve3::Line(geom::Line {
                 origin: o,

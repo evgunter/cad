@@ -10006,8 +10006,8 @@ pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 /// across it, each normalized. The vectors are enclosures of the exact
 /// unit frame the stored ones normalize to, so every reading in the pose
 /// holds for that exact chart of the sphere: the frame is stated about
-/// the axis's enclosure held ([`geom_core::UnitVec3::along`],
-/// [`geom_core::RigidMotion::squared_about_stated`]). `None` where either
+/// the axis's enclosure
+/// ([`geom_core::RigidMotion::squared_about_stated`]). `None` where either
 /// does not normalize.
 fn pose_frame(
     c: Point3<Interval>,
@@ -43870,8 +43870,8 @@ mod presentation_rows {
         }
     }
 
-    /// The segment from `from` along `dir` (a box held as a unit
-    /// direction) over `len`, from vertex `ends[0]` to `ends[1]`, run
+    /// The segment from `from` along `dir` (a box of
+    /// vectors) over `len`, from vertex `ends[0]` to `ends[1]`, run
     /// forward by the loop or back (`plus`).
     fn line_along(
         n: u64,
@@ -58277,9 +58277,9 @@ mod presentation_rows {
     #[test]
     fn two_line_edges_are_parallel_as_stated_and_alike_as_lifted() {
         let d = UnitVec3::stated(Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt()))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let off = UnitVec3::stated(Vec3::new(d.get().x.next_up(), d.get().y, d.get().z))
-            .expect("unit within its rounding");
+            .expect("a direction");
         let rim = |dir: UnitVec3<f64>, k: u64| {
             let line = Curve3::Line(geom::Line {
                 origin: Point3::new(k as f64 * 1e-6, 0.0, 0.0),

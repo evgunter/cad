@@ -9342,7 +9342,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 k
             }
         };
-        // The meridian normal, squared and held as a direction: the arc's
+        // The meridian normal's direction: the arc's
         // and the plane's frames are stated about it.
         let k_dir = geom_core::UnitVec3::along(k);
         let k = k_dir.get();

@@ -1178,7 +1178,7 @@ fn a_circles_projected_envelope_covers_its_residual() {
                     off(&mut s)
                 } * sign(&mut s);
                 // `world_dir` is a difference of two placed points, unit
-                // only to their rounding: squared, not stated.
+                // only to their rounding.
                 let carrier = Curve3::line(
                     world(&surface, g * (h / ca)),
                     geom_core::UnitVec3::along(world_dir(&surface, g)),

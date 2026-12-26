@@ -296,7 +296,7 @@ impl<T: Real> Ring<T> {
         else {
             return None;
         };
-        // The frame's own axis, the witness it holds: not squared again.
+        // The frame's own axis, the witness it holds.
         Some(Self {
             frame: carrier_frame,
             center: carrier_frame.origin(),

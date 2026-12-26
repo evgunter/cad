@@ -1163,7 +1163,7 @@ impl<T: Decide> SurfaceCurve<T> {
         };
         // A circle's seam and a line's direction lie in the curve's own
         // plane, square to its normal by the curve's frame: the normal as
-        // it is held, a frame's axis in a bare vector, not squared again,
+        // it is held, a frame's axis in a bare vector,
         // and the seam squared about it, nothing decided.
         let normal = UnitVec3::along(normal);
         debug_assert!(

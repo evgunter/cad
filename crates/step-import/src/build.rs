@@ -910,7 +910,7 @@ fn read_section(
     let planes = plane_normals(sa, sb).is_some();
     let seed = if planes {
         // A printed line's own direction, which its import adopted
-        // (`unit_direction`); another carrier's tangent squared, its sense
+        // (`unit_direction`); another carrier's tangent, its sense
         // all the seed reads.
         let dir = match &spec.carrier {
             Curve3::Line(line) => line.dir,

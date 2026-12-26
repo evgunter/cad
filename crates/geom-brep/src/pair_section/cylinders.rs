@@ -449,8 +449,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
         // axes by its construction: squared about the axis, nothing
         // decided.
         // The picked axis is one of the two the cylinders' frames hold (a
-        // hull of both where the pick is open, which holds each): taken as
-        // held, not squared again.
+        // hull of both where the pick is open, which holds each).
         let held = geom_core::UnitVec3::along(axis);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(held, normal),
