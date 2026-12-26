@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-24
 priority: P1
 refs: [10725]
+cost: M
 ---
 
 Found by the review of PR 10725, and run again by that PR's lane on its head.

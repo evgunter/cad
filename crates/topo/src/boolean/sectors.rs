@@ -3269,14 +3269,14 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 
 /// A bound's curvature vector at the base vertex and its reach, where
 /// the bound is an edge whose bend the sector reads: a curved edge's
-/// own, a line edge's zero; `None` for a bisector, a probe, or a conic
-/// whose bend is uncertified (a spiric section's). A one-order-down
+/// own, a line edge's zero; `None` for a bisector, a probe, or a curved
+/// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
 fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
-            if matches!(bend.bounds, geom_brep::BendBounds::Unbounded) =>
+            if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>
         {
             None
         }

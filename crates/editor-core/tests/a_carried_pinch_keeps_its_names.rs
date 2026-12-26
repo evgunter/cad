@@ -155,3 +155,139 @@ fn probe_moat() {
     let (ev, cut, _) = crate::split_pinch_keeps::moat_split_in(dia.clone(), pin, dia);
     println!("moat: {:?}", ev.node_error(cut).map(|e| format!("{:?}", e.kind)));
 }
+
+/// The bored block with its material past the touching plane cut off by a
+/// block, or met by the block on the other side: a pinch whose two vertices tie.
+fn tied(doc: ProfileDoc, rim: Rim, cut: bool) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, b) = bored(doc, rim);
+    let ((sp, cp), (sf, cf)) = (0.3_f64.sin_cos(), 0.4_f64.sin_cos());
+    let (u, v) = ([-sf, cf, 0.0], [-sp * cf, -sp * sf, cp]);
+    let (doc, big) = block(doc, (-7.0, 7.0), (-7.0, 7.0), 9.0);
+    let at = if cut { axes_at([cf, sf, 0.0], u, v) } else { axes_at([cf, sf, 0.0], v, u) };
+    let (doc, big) = in_world(doc, big, &at, Tol::witness());
+    if cut {
+        insert(doc, Node::Subtract { from: b.into(), tool: Bodies::spelled(vec![Operand::Node(big).into()]) })
+    } else {
+        insert(doc, intersect(&[Operand::Node(b), Operand::Node(big)]))
+    }
+}
+
+#[test]
+fn probe_tied() {
+    let (s, c) = 0.4_f64.sin_cos();
+    let touch = Some([c, s, 0.0]);
+    let sunk: Span = ((-2.5, -1.5), (-0.5, 0.5), 0.2, 0.6);
+    let peg: Span = ((-1.8, -1.4), (-1.8, -1.4), -0.5, 1.0);
+    let inner: Span = ((-1.5, 1.5), (-1.4, 1.4), -0.3, 0.7);
+    let outer: Span = ((-1.7, 1.7), (-1.6, 1.6), -0.4, 1.0);
+    for cut in [true, false] {
+        for rim in [Rim::TwoArcs, Rim::Closed(std::f64::consts::PI)] {
+            let doc = ProfileDoc::empty_derived("carried", Tol::witness());
+            let (doc, t) = tied(doc, rim, cut);
+            let w = format!("tied cut={cut} {rim:?}");
+            show(&w, &doc, t, touch);
+            for (what, pair) in [("clear", [sunk, peg]), ("held", [inner, outer])] {
+                let (doc, x) = world_block(doc.clone(), pair[0]);
+                let (doc, y) = world_block(doc, pair[1]);
+                let m = [t, x, y].map(Operand::Node);
+                for order in [vec![0, 1], vec![1, 0], vec![0, 1, 2], vec![0, 2, 1], vec![1, 0, 2], vec![2, 0, 1], vec![1, 2, 0], vec![2, 1, 0]] {
+                    let ms: Vec<_> = order.iter().map(|&i| m[i].clone()).collect();
+                    let node = if what == "clear" { union(&ms) } else { intersect(&ms) };
+                    let (d, n) = insert(doc.clone(), node);
+                    show(&format!("{w} {what} {order:?}"), &d, n, touch);
+                }
+                if what == "clear" {
+                    let (d, n) = insert(doc.clone(), Node::Subtract { from: m[0].clone().into(), tool: Bodies::spelled(vec![m[1].clone().into(), m[2].clone().into()]) });
+                    show(&format!("{w} less two"), &d, n, touch);
+                    let (d, n) = insert(doc.clone(), Node::Subtract { from: m[0].clone().into(), tool: Bodies::spelled(vec![m[1].clone().into()]) });
+                    show(&format!("{w} less one"), &d, n, touch);
+                }
+            }
+        }
+    }
+}
+
+/// What every other operation does with a body pinched already.
+#[test]
+fn probe_downstream() {
+    let (s, c) = 0.4_f64.sin_cos();
+    let touch = Some([c, s, 0.0]);
+    let rim = Rim::TwoArcs;
+    for how in ["split", "tied", "united"] {
+        let doc = ProfileDoc::empty_derived("carried", Tol::witness());
+        let (doc, h, node, port) = if how == "tied" {
+            let (doc, t) = tied(doc, rim, true);
+            (doc, Operand::Node(t), t, 0)
+        } else {
+            let (doc, b) = bored(doc, rim);
+            let (doc, sp) = split_at_the_touch(doc, b, 1.0, [0.3, 0.4]);
+            let port = SplitHalf::Below.port();
+            if how == "united" {
+                let (doc, x) = world_block(doc, ((-1.8, -1.4), (-1.8, -1.4), -0.5, 1.0));
+                let (doc, u) = insert(doc, union(&[Operand::output(sp, port), Operand::Node(x)]));
+                (doc, Operand::Node(u), u, 0)
+            } else {
+                (doc, Operand::output(sp, port), sp, port)
+            }
+        };
+        let (d, far) = world_block(doc.clone(), ((-9.0, -8.0), (0.0, 1.0), 0.0, 1.0));
+        let (d, n) = insert(d, union(&[h.clone(), Operand::Node(far)]));
+        show(&format!("{how}: united"), &d, n, touch);
+        let (d, far) = world_block(d, ((-9.0, -8.0), (4.0, 5.0), 0.0, 1.0));
+        let (d, n) = insert(d, union(&[Operand::Node(far), Operand::Node(n)]));
+        show(&format!("{how}: united twice"), &d, n, touch);
+        let at = axes_at([0.0, 0.0, 5.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+        let (d, placed) = in_world(doc.clone(), h.clone(), &at, Tol::witness());
+        show(&format!("{how}: placed"), &d, placed, None);
+        let (d, n) = insert(d, union(&[h.clone(), Operand::Node(placed)]));
+        show(&format!("{how}: with its copy"), &d, n, touch);
+        for (what, on, u, v) in [
+            ("flat", [0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            ("through the touch and the axis", [c, s, 0.0], [c, s, 0.0], [0.0, 0.0, 1.0]),
+            ("at the far side", [-1.5, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        ] {
+            let placed = editor_core::Placed::of(&doc, Vec::new(), editor_core::test_support::moves_at(&axes_at(on, u, v)));
+            let world = Operand::Var(editor_core::VarId::WORLD);
+            let (d, datum) = insert(doc.clone(), Node::datum(world, placed.bundle()));
+            let frame = d.output(datum, 0).unwrap();
+            let tool = editor_core::pose::RoleRead::through(Operand::Var(frame), editor_core::pose::PoseRole::Xy);
+            let (d, sp) = insert(d, Node::Split { target: h.clone().into(), tool });
+            for half in [SplitHalf::Above, SplitHalf::Below] {
+                let ev = run(&d);
+                if let Some(e) = failure(&ev, sp) {
+                    println!("== {how}: split {what} REFUSED {e:?}");
+                    break;
+                }
+                let part = Operand::output(sp, half.port());
+                let at = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+                let (d, p) = in_world(d.clone(), part, &at, Tol::witness());
+                show(&format!("{how}: split {what} {half:?}"), &d, p, touch);
+            }
+        }
+        let ev = run(&doc);
+        let var = ev.output_var(node, port).unwrap();
+        let table = ev.table(var).unwrap();
+        let framed = ev.value(node).unwrap().payload.output_body(u32::from(port)).unwrap();
+        let body = framed.body();
+        // The upright edge at the block's far corner.
+        let far = |v| {
+            let p = crate::fixture::point(body, v);
+            (p.x + 2.0).abs() + (p.y - 2.0).abs() < 1e-6
+        };
+        let edge = table.iter().find_map(|(n, e)| match e {
+            Entry::Unique(e) => match e.key {
+                EntityKey::Edge(k) if crate::fixture::ends(body, k).into_iter().all(far) => Some(n.clone()),
+                _ => None,
+            },
+            Entry::Tied(_) => None,
+        });
+        if let Some(edge) = edge {
+            let (d, f) = insert(doc.clone(), Node::Fillet { radius: len(0.1), selection: Operand::select(h.clone(), vec![edge]) });
+            show(&format!("{how}: filleted"), &d, f, touch);
+        } else {
+            println!("== {how}: no far edge");
+        }
+        let (d, f) = insert(doc.clone(), Node::Shell { thickness: len(0.05), open: Operand::select(h.clone(), vec![]) });
+        show(&format!("{how}: shelled"), &d, f, touch);
+    }
+}
