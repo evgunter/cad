@@ -2075,6 +2075,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
 /// dial: exhausting it refuses typed and never answers.
 const RIM_MAX_CELL_PAIRS: usize = 1_024;
 
+/// [`RIM_MAX_CELL_PAIRS`] of two faces that share an edge or a vertex. Two
+/// that are tangent there are not told apart by any number.
+const RIM_MAX_CELL_PAIRS_BESIDE: usize = 64;
+
 /// **Nothing the rims put outside the operand runs into anything**: what is
 /// new there is bounded by the walls' ends and by the inner sides of the walls
 /// they end, which run on past the opening to meet them. Each of those faces
@@ -2111,9 +2115,13 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         // bigger box costs a question
         .map(|(face, _)| (face, crate::boxes::face_box(body, face, pad, band)))
         .collect();
-    let budgets = Budgets {
+    let budgets = |shared: bool| Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: RIM_MAX_CELL_PAIRS,
+        max_cell_pairs: if shared {
+            RIM_MAX_CELL_PAIRS_BESIDE
+        } else {
+            RIM_MAX_CELL_PAIRS
+        },
     };
     let sides = |edge: EdgeKey| {
         let record = body.get_edge(edge);
@@ -2171,7 +2179,9 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                 {
                     continue;
                 }
-                let verdict = embedded_beside(of, face, vec![*other], band, budgets).verdict;
+                let shared = shares(*other);
+                let verdict =
+                    embedded_beside(of, face, vec![*other], band, budgets(shared)).verdict;
                 match verdict {
                     Embedding::Embedded => {}
                     Embedding::Crosses(crossing) => {
@@ -2183,7 +2193,7 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                     // How two faces part at what they share is tier 3's
                     // reading, and the certificate has none for a patch, nor
                     // for two that are tangent at a corner.
-                    Embedding::Refused(_) if shares(*other) => {}
+                    Embedding::Refused(_) if shared => {}
                     Embedding::Refused(refusal) => {
                         let face = rim.sources[0];
                         return Err(ShellError::RimUncertified { face, refusal });
