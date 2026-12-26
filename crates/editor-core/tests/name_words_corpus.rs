@@ -519,7 +519,7 @@ fn refusals(
             "SelectRefusal::InBand",
             SelectRefusal::InBand {
                 name: Box::new(a.clone()),
-                read: editor_core::SelectionRead::PlaneDistance,
+                read: editor_core::SelectionRead::Offset,
                 source: band(),
             }
             .spoken(doc, tables)

@@ -8,7 +8,7 @@
 //!    margin, no refusal — a wrong-kind name or a missing carrier is
 //!    an honest NO. `select_where` with an empty conjunction is
 //!    `select`, exactly.
-//! 2. **The DECIDED atom refuses rather than lies.** A plane-distance
+//! 2. **The DECIDED atom refuses rather than lies.** An offset's
 //!    margin inside the ambiguity band does not silently include OR
 //!    exclude its candidate; it comes back as
 //!    `SelectRefusal::InBand` naming the candidate. That is the G1
@@ -26,8 +26,8 @@ use crate::fixture;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Cmp, CurveKind, CurveKindSet, Dimension, EntityKind, EvalOptions,
-    GeomPred, NamePat, Node, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal, Selector,
-    SurfaceKindSet, VarEnv, select, select_where,
+    GeomPred, NamePat, Node, OffsetIs, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal,
+    Selector, SurfaceKindSet, VarEnv, select, select_where,
 };
 use geom::SurfaceKind;
 
@@ -274,33 +274,34 @@ fn atoms_conjoin() {
 // 2. The DECIDED atom: plane-relative position through the funnel.
 // ------------------------------------------------------------------
 
-fn at(face: &editor_core::StableName, cmp: Cmp, v: f64) -> [GeomPred; 1] {
-    [GeomPred::PlaneDistance {
-        face: face.clone(),
-        cmp,
-        value: len(v),
+fn at(from: &editor_core::StableName, v: f64) -> [GeomPred; 1] {
+    [GeomPred::Offset {
+        from: from.clone(),
+        is: OffsetIs::At(len(v)),
     }]
 }
 
 /// The three comparison arms partition the box's vertices about its
 /// bottom cap's plane, outward normal −z: four ON it, four a metre
-/// inside (at −1), none outside.
+/// inside (at −1), none outside. A vertex is one point, so either end of
+/// its offsets partitions them alike.
 #[test]
-fn plane_distance_partitions_by_sign() {
+fn an_offset_partitions_vertices_by_sign() {
     let (doc, cube, floor) = box_doc();
     let ev = eval(&doc);
     let v = all(EntityKind::Vertex);
     let n = |cmp, value| {
-        select_where(
-            &ev,
-            cube,
-            &v,
-            &at(&floor, cmp, value),
-            &no_params(),
-            Tol::witness(),
-        )
-        .unwrap()
-        .len()
+        let [least, most] = [OffsetIs::Min, OffsetIs::Max].map(|end| {
+            let atom = GeomPred::Offset {
+                from: floor.clone(),
+                is: end(cmp, len(value)),
+            };
+            select_where(&ev, cube, &v, &[atom], &no_params(), Tol::witness())
+                .unwrap()
+                .len()
+        });
+        assert_eq!(least, most, "{cmp:?} {value}");
+        least
     };
     assert_eq!(
         n(Cmp::Approx, 0.0),
@@ -315,18 +316,17 @@ fn plane_distance_partitions_by_sign() {
     assert_eq!(select(&ev, cube, &v).len(), 8);
 }
 
-/// The face-side reading of "where is it": a face answers with its
-/// carrier frame origin (LIB-U5's own point), so the top cap is the
-/// one plane at distance −1.
+/// The top cap is the one face all of which is a metre inside the bottom
+/// cap's plane: the walls reach there and do not lie there.
 #[test]
-fn plane_distance_reads_face_frames() {
+fn an_offset_finds_the_face_that_lies_there() {
     let (doc, cube, floor) = box_doc();
     let ev = eval(&doc);
     let top = select_where(
         &ev,
         cube,
         &all(EntityKind::Face),
-        &at(&floor, Cmp::Approx, -1.0),
+        &at(&floor, -1.0),
         &no_params(),
         Tol::witness(),
     )
@@ -357,51 +357,32 @@ fn an_in_band_margin_refuses_typed() {
         &ev,
         cube,
         &all(EntityKind::Vertex),
-        &at(&floor, Cmp::Approx, sliver),
+        &at(&floor, sliver),
         &no_params(),
         Tol::witness(),
     )
     .expect_err("an in-band margin is a refusal, not a filter outcome");
     match refusal {
         SelectRefusal::InBand { name, read, .. } => {
-            assert_eq!(read, editor_core::SelectionRead::PlaneDistance);
+            assert_eq!(read, editor_core::SelectionRead::Offset);
             assert_eq!(name.kind, EntityKind::Vertex);
         }
         other => panic!("expected InBand, got {other:?}"),
     }
 }
 
-/// A plane-distance atom against a whole-BODY name has no point to
-/// measure, and says so rather than dropping the name.
-#[test]
-fn an_unreadable_candidate_refuses_typed() {
-    let (doc, cube, floor) = box_doc();
-    let ev = eval(&doc);
-    let refusal = select_where(
-        &ev,
-        cube,
-        &all(EntityKind::Body),
-        &at(&floor, Cmp::Approx, 0.0),
-        &no_params(),
-        Tol::witness(),
-    )
-    .expect_err("a body has no position");
-    assert!(matches!(refusal, SelectRefusal::Unreadable { .. }));
-}
-
 // ------------------------------------------------------------------
 // 3. Static faults of the query itself.
 // ------------------------------------------------------------------
 
-/// The comparand of a distance must BE a distance.
+/// The comparand of an offset must BE a length.
 #[test]
 fn a_non_length_value_refuses() {
     let (doc, cube, floor) = box_doc();
     let ev = eval(&doc);
-    let bad = [GeomPred::PlaneDistance {
-        face: floor,
-        cmp: Cmp::Approx,
-        value: ang(1.0),
+    let bad = [GeomPred::Offset {
+        from: floor,
+        is: OffsetIs::At(ang(1.0)),
     }];
     assert!(matches!(
         select_where(
@@ -448,7 +429,7 @@ fn a_face_that_is_no_plane_refuses() {
         &ev,
         cylinder,
         &all(EntityKind::Vertex),
-        &at(&wall, Cmp::Approx, 0.0),
+        &at(&wall, 0.0),
         &no_params(),
         Tol::witness(),
     ) {
@@ -466,7 +447,7 @@ fn a_face_that_is_no_plane_refuses() {
             &ev,
             cylinder,
             &all(EntityKind::Vertex),
-            &at(&ghost, Cmp::Approx, 0.0),
+            &at(&ghost, 0.0),
             &no_params(),
             Tol::witness()
         ),
@@ -691,7 +672,7 @@ fn tied_box() -> (
             &ev,
             cube,
             &all(EntityKind::Vertex),
-            &at(&floor, Cmp::Approx, v),
+            &at(&floor, v),
             &no_params(),
             Tol::witness(),
         )
@@ -738,12 +719,15 @@ fn tied_box() -> (
 fn a_tied_name_meets_geometry_as_a_trilean() {
     let (ev, cube, floor, tied) = tied_box();
     let vertices = all(EntityKind::Vertex);
-    let go = |cmp, v| {
+    let go = |is| {
         select_where(
             &ev,
             cube,
             &vertices,
-            &at(&floor, cmp, v),
+            &[GeomPred::Offset {
+                from: floor.clone(),
+                is,
+            }],
             &no_params(),
             Tol::witness(),
         )
@@ -751,7 +735,10 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
 
     // ALL match — both candidates are less than 5 m from the floor.
     // The name comes back, and it is still the TIED name.
-    assert_eq!(go(Cmp::Less, 5.0).expect("all match"), vec![tied.clone()]);
+    assert_eq!(
+        go(OffsetIs::Max(Cmp::Less, len(5.0))).expect("all match"),
+        vec![tied.clone()]
+    );
     assert!(matches!(
         ev.table_at(cube)
             .expect("evaluated")
@@ -761,11 +748,15 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
 
     // NONE match — neither candidate is beyond 5 m. Excluded, and
     // excluded is a SUCCESS, not an error.
-    assert!(go(Cmp::Greater, 5.0).expect("none match").is_empty());
+    assert!(
+        go(OffsetIs::Min(Cmp::Greater, len(5.0)))
+            .expect("none match")
+            .is_empty()
+    );
 
     // MIXED — the bottom corner sits ON the floor, the top does not.
     // The filter refuses, and NAMES the tie it could not resolve.
-    match go(Cmp::Approx, 0.0).expect_err("a mixed tie cannot be half-selected") {
+    match go(OffsetIs::At(len(0.0))).expect_err("a mixed tie cannot be half-selected") {
         SelectRefusal::TiedDisagrees {
             name,
             matched,
@@ -817,7 +808,7 @@ fn a_turned_copys_caps_corners_are_selected_on_their_planes() {
         &ev,
         copy,
         &all(EntityKind::Vertex),
-        &at(&floor, Cmp::Approx, 0.0),
+        &at(&floor, 0.0),
         &no_params(),
         Tol::witness(),
     )
@@ -827,7 +818,7 @@ fn a_turned_copys_caps_corners_are_selected_on_their_planes() {
         &ev,
         copy,
         &all(EntityKind::Vertex),
-        &at(&floor, Cmp::Approx, -1.0),
+        &at(&floor, -1.0),
         &no_params(),
         Tol::witness(),
     )

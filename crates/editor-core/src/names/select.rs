@@ -1165,7 +1165,7 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 ///
 /// # `params`
 ///
-/// [`GeomPred::PlaneDistance`] states its value as a [`Formula`](crate::Formula), which
+/// [`GeomPred::Offset`] states its value as a [`Formula`](crate::Formula), which
 /// cannot be evaluated without the document's parameter bindings
 /// (`Doc::var_env`). The design's signature omits this argument; it
 /// is added here rather than degrading the value to a bare float,

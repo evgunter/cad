@@ -47,8 +47,10 @@ Where a measure of that name has no one number to give, it refuses. A
 selection is asked yes or no, and has an answer there: a wall that runs
 from the floor to the top does not lie half way between them. It refuses
 only where an end that decides the answer is in the band, or is bounded
-too loosely to tell. *Not yet:* today's atom reads the stored origin
-(`work/refs/plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point.md`).
+too loosely to tell. *Not yet:* two bounds that meet at an extreme that a
+spline, or a torus's plane section, has away from its ends
+(`work/refs/an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`),
+so a length near it refuses.
 
 **A direction is read from the body too (GS-Q6).** A pull is the way one
 of the body's own planar faces faces, its outward normal, and never a

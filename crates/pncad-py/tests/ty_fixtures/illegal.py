@@ -197,17 +197,20 @@ Node.profile([circle((0 * m, 0 * m), 1 * m), "hole"])  # ty: error
 GeomPred.curve_kind(SurfaceKind.Plane)  # ty: error
 GeomPred.adjacent_kinds(CurveKind.Line, SurfaceKind.Sphere)  # ty: error
 
-# A plane-distance comparand is a `Formula`: not a bare float, and not
+# An offset's comparand is a `Formula`: not a bare float, and not
 # a quantity either. That it must be a LENGTH is the kernel's check at
 # `select_where`, not the stub's.
-GeomPred.plane_distance("a face", Cmp.Approx, 1.0)  # ty: error
-GeomPred.plane_distance("a face", Cmp.Approx, 90 * deg)  # ty: error
+GeomPred.offset("a face", 1.0)  # ty: error
+GeomPred.offset("a face", 90 * deg)  # ty: error
 
 # The comparison is the trilean value, not a string spelling of one.
-GeomPred.plane_distance("a face", ">", Formula.length_in(1, m))  # ty: error
+GeomPred.min_offset("a face", ">", Formula.length_in(1, m))  # ty: error
+
+# "Offset above" does not say which end is meant.
+GeomPred.offset("a face", Cmp.Greater, Formula.length_in(1, m))  # ty: error
 
 # The face is opaque name TEXT, never the `NodeId` of a body.
-GeomPred.plane_distance(solid, Cmp.Approx, Formula.length_in(1, m))  # ty: error
+GeomPred.offset(solid, Formula.length_in(1, m))  # ty: error
 
 # A lean is the vocabulary's value, not its spelling or a comparison.
 GeomPred.face_lean("a face", "Against")  # ty: error

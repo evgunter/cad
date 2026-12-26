@@ -63,7 +63,7 @@ def floor_of(ev, cube):
     return floor
 
 
-class TestPlaneDistance(unittest.TestCase):
+class TestOffset(unittest.TestCase):
     """The DECIDED atom: position is relative to one of the body's own
     faces (GS-Q6), signed along its outward normal, the comparison is
     the sign trilean, and the answer agrees with the structural
@@ -78,7 +78,7 @@ class TestPlaneDistance(unittest.TestCase):
 
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
         by_position = ev.select_where(
-            cube, faces, [GeomPred.plane_distance(floor, Cmp.Approx, Formula.length_in(-1, m))]
+            cube, faces, [GeomPred.offset(floor, Formula.length_in(-1, m))]
         )
         by_role = ev.select(
             cube,
@@ -91,18 +91,24 @@ class TestPlaneDistance(unittest.TestCase):
         self.assertEqual(len(by_position), 1)
         self.assertEqual(by_position, by_role)
 
-        # The strict arms: the floor and the four wall faces sit
-        # definitely short of the stated metre behind it (the walls'
-        # carrier origins are on their centroids), and none sits
-        # definitely beyond.
-        nearer = ev.select_where(
-            cube, faces, [GeomPred.plane_distance(floor, Cmp.Greater, Formula.length_in(-1, m))]
-        )
-        self.assertEqual(len(nearer), 5)
-        beyond = ev.select_where(
-            cube, faces, [GeomPred.plane_distance(floor, Cmp.Less, Formula.length_in(-1, m))]
-        )
-        self.assertEqual(beyond, [])
+        # The walls reach a metre behind the floor and start on it, so
+        # they are not at either offset, and each end says so.
+        def ask(atom):
+            return len(ev.select_where(cube, faces, [atom]))
+
+        up_to, half = Formula.length_in(-1, m), Formula.length_in(-0.5, m)
+        self.assertEqual(ask(GeomPred.offset(floor, half)), 0)
+        self.assertEqual(ask(GeomPred.min_offset(floor, Cmp.Approx, up_to)), 5)
+        self.assertEqual(ask(GeomPred.min_offset(floor, Cmp.Greater, up_to)), 1)
+        self.assertEqual(ask(GeomPred.max_offset(floor, Cmp.Greater, up_to)), 5)
+        self.assertEqual(ask(GeomPred.min_offset(floor, Cmp.Less, up_to)), 0)
+        self.assertEqual(ask(GeomPred.max_offset(floor, Cmp.Less, half)), 1)
+
+    def test_a_bare_offset_takes_no_comparison(self):
+        """"Offset above" does not say whether all of the entity is meant
+        or some of it, so it has no spelling."""
+        with self.assertRaises(TypeError):
+            GeomPred.offset("a face", Cmp.Greater, Formula.length_in(1, m))
 
     def test_a_face_that_is_no_plane_refuses_typed(self):
         """The refusal is the Rust door's own, crossing as the typed
@@ -120,7 +126,7 @@ class TestPlaneDistance(unittest.TestCase):
         faces = Selector.of(NamePat.of_kind(EntityKind.Face))
         with self.assertRaises(SelectRefusal) as caught:
             ev.select_where(
-                rod, faces, [GeomPred.plane_distance(wall, Cmp.Approx, Formula.length_in(1, m))]
+                rod, faces, [GeomPred.offset(wall, Formula.length_in(1, m))]
             )
         refusal = caught.exception
         self.assertEqual(refusal.reason, "not_a_plane")
@@ -132,7 +138,7 @@ class TestPlaneDistance(unittest.TestCase):
 
         with self.assertRaises(SelectRefusal) as caught:
             ev.select_where(
-                cube, faces, [GeomPred.plane_distance(wall, Cmp.Approx, Formula.length_in(1, m))]
+                cube, faces, [GeomPred.offset(wall, Formula.length_in(1, m))]
             )
         self.assertEqual(caught.exception.reason, "face_unresolved")
         self.assertEqual(caught.exception.face, wall)
@@ -147,7 +153,7 @@ class TestPlaneDistance(unittest.TestCase):
         cube = unit_cube(doc)
         floor = floor_of(evaluate(doc), cube)
         with self.assertRaises(EvalError) as caught:
-            GeomPred.plane_distance(floor, Cmp.Approx, doc.parse_formula("gap"))
+            GeomPred.offset(floor, doc.parse_formula("gap"))
         self.assertEqual(caught.exception.variant, "unlowered_name")
         self.assertEqual(caught.exception.name, "gap")
 
@@ -159,7 +165,7 @@ class TestPlaneDistance(unittest.TestCase):
         razor-thin-selection-cliff rule, crossing exactly as Rust's
         `SelectRefusal::InBand`).
 
-        The sliver: state the top face's distance off by
+        The sliver: state the top face's offset off by
         ε·(1 + K)/2 — the band's midpoint (`DEFAULT_K` = 10; the ε is
         the document's own, so the row survives CI's tolerance
         sweep)."""
@@ -173,11 +179,11 @@ class TestPlaneDistance(unittest.TestCase):
             ev.select_where(
                 cube,
                 Selector.of(NamePat.of_kind(EntityKind.Face)),
-                [GeomPred.plane_distance(floor, Cmp.Approx, Formula.length_in(-1.0 - sliver, m))],
+                [GeomPred.offset(floor, Formula.length_in(-1.0 - sliver, m))],
             )
         refusal = caught.exception
         self.assertEqual(refusal.reason, "in_band")
-        self.assertEqual(refusal.predicate, "editor_core::SelectionRead::PlaneDistance")
+        self.assertEqual(refusal.predicate, "editor_core::SelectionRead::Offset")
         # The candidate is NAMED — as opaque text, carried not read.
         self.assertIsInstance(refusal.name, str)
         self.assertIsNone(refusal.matched)

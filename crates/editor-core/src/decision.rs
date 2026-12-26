@@ -59,6 +59,12 @@ const LOOSE_LEAN: EndingKind = EndingKind::Lever(
      the face by itself",
 );
 
+/// An offset that its two bounds do not settle, as [`LOOSE_LEAN`].
+const LOOSE_OFFSET: EndingKind = EndingKind::Lever(
+    "the bounds on how far its points are offset are loose here, so it may well not be in doubt; \
+     put a kind ahead of the offset, which leaves this out of the answer, or name it by itself",
+);
+
 /// Declares [`Decision`] from one table, so each decision's name and
 /// kind are written once, side by side, and [`Decision::ALL`] holds
 /// every variant by construction.
@@ -105,9 +111,11 @@ decisions! {
     /// Whether a chord lies on its rim: a distance in the result.
     ChordOnRim => crate::names::NameRead::ChordOnRim, SIZED;
     BesideLost => crate::names::NameRead::BesideLost, SIZED;
-    /// A distance from a plane against a stated value: a length the user
+    /// An offset from a plane against a stated value: a length the user
     /// wrote.
-    SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
+    SelOffset => crate::pose::SelectionRead::Offset, SIZED;
+    /// The same offset, its two bounds deciding apart.
+    SelOffsetStraddle => crate::pose::SelectionRead::OffsetStraddle, LOOSE_OFFSET;
     /// How far a face runs sideways leaning one way: a distance in the
     /// result.
     SelFaceLean => crate::pose::SelectionRead::FaceLean, SIZED;
@@ -355,8 +363,8 @@ mod undecided_text {
                         node: RecipeNodeId::new(0, 7),
                         path: vec![],
                     }),
-                    read: crate::SelectionRead::PlaneDistance,
-                    source: at(crate::SelectionRead::PlaneDistance.erased(), m),
+                    read: crate::SelectionRead::Offset,
+                    source: at(crate::SelectionRead::Offset.erased(), m),
                 }
                 .to_string()
             },

@@ -73,8 +73,8 @@ pub(crate) use emit_union::{
     name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
-    SelectionRead, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, OffsetIs, OffsetUnread,
+    SelectRefusal, SelectionRead, SurfaceKindSet,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{

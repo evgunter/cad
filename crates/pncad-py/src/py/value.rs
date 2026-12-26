@@ -2282,8 +2282,9 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a face whose lean nothing bounds
-    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// candidate (`"unreadable"`), an entity whose offsets nothing bounds
+    /// (`"offset_unread"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), an offset or a pull read off a face that is
     /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
@@ -2408,7 +2409,7 @@ impl Evaluation {
     /// has no canonical frame and the frame door refuses it
     /// (`no_canonical_frame`), while its kind is still readable here.
     /// It is also how a caller checks a face BEFORE reading a plane off
-    /// it (`PoseDef.plane`, `GeomPred.plane_distance`), which refuses a
+    /// it (`PoseDef.plane`, `GeomPred.offset`), which refuses a
     /// non-planar carrier.
     ///
     /// Raises `ReadbackError` as [`Self::face_frame`] does, with

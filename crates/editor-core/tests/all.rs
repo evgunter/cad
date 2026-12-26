@@ -129,6 +129,8 @@ mod a_rerun_asks_again_only_what_changed;
 mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_selection_by_offset_reads_every_point.rs"]
+mod a_selection_by_offset_reads_every_point;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
