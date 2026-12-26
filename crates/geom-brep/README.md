@@ -1365,9 +1365,11 @@ closed as any body. What opens is the shape, and not the topology.
 
 *Not yet*: the square end. The cavity is made closed first, and an opened
 face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
+lies in the opened face's surface, a wall that rises from the face's edge
+ends there too, facing down into the cavity, and a wall that does not reach
+that surface refuses. An opening of several faces that
+share an edge refuses too
+(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`). A square end along an edge that is neither
 straight nor a circle, and one that would run into another part of the
 body, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).

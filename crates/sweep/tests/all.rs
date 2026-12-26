@@ -1942,6 +1942,8 @@ mod separation_reads_turned_directions;
 mod shell_drafted_cup;
 #[path = "shell_measured_common.rs"]
 mod shell_measured_common;
+#[path = "shell_openings_beside_risen_walls.rs"]
+mod shell_openings_beside_risen_walls;
 #[path = "shell_part_rounded_prism.rs"]
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]

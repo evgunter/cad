@@ -892,3 +892,89 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
         );
     }
 }
+
+/// A prism of `outline`, 2 high, shelled at 1/8 with its side `side` open.
+fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, RecipeNodeId) {
+    use editor_core::{LoopProgram, ProfileProgram};
+    let mut r = corpus::Recorder::new();
+    let profile = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::polygon(outline.iter().copied()).unwrap()],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let prism = r.insert(Node::Extrude {
+        profile: profile.into(),
+        distance: fixture::len(2.0),
+        slide: editor_core::straight(),
+    });
+    let open = fixture::fname(prism, fixture::wall(&r.doc, prism, side));
+    let shell = r.insert(Node::shell(prism, fixture::len(0.125), vec![open.clone()]));
+    (r.doc, open, shell)
+}
+
+/// **An opening beside a wall that rises from it**, in an L, a T and a
+/// channel, whose rim is several faces. The rim's part of the opened side
+/// keeps the name `Rim` where there is one, every other face is named for
+/// the edges that bound it, and so are the vertices where the two outlines
+/// cross; each answers to one entity, and so does each piece of an edge
+/// that a crossing divides.
+#[test]
+fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
+    let ell = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.5),
+        (1.5, 1.5),
+        (1.5, 4.0),
+        (0.0, 4.0),
+    ];
+    let channel = [
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 4.0),
+        (4.5, 4.0),
+        (4.5, 1.5),
+        (1.5, 1.5),
+        (1.5, 4.0),
+        (0.0, 4.0),
+    ];
+    // The opened side's index, and how many faces, crossings and pieces of
+    // edges are named for a crossing.
+    for (what, outline, side, rims, pieces, crossings) in [
+        ("an L", &ell[..], 2, 1, 1, 2),
+        ("an L's other side", &ell[..], 3, 1, 1, 2),
+        ("a channel", &channel[..], 4, 0, 4, 4),
+    ] {
+        let (doc, open, shell) = opened_side(outline, side);
+        let ev = eval::<f64>(&doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let certified = failures(&eval::<geom_core::Interval>(&doc));
+        assert!(
+            certified.is_empty(),
+            "{what} (interval):\n{}",
+            certified.join("\n")
+        );
+        let body = body_of(&ev, shell);
+        assert_eq!(
+            topo::validate_geometric(&body, Tol::witness()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let table = ev.table_at(shell).expect("evaluated");
+        let mut found = (0, 0, 0);
+        for (name, entry) in table.iter() {
+            assert!(
+                matches!(entry, editor_core::names::Entry::Unique(_)),
+                "{what}: {name:?} is one entity's, and not {entry:?}"
+            );
+            match &name.path[..] {
+                [RoleSeg::Rim(of)] if *of.name() == open => found.0 += 1,
+                [RoleSeg::RimPiece(_)] => found.1 += 1,
+                [RoleSeg::RimCrossing { .. }] => found.2 += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(found, (rims, pieces, crossings), "{what}");
+    }
+}

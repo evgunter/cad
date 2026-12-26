@@ -12911,6 +12911,80 @@ fn spans_meet<T: geom::StoresFoot>(
     )
 }
 
+/// A place where an edge of one loop crosses an edge of another
+/// ([`loop_crossings`]): the point, and each edge with its parameter
+/// there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LoopCrossing<T: Real> {
+    /// Where the two cross.
+    pub(crate) point: geom_core::Point3<T>,
+    /// The first loop's half-edge, and its edge's parameter.
+    pub(crate) on_a: (HalfEdgeKey, T),
+    /// The second loop's half-edge, and its edge's parameter.
+    pub(crate) on_b: (HalfEdgeKey, T),
+}
+
+/// **Every place where loop `a` crosses loop `b`**, each inside both of
+/// its edges, in the order of `a`'s walk and then `b`'s. `None` is a pair
+/// that meets some other way as well: at a vertex, along a run, or in a
+/// touch.
+///
+/// The edges are read in space ([`spans_meet`]'s reader), so the face
+/// needs no plane; an edge on a carrier that [`reads_carrier`] leaves out
+/// is not read, which is check 9's residue.
+///
+/// # Errors
+///
+/// The verdict of a pair that is not decided: never
+/// [`RingOuterVerdict::Disjoint`] or [`RingOuterVerdict::Contact`].
+pub(crate) fn loop_crossings<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: LoopKey,
+    b: LoopKey,
+    band: Band,
+) -> Result<Option<Vec<LoopCrossing<T>>>, RingOuterVerdict> {
+    use geom_brep::curve_pair::{Hit, MeetingKind};
+    let read = |r#loop: LoopKey| -> Vec<(HalfEdgeKey, RingEdge<'_, T>)> {
+        loop_cycle_of(body, r#loop)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|he| Some((he, RingEdge::of(body, he, band)?)))
+            .collect()
+    };
+    let (a_edges, b_edges) = (read(a), read(b));
+    let mut crossings = Vec::new();
+    for (a_he, x) in &a_edges {
+        for (b_he, y) in &b_edges {
+            let whole = crate::census::MeetingAsked::Whole;
+            let met = match crate::census::meet_unlogged(&x.span, &y.span, whole, band) {
+                Ok(met) => met,
+                refused @ Err(_) => {
+                    return match met_contact(x, y, refused) {
+                        RingOuterVerdict::Contact(_) | RingOuterVerdict::Disjoint => Ok(None),
+                        undecided => Err(undecided),
+                    };
+                }
+            };
+            if met.shares_a_run() || !met.beside.is_empty() {
+                return Ok(None);
+            }
+            for at in &met.points {
+                let (MeetingKind::Crossing, Hit::On { t: s, .. }, Hit::On { t, .. }) =
+                    (at.kind, at.on_a, at.on_b)
+                else {
+                    return Ok(None);
+                };
+                crossings.push(LoopCrossing {
+                    point: at.point,
+                    on_a: (*a_he, s),
+                    on_b: (*b_he, t),
+                });
+            }
+        }
+    }
+    Ok(Some(crossings))
+}
+
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
 fn met_contact<T: geom::StoresFoot>(
     r: &RingEdge<'_, T>,

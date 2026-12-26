@@ -11630,6 +11630,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::Inner => 42,
         S::Rim => 43,
         S::HoleRim => 44,
+        S::RimPiece => 75,
+        S::RimCrossing => 76,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -11951,7 +11953,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         | RoleSeg::BandSection { vertex } => {
             h.name(vertex);
         }
-        RoleSeg::BandFace(names) => {
+        RoleSeg::BandFace(names) | RoleSeg::RimPiece(names) => {
             h.write_u64(names.len() as u64);
             for n in names {
                 h.name(n);
@@ -11974,7 +11976,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
                 h.name(n);
             }
         }
-        // The shell's three roles. Each wraps one source name; the hole
+        // The shell's roles. Three wrap one source name; the hole
         // rim carries its pairing index beside it, the way `Instance`
         // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
@@ -11982,6 +11984,15 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::HoleRim { of, hole } => {
             h.write_u64(u64::from(*hole));
             h.name(of);
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => {
+            h.name(edge);
+            h.name(hollow);
+            h.write_u64(u64::from(*enters));
         }
     }
 }

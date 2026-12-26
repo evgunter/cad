@@ -988,20 +988,31 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     assert!((got - want).abs() < 1e-9);
     // Open the flange's step annulus (its hole is the hub wall).
     let step = plane_chart_at_y(&fl, 0.5);
-    // Its counterpart's bore meets the hub wall's own: not one region.
-    let refused = topo::shell_open(
+    // The hub's wall keeps its thickness, so the cavity goes on up into it
+    // past the step, inside the hole that the hub stands in.
+    let cup = topo::shell_open(
         &finished("the flange", fl.clone(), tol()),
         t,
         &step,
         tol(),
         geom_core::WorkAllowance::ONE,
     )
-    .map(|_| ())
-    .expect_err("the step annulus's rim is not expressible");
-    assert!(
-        matches!(refused, topo::ShellError::OpenFaceRimNotExpressible { .. }),
-        "flange step: {refused:?}"
-    );
+    .expect("the flange opens at its step")
+    .body;
+    assert_eq!(validate_geometric(&cup, tol()), Ok(()), "flange step cup");
+    let inner = [
+        (1. + t, t),
+        (3. - t, t),
+        (3. - t, 0.5),
+        (2. - t, 0.5),
+        (2. - t, 2. - t),
+        (1. + t, 2. - t),
+    ];
+    let want = pappus(&fp) - pappus(&inner);
+    let got = volume(&cup);
+    assert!((got - want).abs() < 1e-9, "{got} against {want}");
+    let mesh = mesh::tessellate(&cup, 0.01, tol()).expect("the cup meshes");
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "flange step cup");
     // Open the flange's bottom annulus.
     let bottom = plane_chart_at_y(&fl, 0.0);
     match topo::shell_open(
