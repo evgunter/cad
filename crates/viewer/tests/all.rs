@@ -199,6 +199,8 @@ mod one_mate;
 mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
+#[path = "r1_11297.rs"]
+mod r1_11297;
 #[path = "range_reading.rs"]
 mod range_reading;
 #[path = "re_pick_holds_its_read.rs"]
