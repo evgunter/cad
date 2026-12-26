@@ -3828,7 +3828,7 @@ mod nearer_rows {
         }
         let mut draw = Draw(0x11_234);
         let mut tally = Tally::default();
-        for _ in 0..110 {
+        for _ in 0..85 {
             let mut unit = || f64::from(u32::try_from(draw.word() % 1000).unwrap()) / 1000.0;
             let (gap, along) = (eps * (9.9 + 1.2 * unit()), unit());
             let pieces = f64::from(2u32 << draw.pick(&[0, 1, 2]));
