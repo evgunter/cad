@@ -61,4 +61,4 @@ what holds at every ε: m = 64 passes limb 2 and refuses by its tube;
 m = 2048 needs 2016 cuts at any alignment and m = 1024 measured at least
 1148, both past the cap, so they refuse on limb 2's bound; m = 256 takes
 either refusal. Filed the straddle cost off the knots as
-`ssiarith/a-composite-span-straddling-a-wall-knot-reads-the-neighbours-extension`.
+`ssi/a-composite-span-straddling-a-wall-knot-reads-the-neighbours-extension`.
