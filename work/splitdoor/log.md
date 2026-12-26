@@ -209,3 +209,11 @@
   - The 1e-6 stop moved at PR 9693 (BOXFINISH): from the solid pair's `MayOverlap` to the aligned face pair's `ThinInBand`, and since then on both unions. The pin is moved to the new stop.
   - The finding that left the boundaries unchecked is pass 5's edge-edge span escalation (margin 2.04e-6, between ε and Kε). The aligned face pair now absorbs it.
   - Four options are recorded on the row, for a designer pair. One of them widens what the row accepts, and one conflicts with the `w345` a3.8 finding the file pins. (cross-program sitting)
+- 2026-12-26 — **A new sitting: the track is `active`.** Seven P1 rows were dispatchable. Dispatched, each on its own branch:
+  - `splitdoor/corner-directions` (H): the two fitted-slope rows as one unit. **Dual**: it decides which way every spline-edged corner opens, and the failure is a valid wrong body. Stacked on CENSUSREAD's PR 11070 (`censusread/edge-direction-error`), whose reading of an edge's direction off its two faces it reuses.
+  - `splitdoor/apex-one-home` (H): the three follow-ons on `a-cone-by-curved-carrier-section-through-the-apex-has-no-germ-frame-or-certified-count`. **Dual**: one incidence read by the Boolean and the split. Its `design` flag is cleared: Ev decided the question on PR 6432.
+  - `splitdoor/fold-one-carrier` (M): **single, full**. What a judgement hands to a step is a contract, and its reader can be measured.
+  - `splitdoor/germ-in-band` (M): the prism row with the P2 ridge row, which may share its cause. **Single, full**.
+  - `splitdoor/sphere-cut-in-splines` (M): the sphere cut-in, with the P2 audit of the circle rosters. **Single, full**.
+  - `main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6` is a design question, and goes to designers now.
+  - The lanes run bundled, several to a machine, since the account runs many sessions. (SPLITDOOR orchestrator)

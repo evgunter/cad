@@ -184,7 +184,7 @@ holds by construction.
   two such arcs, and no tie. *Not yet:* reading ties from the records,
   or chording them alike. A face that holds both and whose chains differ
   refuses `TieChainsApart`
-  (`work/tesslie/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
+  (`work/tesslane/a-ties-edges-are-chorded-alike-from-its-contact-records.md`).
 - **`tessellate` takes a finished body** (`AtRestBody`), whose records
   name the ties and whose gate has passed. A failed census is therefore
   the mesher's defect.
