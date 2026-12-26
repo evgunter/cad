@@ -423,7 +423,7 @@ std::thread_local! {
 }
 
 /// How many face covers `work` read on this thread, apart from a body's
-/// boxes' ([`uncounted`]), which are read once a body
+/// boxes' ([`off_the_cover_count`]), which are read once a body
 /// (`face_boxes`' `a_finished_bodys_boxes_are_made_once`) and in a test
 /// build derived again at each read, and its value.
 #[cfg(any(test, feature = "test-support"))]
@@ -434,7 +434,7 @@ pub(crate) fn face_covers_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
 }
 
 /// `work`, its face covers left out of `face_covers_during`'s count.
-pub(crate) fn uncounted<R>(work: impl FnOnce() -> R) -> R {
+pub(crate) fn off_the_cover_count<R>(work: impl FnOnce() -> R) -> R {
     #[cfg(any(test, feature = "test-support"))]
     let before = READ.get();
     let out = work();

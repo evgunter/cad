@@ -122,7 +122,8 @@ impl FaceBoxes {
         for (face, _) in body.faces() {
             faces.push(face);
             // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
-            let cover = crate::cover::uncounted(|| crate::cover::face_cover(body, face, band));
+            let cover =
+                crate::cover::off_the_cover_count(|| crate::cover::face_cover(body, face, band));
             // As `cover_box` reads it: a face with no cover has the poison box.
             let world = cover.as_ref().ok().map(|c| c.box_in(&BoxAxes::World));
             boxes.push(world.map_or_else(Aabb::poison, |world| padded_box(world, pad)));
