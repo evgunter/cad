@@ -484,6 +484,26 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a face reaches a stretch of an edge not placed against its surface",
     ),
     (
+        crate::rows::FateRead::RingSide.erased(),
+        "which side of a cut across its face a hole lies on",
+    ),
+    (
+        crate::chord_join::ChordJoinRead::RingSide.erased(),
+        "which side of a section across its face a hole lies on",
+    ),
+    (
+        crate::rows::SplitFinishRead::ShellSide.erased(),
+        "which side of the splitting plane a part lies on",
+    ),
+    (
+        crate::stands::StandsRead::OnShell.erased(),
+        "whether two shells of one solid touch",
+    ),
+    (
+        crate::stands::StandsRead::InsideShell.erased(),
+        "whether one shell of a solid lies inside another",
+    ),
+    (
         crate::census::CensusRead::LineHeld.erased(),
         "whether another straight edge overlaps one along its line",
     ),
@@ -1107,6 +1127,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
+            R::RingSide => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -3454,7 +3475,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         }
         Some(sectors::TangentTouch {
             run,
-            read: self.read(&[(o1, f1, o2, f2)], Coincide::TangentSide, &[]),
+            read: self.declared_read(&[(o1, f1, o2, f2)]),
         })
     }
 
@@ -5770,13 +5791,12 @@ pub enum BooleanError {
     },
     /// **A germ pair whose section is an open conic**: a plane cutting a
     /// cone face in a parabola (parallel to a generator) or a hyperbola
-    /// (meeting both nappes). The section table serves either in closed
-    /// form, its arcs minted per window as rational-quadratic NURBS
-    /// (`geom_brep`'s C1), which carry no certificate of lying on both
-    /// surfaces: the section value lists each branch with no carrier, so
-    /// the pair's germs ride the plane wall lane, and a germ whose frame
-    /// the join reads is refused there, as the carry refuses the branch
-    /// (`join::face_pair_straight`, `join::section_unbuilt`).
+    /// (meeting both nappes), with no arc to carry. The section value
+    /// lists each branch as its exact arc over the operation's region
+    /// (`geom_brep`'s C1), and the germs ride it. This is the pair whose
+    /// arc did not mint (`join::section_unbuilt`), and the pair whose
+    /// region reading refused and which reads the open conic at the cone
+    /// face's own reach, off the value (`join::face_pair_straight`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {
@@ -7557,8 +7577,8 @@ impl BooleanError {
             Self::GermSectionOpenConic { conic, .. } => write!(
                 f,
                 "a flat face of one part cuts a cone face of the other along a curve \
-                 that never closes ({}), which the Boolean cannot yet cross with other \
-                 edges. Recourse: tilt the parts so the flat face cuts the cone all the \
+                 that never closes ({}), and the Boolean cannot yet write its arc there. \
+                 Recourse: tilt the parts so the flat face cuts the cone all the \
                  way round, or keep it clear of the cone face",
                 conic.named(),
             ),

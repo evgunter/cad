@@ -279,7 +279,7 @@ fn a_pair_a_hair_off_the_class_is_typed() {
                     let bare = match &read {
                         Ok(SectionRead::Built(s)) => matches!(
                             s.counted(),
-                            Ok([c]) if matches!(c.carrier, ClassCarrier::Unminted(_))
+                            Some([c]) if matches!(c.carrier, ClassCarrier::Unminted(_))
                         ),
                         Ok(SectionRead::Elsewhere(_)) => false,
                         Err(_) => true,
