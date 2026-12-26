@@ -11748,18 +11748,8 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// each the other's mirror image, and the sphere in a circle that is its own.
 /// One line touches the circle at the rim, so the other touches it there too,
 /// and neither meets it again: the rim is the only place either nappe meets the
-/// sphere. A **cone and a torus** claim nothing, since the other line may cross
-/// the tube.
-///
-/// **Two tori** are asked whether their axes read as one across `meet`
-/// ([`geom_brep::axis_pose`]), and nothing more. Each is a ring by its type
-/// ([`geom::RingTorus`]; a spindle is another kind), so a half plane through its
-/// axis holds one circle of it and no arc of another. A shared curve that is no
-/// parallel would sweep out one surface as both turn, and two faces on one
-/// carrier are glued as that before this, so the rim is a parallel of each. The
-/// routing holds the two normals aligned round it, so the two circles touch at
-/// the rim. Two pipe bends share a circle round their tubes with the normals
-/// aligned too, but about two axes, and may meet again.
+/// sphere. A **cone and a torus** do need it: the other line may cross the tube,
+/// and the pose claims the rim only where it decides that line clear.
 ///
 /// All this is of a pair that touches exactly, and the readings hold it within
 /// the band. The pose's are metered over `meet`, and the routing's angle over
@@ -11768,18 +11758,6 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// faces from a pair that does touch by about the band's zero at most,
 /// anywhere on them. A second crossing that small stands within the band of the
 /// first surface the whole way from the rim.
-///
-/// **So the touch is once up to that, and what holds is a side.** At `s` from the
-/// rim along the section the two part by `g + θ·s + κ·s²/2`: `g` the rim's own
-/// misfit, `θ` the angle and `κ` the relative curvature there. The first two are
-/// each within `ε` over the faces. So neither carrier is more than about `2ε`
-/// onto the far side of the other, however near `κ` is to zero, and they may cross
-/// twice within that, as far as about `2·√(ε/κ)` from the rim: a hair for a ball
-/// on a cone, whose `1/κ` is the ball's radius, and far for a tube within one of
-/// almost its own radius. The two faces leave the rim on opposite sides, so where
-/// one runs beside the rim the other's carrier has no face. A face that runs round
-/// its tube and back to the rim's other side is not asked after here, as neither
-/// face's extent is.
 ///
 /// # Errors
 ///
@@ -11792,11 +11770,6 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     use geom::SurfaceKind::{Cone, Sphere};
     if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
         return Ok(true);
-    }
-    if let (geom::Surface::Torus { frame: fa, .. }, geom::Surface::Torus { frame: fb, .. }) = (a, b)
-    {
-        let pose = geom_brep::axis_pose(fa.axis_line(), fb.axis_line(), |_| T::zero(), meet, band);
-        return Ok(matches!(pose, geom_brep::AxisPose::Coaxial { .. }));
     }
     Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
 }

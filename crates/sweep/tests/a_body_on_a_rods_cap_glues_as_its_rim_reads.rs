@@ -255,8 +255,9 @@ fn a_bell_on_a_bowls_rim_glues_a_junction() {
 /// - a bend on a bend, turning the other way. The two tori share the circle
 ///   round their tubes and stand alike all along it, but turn about two axes,
 ///   and cross again beside it;
-/// - a flare on a cone's rim: the cone's carrier is both nappes, and its other
-///   ruling may cross the torus;
+/// - a flare on a flat cone's rim: the cone's carrier is both nappes, and its
+///   other ruling crosses the tube. On a steep cone it passes the tube, and the
+///   rim is all there is;
 /// - half a lemon on the rod's cap. The spindle sheet is a kind of its own,
 ///   with no other sheet to meet, but no pose reading is built for it.
 ///
@@ -290,31 +291,30 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         tol,
     );
     let area = PI / 4.0;
-    // The cone's side and the flare's first direction, `(0.3, 1)`.
-    let (rho, lean) = (0.5, 0.3_f64.atan());
-    let (centre, turn) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), PI / 6.0);
-    let end = lean + turn;
-    let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
-    let cone = body(
-        "the cone",
-        vec![
-            p(0.0, -1.0, 0.0),
-            p(0.7, -1.0, 0.0),
+    // A cone `down` deep below its rim and the flare on it, `turn` round a tube
+    // of radius a half: the cone's side and the flare's first direction are
+    // `(slope, 1)`.
+    let flared = |slope: f64, down: f64, turn: f64| {
+        let (rho, lean) = (0.5, slope.atan());
+        let (centre, end) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), lean + turn);
+        let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
+        let cone = vec![
+            p(0.0, -down, 0.0),
+            p(1.0 - slope * down, -down, 0.0),
             p(1.0, 0.0, 0.0),
             p(0.0, 0.0, 0.0),
-        ],
-        Revolution::Full,
-    );
-    let flare = body(
-        "the leaning flare",
-        vec![
+        ];
+        let flare = vec![
             p(0.0, 0.0, 0.0),
             p(1.0, 0.0, -(turn / 4.0).tan()),
             p(lip.0, lip.1, 0.0),
             p(0.0, lip.1, 0.0),
-        ],
-        Revolution::Full,
-    );
+        ];
+        let whole = |what, outline| body(what, outline, Revolution::Full);
+        (whole("the cone", cone), whole("the flare", flare))
+    };
+    let (steep, up) = flared(0.3, 1.0, PI / 6.0);
+    let (flat, out) = flared(3.0, 0.2, PI / 12.0);
     let top = 2.0_f64.sqrt();
     let lemon = body(
         "half a lemon",
@@ -329,7 +329,7 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
     for (what, a, b, walls) in [
         ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
         ("a bend on a bend", &back, &bend, (Torus, Torus)),
-        ("a flare on a cone", &cone, &flare, (Cone, Torus)),
+        ("a flare on a flat cone", &flat, &out, (Cone, Torus)),
         ("half a lemon", &rod(), &lemon, (Cylinder, Spindle)),
     ] {
         let mut read = topo::boolean::rim_door(a, b, tol);
@@ -341,6 +341,9 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         );
         never_wrong(what, a, b, volume(a) + volume(b));
     }
+    let what = "a flare on a steep cone";
+    door(what, &steep, &up, (Cone, Torus), RimDoor::AloneAtRim);
+    never_wrong(what, &steep, &up, volume(&steep) + volume(&up));
     assert!((volume(&tube) - area).abs() < 1e-9, "the tube's own volume");
 }
 
@@ -663,7 +666,7 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 
 /// **A corner of the wall in band of the bell's surface does not unread the
 /// wall's side**: a rod cut to three heights round its turn, at the rim,
-/// `4.2e-5` past it and well under it, and a part turn of a bell over the first
+/// a little past it and well under it, and a part turn of a bell over the first
 /// and the last. The corners past the rim are in band of the bell's torus and
 /// the wall's others are decided off it, so its side is theirs, and the ruling
 /// that runs down from the rim under the bell is read off the rim. All six
@@ -673,7 +676,8 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 #[test]
 fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
     let tol = Tol::witness();
-    let past = 4.2e-5;
+    // As far as the torus falls off the wall by a little over two `ε`.
+    let past = 1.33 * tol.eps().sqrt();
     let tall = body(
         "the tall rod",
         vec![
@@ -736,8 +740,8 @@ fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
 /// a waist's, whose tube is outside it, each under a shoulder that turns in and
 /// a bell that flares out. The tubes touch from outside or one within the other,
 /// and each upper body is whole and a third of a turn. Each unites at the
-/// parts' volumes in either order, and leaves nothing open. Red where two tori
-/// claim nothing.
+/// parts' volumes in either order, and leaves nothing open. Red where the pose
+/// has no reading of two tori.
 #[test]
 fn two_tubes_about_one_axis_meet_at_their_rim_alone() {
     let tol = Tol::witness();
@@ -817,6 +821,10 @@ fn a_tube_that_comes_round_to_the_rim_makes_no_wrong_body() {
     );
     let (r, centre) = (0.35, 0.65);
     for slit in [1e-5, 1e-4, 1e-3, 1e-2, 0.1] {
+        // A slit in the band is refused at the profile.
+        if r * slit < 20.0 * tol.eps() {
+            continue;
+        }
         // Half way round, and round to the slit.
         let rest = (PI - slit) / 4.0;
         let end = (centre + r * f64::cos(slit), -r * f64::sin(slit));
