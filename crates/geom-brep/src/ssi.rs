@@ -1752,8 +1752,8 @@ impl SsiError {
             Self::ChartSpeed(r) => r.check().end(RefusedArm::SignCertain(None)),
             // A step that cannot be taken or that collapses into the
             // band is the operands' scale, and one that does not move the
-            // state is where they stand, decided without a margin to
-            // name. A march speed
+            // state is where they stand, decided without a margin to name.
+            // A march speed
             // that is not positive and finite is no input's: the chart
             // mint refuses a degenerate chart before any march.
             Self::StepCollapsed { .. }
@@ -3414,7 +3414,8 @@ const SELF_CROSSING: SizedDecision = SizedDecision {
 /// The stepper's step against the operands ([`SsiError::StepCollapsed`],
 /// [`StepFault::NotFinite`]): a step that collapses into the band comes
 /// from a branch that bends within a few tolerances or is that short, and
-/// one that overflows from a face too small for its parameters. Between a plane × NURBS branch's known
+/// one that overflows from a face too small for its parameters.
+/// Between a plane × NURBS branch's known
 /// ends, a march refused for want of step is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]) instead.
 const STEP_SCALE: SizedDecision = SizedDecision {
