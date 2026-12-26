@@ -12,9 +12,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union refuses, on every loft and each cut tried. As first found it
-was `SplineCrossingUnsettled { why: Floor }` throughout; where it stops now
-is under Why.
+Their union unites again where the cut is a level or an upright plane, and
+refuses where it is a notch (*What unites now*, below). As first found every
+one of them refused, `SplineCrossingUnsettled { why: Floor }` throughout:
 
 | cut | ε | refuses |
 |---|---|---|
@@ -154,14 +154,31 @@ edge's curve off the body until the merge's surgery is over, then asking
 whether the edge is gone (`crates/topo/README.md`,
 `[topo.one-record.withheld]`). It is shown on a notch in a domed cube, on a
 record of its own (`crates/topo/src/merge_faces_spline_rows.rs`), and on
-the square loft cut at z = 0.6, whose halves unite to it in either order at
-1e-6, 1e-9 and 1.37e-12 (the same test). 12 is
+the cut lofts below. 12 is
 answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 16 is answered by `geom_brep::Pcurve::run_back`,
 which restates the row with the edge (`chord_join::run_back`). 14 and 15
 have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16 are on main.
+
+**What unites now**, measured 2026-12-26 with PR 10732 on main at
+24ad2408ab: three lofts of three stations (half widths 1, 1.2, 1, square and
+with sides bulged by 0.2, and a square turned 0.2 rad a station), each union
+in both orders at 1e-6, 1e-9 and 1.37e-12.
+
+| cut | unites |
+|---|---|
+| level, z > 0.6 | 18 of 18 |
+| upright, y > 0.13 | 18 of 18 |
+| notch, x > 0.3, −0.4 < y < 0.35, 0.5 < z < 1.1 | 0 of 18 |
+
+Each that unites has the loft's volume and area, 6 faces, 12 edges and 8
+vertices; its mesh was not asked. The square barrel's level cut is a row
+(`crates/sweep/tests/a_cut_loft_unites_again.rs`), and the others have none.
+The notches refuse `CurvedBooleanUnsupported` on a spline face, not yet
+traced to its door, but for the turned loft's two at 1.37e-12: one refuses
+`Escalated` (`PierceCurvature`) and one as 14 does.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the reading of 8 at the merge, no stop stepped past: three
