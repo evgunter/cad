@@ -578,14 +578,14 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// margin: −0.7068583470577036 } } } } }` — the span `−π·r′` of a rim
 /// whose inner-equator end `param_on` read on `atan2`'s branch cut. One
 /// door earlier it was the equator seams' re-author
-/// (`TogetherAxialEdge` on `EdgeKey(3v1)`, `topo::OffsetAxialRead::ReauthorPlane`),
+/// (on `EdgeKey(3v1)`, `topo::OffsetRestateRead::ReauthorPlane`),
 /// and before that the latitude mint's `topo::OffsetAxialRead::Centre`.
 ///
 /// **What answers now.** The moved cap stands `t` off the axis and
 /// parallel to it, and cuts the moved torus in a SPIRIC — sampled
 /// below as the oval's own half-width against its half-height, which
 /// a circle would make equal — so the rim mints as `Curve3::Spiric`,
-/// its window read forward of its start (`topo::OffsetAxialRead::EdgeWindow`).
+/// its window read forward of its start (`topo::ReplaceFaceRead::MovedEdgeRun`).
 /// The disc's two profile vertices revolve into `RevolvedPoint`-declared
 /// equator seams whose ends the moved caps turn about the axis, and the
 /// declarations follow the corners. The hollow assembles and passes

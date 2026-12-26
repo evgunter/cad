@@ -54,9 +54,9 @@
 //! approximation, which is the carrier story truck-stepio could not
 //! serve. The exception is `Curve3::Spiric`: a bicircular quartic of
 //! genus 1 has no rational parameterization, so AP214 has no entity
-//! for it at all, and the writer emits an APPROXIMATING cubic whose
+//! for it at all, and the writer emits an APPROXIMATING spline whose
 //! bound the header's `FILE_DESCRIPTION` states (the row below, and
-//! `writer.rs`'s `spiric_spline`). Read "exact" in the tables as the
+//! [`spiric_export_spline`]). Read "exact" in the tables as the
 //! rule, and that one row as the declared exception:
 //!
 //! | kernel `Surface` | AP214 entity | exact? |
@@ -75,7 +75,7 @@
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
 //! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
-//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
+//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only quintic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a quintic through the carrier's own `v` samples, certified within a quarter of the file's uncertainty, and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
 //! "Identity" is meant literally: each kernel frame `(origin, axis,
@@ -228,14 +228,13 @@ use geom_core::Tol;
 use topo::{AtRestBody, EdgeKey, FaceKey};
 
 mod real;
+mod spiric;
 mod writer;
 
 pub use real::fmt_real;
-// The spiric lane's export-only fit, as a door rather than a private
-// method: the certificate the file states rests on this spline's
-// agreement with the carrier at its own nodes, and a premise no row
-// can reach is a premise nothing measures.
-pub use writer::spiric_export_spline;
+// Public so that a test can hold the spline against the carrier itself:
+// the document alone does not show how far apart they are.
+pub use spiric::spiric_export_spline;
 
 /// Typed export failure (closed enum, D4 ¶3). Every variant names the
 /// offending entity or value — the writer never silently degrades
@@ -275,12 +274,12 @@ pub enum StepExportError {
         kind: &'static str,
     },
     /// An edge's certified carrier cannot be printed: a spiric whose
-    /// export-only interpolant refuses or misses the run's tolerance
-    /// under the node cap.
+    /// export-only spline is refused, or is not certified within a
+    /// quarter of the file's uncertainty under the node cap.
     UnsupportedCurve {
         /// The edge whose carrier is out of subset.
         edge: EdgeKey,
-        /// The carrier variant's name.
+        /// The carrier variant's name, and why its spline is refused.
         kind: &'static str,
     },
     /// The body holds no solid: the empty body, which is finished. An
@@ -338,11 +337,23 @@ impl StepExportError {
                 }
                 Ok(())
             }
-            Self::UnsupportedCurve { edge, kind } => write!(
-                f,
-                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
-                 analytic subset"
-            ),
+            Self::UnsupportedCurve { edge, kind } => {
+                write!(
+                    f,
+                    "step export: edge {edge}'s curve cannot be written ({kind}): STEP \
+                     has no entity for a spiric, the curve of a plane that cuts a torus \
+                     parallel to its axis, so the file holds a spline that is certified \
+                     to lie within a quarter of its stated uncertainty"
+                )?;
+                if at.is_some() {
+                    f.write_str(
+                        ". Recourse: export at a larger uncertainty, or export the \
+                         body's mesh as STL. A body far from the origin can also \
+                         be moved nearer it, where a finer uncertainty is met",
+                    )?;
+                }
+                Ok(())
+            }
             Self::NothingToExport => {
                 f.write_str("step export: the body is empty: it holds no solid to write")?;
                 if at.is_some() {

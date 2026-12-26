@@ -33,3 +33,15 @@ whose refused rows are images on cylinders and tori.
 Read each once, as the cone section's arm does, and measure the pocket's
 rows before and after. At `f64` the spelling moves roundings, so read the
 1e-12 rows of `geom-brep` and `sweep` both ways.
+
+## Read 2026-12-26 (nothing run)
+
+Do both readings still stand? The second does not. `limb2_twin`
+(`pcurve_cache.rs`) no longer reads `stated.square().axis`: it takes
+`stated.axis()` and `stated.axis_unit()`, and its comment says "the stored axis
+is held as it is". The seam off the axis alone is kept.
+The first stands in the cylinder arm of `derive_class_zero`: `radial` forms
+`v − axis·(v·axis)`, and `a_r` is then dotted with `cv` and `u_ref`. The cone's
+line and rim arms still form it too, beside the section arm's `Vec2` form
+(`v.dot(u_ref)`, `v.dot(cv)`), which is the shape to copy. The sphere and torus
+arms were not read.

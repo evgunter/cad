@@ -43,3 +43,18 @@ Found by `importgate/marched-results`, on main at `2fbbdaef7aa`. The unit ball
 poled along z and a rod of radius 0.3 along y, set 0.1 or 0.6 off the centre:
 union, subtraction and intersection refuse `SelfCheck(RingWinding)` at 1e-9 and
 at 1e-6. With the rod along the poles, 0.1 off, all three build.
+
+## Read 2026-12-26 (nothing run)
+
+Where the path starts is not placed by ε. `read_paths`
+(`crates/topo/src/chord_join.rs`) runs paths to the island's point from each of
+`outer_references`: the vertices of the face's outer loop, then the midpoints
+of its edges. The margin of `CarrierPath::lean` (`ring_path.rs`) is the cosine
+between the path's arrival and the chord's left normal, times a lever; the band
+enters only as what it is held against. So a margin that follows ε has it from
+the stored points, the chord's `travel` or the path's own pieces.
+An in-band lean refuses only where no other reference decides
+(`climb_agreeing`), and a lean read as zero says nothing (`read`). So here
+every other reference's paths were also in band, zero or silent.
+Next step: print, for each reference, its point, its paths' leans and the
+chord's travel; that says which of the three carries the ε.

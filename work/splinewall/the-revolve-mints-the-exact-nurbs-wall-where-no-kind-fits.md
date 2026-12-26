@@ -50,13 +50,21 @@ however wide (PR 10406).
   loft's sections call it too
   (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`
   owes them the same).
-- **Which net** is being measured on `splinewall/ovoid-probe`: a quartic on
-  four spans, a cubic, and a quintic on one. No face depends on it.
-- **A full turn with a pole refuses at rest today** (CHARTTAIL's
-  `a-closed-collapsed-side-has-no-turn-or-side-reading`, likely). Until that
-  lands the door refuses it typed and names the row. It never cuts the wall
-  into quarters instead, since an author's selections would then break when it
-  became one.
+- **Which net**, today's means: the quartic in equal spans, **four for a full
+  turn**, C¹ at its knots and across the seam. Each span is a quadratic arc
+  raised by the factor `1 + 2(1 − c)·t(1 − t)`, `c` the cosine of half the
+  span's angle. Its least weight is 0.943. Of the seven measured on
+  `splinewall/ovoid-probe` (`613f38050d`) it alone rests in memory, meets its
+  volume target and cuts across its seam. Its knots must be dyadic: with three
+  spans a cut through the axis refuses
+  (`a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam`).
+  The cubic is faster in a cut (17 s for 27, 29 for 42) and refuses at rest in
+  memory with no image of its rims, untraced. The quintics' volumes run out of
+  budget. No face depends on the net.
+- **A full turn with a pole refuses at rest today**
+  (`a-closed-collapsed-side-has-no-turn-or-side-reading`). Until that lands the
+  door refuses it typed and names the row. It never cuts the wall into quarters
+  instead, since an author's selections would then break when it became one.
 
 ## Rows and ground
 

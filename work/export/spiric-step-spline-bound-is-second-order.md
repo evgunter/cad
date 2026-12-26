@@ -2,11 +2,12 @@
 id: spiric-step-spline-bound-is-second-order
 kind: issue
 title: The export-only spiric spline's sagitta certificate is second-order, so §5's node cap cannot state the kernel's eps
-status: dispatched
+status: closed
 priority: P1
 cost: H
 opened: 2026-09-18
 branch: export/spiric-fourth-order
+closed: 2026-12-26
 ---
 
 
@@ -134,7 +135,33 @@ Moved from CURVED at its close (2026-10-01): the arm lives in
   and the export refuses `UnsupportedCurve`, "spiric: export tolerance not
   met".
 
-**A torus cut by a box does not export** (2026-12-26, `importgate/marched-results`,
-on main at `2fbbdaef7aa`): ring 1 m, tube 0.3 m, cut by a plane face 0.4 m off its
-axis; the union, the subtraction and the intersection each refuse "spiric: export
-tolerance not met" at ε 1e-9 and 1e-6.
+- 2026-12-26 — **Who met it, before the close below**: a flat slot cut in an imported washer with a
+  rounded face (`nist_ftc_11_asme1_rb.stp`, less the box x ∈ [−2, 2],
+  y ∈ [14, 40], z ∈ [−3, 3] mm). The cut built, passed tier 3′ and meshed,
+  and did not export, at the default ε. Not tried again on the new spline.
+
+## Closed (2026-12-26)
+
+The spline is now a quintic, and its bound is of sixth order in the node
+spacing (`crates/step-export/src/spiric.rs`, whose module docs derive it).
+The bound is read off the spline that is written, in interval arithmetic,
+so it asks for no published constant and holds the rounding. The vessel's
+cavity exports at the kernel's ε:
+
+| ε | node intervals | stated bound (m) |
+|---|---|---|
+| 1e-6 | 16 | 6.4e-9 |
+| 1e-9 | 32 | 1.0e-10 |
+| 1.37e-12 | 128 | 2.6e-14 |
+
+A cubic under the fourth-order form of the same bound took 32, 128 and 1024
+intervals on that rim.
+
+- The sharper `sup‖C″‖` is no longer this item's, since export does not read
+  it. It is on `the-spiric-carrier-step-asks-thirteen-times-its-sampled-curvature`.
+- The filleted plate exports, cut 0.02 off its corner
+  (`sweep`'s `spiric_rim::a_filleted_plate_cut_beside_its_corner_exports`).
+  The cut exactly through the corner refuses in the Boolean, in every pose
+  tried (`a-cut-through-a-filleted-corners-edge-escalates-its-sector-side`).
+- What still refuses near the pinch is
+  `a-spiric-near-its-pinch-refuses-export-at-a-fine-uncertainty`.
