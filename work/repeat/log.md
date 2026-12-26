@@ -79,3 +79,4 @@ Picked up; `active`. Units 1 (`profile-readers-read-kernel-steps-through-the-wri
   - `Open.arc_fillet` and `Open.arc_fillet_arc` stay until `the-four-fillet-verbs-and-their-arrival-states-retire`, which rewrites every use of them. The cut had missed them.
   - `Line::along`'s point has no say in which corner a fillet takes, as PATHS section 2 says. The one-fillet lane measures what that moves, and whether any corner is left out of reach. If so, it goes to Ev before the landing.
   - Ev, in chat: combine cloud sessions where that is easy. The later units reuse the two lane sessions, and reviews run as agents here.
+- 2026-12-26: Ev approved PR 11353: a joint's turn is read over the lesser of its two pieces' arms, by a check outside the steps. Ev's question on it, how it fits the rule on what the state may carry, took out one part: a `line_to` checked differently after an arc would have told a step what drew the tip.
