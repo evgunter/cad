@@ -2,8 +2,10 @@
 id: main-red-a-sheath-on-its-blade-stops-at-another-count-than-it-pins
 kind: issue
 title: main red: a sheath grafted on its blade stops at another count of on-row checks than it pins
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11298
 ---
 
 `sweep` `a_sheath_grafted_on_its_blade::a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`
@@ -22,3 +24,7 @@ is itself out of date. Which one is the first question.
 
 **Done when** the change that moved the count is named, and the pin holds or
 is replaced with what the new count means.
+
+## Closed
+
+PR 10503 moved the count (merge `a2fb4141477`). Sixteen checks that the interior-loop guard makes left the record, and they are still made. At the least ε eight of them stay on it, beside margins in band, which is the 48. The row no longer pins that count. The trace is in `work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`.

@@ -27,8 +27,8 @@ pub(crate) struct Leaving<T: Real, R = EdgeReach<T>> {
     reach: R,
     /// The edge's curvature vector where `dir` is its tangent: a line's
     /// zero, a circle's or an ellipse's. `None` for a secant, for a
-    /// spiric or a spline edge, whose bend carries no bound
-    /// ([`geom_brep::BendBounds::Unbounded`]), and for a direction with
+    /// spiric or a spline edge, whose curvature carries no bound
+    /// ([`geom_brep::BendBounds`]), and for a direction with
     /// no edge behind it. What tells a direction apart from a bound it
     /// leaves along at first order ([`corner_holds`]).
     bend: Option<Vec3<T>>,

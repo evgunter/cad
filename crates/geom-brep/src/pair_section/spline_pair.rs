@@ -25,8 +25,11 @@
 //! point of the branch. A branch no slice isolates a root of carries no
 //! witness.
 //!
-//! The fitted carriers are not kept: no reader carries a spline pair's
-//! section ([`super::NoCarrier::SplinePairWhole`]).
+//! **A branch is carried as the reading fitted it**, as a spline wall's
+//! against an implicit partner is ([`super::ClassCarrier::Fitted`]): on its
+//! certificate, its cells read on both walls ([`TwoWalls`]) and held apart
+//! from the section's other branches' ([`apart`]). A region carries none
+//! ([`super::NoCarrier::RowRegion`]).
 //!
 //! A refusal maps by name, as the plane × spline lane's does
 //! (`pair_section::whole_reading_refused`, the one classification): a
@@ -46,6 +49,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_core::{Band, Decide, Real};
 
+use super::cells::{Enclosure, Listed, TwoWalls, apart};
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, PairPose, PairSection,
     SectionComponent, SsiLaneOf,
@@ -54,7 +58,12 @@ use crate::ExtentBall;
 use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
-use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
+use crate::ssi::{
+    AdmittedPair, BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow, PairStand,
+};
+
+#[cfg(test)]
+pub(super) mod carry_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -68,14 +77,17 @@ pub struct KnownRow<T: Real> {
 }
 
 /// **What a caller hands a spline pair's reading as known**: the rows and
-/// the corners the two walls share, each in the order the pose is asked
-/// of. The interior-loop guard builds it from the faces' edges.
+/// the corners the two walls share, and the corners of one that stand on a
+/// side of the other, each in the order the pose is asked of. The
+/// interior-loop guard builds it from the faces' edges.
 #[derive(Clone, Debug)]
 pub struct KnownPair<T: Real> {
     /// The shared rows.
     pub rows: Vec<KnownRow<T>>,
     /// The shared corners.
     pub corners: Vec<PairCorner>,
+    /// The corners of one wall that stand on a side of the other.
+    pub stands: Vec<PairStand<T>>,
 }
 
 impl<T: Real> Default for KnownPair<T> {
@@ -83,6 +95,7 @@ impl<T: Real> Default for KnownPair<T> {
         Self {
             rows: Vec::new(),
             corners: Vec::new(),
+            stands: Vec::new(),
         }
     }
 }
@@ -233,13 +246,17 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let reading =
-        crate::ssi::Section::of_known(na, nb, domain, band, (rows, pose.known.corners.clone()))
-            .map_err(super::whole_reading_refused)?
-            .on_grid(grid)
-            .read_all()
-            .map_err(super::whole_reading_refused)?;
-    listed(pose, grid, reading)
+    let known = AdmittedPair {
+        rows,
+        corners: pose.known.corners.clone(),
+        stands: pose.known.stands.clone(),
+    };
+    let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
+        .map_err(super::whole_reading_refused)?
+        .on_grid(grid)
+        .read_all()
+        .map_err(super::whole_reading_refused)?;
+    listed(pose, grid, reading, band)
 }
 
 /// **The whole reading as the section's components** (module docs).
@@ -252,6 +269,7 @@ fn listed(
     pose: SplinePairPose<f64>,
     grid: Anchor,
     reading: crate::ssi::PairReading,
+    band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     let open = |rims: [ChartReach; 2]| ComponentShape::Open {
         ends: ComponentEnds {
@@ -268,7 +286,16 @@ fn listed(
     };
     let out = reading.outcome;
     let mut components = Vec::with_capacity(out.branches.len() + reading.regions.len());
-    for b in &out.branches {
+    let mut arcs: Vec<Listed<TwoWalls<'_>>> = out
+        .branches
+        .iter()
+        .map(|b| {
+            let nets = (&pose.nets[0], &pose.nets[1]);
+            Listed::arc(Enclosure::first_two(b, nets, grid, band))
+        })
+        .collect();
+    let meets = apart(&mut arcs, band);
+    for ((b, arc), meet) in out.branches.iter().zip(arcs).zip(meets) {
         let shape = match b.end {
             BranchEnd::Closed => ComponentShape::Loop,
             BranchEnd::Rim { from, to } => {
@@ -297,7 +324,7 @@ fn listed(
             winds: [false, false],
             witness: witness.map(|(q, _)| q),
             pad: witness.map_or(0.0, |(_, pad)| pad),
-            carrier: ClassCarrier::Unminted(super::NoCarrier::SplinePairWhole),
+            carrier: arc.carrier(meet, |cells| cells.carried(b, shape)),
             cut_ends: None,
         });
     }
@@ -305,6 +332,16 @@ fn listed(
         let rims = match *region {
             PairRegion::Side { sides } => sides.map(ChartReach::side),
             PairRegion::Corner { corners } => corners.map(ChartReach::corner),
+            PairRegion::Stand(stand) => {
+                let (corner, side) = (
+                    ChartReach::corner(stand.corner),
+                    ChartReach::side(stand.side),
+                );
+                match stand.of {
+                    BoundaryChart::First => [corner, side],
+                    BoundaryChart::Second => [side, corner],
+                }
+            }
         };
         SectionComponent {
             shape: open(rims),

@@ -47,6 +47,17 @@ witness's: the caller asks one question over all its ladders and refuses where
 an earlier one is open, or the ladder tells a limit that holds at every member
 from one that a member may leave.
 
+## Read 2026-12-26 (nothing run)
+
+Three callers of `climb_agreeing` that the list does not name do not answer past
+an undecided ladder in their own body: `loop_side.rs`'s
+`inside_at_every_vertex` hands on `EveryVertex::Undecided`,
+`link/second_order.rs`'s polygon side returns its `unread` error, and
+`chord_join.rs`'s `read_paths_from` turns the reading into an escalation through
+`settle_frames`. What their own callers do next was not read.
+`seam_germ_side` and `leaves_a_rim` still answer `Ok(None)` on
+`Climb::Undecided`, as the row says.
+
 **`off_the_rim`, looked at (2026-12-25, BOXFINISH).** It keeps the shape. Its two
 rungs are an edge's two faces, each glued to meet the other body's face at its rim
 alone, and each says which ends of the edge are on that rim. Exactly they say one
