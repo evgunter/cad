@@ -277,17 +277,21 @@ fn a_groove_whose_torus_faces_are_turned_is_refused() {
 #[test]
 fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    // Nothing else sees the first two. The last leaves one torus face between
-    // loops of arcs, and other checks place its caps' loops too.
+    // Nothing else sees the first. The second's faces pass a point twice, and
+    // turned they cross themselves there. The last leaves one torus face
+    // between loops of arcs, and other checks place its caps' loops too.
+    let pinched = ["PinchCornerCrossed"; 2];
     let ringed = [
         "CurvedSenseInverted",
+        "PinchCornerCrossed",
+        "PinchCornerCrossed",
         "PinchCornerCrossed",
         "PinchCornerCrossed",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
         "CycleOffFaceSide",
     ];
-    for (c, beside) in [(0.5, &[][..]), (1.2, &[]), (1.6, &ringed)] {
+    for (c, beside) in [(0.5, &[][..]), (1.2, &pinched), (1.6, &ringed)] {
         let piece = less(donut(tol), slab(c, 9.0, tol), tol);
         let faces = torus_faces(&piece).len();
         claimed_once(
@@ -300,22 +304,18 @@ fn a_cut_donut_whose_torus_faces_are_turned_is_refused() {
 }
 
 /// A rod through the tube leaves two torus faces that share the donut's own
-/// circles. With both turned, no edge between them disagrees and, for the
-/// round rod across the ring, no other check says a word.
+/// circles. With both turned no edge between them disagrees, and each crosses
+/// itself where its loop passes a point twice.
 #[test]
 fn a_drilled_donut_whose_torus_faces_are_turned_is_refused() {
     let tol = Tol::witness();
-    let pinched = ["PinchCornerCrossed"; 2];
-    for (round, tilt, beside) in [
-        (true, 0.0, &[][..]),
-        (true, 0.3, &pinched),
-        (false, 0.3, &pinched),
-    ] {
+    let pinched = ["PinchCornerCrossed"; 4];
+    for (round, tilt) in [(true, 0.0), (true, 0.3), (false, 0.3)] {
         let body = drilled(round, tilt, tol);
         let faces = torus_faces(&body).len();
         assert_eq!(faces, 2, "round {round}, tilt {tilt}");
         let what = format!("a round ({round}) rod tilted {tilt}");
-        claimed_once(&what, &body, (faces, beside), tol);
+        claimed_once(&what, &body, (faces, &pinched), tol);
     }
 }
 
