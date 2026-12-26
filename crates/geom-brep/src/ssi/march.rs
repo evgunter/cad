@@ -469,7 +469,8 @@ pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
 pub const SSI_STEP_RELATIVE: f64 = 0.1;
 
 /// The share of ε the *between-sample* error of the cubic through the
-/// samples, which the fit reads the branch from (`super::fit`), may consume — the second, separately-named step cap.
+/// samples, which the fit reads the branch from (`super::fit`), may
+/// consume — the second, separately-named step cap.
 ///
 /// Hoffmann's relative heuristic alone is not enough here, and saying
 /// why matters: it keeps the *approximant* honest, but our samples are

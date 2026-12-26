@@ -28535,11 +28535,11 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// by up to the band, so the search reads each image's box that much wider;
 /// a wider piece can only withhold a certificate. A side farther out does
 /// not grow it. Where the other face's side grows the piece that far, it
-/// holds this one's too, and this one is read zero there: `ψ` vanishes on the carrier
-/// over all of the grown piece, whichever side it was grown for, and these
-/// are this side's own points on it. The root, the slope and both faces' signs are read over
-/// the piece as grown, never as found, so an edge that turns within the
-/// growth builds no graph.
+/// holds this one's too, and this one is read zero there: `ψ` vanishes on the
+/// carrier over all of the grown piece, whichever side it was grown for, and
+/// these are this side's own points on it. The root, the slope and both faces'
+/// signs are read over the piece as grown, never as found, so an edge that
+/// turns within the growth builds no graph.
 ///
 /// **At a vertex `V` the pair shares alone**, the edge is the one a
 /// curve presented past `V` lies on ([`Reading::Conic`] at a corner
@@ -66868,7 +66868,8 @@ mod presentation_rows {
     /// of the patches' columns, and the piece reaches both all the same.
     /// Red if the piece is the parameters the boxes themselves meet: a
     /// spline side running over the columns is then under no graph, at
-    /// any depth.
+    /// any depth. Red too if it is found over boxes many bands wider than
+    /// the images' own.
     #[test]
     fn the_piece_reaches_a_side_whose_face_stands_off_the_edge() {
         let s = floor();
@@ -66929,6 +66930,13 @@ mod presentation_rows {
         assert!(
             piece.0 <= columns.0 && columns.1 <= piece.1,
             "{piece:?} over the columns {columns:?}"
+        );
+        // And no farther than the band's room carries it: about 3.4 ε along
+        // the circle here, the search's last halving under half an ε.
+        let room = 4.0 * band.zero();
+        assert!(
+            columns.0 - piece.0 <= room && piece.1 - columns.1 <= room,
+            "{piece:?} past the columns {columns:?}"
         );
     }
 

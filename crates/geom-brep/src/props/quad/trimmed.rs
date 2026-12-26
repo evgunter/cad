@@ -4992,16 +4992,21 @@ mod tests {
     /// one's, so the triangle, square and hexagon of curved arcs on it
     /// (PR 5589's second reviewer's witnesses, which a single
     /// biquadratic weight stopped at rounds 5, 5 and 4) certify at
-    /// round 6, where the round caps certified them, holding their
-    /// closed forms.
+    /// round 5, holding their closed forms, and at round 6 bulged five
+    /// times as far. Red against a lune padded by its polygon's box, three
+    /// times what one quadratic's arc sweeps: the first three certify at
+    /// round 6.
     #[test]
     fn n_gons_of_arcs_on_a_flat_chart_certify_at_their_round() {
-        for n in [3, 4, 6] {
-            let (chords, truth) = n_gon_of_arcs(n, 0.016);
+        for (n, (b, round)) in [3, 4, 6]
+            .into_iter()
+            .flat_map(|n| [(0.016, 5), (0.08, 6)].map(|at| (n, at)))
+        {
+            let (chords, truth) = n_gon_of_arcs(n, b);
             let run = n_gon_run(&chords);
             assert!(
-                matches!(run.end, LaneEnd::Accepted(_)) && run.round == 6,
-                "the {n}-gon certifies at round 6: {run:?}"
+                matches!(run.end, LaneEnd::Accepted(_)) && run.round == round,
+                "the {n}-gon bulged {b} certifies at round {round}: {run:?}"
             );
             encloses(run.bounds.flux, truth, &format!("{n}-gon flux"));
         }
@@ -5010,11 +5015,11 @@ mod tests {
     /// **A budget bounds work, not rounds**: a face costlier per round gets
     /// fewer rounds for the same budget (here [`CALIBRATING_FACE_WORK`]),
     /// and stops at the wall with a sound bracket. Thirty-two curved arcs
-    /// at `b = 0.03` spend round 6's work by round 5, and the bracket
+    /// at `b = 0.09` spend round 6's work by round 5, and the bracket
     /// round 5 hands back holds the closed form.
     #[test]
     fn a_32_gon_of_arcs_stops_at_the_wall_holding_its_closed_form() {
-        let (chords, truth) = n_gon_of_arcs(32, 0.03);
+        let (chords, truth) = n_gon_of_arcs(32, 0.09);
         let run = n_gon_run(&chords);
         assert_eq!((run.end, run.rounds), (LaneEnd::Wall, 6), "{run:?}");
         encloses(run.bounds.flux, truth, "32-gon flux");
@@ -8429,15 +8434,16 @@ mod tests {
     }
 
     /// **What an arc sweeps against its chord is read off the arc, and not
-    /// off its polygon's box**: a parabola `y = 4hx(1 − x)`, its area
-    /// `2h/3`, at degrees 2 to 7, whole and over sixteen spans. Each reads
-    /// that area to rounding, whichever way it is walked, where its box
-    /// reads `h` at sixteen spans and up to `2h` whole. Then arcs that turn
-    /// back over their chord, cross it, wind twice, or whose end points are
-    /// brackets off the chord's own: each holds the area it winds, read
-    /// point by point off a grid. Red where the `|yᵢ|` are averaged evenly
-    /// instead of by their knots' reach, where `|x′|` is left out, and where
-    /// the steps to the chord's ends are.
+    /// off its polygon's box**: a parabola `y = 4hx(1 − x)`, its chord
+    /// drawn out to `2`, its area `4h/3`, at degrees 2 to 7, whole and over
+    /// sixteen spans. Each reads that area to rounding, whichever way it is
+    /// walked, where its box reads `2h` at sixteen spans and up to `4h`
+    /// whole. Then arcs that turn back over their chord, cross it, wind
+    /// twice, or whose end points are brackets off the chord's own: each
+    /// holds the area it winds, read point by point off a grid. Red where
+    /// the `|yᵢ|` are averaged evenly instead of by their knots' reach, where
+    /// `|x′|` is left out, and, on the arc far off its chord, where the steps
+    /// to the chord's ends are.
     #[test]
     fn a_lune_is_padded_by_what_its_arc_sweeps() {
         let h = 0.25;
@@ -8458,7 +8464,7 @@ mod tests {
                         let n = p as f64;
                         let x = sum / n;
                         let xx = (sum * sum - square) / (n * (n - 1.0));
-                        (pt(x), pt(4.0 * h * (x - xx)))
+                        (pt(2.0 * x), pt(4.0 * h * (x - xx)))
                     })
                     .collect();
                 let mut piece = ImagePiece {
@@ -8466,8 +8472,8 @@ mod tests {
                     knots,
                     degree: p,
                 };
-                let (a, b) = ((0.0, 0.0), (1.0, 0.0));
-                let area = 2.0 * h / 3.0;
+                let (a, b) = ((0.0, 0.0), (2.0, 0.0));
+                let area = 4.0 * h / 3.0;
                 for (a, b) in [(a, b), (b, a)] {
                     let swept = piece.lune_swept(a, b);
                     assert!(
@@ -8477,7 +8483,7 @@ mod tests {
                     piece.reverse();
                 }
                 let boxed = lune_area(&piece, a, b);
-                assert!(boxed >= h * (1.0 - 1e-9), "its box: {boxed}");
+                assert!(boxed >= 2.0 * h * (1.0 - 1e-9), "its box: {boxed}");
             }
         }
         // The area an arc and its chord wind, each point as often as it is
@@ -8506,7 +8512,7 @@ mod tests {
             total
         };
         type Arc = (&'static str, usize, Vec<(f64, f64)>);
-        let arcs: [Arc; 4] = [
+        let arcs: [Arc; 5] = [
             (
                 "turns back",
                 3,
@@ -8532,10 +8538,15 @@ mod tests {
                 2,
                 vec![(-0.4, 0.5), (0.3, 1.0), (0.6, 1.0), (1.5, 0.6)],
             ),
+            (
+                "far off its chord",
+                2,
+                vec![(1.5, 1.0), (1.55, 1.0), (1.6, 1.0)],
+            ),
         ];
         for (what, p, points) in arcs {
             let piece = clamped_piece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect(), p);
-            let (a, b) = if what == "ends off its chord" {
+            let (a, b) = if what.ends_with("off its chord") {
                 ((0.0, 0.0), (1.0, 0.0))
             } else {
                 (points[0], points[points.len() - 1])

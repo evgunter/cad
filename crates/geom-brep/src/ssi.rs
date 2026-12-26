@@ -179,9 +179,8 @@ use system::ImplicitPairR3;
 /// wall's, on one shared parameter.
 pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
-/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11), but beside a
-/// wall whose composite with it would pass the exact Bernstein degree
-/// (`fit::Shape`). A spline of degree `p` holds the branch within a share
+/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11). A spline of
+/// degree `p` holds the branch within a share
 /// of ε on about `ε^{−1/(p+1)}` spans, and every reader of the edge walks
 /// them.
 // work-bound: unspendable — no loop: a degree
@@ -646,7 +645,7 @@ pub enum SsiError {
         /// The last distance the projection saw, in meters.
         last_distance: f64,
     },
-    /// The fitting stack refused the marched polyline. The trace is the
+    /// The fitting stack refused the marched samples. The trace is the
     /// march's own, so the fit's prose, whose repairs are addressed to a
     /// caller supplying samples, is not rendered; the `FitError` rides
     /// in `Debug` for the report.
@@ -735,10 +734,10 @@ pub enum SsiError {
         from: Option<BoundaryPoint>,
     },
     /// A branch too short at this tolerance: samples none of whose gaps
-    /// halves to the fewest a fit is measured on, half of each falling in the band
-    /// (`MarchRead::RefineHalving`), or, between known ends, a march refused
-    /// for want of step and a Hermite refused on ends whose distance over
-    /// five falls in the band (`MarchRead::ShortBranch`).
+    /// halves to the fewest a fit is measured on, half of each falling in the
+    /// band (`MarchRead::RefineHalving`), or, between known ends, a march
+    /// refused for want of step and a Hermite refused on ends whose distance
+    /// over five falls in the band (`MarchRead::ShortBranch`).
     ShortBranchUncertified {
         /// The branch's length in metres: along its samples, or between
         /// its ends.
@@ -790,7 +789,8 @@ pub enum SsiError {
     /// where, and refinement by certification could not answer it: no
     /// refused gap could be halved, or the next round would overrun the
     /// branch's step budget. The certificate's refusal stands, with
-    /// where refinement stopped, on how many samples and spans, and what each earlier round refused.
+    /// where refinement stopped, on how many samples and spans, and what each
+    /// earlier round refused.
     RefinementExhausted {
         /// Where refinement stopped.
         stop: RefineStop,
@@ -1926,7 +1926,7 @@ impl SsiError {
             // answer, so its ending is the branch's.
             Self::NodeGradesExhausted { refusal, .. } => refusal.end(reading),
             // The box chain and the pcurve are the kernel's: a fitted
-            // cubic's span hulls meet at the knots it passes through, and
+            // spline's span hulls meet at the knots it passes through, and
             // its tangent names a direction.
             Self::TubeProbeSilent { .. }
             | Self::TubeDegenerate(TubeDegeneracy::PcurveTangentUnusable) => End::Defect,
@@ -2896,46 +2896,20 @@ impl Fitted {
     }
 
     /// An open branch's carrier graded toward its node ends at grade
-    /// `level`, knots inserted ([`ends::node_grades`] over the fitted
-    /// `points`' chords, at most the chart lane's [`ends::NODE_GRADES`]
-    /// an end): the same curve, its spans shrinking toward the node down
+    /// `level` ([`ends::graded_toward_nodes`]), over the fitted `points`'
+    /// chords: the same curve, its spans shrinking toward the node down
     /// to the last sample settled there, so each box of limb 3's chain
     /// stands a share of its distance from the node across, the share
     /// halving with each level. A short edge cut from the branch at the
     /// node has a cube as narrow as its own length makes it
     /// ([`march::node_cube_half`]), well inside the branch's, and is read
     /// over the spans in between. Any other branch as it is.
-    fn graded(
-        &self,
-        (end, level): (BranchEnd, u32),
-        points: &[Point3<f64>],
-    ) -> Result<Self, SsiError> {
-        let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
-            end,
-            &self.periodic,
-            points.first_chunk(),
-            points.last_chunk(),
-        ) else {
-            return Ok(self.clone());
-        };
-        let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
-        let add = ends::node_grades(
-            (from, to),
-            level,
-            &self.net.knot_values().breakpoints().collect::<Vec<_>>(),
-            ([(a1 - a0).norm(), (b1 - b0).norm()], length),
-            (ends::NODE_GRADES, self.net.degree()),
-        );
-        if add.is_empty() {
+    fn graded(&self, at: (BranchEnd, u32), points: &[Point3<f64>]) -> Result<Self, SsiError> {
+        if self.periodic.is_some() {
             return Ok(self.clone());
         }
-        let net = self
-            .net
-            .refine_knots(&add)
-            .map_err(|_| SsiError::UnsupportedCertificate {
-                what: "the node grading's knot insertion refused its interior knots",
-            })?;
-        Ok(Self::open(net))
+        let chord = |a: &Point3<f64>, b: &Point3<f64>| (*b - *a).norm();
+        ends::graded_toward_nodes(self.net.clone(), at, points, chord).map(Self::open)
     }
 
     fn carrier(self) -> Curve3<f64> {

@@ -4830,8 +4830,11 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = stored_knots(branch.carrier());
-        assert!(knots.contains(&n), "{at}: {n} knots, against {knots:?}");
+        let n = stored_points(branch.carrier());
+        assert!(
+            knots.contains(&n),
+            "{at}: {n} control points, against {knots:?}"
+        );
     }
 }
 
@@ -4877,7 +4880,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = stored_knots(branch.carrier());
+    let n = stored_points(branch.carrier());
     assert!(points.contains(&n), "{at}: {n} control points");
 }
 
@@ -4905,7 +4908,7 @@ fn a_curved_domes_open_arc_certifies_on_few_knots() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = stored_knots(branch.carrier());
+        let n = stored_points(branch.carrier());
         assert!(points.contains(&n), "d = {d}: {n} control points");
     }
 }
@@ -5083,9 +5086,9 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
     }
 }
 
-/// The samples a marched carrier was fitted through: a clamped net's
-/// control points, one per sample, and a loop's knots over one turn.
-fn stored_knots(carrier: &geom::Curve3<f64>) -> usize {
+/// The control points a marched carrier is stored on: a clamped net's, and
+/// a loop's over one turn, one a knot.
+fn stored_points(carrier: &geom::Curve3<f64>) -> usize {
     match carrier {
         geom::Curve3::Nurbs(net) => net.control().len(),
         geom::Curve3::Periodic(turn) => turn.knot_count(),
@@ -5453,7 +5456,7 @@ fn a_straight_marched_branch_is_stored_on_one_span() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = stored_knots(first.carrier());
+    let n = stored_points(first.carrier());
     assert_eq!(n, 6, "{at}: the marched metre's control points");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
@@ -5732,7 +5735,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| stored_knots(b.carrier()))
+            .map(|b| stored_points(b.carrier()))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");

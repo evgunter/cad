@@ -90,7 +90,7 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     // ambient band. The carrier is stored on the spans that bring it
     // within a share of ε of the branch, and limb 2 halves those whose
     // pair stands past ε, so the deviation is a share of the band's ε:
-    // - at ε 1e-6 it measures 1.16e-8 m;
+    // - at ε 1e-6 it measures 4.15e-8 m;
     // - at ε 1e-9 it measures 5.79e-10 m;
     // - at ε 1e-12 the halving runs into the step budget on limb 1 before
     //   it reaches the span at the curvature zero. The carrier is then

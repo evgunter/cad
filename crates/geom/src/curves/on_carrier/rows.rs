@@ -1140,11 +1140,11 @@ fn a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn() {
     );
 }
 
-/// **A periodic spline's foot over a span is held to it** ([`Curve3::foot_within`]):
-/// over the span a tenth to three tenths into the base turn, the foot of
-/// the carrier's point six tenths in stays in the span, as a clamped
-/// spline's does. Red where a periodic spline's foot is free over a span
-/// too: it polishes to the point's own parameter.
+/// **A periodic spline's foot over a span is held to it**
+/// ([`Curve3::foot_within`]): over the span a tenth to three tenths into the
+/// base turn, the foot of the carrier's point six tenths in stays in the span,
+/// as a clamped spline's does. Red where a periodic spline's foot is free over
+/// a span too: it polishes to the point's own parameter.
 #[test]
 fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
     let (c, (u0, u1)) = periodic_loop();

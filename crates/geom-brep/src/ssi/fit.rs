@@ -9,7 +9,7 @@
 //!   them for (`SSI_STEP_DEVIATION`). The carrier's parameter is the arc
 //!   length along them over the whole. No tangent is read off the surfaces,
 //!   whose normals name none where they nearly touch.
-//!   They are read about the branch's own place ([`place_of`]), so the
+//!   They are read about the branch's own place ([`Anchor::of`]), so the
 //!   splines through them round as the branch's size does and not as its
 //!   distance from the origin.
 //! - **The fit** ([`Followed::through`]) is the spline on given breaks
@@ -24,7 +24,12 @@
 //!   at a small angle `θ` a curve within `d` of both can stand `d/θ` off
 //!   the branch, away from the vertices that lie on it. A span that misses
 //!   past [`FIT_MISS`] of ε is halved and the rest are left, until none
-//!   misses or halving no longer helps ([`MISS_FALL`]). A long one at a cut end is halved too ([`CUT_SPAN`]).
+//!   misses or halving no longer helps ([`MISS_FALL`]). A long one at a cut
+//!   end is halved too ([`CUT_SPAN`]).
+//! - **Between the samples nothing is measured.** The certificate's
+//!   second and third limbs hold over whole spans, so they judge what the
+//!   carrier does there, and the spans they refuse are halved
+//!   ([`super::refine`]).
 //!
 //! All of it is `f64` structure (C6) and trusted for nothing: the
 //! certificate decides the curve that comes out, and names the spans to
@@ -35,6 +40,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
 use super::march::{BranchEnd, BranchTip, TransversalityData};
+use super::pose::Anchor;
 use super::system::LocalSystem;
 use super::{Fitted, SSI_FIT_DEGREE, SsiError};
 
@@ -88,7 +94,7 @@ struct Sample {
 /// A branch as its samples follow it (module docs).
 pub(super) struct Followed {
     /// The place the samples and [`Self::dense`] are read about
-    /// ([`place_of`]).
+    /// ([`Anchor::of`]).
     place: Vec3<f64>,
     samples: Vec<Sample>,
     /// The cubic spline through them, on their parameters.
@@ -128,7 +134,7 @@ impl Followed {
     /// [`Followed::of`], from the samples' points.
     fn through_samples(points: Vec<Point3<f64>>, end: BranchEnd) -> Result<Self, SsiError> {
         let closed = end == BranchEnd::Closed;
-        let place = place_of(&points);
+        let place = Anchor::of(points.iter().copied()).offset();
         let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
         let first = dense(&points, &chords, closed)?;
@@ -326,26 +332,6 @@ impl Followed {
     }
 }
 
-/// **The place a branch's samples are read about**: on each axis the
-/// coordinate nearest zero where no other is more than twice it, and zero
-/// otherwise. There each sample's difference from it is exact, so a sample
-/// put back is the one it was.
-fn place_of(points: &[Point3<f64>]) -> Vec3<f64> {
-    let on = |axis: fn(&Point3<f64>) -> f64| {
-        let all = points.iter().map(axis);
-        let lo = all.clone().fold(f64::INFINITY, f64::min);
-        let hi = all.fold(f64::NEG_INFINITY, f64::max);
-        if 0.0 < lo && hi <= 2.0 * lo {
-            lo
-        } else if hi < 0.0 && lo >= 2.0 * hi {
-            hi
-        } else {
-            0.0
-        }
-    };
-    Vec3::new(on(|p| p.x), on(|p| p.y), on(|p| p.z))
-}
-
 /// The cubic spline through `points` at `params`, periodic for a loop,
 /// whose last point is its first again.
 fn dense(
@@ -432,7 +418,7 @@ mod tests {
     }
 
     /// **A branch far out has the curve it has at the origin**, each point
-    /// of its net rounded once as it is put back ([`place_of`]): the circle
+    /// of its net rounded once as it is put back ([`Anchor::of`]): the circle
     /// on a grid of 2⁻³¹ m, and the same samples 2²¹ m along each axis,
     /// where that grid is the numbers' own. Red where the samples are read
     /// about the origin: every step of the fit then rounds to that grid.
@@ -496,9 +482,9 @@ mod tests {
     /// **A carrier's last span at a node ends no farther from it than the
     /// last sample settled there** ([`Fitted::graded`]): an arc of
     /// curvature 1 whose samples halve their distance from 1e-3 to under
-    /// 1e-7, as the march's do, and which a few spans fit. Red where the grading
-    /// stops at the branch's own node cube, 1e-4 or more: a short edge cut
-    /// at the node is then read over one span from its cube outward.
+    /// 1e-7, as the march's do, and which a few spans fit. Red where the
+    /// grading stops at the branch's own node cube, 1e-4 or more: a short edge
+    /// cut at the node is then read over one span from its cube outward.
     #[test]
     fn a_carrier_is_graded_down_to_the_last_sample_at_a_node() {
         let mut turns: Vec<f64> = (0..15).rev().map(|k| 1e-3 * 0.5_f64.powi(k)).collect();

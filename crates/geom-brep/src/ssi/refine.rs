@@ -36,14 +36,15 @@
 //! **So is a reader past the certificate.** What a branch is read in (its
 //! boxes, its pad) is as wide as its spans are long, so a carrier the
 //! limbs certify can be refused where shorter spans would be read: a
-//! loop's turns, two arcs apart, a node's ray. A refusal of that kind is answered as limb 3's is, with no
-//! sample added: the branches it is of are asked again with every span that
-//! holds two gaps halved ([`refine_finer`]), and it stands where none does.
-//! What each branch was fitted to is kept with it for that ([`Finer`]).
-//! An accounting is not such a reader. The cells it spends are those no
-//! tube's box holds, a box is a span's hull with the tube's pad about it,
-//! and a shorter span's hull holds less: it asks for a wider tube where one
-//! may be proved (`ssi::accounted_r3`), and else its refusal stands.
+//! loop's turns, two arcs apart, a node's ray. A refusal of that kind is
+//! answered as limb 3's is, with no sample added: the branches it is of are
+//! asked again with every span that holds two gaps halved ([`refine_finer`]),
+//! and it stands where none does. What each branch was fitted to is kept with
+//! it for that ([`Finer`]). An accounting is not such a reader. The cells it
+//! spends are those no tube's box holds, a box is a span's hull with the
+//! tube's pad about it, and a shorter span's hull holds less: it asks for a
+//! wider tube where one may be proved (`ssi::accounted_r3`), and else its
+//! refusal stands.
 //!
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where every refused span is short
@@ -529,7 +530,7 @@ where
 
 /// **The fit's minimum** (C3): `states` given [`FEWEST_SAMPLES`]
 /// samples where it has fewer. Each round halves the
-/// longest gap whose midpoint settles ([`halve`]), so a polyline reaches
+/// longest gap whose midpoint settles ([`halve`]), so a branch reaches
 /// the minimum exactly.
 ///
 /// # Errors
@@ -1039,10 +1040,9 @@ mod tests {
     /// **A floor refinement cannot pass meets the step budget, typed,
     /// with the floor in its history.** The stand-in refuses the whole
     /// branch at a margin that does not move, as an enclosure's floor
-    /// would, so every round doubles the spans, and the samples from the round a
-    /// half is short of them; the round that would
-    /// overrun the context's 64 steps is not taken, and every round reads
-    /// the same margin.
+    /// would, so every round doubles the spans, and the samples from the round
+    /// a half is short of them; the round that would overrun the context's 64
+    /// steps is not taken, and every round reads the same margin.
     #[test]
     fn a_flat_margin_stops_at_the_step_budget_with_its_history() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();

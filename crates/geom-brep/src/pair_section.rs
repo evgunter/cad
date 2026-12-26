@@ -2895,7 +2895,7 @@ impl<T: Decide> PairSection<T> {
     /// end, the two at its two ends.
     ///
     /// Why the branch is that one: every point of a component lies within
-    /// its branch's pad, in its tube's pieces ([`CarriedComponent::pad`],
+    /// its branch's pad, in its pieces ([`CarriedComponent::pad`],
     /// closeness), and each cut end and the witness is a point of the
     /// component (the witness decided inside the ball, a cut end within the
     /// band's escalation edge of its boundary, where an open branch's end
@@ -3035,8 +3035,8 @@ impl<T: Decide> PairSection<T> {
     /// carrier, so that no chord cut from it straddles its span's ends:
     /// the span is `at` to `at` plus a turn, and the carrier is as it
     /// is. A circle, an ellipse or a spiric, whose parameter is an angle,
-    /// takes its witness at the new span's middle; a fitted loop, a periodic spline
-    /// with no start, keeps its own, which its reach is read about. A
+    /// takes its witness at the new span's middle; a fitted loop, a periodic
+    /// spline with no start, keeps its own, which its reach is read about. A
     /// component that is open is returned as it is.
     ///
     /// # Errors
@@ -3124,7 +3124,7 @@ pub struct FittedCarrier<T: Real> {
     /// How far the witness may stand from the loop, in metres
     /// ([`CarriedComponent::reach`]).
     pub reach: f64,
-    /// Its tube's pieces with the carrier's run over each
+    /// Its pieces with the carrier's run over each
     /// ([`CarriedComponent::runs`]).
     pub runs: Vec<TubeRun>,
     /// The node ends of a branch the march ended at a node
@@ -4097,7 +4097,7 @@ pub enum CarryRefusal {
     /// ([`geom::PieceWalkRefusal::refusal`]).
     Unwalked(geom::PieceWalkRefusal),
     /// A listed component's two cut ends, and its witness where it lists
-    /// one, lie on two marched arcs, each within its pad and in its tube's
+    /// one, lie on two marched arcs, each within its pad and in its
     /// pieces (`PairSection::ended_by`), so no reading tells which arc is
     /// the component's: near a grazing crossing the ball cuts the section
     /// twice within an arc's pad, and a component whose two cut ends both
@@ -4523,14 +4523,14 @@ pub struct CarriedComponent<T: Real> {
     /// not at the node escalates ([`CarriedSection::site`]).
     /// [`Self::pad`] is the widest of them.
     pub boxes: Vec<PadBox>,
-    /// **The tube's pieces with the carrier's run over each** (C2 limb
-    /// 3), in the carrier's order: a marched branch's narrow chain, with
-    /// an open arc's two end boxes of the tube; empty for a closed form, whose foot is
-    /// found in closed form. A site's foot is read over the run of every
-    /// piece it lies in, the least gap kept, and a site in none is not on
-    /// the component ([`Self::witness`]), so its parameter is the
-    /// certificate's place for it and the sites' order along the
-    /// component follows from the pieces'.
+    /// **The pieces that hold the component, with the carrier's run over
+    /// each** (C2 limb 3), in the carrier's order: a marched branch's narrow
+    /// chain, with an open arc's two end boxes of the tube; empty for a closed form,
+    /// whose foot is found in closed form. A site's foot is read over the run
+    /// of every piece it lies in, the least gap kept, and a site in none is
+    /// not on the component ([`Self::witness`]), so its parameter is the
+    /// certificate's place for it and the sites' order along the component
+    /// follows from the pieces'.
     pub runs: Vec<TubeRun>,
 }
 
@@ -4824,7 +4824,7 @@ impl<T: Decide> CarriedComponent<T> {
     /// site's orthogonal foot within the band's zero, its place along the
     /// component, or the span's end of an open one it stands past;
     /// otherwise the reading escalates. A point in no piece is not on the component: every point
-    /// of it lies in its tube's pieces. A component with no runs (a closed
+    /// of it lies in its pieces. A component with no runs (a closed
     /// form) reads its foot on the whole carrier. Where the component is
     /// read by its cells ([`Self::boxes`]) the pad is the widest of the
     /// boxes `p` lies in, each widened by the band's escalation, and
@@ -4886,7 +4886,7 @@ impl<T: Decide> CarriedComponent<T> {
                 .foot_within(p, (r0, r1), geom::mid_param(r0, r1), padded);
             foot = Some(foot.map_or(at, |f| f.least(at)));
         }
-        // Every point of the component lies in its tube's pieces: a point
+        // Every point of the component lies in its pieces: a point
         // in none is not on it, as a point in none of its boxes is not.
         // A closed form has no pieces, and reads its foot on the whole
         // carrier, in closed form.
@@ -5390,7 +5390,7 @@ impl<T: Decide> CarriedComponent<T> {
     }
 
     /// **Whether `w` lies on this component, as the carry reads it**
-    /// ([`Self::witness`]): within its pad and in its tube's pieces. The
+    /// ([`Self::witness`]): within its pad and in its pieces. The
     /// carry matches a listed component's cut ends and witness to a
     /// marched branch by this reading alone.
     ///
@@ -6760,7 +6760,7 @@ mod wiring {
     /// whose pieces run over `(0, 0.3)` and `(0.7, 1)`, the carrier's
     /// point at `t = 0.5` lies in neither, so it is not on the component,
     /// though it is on the carrier: every point of the component lies in
-    /// its tube's pieces. Red where a point in no piece falls back to the
+    /// its pieces. Red where a point in no piece falls back to the
     /// foot on the whole carrier, seeded at the span's start: the walk's
     /// restart reads it on, at `0.5`.
     #[test]

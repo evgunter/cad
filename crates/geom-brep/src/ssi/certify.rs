@@ -3967,11 +3967,10 @@ pub enum OneArcRefusal {
     /// section row does. A section the count lists as noded at the apex has its
     /// partner's tangent plane cutting the cone in two rulings, where the
     /// claim holds on a narrow enough cube, and the carrier is graded to
-    /// well inside the widest (`Fitted::graded`); in the poses read, a partner whose claim
-    /// needs a cube narrower than that, near the critical tilt, holds a
-    /// count's witness inside the widest cube first, which the march
-    /// refuses
-    /// (`SsiError::SeedInNode`) before any tube is read
+    /// well inside the widest (`Fitted::graded`); in the poses read, a partner
+    /// whose claim needs a cube narrower than that, near the critical tilt,
+    /// holds a count's witness inside the widest cube first, which the march
+    /// refuses (`SsiError::SeedInNode`) before any tube is read
     /// (`a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node`).
     NodeUnclaimed {
         /// Which end of the chain: `0` its start, `1` its end.
@@ -6974,9 +6973,9 @@ mod tests {
     /// **A link's box is its own span's, and not its neighbours'.** A
     /// quarter of the unit circle on eight even quintic spans, cut to the
     /// certificate's grid: a box reaches past the arc its link holds by its
-    /// polygon's sag alone. Red against the hull of the window's six control points,
-    /// two of which stand a span away on either side: it is over twice as
-    /// long.
+    /// polygon's sag alone. Red against the hull of the window's six control
+    /// points, two of which stand a span away on either side: it is over twice
+    /// as long.
     #[test]
     fn a_link_is_as_long_as_its_own_span() {
         let curve = quarter_circle();

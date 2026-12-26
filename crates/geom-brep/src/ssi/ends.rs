@@ -257,7 +257,8 @@ type Pcurves = (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>);
 /// write-back rule). Every carrier a section certifies passes here after
 /// its last change of control points (the fit, a node's grading, the
 /// Hermite candidate, a side's known row), and a loop by
-/// [`super::Fitted::on_grid`]; a carrier already on the grid is returned as it is.
+/// [`super::Fitted::on_grid`]; a carrier already on the grid is returned as it
+/// is.
 ///
 /// # Errors
 ///
@@ -929,36 +930,12 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// refuses, which these interior knots never make it do.
     fn graded(
         &self,
-        (end, level): (BranchEnd, u32),
+        at: (BranchEnd, u32),
         states: &[[f64; N]],
         carrier: NurbsCurve3<f64>,
     ) -> Result<NurbsCurve3<f64>, SsiError> {
-        let BranchEnd::Node { from, to } = end else {
-            return Ok(carrier);
-        };
-        let (Some(&[a0, a1]), Some(&[b0, b1])) = (states.first_chunk(), states.last_chunk()) else {
-            return Ok(carrier);
-        };
         let chord = |a: &[f64; N], b: &[f64; N]| libm::hypot(b[0] - a[0], b[1] - a[1]);
-        let length: f64 = states.windows(2).map(|w| chord(&w[0], &w[1])).sum();
-        let add = node_grades(
-            (from, to),
-            level,
-            &carrier.knot_values().breakpoints().collect::<Vec<_>>(),
-            ([chord(&a0, &a1), chord(&b0, &b1)], length),
-            (NODE_GRADES, carrier.degree()),
-        );
-        if add.is_empty() {
-            return Ok(carrier);
-        }
-        // Values strictly inside the domain, none laid more often than the
-        // degree less two, on a fit whose own knots are simple and on unit
-        // weights: the insertion has no refusal to give, and one that came
-        // would be a defect of the knot algebra, named rather than dropped.
-        let refused = |_| SsiError::UnsupportedCertificate {
-            what: "the node grading's knot insertion refused its interior knots",
-        };
-        carrier.refine_knots(&add).map_err(refused)
+        graded_toward_nodes(carrier, at, states, chord)
     }
 
     /// The certificate on a carrier and its wall images, and the branch.
@@ -1109,6 +1086,45 @@ fn runs_between(image: &NurbsCurve2<f64>, from: Point2<f64>, to: Point2<f64>) ->
 /// ([`runs_between`]).
 pub(crate) const HERMITE_IMAGE_ENDS: &str =
     "its wall image does not run from its crossing's chart point to the far crossing's";
+
+/// **`carrier` graded toward its node ends**, at the level given: knots
+/// inserted ([`node_grades`], at most [`NODE_GRADES`] an end) by the
+/// lengths `chord` reads between the branch's `samples`. The carrier as it
+/// is with no node end, or none to insert.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] where the knot insertion refuses,
+/// which these interior knots never make it do.
+pub(crate) fn graded_toward_nodes<P>(
+    carrier: NurbsCurve3<f64>,
+    (end, level): (BranchEnd, u32),
+    samples: &[P],
+    chord: impl Fn(&P, &P) -> f64,
+) -> Result<NurbsCurve3<f64>, SsiError> {
+    let (BranchEnd::Node { from, to }, [a0, a1, ..], [.., b0, b1]) = (end, samples, samples) else {
+        return Ok(carrier);
+    };
+    let length: f64 = samples.windows(2).map(|w| chord(&w[0], &w[1])).sum();
+    let add = node_grades(
+        (from, to),
+        level,
+        &carrier.knot_values().breakpoints().collect::<Vec<_>>(),
+        ([chord(a0, a1), chord(b0, b1)], length),
+        (NODE_GRADES, carrier.degree()),
+    );
+    if add.is_empty() {
+        return Ok(carrier);
+    }
+    // Values strictly inside the domain, none laid more often than the
+    // degree less two, on a fit whose own knots are simple and on unit
+    // weights: the insertion has no refusal to give, and one that came
+    // would be a defect of the knot algebra, named rather than dropped.
+    let refused = |_| SsiError::UnsupportedCertificate {
+        what: "the node grading's knot insertion refused its interior knots",
+    };
+    carrier.refine_knots(&add).map_err(refused)
+}
 
 /// **The knots that grade a carrier toward its node ends**, at grade
 /// `level` ([`Ends::graded`]'s rule, on any lane): at `t_n ± L·rᵏ` from
