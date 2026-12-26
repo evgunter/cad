@@ -145,7 +145,12 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// that it ran. The entries about the parting are the same in both runs.
 /// Nothing else in a row moved: with `step` put back the digest is the
 /// one before.
-const DIAGNOSIS_DIGEST: u64 = 0xea95_4048_e2e2_4d3f;
+///
+/// **Re-pinned for `start` and for the entries of a profile's list**
+/// (`LoopEntry`): a chain's first step is stored under a name of its own,
+/// and a loop as drawn. Both are in the preimage a profile's ids are
+/// minted from, so every id minted after it moved: a spelling change.
+const DIAGNOSIS_DIGEST: u64 = 0x78d9_f666_a984_808f;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

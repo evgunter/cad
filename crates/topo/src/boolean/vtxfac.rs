@@ -1029,7 +1029,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         piercing,
         vertex,
         tips,
-        &datum,
+        (&crate::star::Around::plane(n_pierced.vec()), &datum),
         Some(&partners),
         band,
     )?;
@@ -1426,7 +1426,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -4825,6 +4825,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
+                        predicate: geom_brep::EntersRead::Enters.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 })
@@ -4851,6 +4852,7 @@ mod tests {
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
+                    predicate: BoundSideRead::SectorSideCurved.erased(),
                 },
                 by,
             })
@@ -6390,7 +6392,7 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
-            &[],
+            (&crate::star::Around::plane(Vec3::<f64>::unit_z()), &[]),
             None,
             band,
         )

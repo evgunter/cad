@@ -2945,7 +2945,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 /// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
-    let order = profile::OrderFault::FarEndAnchorWithoutFillet;
+    let order = profile::OrderFault::NoFirstLeg;
     let cases = [
         (
             ProgramRefusal::Transition {
@@ -2963,7 +2963,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 kind: order.kind(),
                 rendered: order.to_string(),
             },
-            vec!["loop 1 step 3", "no fillet is open here"],
+            vec!["loop 1 step 3", "nothing is drawn yet"],
         ),
         (
             ProgramRefusal::Trace(editor_core::TraceRefusal {
