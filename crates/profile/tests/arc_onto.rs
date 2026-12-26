@@ -453,6 +453,85 @@ fn leaving_at(theta: f64) -> Step<f64> {
     })
 }
 
+/// What the program does, for comparing two spellings of one leg: the
+/// step it refuses at and the refusal, or the verdict of validation on
+/// the loop it closes.
+fn outcome(steps: &[Step<f64>]) -> Result<(), (usize, String)> {
+    let lp = try_replay_at::<f64>(steps).map_err(|e| match &e.kind {
+        ReplayErrorKind::Path(source) => (e.step(), format!("{:?}", source.kind())),
+        other => (e.step(), format!("{other:?}")),
+    })?;
+    ConstructedProfile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .map(|_| ())
+        .map_err(|e| (steps.len(), e.to_string()))
+}
+
+/// **A flat `arc_onto` is judged by the line it draws**, at its start and
+/// at its end, as the flat `arc_to` that draws the same line is. The leg
+/// is 2 long from `(2, 0)`, so a direction `n·ε/2` from `+x` is `n·ε` off
+/// at its end, and the written arrival is within ε of the line there. The
+/// derived departure is as far off the line on its other side, so each
+/// row's verdict would move if a joint read it or the arrival.
+#[test]
+fn a_flat_arc_onto_is_judged_by_the_line_it_draws() {
+    let (eps, k) = (tol().get().eps, tol().get().k);
+    let accepted: Result<(), (usize, PathErrorKind)> = Ok(());
+    let refused = |step, kind| Err((step, kind));
+    for side in [1.0, -1.0] {
+        let slope = |n: f64| side * n * eps / 2.0;
+        for lead in [
+            with(leg_end(), &[Step::Tangent]),
+            vec![Step::At(pt(2.0, 0.0)), toward(1.0, 0.0)],
+        ] {
+            let leg = lead.len();
+            for (line, arrives, turns, want) in [
+                // The departure: smooth, in band, and off.
+                (0.5, -0.4, None, accepted),
+                (1.7, 2.55, None, refused(leg, PathErrorKind::Escalated)),
+                (
+                    k + 0.3,
+                    k + 1.2,
+                    None,
+                    refused(leg, PathErrorKind::DepartureOffDirection),
+                ),
+                // The corner after it: a turn off the line itself.
+                (
+                    0.5,
+                    -0.4,
+                    Some(k + 0.2),
+                    refused(leg + 1, PathErrorKind::Escalated),
+                ),
+                (0.5, -0.4, Some(k + 0.8), accepted),
+            ] {
+                let end = pt(4.0, 2.0 * slope(line));
+                let flat = Step::ArcOnto(DirectedTarget::Point {
+                    p: end,
+                    dir: Direction::Angle(slope(arrives)),
+                });
+                let bulge = Step::ArcTo(profile::ArcData::Bulge {
+                    target: Target::Point(end),
+                    b: 0.0,
+                });
+                let mut tail = vec![];
+                if let Some(turn) = turns {
+                    tail.extend([Step::Angle(slope(turn)), Step::Line(2.0)]);
+                }
+                tail.extend([to(2.0, 3.0), Step::LineTo(Target::Start)]);
+                let [onto, arc] =
+                    [flat, bulge].map(|leg| outcome(&with(with(lead.clone(), &[leg]), &tail)));
+                let what = format!("{lead:?}, side {side}, line {line}, turn {turns:?}");
+                assert_eq!(onto, arc, "{what}: as the flat `arc_to`");
+                assert_eq!(
+                    onto,
+                    want.map_err(|(step, kind)| (step, format!("{kind:?}"))),
+                    "{what}"
+                );
+            }
+        }
+    }
+}
+
 /// A derived departure in the bound direction's reverse is a cusp, not a
 /// departure that agrees along the same line.
 #[test]

@@ -2,11 +2,12 @@
 id: an-op-over-an-assembly-answers-only-for-what-it-made
 kind: issue
 title: After an op over an assembly, cells carried unchanged between two pieces keep their meeting unread, the op reads what it made once (a touch recorded, an overlap from added material reported), and nothing but records rides the body (Ev, PR 7068, decision 3)
-status: open
+status: parked
 opened: 2026-11-18
 priority: P1
 cost: M
 refs: [the-at-rest-gate-certifies-embedding, a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool, the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean, a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census]
+blocked_on: [the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean, the-at-rest-gate-certifies-embedding]
 ---
 
 
@@ -60,9 +61,9 @@ Nothing rides the finished body for this but its contact records.
   `editor_core`'s `distribute::assembled`, which sets a fresh
   `product::Census` over the cut pieces: every pair is decided again.
   That is the measured defect of
-  `work/tally/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`
+  `work/bypiece/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`
   (P1: `(bolt ⊔ plate) − pin` raises one finding to six), and
-  `work/tally/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
+  `work/bypiece/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
   retires the distribution for the kernel's whole-body op.
   `work/heldrecords/a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census.md`
   is the same subject. This row's rule is their "done when".
@@ -178,3 +179,10 @@ in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`, which
 build two solids a side. To reproduce the shell the gate passes, revert
 `section_loops::may_hold` to `Ok(true)`: no tier-3 check reads a shell
 whose faces cross each other (no embedding certificate is built).
+
+## What is left (2026-12-26)
+
+Pieces A, B and D are built, or in review (PRs 11130, 11327, 11330). Left:
+piece C, `the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean`,
+and piece E (pin 4), which waits for the gate of
+`work/embedgate/the-at-rest-gate-certifies-embedding.md`.

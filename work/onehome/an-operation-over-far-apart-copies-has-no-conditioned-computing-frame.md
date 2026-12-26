@@ -62,3 +62,14 @@ its node's twist and asks the session box of the image there, not of
 where the body stands in its space, so a body inside the box can refuse
 under a twist that carries it out. The twist is a test lever that should
 change no verdict.
+
+## Read 2026-12-26 (nothing run)
+
+The product's refusal is as the OFFER note left it: the graft in
+`crates/editor-core/src/product.rs` maps `GraftIn::Moved(findings)` to
+`ProductError::ProductInvalid { findings }`, with no word of the computing
+frame. The node to name is in scope there, since the `GraftIn::Motion` arm
+beside it uses it, so the product's wording can be fixed apart from the
+frame question. `Framed::computing_among`
+(`crates/editor-core/src/eval/framed.rs`) still takes the first operand in
+its space's coordinates, else the first.

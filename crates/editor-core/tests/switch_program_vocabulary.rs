@@ -88,8 +88,8 @@
 //! `LoopProgram` at `LoopProgram::resolve`, `ProgramStep` at
 //! `res_step`, `ProgramArcData` at `res_spec`, `ProgramTarget` at
 //! `res_target`, `ProgramDirectedTarget` at `res_directed_target`,
-//! `ProgramDirection` at `res_direction`: each matches the document form and BUILDS the kernel
-//! one. The compiler forces a new variant through every match that
+//! `ProgramDirection` at `res_direction`: each matches the document form
+//! and BUILDS the kernel one. The compiler forces a new variant through every match that
 //! consumes it, so it cannot ship unnoticed; but every one of those
 //! arms may legally resolve it into an EXISTING kernel form, and when
 //! one does, every kernel-anchored clause here stays green while the
@@ -267,6 +267,11 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|kind| ProgramStep::LineTo(target_witness(*kind))),
     );
+    // The two targets that `line_to` lowers to a verb of the kernel's own.
+    steps.extend([
+        ProgramStep::LineTo(ProgramTarget::AtX(len(3.25))),
+        ProgramStep::LineTo(ProgramTarget::AtY(len(4.25))),
+    ]);
     steps.extend(
         ArcMode::ALL
             .iter()
@@ -628,7 +633,13 @@ fn every_table_verb_is_a_document_program() {
             authored.len()
         );
         for (i, (step, verb)) in authored.iter().zip(lifted.iter()).enumerate() {
-            let from = variant_name(&format!("{step:?}"));
+            // `line_to` a coordinate is its own verb in the kernel's table.
+            let from = match step {
+                ProgramStep::LineTo(ProgramTarget::AtX(_) | ProgramTarget::AtY(_)) => {
+                    "LineToCoordinate".to_owned()
+                }
+                step => variant_name(&format!("{step:?}")),
+            };
             let to = variant_name(&format!("{verb:?}"));
             assert_eq!(
                 to,
@@ -787,6 +798,7 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
@@ -879,6 +891,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Cusp
         | profile::Step::Turn(_)
         | profile::Step::Line(_)
+        | profile::Step::LineToCoordinate { .. }
         | profile::Step::LineTo(_)
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
@@ -1477,6 +1490,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
             (Direction::Toward { dy, .. }, A::DirY) => Some(dy),
             _ => None,
         },
+        (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::X,
+                at,
+            },
+            A::TargetX,
+        )
+        | (
+            S::LineToCoordinate {
+                axis: profile::CoordinateAxis::Y,
+                at,
+            },
+            A::TargetY,
+        ) => Some(*at),
         (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
         (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
         (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
@@ -1810,5 +1837,69 @@ fn lifting_then_erasing_is_erasing_the_recording() {
             erased,
             "loop {l}: the authored program erases to its recording's shape"
         );
+    }
+}
+
+/// **The lift writes an `arc_onto`'s direction as it was recorded**, each
+/// number in its own place, and two steps that differ in one number of it
+/// are two programs.
+#[test]
+fn a_recorded_arrival_direction_is_lifted_and_compared_by_each_number() {
+    use profile::{DirectedTarget, Direction, Step};
+    let p = geom_core::Point2::new(8.5, 1.25);
+    let toward = |dx, dy| Direction::Toward { dx, dy };
+    let dirs = [
+        (Direction::Angle(0.35), ProgramDirection::Angle(ang(0.35))),
+        (Direction::Angle(0.36), ProgramDirection::Angle(ang(0.36))),
+        (
+            toward(0.4, 0.7),
+            ProgramDirection::Toward {
+                dx: scl(0.4),
+                dy: scl(0.7),
+            },
+        ),
+        (
+            toward(0.5, 0.7),
+            ProgramDirection::Toward {
+                dx: scl(0.5),
+                dy: scl(0.7),
+            },
+        ),
+        (
+            toward(0.4, 0.8),
+            ProgramDirection::Toward {
+                dx: scl(0.4),
+                dy: scl(0.8),
+            },
+        ),
+    ];
+    let mut lifted = Vec::new();
+    for (dir, written) in dirs {
+        for (target, stored) in [
+            (
+                DirectedTarget::Point { p, dir },
+                ProgramDirectedTarget::Point {
+                    p: len2([8.5, 1.25]),
+                    dir: written.clone(),
+                },
+            ),
+            (
+                DirectedTarget::Start { dir },
+                ProgramDirectedTarget::Start { dir: written },
+            ),
+        ] {
+            let program = LoopProgram::from_recorded(&[Step::ArcOnto(target)]).expect("it lifts");
+            assert_eq!(
+                program,
+                LoopProgram::Chain(vec![ProgramStep::ArcOnto(stored)]),
+                "{target:?}"
+            );
+            lifted.push(program);
+        }
+    }
+    for (i, a) in lifted.iter().enumerate() {
+        for b in &lifted[i + 1..] {
+            assert_ne!(a, b);
+        }
     }
 }

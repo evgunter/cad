@@ -66,10 +66,10 @@ use pncad::profile::path::program::{
 };
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, DirectedTarget, Direction,
-    PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure,
-    SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay,
-    replay_open, replay_recording,
+    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
+    Direction, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind,
+    ReplayStructure, SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -126,6 +126,10 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
         Verb::Turn => Step::Turn(0.0),
         Verb::Line => Step::Line(0.01),
         Verb::LineTo => Step::LineTo(target),
+        Verb::LineToCoordinate => Step::LineToCoordinate {
+            axis: CoordinateAxis::X,
+            at: 0.01,
+        },
         Verb::ArcTo => Step::ArcTo(arc),
         Verb::EllipseTo => Step::EllipseTo {
             c: Point2::origin(),
@@ -245,6 +249,24 @@ pub fn fresh_target(kind: TargetKind) -> Target<f64> {
 /// [`fresh_target`]'s point, so the arc bends.
 pub(crate) fn fresh_direction() -> Direction<f64> {
     Direction::Angle(core::f64::consts::FRAC_PI_2)
+}
+
+/// **`dir` written in the other form**, the same direction. A component
+/// that is nothing but an angle's rounding is written as zero.
+pub(crate) fn in_the_other_form(dir: Direction<f64>) -> Direction<f64> {
+    match dir {
+        Direction::Angle(theta) => {
+            let (dy, dx) = pncad::geom_core::Real::sin_cos(theta);
+            let whole = |c: f64| if c.abs() < 1.0e-15 { 0.0 } else { c };
+            Direction::Toward {
+                dx: whole(dx),
+                dy: whole(dy),
+            }
+        }
+        Direction::Toward { dx, dy } => {
+            Direction::Angle(pncad::geom::Azimuth::of(dy, dx).near(0.0))
+        }
+    }
 }
 
 /// Where an `arc onto`'s target ends.
@@ -367,9 +389,9 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// ([`Self::step`]), taken to draw a row's fields and to preview; a
 /// step written in the view comes back through [`Self::written`],
 /// which keeps every argument the view did not move as it was written.
-/// A step that lowers against the pen — a trace's crossing or heading,
-/// a written coordinate along a heading — has no view outside an
-/// evaluation, and is held, shown and committed as written.
+/// A step that lowers against the pen — to a trace's crossing, or along
+/// its heading — has no view outside an evaluation, and is held, shown
+/// and committed as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeldStep(LoopProgram<Formula>);
 
@@ -535,9 +557,9 @@ impl HeldStep {
     }
 
     /// **Whether the step lowers against the pen its prefix leaves** —
-    /// heads along a trace, or runs to a trace's crossing or a written
-    /// coordinate — read off its shape: only an evaluation replays the
-    /// prefix such a step reads.
+    /// heads along a trace, or runs to its crossing
+    /// ([`pncad::document::pen_run`]) — read off its shape: only an
+    /// evaluation replays the prefix such a step reads.
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         pncad::document::pen_run(self.shape()).is_some()
@@ -3747,6 +3769,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::LineTo(_)
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
@@ -3774,7 +3797,9 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => &[(LegPlace::Ends, false)],
+        Verb::LineTo | Verb::LineToCoordinate | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
+            &[(LegPlace::Ends, false)]
+        }
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3944,6 +3969,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
         | Step::CloseTo
@@ -4015,6 +4041,7 @@ impl<'a> Shared<'a> {
             | Step::Cusp
             | Step::Turn(_)
             | Step::Line(_)
+            | Step::LineToCoordinate { .. }
             | Step::LineTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
@@ -4081,6 +4108,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
         | Step::FarEndTo(_)
         | Step::CloseTo
@@ -4559,7 +4587,12 @@ impl Site {
         });
         let last_straight = (1..before.len())
             .rev()
-            .filter(|&k| matches!(before[k], Step::Line(_) | Step::LineTo(_)))
+            .filter(|&k| {
+                matches!(
+                    before[k],
+                    Step::Line(_) | Step::LineTo(_) | Step::LineToCoordinate { .. }
+                )
+            })
             .find_map(|k| pen(&before[..k]).zip(pen(&before[..=k])))
             .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
             .filter(|length| length.is_finite() && *length > 0.0);
@@ -4669,7 +4702,7 @@ impl Site {
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = match step {
-            Step::LineTo(_) => self.bound,
+            Step::LineTo(_) | Step::LineToCoordinate { .. } => self.bound,
             _ => false,
         };
         let target = self.target(placing, ahead);
@@ -4805,6 +4838,16 @@ impl Site {
                 };
                 let dir = at.dir().unwrap_or_else(fresh_direction);
                 *at = ending(end, self.arriving(to, dir, placing.side, grid));
+            }
+            // The coordinate that the heading covers more of.
+            Step::LineToCoordinate { axis, at } => {
+                let end = self.landing(grid, target);
+                let level = self.heading.is_none_or(|[dx, dy]| dx.abs() >= dy.abs());
+                (*axis, *at) = if level {
+                    (CoordinateAxis::X, end.x)
+                } else {
+                    (CoordinateAxis::Y, end.y)
+                };
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
             Step::ArcTo(arc) => spec(0, arc),
@@ -5306,7 +5349,8 @@ mod tests {
     use pncad::document::{EvalError, SlotId};
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{
-        ArcData, ArcSide, PathErrorKind, ProfileError, SketchPlane, Step, Target, TipState, Verb,
+        ArcData, ArcSide, DirectedTarget, Direction, PathErrorKind, ProfileError, SketchPlane,
+        Step, Target, TipState, Verb,
     };
 
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
@@ -6453,6 +6497,44 @@ mod tests {
             switched(&before, home, retargeted(home, away));
         }
 
+        // An arc known by its arrival, in either form of a direction, its
+        // end switched home and back, and its direction's form switched.
+        let dirs = [
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 0.3, dy: -0.4 },
+        ];
+        let onto = |target| Step::ArcOnto(target);
+        for (before, returns, dir) in [(&turned[..], true), (&tangent, false), (&before, true)]
+            .into_iter()
+            .flat_map(|(before, returns)| dirs.map(|dir| (before, returns, dir)))
+        {
+            let ended = Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.005, 0.012)),
+            });
+            let fresh = Target::Point(p(0.001, 0.001));
+            let now = switched(before, ended, onto(super::ending(fresh, dir)));
+            let Step::ArcOnto(at) = now else {
+                panic!("an arc onto: {now:?}");
+            };
+            let written = at.dir().expect("a point is arrived at along a direction");
+            assert_eq!(
+                matches!(written, Direction::Angle(_)),
+                matches!(dir, Direction::Angle(_)),
+                "the form asked for"
+            );
+            let other = super::in_the_other_form(written);
+            clean(before, onto(super::ending(super::end_of(&at), other)));
+            // No arc leaves along the line away from the start to it.
+            if !returns {
+                continue;
+            }
+            let home = switched(before, now, onto(super::re_ended(&at, Target::Start)));
+            let Step::ArcOnto(at) = home else {
+                panic!("an arc onto: {home:?}");
+            };
+            switched(before, home, onto(super::re_ended(&at, fresh)));
+        }
+
         // An end straight ahead is a bulge of nothing.
         for (before, end) in [
             (&tangent[..], p(0.02, 0.0)),
@@ -6470,6 +6552,42 @@ mod tests {
                 "{now:?}"
             );
         }
+    }
+
+    /// **An `arc onto`'s direction outlives a switch of its end or of its
+    /// form**: the end takes it along wherever both write one, and the
+    /// other form names the same direction.
+    #[test]
+    fn an_arrival_direction_outlives_a_switch_of_its_end_or_form() {
+        use super::{in_the_other_form, re_ended};
+        let end = Target::Point(Point2::new(0.004, 0.015));
+        // These hold no equality of their own.
+        let same = |a: &dyn core::fmt::Debug, b: &dyn core::fmt::Debug| {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        };
+        for dir in [
+            Direction::Angle(-2.1),
+            Direction::Toward { dx: -3.0, dy: 4.0 },
+        ] {
+            let at = super::ending(end, dir);
+            let home = re_ended(&at, Target::Start);
+            same(&home, &DirectedTarget::Start { dir });
+            same(&re_ended(&home, end), &at);
+            let arriving = re_ended(&at, Target::StartArriving);
+            same(&arriving, &DirectedTarget::<f64>::StartArriving);
+        }
+        let Direction::Toward { dx, dy } = in_the_other_form(Direction::Angle(-2.1)) else {
+            panic!("an angle's other form is a ray");
+        };
+        assert!((dy.atan2(dx) + 2.1).abs() < 1.0e-15, "({dx}, {dy})");
+        same(
+            &in_the_other_form(Direction::Angle(core::f64::consts::FRAC_PI_2)),
+            &Direction::Toward { dx: 0.0, dy: 1.0 },
+        );
+        same(
+            &in_the_other_form(Direction::Toward { dx: -3.0, dy: 4.0 }),
+            &Direction::Angle(4.0_f64.atan2(-3.0)),
+        );
     }
 
     /// **Every verb's hover is its meaning, then the states it

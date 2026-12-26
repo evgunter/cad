@@ -40,7 +40,6 @@ from pncad import (
     LoftMatch,
     Node,
     Open,
-    VarDecl,
     VarName,
     Pose2Def,
     PoseDef,
@@ -62,6 +61,7 @@ from pncad import (
     circle_split,
     deg,
     evaluate,
+    import_step,
     load,
     m,
     mm,
@@ -299,13 +299,12 @@ class TestHeatsinkFins(unittest.TestCase):
             )
         )
         fin = doc.insert(Node.extrude(profile, Formula.length_in(0.8125, m)))
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(doc.parse_formula("fins"))))
-        row = doc.insert(
-            Node.linear_pattern(
-                VarName("k"), fin, doc.space(fin), [("x", Formula.length_in(0.3125, m))]
-            )
+        row = doc.linear_pattern(
+            doc.parse_formula("fins"),
+            fin,
+            doc.space(fin),
+            [("x", Formula.length_in(0.3125, m))],
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(row)]))
         fins = doc.insert(Node.union(row), label="fins")
         return doc, row, fins
 
@@ -4009,6 +4008,74 @@ class TestTubeAndHollowTube(unittest.TestCase):
         self.assertEqual(caught.exception.kind, "tube")
 
 
+class TestBearingplate(unittest.TestCase):
+    """`bearingplate` (demos/tour/src/bearingplate.rs): a NEMA 17 bracket
+    imported from its STEP file, and a bearing plate made to fit it."""
+
+    BRACKET = (
+        Path(__file__).resolve().parents[2]
+        / "step-import/tests/fixtures/wild/occ-oss/b123d_nema17_bracket.step"
+    )
+    #: The bracket's volume (m^3) as Open CASCADE reads the same file
+    #: (`b123d_nema17_bracket.step.expect`).
+    BRACKET_VOLUME = 7061.1553017856795e-9
+
+    def test_the_bracket_imports_and_the_plate_meets_its_closed_form(self):
+        bracket = import_step(self.BRACKET.read_bytes()).body
+        self.assertAlmostEqual(
+            pinned(bracket).volume, self.BRACKET_VOLUME, delta=1e-17
+        )
+
+        # The plate, its spigot down: every size typed in, where the scene
+        # reads the bracket's off the bracket. In metres.
+        half, pitch, screw, dowel = 20.5e-3, 31e-3, 1.65e-3, 1e-3
+        spigot, bearing, shaft = 15.9e-3, 11e-3, 7e-3
+        flange, top, floor = 3e-3, 9e-3, 2e-3
+        past = (-1e-3, 10e-3)
+
+        doc = Doc()
+        root = rod(doc, 0, 0, spigot, (0, flange))
+        square = (-half, half)
+        body = doc.insert(
+            Node.union([root, slab(doc, square, square, (flange, top), on=root)])
+        )
+        rods = [(0, 0, bearing, (floor, past[1])), (0, 0, shaft, past)]
+        rods += [
+            (x, y, screw, past)
+            for x in (-pitch / 2, pitch / 2)
+            for y in (-pitch / 2, pitch / 2)
+        ]
+        between = (16e-3 + half) / 2
+        rods += [(0, y, dowel, past) for y in (-between, between)]
+        for cx, cy, r, z in rods:
+            body = doc.insert(Node.subtract(body, rod(doc, cx, cy, r, z, on=root)))
+
+        def disc(r):
+            return math.pi * r * r
+
+        plate = (4 * half**2 - 4 * disc(screw) - 2 * disc(dowel)) * (top - flange)
+        expected = (
+            plate + disc(spigot) * flange
+            - disc(bearing) * (top - floor) - disc(shaft) * floor
+        )
+        self.assertAlmostEqual(volume_of(doc, body), expected, delta=1e-17)
+
+    def test_an_imported_body_is_still_only_measured_and_meshed(self):
+        """G20: no door of `Body` reads a face or takes a tool, so the
+        bracket can be neither measured for its plate nor drilled.
+
+        If this fails, a door has been built: change the audit's row."""
+        body = import_step(self.BRACKET.read_bytes()).body
+        self.assertEqual(
+            sorted(n for n in dir(body) if not n.startswith("_")),
+            [
+                "mass_properties", "tessellate", "validate", "validate_closed",
+                "validate_geometric", "validate_geometric_measured",
+                "validate_pseudomanifold",
+            ],
+        )
+
+
 class TestNamedGapsAreStillGaps(unittest.TestCase):
     """The NO rows' gaps, asserted as absences.
 
@@ -4554,20 +4621,16 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             doc.insert(Node.subtract(halves, other))
         self.assertEqual(caught.exception.variant, "ambiguous_output")
 
-        doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(3)))
-        family = doc.insert(
-            Node.linear_pattern(VarName("k"), box, doc.space(box), [("x", Formula.length_in(4, m))])
+        family = doc.linear_pattern(
+            3, box, doc.space(box), [("x", Formula.length_in(4, m))]
         )
-        doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
         self.assertEqual(evaluate(doc).value(family).kind, "family")
         grouped = doc.insert(Node.union(family))
         self.assertEqual(evaluate(doc).value(grouped).kind, "boolean")
 
         # The subtract of each member, `{k: row[k] - other}`, is
         # evaluated once per member and yielded beside the row...
-        k = doc.var(VarName("k"))
-        cut = doc.insert(Node.subtract(family[k], other))
-        doc.apply(DocEdit.set_yields(k, [doc.output(family), doc.output(cut)]))
+        cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], other)))
         value = evaluate(doc).value(cut)
         self.assertEqual([at for at, _ in value.members()], [[0], [1], [2]])
 

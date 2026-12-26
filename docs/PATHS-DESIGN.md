@@ -30,7 +30,9 @@ verb after another. The chain is typed so that:
 - **no step changes what another step means.**
 
 The chain is the profile's definition, and its segments are derived from
-it. Nothing here solves a constraint: every step is a closed form.
+it. Nothing here solves a constraint: every step is a closed form of the
+numbers it reads. Some of those may be solved for before the steps run
+(DESIGN `[sketches]`), and no step knows which.
 
 ## 2. The core
 
@@ -103,8 +105,14 @@ A pose is a point and a direction. The entry takes them in two steps:
 **A leg either takes its departure from the tip, or its own data fix
 it.**
 
-- **Bearing-taking**: `line(len)`, and `arc_to` with `Sweep`, `ArcLen`
-  or `End`. They need a `Directed` tip.
+- **Bearing-taking**: `line(len)`, `line_to` a written `x` or `y`, and
+  `arc_to` with `Sweep`, `ArcLen` or `End`. They need a `Directed` tip.
+  - `line_to(AtX(x))` and `line_to(AtY(y))` run to where the bearing
+    meets the coordinate. The end keeps the coordinate as it was
+    written, so the next leg leaves from that number. One that the
+    bearing meets behind the tip, or outside the session box, or not at
+    all, is refused `CoordinateUnreached`, and one that the tip stands on
+    `CoordinateAtDeparture`.
 - **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
   with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
   `Directed` tip the departure they derive is checked against it:
@@ -446,7 +454,7 @@ which every authoring scalar can.
 | `start(p)` | → plain point |
 | `.angle(θ)`, `.toward(dx, dy)` | Point → Directed |
 | `.tangent()`, `.cusp()`, `.turn(δ)` | leg end → Directed |
-| `line(len)` | Directed → leg end |
+| `line(len)`, `line_to(AtX(x))`, `line_to(AtY(y))` | Directed → leg end |
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |
@@ -556,6 +564,6 @@ kind.
 
 ## 7. Out of scope
 
-- constraint solving;
+- constraint solving (DESIGN `[sketches]`);
 - paths that leave their plane;
 - a fillet onto a spline (§2).

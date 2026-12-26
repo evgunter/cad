@@ -669,7 +669,8 @@ fn ended(path: bool, steps: &[Step<f64>], deep: usize) -> Option<Vec<Step<f64>>>
     None
 }
 
-/// Whether `steps` hold a fillet that is not drawn yet: the side it waits for may be one that no value of it can take.
+/// Whether `steps` hold a fillet that is not drawn yet: the side it waits
+/// for may be one that no value of it can take.
 fn waits(path: bool, steps: &[Step<f64>]) -> bool {
     let drawn = short(path, steps)
         .and_then(|short| short.prefix)

@@ -44,8 +44,8 @@
 //! # What is NOT here, and the consequence
 //!
 //! The document's own step vocabulary. `ProgramStep`, `ProgramTarget`,
-//! `ProgramDirectedTarget`, `ProgramDirection`, `ProgramArcData` and `LoopProgram` derive serde where they are
-//! declared, so the document form IS the persisted form: there is one
+//! `ProgramDirectedTarget`, `ProgramDirection`, `ProgramArcData` and
+//! `LoopProgram` derive serde where they are declared, so the document form IS the persisted form: there is one
 //! spelling of a verb in this crate and nothing to keep in step with
 //! anything. What that costs is that a RENAME in `program.rs` is a
 //! FORMAT change — held by two rows in

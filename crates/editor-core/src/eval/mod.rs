@@ -1711,9 +1711,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
-    /// RESERVED empty slot: the solved witness assignment, filled by
-    /// the sketch solver `docs/DESIGN.md` `[open.sketch-solver]` adopts
-    /// when constraint-driven sketches have a consumer.
+    /// RESERVED empty slot, from the earlier form of the sketch
+    /// contract; it goes when `docs/DESIGN.md` `[sketches]` is built.
     pub witness: WitnessSlot,
     /// The node's input-content hash (spec D4) — the memo currency.
     pub content_key: ContentKey,
@@ -1956,9 +1955,8 @@ pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
-/// D2): no solver is in the tree, and `docs/DESIGN.md`
-/// `[open.sketch-solver]` adopts one when constraint-driven sketches
-/// have a consumer.
+/// D2): no solver is in the tree, and the stub goes when
+/// `docs/DESIGN.md` `[sketches]` is built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WitnessSlot {}
 
@@ -3387,10 +3385,8 @@ pub enum NodeErrorKind {
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
-    /// sketch solver is in the tree (`docs/DESIGN.md`
-    /// `[open.sketch-solver]`, which waits on constraint-driven
-    /// sketches having a consumer): the arm exists so the solver lands
-    /// as logic, not a schema change.
+    /// sketch solver is in the tree. The arm is the earlier form of the
+    /// refusal that `docs/DESIGN.md` `[sketches.drawing]` asks for.
     WitnessBifurcation(crate::witness::WitnessBifurcation),
     /// An `InstantiatePart` node could not produce its part's placed
     /// body (ASM-2A D-3). The reference names WHICH document was being
@@ -9295,10 +9291,6 @@ where
         node,
         &crate::param_source::definitions_of(doc),
         &|var| doc.selection(var),
-        &|var| {
-            doc.pick_path(doc.through_sources(var).read)
-                .map(|(_, path)| path)
-        },
         &slot_values,
         &nominal_values,
         input.payload(),
@@ -9750,13 +9742,6 @@ mod tag {
             AT = 1,
             FAMILY = 2,
         }
-        /// The word before a node's picked reads ([`crate::VarDef::Pick`]),
-        /// written only by a node holding one; then each picked read's
-        /// place among the node's body seats, its path's length and the
-        /// path, step by step.
-        pick {
-            READS = 1,
-        }
         /// What a constraint states: a mate or a value
         /// ([`crate::mate::ConstraintKind`]).
         constraint_kind {
@@ -9928,10 +9913,13 @@ mod tag {
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
         /// count under `COUNT` — (tag, payload) throughout, so
-        /// structure can never alias float data.
+        /// structure can never alias float data. Which coordinate a leg's
+        /// end keeps is a word alone, before the coordinate's own `FLOAT`.
         step {
             FLOAT = 2,
             COUNT = 3,
+            COORDINATE_X = 4,
+            COORDINATE_Y = 5,
         }
         /// A step's target, where a verb carries one: the entry
         /// vertex, an authored point (followed by its coordinates), or
@@ -10071,7 +10059,6 @@ fn content_key<'d, T>(
     node: &crate::node::Node<ProfileProgram>,
     defs: crate::param_source::Definitions<'_, '_>,
     selections: &dyn Fn(crate::VarId) -> Option<&'d crate::var::Select>,
-    picks: &dyn Fn(crate::VarId) -> Option<Vec<crate::VarId>>,
     slot_values: &slots::SlotValues<T>,
     nominal_values: &slots::SlotValues<f64>,
     payload_values: Option<&Payload<T>>,
@@ -10693,6 +10680,8 @@ where
         | Node::Split { target: _, tool: _ }
         | Node::Mirror { body: _, plane: _ } => {}
     }
+    // A picked read's path is among the pose words
+    // (`wire::pose::key_words`), which go over every operand.
     let indexed: Vec<(usize, usize)> = node
         .body_reads()
         .into_iter()
@@ -10725,25 +10714,6 @@ where
             h.write_u64(keys.len() as u64);
             for key in keys {
                 h.write_u64(key.len() as u64);
-            }
-        }
-    }
-    // A pick of a pick reads by its whole path ([`Doc::pick_path`]): the
-    // inner pick can move where the outer one's own steps do not.
-    let picked: Vec<(usize, Vec<crate::VarId>)> = node
-        .body_reads()
-        .into_iter()
-        .enumerate()
-        .filter_map(|(place, (_, read))| picks(read.read).map(|path| (place, path)))
-        .collect();
-    if !picked.is_empty() {
-        h.write_tag(tag::pick::READS);
-        h.write_u64(picked.len() as u64);
-        for (place, path) in picked {
-            h.write_u64(place as u64);
-            h.write_u64(path.len() as u64);
-            for step in &path {
-                h.write_id(step.0);
             }
         }
     }
@@ -10931,6 +10901,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
+        V::LineToCoordinate => 47,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -11007,7 +10978,8 @@ fn arc_mode_tag(mode: profile::ArcMode) -> u8 {
 }
 
 /// The content-key tag of a step's target KIND, whether the target
-/// carries a direction or not — the one place the choice is made so `target_tags_are_injective` can check it over
+/// carries a direction or not — the one place the choice is made so
+/// `target_tags_are_injective` can check it over
 /// `profile::TargetKind::ALL`, the form list projected from the same
 /// declaration as the variants.
 fn target_tag(kind: profile::TargetKind) -> u8 {
@@ -11156,6 +11128,13 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
                 direction(h, d);
             }
         }
+        Step::LineToCoordinate { axis, at } => {
+            h.write_tag(match axis {
+                profile::CoordinateAxis::X => tag::step::COORDINATE_X,
+                profile::CoordinateAxis::Y => tag::step::COORDINATE_Y,
+            });
+            f(h, *at);
+        }
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11298,7 +11277,9 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
     }
     match step {
         Step::At(p) | Step::FarEndTo(p) => pt(h, p),
-        Step::Angle(v) | Step::Turn(v) | Step::Line(v) => f(h, v),
+        Step::Angle(v) | Step::Turn(v) | Step::Line(v) | Step::LineToCoordinate { at: v, .. } => {
+            f(h, v)
+        }
         Step::Toward { dx, dy } => {
             f(h, dx);
             f(h, dy);
@@ -12134,10 +12115,25 @@ mod tag_vocabulary_tests {
                 assert_ne!(lane(a), lane(b), "{a:?} and {b:?}, by the lane");
             }
         }
-        assert_ne!(
-            super::direction_tag(&Direction::Angle(1.0)),
-            super::direction_tag(&toward(1.0, 2.0)),
-        );
+        // The form is written into the key, and not told by the count of
+        // numbers after it.
+        for (dir, form, numbers) in [
+            (Direction::Angle(1.0), 1, vec![1.0_f64]),
+            (toward(1.0, 2.0), 2, vec![1.0, 2.0]),
+        ] {
+            let step = Step::ArcOnto(DirectedTarget::Start { dir });
+            let mut fed = KeyHasher::new();
+            feed_step(&mut fed, &step);
+            let mut by_hand = KeyHasher::new();
+            by_hand.write_tag(verb_tag(step.verb()));
+            by_hand.write_tag(target_tag(profile::TargetKind::Start));
+            by_hand.write_tag(form);
+            for number in numbers {
+                by_hand.write_tag(tag::step::FLOAT);
+                by_hand.write_u64(number.to_bits());
+            }
+            assert_eq!(fed.finish(), by_hand.finish(), "{dir:?}");
+        }
     }
 
     /// **The seam-arrival target tag is reachable and distinct.**
@@ -12170,6 +12166,36 @@ mod tag_vocabulary_tests {
             h.finish()
         };
         assert_eq!(lane(Target::Start), lane(Target::StartArriving));
+    }
+
+    /// **A leg's written coordinate keys by its number and by its axis.**
+    /// The lane's hasher feeds the number alone: the axis is structure,
+    /// which the `f64` stream holds.
+    #[test]
+    fn a_written_coordinate_keys_by_its_axis_and_its_number() {
+        use profile::{CoordinateAxis, Step};
+        let step = |axis, at| Step::LineToCoordinate { axis, at };
+        let key = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let lane = |axis, at: f64| {
+            let mut h = KeyHasher::new();
+            feed_lane_step(&mut h, &step(axis, at));
+            h.finish()
+        };
+        let (x, y) = (CoordinateAxis::X, CoordinateAxis::Y);
+        let (one, next) = (1.0_f64, 1.0_f64.next_up());
+        assert_ne!(key(x, one), key(y, one), "the axis");
+        assert_ne!(key(x, one), key(x, next), "x's number");
+        assert_ne!(key(y, one), key(y, next), "y's number");
+        assert_ne!(lane(x, one), lane(x, next), "the lane's number");
+        assert_eq!(
+            lane(x, one),
+            lane(y, one),
+            "the lane's axis is the stream's"
+        );
     }
 
     /// [`verb_tag`]'s two properties, computed over the transition
@@ -12531,6 +12557,28 @@ mod tag_vocabulary_tests {
                     (ArcSweep::Ccw, ArcSweep::Ccw) | (ArcSweep::Cw, ArcSweep::Cw)
                 )
             },
+        );
+    }
+
+    /// A direction's form: two words, injective and pinned, over the
+    /// forms the match forces.
+    #[test]
+    fn direction_tags_are_injective() {
+        use profile::Direction;
+        let (angle, toward) = (
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 1.0, dy: 2.0 },
+        );
+        let form = |d: Direction<f64>| match d {
+            Direction::Angle(_) => 0,
+            Direction::Toward { .. } => 1,
+        };
+        injective_and_pinned(
+            "direction",
+            &[angle, toward],
+            |d| super::direction_tag(&d),
+            &[(angle, 1), (toward, 2)],
+            |a, b| form(a) == form(b),
         );
     }
 

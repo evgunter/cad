@@ -14,8 +14,8 @@ use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 
 use super::program::{ClosedLoop, DirectedTarget, Direction, Step};
 use super::{
-    ArcVerbLeg, ArrivesTangent, Flavor, HasPos, NoAng, PartialPath, PathError, SeamArrival, Start,
-    WithIncoming, onto_arc_geom, order, sealed,
+    ArcVerbLeg, ArrivesTangent, Drawn, Flavor, HasPos, LineFrom, NoAng, PartialPath, PathError,
+    SeamArrival, Start, WithIncoming, onto_arc_geom, order, sealed,
 };
 
 /// [`Start`] with the direction the closing arc arrives along, built by
@@ -56,11 +56,8 @@ impl<T: Decide, F: Flavor, A> OntoTarget<T, F, A> for (Point2<T>, Direction<T>) 
     fn onto_from(mut path: PartialPath<T, HasPos<F>, A>, (p, dir): Self, tol: Tol) -> Self::Out {
         path.core
             .record(Step::ArcOnto(DirectedTarget::Point { p, dir }));
-        let departs = path.departs()?;
-        path.self_aiming_leg_may_leave(order::site::ARC_ONTO)?;
-        let leg = path.onto_leg(p, dir.ray(tol)?, tol)?;
-        path.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_point(p, leg, tol)
+        let leg = |path: &PartialPath<T, HasPos<F>, A>| path.onto_leg(p, dir.ray(tol)?, tol);
+        path.self_aiming_leg_to_point(p, order::site::ARC_ONTO, leg, tol)
     }
 }
 
@@ -90,26 +87,28 @@ fn close<T: Decide, F: Flavor, A>(
     arrival: Option<Direction<T>>,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    let departs = path.departs()?;
-    path.self_aiming_leg_may_leave(order::site::ARC_ONTO)?;
-    let p = path.core.start_target(order::Closer::Arc)?;
-    let (seam, arrival) = match arrival {
-        Some(dir) => (SeamArrival::Undeclared, dir.ray(tol)?),
-        None => (
-            SeamArrival::Supplied,
-            path.core.start_ang.ok_or(PathError::UnderdeterminedLeg {
+    let seam = match arrival {
+        Some(_) => SeamArrival::Undeclared,
+        None => SeamArrival::Supplied,
+    };
+    let leg = |path: &PartialPath<T, HasPos<F>, A>, p| {
+        let arrival = match arrival {
+            Some(dir) => dir.ray(tol)?,
+            None => path.core.start_ang.ok_or(PathError::UnderdeterminedLeg {
                 site: "close before the entry direction is bound",
             })?,
-        ),
+        };
+        path.onto_leg(p, arrival, tol)
     };
-    let leg = path.onto_leg(p, arrival, tol)?;
-    path.leaving_as_bound(departs, &leg, tol)?
-        .curved_leg_to_start(p, leg, seam, tol)
+    let of = (order::site::ARC_ONTO, order::Closer::Arc);
+    path.self_aiming_leg_to_start(of, seam, leg, tol)
 }
 
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// The arc from the tip to `p` that arrives along `arrival`, or the
-    /// line it lowers to where the tip is on that ray.
+    /// line it lowers to where the tip is on that ray. A joint is read off
+    /// the piece that is drawn, so the line leaves and arrives along its
+    /// own direction, which is within ε over its length of `arrival`.
     fn onto_leg(
         &self,
         p: Point2<T>,
@@ -118,10 +117,15 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     ) -> Result<ArcVerbLeg<T>, PathError<T>> {
         let (g, departure) = onto_arc_geom(self.tip_pos()?.at, arrival, p, tol)?;
         let (leaving, arm) = self.core.tangent_leg(&g, p)?;
+        let (start, end) = match leaving {
+            Drawn::Line(LineFrom::Held(line)) => (line.get().director(), line.get().director()),
+            Drawn::Line(LineFrom::Pen(_) | LineFrom::Along(_) | LineFrom::Chord)
+            | Drawn::Curve(_) => (departure, arrival),
+        };
         Ok(ArcVerbLeg {
-            start: departure,
+            start,
             start_arm: arm,
-            end: arrival,
+            end,
             arm,
             leaving,
         })

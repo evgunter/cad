@@ -28,6 +28,15 @@ and §5.
   - No step's function can call it or be handed a piece, which the modules
     enforce and not a comment. A compile-fail test shows it.
   - `.tangent().line_to(q)` keeps its distance check after every piece.
+  - A flat `.tangent().arc_to(End { p })`, which is stored as a line,
+    leaves the tip directed along its departure reflected across its
+    chord, and not along that line. So the corner after it is judged by a
+    direction that no piece has. Measured at 1e-9, after a leg of 2 along
+    +x: `End` to a point 0.9 ε off the ray and 2 ahead, then a leg of 2
+    turning 11.2 ε off +x over its length, escalates at that turn. The
+    same line written as a bulge of 0 closes and validates. Read off the
+    drawn piece, the two agree. `arc_onto`'s flat leg does already
+    (PR 11501).
 - `continues` is read after the close by the lowering of the whole loop.
   `Walk::last` and `Schedule::continue_the_one_joint` go.
 - `Start`'s direction after a plain-point entry is the §1b read

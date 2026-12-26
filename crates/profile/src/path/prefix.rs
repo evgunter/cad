@@ -343,28 +343,32 @@ fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
 fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<f64>>> {
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
-    if let Step::ArcOnto(DirectedTarget::Point { p, dir }) = last {
-        return p
-            .equals_exactly(start)
-            .then(|| [before, &[Step::ArcOnto(DirectedTarget::Start { dir })]].concat());
-    }
     let target = match &mut last {
+        Step::ArcOnto(target) => {
+            let DirectedTarget::Point { p, dir } = *target else {
+                return None;
+            };
+            return p
+                .equals_exactly(start)
+                .then(|| [before, &[Step::ArcOnto(DirectedTarget::Start { dir })]].concat());
+        }
         Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,
-        // No target the step ends on: a binder, a leg by length, a
+        // No target the step ends on: a binder, a leg by length or to
+        // one coordinate, a
         // pending fillet, a fused step whose spec is its INCOMING arc,
         // a close, a complete loop; or one with no `Start` spelling, a
-        // far-end anchor. An `arc_onto`'s target is retargeted above.
-        Step::ArcOnto(_)
-        | Step::At(_)
+        // far-end anchor.
+        Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
         | Step::Tangent
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
+        | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
         | Step::ArcFillet { .. }
         | Step::FarEndTo(_)

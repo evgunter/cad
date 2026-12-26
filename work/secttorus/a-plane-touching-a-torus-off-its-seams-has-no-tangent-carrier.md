@@ -24,3 +24,11 @@ The same touches on the donut's seams refuse earlier, in the reduction (TANG's `
 ## Coupling
 
 SECTCONE's U2 (`the-plane-torus-conic-pairs-on-the-section-value`) moves the closed poses onto the carried lane and may change these payloads. Re-measure after it merges.
+
+## Read 2026-12-26 (nothing run)
+
+Question: is the re-measure under *Coupling* due? Yes. `the-plane-torus-conic-pairs-on-the-section-value` closed on 2026-12-17 (PR 9507), and the two kinds of touch in the table now read apart in the code.
+- **A point touch** (the outer equator, the 30° plane): the value now names the point. `PlaneTorusMeridian::touch` (`crates/geom-brep/src/pair_section/plane_torus.rs`) returns the foot where the height has an extreme there, and the section certificate has a `Section::Touch` reading for a section that is one point. So `FallbackExtentUnsupported` from `Refusal::Tangent` may no longer be what these two poses answer.
+- **A touch at a saddle** (the inner equator, the Villarceau plane): `touch` returns `None` by design ("at a saddle the section is a node"). The arm then lists one loop, `Unminted(Tangent)`, and `PairSection::carry` refuses it as before. This half likely stands as measured.
+
+Next step: run the two point touches again. If they build, or refuse otherwise, the row narrows to the saddle.
