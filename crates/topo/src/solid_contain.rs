@@ -5142,9 +5142,9 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     // radius can be the very advance of a crossing, and a window that
     // begins within the band's zero of a span's end is off the span
     // (`geom_brep::curve_face`'s `on_span`), so a ray that ended at the
-    // radius could lose its last crossing unread. One escalation puts that
-    // crossing definitely before the end, and the other holds the rounding
-    // of the radius and of the sum.
+    // radius could lose its last crossing unread. The end has only to stand
+    // definitely past the farthest point, by more than one escalation, and
+    // twice it is such a point.
     let q = ball.center();
     let ray = &geom::Ray::starting(q, d, start);
     let past = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
@@ -7202,7 +7202,7 @@ mod per_solid_entry_tests {
                 );
                 let got = cast_ray(&body, &RayFaces::every(&geos), ball, up, band);
                 assert!(
-                    matches!(&got, Err(_)) || matches!(&got, Ok(Some(side)) if *side == leaves),
+                    got.is_err() || matches!(&got, Ok(Some(side)) if *side == leaves),
                     "turned {turned}, {off} ε off the peak: {got:?}"
                 );
             }
