@@ -398,6 +398,17 @@ order:
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
 
+**A cut that united its tool's parts** (`[topo.cut-material]`) reads each
+edge it keeps of the united tool by the same rule, over the parts' edges
+(`tool_edges.rs`). A stretch within one part's edge is a piece of it, a
+stretch along several that cover it is their `Merged` set, and any other is
+the seam of its two faces. So one edge of the united tool can leave pieces
+of both kinds in the cut. A part's edge that the union took is no edge to
+lie on, though its two faces meet along it still in the part. *Not yet*: on
+a spline, where more than one of the parts' edges may be the one, the cut
+refuses its names
+(`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
+
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's
 record on a spline, which places no point. A split, a shell and a blend

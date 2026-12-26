@@ -1494,6 +1494,13 @@ pub struct EdgePieceClass {
 }
 
 impl EdgePieceClass {
+    /// The edge the piece lies on, by its key in the operand's clone: of a
+    /// cut's fused tool, one that [`ToolFold::edges`] lists.
+    #[must_use]
+    pub fn clone_edge(&self) -> EdgeKey {
+        self.edge
+    }
+
     /// What the edge the piece lies on is of its operand, as `naming`, the
     /// boolean's own, reads it ([`BooleanNaming::operand_edge`]).
     #[must_use]

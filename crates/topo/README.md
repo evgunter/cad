@@ -468,11 +468,12 @@ of the tool's inner touches can reach the result. So:
   seam between two of its solids, with the tool's faces on either side
   (`BooleanNaming::operand_edge`). What the union took of the tool's faces
   is told beside what the cut did (`LostRegions::fused`), since either can
-  divide a face of the tool. *Not yet*: a point that the union made,
-  and an edge that it joined of an edge of the tool and a seam, are not
-  told, and a cut that keeps one refuses its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
-  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+  divide a face of the tool. An edge that the union joined can be several
+  of the tool's, or one of them and a seam, whatever key it kept. The
+  naming reads each by where it lies (`crates/editor-core/src/names/README.md`,
+  "Flush edges"). *Not yet*: a point that the union made is not told, and a
+  cut that keeps one refuses its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
