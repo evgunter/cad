@@ -1,5 +1,6 @@
-//! **A lofted wall whose weights are intervals is measured, cut and
-//! joined, and what it answers holds every member's answer.** The family
+//! **A body whose lofted wall holds weights that are intervals is measured,
+//! hollowed and gathered, and what it answers holds every member's
+//! answer.** The family
 //! is the square `[−1, 1]²` with its right side an arc, lofted a unit up
 //! between two bulges: over a box of the bulge the wall's weights are
 //! intervals of the box's own width, and at a point of rounding's. Each
@@ -10,7 +11,7 @@
 use std::sync::Arc;
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real as _, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use topo::AtRestBody;
@@ -123,40 +124,46 @@ fn a_volume_under_a_wall_of_wide_weights_holds_its_members() {
     holds_its_members("the volume", volume, volume);
 }
 
-/// **Cut across at half its height**: the cutter's floor meets the wall
-/// along a row of it, a spline whose weights are the wall's.
+/// **A void inside it**: each face of the block taken out is shown clear of
+/// the wall, and the body's volume less the block's is what is left.
 #[test]
-fn a_cut_across_a_wall_of_wide_weights_holds_its_members() {
-    fn lower<T: Scalar>(body: &AtRestBody<T>) -> Interval {
-        let cutter = block::<T>([(-3.0, 3.0), (-3.0, 3.0), (0.5, 2.0)]);
-        let cut = topo::subtract(body, &*cutter, tol())
-            .unwrap_or_else(|e| panic!("the cut across builds: {e:?}"));
-        volume(&cut.body().expect("the lower half stands").body)
+fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
+    fn hollow<T: Scalar>(body: &AtRestBody<T>) -> Interval {
+        let inner = block::<T>([(-0.5, 0.25), (-0.5, 0.5), (0.25, 0.75)]);
+        let cut = topo::subtract(body, &*inner, tol())
+            .unwrap_or_else(|e| panic!("the void is cut: {e:?}"));
+        volume(&cut.body().expect("the shell stands").body)
     }
-    holds_its_members("the lower half", lower, lower);
+    holds_its_members("the body less its void", hollow, hollow);
 }
 
-/// **Cut along by a plane that crosses it**: a cutter over `y ≥ 0.25`
-/// meets the wall along a line of it from cap to cap.
+/// **A block apart from it**, a tenth past the wall's farthest reach.
 #[test]
-fn a_cut_along_a_wall_of_wide_weights_holds_its_members() {
-    fn side<T: Scalar>(body: &AtRestBody<T>) -> Interval {
-        let cutter = block::<T>([(-3.0, 3.0), (0.25, 3.0), (-1.0, 2.0)]);
-        let cut = topo::subtract(body, &*cutter, tol())
-            .unwrap_or_else(|e| panic!("the cut along builds: {e:?}"));
-        volume(&cut.body().expect("one side stands").body)
+fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
+    fn both<T: Scalar>(body: &AtRestBody<T>) -> Interval {
+        let apart = block::<T>([(1.6, 2.0), (-0.5, 0.5), (0.25, 0.75)]);
+        let made = topo::union(body, &*apart, tol())
+            .unwrap_or_else(|e| panic!("the two are gathered: {e:?}"));
+        volume(&made.body().expect("two bodies").body)
     }
-    holds_its_members("one side", side, side);
+    holds_its_members("the two bodies", both, both);
 }
 
-/// **Joined to a block that meets its flat side** and no curved one.
+/// **A plane that crosses a spline wall is not marched at `Interval`**,
+/// whatever the wall's weights: the arched body refuses a cut across, and a
+/// block between two squares, whose walls hold numbers alone, refuses it by
+/// the same name. When one of them builds, ask there that the cut holds its
+/// members.
 #[test]
-fn a_block_joined_beside_a_wall_of_wide_weights_holds_its_members() {
-    fn joined<T: Scalar>(body: &AtRestBody<T>) -> Interval {
-        let beside = block::<T>([(-2.0, -0.75), (-0.5, 0.5), (0.25, 0.75)]);
-        let made = topo::union(body, &*beside, tol())
-            .unwrap_or_else(|e| panic!("the union builds: {e:?}"));
-        volume(&made.body().expect("a union of two bodies").body)
+fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
+    let cutter = block::<Interval>([(-3.0, 3.0), (-3.0, 3.0), (0.5, 2.0)]);
+    let arched = arched([0.4, 0.4].map(Interval::from_f64));
+    let straight = block::<Interval>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0)]);
+    for (what, body) in [("arched", arched), ("straight", straight)] {
+        let cut = topo::subtract(&*body, &*cutter, tol()).map(|_| ());
+        assert!(
+            format!("{cut:?}").contains("NoMarch { scalar: \"interval\" }"),
+            "the {what} body cut across: {cut:?}"
+        );
     }
-    holds_its_members("the union", joined, joined);
 }

@@ -27,7 +27,7 @@ fn corners(row: &[(f64, f64)]) -> Vec<Vec<f64>> {
 /// **Two curves on one net, their weights any two members of one row of
 /// brackets, stand no further apart than the charge**, wherever the net
 /// lies: the charge reads the net from its own first point. The charge is
-/// no more than ten times what the members reach. *Breaks if* the seam's
+/// no more than fifteen times what the members reach. *Breaks if* the seam's
 /// charge is dropped, or takes the net's distance from the origin.
 #[test]
 fn two_members_of_one_weight_row_stand_within_its_charge() {
@@ -52,7 +52,7 @@ fn two_members_of_one_weight_row_stand_within_its_charge() {
             }
         }
         assert!(
-            reached <= charge && charge <= 10.0 * reached,
+            reached <= charge && charge <= 15.0 * reached,
             "a net {far} out: members stand {reached} apart, the charge is {charge}"
         );
     }

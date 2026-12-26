@@ -142,6 +142,29 @@ fn an_arc_loft_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("arc", drive_loft(circle, [1.0, 0.0, 0.0]));
 }
 
+/// **A loft whose arc is the box's certifies over it**: each section is a
+/// segment on a chord of 8, its arc through the point `w` over the
+/// chord's middle, so the arc's sweep, and the wall's weights with it, are
+/// intervals of the box's width and not of rounding's.
+#[test]
+fn a_loft_of_arcs_over_their_own_box_certifies() {
+    let segment = || {
+        let w = Formula::named(VarName::from_static("w"), Dimension::Length);
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                len(8.0),
+                len(0.0),
+            ])),
+            editor_core::ProgramStep::ArcTo(editor_core::ProgramArcData::Via {
+                q: [len(4.0), w],
+                target: editor_core::ProgramTarget::Start,
+            }),
+        ])
+    };
+    assert_certified_in_one_leaf("own box", drive_loft(segment, [1.0, 0.0, 0.0]));
+}
+
 #[test]
 fn a_loft_placed_on_a_rotated_frame_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("rotated", drive_loft(|| rect(len(1.0)), [0.6, 0.8, 0.0]));
