@@ -164,16 +164,52 @@ fn a_ray_to_a_lofts_farthest_point_crosses_it_there() {
     }
 }
 
-/// **A ball inside a thin bar is inside it by every op**: one whose top is
-/// on the bar's middle plane, so the point the ops ask of it is one whose
-/// first ray ends at the bar's tip.
+/// The volume of [`thin_bar`]: its section at the tip `x` is a rectangle
+/// and a triangle, `2l(x − d + ½) + dl`, and `x` averages `1 − d/2` over
+/// the height `2l`.
+fn thin_bar_volume(l: f64, d: f64) -> f64 {
+    2.0 * l * (2.0 * l * (1.5 - 1.5 * d) + d * l)
+}
+
+/// **A solid inside a thin bar is inside it by every op**: a ball whose top
+/// is on the bar's middle plane, and a box with a corner on it, so the point
+/// the ops ask of each is one whose first ray ends at the bar's tip.
 #[test]
-fn a_ball_inside_a_thin_bar_is_absorbed() {
+fn a_solid_inside_a_thin_bar_is_absorbed() {
     let t = Tol::witness();
-    let l = 0.02;
-    let o = finished("the thin bar", thin_bar(l, 4e-4, t), t);
-    let ball = ball_poled_z(0.3 * l, Vec3::new(0.0, 0.0, 0.7 * l), t);
-    absorbs(&o, &finished("the ball", ball, t));
+    for (l, d) in [(0.01, 1e-4), (0.02, 4e-4)] {
+        let o = finished("the thin bar", thin_bar(l, d, t), t);
+        let whole = thin_bar_volume(l, d);
+        let r = 0.3 * l;
+        let ball = ball_poled_z(r, Vec3::new(0.0, 0.0, 0.7 * l), t);
+        absorbs(
+            (&o, whole),
+            (&finished("the ball", ball, t), 4.0 / 3.0 * PI * r.powi(3)),
+        );
+        let base = || {
+            let c = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+            vec![profile::test_support::bulge_loop(vec![
+                c(-0.05, 0.0),
+                c(0.0, 0.0),
+                c(0.0, r),
+                c(-0.05, r),
+            ])]
+        };
+        let cornered = sweep::loft_body::<f64>(
+            &[base(), base()],
+            &stacked_at(&[l, l + r]),
+            &sweep::LoftMatch::InOrder,
+            1,
+            t,
+        )
+        .unwrap()
+        .body
+        .into_body();
+        absorbs(
+            (&o, whole),
+            (&finished("the box", cornered, t), 0.05 * r * r),
+        );
+    }
 }
 
 /// **A point within ε of a wall is on it or refused, never on a side**: on
@@ -250,28 +286,45 @@ fn cylinder_and_ball(r: f64, z: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 
 /// The solids, shells and faces of a result; none of an empty one.
 fn counts(r: Result<BooleanResult<f64>, topo::BooleanError>) -> [usize; 3] {
+    parts(r).0
+}
+
+/// [`counts`], and the volume.
+fn parts(r: Result<BooleanResult<f64>, topo::BooleanError>) -> ([usize; 3], f64) {
     match r.unwrap() {
-        BooleanResult::Empty => [0; 3],
-        BooleanResult::Body(b) => [
-            b.body.solids().count(),
-            b.body.shells().count(),
-            b.body.faces().count(),
-        ],
+        BooleanResult::Empty => ([0; 3], 0.0),
+        BooleanResult::Body(b) => (
+            [
+                b.body.solids().count(),
+                b.body.shells().count(),
+                b.body.faces().count(),
+            ],
+            topo::test_support::pinned_volume("the result", &b.body, Tol::witness()).volume,
+        ),
     }
 }
 
-/// Every op of `o` and a solid `b` inside it, in both orders: the union is
-/// `o`, the meet `b`, `o` less `b` has `b` for a cavity, and nothing is left
-/// of `b` less `o`.
-fn absorbs(o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
+/// Every op of `o` and a solid `b` inside it, in both orders, each with its
+/// volume: the union is `o`, the meet `b`, `o` less `b` has `b` for a
+/// cavity, and nothing is left of `b` less `o`.
+fn absorbs((o, whole): (&AtRestBody<f64>, f64), (b, small): (&AtRestBody<f64>, f64)) {
     let t = Tol::witness();
     let (walls, inner) = (o.faces().count(), b.faces().count());
+    let reads = |r, faces: [usize; 3], volume: f64, op: &str| {
+        let (got, held) = parts(r);
+        assert_eq!(got, faces, "{op}");
+        assert!(
+            (held - volume).abs() < 1e-3 * small,
+            "{op}: {held} against {volume}"
+        );
+    };
     for (x, y) in [(o, b), (b, o)] {
-        assert_eq!(counts(topo::union(x, y, t)), [1, 1, walls], "the union");
-        assert_eq!(counts(topo::intersect(x, y, t)), [1, 1, inner], "the meet");
+        reads(topo::union(x, y, t), [1, 1, walls], whole, "the union");
+        reads(topo::intersect(x, y, t), [1, 1, inner], small, "the meet");
     }
-    assert_eq!(counts(topo::subtract(o, b, t)), [1, 2, walls + inner]);
-    assert_eq!(counts(topo::subtract(b, o, t)), [0; 3]);
+    let cavity = [1, 2, walls + inner];
+    reads(topo::subtract(o, b, t), cavity, whole - small, "less it");
+    reads(topo::subtract(b, o, t), [0; 3], 0.0, "it less the bar");
 }
 
 /// **A ball inside a lofted cylinder, on its axis**, is inside it by every
@@ -279,7 +332,7 @@ fn absorbs(o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 #[test]
 fn a_ball_on_a_lofted_cylinders_axis_is_absorbed() {
     let (o, b) = cylinder_and_ball(0.25, 1.0);
-    absorbs(&o, &b);
+    absorbs((&o, 2.0 * PI), (&b, 4.0 / 3.0 * PI * 0.25_f64.powi(3)));
 }
 
 /// **A ball about the centre of a lofted cylinder's cap cuts it through

@@ -7200,7 +7200,7 @@ mod per_solid_entry_tests {
                     "{}",
                     ball.radius()
                 );
-                let got = cast_ray(&body, &geos, ball, up, band);
+                let got = cast_ray(&body, &RayFaces::every(&geos), ball, up, band);
                 assert!(
                     matches!(&got, Err(_)) || matches!(&got, Ok(Some(side)) if *side == leaves),
                     "turned {turned}, {off} ε off the peak: {got:?}"
