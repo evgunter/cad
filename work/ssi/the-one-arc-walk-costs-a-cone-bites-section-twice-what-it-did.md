@@ -2,10 +2,11 @@
 id: the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did
 kind: issue
 title: The ℝ³ one-arc walk costs a marched section's tube certificates about twice what it did on 12-14: twelve seconds of a 1e-12 cone bite's forty-four
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: ssi/walk-cost
 ---
 
 Found by SCALAR lane `scalar/a-foot-reads-its-carriers-scale-once` on 2026-12-23, looking for what is left of a slow row once the foot's own cost is gone.

@@ -2,12 +2,12 @@
 id: a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube
 kind: issue
 title: A carried section's narrow rung is proved one arc by a second walk after the tube's: a ninth of ball ∪ rod once the two open regressions are out
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
-design: true
 refs: [7776, 7056, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-limb-3-covers-halving-rows-are-built-for-every-span-before-any-is-halved]
+branch: ssi/walk-cost
 ---
 
 Found by SECT lane `sect/ball-cylinder-reprofile`, 2026-12-23.
@@ -139,3 +139,11 @@ that Krawczyk excludes, where a tube box has 0.6.
 The design question is whether option 2 is wanted. Without it, this row
 has nothing of its own left to build: option 1's levers are the two rows
 named. (SSIARITH implementer, cross-program sitting)
+
+## 2026-12-26: option 1, measured again first (SSI orchestrator)
+
+The two claims of PR 7056 stand, so option 2 is not taken: nothing yet
+says that their cost is worth a weaker claim. All the figures above are
+of a loop of 994 spans. SECT's PR 11224 stores the same loop in 33, and a
+walk pays by the link, so the unit measures this proof again on that
+branch. If its share is then small, this row closes on the figure.
