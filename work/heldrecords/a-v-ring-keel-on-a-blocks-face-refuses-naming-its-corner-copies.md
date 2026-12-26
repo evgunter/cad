@@ -48,3 +48,11 @@ The same on `main` at `1ca10b399` and on the branch.
 This is the natural document that reaches an arc parting's own row
 (`DecisionSite::ArcOnFace`); while it refuses, no editor-core test names
 that row end to end, and the `unproven-coincidence` lint never sees one.
+
+## 2026-12-26: a ball's face does it too (PR 11386's fix pass)
+
+A ball less a full-turn keel whose apex circle lies on the sphere, clear of
+the ball's seam, refuses with the same sentence, at 1 and 2 rad about `z` and
+1.2 about `x`. The witness is in
+`work/borders/a-ball-less-a-keel-across-its-seam-refuses-its-names-at-a-seam-edge-inside-one-face.md`,
+whose other poses refuse for another reason.

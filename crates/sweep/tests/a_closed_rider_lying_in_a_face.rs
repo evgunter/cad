@@ -309,7 +309,9 @@ fn a_rim_on_a_sphere_divides_its_face() {
 fn a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face() {
     let (keel, volume) = keel_in_the_ball();
     let spun = spun_ball();
-    let cells = |what: &str, keel, pairs| divides(what, &spun, keel, volume, pairs);
+    let cells = |what: &str, keel: &AtRestBody<f64>, pairs: usize| {
+        divides(what, &spun, keel, volume, pairs)
+    };
     let posed = |spin: f64, about_z: f64, about_y: f64| {
         let keel = turned("the keel", &keel, Vec3::unit_y(), spin);
         let keel = turned("the keel", &keel, Vec3::unit_z(), about_z);
