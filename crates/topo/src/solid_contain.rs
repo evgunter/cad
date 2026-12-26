@@ -4691,19 +4691,8 @@ fn near_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
     band: Band,
     rows: RayRows<N>,
 ) -> bool {
-    let Some(span) = crate::census::edge_span(body, edge, band) else {
-        return false;
-    };
-    let floor = span.carrier().clearance(at).unwrap_or_else(T::zero);
-    let gap = span.span().foot(at, span.middle(), band).gap();
-    let gap = Margin::held(geom_core::Held::bound_read(gap)).upper_bound();
-    let read = geom_core::k_stats::decide_past_between(
-        rows.represents(),
-        floor.without_tangent(),
-        gap,
-        band,
-    );
-    Reach::of(read.map_err(N::erase)).within()
+    crate::census::edge_span(body, edge, band)
+        .is_some_and(|span| !curved_edges::is_past(&span, at, rows.represents(), band))
 }
 
 /// **Whether a crossing lies near the passage of a met edge**, `off` along

@@ -56,7 +56,7 @@ fn advance<T: geom::StoresFoot>(
 ) -> Option<T> {
     let line = ray.line();
     let found = approach(span, &line, seed, band()).ok()?;
-    Some(line.param(found.own?.1))
+    Some(line.param(found.members?.1))
 }
 
 /// The angles between ray and edge the rows are drawn at, as sines.
@@ -86,6 +86,7 @@ fn a_ray_is_read_where_it_passes_nearest_the_edge() {
                 let (ray, seed) = posed(&pose, [off * ZERO, seed / sine * ZERO, 0.0]);
                 let line = ray.line();
                 let found = approach(&at, &line, seed, band()).ok().unwrap();
+                let (near, on) = found.measured;
                 let far = |t: f64| {
                     let p = carrier.eval(t);
                     (p - line.foot(p)).norm()
@@ -101,12 +102,12 @@ fn a_ray_is_read_where_it_passes_nearest_the_edge() {
                     if far(a) < far(b) { hi = b } else { lo = a }
                 }
                 let what = format!("{name} sine {sine} off {off}");
-                let gap = (carrier.eval(found.near) - found.on).norm();
+                let gap = (carrier.eval(near) - on).norm();
                 assert!(gap <= far(0.5 * (lo + hi)) + 1e-3 * ZERO, "{what}: {gap:e}");
                 // Along the ray the search by halves is no better than the
                 // root of its rounding, so the place is asked by its slope.
-                let w = found.on - carrier.eval(found.near);
-                let tau = carrier.deriv(found.near).normalize();
+                let w = on - carrier.eval(near);
+                let tau = carrier.deriv(near).normalize();
                 let left = w.dot(tau) / (1.0 - tau.dot(pose.d).powi(2));
                 assert!(left.abs() <= ZERO, "{what}: {left:e} to go");
             }
