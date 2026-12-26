@@ -2722,6 +2722,10 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// half-ulps of `|p| + far`, about `1.8e-15 · (|p| + far)`: at ε 1e-12 it
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
+/// At `Sym` a floor that its number reads zero over the whole box holds the
+/// point with no proof asked ([`geom_core::Margin::zero_as_read`]); an
+/// undecided one is asked in full, since a point is taken as held there, so a
+/// proof that the cover stands off it changes the answer.
 /// That reading decides nothing, so its escalation is not logged
 /// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///
@@ -2742,7 +2746,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
-                geom_core::Margin::of(near),
+                geom_core::Margin::of(near).zero_as_read(),
                 band,
             )
         })

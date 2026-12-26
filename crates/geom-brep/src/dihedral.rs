@@ -1035,6 +1035,16 @@ impl WedgeEscalation {
         }
     }
 
+    /// A crease that no reading gave one class along its span, with no
+    /// margin to hand on ([`WedgeRung::Span`]).
+    #[must_use]
+    pub fn unread_span(band: Band) -> Self {
+        Self::at(
+            WedgeRung::Span,
+            crate::dihedral_side::unread(crate::contact::ContactRead::Crossing, band),
+        )
+    }
+
     /// **A span whose turn is bounded and not carried yet when the cap
     /// `spent` ran out** ([`WedgeRung::Span`]): `diag` is the last cut's
     /// margin, which a finer cut would narrow.
@@ -3106,7 +3116,7 @@ pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
 /// **A smooth point's material pairing** ([`normals_alignment`] as a
 /// pairing): the refusal quoted at the wedge where its tolerance would
 /// not decide the wedge ([`pairing_at_wedge`]).
-fn smooth_pairing<T: Decide>(
+pub(crate) fn smooth_pairing<T: Decide>(
     n_plus: OutwardNormal<T>,
     n_minus: OutwardNormal<T>,
     arm: geom_core::Lever<T>,

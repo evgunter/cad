@@ -59,7 +59,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{self, CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -709,17 +709,22 @@ fn across_edges<T: Decide>(
     };
     // Each reading stays on the record, undecided or not: what is proposed
     // rests on it.
-    let shown = |name, margin: Margin<T>| {
-        let why = "a line not shown to meet the edge past the band proposes no point";
-        let test = k_stats::one_sided(name, margin, band, why);
-        let sign = test.shows();
+    let shown = |test: k_stats::OneSided| {
+        let sign = test.prunes(SizedPass::AnySign);
         let _on_record = test.rests();
         sign
     };
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
         for &(c, reach) in &carriers {
             if let Some(sine) = line_sine(c, normal, w) {
-                match shown(StandsRead::AcrossParallel, Margin::levered(sine, reach)) {
+                let sine = Margin::levered(sine, reach);
+                let why = "a proof: on the record either way, and a line not shown to cross proposes no point";
+                match shown(k_stats::one_sided(
+                    StandsRead::AcrossParallel,
+                    sine,
+                    band,
+                    why,
+                )) {
                     Some(Sign::Zero) => continue,
                     Some(_) => {}
                     None => out.open = true,
@@ -729,7 +734,7 @@ fn across_edges<T: Decide>(
                 if !geom_core::is_finite_length(s) {
                     continue;
                 }
-                match shown(StandsRead::AcrossMeeting, Margin::of(s)) {
+                match shown(past_the_edge(s, band)) {
                     Some(Sign::Positive) => out.points.push(m + w.get() * (s * half)),
                     Some(Sign::Zero | Sign::Negative) => {}
                     None => out.open = true,
@@ -738,6 +743,19 @@ fn across_edges<T: Decide>(
         }
     }
     Ok(out)
+}
+
+/// Whether a meeting `s` metres along an inward line is past the band. A zero,
+/// such as an edge's own carrier at its midpoint, says nothing, so at `Sym` no
+/// proof of one is asked ([`Margin::zero_as_read`]). An undecided one leaves
+/// the search open, and is asked in full.
+fn past_the_edge<T: Decide>(s: T, band: Band) -> k_stats::OneSided {
+    k_stats::one_sided(
+        StandsRead::AcrossMeeting,
+        Margin::of(s).zero_as_read(),
+        band,
+        "a proof: on the record either way, and a line not shown past the band proposes no point",
+    )
 }
 
 /// The sine between the unit `w`, in the plane normal to `normal`, and the
@@ -1133,6 +1151,59 @@ mod rung_three_rows {
             (q - center).norm() < 1e-12,
             "the disc's witness {q:?}, not its centre"
         );
+    }
+
+    /// **What a meeting leaves on the record does not depend on the box's
+    /// width**: a disc's inward line from its edge's middle meets the disc's
+    /// own rim at zero, which proposes nothing, and again across it. Over a
+    /// box of width the zero is proved, since an escalation left there would
+    /// have a drive split the box; over none its number says it, and no proof
+    /// is asked. Red where the meeting is decided as a bound, and where its
+    /// zero is asked for a proof.
+    #[test]
+    fn a_meeting_leaves_one_record_at_every_width() {
+        use geom_core::k_stats::Bracket;
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Sign};
+        type S = geom_core::Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 32,
+        };
+        for half in [0.0, 1e-4, 1e-2] {
+            let ((signs, escalations, walks), _) = with_session(budget, || {
+                let p = |id, x: f64| {
+                    let (lo, hi) = (x - half, x + half);
+                    S::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                };
+                let c = geom_core::test_support::fixture::<S>;
+                let up = Vec3::new(c(0.0), c(0.0), c(1.0));
+                let centre = Point3::new(p(2, 1.0), c(1.0), c(1.0));
+                let aside = Vec3::new(c(1.0), c(0.0), c(0.0));
+                let rim =
+                    geom::Curve3::circle(centre, up, geom_core::Size::fixture(p(1, 0.25)), aside);
+                let line = geom::Line {
+                    origin: rim.eval(c(0.0)),
+                    dir: UnitVec3::squared(inward(up, rim.deriv(c(0.0)))),
+                };
+                let band = Band::linear(Tol::witness()).unwrap();
+                let meetings = line_meetings(&rim, up, line);
+                profile::start_profile();
+                let bracket = Bracket::open();
+                for s in meetings {
+                    let _on_record = past_the_edge(s, band).rests();
+                }
+                let left = bracket.finish();
+                let signs: Vec<_> = left.verdicts.iter().map(|v| v.sign).collect();
+                let walks = profile::take_profile().walk_ledger();
+                (signs, left.escalations.len(), walks)
+            });
+            let mut signs = signs;
+            signs.sort_by_key(|s| *s == Sign::Positive);
+            assert_eq!(signs, [Sign::Zero, Sign::Positive], "half width {half}");
+            assert_eq!(escalations, 0, "half width {half}");
+            assert_eq!(walks.is_empty(), half == 0.0, "half width {half}: {walks}");
+        }
     }
 
     /// **A face whose vertex candidate certifies keeps it**: the top
