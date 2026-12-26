@@ -29,7 +29,10 @@
 //!   turned 0.3), the end joins at the pass of the face's loop on its
 //!   side, and the first arc leaves a slit that the later arc's reading
 //!   in the face reads through (`topo`'s `region::mark_slits`): two
-//!   edge–edge records, the face divided.
+//!   edge–edge records, the face divided. The revolved ball's keel turned
+//!   −1 or −2 about `z` puts the rim's own vertex on that meridian too,
+//!   where the rim crosses it a second time: one edge–edge record names
+//!   both meetings, and the second divides the rim.
 //! - **A rim whose vertex lies on a wrap edge divides its face.** The
 //!   tube of radii 1 and 2 about `y` less the full revolve of the
 //!   triangle `(1, .5), (1.2, .7), (1.2, .3)`, its apex sweeping a closed
@@ -254,6 +257,20 @@ fn a_rim_on_a_sphere_divides_its_face() {
             &spun,
             Vec3::unit_x(),
             0.3,
+            2,
+        ),
+        (
+            "the spun ball, the keel turned -1 about z",
+            &spun,
+            Vec3::unit_z(),
+            -1.0,
+            2,
+        ),
+        (
+            "the spun ball, the keel turned -2 about z",
+            &spun,
+            Vec3::unit_z(),
+            -2.0,
             2,
         ),
     ] {

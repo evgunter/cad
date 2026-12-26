@@ -2,8 +2,9 @@
 id: a-rim-on-a-spun-balls-seam-ships-one-edge-tier-3-prime-cannot-read
 kind: issue
 title: A keel's rim on a revolved ball whose vertex rests on the seam meridian is asked of no face by the parting and ships one edge, which tier 3′ reads as a boundary crossing itself, undecided
-status: dispatched
+status: closed
 opened: 2026-11-25
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: parting/rim-on-a-seam
@@ -43,3 +44,35 @@ about `x` is asked and parted, and builds sound
 `holding` says why it holds no piece of the rim (the crossing at the
 rim's own vertex is the likely suspect), and the witness parts or
 refuses typed.
+
+## Closed (2026-12-26)
+
+**Reproduced on main `23036757e`**, with one correction to the pose. The
+revolved ball's seam runs at `x > 0` there, so the keel meets it turned
+−1 (and −2) about `z`; turned +1 its rim is clear of the seam and parts.
+At −1 and −2 the difference had 4 faces, 7 edges and 5 vertices at the
+closed-form volume, and tier 3 passed it.
+
+**The cause.** The rim crosses the seam twice, once at its own vertex,
+and one edge-edge record names both meetings. `slit::crossing_named`
+refused the whole record (`EndOnBoundary`) for the meeting at the rim's
+end, and `slit::cuts` passed that refusal over. So `holding` read the rim
+as one uncut piece, by its midpoint. That is the second crossing, a point
+on the seam, which the face does not hold inside.
+
+**The fix**, in `boolean/slit.rs`:
+
+- `crossing_named` passes over a meeting at the edge's own end where the
+  end's own record, or structure, places it there (`end_placed`), and
+  keeps the record's other meetings. `divide` reads by the same function,
+  so the rim divides at the second crossing, and its vertex joins on the
+  seam as before.
+- `cuts` hands back the first record whose crossings it could not read.
+  Where no piece then reads in the face and both the edge's faces go into
+  its material, `holding` refuses with that gap, where it returned no
+  piece.
+
+At −1 and −2 the difference now has 5 faces, 11 edges, 8 vertices and two
+edge-edge records, as at the poses beside them, at the same volume, and
+passes tier 3′. Pinned in `a_rim_on_a_sphere_divides_its_face` and
+`a_crossing_not_read_refuses_where_no_piece_reads_in`.

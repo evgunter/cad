@@ -1881,7 +1881,7 @@ fn riders<T: crate::props::AtRestPolicy>(
                 ends: both.contains(&f),
                 record: recorded.contains(&f),
             };
-            if let Some(held) = holding(body, named, e, f, names, band)? {
+            if let Some(held) = holding(body, (contacts, named), e, f, names, band)? {
                 lies_in.push(LiesIn { face: f, held });
             }
         }
@@ -1966,11 +1966,13 @@ struct Names {
 /// in `f`, in the same cases as an in-band midpoint; with
 /// [`EdgeInFaceGap::SplineFace`] or [`EdgeInFaceGap::CarrierUnread`]
 /// where an unread carrier's edge has both its faces going into `f`'s
-/// material. [`walls_inside`]'s refusals but `Crossed`, where it
+/// material; and with [`crossing_named`]'s gap where a crossing of the
+/// edge with `f`'s loops is not read, no piece reads in `f`, and the
+/// faces do not read out of `f`'s material. [`walls_inside`]'s refusals but `Crossed`, where it
 /// reads the faces.
 fn holding<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    named: &[&Contact],
+    (contacts, named): (&ContactRecords, &[&Contact]),
     e: EdgeKey,
     f: FaceKey,
     names: Names,
@@ -2046,7 +2048,7 @@ fn holding<T: crate::props::AtRestPolicy>(
         }
     };
     let along = Span::new(&carrier, (t0, t1));
-    let at = match cuts(body, named, e, f, &along, band) {
+    let (at, missed) = match cuts(body, contacts, named, e, f, &along, band) {
         Ok(at) => at,
         Err(read) => return unplaced(read),
     };
@@ -2069,7 +2071,22 @@ fn holding<T: crate::props::AtRestPolicy>(
         .map(|piece| carrier.eval(geom::mid_param(piece[0], piece[1])));
     let read = |mid| piece_reading(body, f, mid, band, DoorInBand::Containment);
     match pieces_hold(pieces, read) {
-        Ok(in_face) => Ok(in_face.then_some(held)),
+        Ok(true) => Ok(Some(held)),
+        // A crossing of the edge with the face's boundary is not read, so
+        // no piece read in the face does not say the edge lies out of it.
+        // That matters only where both its faces go into the face's
+        // material.
+        Ok(false) => match missed {
+            Some(read) => match walls_inside(body, e, f, band) {
+                Ok(None)
+                | Err(BooleanError::EdgeInFace {
+                    gap: EdgeInFaceGap::Crossed,
+                    ..
+                }) => Ok(None),
+                Ok(Some(_)) | Err(_) => Err(read),
+            },
+            None => Ok(None),
+        },
         Err(stop) => unplaced(stop.kept(unread)?),
     }
 }
@@ -2171,23 +2188,36 @@ impl PieceUnread {
 
 /// Where along `along`, edge `e`'s span, the records `named` place a
 /// crossing of `e` with `f`'s loops, from its far end back, each read as
-/// [`divide`] reads it ([`crossing_named`]). A record [`divide`] would
-/// refuse is no cut here: where the edge is found lying in `f`,
-/// [`divide`] reads it again and refuses.
+/// [`divide`] reads it ([`crossing_named`]), with the first refusal of a
+/// record whose crossings are not read. The pieces between the cuts may
+/// then cross `f`'s boundary, so none of them read out of `f` says the
+/// edge is; where one reads in it, [`divide`] reads the record again and
+/// refuses. A shared run ([`EdgeInFaceGap::Overlap`]) is no such refusal:
+/// where the edge leaves it for `f`, a vertex-on-edge record names the
+/// boundary edge's end there.
 fn cuts<T: geom::StoresFoot>(
     body: &Body<T>,
+    contacts: &ContactRecords,
     named: &[&Contact],
     e: EdgeKey,
     f: FaceKey,
     along: &Span<'_, T>,
     band: Band,
-) -> Result<Vec<T>, BooleanError> {
+) -> Result<(Vec<T>, Option<BooleanError>), BooleanError> {
     let loops = [(f, body.proven_face(f).edge_set())];
     let mut at: Vec<T> = Vec::new();
+    let mut missed = None;
     for record in named {
-        let crossings = match crossing_named(body, record, e, &loops, along, band) {
+        let crossings = match crossing_named(body, contacts, record, e, &loops, along, band) {
             Ok(crossings) => crossings,
-            Err(BooleanError::EdgeInFace { .. }) => continue,
+            Err(BooleanError::EdgeInFace {
+                gap: EdgeInFaceGap::Overlap,
+                ..
+            }) => continue,
+            Err(read @ BooleanError::EdgeInFace { .. }) => {
+                missed.get_or_insert(read);
+                continue;
+            }
             Err(other) => return Err(other),
         };
         // From the far end back; a point read twice is one cut.
@@ -2210,7 +2240,7 @@ fn cuts<T: geom::StoresFoot>(
             }
         }
     }
-    Ok(at)
+    Ok((at, missed))
 }
 
 /// **Where an edge's carrier lies against a face's surface**
@@ -3699,7 +3729,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
     // The crossings, as their records name them.
     let mut crossings: Vec<Crossing<T>> = Vec::new();
     for row in records.rows() {
-        for crossing in crossing_named(body, &row.record, edge, &loops, &along, band)? {
+        for crossing in crossing_named(body, records, &row.record, edge, &loops, &along, band)? {
             // A corner two records name is one crossing.
             match crossings.iter_mut().find(|c| {
                 matches!((c.crossed, crossing.crossed), (Crossed::Corner(a), Crossed::Corner(b)) if a == b)
@@ -3897,19 +3927,27 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
 /// arc); or a vertex-on-edge record of a vertex of the loops on the
 /// edge, at the vertex's own point. None for any other record.
 ///
+/// A meeting at the edge's own end divides nothing, and is passed over
+/// where a record of `records` or structure puts that end on what the
+/// edge meets there ([`end_placed`]), which the parting reads at the end;
+/// the record's other meetings are crossings still. A closed edge whose
+/// vertex rests on an edge it crosses again is named so, by one record.
+///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`], naming the face whose loops the record
 /// names, where the record names no crossing inside the edge:
 /// [`EdgeInFaceGap::Overlap`] for a shared run,
 /// [`EdgeInFaceGap::Unrecorded`] for no meeting,
-/// [`EdgeInFaceGap::EndOnBoundary`] for one at the edge's end,
+/// [`EdgeInFaceGap::EndOnBoundary`] for one at the edge's end that
+/// nothing else places, or for a record whose every meeting is at one,
 /// [`EdgeInFaceGap::Unplaced`] for a vertex off the edge's interior,
 /// and [`EdgeInFaceGap::CrossedCurve`] where the meeting has no closed
 /// form; [`BooleanError::Escalated`] where the meeting or the vertex's
 /// place is in band.
 fn crossing_named<T: geom::StoresFoot>(
     body: &Body<T>,
+    records: &ContactRecords,
     record: &Contact,
     edge: EdgeKey,
     loops: &[(FaceKey, BTreeSet<EdgeKey>)],
@@ -3936,18 +3974,16 @@ fn crossing_named<T: geom::StoresFoot>(
             }
             let mut out = Vec::new();
             for m in met.points {
-                let Hit::On { t, .. } = m.on_a else {
-                    return Err(refused(EdgeInFaceGap::EndOnBoundary));
-                };
                 let crossed = match m.on_b {
                     Hit::On { t: on_crossed, .. } => Crossed::Edge(crossed, on_crossed),
-                    Hit::End(which) => {
-                        let (first, last) = crate::query::edge_ends(body, crossed);
-                        Crossed::Corner(match which {
-                            SpanEnd::Start => first,
-                            SpanEnd::Stop => last,
-                        })
+                    Hit::End(which) => Crossed::Corner(end_at(body, crossed, which)),
+                };
+                let t = match m.on_a {
+                    Hit::On { t, .. } => t,
+                    Hit::End(which) if end_placed(records, end_at(body, edge, which), crossed) => {
+                        continue;
                     }
+                    Hit::End(_) => return Err(refused(EdgeInFaceGap::EndOnBoundary)),
                 };
                 out.push(Crossing {
                     at: t,
@@ -3955,6 +3991,9 @@ fn crossing_named<T: geom::StoresFoot>(
                     crossed,
                     named: vec![named],
                 });
+            }
+            if out.is_empty() {
+                return Err(refused(EdgeInFaceGap::EndOnBoundary));
             }
             out
         }
@@ -3975,6 +4014,25 @@ fn crossing_named<T: geom::StoresFoot>(
         }
         _ => Vec::new(),
     })
+}
+
+/// The vertex at end `which` of edge `e`.
+fn end_at<T: Decide>(body: &Body<T>, e: EdgeKey, which: SpanEnd) -> VertexKey {
+    let (first, last) = crate::query::edge_ends(body, e);
+    match which {
+        SpanEnd::Start => first,
+        SpanEnd::Stop => last,
+    }
+}
+
+/// Whether end `v` of an edge is placed on `crossed`, the cell it meets
+/// there: that corner itself or one a record puts at its point, or a
+/// vertex a record rests on that edge.
+fn end_placed<T>(records: &ContactRecords, v: VertexKey, crossed: Crossed<T>) -> bool {
+    match crossed {
+        Crossed::Corner(w) => v == w || partners(records, v).any(|x| x == w),
+        Crossed::Edge(g, _) => records.vertex_edge().any(|on| on == (v, g)),
+    }
 }
 
 /// Where `t` goes in `placed`, parameters along one edge from its far
@@ -4525,7 +4583,7 @@ mod unread_piece {
         let read = |ends| {
             holding(
                 &body,
-                &[],
+                (&crate::ContactRecords::default(), &[]),
                 edge,
                 top,
                 Names {
@@ -5074,6 +5132,43 @@ mod spline_rider {
             keys,
             BTreeSet::from([body.vertices[lo].point]),
             "both on the end's key"
+        );
+    }
+
+    /// **A crossing that is not read refuses, where no piece reads in the
+    /// face.** The keel from the notch's edge `y = 1` to `y = 5/2` lies
+    /// in the U face past the notch. With no record of the crossing at
+    /// `y = 2` its midpoint reads over the notch, and the record of the
+    /// edge it starts on, which nothing rests its end on, names no
+    /// crossing inside it: whether the face holds a piece of it is not
+    /// read. Red on a reading that passes the record over (no rider).
+    #[test]
+    fn a_crossing_not_read_refuses_where_no_piece_reads_in() {
+        let (body, face, keel, [_, hi]) = keel_on_the_u((1.0, 2.5));
+        let first = edge_between(
+            &body,
+            vertex_at(&body, Point3::new(1.0, 1.0, 1.0)),
+            vertex_at(&body, Point3::new(1.0, 1.0, 2.0)),
+        );
+        let contacts: ContactRecords = [
+            Contact::new(&body, Cell::Vertex(hi), Cell::Face(face)).unwrap(),
+            Contact::new(&body, Cell::Edge(keel), Cell::Edge(first)).unwrap(),
+        ]
+        .into_iter()
+        .map(|c| Cited::new(c, Cites::decided(0)))
+        .collect();
+        let got = riders(&body, &contacts, band());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::EdgeInFace {
+                    edge,
+                    face: f,
+                    gap: EdgeInFaceGap::EndOnBoundary,
+                }) if edge == keel && f == face
+            ),
+            "the keel's crossing is not read, got {:?}",
+            got.map(|found| found.len())
         );
     }
 
