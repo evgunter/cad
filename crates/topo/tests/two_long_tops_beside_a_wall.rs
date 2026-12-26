@@ -241,8 +241,11 @@ fn over(
     finished(what, body, tol())
 }
 
+/// The corners of an outline in the plane, in order.
+type Outline = [(f64, f64)];
+
 /// The area of `outline`, and the integral of `x` over it.
-fn moments(outline: &[(f64, f64)]) -> (f64, f64) {
+fn moments(outline: &Outline) -> (f64, f64) {
     let next = outline.iter().cycle().skip(1);
     outline.iter().zip(next).fold((0.0, 0.0), |(a, m), (p, q)| {
         let twice = p.0 * q.1 - q.0 * p.1;
@@ -268,9 +271,9 @@ fn at_the_top(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> usize {
 /// outlines'.
 fn holds_the_turns(
     what: &str,
-    (slab, wall): (&[(f64, f64)], &[(f64, f64)]),
-    hole: Option<&[(f64, f64)]>,
-    turns: &[(f64, f64)],
+    (slab, wall): (&Outline, &Outline),
+    hole: Option<&Outline>,
+    turns: &Outline,
     vertices: usize,
 ) {
     let of = |what: &str, out: Result<BooleanResult<f64>, topo::BooleanError>| match out {
@@ -279,7 +282,7 @@ fn holds_the_turns(
         Err(e) => panic!("{what}: builds: {e:?}"),
     };
     let lean = 0.3 * tol().eps();
-    let solid = |outline: &[(f64, f64)]| {
+    let solid = |outline: &Outline| {
         let (area, x) = moments(outline);
         area + lean * x
     };
