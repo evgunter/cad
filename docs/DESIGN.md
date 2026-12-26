@@ -2021,7 +2021,7 @@ one space ([placement.spaces]).
 **An assertion checks and never places.** `Assert { measure, relation,
 bound }` (`≤`, `≥`, `=`, the bound a variable) states a relation the
 author claims and the kernel checks. It is reported, and never refuses
-the build. Its subject may be `clearance(a, b)` between two selections,
+the build. Its subject may be `min distance(a, b)` between two selections,
 decided by ERROR-DESIGN E7's sweep at the bound without computing the
 minimum.
 
@@ -2054,21 +2054,28 @@ checked all the same.
 **What quiets a finding.** `[assertions.quiet]` A holding assertion
 quiets a finding when it says the same thing, and speaks for nothing
 else, so a new contact or overlap is loud until something says
-otherwise. Saying the same is:
+otherwise. Saying the same is, in the measures of
+ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | `Gap = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie |
-| flush pair | `Gap = 0` over the two faces, read on their sides |
-| interference | `Gap ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
+| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
+| flush pair | `offset = 0` over the two faces, read on their sides |
+| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
+| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them |
+| two axes that are one | `offset = 0` of either face's stretch of its own axis from the other axis |
+| two axes that meet | `min distance = 0` between the axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
-- An assertion about two bodies meeting reads the `Gap`'s output
+- An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
-  flush pair and coinciding poses are quieted by `= 0` alone: a bound
-  there is a tolerance, not the statement.
-- A `Gap` reads each face's material side, so a tangency between opposed
+  flush pair, coinciding poses and meeting axes are quieted by `= 0`
+  alone: a bound there is a tolerance, not the statement. A distance between
+  parts has no sign, so it quiets no contact.
+- Over two flat faces only the bare offset says a finding. A face that
+  leans can have a `min offset` below 0 beside the other, where nothing
+  overlaps.
+- An offset reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads
   bodies of one space, so it quiets only findings between those.
 - An overlap the kernel cannot bound is loud, and nothing quiets it.
