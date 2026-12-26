@@ -22,7 +22,7 @@ fn dss(a: (P, P), b: (P, P)) -> (f64, f64) {
     let c = da[0] * db[1] - da[1] * db[0];
     if c != 0.0 {
         let (u, v) = ((w[0] * db[1] - w[1] * db[0]) / c, (w[0] * da[1] - w[1] * da[0]) / c);
-        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) { return (0.0, u); }
+        if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) { let d = dist(at(a, u), at(b, v)); if d < 1e-13 { return (d, u); } }
     }
     [(dps(a.0, b), 0.0), (dps(a.1, b), 1.0), (dps(b.0, a), foot(a, b.0)), (dps(b.1, a), foot(a, b.1))]
         .into_iter().min_by(|x, y| x.0.total_cmp(&y.0)).unwrap()
@@ -100,7 +100,7 @@ pub(super) fn draw(r: &mut Rng, fam: usize, z: f64) -> (Side, Side) {
     let (a, b) = match fam {
         // small legs about a shared place, then out
         0 => {
-            let mut walk = |r: &mut Rng, most: usize| {
+            let walk = |r: &mut Rng, most: usize| {
                 let mut v = vec![[near(r, 40.0), near(r, 40.0)]];
                 let base = r.range(-3.2, 3.2);
                 let slim = r.log_uniform(1e-3, 3.0);
@@ -113,7 +113,7 @@ pub(super) fn draw(r: &mut Rng, fam: usize, z: f64) -> (Side, Side) {
         }
         // corners of any turn, slight ones too, on or by each other
         1 => {
-            let mut bent = |r: &mut Rng, base: f64| {
+            let bent = |r: &mut Rng, base: f64| {
                 let o = [near(r, 40.0), near(r, 40.0)];
                 let turn = sg(r) * r.log_uniform(1e-12, 3.0);
                 let (l, m) = (r.log_uniform(1e-4, 1.0), r.log_uniform(1e-4, 1.0));
@@ -140,6 +140,18 @@ pub(super) fn draw(r: &mut Rng, fam: usize, z: f64) -> (Side, Side) {
             let mut a = vec![[a0, 0.0], [a1, 0.0]];
             if r.below(3) == 0 { a.insert(1, [a0 + (a1 - a0) * r.range(0.01, 0.99), 0.0]); }
             (a, b)
+        }
+        // a zigzag of long legs whose corners pass a line by, touch it or cross it
+        4 => {
+            let n = 2 + r.below(4);
+            let mut x = 0.0; let mut b: Vec<P> = vec![];
+            let small = r.log_uniform(1e-6, 1.0);
+            let mut up = sg(r);
+            for _ in 0..=n {
+                let h = match r.below(5) { 0 => { up = -up; up * small * r.range(0.1, 1.0) } 1 => up * r.range(1.3, 8.4) * z, 2 => up * r.range(12.0, 60.0) * z, _ => up * small * r.range(0.1, 1.0) };
+                b.push([x, h]); x += small * r.log_uniform(0.05, 3.0);
+            }
+            (vec![[-small * r.range(0.01, 1.0), 0.0], [x + small * r.range(0.0, 1.0), 0.0]], b)
         }
         // a fold with a crossing on a short fast leg, two found places
         _ => {
