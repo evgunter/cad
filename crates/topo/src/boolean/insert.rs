@@ -1890,7 +1890,7 @@ fn tied_held<T: Decide>(
         return Ok(false);
     }
     match cut_order(secs, far, cut.mate, band)? {
-        CutOrder::Apart(_) => Ok(false),
+        CutOrder::Apart(_) | CutOrder::ByEdge(_) => Ok(false),
         CutOrder::Tied(Sign::Zero) => Ok(true),
         CutOrder::Tied(_) => Err(BooleanError::ClassificationInvariant {
             what: "a limit, not a broken invariant: two runs tied at one end, unread, whose \
@@ -1905,9 +1905,13 @@ enum CutOrder {
     /// In two entries, or apart within one: whether the first comes
     /// before the second.
     Apart(bool),
+    /// In one entry, along one direction at its arm ([`walks_after`] reads
+    /// `Zero`), and apart by the other solid's edge between them
+    /// ([`edge_order`]): whether the first comes before the second.
+    ByEdge(bool),
     /// In one entry along one direction ([`walks_after`] reads `Zero`),
-    /// read further ([`beside_order`], [`edge_order`]): `Negative` where
-    /// the first comes before the second, `Zero` where nothing reads them.
+    /// read one order further ([`beside_order`]): `Negative` where the
+    /// first comes before the second, `Zero` where nothing reads them.
     Tied(Sign),
 }
 
@@ -1916,7 +1920,7 @@ impl CutOrder {
     /// reads them apart.
     fn before(self) -> Option<bool> {
         match self {
-            Self::Apart(before) => Some(before),
+            Self::Apart(before) | Self::ByEdge(before) => Some(before),
             Self::Tied(Sign::Negative) => Some(true),
             Self::Tied(Sign::Positive) => Some(false),
             Self::Tied(Sign::Zero) => None,
@@ -1951,10 +1955,14 @@ fn cut_order<T: Decide>(
     Ok(match walks_after(s, p.line, q.line, band)? {
         Sign::Negative => CutOrder::Apart(true),
         Sign::Positive => CutOrder::Apart(false),
-        Sign::Zero => CutOrder::Tied(match beside_order(s, p, q, band)? {
-            Sign::Zero => edge_order(s, p, q, band)?,
-            beside => beside,
-        }),
+        Sign::Zero => match beside_order(s, p, q, band)? {
+            Sign::Zero => match edge_order(s, p, q, band)? {
+                Sign::Negative => CutOrder::ByEdge(true),
+                Sign::Positive => CutOrder::ByEdge(false),
+                Sign::Zero => CutOrder::Tied(Sign::Zero),
+            },
+            beside => CutOrder::Tied(beside),
+        },
     })
 }
 
@@ -2611,8 +2619,10 @@ fn strut_anchor<T: Decide>(
         .map(|h| h.segment.0)
     {
         match cut_order(sectors, at, germ, band)? {
-            CutOrder::Apart(true) => he = orbit_step_at(body, vertex, he),
-            CutOrder::Apart(false) => break,
+            CutOrder::Apart(true) | CutOrder::ByEdge(true) => {
+                he = orbit_step_at(body, vertex, he);
+            }
+            CutOrder::Apart(false) | CutOrder::ByEdge(false) => break,
             CutOrder::Tied(Sign::Zero) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "two dangling null edges in one corner start along one direction",
@@ -2808,7 +2818,8 @@ fn walk_faces_first<T: Decide>(
         return Ok(walks_before(sectors, first, second, band)? == Some(true));
     }
     if (first.tie_flankers(second).is_some() || first.across_an_edge(second))
-        && let order @ CutOrder::Tied(_) = cut_order(sectors, first, second, band)?
+        && let order @ (CutOrder::Tied(_) | CutOrder::ByEdge(_)) =
+            cut_order(sectors, first, second, band)?
         && let Some(before) = order.before()
     {
         return Ok(before);
@@ -4093,7 +4104,7 @@ mod tests {
                 let short = [sector(100.0 * band.zero())];
                 assert_eq!(
                     cut_order(&short, p, q, band).unwrap(),
-                    CutOrder::Tied(by_direction),
+                    CutOrder::ByEdge(by_direction == Sign::Negative),
                     "{what}, tied"
                 );
                 let alone = |c: Cut<f64>| Cut::apart(0, c.line);
