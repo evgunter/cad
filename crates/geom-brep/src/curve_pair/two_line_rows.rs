@@ -6,9 +6,7 @@
 use geom::{Curve3, StoresFoot};
 use geom_core::sym::{ParamSymbol, with_session_retry};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{
-    Band, Bounds, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3,
-};
+use geom_core::{Band, Interval, Point3, Sym, SymBudget, SymRetry, SymRules, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 use super::{Meetings, Sense, Span, meet};
@@ -45,7 +43,7 @@ enum Moves {
 impl Pair {
     /// Whether the two share a run, `None` where they are refused, in each
     /// order. A run is read the way the two run, its point where they overlap.
-    fn read<T: StoresFoot + Bounds>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
+    fn read<T: StoresFoot>(&self, moves: Moves, s: T, band: Band) -> [Option<bool>; 2] {
         let (k, zero) = (T::from_f64, T::zero());
         let (start, stop, both) = match moves {
             Moves::Second => (s, s, zero),

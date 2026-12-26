@@ -122,7 +122,7 @@ impl<T: StoresFoot> Off<T> {
 /// A stretch's length from below and from above, each true of every member,
 /// and how far off its ends' feet could put either.
 #[derive(Clone, Copy, Debug)]
-pub struct Length<T> {
+pub(super) struct Length<T> {
     pub(super) below: T,
     pub(super) above: T,
     pub(super) reach: Option<Reach>,
