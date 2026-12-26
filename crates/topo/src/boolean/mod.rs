@@ -6246,7 +6246,7 @@ pub enum BooleanError {
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
     /// edge of that face (`slit::close_struts`, `crate::strut`'s
-    /// `StrutRefusal::Curved`), or of a chart cut's piece
+    /// `StrutRefusal::Curved`), or into a chart cut's piece
     /// (`slit::close_cuts`), and that edge does not go: an end of it that
     /// would go with it is a singular point of the face's chart, which needs
     /// its vertex there, or the edge is the face's whole outline, without
