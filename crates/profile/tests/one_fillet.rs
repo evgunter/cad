@@ -437,12 +437,16 @@ fn a_trim_past_a_through_point_refuses() {
         let available = crate::common::told(&legs[1].available);
         assert!((available - 2.0 * past).abs() < 1e-9, "{available}");
     }
-    let e = fitted(-0.2, top).unwrap_err();
-    assert!(
-        matches!(&e.kind, ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })
+    // A corner between the point and the end, a little past the point or
+    // most of a turn.
+    for past in [-0.2, 2.3] {
+        let e = fitted(past, top).unwrap_err();
+        assert!(
+            matches!(&e.kind, ReplayErrorKind::Path(PathError::NoCornerOfPair { corners, .. })
             if matches!(corners[0].reason, CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor))),
-        "{e}"
-    );
+            "{e}"
+        );
+    }
 }
 
 /// **Two lines that `along` meets turn over the fillet's own radius**, so

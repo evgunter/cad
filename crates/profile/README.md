@@ -413,8 +413,14 @@ bracket is never listed beside the one they did.
 **A line that has no end has no anchor to pass.** `Line::along`'s pose
 fixes the line and is no point of the path, so its point refuses no corner
 and no trim, and has no say between two corners. Nor does it lever the
-turn between two lines, which is read over the fillet's radius. Every corner ahead on the
-incoming side stands, and the ladder above ranks their fillets.
+turn between two lines, which is read over the fillet's radius. Every
+corner ahead on the incoming side stands, and the ladder above ranks their
+fillets.
+
+**`Arc::via`'s point is held as an end is.** It is written on the path, so
+a fillet whose run does not hold it refuses: in the anchor's words where
+the trim passes it, and as a corner that is not behind it where the corner
+does.
 
 **Order is presentation.** Entries are sorted by distance to the two
 anchors, so the first is the corner most plausibly meant. Nothing

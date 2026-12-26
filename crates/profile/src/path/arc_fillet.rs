@@ -1410,6 +1410,8 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                 }
                 Err(CornerOutcome::Reason(reason)) => corner_refused(reason, None),
                 Err(CornerOutcome::Whole(e)) => e,
+                // The end comes before the point going on from the corner,
+                // so the corner stands between the two.
                 Ok(_) => corner_refused(
                     CornerReason::OutsideAnchors(CornerWindow::BehindArrivalAnchor),
                     None,
