@@ -557,5 +557,6 @@ pub(super) fn plane_torus<T: Decide>(
         components,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }

@@ -185,6 +185,10 @@ geom_core::decisions! {
         CutEndAtEnd,
         /// A site stands off a node.
         SiteAtNode,
+        /// A site stands off a joint.
+        SiteAtJoint,
+        /// Which of a joint's two ends a direction leaves along.
+        JointHeading,
         /// A site's residual along its carrier is zero.
         SiteFootAlong,
         /// A site's foot settled within reach of its witness.
@@ -1365,7 +1369,47 @@ pub struct PairSection<T: Real> {
     components: Components<T>,
     nodes: Vec<SectionNode<T>>,
     node_sets: Vec<NodeSet>,
+    joints: Vec<SectionJoint<T>>,
     lever: geom_core::Lever<T>,
+}
+
+/// **A point of the section on the seam of a closed wall.** The wall's
+/// chart has two sides there and the wall one line, so the section runs
+/// on through the point and an arc's end at it is no end of the section:
+/// the two arc ends that are the one point are listed joined. One arc
+/// may hold both, a section that goes once round.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionJoint<T: Real> {
+    /// The point: the end on the low side of the chart, where one stands
+    /// there.
+    pub point: Point3<T>,
+    /// The ends joined, or why they are not.
+    pub joined: Result<JoinedEnds<T>, Unjoined>,
+}
+
+/// **Two arc ends that are one point of the section**
+/// ([`SectionJoint`]).
+#[derive(Clone, Copy, Debug)]
+pub struct JoinedEnds<T: Real> {
+    /// Each end: its component and the end of its span.
+    pub ends: [(usize, SpanEnd); 2],
+    /// The unit direction the first end leaves the point in; the second
+    /// leaves in the opposite one.
+    pub dir: Vec3<T>,
+}
+
+/// **Why an arc's end on a closed wall's seam is joined to no other**
+/// ([`SectionJoint`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unjoined {
+    /// Not exactly one end stands at the point on the seam's other side,
+    /// or in the band of it.
+    Partner,
+    /// The two ends' directions are not decided one.
+    Bend,
+    /// The section leaves along the seam, or in the band of it, so the
+    /// side it leaves on is not read.
+    Along,
 }
 
 /// **A node-joined set of a counted section's components** (C5): arcs
@@ -2308,6 +2352,7 @@ fn cylinder_sphere<T: Decide>(
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 
@@ -2590,6 +2635,12 @@ impl<T: Decide> PairSection<T> {
         &self.node_sets
     }
 
+    /// **The section's points on the seams of a closed wall**
+    /// ([`SectionJoint`]).
+    pub fn joints(&self) -> &[SectionJoint<T>] {
+        &self.joints
+    }
+
     /// The components a closed form counts, where one does.
     pub fn counted(&self) -> Option<&[SectionComponent<T>]> {
         match &self.components {
@@ -2731,6 +2782,7 @@ impl<T: Decide> PairSection<T> {
         Ok(CarriedSection {
             components,
             nodes: self.nodes.clone(),
+            joints: self.joints.clone(),
             lever: self.lever,
         })
     }
@@ -5502,6 +5554,7 @@ fn distinct<T: geom::StoresFoot>(
 pub struct CarriedSection<T: Real> {
     components: Vec<CarriedComponent<T>>,
     nodes: Vec<SectionNode<T>>,
+    joints: Vec<SectionJoint<T>>,
     lever: geom_core::Lever<T>,
 }
 
@@ -5523,6 +5576,10 @@ pub struct SiteFoot<T: Real> {
 pub enum SiteReading<T: Real> {
     /// The node with this index ([`CarriedSection::nodes`]).
     AtNode(usize),
+    /// The point two arc ends are joined at ([`SectionJoint`]): which of
+    /// them a germ there rides is the direction it leaves in
+    /// ([`CarriedSection::leaving`]).
+    AtJoint(JoinedEnds<T>),
     /// A point of one component, off every node.
     OnArc(SiteFoot<T>),
 }
@@ -5730,6 +5787,21 @@ impl<T: Decide> CarriedSection<T> {
         if let Some(n) = node {
             return Ok(SiteReading::AtNode(n));
         }
+        // A site in the band of a joint is still read on its one arc; only
+        // on both of the joint's is it refused as beside the joint.
+        let mut beside_joint = None;
+        for joint in &self.joints {
+            let Ok(ends) = joint.joined else {
+                continue;
+            };
+            let off = Margin::norm3(p - joint.point);
+            // question-mark: which — the answer names the joint the site stands at.
+            match geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band) {
+                Ok(Sign::Zero) => return Ok(SiteReading::AtJoint(ends)),
+                Ok(Sign::Positive | Sign::Negative) => {}
+                Err(e) => beside_joint = Some(SiteRefusal::undecided(e.erased())),
+            }
+        }
         let mut found: Option<(usize, Reaching<T>)> = None;
         for (k, c) in self.components.iter().enumerate() {
             let Some(t) = c.witness(p, band)? else {
@@ -5765,7 +5837,9 @@ impl<T: Decide> CarriedSection<T> {
                         )
                         .erased(),
                     ),
-                    None => SiteRefusal::Desync("a site lies on two components of its section"),
+                    None => beside_joint.unwrap_or(SiteRefusal::Desync(
+                        "a site lies on two components of its section",
+                    )),
                 });
             }
             found = Some((k, t));
@@ -5830,6 +5904,66 @@ impl<T: Decide> CarriedSection<T> {
         let tangent = foot.tangent.map(Real::without_tangent);
         let cos = dir.dot(tangent) / tangent.norm();
         geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
+    }
+
+    /// The joints component `k`'s start and its end stand at, where they
+    /// do ([`SectionJoint`]).
+    #[must_use]
+    pub fn joints_of(&self, k: usize) -> [Option<Point3<T>>; 2] {
+        [SpanEnd::Start, SpanEnd::End].map(|end| {
+            self.joints.iter().find_map(|joint| {
+                let ends = joint.joined.as_ref().ok()?;
+                ends.ends.contains(&(k, end)).then_some(joint.point)
+            })
+        })
+    }
+
+    /// **The arc end of `ends` that leaves the joint along `dir`**, a
+    /// direction the section leaves it in: the end's foot, and whether the
+    /// arc leaves it forward.
+    ///
+    /// # Errors
+    ///
+    /// [`SiteRefusal`]: the direction's side of the seam undecided, or the
+    /// direction across the section (a desync).
+    pub fn leaving(
+        &self,
+        ends: &JoinedEnds<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<(SiteFoot<T>, bool), SiteRefusal> {
+        let along = Margin::levered(
+            dir.dot(ends.dir.map(Real::without_tangent)),
+            self.lever.projected(),
+        );
+        let which = match geom_core::k_stats::decide(SectionSiteRead::JointHeading, along, band)
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?
+        {
+            Sign::Positive => 0,
+            Sign::Negative => 1,
+            Sign::Zero => {
+                return Err(SiteRefusal::Desync(
+                    "a germ leaves a joint across the section, not along it",
+                ));
+            }
+        };
+        let (component, end) = ends.ends[which];
+        let c = self
+            .components
+            .get(component)
+            .ok_or(SiteRefusal::Desync("a joint's arc is not in its section"))?;
+        let t = match end {
+            SpanEnd::Start => c.span.0,
+            SpanEnd::End => c.span.1,
+        };
+        Ok((
+            SiteFoot {
+                component,
+                t,
+                tangent: c.carrier.ders1(t).1,
+            },
+            end == SpanEnd::Start,
+        ))
     }
 
     /// **Component `k`'s end at the node `n`** ([`ArcPlace::AtEnd`]),
@@ -6183,6 +6317,7 @@ mod wiring {
         let carried = super::CarriedSection {
             components: vec![component],
             nodes: vec![node],
+            joints: Vec::new(),
             lever: geom_core::test_support::fixture_lever(1.0),
         };
         let at = |x: f64, y: f64| carried.site(Point3::new(x, y, 0.0), band());
@@ -6257,6 +6392,7 @@ mod wiring {
         let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
             components: order.map(|k| arc(rays[k], nodes[k])).to_vec(),
             nodes: vec![node(Point3::origin()), node(Point3::new(0.0, 0.0, 1.0))],
+            joints: Vec::new(),
             lever: geom_core::test_support::fixture_lever(1.0),
         };
         let site = Point3::new(0.5, 0.25 * turn, 0.0);

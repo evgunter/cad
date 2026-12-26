@@ -661,7 +661,14 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 )
                 .map(|(branch, _)| branch);
             }
-            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
+            super::join::germ_branch(
+                &declared.sections,
+                pair.0,
+                pair.1,
+                l,
+                (site, dir.dir.map(geom_core::Real::without_tangent)),
+                band,
+            )
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of

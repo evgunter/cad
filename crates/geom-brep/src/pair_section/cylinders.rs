@@ -1102,6 +1102,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             .min(crate::uniform_curvature_arm(&pose.second)),
         nodes,
         node_sets,
+        joints: Vec::new(),
         pose: PairPose::CylinderCylinder(pose),
         decided,
         components,

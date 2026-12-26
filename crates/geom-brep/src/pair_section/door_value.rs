@@ -244,6 +244,7 @@ fn coaxial<T: Decide>(
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 
@@ -336,5 +337,6 @@ fn parallel<T: Decide>(
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }

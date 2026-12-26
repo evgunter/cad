@@ -183,6 +183,8 @@ geom_core::decisions! {
         GermApex,
         /// A carried branch is at the chord's seat.
         CarriedAtSeat,
+        /// A chord's end stands off a joint of its section.
+        CarriedAtJoint,
         /// A carried branch leaves along its germ.
         CarriedLeave,
         /// Which side of the run a ring that it does not cross lies on, asked
@@ -1723,6 +1725,9 @@ pub(crate) struct CarriedCtx<T: Real> {
     /// The section's nodes ([`geom_brep::CarriedSection::nodes`]), which a
     /// chord's ends are read at first.
     pub(crate) nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The joints the component's start and its end stand at
+    /// ([`geom_brep::CarriedSection::joints_of`]).
+    pub(crate) joints: [Option<Point3<T>>; 2],
 }
 
 /// The section conic — the curve both chord lanes take an arc
@@ -3557,6 +3562,20 @@ fn carried_chord_spec<T: geom::StoresFoot>(
                 == Sign::Zero,
         )
     };
+    // The ends of an open component joined to an arc at `p`. A site's own
+    // reading decided whether it stands at a joint, so one in the band of
+    // it here is off it and is read by its foot.
+    let at_joint = |p: Point3<T>| {
+        ctx.joints.map(|joint| {
+            joint.is_some_and(|q| {
+                let off = Margin::norm3(p - q);
+                matches!(
+                    decide(ChordJoinRead::CarriedAtJoint, off, band),
+                    Ok(Sign::Zero)
+                )
+            })
+        })
+    };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
@@ -3580,9 +3599,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         body.resolve_vertex_point(u1, Proven),
         body.resolve_vertex_point(u2, Proven),
     );
-    let seat1 = at_seat(p1)?;
+    // An arc both of whose ends are one joint is left there by its
+    // direction, as a closed one is at its seat: the section runs on
+    // through the joint, so its start's tangent is its end's.
+    let joint1 = at_joint(p1);
+    let seat1 = at_seat(p1)? || joint1 == [true; 2];
     let (from, at_end) = if seat1 {
         (lo, None)
+    } else if joint1[0] {
+        (lo, Some(true))
+    } else if joint1[1] {
+        (hi, Some(false))
     } else {
         // At a node the chord leaves from the arc's end it leaves along,
         // which an arc with both ends there names by its ray.
@@ -3625,7 +3652,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     };
     let (start, stop) = if up { (lo, hi) } else { (hi, lo) };
     let t1 = if seat1 { start } else { from };
-    let t2 = if at_seat(p2)? {
+    // The end the chord arrives at, where a joint stands there.
+    let joint2 = at_joint(p2)[usize::from(up)];
+    let t2 = if at_seat(p2)? || joint2 {
         stop
     } else {
         // At a node the chord arrives at the arc's end it does not leave

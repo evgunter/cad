@@ -918,6 +918,7 @@ pub(super) fn sphere_torus<T: Decide>(
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 
@@ -1201,6 +1202,7 @@ pub(super) fn cylinder_torus<T: Decide>(
         components,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 
@@ -1464,6 +1466,7 @@ pub(super) fn torus_torus<T: Decide>(
         components,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 

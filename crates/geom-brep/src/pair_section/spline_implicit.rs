@@ -138,8 +138,9 @@ use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::cells;
 use super::{
-    ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
-    PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
+    ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, JoinedEnds, NodeEnd,
+    NodeSet, PairPose, PairSection, PairSide, SectionComponent, SectionJoint, SectionNode, SpanEnd,
+    SsiLaneOf, Unjoined, node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -184,6 +185,13 @@ geom_core::decisions! {
         /// within the band (C5: "placed … or enclosed alone in a
         /// certified box").
         NodeBox,
+        /// Two arcs' ends on the two sides of a closed wall's seam stand
+        /// apart.
+        SeamEnds,
+        /// The section bends where it crosses the seam.
+        SeamBend,
+        /// The section leaves the seam it crosses.
+        SeamAcross,
     }
 }
 
@@ -339,7 +347,7 @@ impl<T: Real> SplineImplicitPose<T> {
         components: Components<T>,
         decided: Vec<super::ZeroVerdict>,
     ) -> PairSection<T> {
-        self.section_listing(components, decided, Vec::new(), Vec::new())
+        self.section_listing(components, decided, Vec::new(), Vec::new(), Vec::new())
     }
 
     /// The pair's section with these components, `Zero` verdicts, nodes
@@ -350,6 +358,7 @@ impl<T: Real> SplineImplicitPose<T> {
         decided: Vec<super::ZeroVerdict>,
         nodes: Vec<SectionNode<T>>,
         node_sets: Vec<NodeSet>,
+        joints: Vec<SectionJoint<T>>,
     ) -> PairSection<T> {
         let lever = self.ball().lever();
         PairSection {
@@ -358,6 +367,7 @@ impl<T: Real> SplineImplicitPose<T> {
             components,
             nodes,
             node_sets,
+            joints,
             lever,
         }
     }
@@ -1453,6 +1463,7 @@ fn listed(
             });
         }
     }
+    let joints = joints(&pose, &read, band);
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
     let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
@@ -1521,7 +1532,192 @@ fn listed(
         })
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
-    Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+    Ok(pose.section_listing(
+        Components::Counted(components),
+        verdicts,
+        nodes,
+        node_sets,
+        joints,
+    ))
+}
+
+/// **The section's points on the seams of a closed wall**
+/// ([`SectionJoint`]), of the branches `read` as they are listed: each
+/// arc end on a side of a channel the wall closes in, and the one end
+/// that stands at it on the opposite side. The two are one point where
+/// their distance is decided zero and each is so of no other end; their
+/// directions are one where the turn between them, levered at the
+/// section's scale, is decided zero, and leave the seam where their turn
+/// off it is decided positive. A section along the seam ends on the other
+/// channel's sides alone, and is joined there where the wall closes in
+/// that one too.
+fn joints(
+    pose: &SplineImplicitPose<f64>,
+    read: &[(SsiBranch, ComponentShape, Minted)],
+    band: Band,
+) -> Vec<SectionJoint<f64>> {
+    let net = pose.net();
+    let lever = pose.ball().lever();
+    let mut tips: Vec<(ChartSide, SeamEnd)> = Vec::new();
+    for (k, (b, ..)) in read.iter().enumerate() {
+        let (from, to) = match b.end {
+            BranchEnd::Rim { from, to } => (BranchTip::Rim(from), BranchTip::Rim(to)),
+            BranchEnd::Node { from, to } => (from, to),
+            BranchEnd::Closed | BranchEnd::Cut => continue,
+        };
+        let (t0, t1) = b.params();
+        for (tip, end, t, sense) in [
+            (from, SpanEnd::Start, t0, 1.0),
+            (to, SpanEnd::End, t1, -1.0),
+        ] {
+            let BranchTip::Rim(at) = tip else {
+                continue;
+            };
+            let (point, tangent) = b.carrier().ders1(t);
+            let end = SeamEnd {
+                at: (k, end),
+                point,
+                leaves: (tangent * sense).normalize(),
+                along: at.t,
+            };
+            tips.push((at.side, end));
+        }
+    }
+    if tips.is_empty() {
+        return Vec::new();
+    }
+    // Whether the wall closes is asked only where an arc ends on a side.
+    let closed = crate::curve_face::spline_face::ClosedIn::of(net, band);
+    let on = |fixed, end| {
+        let side = ChartSide { fixed, end };
+        tips.iter()
+            .filter(move |(s, _)| *s == side)
+            .map(|&(_, e)| e)
+            .collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    for channel in [ChartAxis::U, ChartAxis::V] {
+        if !closed.holds(channel) {
+            continue;
+        }
+        let (low, high) = (on(channel, ChartEnd::Low), on(channel, ChartEnd::High));
+        // How each low end stands to each high one: apart, one point, or
+        // in the band.
+        let stands: Vec<Vec<Option<bool>>> = low
+            .iter()
+            .map(|l| {
+                high.iter()
+                    .map(|h| {
+                        let gap = Margin::norm3(l.point - h.point);
+                        match decide(NurbsSectionRead::SeamEnds, gap, band) {
+                            Ok(Sign::Zero) => Some(true),
+                            Ok(Sign::Positive | Sign::Negative) => Some(false),
+                            Err(_) => None,
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        // The one entry of a row or a column that is not apart, where it
+        // is one point.
+        let sole = |stands: &mut dyn Iterator<Item = Option<bool>>| {
+            let mut near = stands.enumerate().filter(|(_, s)| *s != Some(false));
+            match (near.next(), near.next()) {
+                (Some((i, Some(true))), None) => Some(i),
+                _ => None,
+            }
+        };
+        let partner: Vec<Option<usize>> = (0..low.len())
+            .map(|i| {
+                sole(&mut stands[i].iter().copied())
+                    .filter(|&j| sole(&mut stands.iter().map(|row| row[j])) == Some(i))
+            })
+            .collect();
+        for (l, &partner) in low.iter().zip(&partner) {
+            out.push(SectionJoint {
+                point: l.point,
+                joined: partner
+                    .ok_or(Unjoined::Partner)
+                    .and_then(|j| joined(pose, channel, (l, &high[j]), lever, band)),
+            });
+        }
+        for (j, h) in high.iter().enumerate() {
+            if !partner.contains(&Some(j)) {
+                out.push(SectionJoint {
+                    point: h.point,
+                    joined: Err(Unjoined::Partner),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// An arc's end on a side of the wall's chart ([`joints`]).
+#[derive(Clone, Copy)]
+struct SeamEnd {
+    /// The listed component and which end of it.
+    at: (usize, SpanEnd),
+    point: geom_core::Point3<f64>,
+    /// The unit direction the arc's fitted carrier leaves the end in,
+    /// read for its sense alone: it carries the fit's error.
+    leaves: Vec3<f64>,
+    /// Where along the side the end stands.
+    along: f64,
+}
+
+/// The ends `low` and `high` joined, which are one point on the seam of
+/// the wall's closed `channel` ([`joints`]).
+///
+/// The section's direction on either side is read off the surfaces, the
+/// cross of the partner's normal and the wall's on that side of its chart,
+/// so a bend is the wall's own and not the two fits' disagreement.
+fn joined(
+    pose: &SplineImplicitPose<f64>,
+    channel: ChartAxis,
+    (low, high): (&SeamEnd, &SeamEnd),
+    lever: geom_core::Lever<f64>,
+    band: Band,
+) -> Result<JoinedEnds<f64>, Unjoined> {
+    let net = pose.net();
+    let ((u0, u1), (v0, v1)) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+    let jets = match channel {
+        ChartAxis::U => [net.ders(u0, low.along), net.ders(u1, high.along)],
+        ChartAxis::V => [net.ders(low.along, v0), net.ders(high.along, v1)],
+    };
+    // The direction the section leaves the seam in on each side, away from
+    // it: a normal that does not read leaves a margin that decides nothing.
+    let [low_leaves, high_leaves] = [(low, jets[0]), (high, jets[1])].map(|(end, jet)| {
+        let partner = crate::implicit_gradient(pose.partner(), end.point);
+        let line = partner.cross(jet.du.cross(jet.dv)).normalize();
+        if line.dot(end.leaves) < 0.0 {
+            -line
+        } else {
+            line
+        }
+    });
+    let turn = Margin::levered((low_leaves + high_leaves).norm(), lever);
+    if !matches!(
+        decide(NurbsSectionRead::SeamBend, turn, band),
+        Ok(Sign::Zero)
+    ) {
+        return Err(Unjoined::Bend);
+    }
+    let seam = match channel {
+        ChartAxis::U => jets[0].dv,
+        ChartAxis::V => jets[0].du,
+    };
+    let off = Margin::levered(low_leaves.cross(seam.normalize()).norm(), lever);
+    if !matches!(
+        decide(NurbsSectionRead::SeamAcross, off, band),
+        Ok(Sign::Positive)
+    ) {
+        return Err(Unjoined::Along);
+    }
+    Ok(JoinedEnds {
+        ends: [low.at, high.at],
+        dir: low_leaves,
+    })
 }
 
 /// **The boundary regions as lines of the wall**, each with the sides it

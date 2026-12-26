@@ -476,5 +476,6 @@ pub fn cone_torus<T: Decide>(pose: ConeTorusPose<T>) -> Result<PairSection<T>, S
         components,
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }

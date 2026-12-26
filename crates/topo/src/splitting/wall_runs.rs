@@ -147,6 +147,8 @@ pub(super) struct CarriedRun<T: Real> {
     pub(super) lever: geom_core::Lever<T>,
     /// The section's nodes.
     pub(super) nodes: Vec<SectionNode<T>>,
+    /// The joints the component's start and its end stand at.
+    pub(super) joints: [Option<geom_core::Point3<T>>; 2],
 }
 
 /// A null-edge half's arc: the half that ends it, and the component both
@@ -352,6 +354,7 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 component: carried.components()[foot.component].clone(),
                 lever: carried.lever(),
                 nodes: carried.nodes().to_vec(),
+                joints: carried.joints_of(foot.component),
             });
             out.carried.len() - 1
         });
@@ -427,14 +430,26 @@ fn foot<T: Decide + crate::props::AtRestPolicy>(
     crossing: &Crossing<T>,
     band: Band,
 ) -> Result<Foot<T>, WallSectionFault> {
+    let germ = crossing.germ.map(Real::without_tangent);
     let foot = match carried
         .site(crossing.at, band)
         .map_err(|e| WallSectionFault::Carry(e.into()))?
     {
         geom_brep::SiteReading::OnArc(foot) => foot,
         geom_brep::SiteReading::AtNode(_) => return Err(WallSectionFault::Node),
+        geom_brep::SiteReading::AtJoint(ends) => {
+            let (foot, up) = carried
+                .leaving(&ends, germ, band)
+                .map_err(|e| WallSectionFault::Carry(e.into()))?;
+            return Ok(Foot {
+                half: crossing.half,
+                down: crossing.down,
+                component: foot.component,
+                t: foot.t,
+                up,
+            });
+        }
     };
-    let germ = crossing.germ.map(Real::without_tangent);
     let up = match carried
         .heading(SplitJoinRead::WallHeading, &foot, germ, band)
         .map_err(|e| WallSectionFault::Undecided(e.erased()))?
