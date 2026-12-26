@@ -3919,22 +3919,6 @@ Notes (verified honest, kept for the design conversation):
   `a_box_of_walls_turning_together_answers_as_every_member` and
   `a_box_about_a_walls_seam_answers_as_every_member`.
 
-- **F95** (added by SHELL's reading of a face that a move uses up)
-  `topo/src/replace_face.rs` `is_used_up`, under
-  `ReplaceFaceRead::{FaceWidth, MovedFaceWidth, MovedSideRun}`: whether a
-  move leaves a face beside a refused edge no width, on the area its sides go
-  round before and after and the way each side runs. The edge's corners are
-  decided to pass each other before it is asked, and it names a face in that
-  refusal; what it cannot decide names none. So nothing that a leaf certifies
-  rests on it, and logged, it would leave an escalation beside a refusal that
-  is decided, as F75's would.
-
-  **Kind: search.** It words a refusal that is made either way.
-
-  **Carried as `k_stats::unlogged("F95", ..)`**, one scope a face; its K
-  samples reach the sink under their own names. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move.
-
 - **F96** (added by SECTARMS's glued-face unit)
   `topo/src/boolean/reduce.rs` `quoted`: the offset, a length, of a corner
   from the face it is glued on. The glue's record has put the corner there
