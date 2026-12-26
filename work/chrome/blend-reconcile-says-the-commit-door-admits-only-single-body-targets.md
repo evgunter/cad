@@ -2,10 +2,13 @@
 id: blend-reconcile-says-the-commit-door-admits-only-single-body-targets
 kind: issue
 title: BlendTool::reconcile's doc describes a gap on a pattern target that the family's names appear to close
-status: open
+status: closed
 opened: 2026-11-22
 priority: P4
 cost: E
+branch: embedsmooth/quick-chromedocs
+closed: 2026-12-26
+pr: 11445
 ---
 
 Found by FORMWORDS' `denotes-body-enumerates-its-gaps-against-the-operand-door-and-misses-one`
@@ -41,3 +44,17 @@ member read at the blend's target), or whether something else stops it
 Read, not run: the gap looks closed by what the commit door does now. A family's table names each member's edges apart, and `picked_selection` (`crates/viewer/src/session.rs`) finds the one member each held name lies in (`pncad::select::member_entity`), reads the blend there, and refuses names lying in two members. `reconcile` drops a name the table no longer holds. So a name that survived only on another member would have to be that member's own name, which is not the one picked.
 
 **Left:** confirm it with a row (edges held on one member of a pattern, the count lowered so that the member goes, the commit asked) and correct `reconcile`'s doc in `crates/viewer/src/blend.rs`, which still describes the gap and points here.
+
+## Closed
+
+There is no gap on a pattern target. The family's table names each
+member's edges apart (`RoleSeg::Member`), so a name held on one member is
+no other member's and leaves the table with its member. The row that
+shows it was already there:
+`a_pattern_targets_lost_member_drops_its_picks`
+(`crates/viewer/tests/blend_authoring.rs`) holds member 1's edges, lowers
+the count to 1, and sees all twelve dropped and named. It now also asks
+for the commit and finds nothing to commit. `reconcile`'s doc says this
+in place of the gap. `load_all_edges`' doc no longer says that
+`all_edges` answers a split's node with both halves: a split named alone
+has no one table (`Evaluation::at_var`).

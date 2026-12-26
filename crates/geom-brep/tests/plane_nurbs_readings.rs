@@ -7,7 +7,7 @@
 //! the bent-path flat wall at 1e-12, which the ℝ⁴ lane decided (one
 //! branch, `v = 0` side to `v = 1` side) and the 1×2 lane refuses
 //! `TubeNotOneArc { cause: Short }`
-//! (`work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
+//! (`work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
 //! These rows keep that evidence: the readings the two lanes agreed on.
 //!
 //! The fixtures are the plane × NURBS lane's own: the certifiable and

@@ -91,17 +91,20 @@ fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> 
 
 /// **The part of a region that a face holds is outlined where either's area
 /// lies along the other's boundary**, and two parts touch where their outlines
-/// do. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
-/// sides of `x = 0` and stops at `x = 2`, one over the rest of it, and one that
-/// starts at `x = 3`.
+/// do, or where one lies inside the other. The region is `[0,6] × [0,2]`, over a
+/// face that runs on past it on both sides of `x = 0` and stops at `x = 2`, one
+/// over the rest of it, and one that starts at `x = 3`. A fourth lies inside the
+/// first, off its outline.
 #[test]
 fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() {
-    let (body, region) = at_one(&rect((0.0, 6.0), (0.0, 2.0)), true);
-    let region = CarrierRegion::face(&body, region);
-    let of = |x, y| {
+    let top = |x, y| {
         let (body, face) = at_one(&rect(x, y), true);
-        HeldPart::of(region, CarrierRegion::face(&body, face), band()).unwrap()
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
     };
+    let region = top((0.0, 6.0), (0.0, 2.0));
+    let of = |x, y| HeldPart::of(&region, &top(x, y), band()).unwrap();
+    let body = region.body();
+    let inside = of((0.5, 1.5), (0.5, 1.5));
     let (left, rest, clear) = (
         of((-1.0, 2.0), (0.0, 3.0)),
         of((2.0, 7.0), (0.0, 3.0)),
@@ -123,7 +126,7 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
             "{got} of the region's own edges, not {along}"
         );
     }
-    let whole = HeldPart::whole(region).unwrap();
+    let whole = HeldPart::whole(&region).unwrap();
     assert!((covered(&whole) - 16.0).abs() < 1e-9);
     let touch = |a: &HeldPart<f64>, b: &HeldPart<f64>| {
         let there = a.touches(b, band()).unwrap();
@@ -136,10 +139,106 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
     };
     assert!(touch(&left, &rest), "along x = 2");
     assert!(!touch(&left, &clear), "a unit apart");
+    assert!(touch(&inside, &left), "inside, and off its outline");
+    assert!(touch(&inside, &whole), "inside the region");
+    assert!(!touch(&inside, &rest), "in the region, and not in the part");
+    // An L that holds the region's `x ≤ 2`, and runs on beside it past `y = 2`.
+    let ell = vec![
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 2.0),
+        (6.0, 2.0),
+        (6.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let (body, face) = at_one(&ell, true);
+    let ell = super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
+    let ell = HeldPart::of(&region, &ell, band()).unwrap();
+    assert!(touch(&ell, &left), "the same part of the region");
     assert!(
-        touch(&[left, rest].into_iter().collect(), &clear),
-        "one of the two"
+        !touch(&ell, &clear),
+        "beside the L's arm, and a unit from its part"
     );
+}
+
+/// **A part inside another's hole does not touch it**: a ring's part of a
+/// region, and that of a face in the ring's hole, a unit from its rim. Over a
+/// face without the hole it does.
+#[test]
+fn a_part_in_the_hole_of_another_stands_apart_from_it() {
+    let top = |body, face| {
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let square = |lo, hi| at_one(&rect((lo, hi), (lo, hi)), true);
+    let (plate, plate_top) = square(0.0, 7.0);
+    let plate = finished("the plate", plate, tol());
+    let hole = finished(
+        "the hole",
+        brick::<f64>((2.0, 5.0), (2.0, 5.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let Ok(BooleanResult::Body(cut)) = super::subtract(&plate, &hole, tol()) else {
+        panic!("the hole cuts through");
+    };
+    let ring = Body::clone(&cut.body);
+    let ring_top = crate::test_support::face_facing(&ring, 1.0);
+    let (whole, whole_top) = square(0.0, 7.0);
+    let region = top(whole, whole_top);
+    let of = |body, face| HeldPart::of(&region, &top(body, face), band()).unwrap();
+    let (disc, disc_top) = square(3.0, 4.0);
+    let (ring, disc) = (of(ring, ring_top), of(disc, disc_top));
+    let plate = of(Body::clone(&plate), plate_top);
+    for (a, b) in [(&ring, &disc), (&disc, &ring)] {
+        assert!(!a.touches(b, band()).unwrap(), "in the hole");
+    }
+    for (a, b) in [(&plate, &disc), (&disc, &plate)] {
+        assert!(a.touches(b, band()).unwrap(), "in the plate");
+    }
+}
+
+/// **Two parts whose outlines run along one circle touch only where their arcs
+/// do.** Half a disc, held on either side of a strip: the two parts are 0.7
+/// apart, and each has an arc of the one rim.
+#[test]
+fn two_parts_with_arcs_of_one_circle_can_stand_apart() {
+    let top = |body, face| {
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let (half, cap, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+    let region = top(half, cap);
+    let of = |x: (f64, f64)| {
+        let over = prism_z::<f64>(&rect(x, (-1.0, 2.0)), -1.0, 0.0, tol());
+        HeldPart::of(&region, &top(over.body, over.top_face), band()).unwrap()
+    };
+    let (left, right) = (of((-2.0, -0.3)), of((0.4, 2.0)));
+    let beside = of((-0.3, 0.1));
+    for (a, b, touch) in [
+        (&left, &right, false),
+        (&left, &beside, true),
+        (&beside, &right, false),
+    ] {
+        assert_eq!(a.touches(b, band()).unwrap(), touch);
+        assert_eq!(b.touches(a, band()).unwrap(), touch);
+    }
+}
+
+/// **What does not hold a point says so past another that gave no verdict.** The
+/// middles of a post's sides are in band of the region's edge, and clear of the
+/// face that holds the part.
+#[test]
+fn a_point_clear_of_one_holder_is_off_the_part_where_the_other_is_unread() {
+    let t = tol();
+    let gap = t.eps() * (1.0 + t.k()) / 2.0;
+    let top = |x, y| {
+        let (body, face) = at_one(&rect(x, y), true);
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let region = top((0.0, 6.0), (0.0, 2.0));
+    let part = HeldPart::of(&region, &top((-1.0, 2.0), (-1.0, 3.0)), band()).unwrap();
+    // From y = 1 to 3, and a hair more.
+    let post = HeldPart::whole(&top((4.0, 5.0), (1.0, 3.0 + 2.0 * gap))).unwrap();
+    assert!(!part.touches(&post, band()).unwrap());
+    assert!(!post.touches(&part, band()).unwrap());
 }
 
 /// **The door says how two faces meet**: in area by each kind of witness,
