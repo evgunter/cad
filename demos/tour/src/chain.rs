@@ -32,6 +32,13 @@
 //! Turned back on the link's side instead, it certifies, wider than the
 //! heading does, and the four-link drive certifies no leaf in its budget.
 //!
+//! The pins are hinged the same way and spun by their links' headings.
+//! A frame mate would turn a pin with its link and need no heading, and
+//! it encloses where the pin stands no wider. The tip's DISTANCE is read
+//! wider through it: the four-link drive certifies no leaf, where this
+//! form certifies two.
+//! GAP: work/encl/a-body-turned-by-a-frame-mate-is-measured-wider-than-one-spun-to-its-heading.md
+//!
 //! # What the chain is made of
 //!
 //! Four bars of one length and one section, and a PIN at every joint
@@ -545,39 +552,44 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             pose: RoleRead::plain(pose.clone()),
         }))
     };
-    let mate = |on: RoleRead<Operand>, to: RoleRead<Operand>| Mate {
-        on,
-        to,
-        sensed: None,
+    // `on`, a joint of the body to be placed, set on `to`, a joint of the
+    // placed `link`, and the body spun to `heading`. The mate is of two
+    // points: a frame mate would carry the turn too, and the tip's
+    // distance is measured wider through it (the header).
+    let hinged = |doc: &ProfileDoc, on: &Operand, link, to: &Operand, heading: &Formula| {
+        let origin = |frame: Operand| RoleRead::through(frame, PoseRole::Origin);
+        let hinge = Mate {
+            on: origin(on.clone()),
+            to: origin(carried(link, to)),
+            sensed: None,
+        };
+        let spin = vec![(Coord::spin(TargetAxis::Z), heading.clone())];
+        Placed::of(doc, vec![hinge], spin)
     };
-    let origin = |frame: Operand| RoleRead::through(frame, PoseRole::Origin);
 
     // Link 1 turns about the world's origin, and link `k` about the far
     // end of link `k - 1`. Each spin is about the world's `z`, so it is
     // the link's heading.
     let mut bars: Vec<RecipeNodeId> = Vec::with_capacity(links);
+    let mut headings: Vec<Formula> = Vec::with_capacity(links);
     let mut heading = Formula::zero(Dimension::Angle);
     for k in 1..=links {
         let joint = Formula::named(joint_name(k), Dimension::Angle);
         heading = Formula::add(heading, joint).expect("angles add");
-        let spin = vec![(Coord::spin(TargetAxis::Z), heading.clone())];
         let placed = match bars.last() {
-            None => Placed::unmated(spin),
-            Some(&parent) => {
-                let hinge = mate(origin(bar_joint.clone()), origin(carried(parent, &far_end)));
-                Placed::of(rec.doc(), vec![hinge], spin)
-            }
+            None => Placed::unmated(vec![(Coord::spin(TargetAxis::Z), heading.clone())]),
+            Some(&parent) => hinged(rec.doc(), &bar_joint, parent, &far_end, &heading),
         };
         bars.push(copy(&mut rec, bar, placed));
+        headings.push(heading.clone());
     }
     // Pin `k` stands in link `k`'s joint, and the last at the last
-    // link's far end, each turned with its link: a frame mate, which
-    // leaves nothing to set.
+    // link's far end, each turned with its link.
     let mut pins: Vec<RecipeNodeId> = Vec::with_capacity(links + 1);
-    let last = (bars[links - 1], &far_end);
-    for (link, end) in bars.iter().map(|&link| (link, &bar_joint)).chain([last]) {
-        let seat = mate(pin_joint.clone().into(), carried(link, end).into());
-        let placed = Placed::of(rec.doc(), vec![seat], Vec::new());
+    let near = bars.iter().zip(&headings).map(|at| (at, &bar_joint));
+    let last = ((&bars[links - 1], &headings[links - 1]), &far_end);
+    for ((&link, heading), end) in near.chain([last]) {
+        let placed = hinged(rec.doc(), &pin_joint, link, end, heading);
         pins.push(copy(&mut rec, pin, placed));
     }
 
