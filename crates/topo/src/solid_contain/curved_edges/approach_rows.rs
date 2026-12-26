@@ -158,7 +158,7 @@ fn a_boxs_advance_holds_where_each_member_passes_the_edge() {
 #[test]
 fn a_duals_advance_has_the_passages_slope() {
     let mut draw = Draw(0xa990_0003);
-    for kind in 0..=5 {
+    for (kind, name) in KINDS.iter().enumerate().take(6) {
         let (at, dual) = (edge::<f64>(kind), edge::<Dual64>(kind));
         for sine in SINES {
             for which in [0, 2] {
@@ -181,7 +181,7 @@ fn a_duals_advance_has_the_passages_slope() {
                 assert!(
                     (tangent - slope).abs() <= 1e-3 * size,
                     "{} sine {sine} of {which}: {tangent} for {slope}",
-                    KINDS[kind]
+                    name
                 );
             }
         }
@@ -196,7 +196,7 @@ fn a_duals_advance_has_the_passages_slope() {
 fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
     let mut draw = Draw(0xa990_0004);
     let (mut aside, mut boxed) = (0, 0);
-    for kind in 0..=5 {
+    for (kind, name) in KINDS.iter().enumerate().take(6) {
         let (at, wide) = (edge::<f64>(kind), edge::<Interval>(kind));
         for _ in 0..test_utils::fuzz::scaled(40) {
             let (pose, off) = beside(&mut draw, at.carrier(), span_of(kind), 1e-8);
@@ -218,7 +218,7 @@ fn a_ray_whose_nearest_place_is_lost_is_set_aside_undecided() {
             assert!(
                 !frame.finish().escalations.is_empty() || !matches!(read, Passes::Clear),
                 "{} is read clear in band of it",
-                KINDS[kind]
+                name
             );
         }
     }
