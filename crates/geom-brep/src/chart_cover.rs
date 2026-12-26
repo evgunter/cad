@@ -407,20 +407,30 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
 
 /// How many parts a path along a chart is measured in, at even parameters,
 /// by a reader that asks whether two places of the chart are shown apart.
+///
+/// **Five, so that a step shorter than a lap in each channel always leaves
+/// [`by_lap`] two points on one lap.** Over a box a point on a seam line is
+/// on no lap. Such a step crosses at most one line of each channel, so of its
+/// six points at most two are lost, and the four left stand on at most three
+/// laps. A step that ends on lines crosses fewer: with both ends on one
+/// channel's and a crossing of the other's, three points are left on two
+/// laps. Of five points, three could stand on three.
 // work-bound: unspendable — every part is measured, and which places are shown apart turns on how many
-pub const MEASURED_PARTS: u32 = 4;
+pub const MEASURED_PARTS: u32 = 5;
 
 /// **`path`, points of one straight segment of `chart`'s cover, evaluated
 /// and grouped by lap**: each group the points that lie on one lap, in the
-/// path's order. `closed` says
-/// which channels (`[u, v]`) the reader has decided closed.
+/// path's order. `closed` says which channels (`[u, v]`) the reader has
+/// decided closed.
 ///
-/// **Between two points of one group the segment stays on their lap**, which
-/// is a rectangle, so their distance is no longer than the segment is in the
-/// model. Of a path that is not straight that would not hold. Of two groups nothing is said. That a net closes says its two
-/// sides' control points are within the band ([`crate::spline_net_closes`]),
-/// and nothing of their weights, so the same point of two sides can stand
-/// apart by a jump that is no part of the path.
+/// **Between two points of one group the segment stays on their lap**, so
+/// their distance is no longer than the segment is in the model. This needs
+/// the path to be straight.
+///
+/// Of two groups nothing is said. That a net closes says its two sides'
+/// control points are within the band ([`crate::spline_net_closes`]), and
+/// nothing of their weights, so the same point of two sides can stand apart
+/// by a jump that is no part of the path.
 ///
 /// A coordinate on a seam is on the laps both sides of it, on each as that
 /// lap's own end. A point that some member has past a seam and another short
@@ -440,7 +450,8 @@ pub fn by_lap<T: Decide>(
     ];
     let along = |p: Point2<T>, axis: usize| [p.x, p.y][axis];
     // The laps a point of the path can be on: a schedule, read off the ends
-    // of its coordinate. [`inside`] decides which it is on.
+    // of its coordinate. A seam line is numbered in the lap above it and is
+    // on the one below as well. [`inside`] decides which it is on.
     let laps = |axis: usize| -> std::collections::BTreeSet<i32> {
         let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
         let (lo, hi) = domains[axis];
@@ -450,11 +461,8 @@ pub fn by_lap<T: Decide>(
         path.iter()
             .filter_map(|&p| ends(along(p, axis)))
             .flat_map(|(a, b)| [a, b])
-            .flat_map(|x| {
-                #[allow(clippy::cast_possible_truncation)]
-                let lap = ((x - lo) / (hi - lo)).floor() as i32;
-                [lap.saturating_sub(1), lap, lap.saturating_add(1)]
-            })
+            .map(|x| laps::lap((lo, hi), x))
+            .flat_map(|lap| [lap.saturating_sub(1), lap])
             .collect()
     };
     let on_lap = |axis: usize, x: T, lap: i32| {

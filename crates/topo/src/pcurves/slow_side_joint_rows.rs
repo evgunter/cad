@@ -198,6 +198,37 @@ fn ring_joint<T: geom_core::Decide>(
     }
 }
 
+/// **On a net closed both ways a long gap shows over a box**, wherever the
+/// step meets the seams. This one meets the `u` seam a quarter along and the
+/// `v` seam three quarters along: points there are on no lap, and 25 m of
+/// step is left to the others ([`geom_brep::MEASURED_PARTS`]).
+#[test]
+fn a_step_over_both_seams_is_a_gap_over_a_box() {
+    let ring = [(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)];
+    let control = ring
+        .iter()
+        .flat_map(|&(x, y)| ring.map(|(p, z)| Point3::new(x * (9.0 + p), y * (9.0 + p), z)))
+        .collect();
+    let torus = NurbsSurface::new(unit(3), unit(3), control, vec![1.0; 16]).unwrap();
+    let surface = Surface::Nurbs(Arc::new(torus.fixture_at(Interval::from_f64)));
+    let (exit, entry) = (
+        [-0.897_123_950_506_488_2, -0.287_348_228_669_181_86],
+        [-1.308_628_148_480_535_5, 0.095_782_742_889_727_32],
+    );
+    let periods = ChartPeriods::of(&surface, band());
+    assert!(periods.u().is_some() && periods.v().is_some());
+    let got = decide_plain_joint(
+        DescribedChart::of(&surface),
+        &Pcurve::iso_line_for_tests(entry, [0.0, 1.0]).unwrap(),
+        Interval::from_f64(0.0),
+        Point2::new(Interval::from_f64(exit[0]), Interval::from_f64(exit[1])),
+        torus.eval(entry[0] + 2.0, entry[1]).map(Interval::from_f64),
+        periods,
+        band(),
+    );
+    assert!(matches!(got, Err(PinMiss::Discontinuity)), "{got:?}");
+}
+
 /// **A joint past a seam is measured where it lies.** Exit and entry each
 /// on the domain or a lap past either end: a gap near ε is open, and one of
 /// metres is a gap, beside the seam and across it.
