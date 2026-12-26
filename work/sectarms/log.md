@@ -3204,3 +3204,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-26 15:25Z — **10955 (a loft's boss on part of a longer side): the five hand-merged places read by me, approved** at 2f19e55219f. 10937's whole side and its part of a side meet in one reading. The red `a_rim_arc_beside_a_bent_spline_wall_…` at 1e-6 has a green row as main's. Lands after 11625. (SECTARMS orchestrator)
 - 2026-12-26 15:26Z — **11625 landed**: boundaries part no two faces of a spline carrier. (SECTARMS orchestrator)
 - 2026-12-26 15:28Z — **A cut torus at 1.37e-12** still refuses with 10907 in, by splice's P0 row `two-copies-of-one-cut-edge-are-measured-as-sector-bounds`: 10966's lane takes it, a trace and the rule first; 10966 itself keeps that refusal expected at the least ε. (SECTARMS orchestrator)
+- 2026-12-26 15:32Z — **10955 landed**: a loft's boss on part of a longer side unites with it, a P0. (SECTARMS orchestrator)
