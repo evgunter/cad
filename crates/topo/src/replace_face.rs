@@ -6407,11 +6407,9 @@ fn inside_its_reading<T: Decide>(
 /// other edge of its two faces ([`crate::census::meet_off_joints`]) and
 /// decided to meet it nowhere but at a corner they share.
 ///
-/// Every reading before this one is of an edge or a corner alone, so
-/// nothing else sees two edges the move carried across each other. Tier 3
-/// places a loop by its vertices, which can all stand on the right side
-/// of an edge that the loop's own runs across
-/// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+/// Every reading of the move's before this one is of an edge or a corner
+/// alone. Tier 3 refuses two edges of one face that the move carried across
+/// each other as well (check 9), and names the body and not the move.
 ///
 /// A pair decided to meet refuses ahead of one left undecided.
 fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(

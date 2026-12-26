@@ -264,32 +264,43 @@ fn a_window_wound_as_the_outline_refuses_as_wound_with_the_face() {
     );
 }
 
-/// A window across the outline, and one across another window: the two
-/// loops are named, and the finding does not say that they cross. Check 6
-/// finds points wound round otherwise, so it reads no side.
+/// A window across the outline, and one across another window: check 9
+/// reads the two loops in space and names the edges that meet, and the
+/// region arm, which reads them in the chart, adds no second finding of the
+/// pair. Check 6 finds points wound round otherwise, so it reads no side.
 #[test]
-fn loops_that_cross_refuse_as_not_shown_apart() {
+fn loops_that_cross_refuse_as_meeting() {
     let across = planted(&[square((1.8, 0.0), 0.5)]);
-    assert_eq!(
-        across.found,
-        [
-            no_one_region(across.face),
-            ValidationError::LoopsNotShownApart {
-                face: across.face,
-                loops: [across.outer, across.rings[0]],
-            }
-        ]
+    assert!(
+        matches!(
+            across.found[..],
+            [ref unread, ValidationError::RingMeetsOuter {
+                face,
+                ring,
+                contact: topo::RingContact::EdgesMeet { .. },
+            }] if *unread == no_one_region(across.face)
+                && face == across.face
+                && ring == across.rings[0]
+        ),
+        "{:?}",
+        across.found
     );
     let two = planted(&[square((0.0, 0.0), 0.5), square((0.6, 0.3), 0.5)]);
-    assert_eq!(
-        two.found,
-        [
-            no_one_region(two.face),
-            ValidationError::LoopsNotShownApart {
-                face: two.face,
-                loops: [two.rings[0], two.rings[1]],
-            }
-        ]
+    assert!(
+        matches!(
+            two.found[..],
+            [ref unread, ValidationError::RingMeetsRing {
+                face,
+                ring,
+                other,
+                contact: topo::RingPairContact::EdgesMeet { .. },
+            }] if *unread == no_one_region(two.face)
+                && face == two.face
+                && (ring == two.rings[1] && other == two.rings[0]
+                    || ring == two.rings[0] && other == two.rings[1])
+        ),
+        "{:?}",
+        two.found
     );
 }
 

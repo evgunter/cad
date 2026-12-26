@@ -36,7 +36,10 @@
 //!   in no other ring, and names the first that is not shown. Loops not
 //!   shown apart need not cross
 //!   ([`ValidationError::LoopsNotShownApart`]). It says nothing of a loop
-//!   that crosses itself, nor of a face with no ring.
+//!   that crosses itself, which check 9 reads on every face
+//!   ([`crate::loop_crossing`]), nor of a face with no ring. Check 9 reads
+//!   two loops that meet as well, in space, and what it has found is not
+//!   found again here.
 //! - **What is exempt on a spline chart**, the one list of it: a face with
 //!   a ring, one of whose loops winds the chart, has no lift, is open or
 //!   has no edge; one whose chart, or whose loops' images, the trim does

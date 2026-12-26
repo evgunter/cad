@@ -4109,10 +4109,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// **It rests on the face's loops not crossing**, which this pass takes
     /// as given: the merge's entry gate is tier 2, which reads no geometry.
-    /// Tier 3's check 9 reads it on the finished body, off a plane at the
-    /// loops' vertices alone ([`crate::one_region`]), so a crossing that no
-    /// vertex shows passes
-    /// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    /// Tier 3's check 9 reads it on the finished body.
     /// On a face whose loops do cross, the slot chosen is the one its own
     /// lift places, as on any face, and only the no recorded for an
     /// unsettled slot could be wrong; and points of a ring that crosses the

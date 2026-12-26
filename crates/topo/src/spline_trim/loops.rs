@@ -11,8 +11,8 @@
 //!   of it.
 //! - **Not nested.** No ring starts inside another.
 //!
-//! What it does not ask is whether one loop crosses itself
-//! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
+//! What it does not ask is whether one loop crosses itself, which tier 3
+//! does ([`crate::loop_crossing`]).
 
 use std::rc::Rc;
 

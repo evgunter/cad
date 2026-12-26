@@ -378,3 +378,72 @@ fn rings_that_bound_no_region_have_no_volume() {
         );
     }
 }
+
+/// **The edges of a spline face meet at shared vertices alone** (tier 3,
+/// check 9), stated or fitted: a ring through the outer loop, two rings
+/// across each other, and a ring that runs through itself, each refused by
+/// the face and the way they meet. The walk's twin with no crossing is
+/// found sound of it.
+#[test]
+fn edges_that_meet_off_a_vertex_refuse_on_a_spline_face() {
+    use topo::ValidationError as V;
+    let walk = |corners: &[(f64, f64)]| -> Vec<Point3<f64>> {
+        let at = |&(x, y): &(f64, f64)| Point3::new(x, y, 1.0);
+        corners.iter().map(at).collect()
+    };
+    let ell = walk(&[
+        (0.7, 0.6),
+        (1.2, 0.6),
+        (1.2, 0.8),
+        (0.9, 0.8),
+        (0.9, 1.1),
+        (0.7, 1.1),
+    ]);
+    let through = walk(&[
+        (0.5, 0.6),
+        (0.5, 0.8),
+        (1.2, 0.8),
+        (1.2, 1.1),
+        (0.7, 1.1),
+        (0.7, 0.6),
+    ]);
+    let meets = |e: &V| {
+        matches!(
+            e,
+            V::RingMeetsOuter { .. } | V::RingMeetsRing { .. } | V::LoopCrossesItself { .. }
+        )
+    };
+    type Is = fn(&V) -> bool;
+    let rows: [(&str, Vec<Vec<Point3<f64>>>, Option<Is>); 4] = [
+        ("an ell", vec![ell], None),
+        (
+            "through the outer loop",
+            vec![rim((1.2, 1.9), (0.8, 1.2))],
+            Some(|e| matches!(e, V::RingMeetsOuter { .. })),
+        ),
+        (
+            "across a ring",
+            vec![rim((0.6, 1.1), (0.6, 1.1)), rim((1.0, 1.4), (1.0, 1.4))],
+            Some(|e| matches!(e, V::RingMeetsRing { .. })),
+        ),
+        (
+            "through itself",
+            vec![through],
+            Some(|e| matches!(e, V::LoopCrossesItself { .. })),
+        ),
+    ];
+    for (what, rims, is) in rows {
+        for (cap_is, cap) in [
+            ("stated", stated()),
+            ("fitted", approx_cap(0.05, tol().eps())),
+        ] {
+            let errors = topo::validate_geometric(&planted(cap, &rims), tol()).err();
+            let errors = errors.unwrap_or_default();
+            let found = errors.iter().filter(|e| meets(e)).count();
+            assert_eq!(found > 0, is.is_some(), "{cap_is}, {what}: {errors:?}");
+            if let Some(is) = is {
+                assert!(errors.iter().any(is), "{cap_is}, {what}: {errors:?}");
+            }
+        }
+    }
+}

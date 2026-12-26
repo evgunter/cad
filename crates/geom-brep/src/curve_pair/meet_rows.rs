@@ -3800,8 +3800,8 @@ fn past_ends(
 ) -> bool {
     let normal = Vec3::new(0.0, 0.0, 1.0);
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, normal, band());
-    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    let past = super::apart_past_ends(a, b, ends, Some(normal), band());
+    let back = super::apart_past_ends(b, a, &swapped, Some(normal), band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -3984,6 +3984,62 @@ fn a_distance_a_sixth_past_the_escalation_is_apart() {
     }
 }
 
+/// The straight span from `from` to `to`.
+fn segment(from: Point3<f64>, to: Point3<f64>) -> Carried {
+    let way = to - from;
+    let along = geom_core::UnitVec3::checked(way * (1.0 / way.norm()));
+    (Curve3::line(from, along), (0.0, way.norm()))
+}
+
+/// **A line that rises out of the plane of a rim it leaves is apart from
+/// it past the end they share**, on no one plane, whatever the rim's size:
+/// a seam beside the whole rim of a rod, down to a few ε wide. A line in the
+/// rim's plane that crosses it again is not.
+#[test]
+fn a_seam_is_apart_from_its_rim_past_the_end_they_share() {
+    use super::SpanEnd::{Start, Stop};
+    let whole = [(Start, Start), (Start, Stop)];
+    let read = |r: f64, to: [f64; 3], ends: &[_]| {
+        let rim = flat_circle(0.0, r);
+        let start = Point3::new(r, 0.0, 0.0);
+        let to = Point3::new(to[0], to[1], to[2]);
+        let line = segment(start, to);
+        let (line, rim) = (
+            Span::new(&line.0, line.1),
+            Span::new(&rim, (0.0, 2.0 * core::f64::consts::PI)),
+        );
+        let back: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
+        let said = super::apart_past_ends(&line, &rim, ends, None, band());
+        let swapped = super::apart_past_ends(&rim, &line, &back, None, band());
+        assert_eq!(said, swapped);
+        said
+    };
+    for r in [2.0 * band().zero(), 3.0 * band().escalate(), 0.01, 5.0] {
+        assert!(read(r, [r, 0.0, 1.0], &whole), "{r}: along the axis");
+        assert!(read(r, [r - 1.0, 0.0, 1.0], &whole), "{r}: leaning over it");
+        assert!(!read(r, [-3.0 * r, 0.0, 0.0], &whole), "{r}: across it");
+    }
+}
+
+/// **Two spans on no one plane** are apart by their distance in space, and
+/// not where they meet.
+#[test]
+fn two_spans_in_space_are_read_with_no_plane() {
+    let rim = flat_circle(0.0, 1.0);
+    let read = |off: f64| {
+        let at = Point3::new(1.0 + off, 0.0, -1.0);
+        let post = segment(at, at + Vec3::new(0.0, 0.0, 2.0));
+        let (post, rim) = (Span::new(&post.0, post.1), Span::new(&rim, (-1.0, 1.5)));
+        let said = super::apart_past_ends(&post, &rim, &[], None, band());
+        assert_eq!(said, super::apart_past_ends(&rim, &post, &[], None, band()));
+        said
+    };
+    for off in [2.0 * band().escalate(), 1e-3, 0.5] {
+        assert!(read(off) && read(-off), "{off} off the rim");
+    }
+    assert!(!read(0.0) && !read(0.5 * band().escalate()));
+}
+
 /// **A walk past its budget shows nothing**: two circles about one centre a
 /// fifth past the escalation apart, along a radian of them. A piece clears
 /// there only where it is no longer than `√(8·0.2e)`, some eight thousand to
@@ -3998,7 +4054,7 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], normal, band())
+        super::apart_past_ends(&a, &b, &[], Some(normal), band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");

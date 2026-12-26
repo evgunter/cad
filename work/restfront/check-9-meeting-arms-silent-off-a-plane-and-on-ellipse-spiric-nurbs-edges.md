@@ -2,7 +2,8 @@
 id: check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges
 kind: issue
 title: check 9's meeting arms (a ring crossing or touching its outer loop at a point) are silent on a non-planar face and on a Spiric, NURBS or periodic edge, so the nesting arm's no-crossing premise is still assumed there
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-09-24
 priority: P1
 cost: H
@@ -175,3 +176,17 @@ The smallest body that shows the gap in the validator is that one, built without
 the door's reading. On a wall it needs no marched edge: a square hole's four
 lines and arcs on a round wall, and a seam moved across them, are two closed
 forms.
+
+## Closed (2026-12-26)
+
+Off a plane, check 9 reads every pair of edges of two loops in space, on
+every carrier (`validate::spans_contact`, arm 6), a seam included: SHELL's
+seam across a hole of a round wall refuses `RingMeetsOuter`, and so do its
+like on a cone, a sphere, a torus and a spline wall (sweep's
+`edges_of_a_curved_face_that_meet`,
+`a_body_with_a_ringed_spline_face_is_usable`). The shell's rim precondition
+and the draft's read the same answer.
+
+What is left of the title is a planar face's `Spiric`, NURBS and periodic
+edges, which `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`
+holds.

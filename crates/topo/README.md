@@ -785,7 +785,9 @@ promises. Here is how each is checked.
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
 - **A face is one region** (`one_region.rs`): its cycles do not meet, and
-  no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
+  no loop crosses itself (`loop_crossing.rs`), a seam of it included, which
+  the face lies on both sides of. Two edges are read in space, whatever the
+  surface, which gives only the normal that a corner's sides turn about. Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
   handed over. A spline edge that turns back within the band's escalation
@@ -801,14 +803,9 @@ promises. Here is how each is checked.
   the band between; and, at the least ε, a crossing close beside a narrow
   crease. Tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
-  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
-  where neither has a vertex
+  *Not yet*, on a plane's spiric, spline or periodic edge: two cycles that
+  meet where neither has a vertex
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
-  on a face the region arm exempts (`one_region.rs` lists them)
-  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
-  and a curved face's loop against itself
-  (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

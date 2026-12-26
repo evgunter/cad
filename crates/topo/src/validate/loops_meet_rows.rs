@@ -198,23 +198,30 @@ fn a_hole_level_with_a_wall_leaves_the_answer_alone() {
     }
 }
 
-/// **A crossing with no plane to read it in passes for apart**: check 9's
-/// recorded residue. A round hole crosses the L's outer wall between its
-/// vertices, which only the arms that meet two carriers in a plane read. Which
-/// edges those read is their kinds' and the face's, the same at every member,
-/// so the record does not hold it.
+/// **A crossing with no plane to read it in is read in space**: a round
+/// hole crosses the L's outer wall between its vertices, and the reading of
+/// two spans' meetings finds it with the face's plane withheld, as it does
+/// on a curved face. The hole well inside stands apart by the same reading.
 #[test]
-fn a_crossing_with_no_plane_to_read_it_in_is_the_recorded_residue() {
-    let hole = Hole::Disc((k(5.2), k(1.0)), k(0.4));
-    let pair = holed::<f64>(&an_l(), &hole, 0.0);
-    let (met, _) = read(&pair, true);
-    assert!(matches!(met, RingOuterVerdict::Contact(_)), "{met:?}");
-    let (said, record) = read(&pair, false);
-    assert!(matches!(said, RingOuterVerdict::Disjoint), "{said:?}");
-    assert_eq!(
-        answers(&record),
-        [(AtRestRead::LoopsMeet.erased(), Sign::Negative)]
-    );
+fn a_crossing_with_no_plane_to_read_it_in_is_read_in_space() {
+    let read_at = |x: f64, planar: bool| {
+        let hole = Hole::Disc((k(x), k(1.0)), k(0.4));
+        read(&holed::<f64>(&an_l(), &hole, 0.0), planar)
+    };
+    for planar in [true, false] {
+        let (met, record) = read_at(5.2, planar);
+        assert!(matches!(met, RingOuterVerdict::Contact(_)), "{met:?}");
+        assert_eq!(
+            answers(&record),
+            [(AtRestRead::LoopsMeet.erased(), Sign::Positive)]
+        );
+        let (apart, record) = read_at(4.0, planar);
+        assert!(matches!(apart, RingOuterVerdict::Disjoint), "{apart:?}");
+        assert_eq!(
+            answers(&record),
+            [(AtRestRead::LoopsMeet.erased(), Sign::Negative)]
+        );
+    }
 }
 
 /// **A corner inside a wall's end by two legs of the band is not cleared.**

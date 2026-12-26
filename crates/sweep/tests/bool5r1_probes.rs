@@ -83,8 +83,9 @@ fn report(
                     e,
                     topo::ValidationError::VolumeUncomputable { .. }
                         | topo::ValidationError::TiedVertexUnread { .. }
+                        | topo::ValidationError::LoopSelfMeetingUndecided { .. }
                 )),
-                "[bool5r1 {label}] tier 3 refuses the lune with more than its volume check and its tied poles: {errors:?}"
+                "[bool5r1 {label}] tier 3 refuses the lune with more than its volume check, its tied poles and two sides in the band of each other: {errors:?}"
             );
             // Raw door: tier 3 cannot measure this lune (VolumeUncomputable), and the measurement's own typed refusal of it is the subject.
             topo::test_support::measure_unvalidated(&t.body, Tol::witness(), topo::test_support::pinned_resolution(Tol::witness()))

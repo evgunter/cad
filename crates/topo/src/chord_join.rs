@@ -4955,9 +4955,9 @@ const OFF_THE_MIDDLE: [u32; 2] = [30, 63];
 /// - **A crossing would read both sides**, and the walk would answer
 ///   with the first. At rest that is excluded by the premise
 ///   `validate::ring_nesting` rests on, checked by check 9's contact
-///   arms on a planar face's `Line`, `Circle` and `Ellipse` edges and
-///   assumed elsewhere
-///   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+///   arms on every edge but a planar face's `Spiric`, NURBS and periodic
+///   ones, where it is assumed
+///   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
 ///   Mid-operation it is excluded by the division: a vertex within the
 ///   zero of the cut is identified and the ring divided there, and one
 ///   in its band refuses (the boolean's `VertexOnFace` coincidence, the
