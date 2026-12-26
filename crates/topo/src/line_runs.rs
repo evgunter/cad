@@ -897,14 +897,12 @@ mod rows {
                     false,
                 )]
             });
-            let apart = |at: f64| {
-                super::decide(
-                    crate::boolean::BooleanSiteRead::TangentLineRun,
-                    super::Margin::of(at),
-                    band,
-                )
-                .map_err(geom_core::decision::Escalation::erased)
-            };
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_x(),
+            });
+            let swept = geom_brep::curve_pair::Span::new(&line, (0.0, 1.0));
+            let apart = |at: f64| super::cuts_apart(&swept, (0.0, at), band);
             let faces = [crate::FaceKey::default(); 2];
             let along = [&cells[0], &cells[1]];
             super::end_at(Point3::origin(), faces, along, apart, false)

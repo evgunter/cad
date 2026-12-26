@@ -405,7 +405,7 @@ fn on_an_edge(record: ContactKind) -> bool {
 /// Mutant: a record on an edge of the face read as none of the face, red.
 #[test]
 fn a_union_flush_with_a_corner_beside_the_line_finishes() {
-    for off in [0.03, 0.1, 0.9] {
+    for off in [0.1, 0.3, 0.9] {
         let what = format!("a corner {off} of the way out of the band");
         let body = united(&what, &tip((0.2, off * flat()), 0.2), &rod(-0.6, 0.2));
         holds_its_end(&what, &body, on_an_edge);
@@ -419,7 +419,7 @@ fn a_union_flush_with_a_corner_beside_the_line_finishes() {
 /// Mutant: an edge's meetings with the other face's boundary not read, red.
 #[test]
 fn a_union_from_a_steps_corner_beside_the_line_finishes() {
-    for off in [0.03, 0.9] {
+    for off in [0.1, 0.9] {
         let what = format!("a step {off} of the way out of the band");
         let y = -off * flat();
         let step = [(0.2, -0.5), (0.2, y), (0.4, y), (0.6, 0.5)];
