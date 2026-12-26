@@ -4793,18 +4793,18 @@ pub(crate) fn classify_mass_props(
             // bit, or a chart pole inside the face): stored data that is
             // wrong.
             P::SphereLoop { .. } => reading(
-                "a sphere face's boundary does not bound a region of its sphere",
+                "a sphere or spheroid face's boundary does not bound a region of its surface",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseContradicted => reading(
-                "a sphere face is inside-out against its own boundary, or holds a pole of \
-                 its sphere inside it",
+                "a sphere or spheroid face is inside-out against its own boundary, or holds a \
+                 pole of its surface inside it",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseInverted => reading(
-                "a sphere face with holes is inside-out against its own boundary",
+                "a sphere or spheroid face with holes is inside-out against its own boundary",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
@@ -16684,7 +16684,7 @@ mod tests {
                 source: Indeterminate {
                     margin,
                     band: Band::enclosure_sign(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             };
@@ -16752,7 +16752,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(ContainRead::CurvedCarrier.erased()),
+            predicate: ContainRead::CurvedCarrier.erased(),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -16956,7 +16956,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::MaterialSide.erased()),
+            predicate: geom_brep::WedgeRead::MaterialSide.erased(),
             terminal_sliver: false,
         };
         let rows = [
@@ -17051,7 +17051,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
+                predicate: geom_brep::ChartIncidence::Sphere.erased(),
                 terminal_sliver: false,
             },
         ));
@@ -17176,7 +17176,7 @@ mod tests {
                     Indeterminate {
                         margin: MarginDiag::value(5e-9),
                         band,
-                        predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
+                        predicate: geom_brep::ChartIncidence::Sphere.erased(),
                         terminal_sliver: false,
                     },
                 )),
@@ -17211,7 +17211,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let in_band = diag(MarginDiag::value(5e-9));
@@ -17603,7 +17603,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let collapsed = CertifyError::ArmCollapsed {
@@ -20787,7 +20787,7 @@ mod tests {
             let got = read(gap);
             assert!(
                 matches!(&got, Some(RingOuterVerdict::Escalated(why))
-                    if why.predicate == Some(geom::CarrierRead::Gap.erased())),
+                    if why.predicate == geom::CarrierRead::Gap.erased()),
                 "{gap} zeros off: {got:?}"
             );
         }
@@ -21411,7 +21411,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(geom::CarrierRead::Gap.erased())
+                        if d.predicate == geom::CarrierRead::Gap.erased()
                 ),
             };
             assert!(ok, "{name}: wrong verdict, {verdict:?}");
@@ -21527,9 +21527,9 @@ mod tests {
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(ContainRead::SpiricOn.erased())
+                        if d.predicate == ContainRead::SpiricOn.erased()
                             || (tol.eps() <= test_utils::least_eps()
-                                && d.predicate == Some(ContainRead::SpiricClear.erased()))
+                                && d.predicate == ContainRead::SpiricClear.erased())
                 ),
                 _ => matches!(
                     verdict,
@@ -23361,7 +23361,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(CensusRead::VertexVertex.erased()),
+                predicate: CensusRead::VertexVertex.erased(),
                 terminal_sliver: false,
             },
         };
@@ -24096,7 +24096,7 @@ mod offset_fit_door_rows {
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.erased()),
+                predicate: meter.erased(),
                 terminal_sliver: false,
             },
         };
@@ -24324,7 +24324,7 @@ mod certify_escalation_rows {
             cause: Indeterminate {
                 margin,
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -24618,7 +24618,7 @@ mod certify_escalation_rows {
                     cause: Indeterminate {
                         margin: MarginDiag::value(5.0e-9),
                         band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                         terminal_sliver: false,
                     },
                 })),

@@ -1184,7 +1184,7 @@ mod tests {
         );
         assert_eq!(
             diag.diag().predicate,
-            Some(geom_brep::WedgeRead::AlignmentLever.erased()),
+            geom_brep::WedgeRead::AlignmentLever.erased(),
             "the lever gate refuses: {diag:?}"
         );
     }
@@ -1252,7 +1252,7 @@ mod tests {
             Err(Unsettled::InBand(diag)) => {
                 assert_eq!(
                     diag.diag().predicate,
-                    Some(off.predicate().erased()),
+                    off.predicate().erased(),
                     "the sample's own"
                 );
             }
@@ -1326,7 +1326,7 @@ mod tests {
                 );
                 assert_eq!(
                     diag.diag().predicate,
-                    Some(ContactVerifyRead::SecondOrder.erased())
+                    ContactVerifyRead::SecondOrder.erased()
                 );
             }
             other => panic!("the whole circle osculates at the poles: {other:?}"),
@@ -1395,7 +1395,7 @@ mod tests {
                 b,
             ) {
                 TangentVerdict::InBand(diag) => {
-                    assert_eq!(diag.diag().predicate, Some(ContactVerifyRead::Gap.erased()));
+                    assert_eq!(diag.diag().predicate, ContactVerifyRead::Gap.erased());
                 }
                 other => panic!("the touch along the rim: {other:?}"),
             }
@@ -1439,7 +1439,7 @@ mod tests {
             TangentVerdict::InBand(diag) => {
                 assert_eq!(
                     diag.diag().predicate,
-                    Some(ContactVerifyRead::Gap.erased()),
+                    ContactVerifyRead::Gap.erased(),
                     "1.8ε: {diag:?}"
                 );
             }
@@ -1561,10 +1561,7 @@ mod tests {
         let TangentVerdict::InBand(diag) = out else {
             panic!("an in-band defect escalates: {out:?}");
         };
-        assert_eq!(
-            diag.diag().predicate,
-            Some(ContactVerifyRead::Parallel.erased())
-        );
+        assert_eq!(diag.diag().predicate, ContactVerifyRead::Parallel.erased());
         assert_eq!(
             escalations,
             vec![diag.diag()],
@@ -1577,7 +1574,7 @@ mod tests {
         };
         assert_eq!(
             diag.diag().predicate,
-            Some(ContactVerifyRead::SecondOrder.erased())
+            ContactVerifyRead::SecondOrder.erased()
         );
         assert_eq!(
             escalations,
@@ -2128,7 +2125,7 @@ mod tests {
                 b,
             );
             let neutral = matches!(read, TangentVerdict::InBand(diag)
-                if diag.diag().predicate == Some(ContactVerifyRead::SecondOrder.erased()));
+                if diag.diag().predicate == ContactVerifyRead::SecondOrder.erased());
             assert!(parallel(&read) || neutral, "started at {t0}: {read:?}");
         }
         let p = circle.eval(opposed + tau / 8.0);
@@ -2226,7 +2223,7 @@ mod tests {
         };
         assert_eq!(
             diag.diag().predicate,
-            Some(ContactVerifyRead::SecondOrder.erased()),
+            ContactVerifyRead::SecondOrder.erased(),
             "on the second-order row"
         );
         assert!(
@@ -2260,7 +2257,7 @@ mod tests {
             Err(Indeterminate {
                 margin: geom_core::MarginDiag::value(0.5 * band().zero()),
                 band: band(),
-                predicate: Some(ContactVerifyUnraisedRead::BendSign.erased()),
+                predicate: ContactVerifyUnraisedRead::BendSign.erased(),
                 terminal_sliver: false,
             })
         };
