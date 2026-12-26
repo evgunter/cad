@@ -528,7 +528,7 @@ fn row4d_a_no_mates_document_round_trips_identically_below_the_header() {
     let text = save(&doc, Tol::witness()).expect("saves");
     let back = load(&text, Tol::witness()).expect("loads");
     assert!(back.bit_eq(&doc), "the round trip is bit-exact");
-    let body = |t: &str| t.split_once('\n').expect("a header").1.to_string();
+    let body = |t: &str| crate::wire::header_and_body(t).1.to_string();
     assert_eq!(
         body(&text),
         body(&save(&back, Tol::witness()).expect("saves")),

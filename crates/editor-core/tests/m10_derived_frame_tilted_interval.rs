@@ -13,7 +13,7 @@
 //!
 //! The preamble this file shares with its siblings — `failures`, the
 //! `budget()` constants — is copied across the `m10_*` family; the
-//! class is `work/sym/interval-test-preamble-is-copied-across-the-m10-files`.
+//! class is `work/tier/interval-test-preamble-is-copied-across-the-m10-files`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;

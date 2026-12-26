@@ -92,16 +92,19 @@ fn golden() -> ProfileDoc {
     // segment authors as a chain whose arc step carries its AUTHORED
     // bulge — the same 0.25 the retired form stored on vertex 1.
     let mut d = desc(vec![]);
-    d.loops = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
-        ProgramStep::ArcTo(ProgramArcData::Bulge {
-            target: ProgramTarget::Point(len2([2.0, 1.0])),
-            b: scl(0.25),
-        }),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])];
+    d.loops = vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([2.0, 1.0])),
+                b: scl(0.25),
+            }),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+        .into(),
+    ];
     doc = push(
         &doc,
         &DocEdit::InsertNode {
@@ -155,7 +158,7 @@ fn golden() -> ProfileDoc {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![bracket],
+                loops: vec![bracket.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -185,7 +188,7 @@ fn golden() -> ProfileDoc {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![fillet_loop],
+                loops: vec![fillet_loop.into()],
                 ids: Vec::new(),
                 on: None,
             })),

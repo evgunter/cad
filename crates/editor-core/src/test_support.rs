@@ -82,11 +82,14 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 /// If `metres` is not finite.
 pub fn straight_path(metres: f64) -> crate::AuthoredNode {
     Node::Path(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            crate::ProgramStep::At(len2([0.0, 0.0])),
-            crate::ProgramStep::Angle(ang(0.0)),
-            crate::ProgramStep::Line(len(metres)),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                crate::ProgramStep::At(len2([0.0, 0.0])),
+                crate::ProgramStep::Angle(ang(0.0)),
+                crate::ProgramStep::Line(len(metres)),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -415,7 +418,7 @@ pub fn swept_region(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) ->
         Node::Profile(program)
             if matches!(
                 program.loops[..],
-                [ref one] if !matches!(one, crate::LoopProgram::Each { .. })
+                [ref one] if matches!(one, crate::LoopEntry::Drawn(_))
             ) =>
         {
             crate::RegionRef::Drawn {
@@ -1118,7 +1121,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
     let (doc, profile) = ins(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("finite").into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2042,7 +2045,8 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
                     crate::LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                        .expect("finite corners"),
+                        .expect("finite corners")
+                        .into(),
                 ],
                 ids: Vec::new(),
                 on: None,

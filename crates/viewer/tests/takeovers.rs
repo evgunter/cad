@@ -294,6 +294,44 @@ fn a_mate_on_the_shelled_copys_face_stays_seated() {
     stays_seated_through(5);
 }
 
+/// **The same through a draft of the block's `−x` wall that keeps its size
+/// at the top**, which keeps each face's name, so the re-point rebinds
+/// nothing and the mate and the held top read what they read. Goes red if a
+/// draft renames a face and the re-point leaves the mate behind.
+#[test]
+fn a_mate_on_the_drafted_copys_face_stays_seated() {
+    let Seated {
+        mut session,
+        block,
+        copy,
+        small_copy,
+    } = seated(top);
+    let op = SessionOp::AddDraft {
+        target: block,
+        walls: vec![on_the_body(minus_x_wall(&session), block).name],
+        neutral: viewer::session::ToolPlane::Face(on_the_body(top(&session), block)),
+        pull: viewer::session::PullSense::AgainstTheNormal,
+        angle: common::ang(0.05),
+    };
+    let held = top(&session);
+    session.perform(SessionOp::Select(Selection::Face(held.clone())));
+    let seated_at = drawn::extent(&mut session, small_copy);
+    let tol = Tol::witness();
+    let was = common::body_volume(&mut session, copy, tol);
+    let (_, outcome) = taken_over(&mut session, op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    assert!(rebinds(&outcome.committed).is_empty(), "no name moved");
+    assert_eq!(*session.selection(), Selection::Face(held));
+    assert_eq!(drawn::extent(&mut session, small_copy), seated_at);
+    let run = session.evaluation().expect("landed");
+    for node in [copy, small_copy] {
+        assert!(run.node_error(node).is_none(), "{:?}", run.node_error(node));
+    }
+    let now = common::body_volume(&mut session, copy, tol);
+    assert!(now < was, "the copy is of the draft: {now} of {was}");
+}
+
 /// [`a_mate_on_the_taken_copys_face_stays_seated`]'s claim for the
 /// `at`th row of [`takeovers`].
 fn stays_seated_through(at: usize) {

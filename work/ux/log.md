@@ -5215,3 +5215,4 @@ picks the track up:
 - **What a drag draws, and what its frames cost, is measured by
   `app::drive::drag_rate`** (the command is at its first row). Take the figures of
   a change and of its base in turn, on a machine with nothing else running.
+- 2026-12-26 — **Three lag rows go to P1, as investigations.** (TESSLANE orchestrator, at Ev's word in chat) `an-offer-of-one-mate-solves-the-document-on-the-ui-thread`, `an-edit-in-a-document-of-many-features-or-edges-takes-fifty-milliseconds` and `a-held-pick-costs-tens-of-milliseconds-on-die`, all from P2. The ask is to find the cause and what a cure would take. A simple cure is made, and a really complicated one is deferred to a row of its own.

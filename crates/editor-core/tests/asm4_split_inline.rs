@@ -1696,7 +1696,7 @@ fn reshaped_component(
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),
@@ -2161,7 +2161,7 @@ fn an_inline_keeps_each_profiles_order_and_re_sorts_a_run_across_two() {
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),

@@ -105,8 +105,7 @@ use crate::{SceneBody, TourStop, View};
 use crate::scalar::axis_frame;
 use crate::tube::{DELTA as DELTA_ELBOW, MINOR as OUTER, R, T0, T1};
 use pncad::document::{
-    CancelToken, Coord, Dimension, Doc, DocEdit, EvalOptions, Formula, Node, ProfileProgram,
-    TargetAxis, apply, evaluate,
+    Coord, Dimension, Doc, DocEdit, Formula, Node, ProfileProgram, TargetAxis, apply,
 };
 
 /// The wall thickness — the one number the solid door has no seat for
@@ -183,21 +182,10 @@ fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
         )],
         tol,
     );
-    let ev = evaluate::<f64>(
-        &placed.doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
-    .expect("nothing stops the run");
-    let value = ev
-        .value(placed.placement)
-        .expect("the placed hollow tube evaluated");
-    match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
-        _ => panic!("expected a body, got {:?}", value.payload),
-    }
+    let ev = crate::world::evaluated(&placed.doc, tol);
+    crate::world::held_of(&ev, placed.placement, tol)
+        .at_f64()
+        .clone()
 }
 
 /// Every torus wall's stored minor radius, as the body holds it.

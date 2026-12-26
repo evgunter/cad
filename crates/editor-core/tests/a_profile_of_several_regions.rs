@@ -27,9 +27,9 @@ use crate::fixture;
 
 use editor_core::test_support::cap_role;
 use editor_core::{
-    Applied, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopProgram, Maintenance,
-    MeridianEnd, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram, ProgramStep,
-    RecipeNodeId, RegionRef, RoleSeg, StableName, StepId, apply, load, save,
+    Applied, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopEntry, LoopProgram,
+    Maintenance, MeridianEnd, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
+    ProgramStep, RecipeNodeId, RegionRef, RoleSeg, StableName, StepId, apply, load, save,
 };
 use fixture::{fname, insert, len, table, tol};
 
@@ -89,7 +89,7 @@ fn extruded(
     (doc, profile, extrude)
 }
 
-fn programs(loops: Vec<Outline>) -> Vec<LoopProgram<Formula>> {
+fn programs(loops: Vec<Outline>) -> Vec<LoopEntry<Formula>> {
     fixture::desc(loops).loops
 }
 
@@ -110,7 +110,7 @@ fn kept(loops: &[Vec<StepId>]) -> Vec<Vec<Option<StepId>>> {
 fn reshaped(
     doc: &ProfileDoc,
     node: RecipeNodeId,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Applied<ProfileProgram> {
     apply(
@@ -487,11 +487,14 @@ fn a_swept_words_caps_are_named_at_their_ends() {
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(fixture::len2([0.0, 0.0])),
-                ProgramStep::Angle(fixture::ang(0.0)),
-                ProgramStep::Line(len(2.0)),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(fixture::len2([0.0, 0.0])),
+                    ProgramStep::Angle(fixture::ang(0.0)),
+                    ProgramStep::Line(len(2.0)),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -535,12 +538,12 @@ fn discs() -> (ProfileDoc, RecipeNodeId, editor_core::VarId, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Each {
+            loops: vec![LoopEntry::Each {
                 index: Formula::var(k, editor_core::Dimension::Count),
-                body: Box::new(LoopProgram::Circle {
+                body: LoopProgram::Circle {
                     centre: [across, len(0.0)],
                     radius: len(1.0),
-                }),
+                },
             }],
             ids: Vec::new(),
             on: None,
@@ -614,12 +617,13 @@ fn block_at_a_variable(x: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 4.0, 4.0).unwrap(),
+                LoopProgram::rectangle(0.0, 0.0, 4.0, 4.0).unwrap().into(),
                 LoopProgram::Rectangle {
                     centre: [Formula::var(at, editor_core::Dimension::Length), len(0.0)],
                     width: len(1.0),
                     height: len(1.0),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -731,7 +735,8 @@ fn every_sweep_counts_an_unbuilt_loop_as_written() {
             along: [fixture::scl(1.0), fixture::scl(0.0)],
             a: len(2.0),
             b: len(1.0),
-        },
+        }
+        .into(),
     );
     let doc = ProfileDoc::empty_derived("unbuilt-as-written", tol());
     let (doc, profile) = insert(

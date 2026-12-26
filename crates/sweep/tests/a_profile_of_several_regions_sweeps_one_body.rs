@@ -678,3 +678,28 @@ fn each_cavity_is_filed_under_its_own_hole() {
         }
     }
 }
+
+/// **A screw sweep refuses several regions**, across its axis and beside
+/// it, saying how many.
+#[test]
+fn a_screw_sweep_refuses_a_profile_of_several_regions() {
+    use sweep::{ScrewSection, ScrewSweepError, screw_sweep};
+    let vp = validated(island_and_block(1.0));
+    for section in [
+        ScrewSection::Across {
+            profile: &vp,
+            at: Point2::new(4.0, 3.0),
+        },
+        ScrewSection::Beside {
+            profile: &vp,
+            axis: axis_y(),
+        },
+    ] {
+        match screw_sweep(section, 20.0, 0.25, Tol::witness()) {
+            Err(e @ ScrewSweepError::SeveralRegions { regions: 3 }) => {
+                assert!(e.to_string().contains("3 separate regions"), "{e}");
+            }
+            other => panic!("three regions along a screw: {other:?}"),
+        }
+    }
+}

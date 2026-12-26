@@ -113,7 +113,8 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
                 ]
                 .into_iter(),
             )
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -907,10 +908,13 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let radius = Formula::add(len(0.5), Formula::named(name("r"), Dimension::Length))
         .expect("a length plus a length");
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius,
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius,
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1303,7 +1307,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
     let (doc, square) = fixture::insert(
         f.doc,
         Node::Profile(ProfileProgram {
-            loops: vec![crate::m10_3_driver_interval::unit_square()],
+            loops: vec![crate::m10_3_driver_interval::unit_square().into()],
             ids: Vec::new(),
             on: None,
         }),

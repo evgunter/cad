@@ -59,7 +59,6 @@ pub(super) use geom_brep::curve_face::carrier_distance::{
     MedialDistance, distance, foot, reach, reach_over,
 };
 
-use super::BooleanDecision;
 use super::BooleanError;
 use super::TrimUnread;
 use super::carrier_touch::{edge_clear_of_ball, gap_clears};
@@ -227,13 +226,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
             Err(RootUnplaced::Band(gap @ RootGap::End(..))) => {
                 return refused((apex.at, apex.at), Some(gap));
             }
-            Err(RootUnplaced::Band(RootGap::Root(diag))) => {
-                return Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Crossing(
-                        geom_brep::edge_crossing::CrossingDecision::OnEdge,
-                    ),
-                    diag,
-                });
+            Err(RootUnplaced::Band(gap @ RootGap::Root(_))) => {
+                return Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_apex_root(&gap),
+                ));
             }
         };
         // In span order among the others, as `cross` answers them.
@@ -1488,17 +1484,11 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
             "face {face:?} placed a foot at an arc's end ({gaps:?}), though every boundary \
              carrier stands clear of the ball of radius {radius:?} about it"
         ),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
-                decision,
-                escalation,
-            },
-            diag,
-        }),
+        Err(why @ ContainError::Escalated { .. }) => {
+            Err(super::refusal_routes::AskedReading::held(
+                super::refusal_routes::AskedReading::of_contain(&why),
+            ))
+        }
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
     }
 }

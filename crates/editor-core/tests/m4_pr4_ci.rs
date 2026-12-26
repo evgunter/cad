@@ -146,11 +146,16 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// Nothing else in a row moved: with `step` put back the digest is the
 /// one before.
 ///
+/// **Re-pinned for the entries of a profile's list** (`LoopEntry`): a
+/// profile's mint preimage spells each loop as drawn, so its id moved and
+/// every id minted after it. With an entry spelled as its bare loop the
+/// digest is the one before: a spelling change.
+///
 /// RE-PINNED when a cap's name came to say its region (`Cap(end,
 /// region)`): with the region left out of the names and of the mint's
 /// preimage, this gives the value it held before, at every ε row, so
 /// nothing else moved.
-const DIAGNOSIS_DIGEST: u64 = 0x59ef_2eba_e436_0cea;
+const DIAGNOSIS_DIGEST: u64 = 0x0ea0_934a_c202_dbae;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

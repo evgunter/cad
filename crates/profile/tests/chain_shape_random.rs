@@ -49,9 +49,9 @@ test_utils::gated_to![
 
 use geom_core::{Point2, Sign, Tol};
 use profile::{
-    ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, PathErrorKind, ReplayErrorKind, Segment,
-    ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState, Verb,
-    arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
+    ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, CoordinateAxis, PathErrorKind, ReplayErrorKind,
+    Segment, ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState,
+    Verb, arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
     replay_open_recording, replay_recording,
 };
 use test_utils::fuzz::Rng;
@@ -148,6 +148,16 @@ fn ellipse_step(r: &mut Rng, winding: ArcSweep, k: TargetKind) -> Step<f64> {
     }
 }
 
+/// A leg to one coordinate of a drawn point.
+fn coordinate_step(r: &mut Rng, axis: CoordinateAxis) -> Step<f64> {
+    let p = pt(r);
+    let at = match axis {
+        CoordinateAxis::X => p.x,
+        CoordinateAxis::Y => p.y,
+    };
+    Step::LineToCoordinate { axis, at }
+}
+
 fn pick_spec(r: &mut Rng, forms: &SpecForms) -> ArcData<f64> {
     let f = forms.forms();
     let (m, k) = f[r.below(f.len())];
@@ -170,6 +180,10 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
         Verb::LineTo => {
             let k = anyk(r);
             Step::LineTo(tgt(r, k))
+        }
+        Verb::LineToCoordinate => {
+            let axis = [CoordinateAxis::X, CoordinateAxis::Y][r.below(2)];
+            coordinate_step(r, axis)
         }
         Verb::EllipseTo => {
             let (winding, k) = (either_way(r), anyk(r));
@@ -265,6 +279,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::Turn => Step::Turn(r.range(-2.0, 2.0)),
         StepForm::Line => Step::Line(r.range(0.5, 5.0)),
         StepForm::LineTo(k) => Step::LineTo(tgt(r, k)),
+        StepForm::LineToCoordinate(axis) => coordinate_step(r, axis),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
         StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
@@ -383,7 +398,10 @@ fn straight(steps: &[Step<f64>], piece: profile::Piece) -> bool {
         (piece.role, steps[piece.step].form()),
         (
             R::Leg,
-            StepForm::Line | StepForm::LineTo(_) | StepForm::FarEndTo,
+            StepForm::Line
+                | StepForm::LineTo(_)
+                | StepForm::LineToCoordinate(_)
+                | StepForm::FarEndTo,
         ) | (R::RunIn, StepForm::Fillet | StepForm::FilletArc(_))
             | (R::Piece(_), StepForm::Rectangle)
     )
@@ -1710,6 +1728,7 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
             s.form(),
             StepForm::Line
                 | StepForm::LineTo(_)
+                | StepForm::LineToCoordinate(_)
                 | StepForm::ArcTo(_)
                 | StepForm::EllipseTo(..)
                 | StepForm::ArcOnto(_)

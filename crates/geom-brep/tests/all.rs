@@ -56,6 +56,8 @@ mod shared;
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
+#[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
+mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
@@ -86,6 +88,8 @@ mod a_sections_curve_rests_on_its_class;
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
 mod a_sphere_face_reads_no_datum_at_a_lever;
+#[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
+mod a_spheroid_refuses_at_every_unbuilt_door;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
 mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
