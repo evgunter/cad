@@ -9029,16 +9029,16 @@ mod tests {
         use super::{ImageOnChart, Refused, SsiError, SsiLimb};
         use crate::pcurve_cache::closed_seam_rows::{band, line, off_the_wall, on_wall, tube};
         let wall = tube();
-        let both = |carrier: &geom::Curve3<f64>, image: &geom::NurbsCurve2<f64>| {
+        let both = |carrier: &geom::Curve3<f64>, image: &geom::NurbsCurve2<f64>, on: bool| {
             let (mut named, mut alone) = (Refused::default(), Refused::default());
             let limbs = super::chart_limbs(carrier, (0.0, 1.0), image, &wall, band(), &mut named);
             let read = ImageOnChart::of(carrier, image, &wall, (0.0, 1.0), band()).unwrap();
-            let sup = read.sup(|_| false, band(), &mut alone);
+            let sup = read.sup(|_| on, band(), &mut alone);
             assert_eq!(format!("{named:?}"), format!("{alone:?}"));
             (limbs.unwrap_err(), sup.unwrap_err())
         };
         let (carrier, image) = off_the_wall(&wall);
-        let (limbs, _) = both(&carrier, &image);
+        let (limbs, _) = both(&carrier, &image, false);
         assert!(
             matches!(
                 limbs,
@@ -9050,7 +9050,7 @@ mod tests {
             "{limbs:?}"
         );
         let (a, b) = ((0.2, 0.2), (0.6, 0.8));
-        let (limbs, sup) = both(&on_wall(&wall, a, b), &line(a, (0.6, 0.7)));
+        let (limbs, sup) = both(&on_wall(&wall, a, b), &line(a, (0.6, 0.7)), true);
         assert_eq!(format!("{limbs:?}"), format!("{sup:?}"));
     }
 

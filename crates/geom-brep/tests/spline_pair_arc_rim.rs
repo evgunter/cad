@@ -262,7 +262,7 @@ fn pick_at<T: Decide>(
 /// undecided on each chart, so each chart reads its fitted image, as a
 /// definite miss does (D3: a lane choice in band takes the general
 /// lane), recording nothing: the escalation is the fitted image's own
-/// limb 1, which reads the rim's distance from the cylinder in band,
+/// limb 2, which reads the rim off the cylinder in band at a break,
 /// not the exact image's.
 fn an_in_band_pick_reads_the_fitted_image<T: Decide + Bounds + geom_core::CertifiedEnclosure>() {
     let carrier = rim(1.0 + in_band());
@@ -278,11 +278,11 @@ fn an_in_band_pick_reads_the_fitted_image<T: Decide + Bounds + geom_core::Certif
         matches!(
             got,
             Err(PlaneNurbsRefusal::Escalated {
-                limb: SsiLimb::OnLocus,
+                limb: SsiLimb::HullValueChart,
                 ..
             })
         ),
-        "the fitted image's limb 1 reads the rim in band, at {}: {:?}",
+        "the fitted image's limb 2 reads the rim in band, at {}: {:?}",
         T::NAME,
         got.as_ref().map(|_| ())
     );
@@ -318,8 +318,8 @@ fn in_band_push() -> f64 {
 /// sub-arc: the pick shows the row, its certificate refuses the bend,
 /// and the rim's incidence read ends that refusal in band. The chart reads its fitted image, as a definite refusal
 /// does, recording nothing: the escalation is the fitted image's own
-/// limb 1, which reads the carrier's distance from the bent wall in
-/// band, not the exact image's.
+/// limb 2, which reads the carrier off the bent wall in band at a
+/// break, not the exact image's.
 fn an_in_band_certificate_reads_the_fitted_image<
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 >() {
@@ -354,11 +354,11 @@ fn an_in_band_certificate_reads_the_fitted_image<
         matches!(
             got,
             Err(PlaneNurbsRefusal::Escalated {
-                limb: SsiLimb::OnLocus,
+                limb: SsiLimb::HullValueChart,
                 ..
             })
         ),
-        "the fitted image's limb 1 reads the carrier in band, at {}: {:?}",
+        "the fitted image's limb 2 reads the carrier in band, at {}: {:?}",
         T::NAME,
         got.as_ref().map(|_| ())
     );
