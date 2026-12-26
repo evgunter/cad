@@ -455,6 +455,10 @@ fn lowest_of(body: &Body<f64>, wall: FaceKey) -> (f64, Point3<f64>) {
     let (major, minor) = surface.revolved_radii();
     let (up, axis) = (Vec3::new(0.0, 0.0, 1.0), frame.axis());
     let across = up - axis * axis.z;
+    // `up`'s own height in `across` is a sine squared, which `1 - z²` loses at
+    // a lean of a few ε.
+    let level = axis.x.hypot(axis.y);
+    let across = Vec3::new(across.x, across.y, level * level);
     let core = frame.origin() - across * (major / across.norm());
     let at = core - up * minor;
     (at.z, at)

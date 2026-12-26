@@ -1161,6 +1161,8 @@ mod review_s12_adv;
 mod review_s6_probe;
 #[path = "review_verbs_rim_lever_probes.rs"]
 mod review_verbs_rim_lever_probes;
+#[path = "review_beside_a_corner.rs"]
+mod review_beside_a_corner;
 #[path = "revolve_axis_gaps.rs"]
 mod revolve_axis_gaps;
 #[path = "revolve_ball.rs"]
