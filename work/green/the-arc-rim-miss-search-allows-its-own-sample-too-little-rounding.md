@@ -4,7 +4,8 @@ kind: issue
 title: no_arc_rim_certifies_under_its_miss reds at a seed whose sampled miss is just past the row's own rounding allowance
 status: open
 opened: 2026-12-26
-cost: S
+priority: P2
+cost: E
 ---
 
 Seen in geom-brep's slow set at ε = 1e-6, on a branch that touches neither
