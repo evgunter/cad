@@ -1,0 +1,19 @@
+window 1400 900
+open /tmp/r1docs/bracket/bracket.pncad
+settle
+click "Assemble"
+click "Place…"
+settle
+vclick 0.7151 0.5355
+settle
+vclick 0.7151 0.5355
+settle
+vclick 0.3575 0.4377
+settle
+echo ---- tops
+vclick 0.7042 0.5355
+settle
+vclick 0.3575 0.4377
+settle
+picture /tmp/shots/j1.png
+dump

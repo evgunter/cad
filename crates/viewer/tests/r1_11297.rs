@@ -51,17 +51,26 @@ fn say(s: &mut Scene, tool: &mut PlacementEditor, what: &str) -> bool {
     let was = s.stands();
     let ok = s.offered(tool);
     if ok {
-        eprintln!("{what}: LANDS, moved {:.6}; rows {}", apart(was, s.stands()), rows(tool));
+        eprintln!(
+            "{what}: LANDS, moved {:.6}; rows {}",
+            apart(was, s.stands()),
+            rows(tool)
+        );
     } else {
         let way = s.session.way_out(tool);
         eprintln!(
             "{what}: HELD\n   why {:?}\n   said {}\n   opposite {}\n   offer {:?}\n   door {}",
             way.why.as_ref().map(|w| &w.why),
             way.why.as_ref().map_or(String::new(), ToString::to_string),
-            way.opposite.as_ref().map_or(String::new(), ToString::to_string),
+            way.opposite
+                .as_ref()
+                .map_or(String::new(), ToString::to_string),
             way.one.as_ref().map(|o| o.label()),
             tool.pending().map_or("nothing pending".into(), |p| p
-                .said(pncad::document::Speaker::of(s.session.committed_doc()), None)
+                .said(
+                    pncad::document::Speaker::of(s.session.committed_doc()),
+                    None
+                )
                 .to_string()),
         );
     }
@@ -75,7 +84,11 @@ fn rows(tool: &PlacementEditor) -> String {
                 "[{} {} {}]",
                 tool.numbered(r),
                 row.kind(),
-                if tool.chooses_sense(r) { if row.flip() { "turned" } else { "plain" } } else { "-" }
+                if tool.chooses_sense(r) {
+                    if row.flip() { "turned" } else { "plain" }
+                } else {
+                    "-"
+                }
             )
         })
         .collect()
@@ -109,11 +122,20 @@ fn declare(s: &mut Scene, name: &str, dim: Dimension, v: f64) {
     s.session.pump();
 }
 fn rename_to_side(s: &mut Scene, name: &str) {
-    let mate = s.bundle().iter().find_map(|c| c.mate().cloned()).expect("mate");
-    let Operand::Var(side) = mate.to.read else { panic!("var") };
+    let mate = s
+        .bundle()
+        .iter()
+        .find_map(|c| c.mate().cloned())
+        .expect("mate");
+    let Operand::Var(side) = mate.to.read else {
+        panic!("var")
+    };
     let (doc, _) = viewer::test_support::edited(
         s.session.committed_doc(),
-        DocEdit::RenameVar { var: side.into(), name: Some(VarName::new(name).expect("n")) },
+        DocEdit::RenameVar {
+            var: side.into(),
+            name: Some(VarName::new(name).expect("n")),
+        },
         s.session.tol(),
     );
     s.session = viewer::session::DocSession::inline(doc, s.session.tol());
@@ -128,19 +150,25 @@ fn p1_words_of_refusals() {
     s.give(&mut t, faces(&s, DOWN, UP));
     say(&mut s, &mut t, "rest");
     s.give(&mut t, faces(&s, UP, UP));
-    say(&mut s, &mut t, "tops picked after a rest (they are 30mm apart)");
+    say(
+        &mut s,
+        &mut t,
+        "tops picked after a rest (they are 30mm apart)",
+    );
     for lean in [3e-3, 2e-6, 9e-7, 5e-7, 1e-7, 3e-8_f64] {
         let mut s = Scene::of([&|at| block_section(at, 2.0 * HALF[L]), &move |[x, y]| {
             let h = HALF[R];
             let out = 2.0 * h * lean.tan();
             pncad::document::Node::Profile(ProfileProgram {
-                loops: vec![pncad::document::LoopProgram::polygon([
-                    (x - h, y - h),
-                    (x + h, y - h),
-                    (x + h + out, y + h),
-                    (x - h, y + h),
-                ])
-                .expect("finite")],
+                loops: vec![
+                    pncad::document::LoopProgram::polygon([
+                        (x - h, y - h),
+                        (x + h, y - h),
+                        (x + h + out, y + h),
+                        (x - h, y + h),
+                    ])
+                    .expect("finite"),
+                ],
                 ids: Vec::new(),
                 on: None,
             })
@@ -177,7 +205,9 @@ fn p3_there_and_back() {
     let third: [(&str, fn(&Scene) -> Vec<MatePick>); 3] = [
         ("level", |s| faces(s, X, X)),
         ("upright", upright),
-        ("edge", |s| vec![s.front_edge(R, 0.0), s.front_edge(L, MATING_HEIGHT[L])]),
+        ("edge", |s| {
+            vec![s.front_edge(R, 0.0), s.front_edge(L, MATING_HEIGHT[L])]
+        }),
     ];
     for (name, second) in third {
         for rest_first in [true, false] {
@@ -236,7 +266,10 @@ fn p3_there_and_back() {
                         eprintln!(
                             "{what} row {row}: turned moved {mid:.4}, turned back off by {off:.2e} {} values {:?} gone {gone:?}",
                             if off > 1e-9 { "<<<<" } else { "" },
-                            values(&s, &u).iter().map(|v| v.1.clone()).collect::<Vec<_>>()
+                            values(&s, &u)
+                                .iter()
+                                .map(|v| v.1.clone())
+                                .collect::<Vec<_>>()
                         );
                     }
                     for _ in 0..2 {
@@ -254,7 +287,11 @@ fn p3_there_and_back() {
                     let gone = proposal_goes(&s, &u);
                     assert!(s.offered(&mut u));
                     let off = apart(stood, s.stands());
-                    let again = if (row == 0) == rest_first { faces(&s, DOWN, UP) } else { second(&s) };
+                    let again = if (row == 0) == rest_first {
+                        faces(&s, DOWN, UP)
+                    } else {
+                        second(&s)
+                    };
                     s.give(&mut u, again);
                     let back = s.offered(&mut u);
                     let off2 = apart(stood, s.stands());
@@ -285,7 +322,10 @@ fn p4_a_flags_line_by_an_edge_after_it_landed() {
     t.choose_kind(1, VarKind::Axis, s.session.landed_pair());
     say(&mut s, &mut t, "pair 2 made an axis, before a pick");
     t.focus(1);
-    s.give(&mut t, vec![s.front_edge(R, 0.0), s.front_edge(L, MATING_HEIGHT[L])]);
+    s.give(
+        &mut t,
+        vec![s.front_edge(R, 0.0), s.front_edge(L, MATING_HEIGHT[L])],
+    );
     say(&mut s, &mut t, "pair 2's edge picked");
 }
 
@@ -298,7 +338,12 @@ fn p5_half_a_pair() {
     s.offered(&mut t);
     let half = faces(&s, X, X);
     s.give(&mut t, half[..1].to_vec());
-    eprintln!("half: offered {} rows {} prompt {}", s.offered(&mut t), rows(&t), t.prompt(s.session.committed_doc()));
+    eprintln!(
+        "half: offered {} rows {} prompt {}",
+        s.offered(&mut t),
+        rows(&t),
+        t.prompt(s.session.committed_doc())
+    );
     s.session.perform(SessionOp::Undo);
     s.session.pump();
     let said = t.landed(s.session.committed_doc());
@@ -324,12 +369,25 @@ fn p6_what_goes_by_variable() {
         }
     }
     say(&mut s, &mut t, "typed px (0), an expression and a");
-    eprintln!("values {:?}", values(&s, &t).iter().map(|v| v.1.clone()).collect::<Vec<_>>());
+    eprintln!(
+        "values {:?}",
+        values(&s, &t)
+            .iter()
+            .map(|v| v.1.clone())
+            .collect::<Vec<_>>()
+    );
     let was = s.stands();
     s.give(&mut t, faces(&s, X, X));
     eprintln!("a level pair lets go {:?}", proposal_goes(&s, &t));
     say(&mut s, &mut t, "level");
-    eprintln!("moved {:.5}; values {:?}", apart(was, s.stands()), values(&s, &t).iter().map(|v| v.1.clone()).collect::<Vec<_>>());
+    eprintln!(
+        "moved {:.5}; values {:?}",
+        apart(was, s.stands()),
+        values(&s, &t)
+            .iter()
+            .map(|v| v.1.clone())
+            .collect::<Vec<_>>()
+    );
     s.session.perform(SessionOp::Undo);
     s.session.pump();
     let mut t = s.editor();
@@ -337,22 +395,40 @@ fn p6_what_goes_by_variable() {
     s.give(&mut t, upright(&s));
     eprintln!("an upright pair lets go {:?}", proposal_goes(&s, &t));
     say(&mut s, &mut t, "upright");
-    eprintln!("moved {:.5}; values {:?}", apart(was, s.stands()), values(&s, &t).iter().map(|v| v.1.clone()).collect::<Vec<_>>());
+    eprintln!(
+        "moved {:.5}; values {:?}",
+        apart(was, s.stands()),
+        values(&s, &t)
+            .iter()
+            .map(|v| v.1.clone())
+            .collect::<Vec<_>>()
+    );
     // The spin is a variable: turn the held pair twice.
     let stood = s.stands();
     for _ in 0..2 {
-        let row = (0..t.rows().len()).find(|&r| t.chooses_sense(r)).expect("sense");
+        let row = (0..t.rows().len())
+            .find(|&r| t.chooses_sense(r))
+            .expect("sense");
         let f = t.rows()[row].flip();
         t.set_sense(row, !f);
         eprintln!("goes {:?}", proposal_goes(&s, &t));
         s.offered(&mut t);
-        eprintln!("turned: off {:.5} values {:?}", apart(stood, s.stands()), values(&s, &t).iter().map(|v| v.1.clone()).collect::<Vec<_>>());
+        eprintln!(
+            "turned: off {:.5} values {:?}",
+            apart(stood, s.stands()),
+            values(&s, &t)
+                .iter()
+                .map(|v| v.1.clone())
+                .collect::<Vec<_>>()
+        );
     }
     // An offset by a variable on a pair, and the pair re-picked or removed.
     let mut t = s.editor();
     let by = viewer::placement::typed_offset(s.session.committed_doc(), "px + 2 mm");
     if let Ok(by) = by {
-        let row = (0..t.rows().len()).find(|&r| t.rows()[r].kind() == VarKind::Plane).expect("plane");
+        let row = (0..t.rows().len())
+            .find(|&r| t.rows()[r].kind() == VarKind::Plane)
+            .expect("plane");
         t.set_offset(row, by);
         say(&mut s, &mut t, "offset px + 2 mm");
         t.strike(row, true);
@@ -369,15 +445,17 @@ fn p7_a_block_and_a_wall() {
     let ell = |[x, y]: [f64; 2]| {
         let h = HALF[L];
         pncad::document::Node::Profile(ProfileProgram {
-            loops: vec![pncad::document::LoopProgram::polygon([
-                (x - h, y - h),
-                (x + h, y - h),
-                (x + h, y - h + 0.01),
-                (x - h + 0.01, y - h + 0.01),
-                (x - h + 0.01, y + h),
-                (x - h, y + h),
-            ])
-            .expect("finite")],
+            loops: vec![
+                pncad::document::LoopProgram::polygon([
+                    (x - h, y - h),
+                    (x + h, y - h),
+                    (x + h, y - h + 0.01),
+                    (x - h + 0.01, y - h + 0.01),
+                    (x - h + 0.01, y + h),
+                    (x - h, y + h),
+                ])
+                .expect("finite"),
+            ],
             ids: Vec::new(),
             on: None,
         })
@@ -433,19 +511,30 @@ struct Built {
 impl Scene {
     fn cell(&self, body: usize, name: pncad::prelude::StableName) -> Operand {
         let node = [self.copies[L], self.bodies[R]][body];
-        Operand::select(pncad::document::BodyRead::plain(Operand::output(node, 0)), vec![name])
+        Operand::select(
+            pncad::document::BodyRead::plain(Operand::output(node, 0)),
+            vec![name],
+        )
     }
     fn pl(&self, body: usize, dir: Dir) -> RoleRead<Operand> {
-        posed(PoseDef::Plane { face: self.cell(body, self.face_named(body, dir)) })
+        posed(PoseDef::Plane {
+            face: self.cell(body, self.face_named(body, dir)),
+        })
     }
     fn up(&self, body: usize) -> RoleRead<Operand> {
         let h = HALF[body];
-        posed(PoseDef::Axis { of: self.cell(body, self.edge_named(body, [-h, -h, 0.0], UP)) })
+        posed(PoseDef::Axis {
+            of: self.cell(body, self.edge_named(body, [-h, -h, 0.0], UP)),
+        })
     }
 }
 
 fn slid(side: RoleRead<Operand>, along: RoleRead<Operand>, by: f64) -> RoleRead<Operand> {
-    posed(PoseDef::Slide { pose: side, along, by: len(by) })
+    posed(PoseDef::Slide {
+        pose: side,
+        along,
+        by: len(by),
+    })
 }
 
 /// Cuts written by hand, at random: opened, written unchanged, and each
@@ -455,7 +544,11 @@ fn p8_cuts_by_hand() {
     let mut rng = test_utils::fuzz::start("r1-cuts-by-hand");
     let (mut one_row, mut several, mut refused) = (0, 0, 0);
     let mut bad = Vec::new();
-    for round in 0..160 {
+    let rounds = std::env::var("R1_ROUNDS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(160);
+    for round in 0..rounds {
         let mut s = Scene::blocks();
         let shape = rng.below(5);
         let mut said = format!("round {round} shape {shape}");
@@ -465,7 +558,11 @@ fn p8_cuts_by_hand() {
                 let bare = s.pl(body, dirs[d]);
                 let mut p = bare.clone();
                 if coin(3) {
-                    p = slid(p.clone(), RoleRead::through(bare.read.clone(), PoseRole::Normal), 0.002);
+                    p = slid(
+                        p.clone(),
+                        RoleRead::through(bare.read.clone(), PoseRole::Normal),
+                        0.002,
+                    );
                     said.push_str(&format!(" slid{body}{d}"));
                 }
                 if coin(3) {
@@ -498,7 +595,11 @@ fn p8_cuts_by_hand() {
             on,
             to,
             sensed: pivot.then(|| {
-                Sensed::new(if opposed { MateSense::Opposed } else { MateSense::Same })
+                Sensed::new(if opposed {
+                    MateSense::Opposed
+                } else {
+                    MateSense::Same
+                })
             }),
         };
         let doc = s.session.committed_doc();
@@ -507,7 +608,9 @@ fn p8_cuts_by_hand() {
             placement: s.copies[R],
             base: tool.door().expect("open").base.clone(),
             target: tool.target().expect("open").clone(),
-            constraints: pncad::document::Placed::of(doc, vec![mate], Vec::new()).bundle().to_vec(),
+            constraints: pncad::document::Placed::of(doc, vec![mate], Vec::new())
+                .bundle()
+                .to_vec(),
         };
         let out = s.session.perform(op);
         if out.refusal.is_some() {
@@ -515,7 +618,10 @@ fn p8_cuts_by_hand() {
             continue;
         }
         s.session.pump();
-        let Some((doc, ev)) = s.session.landed_pair() else { refused += 1; continue };
+        let Some((doc, ev)) = s.session.landed_pair() else {
+            refused += 1;
+            continue;
+        };
         let Some(_) = pncad::document::SolvedPoses::of(doc, ev).relative_map(s.copies[R]) else {
             refused += 1;
             continue;
@@ -536,16 +642,27 @@ fn p8_cuts_by_hand() {
             bad.push(format!("{said}: says apart {:?}", p.apart));
         }
         let n = tool.rows().len();
-        if n > 1 { several += 1 } else { one_row += 1; }
+        if n > 1 {
+            several += 1
+        } else {
+            one_row += 1;
+        }
         let stood = s.stands();
         for row in 0..n {
-            if n == 1 { break; }
+            if n == 1 {
+                break;
+            }
             let mut t = s.editor();
-            if t.rows()[row].offset_role().is_none() { continue; }
+            if t.rows()[row].offset_role().is_none() {
+                continue;
+            }
             let was = t.rows()[row].offset().cloned();
             t.set_offset(row, Some(len(0.0071)));
             if !s.offered(&mut t) {
-                bad.push(format!("{said} row {row}: offset held: {:?}", t.pending().map(ToString::to_string)));
+                bad.push(format!(
+                    "{said} row {row}: offset held: {:?}",
+                    t.pending().map(ToString::to_string)
+                ));
                 continue;
             }
             t.set_offset(row, was);
@@ -555,12 +672,17 @@ fn p8_cuts_by_hand() {
             }
             let off = apart(stood, s.stands());
             if off > 1e-9 {
-                bad.push(format!("{said} row {row}: offset and back off by {off:.3e}"));
+                bad.push(format!(
+                    "{said} row {row}: offset and back off by {off:.3e}"
+                ));
             }
             let mut t = s.editor();
             t.strike(row, true);
             if !s.offered(&mut t) {
-                bad.push(format!("{said} row {row}: removal held: {:?}", t.pending().map(ToString::to_string)));
+                bad.push(format!(
+                    "{said} row {row}: removal held: {:?}",
+                    t.pending().map(ToString::to_string)
+                ));
             } else {
                 let off = apart(stood, s.stands());
                 if off > 1e-9 {
@@ -591,12 +713,28 @@ fn p9_a_flag_row_beside_a_rest() {
     s.offered(&mut t);
     t.set_offset(0, Some(len(0.003)));
     s.offered(&mut t);
-    eprintln!("keys {:?}", t.rows().iter().map(|r| r.key()).collect::<Vec<_>>());
+    eprintln!(
+        "keys {:?}",
+        t.rows().iter().map(|r| r.key()).collect::<Vec<_>>()
+    );
     t.add_mate(VarKind::Flag);
-    s.give(&mut t, vec![s.face(R, X), s.face(R, FRONT), s.face(L, X), s.face(L, FRONT)]);
+    s.give(
+        &mut t,
+        vec![
+            s.face(R, X),
+            s.face(R, FRONT),
+            s.face(L, X),
+            s.face(L, FRONT),
+        ],
+    );
     say(&mut s, &mut t, "flag of sides beside a rest");
     for r in t.rows() {
-        eprintln!("  {:?} {} offset {:?}", r.key(), r.kind(), r.offset().and_then(Formula::literal_value));
+        eprintln!(
+            "  {:?} {} offset {:?}",
+            r.key(),
+            r.kind(),
+            r.offset().and_then(Formula::literal_value)
+        );
     }
 }
 
@@ -607,8 +745,12 @@ fn p10_angles_part_later() {
     let by = 3.0_f64.to_radians();
     let lean_side = |s: &mut Scene, by: f64| {
         let doc = s.session.committed_doc();
-        let [profile] = doc.upstream(s.bodies[R])[..] else { panic!("one") };
-        let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else { panic!("p") };
+        let [profile] = doc.upstream(s.bodies[R])[..] else {
+            panic!("one")
+        };
+        let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else {
+            panic!("p")
+        };
         let base = viewer::sketch::written_program(doc, program);
         let (x, h) = (MATING_AT[R], HALF[R]);
         let lean = pncad::document::LoopProgram::polygon([
@@ -628,9 +770,18 @@ fn p10_angles_part_later() {
         s.session.pump();
     };
     for (name, order) in [
-        ("frame rest front right", vec![(DOWN, UP), (FRONT, FRONT), (X, X)]),
-        ("frame front right rest", vec![(FRONT, FRONT), (X, X), (DOWN, UP)]),
-        ("frame right front rest", vec![(X, X), (FRONT, FRONT), (DOWN, UP)]),
+        (
+            "frame rest front right",
+            vec![(DOWN, UP), (FRONT, FRONT), (X, X)],
+        ),
+        (
+            "frame front right rest",
+            vec![(FRONT, FRONT), (X, X), (DOWN, UP)],
+        ),
+        (
+            "frame right front rest",
+            vec![(X, X), (FRONT, FRONT), (DOWN, UP)],
+        ),
         ("flag front right", vec![(FRONT, FRONT), (X, X)]),
     ] {
         let mut s = Scene::blocks();
@@ -644,7 +795,14 @@ fn p10_angles_part_later() {
         let (doc, ev) = s.session.landed_pair().expect("l");
         let p = t.proposal(doc, ev, s.session.tol());
         match &p {
-            Ok(p) => eprintln!("{name}: parted; apart {:?} unchanged {}", p.apart.iter().map(|a| (a.0, a.1.to_degrees())).collect::<Vec<_>>(), p.bundle == s.bundle()),
+            Ok(p) => eprintln!(
+                "{name}: parted; apart {:?} unchanged {}",
+                p.apart
+                    .iter()
+                    .map(|a| (a.0, a.1.to_degrees()))
+                    .collect::<Vec<_>>(),
+                p.bundle == s.bundle()
+            ),
             Err(e) => eprintln!("{name}: parted; ERR {e}"),
         }
         for row in 0..t.rows().len() {
@@ -652,19 +810,35 @@ fn p10_angles_part_later() {
             let mut u = s.editor();
             u.set_offset(row, Some(len(0.002)));
             let a = s.offered(&mut u);
-            eprintln!("   offset row {row}: lands {a} moved {:.5}", apart(stood, s.stands()));
-            if a { s.session.perform(SessionOp::Undo); s.session.pump(); }
+            eprintln!(
+                "   offset row {row}: lands {a} moved {:.5}",
+                apart(stood, s.stands())
+            );
+            if a {
+                s.session.perform(SessionOp::Undo);
+                s.session.pump();
+            }
             let mut u = s.editor();
             u.strike(row, true);
             let a = s.offered(&mut u);
-            eprintln!("   remove row {row}: lands {a} moved {:.5} rows {}", apart(stood, s.stands()), rows(&u));
-            if a { s.session.perform(SessionOp::Undo); s.session.pump(); }
+            eprintln!(
+                "   remove row {row}: lands {a} moved {:.5} rows {}",
+                apart(stood, s.stands()),
+                rows(&u)
+            );
+            if a {
+                s.session.perform(SessionOp::Undo);
+                s.session.pump();
+            }
             let mut u = s.editor();
             if u.chooses_sense(row) {
                 let f = u.rows()[row].flip();
                 u.set_sense(row, !f);
                 say(&mut s, &mut u, &format!("   turn row {row}"));
-                if apart(s.stands(), stood) > 1e-12 { s.session.perform(SessionOp::Undo); s.session.pump(); }
+                if apart(s.stands(), stood) > 1e-12 {
+                    s.session.perform(SessionOp::Undo);
+                    s.session.pump();
+                }
             }
         }
     }
@@ -724,7 +898,11 @@ fn p11_a_point_a_direction_and_a_plane() {
     // Sides first, then the rest.
     let mut s = Scene::blocks();
     let mut t = s.editor();
-    for p in [faces(&s, X, X), faces(&s, FRONT, FRONT), faces(&s, DOWN, UP)] {
+    for p in [
+        faces(&s, X, X),
+        faces(&s, FRONT, FRONT),
+        faces(&s, DOWN, UP),
+    ] {
         s.give(&mut t, p);
         say(&mut s, &mut t, "side, front, rest: next");
     }
@@ -751,7 +929,9 @@ fn p12_every_edge_of_the_resting_face() {
                             s.edge(R, s.edge_named(R, at(R, ec, zc), dc)),
                             s.edge(L, s.edge_named(L, at(L, et, MATING_HEIGHT[L]), dt)),
                         ];
-                        let what = format!("flush {flush} by {by:?} {ec:?} on {et:?} edge first {edge_first}");
+                        let what = format!(
+                            "flush {flush} by {by:?} {ec:?} on {et:?} edge first {edge_first}"
+                        );
                         let rest = faces(&s, own, UP);
                         if edge_first {
                             s.give(&mut t, edges);
@@ -771,7 +951,12 @@ fn p12_every_edge_of_the_resting_face() {
                         if !s.offered(&mut t) {
                             held += 1;
                             let way = s.session.way_out(&t);
-                            eprintln!("{what}: HELD {:?} {:?} {:?}", way.why.map(|w| w.why), way.opposite.map(|o| o.to_string()), way.one.map(|o| o.label()));
+                            eprintln!(
+                                "{what}: HELD {:?} {:?} {:?}",
+                                way.why.map(|w| w.why),
+                                way.opposite.map(|o| o.to_string()),
+                                way.one.map(|o| o.label())
+                            );
                             continue;
                         }
                         landed += 1;
@@ -779,11 +964,18 @@ fn p12_every_edge_of_the_resting_face() {
                         let z = MATING_HEIGHT[L] + if edge_first { 0.0 } else { by.unwrap_or(0.0) };
                         for end in [-1.0, 1.0] {
                             let p = at(R, ec, zc);
-                            let p = [p[0] + end * HALF[R] * dc[0], p[1] + end * HALF[R] * dc[1], p[2]];
+                            let p = [
+                                p[0] + end * HALF[R] * dc[0],
+                                p[1] + end * HALF[R] * dc[1],
+                                p[2],
+                            ];
                             let q = s.at(p);
                             let on_line = (q[0] - MATING_AT[L]) * et[0] + q[1] * et[1] - HALF[L];
                             if on_line.abs() > 1e-9 || (q[2] - z).abs() > 1e-9 {
-                                eprintln!("{what}: WRONG {q:?} line off {on_line:.4} rows {}", rows(&t));
+                                eprintln!(
+                                    "{what}: WRONG {q:?} line off {on_line:.4} rows {}",
+                                    rows(&t)
+                                );
                             }
                         }
                         let up = s.stands().linear * Vec3::from_array(own);
@@ -817,8 +1009,12 @@ fn p13_a_removal_after_a_small_lean() {
                 }
                 let made = rows(&t);
                 let doc = s.session.committed_doc();
-                let [profile] = doc.upstream(s.bodies[R])[..] else { panic!("one") };
-                let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else { panic!("p") };
+                let [profile] = doc.upstream(s.bodies[R])[..] else {
+                    panic!("one")
+                };
+                let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else {
+                    panic!("p")
+                };
                 let base = viewer::sketch::written_program(doc, program);
                 let (x, h) = (MATING_AT[R], HALF[R]);
                 let out = 2.0 * h * by.tan();
@@ -873,7 +1069,11 @@ fn p14_a_pivot_parts_later() {
                 }
                 if whole {
                     let (mut mate, _) = s.one_mate();
-                    mate.to = slid(mate.to.clone(), RoleRead::through(mate.to.read.clone(), PoseRole::Axis), 0.004);
+                    mate.to = slid(
+                        mate.to.clone(),
+                        RoleRead::through(mate.to.read.clone(), PoseRole::Axis),
+                        0.004,
+                    );
                     s.write(mate);
                 }
                 let out = s.session.perform(SessionOp::SetSlot {
@@ -887,7 +1087,12 @@ fn p14_a_pivot_parts_later() {
                 let what = format!("pivot rest_first {rest_first} whole {whole} slant {slant:e}");
                 let (doc, ev) = s.session.landed_pair().expect("l");
                 match t.proposal(doc, ev, s.session.tol()) {
-                    Ok(p) => eprintln!("{what}: {} apart {:?} unchanged {}", rows(&t), p.apart, p.bundle == s.bundle()),
+                    Ok(p) => eprintln!(
+                        "{what}: {} apart {:?} unchanged {}",
+                        rows(&t),
+                        p.apart,
+                        p.bundle == s.bundle()
+                    ),
                     Err(e) => eprintln!("{what}: ERR {e}"),
                 }
                 for row in 0..t.rows().len() {
@@ -895,7 +1100,9 @@ fn p14_a_pivot_parts_later() {
                         let stood = s.stands();
                         let mut u = s.editor();
                         match gesture {
-                            0 if u.rows()[row].offset_role().is_some() => u.set_offset(row, Some(len(0.002))),
+                            0 if u.rows()[row].offset_role().is_some() => {
+                                u.set_offset(row, Some(len(0.002)))
+                            }
                             1 => u.strike(row, true),
                             2 if whole => u.set_whole_offset(row, Some(len(0.006))),
                             _ => continue,
@@ -908,7 +1115,12 @@ fn p14_a_pivot_parts_later() {
                             ["offset 2 mm", "remove", "whole offset 6 mm"][gesture],
                             if far > 0.0045 { "<<<<" } else { "" },
                             rows(&u),
-                            u.pending().map(|_| format!("{:?}", s.session.way_out(&u).why.map(|w| w.to_string()))).unwrap_or_default(),
+                            u.pending()
+                                .map(|_| format!(
+                                    "{:?}",
+                                    s.session.way_out(&u).why.map(|w| w.to_string())
+                                ))
+                                .unwrap_or_default(),
                         );
                         if ok {
                             s.session.perform(SessionOp::Undo);
@@ -929,25 +1141,32 @@ fn write_documents() {
     let dir = std::env::var("R1_OUT").expect("R1_OUT");
     let l_section = |[x, y]: [f64; 2]| {
         pncad::document::Node::Profile(ProfileProgram {
-            loops: vec![pncad::document::LoopProgram::polygon([
-                (x, y),
-                (x + 0.03, y),
-                (x + 0.03, y + 0.005),
-                (x + 0.005, y + 0.005),
-                (x + 0.005, y + 0.025),
-                (x, y + 0.025),
-            ])
-            .expect("finite")],
+            loops: vec![
+                pncad::document::LoopProgram::polygon([
+                    (x, y),
+                    (x + 0.03, y),
+                    (x + 0.03, y + 0.005),
+                    (x + 0.005, y + 0.005),
+                    (x + 0.005, y + 0.025),
+                    (x, y + 0.025),
+                ])
+                .expect("finite"),
+            ],
             ids: Vec::new(),
             on: None,
         })
     };
     let save = |mut s: Scene, name: &str| {
         std::fs::create_dir_all(format!("{dir}/{name}")).expect("a folder");
-        let out = s.session.perform(SessionOp::Save(format!("{dir}/{name}/{name}.pncad").into()));
+        let out = s
+            .session
+            .perform(SessionOp::Save(format!("{dir}/{name}/{name}.pncad").into()));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
     };
-    save(Scene::of([&|at| block_section(at, 0.05), &l_section]), "bracket");
+    save(
+        Scene::of([&|at| block_section(at, 0.05), &l_section]),
+        "bracket",
+    );
     save(Scene::tubes(), "tubes");
     save(Scene::blocks(), "blocks");
     let mut s = Scene::blocks();
@@ -957,4 +1176,41 @@ fn write_documents() {
         assert!(s.offered(&mut t));
     }
     save(s, "seated");
+    // The same, and then half a degree of lean on the block's side.
+    let mut s = Scene::blocks();
+    let mut t = s.editor();
+    for (a, b) in [(DOWN, UP), (X, X), (FRONT, FRONT)] {
+        s.give(&mut t, faces(&s, a, b));
+        assert!(s.offered(&mut t));
+    }
+    lean_the_block(&mut s, 0.5_f64.to_radians());
+    save(s, "parted");
+}
+
+/// The block's `+x` side turned by `by` about its near upright edge.
+fn lean_the_block(s: &mut Scene, by: f64) {
+    let doc = s.session.committed_doc();
+    let [profile] = doc.upstream(s.bodies[R])[..] else {
+        panic!("one")
+    };
+    let Some(pncad::document::Node::Profile(program)) = doc.node(profile) else {
+        panic!("p")
+    };
+    let base = viewer::sketch::written_program(doc, program);
+    let (x, h) = (MATING_AT[R], HALF[R]);
+    let lean = pncad::document::LoopProgram::polygon([
+        (x - h, -h),
+        (x + h, -h),
+        (x + h + 2.0 * h * by.tan(), h),
+        (x - h, h),
+    ])
+    .expect("finite");
+    let out = s.session.perform(SessionOp::EditSteps {
+        node: profile,
+        ids: base.kept_in_place(),
+        base,
+        loops: vec![lean],
+    });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    s.session.pump();
 }

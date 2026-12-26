@@ -1,0 +1,17 @@
+window 1400 900
+open /tmp/r1docs2/parted/parted.pncad
+settle
+click "the copy of Extrude" 1
+settle
+click "edit placement"
+settle
+picture /tmp/shots/p0.png
+echo ---- open
+dump
+click "remove" 0
+settle
+hover "Undo"
+settle
+picture /tmp/shots/p1.png
+echo ---- removed
+dump

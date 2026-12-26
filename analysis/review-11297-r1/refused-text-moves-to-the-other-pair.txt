@@ -1,0 +1,30 @@
+window 1400 900
+open /tmp/r1docs/bracket/bracket.pncad
+settle
+click "Assemble"
+click "Place…"
+settle
+vclick 0.7151 0.5355
+settle
+vclick 0.7151 0.5355
+settle
+vclick 0.3575 0.4377
+settle
+vclick 0.5525 0.5355
+settle
+vclick 0.2817 0.5599
+settle
+echo ---- badtext2
+click "0 m" 0
+key A ctrl
+type "standoff"
+key Enter
+settle
+click "remove" 0
+settle
+picture /tmp/shots/h1.png
+settle
+click "Create variable"
+settle
+picture /tmp/shots/h2.png
+dump
