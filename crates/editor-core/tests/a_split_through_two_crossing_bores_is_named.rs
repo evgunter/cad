@@ -174,10 +174,12 @@ fn a_plane_through_the_bores_meeting_names_both_halves() {
             held.map(|(said, n)| (said.clone(), *n)).collect()
         };
         assert_eq!(both(&below), both(&above), "a plane at {radius}");
-        assert!(
-            both(&below).len() > 8,
-            "a plane at {radius} crosses both bores"
-        );
+        // The plane crosses the splines between the two bores' walls twice.
+        let from = |side: &NameRef| matches!(side.path.first(), Some(RoleSeg::From { .. }));
+        let splines = both(&below).into_keys().filter(|(line, _)| {
+            matches!(line.path.first(), Some(RoleSeg::Seam { a, b }) if from(a) && from(b))
+        });
+        assert_eq!(splines.count(), 2, "a plane at {radius}");
         assert_eq!(no_touch, [], "a plane at {radius}");
         if touches {
             // The half that holds the rim says it of both cusps, and the
