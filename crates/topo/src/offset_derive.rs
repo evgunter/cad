@@ -2048,28 +2048,31 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     Ok(Ok(t))
 }
 
-/// **The root a moved corner keeps**: [`analytic_root`]'s, where the
-/// carrier crosses `surface` there the way the old edge crossed the old
-/// surface at the old corner, whose sine is `was`; otherwise the first
-/// crossing from `seed` that does.
+/// **The root a moved corner keeps**: a crossing of the corner's own sense,
+/// found from the `seed`. It is [`analytic_root`]'s, where the carrier
+/// crosses `surface` there the way the old edge crossed the old surface at
+/// the old corner, whose sine is `was`; otherwise the first that does on
+/// the side of the seed that the sense says.
 ///
 /// A line crosses a round wall twice, once into it and once out. As the
-/// wall grows the two crossings part, and once the old corner stands past
-/// the middle between them the Newton from it runs to the other one. An
-/// offset turns no surface over and a moved carrier runs with its old
-/// one, so a corner that goes on at all goes on at a crossing of its own
-/// sense. The side of the surface that the seed stands on says which way
-/// that is: the first crossing met going there from the seed takes the
-/// carrier to the other side, and so has the sense. A seed that a whole
-/// chord of the wall lies ahead of meets the other crossing first, and
-/// finds none its own way: [`CornerVerdict::NoRoot`].
+/// wall grows the two crossings part, and the Newton from an old corner
+/// past the middle between them runs to the other one. An offset turns no
+/// surface over and a moved carrier runs with its old one, so a corner
+/// goes on at a crossing of its own sense.
 ///
-/// The crossings are the table's ([`geom_brep::curve_face::cross()`]),
-/// over the edge's reach from the seed, or the whole turn of a carrier
-/// that repeats: a corner past that has run through the whole edge. The
-/// one taken is read again as a root of its own. Where `was` is no
-/// definite crossing (the corner stood at a touch) the Newton's root is
-/// the answer.
+/// **It is not shown to be the first of that sense.** A carrier can cross a
+/// torus or a cone more than twice, and the Newton's root is kept wherever
+/// its sense agrees, which can be a crossing further on. Where the
+/// corner's other edges place it elsewhere, their pairwise agreement
+/// refuses it (`ReplaceFaceError::VertexDisagreement`).
+///
+/// The crossings are the table's ([`geom_brep::curve_face::cross()`]), over
+/// the edge's reach from the seed, or the whole turn of a carrier that
+/// repeats. An edge that grows can have its corner past that reach, which
+/// is no root ([`CornerVerdict::NoRoot`]), as is a seed that a whole chord
+/// of the wall lies ahead of. The one taken is read again as a root of its
+/// own. Where `was` is no definite crossing (the corner stood at a touch)
+/// the Newton's root is the answer.
 ///
 /// # Errors
 ///
@@ -2078,18 +2081,18 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
     (seed, was): (T, T),
-    (edge, span): (&Curve3<T>, (T, T)),
+    span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::MeetingKind;
-    let from = |at| analytic_root(surface, carrier, at, (edge, span), band);
+    let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
     let found = match from(seed)? {
         Ok(found) => found,
         refused => return Ok(refused),
     };
-    let ends = (edge.eval(span.0), edge.eval(span.1));
+    let ends = (carrier.eval(span.0), carrier.eval(span.1));
     // cover-reader: two-sided — the edge's reach, from below, levers the sine that says whether the root found crosses as the corner did, and is the stretch its other crossings are read over: a looser cover reaches the samples only, so it does not reach either on an inexact kind, and on a line or circle arc the cover is exact
-    let arm_at = |at| crate::cover::piece_reach_bounds(edge, span, ends, at).below();
+    let arm_at = |at| crate::cover::piece_reach_bounds(carrier, span, ends, at).below();
     let (p, d) = carrier.ders1(found);
     let sine = sine_between(surface, p, d);
     let turned = |read: &Result<Sign, _>| matches!(read, Ok(Sign::Negative));
@@ -3791,8 +3794,7 @@ mod graze_reach {
             });
             for seed in [-1.6, -0.2, 0.2, 1.6] {
                 for was in [-0.4, 0.0, 0.4] {
-                    let got =
-                        super::kept_root(&wall, &line, (seed, was), (&line, (-3.0, 3.0)), band);
+                    let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
                     let holds = match &got {
                         Ok(Err(CornerVerdict::Graze { .. })) => touches,
                         Ok(Err(CornerVerdict::NoRoot)) => !touches,
@@ -3824,7 +3826,7 @@ mod graze_reach {
         });
         for seed in [-1.6, -0.7, -0.2, 0.2, 0.7, 1.6] {
             for (was, want) in [(-0.4, -1.0), (0.4, 1.0), (0.0, f64::signum(seed))] {
-                let got = super::kept_root(&wall, &line, (seed, was), (&line, (-3.0, 3.0)), band);
+                let got = super::kept_root(&wall, &line, (seed, was), (-3.0, 3.0), band);
                 if f64::abs(seed) > 1.0 && seed * want < 0.0 {
                     assert!(matches!(got, Ok(Err(CornerVerdict::NoRoot))), "{got:?}");
                     continue;

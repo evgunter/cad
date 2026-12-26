@@ -18,6 +18,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::crossed_run::{BIG, Cross, REACH, Run, crossing, rod_of_arcs, tee_volume};
+use sweep::test_support::slanted_hole::{drilled_at_a_slant, drilled_at_a_slant_volume};
 use sweep::test_support::{ball_poled_z, finished, prism_at, revolved_about_y};
 use topo::{AtRestBody, Body, BooleanResult, FaceKey};
 
@@ -576,7 +577,7 @@ fn a_cut_whose_line_a_far_wall_leaves_stays() {
     let crosses = [crossing(false, -0.013, 0.0), crossing(false, 0.013, far)];
     let run = Run {
         half: REACH,
-        arcs: 2,
+        arcs: 1,
         seam: 0.0,
         crosses: &crosses,
     };
@@ -694,46 +695,17 @@ fn a_seam_that_grazes_the_hole_refuses_with_a_way_out() {
     assert!(shell(graze, 0.0009).is_ok(), "another thickness");
 }
 
-/// A run of radius 10 mm about `z`, 160 mm long, less a through rod of
-/// radius `hole` crossing it at `degrees`; the seams of the hole and of
-/// the run turned `spins` about their own axes.
-fn slanted(degrees: f64, hole: f64, spins: (f64, f64)) -> AtRestBody<f64> {
-    let still = Vec3::new(0.0, 0.0, 0.0);
-    let rod = |r, spin| {
-        let long = (-SLANT_HALF, SLANT_HALF);
-        placed(&rod_z(r, long), Vec3::unit_z(), spin, still)
-    };
-    let run = rod(BIG, spins.1);
-    let thin = placed(
-        &rod(hole, spins.0),
-        Vec3::unit_y(),
-        degrees.to_radians(),
-        still,
-    );
-    match topo::subtract(&run, &thin, Tol::witness()) {
-        Ok(BooleanResult::Body(u)) => u.body,
-        other => panic!("the cut builds: {other:?}"),
-    }
-}
-
-/// Half the length of a [`slanted`] run.
-const SLANT_HALF: f64 = 0.080;
-
-/// [`slanted`] shelled by `t`, against the wall's own
-/// volume: a hole of radius `r` slanted by `φ` takes `1/sin φ` of what it
-/// takes square, which is [`tee_volume`]'s arms of no length.
+/// [`drilled_at_a_slant`] with its seams at `spins` shelled by `t`, against the
+/// wall's closed volume.
 fn a_slanted_hole_shells(degrees: f64, hole: f64, spins: (f64, f64), t: f64) {
-    let of = |inset: f64| {
-        let (big, half) = (BIG - inset, SLANT_HALF - inset);
-        let square = tee_volume(big, 0.0, hole + inset, 0.0, 0.0, 2.0);
-        PI * big * big * 2.0 * half + square / degrees.to_radians().sin()
-    };
+    let tol = Tol::witness();
     let label = format!("{degrees}°, a hole of {hole}, by {t}");
+    let of = |inset| drilled_at_a_slant_volume(degrees, hole, inset);
     let want = of(0.0) - of(t);
-    let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
     // At a slant a corner runs along its wall by more the shallower it is.
     let lean = 5.0 / degrees.to_radians().sin();
-    let body = slanted(degrees, hole, spins);
+    let body = drilled_at_a_slant(degrees, hole, spins, tol);
     shells_as_said(&label, &body, (t, lean), &[], (want, rel));
 }
 
