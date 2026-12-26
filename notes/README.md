@@ -10,3 +10,11 @@
 ## A torn wall finishes (P0)
 
 `torn_wall.rs`: copy to `crates/topo/examples/`, then `cargo run -p topo --features test-support --example torn_wall`. The barrel wall with one weight of its last column changed: its two seam rows agree in control points and part between the rims. One wall face, its seam one edge used twice. At weight 3 the rows part 7.5e-2 m, `validate_geometric` is `Ok`, the body finishes and its volume is given. Built and run at `82437cb1326`.
+
+## PR 11332 (a seam closes as a curve)
+
+- `r15.sh` is the run on its head: the new rows, three ε, clippy, the gates, then the count.
+- `closure-count.patch`, on that head `acbf37122c6`, logs to the file in `CAD_COUNT` each net and channel
+  whose closing is asked: `same|MOVED`, the points' answer, the rule's, `even|weighted`,
+  whether the weights add a share, the channel, the share, the net's size, the test.
+  `MOVED` lines are the nets newly read as open. Never to merge.

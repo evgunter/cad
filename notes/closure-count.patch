@@ -1,0 +1,80 @@
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index e63ec92e561..7c9dcc4f161 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -10922,8 +10922,11 @@ pub fn spline_net_closes<T: Decide>(
+         crate::ChartAxis::U => ChartClosure::UClosed,
+         crate::ChartAxis::V => ChartClosure::VClosed,
+     };
+-    gaps.into_iter()
+-        .all(|gap| matches!(decide(name, Margin::of(gap), band), Ok(Sign::Zero)))
++    let now = gaps
++        .iter()
++        .all(|&gap| matches!(decide(name, Margin::of(gap), band), Ok(Sign::Zero)));
++    count_closure(payload, channel, band, &gaps, now);
++    now
+ }
+ 
+ /// **Whether a spline net is decided open in `channel`**: some control
+@@ -22100,3 +22103,61 @@ mod stretched_rows {
+         );
+     }
+ }
++
++/// Logs, once a process for each net and channel, what the points alone say
++/// beside what the rule says.
++fn count_closure<T: Decide>(
++    payload: &geom::NurbsSurface<T>,
++    channel: crate::ChartAxis,
++    band: Band,
++    gaps: &[T],
++    now: bool,
++) {
++    use std::io::Write as _;
++    static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
++        std::sync::Mutex::new(std::collections::BTreeSet::new());
++    let Ok(path) = std::env::var("CAD_COUNT") else {
++        return;
++    };
++    let own: Vec<T> = side_gaps(payload, channel).unwrap().collect();
++    let was = geom_core::k_stats::unlogged("closure-count", || {
++        own.iter().all(|&gap| {
++            matches!(
++                decide(ChartClosure::UClosed, Margin::of(gap), band),
++                Ok(Sign::Zero)
++            )
++        })
++    });
++    let share = gaps
++        .iter()
++        .zip(&own)
++        .map(|(&a, &b)| a - b)
++        .fold(T::zero(), |m, x| m.max(x));
++    let weights = if payload.constant_weight().is_some() {
++        "even"
++    } else {
++        "weighted"
++    };
++    let same = if was == now { "same" } else { "MOVED" };
++    let share = format!("{share:?}");
++    let alike = if share == "0.0" || share == "-0.0" {
++        "no-share"
++    } else {
++        "SHARE"
++    };
++    let run: Vec<String> = std::env::args().skip(1).collect();
++    let key = format!(
++        "{same}\t{was}\t{now}\t{weights}\t{alike}\t{channel:?}\t{share}\t{:?}\t{}\t{:?}",
++        payload.control_counts(),
++        run.join(" "),
++        payload.control().first(),
++    );
++    if SEEN.lock().unwrap().insert(key.clone()) {
++        let mut f = std::fs::OpenOptions::new()
++            .create(true)
++            .append(true)
++            .open(path)
++            .unwrap();
++        f.write_all(format!("{key}\n").as_bytes()).unwrap();
++    }
++}
