@@ -105,6 +105,10 @@ failure-output = "immediate-final"
 #   79   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves (opt 1)
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# A bent loft whose legs touch, tuned to its gap by building it, and slotted (this
+# box, opt 0, beside each other; the slotted one is 793 s at 1.37e-12):
+#   37 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest
+#  140 s    sweep::all a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
 # orders, each volume read and each body's points placed (this box, opt 0, four
 # at a time):
@@ -213,6 +217,11 @@ failure-output = "immediate-final"
 #               loops_that_meet_refuse, loops_touching_at_a_corner_refuse_on_a_small_stack}
 #   12 s  topo spline_trim::loops::rows::loops_by_a_closed_charts_seam_read_as_they_do_off_it
 #    6 s  topo spline_trim::loops::rows::a_gap_past_a_seam_is_read_at_the_speed_past_it
+#    5 s  topo spline_trim::loops::rows::a_gap_is_in_the_band_only_where_both_its_bounds_are
+#    4 s  topo spline_trim::loops::rows::arcs_at_gaps_of_a_few_bands_clear
+#    4 s  topo spline_trim::loops::rows::windows_read_early_cost_the_walk_nothing
+#    0.5 s  topo spline_trim::loops::rows::a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed
+#    0.4 s  topo spline_trim::loops::rows::an_upper_bound_on_a_way_is_no_less_than_the_chord
 #    0.6 s  topo spline_trim::loops::rows::an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies
 #    4 s  topo spline_region::rows::a_point_on_a_closed_charts_seam_reads_as_it_does_off_it
 #    1.3 s  geom-brep props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings
@@ -5213,7 +5222,7 @@ not (
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
   (binary_id(sweep) & test(=blend::build::tests::a_try_builds_exactly_where_the_door_does)) |
   (binary_id(sweep::all) & test(=blend_tworims::colliding_bands_on_a_shared_wall_refuse_upfront)) |
-  (binary_id(topo) & (test(=spline_trim::loops::rows::loops_by_a_closed_charts_seam_read_as_they_do_off_it) | test(=spline_trim::loops::rows::a_gap_past_a_seam_is_read_at_the_speed_past_it) | test(=spline_trim::loops::rows::an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies) | test(=spline_region::rows::a_point_on_a_closed_charts_seam_reads_as_it_does_off_it))) |
+  (binary_id(topo) & (test(=spline_trim::loops::rows::loops_by_a_closed_charts_seam_read_as_they_do_off_it) | test(=spline_trim::loops::rows::a_gap_past_a_seam_is_read_at_the_speed_past_it) | test(=spline_trim::loops::rows::a_gap_is_in_the_band_only_where_both_its_bounds_are) | test(=spline_trim::loops::rows::arcs_at_gaps_of_a_few_bands_clear) | test(=spline_trim::loops::rows::windows_read_early_cost_the_walk_nothing) | test(=spline_trim::loops::rows::a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed) | test(=spline_trim::loops::rows::an_upper_bound_on_a_way_is_no_less_than_the_chord) | test(=spline_trim::loops::rows::an_outline_has_its_way_round_wherever_round_a_closed_chart_it_lies) | test(=spline_region::rows::a_point_on_a_closed_charts_seam_reads_as_it_does_off_it))) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused)) |
   (binary_id(sweep::all) & (test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_flat_wall_is_measured_meshed_and_cut_again) | test(=a_body_with_a_ringed_spline_face_is_usable::a_thin_slot_in_a_flat_wall_is_measured) | test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_rational_wall_is_measured_and_meshed) | test(=a_body_with_a_ringed_spline_face_is_usable::a_ringed_cap_is_measured_stated_or_fitted) | test(=a_body_with_a_ringed_spline_face_is_usable::rings_that_bound_no_region_have_no_volume) | test(=a_curved_pinned_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_round_pinned_wall_hold_their_volumes) | test(=a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume::a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes))) |
@@ -5231,7 +5240,7 @@ not (
   (binary_id(geom-brep) & (test(=props::rational_rim::tests::a_rational_rims_strip_encloses_its_definition) | test(=props::spiric::tests::a_spirics_strip_encloses_its_definition_at_every_resolution))) |
   (binary_id(sweep::all) & (test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_through_a_square_lofts_lost_corner_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_grazing_a_round_lofts_lost_seam_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_lying_in_a_wall_still_there_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_beside_the_trim_has_its_outcome) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_ending_on_the_trim_or_along_it_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit))) |
   (binary_id(geom-brep) & (test(=curve_face::spline_face::off_the_face_rows::an_unprovable_meeting_off_the_face_is_none_of_its) | test(=curve_face::spline_face::off_the_face_rows::a_lying_span_on_the_face_or_beside_its_rim_refuses))) |
-  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
+  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest) | test(=a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
   (binary_id(sweep::all) & (test(=straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices))) |
   (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
   (binary_id(sweep::all) & (test(=contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor) | test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
