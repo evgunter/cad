@@ -12,7 +12,7 @@
 //! it. A row reads topology: which faces a discarded face meets across
 //! which edges, a one-sided chord along a kept edge among them
 //! ([`ChordsAcross`]). A cut whose tool's solids it unites first records
-//! what that union lost as well ([`DiscardRow::united`]).
+//! what that union lost beside its rows ([`LostRegions::fused`]).
 //!
 //! The region itself is kept beside the row ([`LostRegion`]), in the
 //! operand's clone, where it still stands: how two lost regions meet, and
@@ -69,15 +69,6 @@ impl<T: geom_core::Real> LostRegion<T> {
     pub(super) const fn standing(body: Arc<Body<T>>, cell: RegionCell, turned: bool) -> Self {
         Self { body, cell, turned }
     }
-
-    /// The region, held the other way round: a union's, as a cut by what it
-    /// united holds it.
-    pub(super) fn turned_over(self) -> Self {
-        Self {
-            turned: !self.turned,
-            ..self
-        }
-    }
 }
 
 /// **The regions a boolean lost** (`BooleanBody::lost`): the bodies they
@@ -91,20 +82,88 @@ pub struct LostRegions<T: geom_core::Real> {
     operands: [Option<(Arc<Body<T>>, bool)>; 2],
     /// The result as the parting left it, where a row lost a line of it.
     parted: Option<Arc<Body<T>>>,
-    /// The regions the unions of a cut's tool lost
-    /// ([`DiscardRow::united`]).
-    united: Vec<LostRegion<T>>,
+    /// The folds that fused a cut's tool ([`Self::fused`]).
+    fused: Arc<[ToolFold<T>]>,
+}
+
+/// **The fold that fused solids of a cut's tool into one**
+/// (`crates/topo/README.md`, `[topo.cut-material]`), as the cut's result
+/// states it: what each step of it lost, and which of the tool's edges, as
+/// the cut's naming spells them, each edge it ended with is.
+#[derive(Debug)]
+pub struct ToolFold<T: geom_core::Real> {
+    /// Its steps, in order; at least one.
+    pub steps: Vec<ToolStep<T>>,
+    /// Each edge of the last step's body, with its key as operand B of the
+    /// cut's naming: the source column of
+    /// `BooleanNaming::graft_edges`, and what `BooleanNaming::operand_edge`
+    /// reads.
+    pub edges: Vec<(EdgeKey, EdgeKey)>,
+}
+
+/// One step of a [`ToolFold`]. The member faces are the tool's own, by key;
+/// the place beside each is its solid's in the fold.
+#[derive(Debug)]
+pub struct ToolStep<T: geom_core::Real> {
+    /// The step's result, whose arena its naming is stated in.
+    pub body: Body<T>,
+    /// The step's naming.
+    pub naming: super::BooleanNaming,
+    /// The regions the step lost, each in the sense that the cut holds its
+    /// tool's faces in: turned.
+    pub lost: LostRegions<T>,
+    /// The member faces each face and each lost region of the step holds
+    /// (`NaryStep::holdings`).
+    pub holdings: super::Holdings,
+    /// The part of each lost region that each member face holds
+    /// (`NaryStep::parts`).
+    pub parts: Vec<super::LostParts<T>>,
 }
 
 impl<T: geom_core::Real> LostRegions<T> {
     /// No region: of an operation that discarded nothing, or whose rows'
     /// regions nobody reads.
     #[must_use]
-    pub const fn none() -> Self {
+    pub fn none() -> Self {
         Self {
             operands: [None, None],
             parted: None,
-            united: Vec::new(),
+            fused: Arc::from([]),
+        }
+    }
+
+    /// **What was lost in fusing a cut's tool**: one fold for each group of
+    /// the tool's solids that the cut read as one. Such a region is no part
+    /// of any operand's face that the cut itself discarded, so no discard
+    /// row of the cut's naming names it. Empty for every other boolean.
+    #[must_use]
+    pub fn fused(&self) -> &[ToolFold<T>] {
+        &self.fused
+    }
+
+    /// Says that `folds` fused the tool of the cut these are of.
+    pub(super) fn fused_by(&mut self, folds: Vec<ToolFold<T>>) {
+        self.fused = folds.into();
+    }
+
+    /// These, what fusing the tool lost left out: the record of a kernel that
+    /// lost it, which a test plants to see its reader refuse.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn without_fused(self) -> Self {
+        Self {
+            fused: Arc::from([]),
+            ..self
+        }
+    }
+
+    /// These, each region held the other way round: a cut holds its tool's
+    /// faces turned.
+    pub(super) fn reversed(self) -> Self {
+        let turn = |held: Option<(Arc<Body<T>>, bool)>| held.map(|(body, turned)| (body, !turned));
+        Self {
+            operands: self.operands.map(turn),
+            ..self
         }
     }
 
@@ -126,16 +185,8 @@ impl<T: geom_core::Real> LostRegions<T> {
         Self {
             operands,
             parted,
-            united: Vec::new(),
+            fused: Arc::from([]),
         }
-    }
-
-    /// Adds a region a union of a cut's tool lost, as the cut's result
-    /// holds it, and gives the place its row names it by
-    /// ([`DiscardRow::united`]).
-    pub(super) fn push_united(&mut self, region: LostRegion<T>) -> u32 {
-        self.united.push(region);
-        super::reduce::index(self.united.len() - 1)
     }
 
     /// The region that `row`, a discard row of the same boolean, lost.
@@ -146,12 +197,6 @@ impl<T: geom_core::Real> LostRegions<T> {
     /// (an n-ary run's pairwise judgement).
     #[must_use]
     pub fn of(&self, row: &DiscardRow) -> LostRegion<T> {
-        if let Some(place) = row.united {
-            let Some(region) = self.united.get(place as usize) else {
-                unreachable!("no region was kept for {row:?}")
-            };
-            return region.clone();
-        }
         let stands_in = match row.region {
             RegionCell::Face(_) => self.operands[row.operand.index()].clone(),
             RegionCell::Line(_) => self.parted.clone().map(|body| (body, false)),
@@ -193,11 +238,6 @@ pub struct DiscardRow {
     /// The region it lost, as a cell of the body the region stands in
     /// ([`LostRegions::of`]): the face, or the line it was parted along.
     pub region: RegionCell,
-    /// Where a union of the tool's solids lost it, before the cut
-    /// (`[topo.cut-material]`): its place among those regions
-    /// ([`LostRegions::of`]). `face` is then the tool's own. `None` where
-    /// this boolean lost it.
-    pub united: Option<u32>,
     /// Each stretch along which it bordered a face the result KEPT:
     /// the kept side's two end vertices, in result keys before the
     /// zip's splits per cone, its fusions, the output stage's join and
@@ -369,7 +409,6 @@ pub(super) fn discard_row<T: geom_core::Real>(
         operand,
         face: face.key(),
         region: RegionCell::Face(face.key()),
-        united: None,
         bordered: Vec::new(),
         bordered_through: Vec::new(),
         boundary_chains: Vec::new(),

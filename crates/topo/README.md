@@ -480,7 +480,9 @@ the result. So:
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
+  (`BooleanNaming::operand_edge`). What the union took of the tool's faces
+  is told beside what the cut did (`LostRegions::fused`), since either can
+  divide a face of the tool. *Not yet*: a point that the union made,
   and an edge that it joined of an edge of the tool and a seam, are not
   told, and a cut that keeps one refuses its names
   (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,

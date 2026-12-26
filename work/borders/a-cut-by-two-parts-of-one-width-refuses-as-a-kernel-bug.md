@@ -2,10 +2,11 @@
 id: a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug
 kind: issue
 title: A cut by two parts, one lying right across the other's top, refuses its names as a kernel bug: a piece of a face held as several borders no recorded discard
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
 cost: M
+closed: 2026-12-26
 ---
 
 ## What a user meets
@@ -55,27 +56,17 @@ own: the faces that the inner union dropped between the pieces are in its
 steps' rows, which `Through::restate` (`crates/topo/src/boolean/material.rs`)
 does not pass on. Read from the code, and not checked.
 
-## Read 2026-12-26 (nothing run)
+## Resolution
 
-The likely cause under "Where" does not hold in the code as it stands. The
-fused tool's own losses do reach the cut's rows: `lost_after`
-(`crates/topo/src/boolean/material.rs`) gathers each step's discard rows,
-`Through::lost_in` finds the cut's edges along them, and `Through::restate`
-pushes one `DiscardRow` each, with `bordered` empty and the stretches in
-`bordered_through`.
+The cause was as read above. The cut now hands out its tool's fold steps
+(`LostRegions::fused`), and naming records them by the union's route
+(`Obstacles::record_tool`). The first scene and the block between the bar's
+ends are named. Rows:
+`a_tools_face_is_divided_by_the_fusing_and_the_cut_together` and the two after
+it (`crates/editor-core/tests/emit_union_borders.rs`), each checked against the
+union that holds the same pieces.
 
-So a row is either absent or present and not met. The words come from two
-places in `emit_topo.rs`: a holder that meets no wall while another has the
-same `holds`, and a tie of a name in which one row is `undivided`. Two places
-where a stretch can drop out: `lost_after` keeps a step's `bordered` stretch
-only where the edge is in that step's `seam_edges`, and `lost_in` needs the
-cut's edge to reach the recorded key by `split_parent` or `killed_lineage`.
-Next step: print `Through::lost` and the pushed rows for the first scene.
-
-Also: these faces are planes, so `Obstacles::held_walls`
-(`crates/editor-core/src/names/borders.rs`) reads them by `plane_walls`. That
-does not read the stretches first: a lost region borders a piece only where a
-`RegionSide` of it shares a `Line` with the piece's edge and the two run beside
-each other (`runs_beside`). A region in the cut's operand B gets its lines from
-`of_joined`, up `rim_chords`, `carved_lineage` and `split_parent`. So a line that
-does not match there is a second candidate, not told apart from the first.
+The beam and the two scenes that hold the bar's whole length no longer refuse
+as a kernel bug. They refuse where the bar's rim crosses the lower part's, with
+the way round, which is
+`a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named`.
