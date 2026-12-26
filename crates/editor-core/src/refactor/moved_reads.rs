@@ -259,11 +259,7 @@ impl<'a> MovedReads<'a> {
     /// ([`Self::carry`]).
     pub(super) fn body(&self, var: VarId) -> Operand {
         if var == self.copy {
-            return if self.onto == self.copy {
-                unreachable!("the copy that goes is read as something else")
-            } else {
-                self.body_kept(self.onto)
-            };
+            return self.body(self.onto);
         }
         if let Some(&now) = self.now.get(&var) {
             return Operand::Var(now);
@@ -272,14 +268,6 @@ impl<'a> MovedReads<'a> {
             return Operand::Var(var);
         }
         self.definition(var)
-    }
-
-    /// [`Self::body`] of a variable that may be new to the document.
-    fn body_kept(&self, var: VarId) -> Operand {
-        match self.doc.var(var) {
-            Some(_) => self.body(var),
-            None => Operand::Var(var),
-        }
     }
 
     /// `var`'s definition over what it reads now.
@@ -380,7 +368,7 @@ impl<'a> MovedReads<'a> {
 
     /// What `new`, just written for `old`, was minted with stands for what
     /// `old` was: a pose's reads and each body read under them.
-    fn pair<E>(
+    pub(super) fn pair<E>(
         &mut self,
         current: &mut Recording<'_, ProfileProgram>,
         old: VarId,
@@ -529,9 +517,25 @@ impl<'a> MovedReads<'a> {
         Ok(())
     }
 
-    /// **A named selection or pose that moves and no seat reads**, the
-    /// first: only a seat mints one, so none can be written again.
-    pub(super) fn unread(&self) -> Option<VarId> {
+    /// The named selections and poses that move under `var`, itself one of
+    /// them where it is.
+    pub(super) fn named_selections(&self, var: VarId) -> BTreeSet<VarId> {
+        let doc = self.doc;
+        let mut out: BTreeSet<VarId> = (doc.definition_reads(var).into_iter())
+            .filter(|&read| self.moves(read))
+            .flat_map(|read| self.named_selections(read))
+            .collect();
+        let selects = doc.selection(var).is_some() || pose_def(doc, var).is_some();
+        if selects && self.moves(var) && doc.var_name(var).is_some() {
+            out.insert(var);
+        }
+        out
+    }
+
+    /// **The named selections and poses that move and no seat reads**, the
+    /// node that goes aside: only a seat mints one, so none can be written
+    /// again.
+    pub(super) fn unread(&self) -> BTreeSet<VarId> {
         let doc = self.doc;
         let mut read: BTreeSet<VarId> = BTreeSet::new();
         let mut frontier: Vec<VarId> = doc
@@ -547,12 +551,10 @@ impl<'a> MovedReads<'a> {
                 frontier.extend(doc.definition_reads(var));
             }
         }
-        doc.definition_order().into_iter().find(|&var| {
-            self.moves(var)
-                && doc.var_name(var).is_some()
-                && (doc.selection(var).is_some() || pose_def(doc, var).is_some())
-                && !read.contains(&var)
-        })
+        (self.moved.iter())
+            .flat_map(|&var| self.named_selections(var))
+            .filter(|var| !read.contains(var))
+            .collect()
     }
 
     /// Writes again each named body that moves under `var`.
@@ -573,7 +575,7 @@ impl<'a> MovedReads<'a> {
 
 /// **The source or pick `var` of `doc` spelled out**, down to what it reads
 /// by a name or as an output.
-fn written_again(doc: &ProfileDoc, var: VarId) -> Operand {
+pub(super) fn written_again(doc: &ProfileDoc, var: VarId) -> Operand {
     let read = |var: VarId| match doc.var_name(var) {
         Some(_) => Operand::Var(var),
         None => written_again(doc, var),

@@ -11,7 +11,6 @@
 
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, fname, len, on_frame, square, step};
-use editor_core::pose::PoseDef;
 use editor_core::{
     Bodies, BodyRead, CapEnd, DocEdit, FlattenError, InlineError, MeasurePrimitive, Node, Operand,
     OperandSlot, PartResolver, ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload,
@@ -258,15 +257,22 @@ fn says(doc: &ProfileDoc, store: &PartStore, names: &[String]) -> Vec<String> {
     said
 }
 
+/// `host.h` inlined into `doc`, checked to say `before`.
+fn inlined(doc: &ProfileDoc, host: &Host, before: &[String]) -> editor_core::InlineOutcome {
+    let store: Arc<dyn PartResolver> = Arc::new(host.store.clone());
+    let inlined = editor_core::inline(doc, host.h, &store, Tol::witness())
+        .unwrap_or_else(|e| panic!("inline: {e}"));
+    let after = says(&inlined.doc, &host.store, &body_names(doc));
+    assert_eq!(after, before, "inlined");
+    inlined
+}
+
 /// `host.h` inlined into `doc`, and that flattened, each checked to say
 /// what `doc` does.
 fn kept(doc: &ProfileDoc, host: &Host) -> [ProfileDoc; 2] {
     let names = body_names(doc);
     let before = says(doc, &host.store, &names);
-    let store: Arc<dyn PartResolver> = Arc::new(host.store.clone());
-    let inlined = editor_core::inline(doc, host.h, &store, Tol::witness())
-        .unwrap_or_else(|e| panic!("inline: {e}"));
-    assert_eq!(says(&inlined.doc, &host.store, &names), before, "inlined");
+    let inlined = inlined(doc, host, &before);
     let flat = editor_core::flatten(&inlined.doc, inlined.placement, Tol::witness())
         .unwrap_or_else(|e| panic!("flatten: {e}"));
     assert_eq!(says(&flat.doc, &host.store, &names), before, "flattened");
@@ -466,7 +472,8 @@ fn a_part_that_picks_is_inlined_with_its_picks() {
     }
 }
 
-/// A named pose and a named selection over the copy, each read by a node.
+/// A named pose and a named selection over the copy, each read by a node,
+/// and a pose over a pick, which names the face as the whole copy does.
 #[test]
 fn a_named_pose_and_a_named_selection_over_the_copy_are_kept() {
     let (part, host) = bolted("pose-over-copy");
@@ -485,10 +492,11 @@ fn a_named_pose_and_a_named_selection_over_the_copy_are_kept() {
         rows.into_iter().find(is_tool).unwrap().1
     };
     let face = Operand::select(host.c, vec![part.whole_cap()]);
-    let plane = Operand::Pose(Box::new(PoseDef::Plane { face }));
-    let (doc, first) = split(doc, plane);
+    let (doc, first) = split(doc, fixture::plane(face));
     let level = tool(&doc, first);
     let (doc, second) = split(rename(doc, level, "Level"), Operand::Var(level));
+    let face = Operand::select(pick(host.c, &[part.b]), vec![part.whole_cap()]);
+    let (doc, _) = split(doc, fixture::plane(face));
     let (doc, measure) = gap(doc, pick(host.c, &[part.b]), cap(part.bolt));
     let top = first_read(&doc, measure);
     let (doc, r) = at(
@@ -501,6 +509,41 @@ fn a_named_pose_and_a_named_selection_over_the_copy_are_kept() {
         assert_eq!([first, second].map(|s| tool(&after, s)), [level; 2]);
         assert_eq!(after.var_named("Top"), Some(first_read(&after, measure)));
     }
+}
+
+/// The instance rests on a face read through a pick written in place, by a
+/// side of its own that is named: the new placement's bundle reads both as
+/// the instance's did, and has the name.
+#[test]
+fn an_instance_mated_by_a_named_side_to_a_pick_is_kept() {
+    let (part, host) = bolted("pick-mated");
+    let (doc, y) = block(host.doc.clone(), 0.3, 0.7);
+    let (doc, y) = at(doc, y, [4.0, 0.0, 0.0]);
+    let (doc, list) = assemble(doc, vec![y.into()]);
+    let (doc, c2) = at(doc, list, [0.0; 3]);
+    let base = doc.copied_read(doc.operation_of(y).unwrap()).unwrap();
+    let base = doc.operation_of(base).unwrap();
+    // A pose reads a pick's face by the name the whole copy has for it
+    // (`work/doctail/a-pose-off-a-picked-piece-reads-the-whole-copys-names.md`).
+    let of = cap(base).into();
+    let listed = fname(
+        doc.operation_of(list).unwrap(),
+        RoleSeg::From { read: y, of },
+    );
+    let mate = fixture::same(
+        fixture::plane(Operand::select(host.c, vec![part.whole_cap()])),
+        fixture::plane(Operand::select(pick(c2, &[y]), vec![listed])),
+    );
+    let (doc, _) = fixture::constrain_at(doc, host.h, mate);
+    let own = (doc.node(host.h).unwrap().bundle().unwrap().iter())
+        .find_map(editor_core::Constraint::mate)
+        .expect("the mate just written")
+        .on
+        .read;
+    let doc = rename(doc, own, "Own");
+    let before = says(&doc, &host.store, &[]);
+    let after = inlined(&doc, &host, &before).doc;
+    assert!(after.var_named("Own").is_some(), "the side keeps its name");
 }
 
 /// Only a seat mints a selection, so one that nothing reads cannot be

@@ -5508,38 +5508,39 @@ pub fn inline(
     };
     // The instance's bundle, its own side read off the spliced product
     // it copies: each selection of the instance's copy authored afresh
-    // over that body. Each other side is written again as it was, so
-    // the new placement reads no unnamed variable the instance reads.
+    // over that body, under a named pose or selection too. Each other side
+    // is written again as it was, so the new placement reads no unnamed
+    // variable the instance reads.
     let host_vars = VarCarry::new(doc);
     let mut selects: BTreeMap<VarId, crate::Operand> = BTreeMap::new();
-    for side in bundle
-        .iter()
-        .flat_map(|c| {
-            c.reads()
-                .into_iter()
-                .map(|(_, &read)| read)
-                .collect::<Vec<_>>()
-        })
-        .filter(|&side| doc.var_name(side).is_none())
-    {
-        let written = rewritten_pose(doc, side, &mut |_| Ok::<_, InlineError>(None))?;
-        selects.insert(side, written);
-    }
-    for side in bundle
-        .iter()
+    let of_its_own = |var: VarId| {
+        selections_under(doc, var)
+            .iter()
+            .any(|&leaf| doc.selection(leaf).is_some_and(|s| s.body.read == copies))
+    };
+    let own_sides: Vec<VarId> = (bundle.iter())
         .filter_map(crate::mate::Constraint::mate)
         .map(|mate| mate.on.read)
+        .collect();
+    for side in bundle
+        .iter()
+        .flat_map(|c| c.reads().into_iter().map(|(_, &read)| read))
     {
-        if doc.var_name(side).is_some() || pose_leaves(doc, side).is_none() {
-            continue;
-        }
+        let own = own_sides.contains(&side) && of_its_own(side);
         let mut leaf = |leaf: VarId| -> Result<Option<crate::Operand>, InlineError> {
-            let Some(select) = doc.selection(leaf).filter(|s| s.body.read == copies) else {
+            let own = own && of_its_own(leaf);
+            if !own && doc.var_name(leaf).is_some() {
+                return Ok(Some(crate::Operand::Var(leaf)));
+            }
+            let Some(select) = doc.selection(leaf) else {
                 return Ok(None);
             };
-            let names = select
-                .names
-                .iter()
+            if !own {
+                let read = moved_reads::written_again(doc, select.body.read);
+                let body = doc.written_body(&select.body, read);
+                return Ok(Some(crate::Operand::select(body, select.names.clone())));
+            }
+            let names = (select.names.iter())
                 .map(&to_host)
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Some(crate::Operand::select(
@@ -5547,7 +5548,9 @@ pub fn inline(
                 crate::var::Select::canonical(selection_kind(doc, leaf), names),
             )))
         };
-        selects.insert(side, rewritten_pose(doc, side, &mut leaf)?);
+        let scalar = &mut Ok::<Formula, InlineError>;
+        let written = rewritten_pose_with(doc, side, &mut leaf, scalar, true)?;
+        selects.insert(side, written);
     }
     // The instance becomes a placement of the spliced body, read through
     // a source minted for it (VARIABLES VR4).
@@ -5726,7 +5729,22 @@ pub fn inline(
         })
     };
     let mut reads = MovedReads::new(doc, (instance, copies), placed, false, &part_step);
-    if let Some(var) = reads.unread() {
+    // A name that only the instance's own side reads goes to the side the
+    // new placement has for it.
+    let unread = reads.unread();
+    let written: Vec<VarId> = (current.doc().node(placement))
+        .and_then(Node::bundle)
+        .into_iter()
+        .flatten()
+        .filter_map(crate::mate::Constraint::mate)
+        .map(|mate| mate.on.read)
+        .collect();
+    for (&old, new) in own_sides.iter().zip(written) {
+        if reads.named_selections(old).is_subset(&unread) {
+            reads.pair(&mut current, old, new, &refused)?;
+        }
+    }
+    if let Some(&var) = unread.iter().find(|&var| !reads.now().contains_key(var)) {
         return Err(InlineError::UnreadOfCopy {
             var: doc.spoken_var(var),
         });
@@ -6245,7 +6263,7 @@ pub fn flatten(
     }
     let no_part = |_: RecipeNodeId, _: &[VarId], _: VarId| None;
     let mut reads = MovedReads::new(doc, (placement, copy), source, !source_is_copy, &no_part);
-    if let Some(var) = reads.unread() {
+    if let Some(var) = reads.unread().pop_first() {
         return Err(FlattenError::UnreadOfCopy {
             var: doc.spoken_var(var),
         });
@@ -6272,7 +6290,9 @@ pub fn flatten(
         // Names a `⊔` source keys by one member's read are that member's
         // own, read in the member: the `⊔` only grouped the copy. A member
         // that is a family reads the one of its members they name
-        // ([`unwound_selection`]).
+        // ([`unwound_selection`]). A pose spells a pick's entities so too,
+        // as the whole copy does, and its member is the pick's.
+        let picked = reads.member_read(select.body.read);
         let group = doc
             .operation_of(source)
             .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })));
@@ -6283,22 +6303,24 @@ pub fn flatten(
             _ => None,
         };
         if !select.body.is_indexed()
-            && reads.reads_whole(select.body.read)
+            && (picked.is_some() || reads.reads_whole(select.body.read))
             && let Some(members) = names.iter().map(member).collect::<Option<Vec<_>>>()
             && let Some(&(read, _)) = members.first()
             && members.iter().all(|(r, _)| *r == read)
+            && picked.is_none_or(|picked| picked == read)
         {
+            let body = reads.body(picked.map_or(read, |_| select.body.read));
             let names = crate::var::Select::canonical(
                 selection_kind(doc, var),
                 members.into_iter().map(|(_, of)| of).collect(),
             );
             return match doc.operation_of(read) {
-                Some(at) => unwound_selection(reads.body(read), at, names).ok_or_else(|| {
+                Some(at) => unwound_selection(body, at, names).ok_or_else(|| {
                     FlattenError::SelectionSpansMembers {
                         reader: doc.spoken(reader),
                     }
                 }),
-                None => Ok(crate::Operand::select(reads.body(read), names)),
+                None => Ok(crate::Operand::select(body, names)),
             };
         }
         Ok(crate::Operand::select(
