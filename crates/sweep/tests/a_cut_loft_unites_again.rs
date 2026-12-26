@@ -250,50 +250,80 @@ fn a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses() {
     }
 }
 
-/// **A round loft cut level at the knot of its own walls** is cut into two
-/// mirror halves, each half its volume. The circles have radii
-/// 1, 1.4, 1.4 and 1 at `z` 0 to 3, so the walls, of degree 2, have a knot
-/// at `z = 1.5`, and the cut's edges run along it to within their rounding.
+/// The volume below `z` of the round loft of radii 1, 1.4, 1, 1.4 and 1 at
+/// `z` 0 to 4, of degree 2, over `π`. Its stations are evenly spaced along
+/// every rail, so its `z` is linear in the parameter, its knots stand at
+/// `z = 1.5` and `2.5`, and its radius is the one quadratic spline through
+/// the stations: `1 + 0.96 z − 0.56 z²` up to the first knot,
+/// `1 + 0.72 (z − 2)²` between the two, and the mirror of the first past
+/// the second.
+fn round_below(z: f64) -> f64 {
+    // `∫₀ˣ (1 + b s + c s²)² ds`.
+    let squared = |b: f64, c: f64, x: f64| {
+        x * (1.0
+            + x * (b + x * ((b * b + 2.0 * c) / 3.0 + x * (b * c / 2.0 + x * (c * c / 5.0)))))
+    };
+    let (end, waist) = (|x| squared(0.96, -0.56, x), |x| squared(0.0, 0.72, x));
+    if z <= 1.5 {
+        end(z)
+    } else if z <= 2.5 {
+        end(1.5) + waist(z - 2.0) + waist(0.5)
+    } else {
+        2.0 * (end(1.5) + waist(0.5)) - end(4.0 - z)
+    }
+}
+
+/// **A round loft cut level on a knot of its own walls holds each half's
+/// integral**, to the width asked for: on either of its two knots, a float
+/// and a rounding beside one, and between them. A cut on a knot has edges
+/// that run along it to within their rounding. The closed form is
+/// [`round_below`]'s. The half that ends on the knot, cut again at
+/// `z = 1.4`, holds the slab between.
 ///
 /// *Breaks if* a trim edge along a knot is bounded over its whole column:
-/// each half then reads its volume to about 2.
+/// each half cut on a knot then reads its volume to about itself, and the
+/// slab, whose volume is 0.46, to 3.6.
 #[test]
-fn a_round_loft_cut_at_its_walls_knot_holds_its_halves() {
+fn a_round_loft_cut_on_its_walls_knots_holds_its_halves() {
     let tol = Tol::witness();
-    let third = std::f64::consts::TAU / 3.0;
-    let sections: Vec<_> = [1.0, 1.4, 1.4, 1.0]
+    let pi = core::f64::consts::PI;
+    let sections: Vec<_> = [1.0, 1.4, 1.0, 1.4, 1.0]
         .into_iter()
         .map(|r: f64| {
-            let corner = |k: f64| {
-                let (y, x) = (k * third).sin_cos();
-                (Point2::new(r * x, r * y), (0.25 * third).tan())
-            };
-            vec![profile::test_support::bulge_loop(vec![
-                corner(0.0),
-                corner(1.0),
-                corner(2.0),
-            ])]
+            let arcs = vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+            vec![profile::test_support::bulge_loop(arcs)]
         })
         .collect();
-    let at = stacked_at(&[0.0, 1.0, 2.0, 3.0]);
+    let at = stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]);
     let loft = sweep::loft_body::<f64>(&sections, &at, &sweep::LoftMatch::InOrder, 2, tol).unwrap();
     let loft = finished("the loft", loft.body.into_body(), tol);
+    let whole = round_below(4.0);
+    holds(&loft, pi * whole, tol);
     let far = 5.0;
-    let above = brick::<f64>((-far, far), (-far, far), (1.5, far), tol);
-    let above = finished("the half space", above, tol);
-    let bar = 1e-5 + 3e4 * tol.eps();
-    let read = |what: &str, body: &AtRestBody<f64>| {
-        let read = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
-            .unwrap()
-            .enclosure;
-        assert!(read.volume_pad < bar, "{what}: {read:?} past {bar:e}");
-        (read.volume, read.volume_pad)
+    let above = |z: f64| {
+        let block = brick::<f64>((-far, far), (-far, far), (z, far), tol);
+        finished("the half space", block, tol)
     };
-    let (whole, pad) = read("the loft", &loft);
-    let (below, own_below) = read("below", &built(topo::subtract(&loft, &above, tol)));
-    let (over, own_over) = read("above", &built(topo::intersect(&loft, &above, tol)));
-    for (what, half, own) in [("below", below, own_below), ("above", over, own_over)] {
-        let off = (half - 0.5 * whole).abs();
-        assert!(off <= own + 0.5 * pad, "{what}: {half} of {whole}");
+    let mut slab = None;
+    for z in [
+        1.5f64.next_down(),
+        1.5,
+        1.5f64.next_up(),
+        1.5 + 1e-14,
+        2.0,
+        2.5f64.next_down(),
+        2.5,
+        2.5f64.next_up(),
+    ] {
+        let tool = above(z);
+        let below = built(topo::subtract(&loft, &tool, tol));
+        holds(&below, pi * round_below(z), tol);
+        let over = built(topo::intersect(&loft, &tool, tol));
+        holds(&over, pi * (whole - round_below(z)), tol);
+        if z == 1.5 {
+            slab = Some(built(topo::intersect(&below, &above(1.4), tol)));
+        }
     }
+    let want = pi * (round_below(1.5) - round_below(1.4));
+    holds(&slab.unwrap(), want, tol);
 }
