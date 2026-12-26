@@ -29,8 +29,8 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::finished;
 use sweep::test_support::{block, corners, prism, tube_frame};
+use sweep::test_support::{finished, revolved_about_y};
 use sweep::{
     Extrusion, Revolution, RevolveAxis, TubeWindow, extrude, revolve, tube_along_arc_hollow,
 };
@@ -707,6 +707,53 @@ fn a_long_thin_tilted_arm_refuses_typed() {
         0.001,
         "a 0.0015 foot cannot hold two 0.001 walls",
     );
+}
+
+/// **A cut corner that a thick wall moves past its neighbour refuses, on a
+/// solid about one axis.** A disc of radius 10 mm about `(60, 0)` in radius
+/// and height, cut flat at a height of 8 and with the corner cut from
+/// `(64, 8)` to the disc's rim at 40°, is revolved through a part of a turn.
+/// The flat, the cut and the rim each move in by the wall. The flat and the
+/// cut end on one point of the moved rim at 7.49 mm, and past that the cut's
+/// two corners have changed places: the moved rim and the moved flat cross
+/// before either reaches its corner. The finished body then passes tier 3,
+/// and its volume is wrong. Under it the shell is sound, its cavity's
+/// corners in the order they stood in. Red where the door for one axis does
+/// not ask whether two edges meet.
+#[test]
+fn a_turned_cut_corner_the_wall_moves_past_its_neighbour_refuses() {
+    let tol = Tol::witness();
+    let cut = 40.0_f64.to_radians();
+    let turn = 2.0 * core::f64::consts::PI + cut - f64::atan2(0.008, -0.006);
+    let rim = (0.06 + 0.01 * cut.cos(), 0.01 * cut.sin());
+    for part in [0.4, 1.0, 2.0] {
+        let section = vec![
+            (Point2::new(rim.0, rim.1), 0.0),
+            (Point2::new(0.064, 0.008), 0.0),
+            (Point2::new(0.054, 0.008), (turn / 4.0).tan()),
+        ];
+        let body = revolved_about_y(section, Revolution::Partial(part), tol);
+        let body = finished("the turned part", body, tol);
+        let shell = |t: f64| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
+        for t in [0.0070, 0.0074] {
+            let out = shell(t).unwrap_or_else(|e| panic!("turned {part}, wall {t}: {e}"));
+            let records = topo::ContactRecords::default();
+            let sound = topo::validate_pseudomanifold(&out.body, &records, tol);
+            assert!(sound.is_ok(), "turned {part}, wall {t}: {sound:?}");
+        }
+        for t in [0.0076, 0.0080, 0.0085] {
+            let refused = shell(t).map(|_| ()).unwrap_err();
+            let ShellError::Face { face, error } = &refused else {
+                panic!("turned {part}, wall {t}: {refused:?}");
+            };
+            assert!(
+                matches!(&**error, topo::ReplaceFaceError::MovedEdgesMeet { face: named, .. }
+                    if named == face),
+                "turned {part}, wall {t}: {refused:?}"
+            );
+            assert!(refused.to_string().contains("use a thinner wall"));
+        }
+    }
 }
 
 /// **A wedge at the same lean that is thick everywhere still shells.**

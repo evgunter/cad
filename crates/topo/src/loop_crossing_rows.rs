@@ -517,9 +517,15 @@ fn a_shared_run() {
     );
 }
 
-/// Redraws `edge`, a chord from `from` to `to` on the chart `chart` of the
-/// `z = 0` plane, on a spline along it: an edge the arm does not read.
+/// [`splined_arch`] of no rise: a spline along the chord.
 fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) {
+    splined_arch(body, edge, chart, 0.0);
+}
+
+/// Redraws `edge`, a chord from `from` to `to` on the chart `chart` of the
+/// `z = 0` plane, on a spline that stands `rise` metres along `y` over the
+/// chord halfway: an edge the arm does not read.
+fn splined_arch(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey, rise: f64) {
     let (from, to) = crate::query::edge_ends(body, edge);
     let [p, q] =
         [from, to].map(|v| body.linked_vertex_point(v, crate::EntityId::Edge(edge), "end"));
@@ -527,7 +533,8 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
         unreachable!("a planar chart")
     };
     let basis = || geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
-    let poles = [p, p + (q - p) * 0.5, q];
+    let over = Vec3::new(0.0, 2.0 * rise, 0.0);
+    let poles = [p, p + (q - p) * 0.5 + over, q];
     let images = poles.map(|p| {
         let (u, v) = frame.in_plane(p);
         geom_core::Point2::new(u, v)
@@ -552,6 +559,49 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
         tol(),
     )
     .unwrap();
+}
+
+/// **A pair of moved edges that the reader has no answer for refuses, and
+/// is not passed as clear** ([`crate::replace_face::moved_edges_apart`]):
+/// a slab a metre high whose floor is a spline that rises to touch its top.
+/// One that stops short of the top is clear, and one that rises past it
+/// meets it. Each refusal names the face whose edges they are.
+#[test]
+fn a_moved_pair_with_no_answer_refuses() {
+    use crate::ReplaceFaceError as R;
+    let read = |rise: f64| {
+        let (mut body, _, e) = sheet(&[(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)], &[]);
+        let he = body.get_edge(e[0]).unwrap().he_plus;
+        let face = body.face_of_half_edge(he).unwrap();
+        let chart = body.get_face(face).unwrap().surface;
+        splined_arch(&mut body, e[0], chart, rise);
+        let band = Band::linear(tol()).unwrap();
+        let got = crate::replace_face::moved_edges_apart(&body, [e[0]], band);
+        let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+        let named = |face, edge, other| {
+            assert!(faces.contains(&face), "{face:?} of {faces:?}");
+            assert_eq!([edge, other], [e[0], e[2]], "rise {rise}");
+        };
+        match &got {
+            Ok(()) => {}
+            Err(
+                R::MovedEdgesMeet { face, edge, other }
+                | R::MovedEdgesUnread {
+                    face, edge, other, ..
+                },
+            ) => named(*face, *edge, *other),
+            Err(other) => panic!("rise {rise}: {other:?}"),
+        }
+        got
+    };
+    assert!(read(0.5).is_ok(), "half way up");
+    let touch = read(1.0);
+    assert!(
+        matches!(touch, Err(R::MovedEdgesUnread { .. })),
+        "{touch:?}"
+    );
+    let past = read(1.3);
+    assert!(matches!(past, Err(R::MovedEdgesMeet { .. })), "{past:?}");
 }
 
 /// **A run beside an end left in band is undecided**: two arcs of the unit

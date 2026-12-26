@@ -120,12 +120,9 @@ fn a_wall_that_passes_a_corner_edge_refuses() {
 }
 
 /// `before` with each face moved in by its `depth`, solved from the planes
-/// alone, and what is wrong with it where something is.
-fn inset(
-    before: &Polyhedron,
-    depth: &dyn Fn(FaceKey) -> f64,
-    rng: &mut Rng,
-) -> (Polyhedron, Option<String>) {
+/// alone, and the corner that they do not place or the side that runs back
+/// where there is one.
+fn inset(before: &Polyhedron, depth: &dyn Fn(FaceKey) -> f64) -> (Polyhedron, Option<String>) {
     let mut out = before.clone();
     for face in &mut out.faces {
         face.through = face.through + face.normal * -depth(face.key);
@@ -139,8 +136,23 @@ fn inset(
             (run(before).dot(run(&out)) <= 0.0).then(|| format!("side {p} {q} turns over"))
         })
     };
-    let fault = fault.or_else(turned).or_else(|| out.wrong(rng, 600));
+    let fault = fault.or_else(turned);
     (out, fault)
+}
+
+/// How far each face moves in under a wall `t` thick, the `open` ones not
+/// at all.
+fn depths(open: &[FaceKey], t: f64) -> impl Fn(FaceKey) -> f64 {
+    move |f| if open.contains(&f) { 0.0 } else { t }
+}
+
+/// A wall thickness at which two sides of the cavity cross while each still
+/// runs as it ran, where a few draws find one.
+fn crossing_wall(before: &Polyhedron, open: &[FaceKey], rng: &mut Rng) -> Option<f64> {
+    (0..20).map(|_| rng.log_uniform(0.01, 0.5)).find(|&t| {
+        let (cavity, fault) = inset(before, &depths(open, t));
+        fault.is_none() && cavity.sides_cross()
+    })
 }
 
 /// A random part with some of its walls leaned.
@@ -172,6 +184,8 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 
 /// **No shell that is served is wrong, and one that is refused has no
 /// sound cavity.** Draws until the sweep's count of shells has been served.
+/// Each part's first wall is one that crosses two sides of the cavity, where
+/// one is found.
 ///
 /// A cavity two of whose sides cross is refused before its body is
 /// finished: that the finished body is not valid
@@ -206,18 +220,22 @@ fn a_shell_of_flat_faces_is_the_oracles() {
         };
         let before = Polyhedron::of(&operand);
         for turn in 0..4 {
-            let t = rng.log_uniform(0.01, 0.5);
             let open = match rng.below(2) {
                 0 => vec![],
                 _ => vec![before.faces[rng.below(before.faces.len())].key],
             };
+            let mut t = rng.log_uniform(0.01, 0.5);
+            if turn == 0 {
+                // Unmoved where the part has none.
+                t = crossing_wall(&before, &open, &mut rng).unwrap_or(t);
+            }
             let what = format!(
                 "part {parts}, shell {turn} by {t} with {open:?} open; {}",
                 replay()
             );
-            let depth = |f: FaceKey| if open.contains(&f) { 0.0 } else { t };
             let out = shelled(&operand, t, &open);
-            let (want, fault) = inset(&before, &depth, &mut rng);
+            let (want, fault) = inset(&before, &depths(&open, t));
+            let fault = fault.or_else(|| want.wrong(&mut rng, 600));
             let out = match out {
                 Ok(out) => out,
                 Err(e) => {

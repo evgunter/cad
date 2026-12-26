@@ -41,9 +41,9 @@
 //! and `v`, and the points `s` and `t` metres along them stand at least
 //! `m·|u − v|/2` apart, `m` the greater of the two, less what each span
 //! turns off its unit: `κs²/2` for one that curves at most `κ`. Where each
-//! turns by less than `|u − v|/4` on its own stretch, `κs` and `κt` at most
-//! that, they stand at least `m·|u − v|/4` apart there: they meet at the
-//! corner and nowhere else on the two stretches. The rest of either span is
+//! turns by less than `|u − v|/2` on its own stretch, `κs` less than that,
+//! what they turn off is less than what they part by, however far along
+//! each is: they meet at the corner and nowhere else on the two stretches. The rest of either span is
 //! shown past the escalation from all of the other. It asks for no plane.
 //!
 //! *The span keeps to one side of the other* all along the stretch, never
@@ -376,7 +376,7 @@ fn parts<T: geom::StoresFoot>(
     ends.iter().all(|&(_, on_b)| {
         let (other, v) = leaving(b, on_b);
         if ends.contains(&(end, on_b)) {
-            let part = (u - v).norm() * T::from_f64(0.25);
+            let part = (u - v).norm() * T::from_f64(0.5);
             reads(BesideRead::Turn, (part - turn) * arm)
         } else {
             let apart = (other - corner).norm();

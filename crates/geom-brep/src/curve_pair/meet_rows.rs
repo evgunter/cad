@@ -4076,7 +4076,7 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], normal, band())
+        super::apart_past_ends(&a, &b, &[], Some(normal), band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");
