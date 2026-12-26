@@ -71,3 +71,7 @@ rule-2 and rule-3 twins above `Kε` are read on
 `work/instr/refinement-walks-flag-rules-2-and-3-by-construction-in-the-gated-sweep.md`.
 The rest of the lily's rule 1 is on the rows that row cites, and on
 `work/cpair/the-pose-screens-clear-and-parallel-record-minus-k-eps-and-land-in-band-under-k-lint.md`.
+
+## The scene moved (DEMOS, 2026-12-26)
+
+The numbers above were read on the lily before `demos/lily`. The scene now unions the stem's two tubes in `plant` (so in `demo/lily` too, where only `demo/lily_walls` did it, as wall 1), wall 2 welds the lantern onto that glued stem, the short leaves' walls are tori and not splines, and two of each three sepals and pre-tepals are moved copies. Read this row's counts again from a fresh sweep before acting on them; that lane did not run one.

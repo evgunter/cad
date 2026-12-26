@@ -80,3 +80,7 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
 The same floor seen on a lofted wall: `v_cuts` holds the 16 dyadic reading pieces of a single degree-1 span, and `NurbsCellGrid::band_schedule` lands a row on every cut, so the lane emits 16 rows where the whole-patch step asks for 7, about 2.3 times the triangles.
 
 The direction it gave: `v_cuts` means both "where the bound is read" and "a mandatory row", and only the first is needed. Let rows skip reading cuts (`NurbsCellGrid::cert` already handles boxes that straddle cells), or coalesce pieces of equal bound before scheduling. Witness: the triangle count on a lofted rational wall at fixed δ falls, the falsifier stays green, and crease cuts (multiplicity at least the degree) still force rows.
+
+## The witness left the tour (DEMOS, 2026-12-26)
+
+`lily_leaf_b` and `lily_leaf_c` are swept along their arc by `path_sweep` now, so their walls are tori and no rational skin. The table above is of the scene before `demos/lily`. The tour's lofted blades (`lily_leaf_a`, the sepals) still have rational walls.

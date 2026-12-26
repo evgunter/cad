@@ -58,3 +58,6 @@ INSTR row named above. Otherwise fix the site. Reproduce:
 `CAD_TOLERANCE_EPS=1e-6 cargo run --manifest-path demos/tour/Cargo.toml --features probe -- k-probe /tmp/k.csv`,
 then grep the CSV for the row name and `indeterminate`.
 
+## The scene moved (DEMOS, 2026-12-26)
+
+The numbers above were read on the lily before `demos/lily`. The scene now unions the stem's two tubes in `plant` (so in `demo/lily` too, where only `demo/lily_walls` did it, as wall 1), wall 2 welds the lantern onto that glued stem, the short leaves' walls are tori and not splines, and two of each three sepals and pre-tepals are moved copies. Read this row's counts again from a fresh sweep before acting on them; that lane did not run one.

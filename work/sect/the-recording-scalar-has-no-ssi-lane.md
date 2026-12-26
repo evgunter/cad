@@ -56,3 +56,6 @@ red the day the weld builds at `Probe`. Measured by SECTCONE's
 lantern-weld lane (PR 9518), whose other axis, ε 1e-6 at `f64`, had a
 different cause.
 
+## The witness's operand changed (DEMOS, 2026-12-26)
+
+Wall 2 is `union(lant, stem)` now, the lantern against the glued stem (`demos/lily`); the pin in `demos/tour/src/probe.rs` reads "the lantern welds onto the stem". The neck cone × arch torus pair is the same. The `Probe` sweep was not run on that change.

@@ -615,15 +615,15 @@ mod review_probes {
         let ps = pieces();
         let table = [
             ("lily_stem", 5e-3, 0usize),
-            ("lily_stem", 2e-3, 0),
+            ("lily_stem", 2e-3, 1_952),
             // The sphere zone and the pucker cone read the mouth's torus
             // band's division of the turn (`[mesh.sizing]`'s one
             // division), finer than their own.
             ("lily_lantern", 5e-3, 1_166),
             ("lily_lantern", 2e-3, 2_692),
             // One blade and its mirror image.
-            ("lily_leaf_b", 2e-3, 0),
-            ("lily_leaf_c", 2e-3, 0),
+            ("lily_leaf_b", 2e-3, 212),
+            ("lily_leaf_c", 2e-3, 212),
         ];
         // Measured first, compared once: a row-at-a-time assert stops
         // at the first move and hides the rest, and this table is read

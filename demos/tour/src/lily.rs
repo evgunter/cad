@@ -1555,8 +1555,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     Some(contacts) => SceneBody::seamed(p.name, p.color, p.body, contacts),
                     None => SceneBody::plain(p.name, p.color, p.body),
                 };
-                // The lofted blades mesh at the scene's own budget, and
-                // everything else at a finer one.
+                // A lofted blade's skin is sized finely enough at the
+                // scene's own budget, within 0.6% of its volume. The
+                // analytic walls want a finer one.
                 if p.name == "lily_leaf_a" || p.name.starts_with("lily_sepal") {
                     sb
                 } else {
@@ -1774,7 +1775,7 @@ pub fn weld_circle<S: Scalar>(
 pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
     // The xy plane turned a quarter turn about x̂: sketch `v` up ẑ.
     let plane = SketchPlane::from_frame(RigidMotion::turned(
-        c.map(real),
+        c.map(real::<S>),
         UnitVec3::exact_x(),
         Turns::quarters(1),
     ));
@@ -1861,7 +1862,7 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
 }
 
 /// Wall 8's union volume as certified at ε 1e-9 (centre, pad), m³.
-const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
+const WALL8_VOLUME: (f64, f64) = (0.085_649_0, 1.7e-6);
 
 /// **Wall 8 where its union builds**, the tour's own scalar at every ε:
 /// the stem and the long leaf unioned as authored, meshed
@@ -1869,12 +1870,9 @@ const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
 /// mesh is the independent reading:
 /// its enclosed volume comes from triangles each certified within δ of
 /// the surface, with no quadrature in it, so it misses the body's by at
-/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). Measured:
-/// the certificate 0.0579238 ± 1.7e-6 m³ at the tour's question; the
-/// mesh 0.0576905 at δ 1e-3, 0.0578542 at 3e-4 and 0.0578998 at 1e-4,
-/// linear in δ and extrapolating to 0.057923 at δ = 0; the operands
-/// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
-/// by about 2.7e-4.
+/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). The
+/// operands alone hold 0.049438 (stem) and 0.036485 (leaf), so the two
+/// overlap by about 2.7e-4.
 ///
 /// At ε 1e-6 and 1e-12 the volume's enclosure is held to the certificate
 /// read at 1e-9 ([`WALL8_VOLUME`]).
