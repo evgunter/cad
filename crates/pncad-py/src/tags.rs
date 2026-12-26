@@ -316,6 +316,8 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
         R::LeanUnread { .. } => "lean_unread",
+        R::TurnUnread { .. } => "turn_unread",
+        R::NoTurnAsked => "no_turn_asked",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -2946,7 +2948,6 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
-        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
         TessellateError::DomainUnread { .. } => "domain_unread",
         TessellateError::MissingEntity { .. } => "missing_entity",
