@@ -14633,7 +14633,8 @@ fn line_ends<T: Real>(
 /// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
 /// its curvature vector there (nothing on a line). A spline's direction is
 /// its two faces' where they say it, and has an error
-/// ([`ground::edge_direction`]), and it then has no bend.
+/// ([`ground::edge_direction`]). It has no bend, whichever of the two its
+/// direction is.
 fn departure<T: Decide>(
     body: &Body<T>,
     v: VertexKey,
@@ -14665,20 +14666,19 @@ fn departure<T: Decide>(
             });
         }
     }
+    let fitted = edge
+        .certified()
+        .is_some_and(|curve| ground::is_fitted(curve.carrier()));
     let (line, bend) = match departure.behind() {
-        crate::star::Behind::CurvedEdge { bend, .. } => (false, bend.curvature),
-        crate::star::Behind::LineEdge { .. } => (true, Vec3::zero()),
+        crate::star::Behind::CurvedEdge { bend, .. } => {
+            (false, (!fitted).then_some(bend.curvature))
+        }
+        crate::star::Behind::LineEdge { .. } => (true, Some(Vec3::zero())),
     };
-    let sp = edge.certified().is_some_and(|c| {
-        matches!(
-            c.carrier(),
-            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-        )
-    });
     Ok(Leaving {
         dir: dir.on_edge(on),
         line,
-        bend: (!(sp && ground::mt("R2D"))).then_some(bend),
+        bend,
     })
 }
 
@@ -14735,24 +14735,12 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         .map(|t| ground::edge_direction_inside(body, half.edge, p, t, band))
         .transpose()?
         .flatten();
-    let (along, bend) = match own {
-        Some(own) => (own, None),
-        None => (
-            crate::link::Heading::exact(UnitVec3::held(tangent.dir())),
-            {
-                let sp = body
-                    .edge(half.edge)
-                    .and_then(crate::live::EdgeView::certified)
-                    .is_some_and(|c| {
-                        matches!(
-                            c.carrier(),
-                            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-                        )
-                    });
-                (!(sp && ground::mt("R2T"))).then_some(tangent.bend())
-            },
-        ),
-    };
+    let along = own.unwrap_or_else(|| crate::link::Heading::exact(UnitVec3::held(tangent.dir())));
+    let fitted = t.is_some()
+        && body
+            .edge(half.edge)
+            .and_then(crate::live::EdgeView::certified)
+            .is_some_and(|curve| ground::is_fitted(curve.carrier()));
     Ok(HalfEdgeTangent {
         he,
         along: if he == edge.he_plus {
@@ -14765,7 +14753,7 @@ fn half_edge_tangent<T: geom::StoresFoot>(
             edge: half.edge,
             line: t.is_none(),
             circle: on_circle(body, half.edge),
-            bend,
+            bend: (!fitted).then(|| tangent.bend()),
         },
         t,
     })
