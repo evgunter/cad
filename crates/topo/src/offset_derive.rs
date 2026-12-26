@@ -1055,13 +1055,9 @@ fn nearer<T: geom::StoresFoot>(
     Err(unshown)
 }
 
-/// Of `candidates`, the carrier of the branch passing nearest the old
-/// carrier's middle ([`argmin_decided`], free of nothing): two left in
-/// contention refuse, a decided tie as [`SectionVerdict::BranchesTied`], an
-/// in-band pair on its margin, and two of which neither is shown nearer as
-/// [`SectionVerdict::BranchUnfound`]. A branch over a span is measured on
-/// that span. Which of two is nearer is one question
-/// (`OffsetDeriveRead::SectionNearer`, [`nearer`]).
+/// Of `candidates`, the carrier of the branch shown to pass nearest the old
+/// carrier's middle ([`shown_nearest`]). A branch over a span is measured on
+/// that span.
 fn nearest<T: geom::StoresFoot>(
     candidates: Vec<Branch<T>>,
     old: &Curve3<T>,
@@ -1090,10 +1086,28 @@ fn nearest<T: geom::StoresFoot>(
         };
         reached.push((branch, within));
     }
-    let cmp = |a: &Reached<T>, b: &Reached<T>| {
+    let best = shown_nearest(mid, reached.into_iter().map(|r| (r, ())).collect(), band)?;
+    Ok(best.map(|(((carrier, _), _), ())| carrier))
+}
+
+/// **The one of `reached` shown to pass nearest `mid`**, with what the
+/// caller reads of it, free of nothing ([`argmin_decided`]): the pick of a
+/// section's branch, closed ([`nearest`]) or marched ([`continuing_at`]).
+/// Which of two is nearer is one question
+/// (`OffsetDeriveRead::SectionNearer`, [`nearer`]).
+/// None is [`SectionVerdict::NoBranch`]; two left in contention refuse, a
+/// decided tie as [`SectionVerdict::BranchesTied`], an in-band pair on its
+/// margin, and two of which neither is shown nearer as
+/// [`SectionVerdict::BranchUnfound`].
+fn shown_nearest<T: geom::StoresFoot, X>(
+    mid: Point3<T>,
+    reached: Vec<(Reached<T>, X)>,
+    band: Band,
+) -> Result<Result<(Reached<T>, X), SectionVerdict>, Indeterminate> {
+    let cmp = |a: &(Reached<T>, X), b: &(Reached<T>, X)| {
         geom_core::k_stats::ask(
             OffsetDeriveRead::SectionNearer,
-            || nearer(mid, (a, b), band).map(Answered::<Sign, ()>::bare),
+            || nearer(mid, (&a.0, &b.0), band).map(Answered::<Sign, ()>::bare),
             |why| match why {
                 Unranked::Read(diag) => AttemptEnd::Undecided(*diag),
                 Unranked::Unshown => AttemptEnd::Unsettled,
@@ -1107,7 +1121,7 @@ fn nearest<T: geom::StoresFoot>(
         })
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
-        Ok(best) => Ok(best.map(|((c, _), _)| c).ok_or(SectionVerdict::NoBranch)),
+        Ok(best) => Ok(best.ok_or(SectionVerdict::NoBranch)),
         Err(unpicked) => match unpicked.carried() {
             Ok(Unranked::Read(diag)) => Err(diag),
             Ok(Unranked::Unshown) => Ok(Err(SectionVerdict::BranchUnfound)),
@@ -1377,12 +1391,12 @@ const SPAN_STEPS: u32 = 8;
 /// candidate where it runs **with** the old edge once the two are turned
 /// alike about the surfaces: the section is oriented by the cross product
 /// of the two surfaces' normals, which an offset keeps, and the crossings
-/// either side of one run the other way ([`Passing::back`]). Of the
-/// candidates the nearest is taken, two left in contention refusing as
-/// [`nearest`]'s do. None running with the edge is
-/// [`SectionVerdict::NoBranch`]. How far one may stand is the ball's own
-/// bound: it is the old edge's, inflated by how far the section may slide
-/// (`replace_face`'s `moved_region`), and lists nothing past it.
+/// either side of one run the other way. Of the candidates the one shown
+/// nearest over its whole run is taken ([`shown_nearest`]). None running
+/// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
+/// the ball's own bound: it is the old edge's, inflated by how far the
+/// section may slide (`replace_face`'s `moved_region`), and lists nothing
+/// past it.
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
@@ -1438,21 +1452,12 @@ fn section_marched<T: geom_brep::ScalarLanes>(
     }))
 }
 
-/// How one component of a marched section passes an old edge's point.
-struct Passing<T: Real> {
-    /// Its index among the section's.
-    component: usize,
-    /// Its distance at its foot nearest the point, from above.
-    gap: T,
-    /// Whether it is run back to turn about the surfaces as the old edge
-    /// does: the sign of its tangent on the cross product of the
-    /// surfaces' normals, against the old edge's own.
-    back: bool,
-}
-
 /// **The component continuing the old edge at one point** of it, `(p, d)`
-/// the point and the tangent there, and whether it is run back
-/// ([`section_marched`] states the rule).
+/// the point and the tangent there, and whether it is run back to turn
+/// about the surfaces as the old edge does: the sign of its tangent on the
+/// cross product of the surfaces' normals, against the old edge's own
+/// ([`section_marched`] states the rule). The turn and the sense are read
+/// at the least of its knot spans' feet ([`passes_nearest`]).
 fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
@@ -1501,32 +1506,11 @@ fn continuing_at<T: geom::StoresFoot>(
         {
             continue;
         }
-        passing.push(Passing {
-            component,
-            gap,
-            back,
-        });
+        let branch = (c.carrier().curve().clone(), Some(c.span()));
+        passing.push(((branch, gap), (component, back)));
     }
-    let cmp = |x: &Passing<T>, y: &Passing<T>| {
-        decide(
-            OffsetDeriveRead::SectionBranch,
-            Margin::of(x.gap - y.gap),
-            band,
-        )
-        .map_err(|e| Undecided::of(e.erased()))
-    };
-    let best = match argmin_decided(passing, cmp, FreeOf::Nothing) {
-        Ok(Some(best)) => best,
-        Ok(None) => return Ok(Err(SectionVerdict::NoBranch)),
-        Err(unpicked) => {
-            return match unpicked.carried() {
-                Ok(diag) => Err(diag),
-                Err(Uncarried::Tied(_)) => Ok(Err(SectionVerdict::BranchesTied)),
-                Err(Uncarried::Cyclic) => unreachable!("a branch's gap ranks in no cycle"),
-            };
-        }
-    };
-    Ok(Ok((best.component, best.back)))
+    let best = shown_nearest(p, passing, band)?;
+    Ok(best.map(|(_, picked)| picked))
 }
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,
@@ -3580,7 +3564,7 @@ mod crossings {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod branches {
-    use super::{Branch, SectionVerdict, nearest};
+    use super::{Branch, SectionVerdict, continuing_at, nearest};
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom::Curve3;
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -3626,6 +3610,43 @@ mod branches {
                 let got = pick(candidates, 0.0);
                 assert!(matches!(got, Ok(Curve3::Ellipse(_))), "{z}: {got:?}");
             }
+        }
+    }
+
+    /// **A marched section's component is ranked by the same reading.** An
+    /// ellipse and a unit circle beside it as components, and a point on the
+    /// ellipse's major axis off its centre, where the foot's search stops at
+    /// the far vertex. The circle is farther off than the ellipse and nearer
+    /// than that gap. Red where the gaps are ranked: the circle.
+    #[test]
+    fn a_component_whose_foot_is_not_found_is_ranked_by_what_is_shown() {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let size = geom_core::Size::fixture;
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(frame, size(2.0), size(1.0)));
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        let walls = (
+            &geom::Surface::Plane { frame },
+            &geom::Surface::Cylinder { frame, radius },
+        );
+        let at = (Point3::new(-0.37, 0.0, 0.0), -Vec3::unit_y());
+        let listed = |c: &Curve3<f64>| {
+            geom_brep::CarriedComponent::closed_loop(c, [true, true]).expect("a loop")
+        };
+        let (near, beside) = (listed(&ellipse), listed(&circle(1.4)));
+        let gap = |c: &geom_brep::CarriedComponent<f64>| {
+            super::passes_nearest(c.carrier(), c.span(), at.0, band).1
+        };
+        assert!(
+            gap(&near) > gap(&beside),
+            "the search finds no foot of the ellipse, or the row shows nothing"
+        );
+        for (components, right) in [
+            ([near.clone(), beside.clone()], 0),
+            ([beside.clone(), near.clone()], 1),
+        ] {
+            let got = continuing_at(&components, walls, at, band).expect("decided");
+            assert!(matches!(got, Ok((i, false)) if i == right), "{got:?}");
         }
     }
 
