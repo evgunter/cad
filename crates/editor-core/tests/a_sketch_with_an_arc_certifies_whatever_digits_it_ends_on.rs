@@ -10,7 +10,7 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
-    Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    Dimension, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, UnitSym, VarDecl, VarName,
 };
 use geom_core::Tol;
@@ -47,7 +47,7 @@ fn document(end: f64, bulge: f64, half: f64) -> ProfileDoc {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = ProfileProgram {
-        loops: vec![outline],
+        loops: vec![LoopEntry::Drawn(outline)],
         ids: Vec::new(),
         on: None,
     };

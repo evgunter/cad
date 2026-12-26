@@ -2186,6 +2186,10 @@ impl SymRules {
 /// stands for it wherever it stands, where the whole form would freeze what
 /// is built over it, each time apart.
 ///
+/// **And one ask of it comes to at most so much work, whatever its form**
+/// (`RING_WORK`): the terms bound one product, and an ask may be many. Past
+/// it the attempt answers nothing.
+///
 /// **Why a retry rather than a wider tier.** Widening the ring, or
 /// turning a rule on, is not monotone in what the tier discharges
 /// (`work/sym/coefficient-ring-width-is-not-monotone-in-reach`): a node
@@ -5115,11 +5119,10 @@ impl Drop for WalkScope<'_> {
 /// **The budget an attempt at the ring bound `bits` runs under**: the
 /// session's, its terms fewer by the square of what the ring is wider.
 /// A product of two coefficients costs the square of their width, so the
-/// dearest form an attempt may build costs what the first attempt's does.
-/// An ask that no width answers is what this bounds
-/// (`editor_core::drive::DEFAULT_SYM_RETRY` has one's price). It costs reach
-/// too, an identity over forms past these terms, which no measured document
-/// or draw asks for.
+/// dearest product an attempt may build costs what the first attempt's does.
+/// What a whole ask may come to is [`RING_WORK`]'s. It costs reach too, an
+/// identity over forms past these terms, which no measured document or draw
+/// asks for.
 fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
     if bits <= rational::COEFF_BITS {
         return budget;
@@ -5136,7 +5139,7 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
 /// root past its terms, and the ask stays as the first attempt left it.
 ///
 /// What an ask comes to is the work of every node it stands on that the
-/// attempt built ([`form::spend`]), each once, over both its walks. It counts
+/// attempt built ([`form::spend`]), each once in each of its two walks. It counts
 /// a node that an earlier ask built, and an answer that a memo held, as if it
 /// were built for this one. So whether an ask is answered turns on the ask
 /// alone, and not on what was asked before it. It stops at the coefficient
@@ -6844,9 +6847,9 @@ mod tests {
                 powers.iter().map(|&n| ask(n)).collect::<Vec<_>>()
             })
         };
-        let (six, eight) = (work(&[6])[0], work(&[8])[0]);
-        assert!(0 < six && six < eight, "{six}, {eight}");
-        assert_eq!(work(&[8, 6, 8, 6]), [eight, six, eight, six]);
+        let (five, six) = (work(&[5])[0], work(&[6])[0]);
+        assert!(0 < five && five < six, "{five}, {six}");
+        assert_eq!(work(&[6, 5, 6, 5]), [six, five, six, five]);
         let both = at_the_drives_dials(|| {
             let (x, y) = (p("x", 0.5), p("y", 0.5));
             let (one, other) = ((x * y).node(), (y * x).node());
@@ -6854,10 +6857,10 @@ mod tests {
                 let mut s = s.borrow_mut();
                 s.as_mut().unwrap().record_identity(one, other);
             });
-            let m = dear_two_ways(8, 4) + x;
+            let m = dear_two_ways(6, 3) + x;
             asked(m)
         });
-        assert_eq!(both, (false, 2 * eight), "the early walk's and the door's");
+        assert_eq!(both, (false, 2 * six), "the early walk's and the door's");
     }
 
     /// **Past [`RING_WORK`] an ask is answered nothing, in either order**: of
