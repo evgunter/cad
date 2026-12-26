@@ -81,3 +81,23 @@ The first ten results carry this row's reading of the march's exit. That the
 seven with a cone are this row's too is inferred from their readings and was
 not traced. At ε 1e-9 the rods of the first row and the chamfered shafts come
 back. At 1.37e-12 only the first row's union was run, and it comes back.
+
+## An edge that ends beside a crease of its spline (2026-12-26, found by the review of PR 11562)
+
+An edge may run along a part of its spline, and the split at a crease knot
+(`crates/step-import/src/knot_split.rs`, `split_edges`) cuts it wherever the
+knot stands strictly inside the edge. A crease just inside an end leaves a
+sliver, which refuses. The review slid a crease beside the vertex of a wedge's
+arc whose spline runs on past it, 720 files at each ε:
+
+| ε | newly refused by PR 11562 | the crease stands inside the end by |
+|---|---|---|
+| 1e-9 | 46 | 10 to 100 ε_in (0.1 to 1 µm) |
+| 1e-6 | 0 | |
+| 1.37e-12 | 115 | 0.01 to 30 ε_in; 16 at 5,000 ε_in (0.05 mm) |
+
+Most say that a length of ten bands lies in the band (`Reading::EdgeSection`),
+or that the march past the edge's end is undecided: this row's readings. That
+the cause is one was inferred and not traced. A cure of this row tries these
+files (`r1562_slide` in `review/PR-11562/probes.patch`, on
+`importgate/review-pipe-bends`), and what still refuses gets a row of its own.

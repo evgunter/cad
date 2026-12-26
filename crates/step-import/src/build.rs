@@ -2112,7 +2112,8 @@ fn running_with(
 /// **The parameter of a built spline's end `p`**, projected.
 /// An end the run's band reads at a domain end is that end: a projection
 /// lands a hair inside it, and an interval a hair short of an iso's own
-/// domain is no iso of the wall.
+/// domain is no iso of the wall. A stated edge's part of its printed spline
+/// is `crate::geometry::spline_trim`'s, which says why the two differ.
 fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
