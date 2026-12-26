@@ -106,11 +106,17 @@ fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
 /// height `y` the slice is a disk of radius `r` cut by the line
 /// `x = d`, and the side kept is `x > d` (or the whole disk / nothing).
 fn slice_oracle(r_of: fn(f64) -> f64, phi: f64, qy: f64) -> f64 {
+    past_line(r_of, |y| (qy - y) * phi.cos() / phi.sin())
+}
+
+/// The volume of the solid of revolution `r(y)`, `y ∈ [0, 1]`, past the
+/// line `x = d(y)` of each slice.
+fn past_line(r_of: fn(f64) -> f64, d_of: impl Fn(f64) -> f64) -> f64 {
     let n = 200_000;
     let h = 1.0 / f64::from(n);
     let segment = |y: f64| {
         let r = r_of(y);
-        let d = (qy - y) * phi.cos() / phi.sin();
+        let d = d_of(y);
         if d >= r {
             0.0
         } else if d <= -r {
@@ -284,36 +290,329 @@ fn cuts_through_a_cap_and_the_apex_region() {
     }
 }
 
-/// Past the ellipse: a plane parallel to a generator cuts a parabola, a
-/// steeper one a hyperbola, and the split refuses each naming its conic:
-/// the arc is a NURBS chord with no certificate on a cone yet. A tilt
-/// within a few ε of the parabola escalates on the conic-type trilean,
-/// from either side, rather than being snapped to a conic.
-#[test]
-fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
-    let f = narrowing();
-    let parabola = FRAC_PI_2 - alpha();
-    for (phi, conic) in [
-        (parabola, geom_brep::OpenConic::Parabola),
-        (1.3, geom_brep::OpenConic::Hyperbola),
-    ] {
-        let err = split(
-            &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
-            &plane(phi, 0.5),
-            Tol::witness(),
-        )
-        .unwrap_err();
-        let SplitError::Join(JoinError::OpenConicChord { conic: named, .. }) = &err else {
-            panic!("{conic:?}: expected the open-conic refusal, got {err:?}");
-        };
-        assert_eq!(*named, conic);
+/// The two halves of a solid cut along an open conic, of the volumes
+/// `wants`: each certified enclosure holds its volume, and is no wider than
+/// the pinned resolution admits over an area of `10`, more than any solid
+/// here has (a frustum's is `9.2`, and a half's is under its whole's). Such
+/// a half's faces are bounded by a spline, so its volume is an enclosure
+/// and not a closed form.
+fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), wants: (f64, f64)) {
+    let tol = Tol::witness();
+    for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
+        let half = sweep::test_support::finished(what, half.clone(), tol);
+        let m = topo::test_support::pinned_volume(what, &half, tol);
+        println!(
+            "[measured] {what}, {side}: {} ± {:e} against {want}",
+            m.volume, m.volume_pad
+        );
         assert!(
-            err.render(geom_brep::recourse::Reading::Build)
-                .contains(conic.named()),
-            "{conic:?}: {err_at}",
-            err_at = err.render(geom_brep::recourse::Reading::Build)
+            (m.volume - want).abs() <= m.volume_pad + 1e-10
+                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
+            "{what}, {side}: {} ± {:e} against {want}",
+            m.volume,
+            m.volume_pad
         );
     }
+}
+
+/// Past the ellipse: a plane parallel to a generator cuts a parabola and
+/// a steeper one a hyperbola. Each splits either frustum along the conic's
+/// exact arcs, the halves valid, their volumes closing and the upper at
+/// the slice oracle, which reads no conic.
+#[test]
+fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for (phi, qy) in [
+            (FRAC_PI_2 - alpha(), 0.5),
+            (1.3, 0.5),
+            (1.3, 0.9),
+            (1.5, 0.2),
+        ] {
+            let what = format!("{name}, phi {phi}, through y = {qy}");
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (Point3::new(0.0, qy, 0.0), phi),
+                geom_core::Affine3::identity(),
+                slice_oracle(f.r, phi, qy),
+            );
+        }
+    }
+}
+
+/// The plane parallel to the axis, off it: across the whole wall at
+/// `x = 0.3`, and at `x = 0.7`, past the narrow rim's radius, over the
+/// hyperbola's vertex, where one cap alone is cut.
+#[test]
+fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for x in [0.3, 0.7] {
+            let what = format!("{name}, x = {x}");
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (Point3::new(x, 0.0, 0.0), FRAC_PI_2),
+                geom_core::Affine3::identity(),
+                past_line(f.r, |_| x),
+            );
+        }
+    }
+}
+
+/// A turn about an axis askew to all three and a step off the origin.
+fn askew() -> geom_core::Affine3<f64> {
+    geom_core::Affine3::translation(Vec3::new(3.1, -1.7, 2.3))
+        * geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            Vec3::new(0.48, 0.6, 0.64),
+            0.83,
+        )
+}
+
+/// `body` cut by the plane through `at` of normal `(sin φ, cos φ, 0)`,
+/// both first carried by `pose`: the halves are valid at every tier and
+/// their volumes are `oracle` and the rest of `volume`.
+fn splits_open(
+    what: &str,
+    (body, volume): (&Body<f64>, f64),
+    (at, phi): (Point3<f64>, f64),
+    pose: geom_core::Affine3<f64>,
+    oracle: f64,
+) {
+    let tol = Tol::witness();
+    let rigid = geom_core::test_support::rigid(&pose, tol);
+    let placed = topo::transform_rigid(body, &rigid).unwrap();
+    let normal = pose.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0));
+    let cut = SplitPlane {
+        origin: pose.transform_point(at),
+        normal: unit(normal),
+    };
+    let result = split(
+        &sweep::test_support::finished("the operand", placed, tol),
+        &cut,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
+    let (above, below) = halves(&result, what);
+    spline_halves_hold(what, (&above, &below), (oracle, volume - oracle));
+}
+
+/// **An open conic's split holds wherever the body stands**: turned about
+/// an axis askew to all three and moved off the origin.
+#[test]
+fn an_open_conics_split_holds_moved_and_turned() {
+    let pose = askew();
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for (phi, qy) in [(FRAC_PI_2 - alpha(), 0.5), (1.3, 0.5)] {
+            let what = format!("{name}, phi {phi}, through y = {qy}, moved");
+            let at = Point3::new(0.0, qy, 0.0);
+            let oracle = slice_oracle(f.r, phi, qy);
+            splits_open(&what, (&f.body, FRUSTUM_VOLUME), (at, phi), pose, oracle);
+        }
+        for x in [0.3, 0.7] {
+            let what = format!("{name}, x = {x}, moved");
+            let at = Point3::new(x, 0.0, 0.0);
+            let oracle = past_line(f.r, |_| x);
+            splits_open(
+                &what,
+                (&f.body, FRUSTUM_VOLUME),
+                (at, FRAC_PI_2),
+                pose,
+                oracle,
+            );
+        }
+    }
+}
+
+/// **A plane near a cone's axis splits it**, on a cone whole to its apex:
+/// the hyperbola turns within `d` of the apex and runs down either side.
+#[test]
+fn a_cut_near_a_whole_cones_axis_splits_it() {
+    let cone = revolved(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+    for d in [3e-2, 1e-2, 1e-4] {
+        if d < 1e3 * Tol::witness().eps() {
+            println!("SKIPPED d {d:e}: in reach of the band");
+            continue;
+        }
+        let oracle = past_line(|y| 1.0 - y, |_| d);
+        splits_open(
+            &format!("a whole cone at x = {d:e}"),
+            (&cone, PI / 3.0),
+            (Point3::new(d, 0.0, 0.0), FRAC_PI_2),
+            geom_core::Affine3::identity(),
+            oracle,
+        );
+    }
+}
+
+/// **A tilt near the parabola's splits on its own conic**: an ellipse a
+/// little to one side, a hyperbola a little to the other, neither closing
+/// nor turning inside the frustum. An ellipse whose own size rounds past
+/// the run's ε is not asked
+/// (`work/germ/conic-section-just-past-its-band-fails-certification-downstream.md`).
+#[test]
+fn a_tilt_near_the_parabola_splits() {
+    let f = narrowing();
+    for off in [-1e-3, -1e-5, 1e-5, 1e-3] {
+        if off < 0.0 && -off * Tol::witness().eps() < 1e-16 {
+            println!("SKIPPED {off:e}: its ellipse is longer than this ε holds");
+            continue;
+        }
+        let phi = FRAC_PI_2 - alpha() + off;
+        splits_open(
+            &format!("{off:e} past the parabola's tilt"),
+            (&f.body, FRUSTUM_VOLUME),
+            (Point3::new(0.0, 0.5, 0.0), phi),
+            geom_core::Affine3::identity(),
+            slice_oracle(f.r, phi, 0.5),
+        );
+    }
+}
+
+/// The part past `x = d(y)` of the pocket `x > from`, `y` in `heights`,
+/// `z > out` in the solid of revolution `r(y)`.
+fn pocket_past(
+    r_of: fn(f64) -> f64,
+    (from, heights, out): (f64, (f64, f64), f64),
+    d_of: impl Fn(f64) -> f64,
+) -> f64 {
+    let slice = |y: f64| {
+        let r = r_of(y);
+        let end = (r * r - out * out).sqrt();
+        let under = |x: f64| f64::midpoint(x * (r * r - x * x).sqrt(), r * r * (x / r).asin());
+        let start = d_of(y).max(from).min(end);
+        under(end) - under(start) - out * (end - start)
+    };
+    let (n, h) = (2_000, (heights.1 - heights.0) / 2_000.0);
+    (0..n)
+        .map(|k| heights.0 + f64::from(k) * h)
+        .map(|y| h / 6.0 * (slice(y) + 4.0 * slice(y + h / 2.0) + slice(y + h)))
+        .sum()
+}
+
+/// The widening frustum less the pocket [`pocket_past`] reads, `bite`,
+/// cut by the plane through `at` of tilt `phi`, from either side of it, as
+/// it stands and moved.
+fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Point3<f64>, f64)) {
+    let (tol, f) = (Tol::witness(), widening());
+    let (from, heights, out) = bite;
+    let pocket = sweep::test_support::brick::<f64>((from, 3.0), heights, (out, 3.0), tol);
+    let pocket = sweep::test_support::finished("the pocket", pocket, tol);
+    let wall = sweep::test_support::finished("the operand", f.body, tol);
+    let topo::BooleanResult::Body(bitten) = topo::subtract(&wall, &pocket, tol).unwrap() else {
+        panic!("{what}: the pocket leaves a solid");
+    };
+    let d_of = |y: f64| at.x + (at.y - y) * phi.cos() / phi.sin();
+    let volume = FRUSTUM_VOLUME - pocket_past(f.r, bite, |_| -3.0);
+    let oracle = past_line(f.r, d_of) - pocket_past(f.r, bite, d_of);
+    // From its other side the plane's halves trade places, and the walk
+    // along the arc runs back.
+    for (side, phi, past) in [
+        ("", phi, oracle),
+        (", turned round", phi + PI, volume - oracle),
+    ] {
+        for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+            let what = format!("{what}{side}{how}");
+            splits_open(&what, (&bitten.body, volume), (at, phi), pose, past);
+        }
+    }
+}
+
+/// **A cone face an open conic crosses four times is cut in two chords**:
+/// a pocket bitten out of the wall holds the middle of the arc, so the
+/// section runs into the face, out into the pocket, in again and out at
+/// the rim, on a hyperbola and on a parabola. Red where the crossings are
+/// paired in any order but the curve's own.
+#[test]
+fn a_pocket_across_the_arc_leaves_two_chords() {
+    let heights = (0.35, 0.42);
+    let along = (Point3::new(0.62, 0.0, 0.0), FRAC_PI_2);
+    splits_a_bitten_wall("a pocket across a hyperbola", (0.5, heights, 0.1), along);
+    let along = (Point3::new(0.0, 0.5, 0.0), FRAC_PI_2 - alpha());
+    splits_a_bitten_wall("a pocket across a parabola", (-0.3, heights, 0.1), along);
+}
+
+/// **An open conic through a pocket's corner is cut there**: the arc
+/// touches the pocket at that one point and lies in the face on either
+/// side, so the chord that ends there and the one that starts there meet.
+/// The two crossings come in the walk's order here from either side of the
+/// plane; `splitting::join`'s `open_conic_rows` gives them in every order.
+#[test]
+fn a_pockets_corner_on_the_arc_parts_two_chords() {
+    let (x, top) = (0.62, 0.42);
+    let r = (widening().r)(top);
+    let out = (r * r - x * x).sqrt();
+    let along = (Point3::new(x, 0.0, 0.0), FRAC_PI_2);
+    splits_a_bitten_wall(
+        "a pocket's corner on a hyperbola",
+        (0.5, (0.35, top), out),
+        along,
+    );
+}
+
+/// **A half splits again, across its arc, along it and beside it**: a
+/// plane that crosses the hyperbola, one that crosses the wall alone, and
+/// one that holds the whole arc, which leaves the half as it is. The
+/// pieces are valid at every tier and their volumes are the half's.
+#[test]
+fn a_half_splits_again_beside_its_arc() {
+    let tol = Tol::witness();
+    let plane = |origin, normal| SplitPlane {
+        origin,
+        normal: unit(normal),
+    };
+    let wall = sweep::test_support::finished("the operand", widening().body, tol);
+    let first = plane(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x());
+    let SplitPart::Body(half) = split(&wall, &first, tol).unwrap().above else {
+        panic!("the half past the plane has material");
+    };
+    let whole = topo::test_support::pinned_volume("the half", &half, tol);
+    for (what, origin, normal) in [
+        ("level", Point3::new(0.0, 0.6, 0.0), Vec3::unit_y()),
+        (
+            "tilted",
+            Point3::new(0.0, 0.6, 0.0),
+            Vec3::new(0.2, 1.0, 0.1),
+        ),
+        ("along the axis", Point3::new(0.0, 0.0, 0.1), Vec3::unit_z()),
+        ("through the vertex", Point3::origin(), Vec3::unit_z()),
+        ("beside", Point3::new(0.6, 0.0, 0.0), Vec3::unit_x()),
+        (
+            "steep",
+            Point3::new(0.4, 0.5, 0.0),
+            Vec3::new(1.0, 0.3, 0.2),
+        ),
+    ] {
+        let again = split(&half, &plane(origin, normal), tol).unwrap_or_else(|e| {
+            panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
+        });
+        let (above, below) = halves(&again, what);
+        let [a, b] = [above, below].map(|part| {
+            let part = sweep::test_support::finished(what, part, tol);
+            topo::test_support::pinned_volume(what, &part, tol)
+        });
+        assert!(
+            (a.volume + b.volume - whole.volume).abs()
+                <= a.volume_pad + b.volume_pad + whole.volume_pad + 1e-10,
+            "{what}: {} and {} against {}",
+            a.volume,
+            b.volume,
+            whole.volume
+        );
+    }
+    let same = split(&half, &first, tol).unwrap();
+    assert!(
+        matches!(same.above, SplitPart::Body(_)) && !matches!(same.below, SplitPart::Body(_)),
+        "the plane the half was cut by leaves it whole"
+    );
+}
+
+/// A tilt within a few ε of the parabola escalates on the conic-type
+/// trilean, from either side, rather than being snapped to a conic.
+#[test]
+fn a_tilt_in_the_parabolas_band_escalates() {
+    let f = narrowing();
+    let parabola = FRAC_PI_2 - alpha();
     let eps = Tol::witness().get().eps;
     for k in [-3.0, 3.0] {
         let err = split(

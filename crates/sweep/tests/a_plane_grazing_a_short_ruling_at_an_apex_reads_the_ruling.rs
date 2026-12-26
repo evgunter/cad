@@ -124,7 +124,7 @@ fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
             if eps == 1e-9 {
                 "Join(Section"
             } else {
-                "Join(OpenConicChord"
+                "Join(DegenerateSection"
             }
         }
         ("cone", "along") => "Join(SectionInvariant",

@@ -102,3 +102,9 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
     `a-plane-a-hair-steeper-than-a-cones-generator-escalates-its-section`,
     `a-hyperbolas-arc-is-not-minted-at-an-enclosure-scalar`,
     `a-site-between-a-hyperbolas-two-branches-ends-as-a-kernel-defect`.
+
+- 2026-12-24 (`shell/open-conic-split`): the split carries it. A cone
+  face's crossings are walked by their height along the branch, and each
+  chord is the arc between two of them (`splitting/join.rs`
+  `open_conic_pairs`). The readers past the chord, a half's edges and a
+  section's turn, read it as any spline.
