@@ -1,0 +1,52 @@
+---
+id: a-drilled-ball-less-a-wedge-with-a-far-face-refuses-as-a-kernel-defect
+kind: issue
+title: A drilled ball less a wedge whose far face cuts it too refuses, in five ways that turn on the hole and the seam
+status: open
+opened: 2026-12-26
+priority: P1
+cost: M
+---
+
+
+## What a user meets
+
+A ball of radius 1 made as one full revolve, centred at height 1, with one
+small slot in its side, less a wedge of 150 degrees whose edge is the axis. The
+wedge is a triangular prism from the axis to radius 3, over height -1 to 3, so
+its far face stands 0.776 from the axis and cuts the ball as well. Whether it
+builds turns on where the slot and the ball's seam are.
+
+## Measured
+
+`f64`, the default ε, on PR 11306. The scenes with an asterisk were run on main
+from before PR 11206 too, and read the same there. Scenes are in the format of
+`analysis/review/ring-homing/zz_wall.rs` (branch
+`borders/lost-regions-by-extent-review`): `s:azimuth,x0,x1,y0,y1,reach` is the
+slot and `w:from,to,y0,y1` the wedge, azimuths from the seam. `m` is the
+mirrored pose. Ops: D ball less wedge, E wedge less ball, I and U the
+intersection and the union.
+
+| Pose | Slot | Wedge | Refuses | With |
+|---|---|---|---|---|
+| m* | `s:198.402,0.173,0.256,1.589,1.743,1` | `w:-127,23,-1,3` | D, U | the result is not a finished body: a pole of a sphere lies inside a face, a face's loops do not bound one region |
+| m* | `s:219.623,-0.317,-0.253,1.180,1.244,1` | the same | D | a shell of the body stands inside another piece's material: a kernel defect |
+| m* | `s:374.354,0.111,0.244,1.597,1.773,1` | the same | D, E, I, U | a carried chord would cross its component's seat |
+| m* | `s:37.395,-0.237,-0.164,1.443,1.549,1` | `w:23,173,-1,3` | D, E, I, U | an island's outer-loop references read different answers: the island leaves its face |
+| any* | none | `w:-150,0,-1,3` | E, I | the sphere may meet the far face along a closed curve that crosses no edge |
+
+With no slot and the seam 23 degrees clear of the wedge's side every op builds:
+D 2.588752790, I 1.600037415.
+
+With a slot at some places the last row refuses with a side-mixed section loop
+in place of the closed curve.
+
+## Not known
+
+Whether the first four are one cause. In each the far face cuts the ball in
+one circle, and three of the slots lie over that circle or close to it by their
+azimuth, which was not checked by a drawing.
+
+## Done when
+
+Every op of the table builds, with the volumes of the same cut turned clear.
