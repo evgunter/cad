@@ -419,6 +419,9 @@ pub(crate) fn conventional_edge<T: Real>(body: &Body<T>, cell: Cell) -> Cell {
     }
 }
 
+/// A body that an op cut in, with the members it cut off that are read there.
+type CutIn<'b, T> = (&'b Body<T>, Vec<Cell>);
+
 /// **A body's contact records** (D1): one list, deterministic in
 /// discovery order and deduplicated, each record citing the decisions
 /// that back it. A record's index in [`Self::rows`] is what a
@@ -707,7 +710,7 @@ impl ContactRecords {
         input: u32,
         lineage: &crate::Lineage,
         result: &Body<T>,
-        removed: &[(&Body<T>, Vec<Cell>)],
+        removed: &[CutIn<'_, T>],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Result<(Self, Vec<Cell>), CarryRefusal> {
@@ -737,7 +740,7 @@ impl ContactRecords {
         &self,
         lineage: &crate::Lineage,
         result: &Body<T>,
-        (cut_off, removed): (&[Cell], &[(&Body<T>, Vec<Cell>)]),
+        (cut_off, removed): (&[Cell], &[CutIn<'_, T>]),
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) -> Vec<(u32, Cell)> {
