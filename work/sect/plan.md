@@ -63,7 +63,9 @@ begun is finished, and nothing new was begun. `log.md` has the entries.
   `docs/opus-first-log/rows/PR-11224.md` is owed as its LAST commit. Before the
   merge: a reviewer's word on the certificate edits at 76909a760f, both
   reviewers' sweeps against main with no loss, `sweep` at 1e-9 and 1e-6, and a
-  body that says what they show.
+  body that says what they show. The SSI lane stacked on it (PR 11627)
+  reports three red gates and five `geom-brep` rows red at 1e-6 that main
+  passes, in the PR's comments: both are cured or answered first.
 
 **Then, in order:**
 
