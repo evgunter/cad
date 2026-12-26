@@ -176,6 +176,12 @@ impl Arrow {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many graphs this thread has built.
+    pub(crate) static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// **A document as its recipe graph** ([`RecipeGraph::of`]).
 #[derive(Clone, Debug)]
 pub struct RecipeGraph {
@@ -204,19 +210,8 @@ impl RecipeGraph {
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
     ) -> Self {
-        Self::sharing(doc, evaluation, files, &[])
-    }
-
-    /// [`Self::of`], each box whose row is among `built` wearing that
-    /// row as it is: a row the frame built once already
-    /// (`DocSession::failed_rows`) is not built a second time.
-    #[must_use]
-    pub fn sharing(
-        doc: &Doc<ProfileProgram>,
-        evaluation: Option<&Evaluation<f64>>,
-        files: &PartFiles,
-        built: &[(RecipeNodeId, nodes::NodeRow)],
-    ) -> Self {
+        #[cfg(test)]
+        BUILT.with(|built| built.set(built.get() + 1));
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
@@ -226,10 +221,7 @@ impl RecipeGraph {
                 continue;
             };
             boxes.push(GraphBox {
-                row: built
-                    .iter()
-                    .find_map(|(at, row)| (*at == id).then(|| row.clone()))
-                    .unwrap_or_else(|| nodes::row(doc, index, id, node, evaluation, files)),
+                row: nodes::row(doc, index, id, node, evaluation, files),
                 cause: evaluation.and_then(|ev| nodes::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),
@@ -271,6 +263,29 @@ impl RecipeGraph {
             space_of,
             members,
         }
+    }
+
+    /// The box of each of `built` wears that row as it is: one that the
+    /// frame has built and dressed already.
+    #[must_use]
+    pub fn wearing(mut self, built: &[(RecipeNodeId, nodes::NodeRow)]) -> Self {
+        for (id, row) in built {
+            if let Some(&at) = self.at.get(id) {
+                self.boxes[at].row = row.clone();
+            }
+        }
+        self
+    }
+
+    /// All that the graph holds, to compare, its maps in box order.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> String {
+        let mut said = format!("{:?}\n{:?}\n{:?}\n", self.boxes, self.reads, self.readers);
+        for id in self.boxes.iter().map(GraphBox::id) {
+            let place = (self.at.get(&id), self.space_of(id), self.members_of(id));
+            said += &format!("{place:?}\n");
+        }
+        said
     }
 
     /// The boxes, in document order.

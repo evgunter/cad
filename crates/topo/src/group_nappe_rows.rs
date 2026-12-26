@@ -78,7 +78,7 @@ fn a_chart_on_one_side_of_its_apex_answers_with_a_corner_at_it() {
 }
 
 /// **A box that answers holds no member that answers otherwise or
-/// refuses.** 783 of 2,051 did while a face left undecided was passed over.
+/// refuses, and each leaves its record.** 783 of 2,051 did while a face left undecided was passed over.
 #[test]
 fn a_chart_read_over_a_box_is_read_so_at_every_member() {
     fn read<T: Decide>(p: T, built: &Cones<T>, at: [(f64, f64); 4]) -> Option<Nappe> {
@@ -90,13 +90,12 @@ fn a_chart_read_over_a_box_is_read_so_at_every_member() {
     let mut draw = Draw(0x1050_2007);
     let mut tally = Tally::default();
     let mut said = std::collections::BTreeMap::new();
-    let eps = Tol::witness().eps();
     for _ in 0..5_000 {
         let at = [(); 4].map(|()| (draw.near(Tol::witness()), draw.pick(&[0.0, 0.0, 1.0, -1.0])));
-        let half = draw.pick(&[0.1 * eps, 0.6 * eps, 3.0 * eps, 10.0 * eps, 1e-6, 1e-4]);
+        let half = draw.half(Tol::witness());
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| {
                 let got = read(p, &i, at);
                 *said.entry(format!("{got:?}")).or_insert(0) += 1;
@@ -107,9 +106,6 @@ fn a_chart_read_over_a_box_is_read_so_at_every_member() {
         );
     }
     eprintln!("group_nappe: {said:?} {tally:?}");
-    assert!(
-        tally.answered > 200 && said.len() == 3,
-        "{said:?} {tally:?}"
-    );
-    assert_eq!((tally.wrong, tally.refused), (0, 0), "{:?}", tally.shown);
+    assert_eq!(said.len(), 3, "{said:?}");
+    tally.holds("group_nappe", 200);
 }

@@ -2021,7 +2021,7 @@ mod tests {
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {

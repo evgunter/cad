@@ -32,11 +32,12 @@
 //!   `QUAD_TARGET_LEN_FACTOR` — or excused by name in
 //!   `EPS_COUPLED_UNRULED` (empty today): the ADDED direction, closed
 //!   for those spellings in these sources and for nothing wider;
-//! - **every funnel call in these sources is a parsed mint or the
-//!   function's own declaration** (`classify_len_as` in the lanes,
-//!   `decide_reported` in topo's measurement door) — a site respelled
-//!   out of the parse reds rather than dropping quietly out of the
-//!   population every pin above quantifies over.
+//! - **every funnel call in these sources is a parsed mint**
+//!   (`k_stats::decide` in the lanes, `decide_reported` in topo's
+//!   measurement door) — a site respelled out of the parse, or one through
+//!   another of `k_stats`' `decide_*` doors in the lanes, reds rather than
+//!   dropping quietly out of the population every pin above quantifies
+//!   over.
 //!
 //! "These sources" is their KERNEL code: each file's
 //! `#[cfg(test)] mod tests` is blanked out of the views first
@@ -92,9 +93,9 @@ use std::sync::OnceLock;
 use test_utils::source;
 
 /// **How a source spells its mints**: the funnel call a mint is, the
-/// call's bare name and its declaration head (where the source declares
-/// it). A mint's name is its first argument as written: the variant, or
-/// at topo's measurement door the parameter its callers hand it.
+/// call's bare name. A mint's name is its first argument as written: the
+/// variant, or at topo's measurement door the parameter its callers hand
+/// it.
 #[derive(Clone, Copy)]
 struct MintSpelling {
     /// The call that mints a predicate name, whose first argument IS the
@@ -102,23 +103,20 @@ struct MintSpelling {
     call: &'static str,
     /// The call's bare name.
     bare: &'static str,
-    /// The head of its declaration, where the source declares it.
-    decl: Option<&'static str>,
 }
 
-/// The lanes' spelling: `props/quad/run.rs`'s funnel wrapper over
-/// `geom_core::k_stats::decide`.
+/// The lanes' spelling: the funnel itself. Its bare name is a prefix of
+/// `k_stats`' other `decide_*` doors, so a lane that decides through one
+/// of those reds until this table says how it is read.
 const LANE_MINTS: MintSpelling = MintSpelling {
-    call: "classify_len_as::<_, T>(",
-    bare: "classify_len_as",
-    decl: Some("fn classify_len_as"),
+    call: "k_stats::decide(",
+    bare: "k_stats::decide",
 };
 
 /// topo's measurement door's spelling: the funnel's reporting call.
 const DOOR_MINTS: MintSpelling = MintSpelling {
     call: "decide_reported(",
     bare: "decide_reported",
-    decl: None,
 };
 
 /// Every kernel source the roster's names are minted in, as
@@ -201,12 +199,12 @@ fn mint_files() -> &'static [(usize, String, String)] {
 
 /// The call the lanes mint with, as the pins below name it.
 ///
-/// [`mint_sites`] parses a source's call exactly; its bare name and
-/// declaration head are what make that parse's COVERAGE checkable.
-/// Every occurrence of the bare name in a source must be a parsed call
-/// or the declaration itself, so a site respelled `classify_len_as:: <_, T>(`
-/// — still a call, no longer the spelling — reds rather than silently
-/// leaving the population the other pins quantify over.
+/// [`mint_sites`] parses a source's call exactly; its bare name is what
+/// makes that parse's COVERAGE checkable. Every occurrence of the bare
+/// name in a source must be a parsed call, so a site respelled
+/// `k_stats::decide::<_, T>(` — still a call, no longer the spelling —
+/// reds rather than silently leaving the population the other pins
+/// quantify over.
 const MINT_CALL: &str = LANE_MINTS.call;
 
 /// A `(code_only, code_and_literals)` pair per [`mint_files`] file,
@@ -226,9 +224,8 @@ fn source_views(cache: &'static OnceLock<Vec<(String, String)>>) -> &'static [(S
 /// **The roster pins KERNEL mints.** A call inside the source file's
 /// own test module is a test's, and counting it would make the census
 /// depend on how tests are written: a test that calls the funnel at a
-/// concrete scalar (`classify_len_as::<f64>(`) is neither a [`MINT_CALL`]
-/// site nor the declaration, and reds the coverage check over code the
-/// kernel never runs.
+/// concrete scalar (`k_stats::decide::<_, f64>(`) is no [`MINT_CALL`]
+/// site, and reds the coverage check over code the kernel never runs.
 ///
 /// **Blanked rather than stripped**, as the views themselves are, so
 /// every offset still means the same byte in `text`. **And exact**: the
@@ -328,10 +325,9 @@ struct Mint {
 /// `balanced_end` and `top_level_split` ARE the parse.
 ///
 /// **And the parse must cover the file.** Every `spelling.bare` in
-/// `code` is either a site this returns or the declaration head, else
-/// this refuses. Without that check a respelled call is not a failure but an
-/// absence, and every pin downstream quantifies over a smaller
-/// population without saying so.
+/// `code` is a site this returns, else this refuses. Without that check a
+/// respelled call is not a failure but an absence, and every pin
+/// downstream quantifies over a smaller population without saying so.
 fn mint_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str) -> Vec<Mint> {
     let sites = parse_sites(spelling, code, literals, searched);
     assert!(
@@ -347,7 +343,7 @@ fn mint_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str
 /// that `code` mint at all: a file under a directory entry of
 /// [`MINT_SOURCES`] may mint nothing, as long as the directory mints.
 fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str) -> Vec<Mint> {
-    let MintSpelling { call, bare, decl } = spelling;
+    let MintSpelling { call, bare } = spelling;
     assert_eq!(
         code.len(),
         literals.len(),
@@ -377,18 +373,11 @@ fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &st
         })
         .collect();
     for (at, _) in code.match_indices(bare) {
-        let is_call = sites.iter().any(|m| m.at == at);
-        let is_decl = decl.is_some_and(|decl| {
-            (at + bare.len())
-                .checked_sub(decl.len())
-                .is_some_and(|d| code[d..].starts_with(decl))
-        });
         assert!(
-            is_call || is_decl,
-            "`{bare}` occurs in {searched} at byte {at}, spelled {:?} — neither a \
-             `{call}` site this parse read nor the {decl:?} declaration. A call the \
-             parse cannot see leaves every pin over these mints quantifying over fewer sites \
-             without reddening",
+            sites.iter().any(|m| m.at == at),
+            "`{bare}` occurs in {searched} at byte {at}, spelled {:?} — not a \
+             `{call}` site this parse read. A call the parse cannot see leaves every pin \
+             over these mints quantifying over fewer sites without reddening",
             &code[at..code.len().min(at + call.len() + 8)]
         );
     }
@@ -559,12 +548,11 @@ fn no_production_door_states_an_eps_derived_resolution() {
 #[test]
 fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     let decoyed = concat!(
-        "/// classify_len_as::<_, T>(\"decoy_doc\", Margin::of(target_len - w), band)\n",
-        "const Q: &str = \"classify_len_as::<_, T>(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
-        "fn classify_len_as<T: Decide>(n: &str, m: Margin, b: Band) -> R { decide(n, m, b) }\n",
-        "    if classify_len_as::<_, T>(\n        \"props_quad_converged\",\n",
+        "/// k_stats::decide(\"decoy_doc\", Margin::of(target_len - w), band)\n",
+        "const Q: &str = \"k_stats::decide(\\\"decoy_str\\\", Margin::of(x), band)\";\n",
+        "    if k_stats::decide(\n        \"props_quad_converged\",\n",
         "        Margin::of(target_len - width_len),\n        band,\n    )? == Sign::Positive\n",
-        "    { classify_len_as::<_, T>(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
+        "    { k_stats::decide(\"props_quad_face_extent\", Margin::over_lever(a, p), band)?; }\n"
     );
     assert_eq!(
         decoyed.matches(MINT_CALL).count(),
@@ -591,10 +579,7 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
     );
 
     // A call the parse cannot read is a refusal, not an absence.
-    let respelled = decoyed.replace(
-        "if classify_len_as::<_, T>(",
-        "if classify_len_as:: <_, T>(",
-    );
+    let respelled = decoyed.replace("if k_stats::decide(", "if k_stats::decide::<_, T>(");
     let refused = std::panic::catch_unwind(|| {
         mint_sites(
             LANE_MINTS,
@@ -608,14 +593,15 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
         .downcast_ref::<String>()
         .expect("the refusal carries its message");
     assert!(
-        refused.contains("neither a") && refused.contains("the respelled fixture"),
+        refused.contains("not a `k_stats::decide(` site")
+            && refused.contains("the respelled fixture"),
         "the coverage refusal names what it could not read, and where: {refused}"
     );
 
     // A mint short a rostered name reds the roster check, and the
     // refusal names what WAS minted — so a fixture minting some other
     // name is not interchangeable with this one.
-    let short = "let x = classify_len_as::<_, T>(\"other_name\", Margin::of(m), b);";
+    let short = "let x = k_stats::decide(\"other_name\", Margin::of(m), b);";
     let minted = mint_sites(
         LANE_MINTS,
         &source::code_only(short),
@@ -650,19 +636,19 @@ fn the_pin_reads_a_mint_a_respelling_and_a_missing_name_red_it() {
 #[test]
 fn the_test_module_exclusion_blanks_the_module_and_no_kernel_mint() {
     let fixture = concat!(
-        "fn before<T: Decide>() { classify_len_as::<_, T>(\"before_tests\", Margin::of(a), band); }\n",
+        "fn before<T: Decide>() { k_stats::decide(\"before_tests\", Margin::of(a), band); }\n",
         "fn hooked<T: Decide>() {\n",
         "    #[cfg(test)]\n",
         "    tests::HOOK.with(|h| h.set(true));\n",
-        "    classify_len_as::<_, T>(\"after_a_test_hook\", Margin::of(b), band);\n",
+        "    k_stats::decide(\"after_a_test_hook\", Margin::of(b), band);\n",
         "}\n",
         "#[cfg(test)]\n",
         "#[allow(clippy::unwrap_used)]\n",
         "mod tests {\n",
-        "    fn pins() { classify_len_as::<f64>(\"a_test_call\", Margin::of(c), band); }\n",
-        "    fn nested() { if x { classify_len_as::<_, T>(\"in_tests\", Margin::of(d), band); } }\n",
+        "    fn pins() { k_stats::decide::<_, f64>(\"a_test_call\", Margin::of(c), band); }\n",
+        "    fn nested() { if x { k_stats::decide(\"in_tests\", Margin::of(d), band); } }\n",
         "}\n",
-        "fn after<T: Decide>() { classify_len_as::<_, T>(\"after_tests\", Margin::of(e), band); }\n",
+        "fn after<T: Decide>() { k_stats::decide(\"after_tests\", Margin::of(e), band); }\n",
     );
 
     // Unexcluded, the test's concrete-scalar call is what reds the
@@ -675,12 +661,12 @@ fn the_test_module_exclusion_blanks_the_module_and_no_kernel_mint() {
             "the unexcluded fixture",
         )
     })
-    .expect_err("a test's `classify_len_as::<f64>(` is neither a parsed site nor the declaration");
+    .expect_err("a test's `k_stats::decide::<_, f64>(` is no parsed site");
     let unexcluded = unexcluded
         .downcast_ref::<String>()
         .expect("the refusal carries its message");
     assert!(
-        unexcluded.contains("classify_len_as::<f64>("),
+        unexcluded.contains("k_stats::decide::<_, f64"),
         "the refusal quotes the test's spelling: {unexcluded}"
     );
 

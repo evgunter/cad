@@ -38,6 +38,17 @@ pub enum ValueView<'a, X> {
     Stripped(X),
 }
 
+impl<X: Clone> ValueView<'_, X> {
+    /// The value to keep: a clone of the one borrowed, or the copy itself.
+    #[must_use]
+    pub fn into_owned(self) -> X {
+        match self {
+            Self::Same(x) => x.clone(),
+            Self::Stripped(x) => x,
+        }
+    }
+}
+
 impl<X> Deref for ValueView<'_, X> {
     type Target = X;
 
@@ -285,7 +296,7 @@ mod tests {
     ///
     /// Taking the value scalar is not the fault: a method that takes it
     /// and returns a selection is the rule kept, as
-    /// `geom_brep::ScalarLanes::within_band` is (`Self::Value` curves in,
+    /// `geom_brep::ValueLanes::within_band` is (`Self::Value` curves in,
     /// a band reading out), so the row guards the pair, a value scalar
     /// in and `Self` out.
     ///

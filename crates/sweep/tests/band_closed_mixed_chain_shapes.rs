@@ -734,12 +734,13 @@ fn a_hole_beside_the_rim_builds_where_it_clears_the_strips() {
 }
 
 /// **A crease at one corner**: the arc between the same feet sweeps `δ`
-/// short of the turn. A definite crease refuses at predicate 4; one well
-/// below the run's band (a hundredth of its ε, at every eps row) is the
-/// input's tolerance, and builds.
+/// short of the turn, well below the run's band (a hundredth of its ε, at
+/// every eps row): the input's tolerance, and the rim builds as one chain.
+/// A definite crease is a corner of its own
+/// (`band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`).
 #[test]
-fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
-    for delta in [0.2, tol().eps() * 1e-2, tol().eps() * 1e-4] {
+fn a_corner_creased_below_the_band_builds() {
+    for delta in [tol().eps() * 1e-2, tol().eps() * 1e-4] {
         let o = rounded(
             &[(-1.0, -0.6), (1.0, -0.6), (1.0, 0.6), (-1.0, 0.6)],
             &[0.3; 4],
@@ -748,17 +749,9 @@ fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
         let body = prism::<f64>(&o, 0.0, 0.5);
         let rim = rim_where(&body, 0.5, |_| true);
         let got = fillet_edges(&at_rest(&body, tol()), &rim, 0.1, tol());
-        if delta > 1e-3 {
-            assert!(
-                matches!(&got, Err(e) if matches!(e.error, BlendError::ChainNotG1 { .. })),
-                "δ = {delta}: a definite crease refuses at predicate 4, got {:?}",
-                got.as_ref().map(|_| ()).map_err(|e| &e.error)
-            );
-        } else {
-            let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
-            validate_geometric(&out.body, tol())
-                .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
-        }
+        let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
+        validate_geometric(&out.body, tol())
+            .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
     }
 }
 
