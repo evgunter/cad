@@ -16477,6 +16477,8 @@ fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
 /// be**: two points within the band's zero of the plane are at most two of them
 /// apart in height, and the edge climbs evenly. An edge that climbs no more than
 /// that from end to end, or is at one height throughout, can be on it whole.
+/// Where the edge stands is not asked: one in band of the plane throughout is
+/// left to its ends, which refuse.
 fn longest_on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> T {
     let zeros = band.zero_width().times(geom_core::lit!(2.0)).at::<T>();
     let climb = (off_plane_at(e, f, e.len) - off_plane_at(e, f, T::zero())).abs();
