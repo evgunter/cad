@@ -2,9 +2,10 @@
 id: main-red-golden-cads-product-moved-in-the-migrated-world-row
 kind: issue
 title: main red: the_migrated_world_is_the_pre_c_product finds golden.cad's product moved
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+closed: 2026-12-25
 ---
 
 
@@ -24,3 +25,7 @@ agree with their records (`print_product_rows` prints every row).
 same table at PR 9413's arena order (the same points in another order). This
 one stood behind them. Whoever re-cuts it says whether only the order moved,
 as the note on `PRE_C` asks.
+
+## Closed (GREEN, lane B, round 9)
+
+Bisected locally (`--all-features`, the default ε) to SHELL's PR 10439 (`e7e96891d8c`; green at `a49f608ca5b` just before it, as in the 12-24 nightly). That PR leaves a shell's opened face where it is, and golden.cad holds a shell. Its product, printed point by point at both merges, is the same 50 points bit for bit, with the same counts (4 solids, 45 faces, 88 edges, 50 vertices); only four of the cavity's points at the opening (arena slots 45, 47, 48 and 49) are minted in another order. So the record is re-cut to `200ec33b3cae82e8/154` with that note, as `PRE_C` asks.
