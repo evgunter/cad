@@ -57,7 +57,8 @@ pub const RADIUS: f64 = 1.25e-3;
 /// The nominal web: `SPACING − 2·RADIUS` = 0.6 mm.
 pub const WEB: f64 = SPACING - 2.0 * RADIUS;
 
-/// The study the machinist writes down: ±0.05 mm on the hole spacing…
+/// The study the machinist writes down: ±0.05 mm on each hole's centre, so
+/// ±0.1 mm on the spacing…
 pub const SPACING_HALF_WIDTH: f64 = 5.0e-5;
 /// …σ = 0.01 mm on each radius…
 pub const RADIUS_SIGMA: f64 = 1.0e-5;
@@ -68,8 +69,8 @@ pub const WEB_BOUND: f64 = WEB - 1.0e-4;
 /// [`pncad::analysis::AnalysisPolicy`]'s quantile of a normal.
 pub const RADIUS_REACH: f64 = 3.0 * RADIUS_SIGMA;
 /// How far the web can fall below its nominal over the whole study: the
-/// spacing's half-width moves each hole, and each radius takes its own
-/// reach.
+/// two centres close in by [`SPACING_HALF_WIDTH`] each, and each radius
+/// takes its own reach.
 pub const WEB_SWING: f64 = 2.0 * SPACING_HALF_WIDTH + 2.0 * RADIUS_REACH;
 
 /// **The widest box of this plate that certifies whole, as a fraction
@@ -119,8 +120,8 @@ pub struct Plate {
 }
 
 /// **The real study**: the plate the machinist's numbers describe —
-/// the one [`crate::tolerance`]'s stop 1 analyzes, [`crate::mcplate`]
-/// draws, and the gallery writes.
+/// the one that [`crate::tolerance`] analyzes, [`crate::mcplate`] draws,
+/// and the gallery writes.
 pub fn real_study(tol: Tol) -> Plate {
     plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol)
 }
@@ -172,16 +173,17 @@ fn build_doc(
         // a declared variable has to be told its dimension to be read.
         Ok::<_, EditError>(Formula::var(id, Dimension::Length))
     };
-    // The hole spacing: a UNIFORM tolerance, the machinist's ±.
-    let spacing = Distribution::Uniform {
+    // Each hole's centre stands half the spacing from the middle, and
+    // the half carries a UNIFORM tolerance, the machinist's ±: the
+    // spacing varies by twice it.
+    let centre = Distribution::Uniform {
         lo: -spacing_half_width,
         hi: spacing_half_width,
     };
-    let half_spacing = size("half_spacing", SPACING / 2.0, spacing)?;
+    let half_spacing = size("half_spacing", SPACING / 2.0, centre)?;
     // The two radii: INDEPENDENT normals. Independent because they are
     // two names (PL6), which is what makes the RSS's root-sum-square
-    // differ from the worst case's linear sum — the whole subject of
-    // stop 2.
+    // differ from the worst case's linear sum.
     let radius = Distribution::Normal {
         sigma: radius_sigma,
     };
