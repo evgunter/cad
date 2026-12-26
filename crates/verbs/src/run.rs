@@ -602,7 +602,7 @@ impl<T: DoorScalar> Draft<T> {
             // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made: drafted.made,
         })
     }
 }

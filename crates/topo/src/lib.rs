@@ -230,6 +230,7 @@ mod finish;
 mod fit_mutants;
 #[cfg(test)]
 pub(crate) mod fixtures;
+mod flat_region;
 pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
@@ -2102,6 +2103,7 @@ pub use finish::{
 };
 #[cfg(debug_assertions)]
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
+pub use flat_region::{FlatFace, FlatRegion, HalfSpace, Hollow, Sheet};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;

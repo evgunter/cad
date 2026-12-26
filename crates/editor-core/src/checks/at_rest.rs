@@ -77,7 +77,7 @@ pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_find
 /// What to do about material an operation adds to one piece that reaches
 /// another, or may.
 pub(super) const ADDED_RECOURSE: &str = "Recourse: move one piece clear of the other, or make what \
-     the operation adds smaller: a fillet's radius, a chamfer's distance";
+     the operation adds smaller: a fillet's radius, a chamfer's distance, a draft's angle";
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check

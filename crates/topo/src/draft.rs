@@ -82,9 +82,18 @@
 //!   which is more than has to be refused (`runs_forward`);
 //! - **two walls interfere**: two faces, one of them changed, meet away
 //!   from where they are joined ([`DraftError::Interfere`]), or a wall
-//!   has passed a whole feature without crossing it, or has carried its
-//!   own solid into another ([`DraftError::Passes`]). The question is of
-//!   the faces, never of the planes run on past their edges.
+//!   has passed a whole feature of its own solid without crossing it
+//!   ([`DraftError::Passes`]). The question is of the faces, never of the
+//!   planes run on past their edges.
+//!
+//! # A body of several solids
+//!
+//! A draft acts on each solid by itself (`docs/DESIGN.md`
+//! `[operations.operators]`), so each question above is asked within one
+//! solid. What the draft made is read against the other solids and refuses
+//! nothing ([`Drafted::made`]): a touch of a cell it changed is recorded, in
+//! place of any record that such a cell held, and material it added that
+//! overlaps another solid is stated (`draft/added.rs`).
 //!
 //! # Why the body that comes back does not cross itself
 //!
@@ -106,7 +115,7 @@
 //!    clearance engine. That covers what 1 leaves out, a straight edge
 //!    that meets a curved edge of its own loop: the face across the
 //!    straight edge meets the curved face there;
-//! 4. **every two shells stand to each other as they stood.** By 3 their
+//! 4. **every two shells of a solid stand to each other as they stood.** By 3 their
 //!    surfaces are apart, so one vertex of each says whether either is
 //!    inside the other, and both are asked.
 //!
@@ -132,6 +141,8 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_together::{CornerMiss, corner_arms, solve_planar_corner};
 use crate::replace_face::ReplaceFaceError;
+
+mod added;
 
 geom_core::decisions! {
     /// What a draft reads of its walls, edges and features.
@@ -183,6 +194,11 @@ pub struct Draft<T: Real> {
 pub struct Drafted<T: crate::props::AtRestPolicy> {
     /// The drafted body, finished. Every key is the operand's.
     pub body: T::Finished,
+    /// What the gate read of the cells the draft changed, against the other
+    /// solids, and what the material it added does to them
+    /// ([`crate::MadeRead`]). A record of the body cites a row of it by its
+    /// place, a draft deciding no coincidence of its own.
+    pub made: crate::MadeRead,
     /// The operand's geometry, which a record is carried by.
     source: crate::SourceGeometry,
 }
@@ -382,9 +398,9 @@ pub enum DraftError<T: Real> {
         /// The other face.
         other: FaceKey,
     },
-    /// A wall has moved past a whole feature (a pocket, a boss, a void or
-    /// another solid) without crossing it, or has carried its own solid
-    /// or feature past another.
+    /// A wall has moved past a whole feature of its solid (a pocket, a boss
+    /// or a void) without crossing it, or has carried its own feature past
+    /// another.
     Passes {
         /// The drafted wall, where one wall is known to have done it: where
         /// several moved at once, none is.
@@ -416,7 +432,8 @@ pub enum DraftError<T: Real> {
         /// The containment reading's refusal.
         error: Box<crate::PointInSolidError>,
     },
-    /// A touch the body records is on a face the draft changes.
+    /// A touch the body records between two cells of one solid is on a face
+    /// the draft changes.
     RecordedTouch {
         /// A drafted wall.
         wall: FaceKey,
@@ -424,7 +441,7 @@ pub enum DraftError<T: Real> {
         cell: Cell,
     },
     /// A corner of a face the draft changes shares its point with another
-    /// vertex.
+    /// vertex of its solid.
     SharedPoint {
         /// A drafted wall, at the corner where one is.
         wall: FaceKey,
@@ -951,12 +968,42 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 
     // ---- One finish. ----
     let lineage = crate::Lineage::new().from_source(source.clone());
-    let carried = crate::FinishedBody::records(operand)
-        .carried_through(0, &lineage, &staged, band, T::region_lane())
-        .map_err(|refusal| DraftError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(staged).recording(carried), tol)
-        .map_err(|findings| DraftError::NotValid { findings })?;
-    Ok(Drafted { body, source })
+    let carried = carried_records(operand, &lineage, &staged, band)?;
+    let material = added::added_material((body, &staged), &plan, band, tol);
+    // A draft decides no coincidence, so its gate's rows are its first.
+    let made = crate::Made::of(body, &lineage, &staged, 0, material);
+    let crate::FinishedMade { body, read } =
+        T::finish_made(crate::Built::of(staged).recording(carried), &made, tol)
+            .map_err(|findings| DraftError::NotValid { findings })?;
+    Ok(Drafted {
+        body,
+        made: read,
+        source,
+    })
+}
+
+/// **The operand's records on the drafted body**, less each touch of two
+/// solids that a changed cell is part of: the gate reads that pair again, and
+/// records it where it still touches ([`crate::Made`]).
+fn carried_records<T: crate::props::AtRestPolicy>(
+    operand: &T::Finished,
+    lineage: &crate::Lineage,
+    staged: &Body<T>,
+    band: Band,
+) -> Result<crate::ContactRecords, DraftError<T>> {
+    let body: &Body<T> = operand;
+    let records = crate::FinishedBody::records(operand);
+    let cells = crate::made::MadeCells::of(body, lineage, staged);
+    let of = |cell| (cell, crate::census_cell_solid(staged, cell));
+    let kept: Vec<usize> = records
+        .cell_pairs()
+        .enumerate()
+        .filter(|&(_, (a, b))| !cells.reads(of(a), of(b)))
+        .map(|(k, _)| k)
+        .collect();
+    records
+        .carried_through_only(&kept, 0, lineage, staged, band, T::region_lane())
+        .map_err(|refusal| DraftError::Carry { refusal })
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
@@ -1554,10 +1601,12 @@ fn passed_at<T: Real>(
     }
 }
 
-/// **No recorded touch, and no shared point, is on a face the draft
-/// changes.** Whether a touch holds after its wall turned, or two corners
-/// on one point part, is not decided here, and the interference reading
-/// would take a touch that stands still on a changed face for a new one.
+/// **No recorded touch, and no shared point, of one solid is on a face the
+/// draft changes.** Whether such a touch holds after its wall turned, or two
+/// corners on one point part, is not decided here, and the interference
+/// reading would take a touch that stands still on a changed face for a new
+/// one. One of two solids is read again at the gate ([`carried_records`]),
+/// and their corners part.
 fn untouched_records<T: Real>(
     body: &Body<T>,
     mut touches: impl Iterator<Item = (Cell, Cell)>,
@@ -1571,12 +1620,18 @@ fn untouched_records<T: Real>(
             .iter()
             .any(|f| plan.changed.contains(f))
     };
-    if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)) {
+    let solid = |cell| crate::census_cell_solid(body, cell);
+    if let Some(cell) = touches
+        .find_map(|(a, b)| (solid(a) == solid(b)).then(|| [a, b].into_iter().find(changes))?)
+    {
         return Err(DraftError::RecordedTouch { wall, cell });
     }
     let groups =
         crate::replace_face::group_by_point(body, body.vertices().map(|(vertex, _)| vertex));
-    for group in groups.iter().filter(|g| g.len() > 1) {
+    let of_one_solid = groups
+        .iter()
+        .flat_map(|group| crate::replace_face::split_by_solid(body, group));
+    for group in of_one_solid.filter(|g| g.len() > 1) {
         if let Some(&vertex) = group.iter().find(|&&v| changes(&Cell::Vertex(v))) {
             let other = if group[0] == vertex {
                 group[1]
@@ -1598,9 +1653,8 @@ fn untouched_records<T: Real>(
     Ok(())
 }
 
-/// **No changed face meets another away from where they are joined**,
-/// over the whole body: two solids that stood apart may be brought
-/// together as two walls of one may.
+/// **No changed face meets another of its solid away from where they are
+/// joined.**
 ///
 /// Two planar faces are read by the shell's own reading
 /// ([`crate::shell::walls_cross`]), which is right for faces whose
@@ -1623,7 +1677,8 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
     for (i, a) in faces.iter().enumerate() {
         for b in &faces[i + 1..] {
-            if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
+            if a.solid != b.solid
+                || !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
                 || crate::shell::boxes_apart(a, b, band)
             {
                 continue;
@@ -1653,6 +1708,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         .collect();
     for face in plan.changed_walls_first() {
         for &curved in &curved_faces {
+            if staged.solid_of_face(curved) != staged.solid_of_face(face) {
+                continue;
+            }
             if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
                 continue;
             }
@@ -1887,11 +1945,10 @@ fn rings_nest<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
-/// **Every two shells stand to each other as they stood**, where the draft
-/// changes one of them. Their surfaces are apart ([`faces_stand_apart`]),
-/// so either is wholly inside the other or wholly outside it, and one
-/// vertex of each says which. Both are asked: a solid that moved whole into
-/// another holds no vertex of it.
+/// **Every two shells of a solid stand to each other as they stood**, where
+/// the draft changes one of them. Their surfaces are apart
+/// ([`faces_stand_apart`]), so either is wholly inside the other or wholly
+/// outside it, and one vertex of each says which. Both are asked.
 fn shells_nest<T: crate::props::CertifiedPolicy>(
     before: &Body<T>,
     after: &Body<T>,
@@ -1904,6 +1961,7 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
         shell: ShellKey,
         face: FaceKey,
         vertex: VertexKey,
+        solid: Option<crate::SolidKey>,
         changed: bool,
     }
     let shells: Vec<Seen> = after
@@ -1918,6 +1976,7 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
                 shell,
                 face,
                 vertex: vertices_of(after, face)[0],
+                solid: after.solid_of_face(face),
                 changed: after
                     .faces()
                     .filter(of)
@@ -1928,7 +1987,10 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
     for around in &shells {
         let mut faces = None;
         for of in &shells {
-            if around.shell == of.shell || !(around.changed || of.changed) {
+            if around.shell == of.shell
+                || around.solid != of.solid
+                || !(around.changed || of.changed)
+            {
                 continue;
             }
             let [was, is] = faces.get_or_insert_with(|| {
