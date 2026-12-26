@@ -2575,7 +2575,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|refusal| ShellError::Carry { refusal })?;
     // A shell decides no coincidence of its own, so its gate's rows are
     // its first.
-    let made = crate::Made::of(body, &lineage(&out_body, &naming), &out_body, 0);
+    let made = crate::Made::of(
+        body,
+        &lineage(&out_body, &naming),
+        &out_body,
+        0,
+        crate::AddedMaterial::Nothing,
+    );
     let crate::FinishedMade { body, read } =
         T::finish_made(crate::Built::of(out_body).recording(carried), &made, tol)
             .map_err(|findings| ShellError::NotValid { findings })?;
