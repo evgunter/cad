@@ -68,6 +68,7 @@ pub mod certify;
 pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
+pub mod coaxial_cones;
 pub mod conic_bend;
 pub(crate) mod conic_distance;
 pub mod contact;
@@ -161,6 +162,7 @@ pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
+pub mod shared_ruling;
 pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
@@ -192,6 +194,7 @@ pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
+pub use coaxial_cones::{CoaxialConesRead, coaxial_cones_circle};
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use conic_distance::ConicDistanceRead;
@@ -393,13 +396,16 @@ pub use reach::{
     ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
-pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use row_contact::{
+    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+};
 pub use section_circle::{
     CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,
     shared_section_circle,
 };
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
+pub use shared_ruling::{SharedRulingRead, TouchingRuling, may_cross_on_a_ruling, shared_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

@@ -2993,6 +2993,7 @@ mod tests {
                         above: lever(2e-3),
                     }),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(Vec3::new(0.0, 40.0, 0.0), z * 40.0)
             },
@@ -3040,6 +3041,7 @@ mod tests {
                     arm: geom_core::test_support::fixture_lever(40.0),
                     reach: DividerReach::Without(NoReach::CutWithoutFarSide),
                     bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+                    run: None,
                 },
                 ..chord_sector(z * 40.0, Vec3::new(-40.0, 0.0, 0.0))
             },
@@ -3968,7 +3970,8 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to a parity arc read in band. Dipped
+    /// material, and the pass goes on to the parity arcs, which read nothing:
+    /// halfway along either sheet the two are one within the band. Dipped
     /// `1.2·zero` at one point, in band, the reading hands no side and the
     /// cone reads the flank in band of A's face: its side. With the tie
     /// `0.9·zero`, the band decides the dip and the tie as slack does
@@ -3991,36 +3994,43 @@ mod tests {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        let (pa, fa) = face_on(crate::test_support_fixtures::plane(&[o, o + x, o + z], tol));
-        let (pb, fb) = face_on(crate::test_support_fixtures::plane(&[o, o + z, o + x], tol));
-        let sector = |base: Point3<f64>, start: Vec3<f64>, end: Vec3<f64>, face| BoolSector {
-            carried: None,
-            he: crate::entity::HalfEdgeKey::default(),
-            start,
-            end,
-            start_reach: BoundSupport::Chord {
-                base,
-                far: base + start,
-            },
-            end_reach: BoundSupport::Chord {
-                base,
-                far: base + end,
-            },
-            face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
-                start.cross(end).normalize(),
-                geom_brep::FaceSense::ALONG,
-            )),
-            arm: geom_core::test_support::fixture_lever(1.0),
-            bend: crate::bound_side::FaceBend::Plane,
+        // A under the plane `y = 0` and B over it, each with a face on it.
+        let block = |y: [f64; 2]| {
+            let corners = [(0.0, y[0]), (1.0, y[0]), (1.0, y[1]), (0.0, y[1])];
+            crate::test_support::prism_z::<f64>(&corners, 0.0, 1.0, tol)
         };
-        let sa = [sector(o, z, x, fa), sector(o, -y, z, fa)];
+        let (pa, pb) = (block([-1.0, 0.0]), block([0.0, 1.0]));
+        let (fa, fb) = (pa.side_faces[2], pb.side_faces[0]);
+        let (pa, pb) = (pa.body, pb.body);
+        let sector =
+            |body: &crate::Body<f64>, base: Point3<f64>, start: Vec3<f64>, end, face| BoolSector {
+                carried: None,
+                he: body.half_edges.keys().next().unwrap(),
+                start,
+                end,
+                start_reach: BoundSupport::Chord {
+                    base,
+                    far: base + start,
+                },
+                end_reach: BoundSupport::Chord {
+                    base,
+                    far: base + end,
+                },
+                face,
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    start.cross(end).normalize(),
+                    geom_brep::FaceSense::ALONG,
+                )),
+                arm: geom_core::test_support::fixture_lever(1.0),
+                bend: crate::bound_side::FaceBend::Plane,
+            };
+        let sa = [sector(&pa, o, z, x, fa), sector(&pa, o, -y, z, fa)];
         let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         let run = |tie: f64, d: f64| {
             let at = o + z * tie;
             let flank = Vec3::new(1.0, -d, 0.0).normalize();
-            let sb = [sector(at, z, -x, fb), sector(at, flank, z, fb)];
-            match resolve_edge_edge(
+            let sb = [sector(&pb, at, z, -x, fb), sector(&pb, at, flank, z, fb)];
+            resolve_edge_edge(
                 &sa,
                 &sb,
                 &pa,
@@ -4033,15 +4043,20 @@ mod tests {
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
-            ) {
-                Err(BooleanError::Escalated(asked)) => (asked.decision(), asked.reading()),
-                other => panic!("a typed escalation: {other:?}"),
-            }
+            )
+            .expect_err("a typed refusal")
         };
         // The corner's own reading: its predicate, and the sign it rejected.
-        let corner = |(d, diag): &(BooleanDecision, geom_core::Indeterminate)| {
-            matches!(d, BooleanDecision::Coincidence(Coincide::CornerBound, _))
+        let corner = |read: &BooleanError| match read {
+            BooleanError::Escalated(asked) => {
+                let diag = asked.reading();
+                matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::CornerBound, _)
+                )
                 .then(|| (diag.predicate, diag.margin.rejected_sign()))
+            }
+            _ => None,
         };
         let flush = run(0.0, 0.0);
         assert_eq!(
@@ -4057,8 +4072,11 @@ mod tests {
         let in_band = run(0.0, 1.2 * zero);
         assert!(
             matches!(
-                in_band.0,
-                BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                &in_band,
+                BooleanError::Escalated(asked) if matches!(
+                    asked.decision(),
+                    BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                )
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
@@ -4082,9 +4100,12 @@ mod tests {
         // way: the flank dips under A's face, `d = −1.5·zero` as the side
         // is read, so `[d − s, d + s] = [−2.4·zero, −0.6·zero]`, whose upper end
         // the band reads Zero.
-        let geom_core::ErrorTextReading::Enclosure { lo, hi } =
-            slack.1.margin.diagnostic_f64_for_error_text()
-        else {
+        let geom_core::ErrorTextReading::Enclosure { lo, hi } = (match &slack {
+            BooleanError::Escalated(asked) => {
+                asked.reading().margin.diagnostic_f64_for_error_text()
+            }
+            other => panic!("an escalation: {other:?}"),
+        }) else {
             panic!("an enclosure: {slack:?}");
         };
         assert!(

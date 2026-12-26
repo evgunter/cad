@@ -1054,6 +1054,8 @@ mod decide_7_rule_g_cost_interval;
 mod edit_refusal_recourse;
 #[path = "emit_crossing_sense.rs"]
 mod emit_crossing_sense;
+#[path = "emit_crossing_sense_at_a_tie.rs"]
+mod emit_crossing_sense_at_a_tie;
 #[path = "emit_curved_rim_chord.rs"]
 mod emit_curved_rim_chord;
 #[path = "emit_edge_piece_locality.rs"]

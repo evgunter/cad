@@ -29,12 +29,11 @@ Joining two curved parts is everyday authoring, so the row is P0.
 - A germ inside a face of each solid then falls to the straight-chord test
   (`join::face_pair_straight`, `crates/topo/src/boolean/join.rs`), which has
   no arm for the pair and refuses.
-- The pair's whole reading exists and certifies every branch, but keeps none
-  of their carriers: `NoCarrier::SplinePairWhole`
-  (`crates/geom-brep/src/pair_section/spline_pair.rs`). The interior-loop
-  guard is its only reader. A spline wall against an implicit partner keeps
-  its own (`ClassCarrier::Fitted`,
-  `crates/geom-brep/src/pair_section/spline_implicit/cells.rs`).
+- The pair's whole reading certifies every branch, and carries each on its
+  cells since 2026-12-25 (`ClassCarrier::Fitted`,
+  `crates/geom-brep/src/pair_section/cells.rs`, the code a spline wall's
+  section against an implicit partner is carried by). The interior-loop
+  guard is still its only reader.
 
 ## The stops behind it
 
@@ -62,7 +61,11 @@ in a scratch build that is not on any branch.
    along the section get boxes with equal pads, so the section leaves each
    box through the edge of two of its faces, and the at-rest certificate
    refuses `TubeNotOneArc`. Seen on the shifted barrel pair at 1.37e-12
-   only, among the poses that do not meet at 4.
+   only, among the poses that do not meet at 4. The same refusal stands at
+   1e-9 on a plainer pair, whose cause is not traced yet: the carry rows'
+   bulged wall (`y = 1.15 − 0.15·(z − 1)²`) against a flat sheet leaning
+   by 5e-4 along `x`. At height 1.145 it refuses in both orders, and at
+   1.148785 with the sheet first. Both read at 1e-6 and at 1.37e-12.
 
 ### Behind stop 4
 
@@ -101,3 +104,21 @@ subtract at 1e-9, the six reported ones among them. Eleven intersections
 agree with a sampled volume to within its spread (at most 3e-4 of the
 volume), and at every ε the results add up to the operands within their
 stated pads. No row pins any of this yet.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the five stops still stand in the code? Read for 1 and 3 only.
+
+- **Stop 3 looks fixed here.** `inside` (`crates/geom-brep/src/ssi/enclose.rs`)
+  now takes a window of no width as a part of the span (`lo == hi && a == b`),
+  and its doc says so. The refusal `PairTangency::Boundary` on the tilted
+  barrels and the prisms is likely gone with it; a run has to say.
+- **Stop 1 stands.** `pair_section::builds` is
+  `serves(a, b) || arm(a, b) == Arm::SplineImplicit`, whose doc says that two
+  spline walls are not among them, and `spline_pair.rs` still returns
+  `ClassCarrier::Unminted(NoCarrier::SplinePairWhole)`.
+- **Stop 2 stands, in another function.** The `ClassificationInvariant` for a
+  held spline pair is in `surfaces_verdict` (`crates/topo/src/boolean/ops.rs`),
+  which `pair_verdict` calls. Its reason is that the shared rows are found per
+  face pair (`spline_known::shared`), so carrying stop 1's section in the
+  table meets it at once.

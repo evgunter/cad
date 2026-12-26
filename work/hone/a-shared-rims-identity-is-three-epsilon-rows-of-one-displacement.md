@@ -48,3 +48,11 @@ spelling of that question and can read the same reading.
 ## Merged from `rim-identity-decides-centre-radius-and-axis-one-at-a-time` (2026-12-24, tracker clean-up)
 
 `same_circle` is mirrored by the test helper `rim_identity` in the same file, which moves with it. The other shape a fix could take is one margin carrying both terms, as `decide_across` (`crates/geom-brep/src/intersect.rs`) and `carrier_cyl_reach` (`crates/topo/src/boolean/carrier_eq.rs`) do.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so: `rim_wedge.rs` `same_circle` hands `read_identity` the radius, centre and levered-tilt margins as three separate data, and answers `Zero` with no reading of their sum.
+- The reading suggested above cannot be called from there today: `one_curve` and `one_curve_gap` (`geom-brep/src/curve_pair/pose.rs`) are both `pub(super)`, and take `&dyn Conic`, where `same_circle` holds two `Rim`s.
+- `one_curve` answers a plain `bool`, while `same_circle` returns the joint `MarginDiag` that `shared_rim` keeps, so a caller needs the margin out as well.
+- A nearer precedent is in `geom-brep/src/carrier_eq.rs`: its face-pair door reads the data's sum after every datum reads Zero, and names the case where the sum is past the band (`geom_core::ladder::data_beneath_sum`).
+- Next step: choose between exporting the conic gap with its margin and adding a sum after the three rows as `carrier_eq` does.

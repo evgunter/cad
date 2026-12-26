@@ -3905,7 +3905,7 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 /// the rest of the knots as unknowns: sound, but not the carrier's held
 /// ends, so an identity between the image's end and the carrier's does not
 /// discharge
-/// (`work/intent/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
+/// (`work/inlane/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
 ///
 /// # Panics
 ///

@@ -2,10 +2,11 @@
 id: a-failed-layout-write-can-lose-the-layout-before-it
 kind: issue
 title: a layout or preferences write that fails partway loses the file it says it kept
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P3
 cost: E
+branch: embedsmooth/quick-layoutsave
 ---
 
 

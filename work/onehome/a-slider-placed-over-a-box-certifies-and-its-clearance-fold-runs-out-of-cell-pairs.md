@@ -22,3 +22,12 @@ What is owed (CLEAR, the clearance sweep):
 - Either way, pin the row's verdict, which today only prints.
 
 Reproduce: `cargo nextest run -p editor-core --profile ci --ignore-default-filter --no-capture -E 'test(=m10_5_r1_probes_interval::e2e_a_real_tolerance_gets_a_holds_over_zero_leaves)'` on the stage-2 branch.
+
+## Read 2026-12-26 (nothing run)
+
+Is the verdict pinned now? No. In
+`e2e_a_real_tolerance_gets_a_holds_over_zero_leaves`
+(`crates/editor-core/tests/m10_5_r1_probes_interval.rs`) the non-empty arm
+still only prints the leaf count; every assertion is in the empty arm, so any
+verdict over a certified leaf passes. The doc and name still speak of zero
+leaves. Whether the pair budget still runs out needs a run.

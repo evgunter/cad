@@ -227,8 +227,9 @@ jobs:
             # The filter's selftest reads the script, the slow-set parser it
             # imports, and the member graph (a manifest edit is TIER=all).
             flag filter_selftest "touched '^scripts/(ci-filter|slow_set)\.py$'"
-            # k-lint's predicate roster reads its MINT_SOURCES as text, so an
-            # edit there is the roster's own subject too. The committed sweeps
+            # k-lint's stated-resolutions row reads the kernel's sources as
+            # text, and the measurement lanes and doors are where its subject
+            # would appear. The committed sweeps
             # under docs/ are read the same way, by tess-lint's baseline
             # census and k-lint's threshold provenance.
             flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
