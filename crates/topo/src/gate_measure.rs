@@ -83,7 +83,60 @@ pub fn held<T>(records: usize) {
     ));
 }
 
+/// MEASUREMENT ONLY: the vertex an Uncertified ask names, with each
+/// half-edge leaving it: its face, edge, carrier and far end.
+fn vertex_trace<T: geom_core::Real>(body: &Body<T>, v: crate::VertexKey, faces: &[FaceKey]) {
+    let cut = |s: String| -> String {
+        s.chars()
+            .take(260)
+            .collect::<String>()
+            .replace(['\t', '\n'], " ")
+    };
+    let point = body
+        .vertex_points()
+        .find(|(k, _)| *k == v)
+        .map(|(_, p)| format!("{p:?}"));
+    let mut line = format!(
+        "VERTEX\t{}\t{v:?}\t{}",
+        test_name(),
+        cut(format!("{point:?}"))
+    );
+    for &f in faces {
+        line += &format!(
+            "\tFACE {f:?} {}",
+            cut(format!("{:?}", body.face_surface(f).ok()))
+        );
+    }
+    for (he, h) in body.half_edges() {
+        if h.start != v {
+            continue;
+        }
+        let face = body.face_of_half_edge(he);
+        let far = body
+            .half_edge_end(he)
+            .and_then(|w| body.vertex_points().find(|(k, _)| *k == w).map(|(_, p)| p));
+        let curve = body
+            .stored_curve(h.edge)
+            .ok()
+            .map(|c| cut(format!("{c:?}")));
+        line += &format!(
+            "\tHE {he:?} face={face:?} edge={:?} far={far:?} curve={curve:?}",
+            h.edge
+        );
+    }
+    write(&(line + "\n"));
+}
+
 pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64) {
+    if let Embedding::Refused(R::Uncertified {
+        a,
+        b,
+        shared: SharedCell::Vertex(v),
+        ..
+    }) = &r.verdict
+    {
+        vertex_trace(body, *v, &[*a, *b]);
+    }
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
         Embedding::Crosses(c) => (
