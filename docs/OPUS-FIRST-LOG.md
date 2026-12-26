@@ -70,3 +70,10 @@ Rule 10's lines for single-reviewed units.
   review asked whether anything sound newly refuses, and found another class
   that did; its grid had no face that meets a point twice. Nobody ran the slow
   rows. Four lint gates were red as well, until PR 11269.
+- **2026-12-26, PR 11219** (SCALAR, M). It refused sound bodies that rest on a
+  plate at one point beside a corner on record, with nothing left to record: a
+  disc on its rim, a ball, a leaning ring, until PR 11319. No row went red,
+  because the rows' helper dropped every undecided pair. The first review
+  found one sound body newly refused, a ring on its lowest circle, and none of
+  these. The count that found them had been promised in the PR's body, and was
+  taken after the merge.

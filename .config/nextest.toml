@@ -4560,6 +4560,17 @@ failure-output = "immediate-final"
 # beside other builds, one at a time):
 #   1.42 s  sweep::all point_touch_records::a_join_hands_the_touch_on_f64
 #   2.75 s  sweep::all point_touch_records::a_join_hands_the_touch_on_interval
+# Shapes stood on a slab beside a corner of theirs, that corner on record
+# (this box, ci profile, side by side):
+#     30 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_spline_tube_stands_on_its_keel_near_its_end
+#     21 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_spline_wall_stands_on_its_rim
+#     10 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_leaning_ring_stands_beside_its_corner
+#    4.3 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_cone_stands_on_its_rim
+#    2.4 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_disc_stands_on_its_rim
+#    2.0 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_cylinder_stands_on_its_rim
+#    1.7 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_ball_stands_beside_its_pole
+#    8.8 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_gentle_lean_stands_beside_its_corner
+#    1.5 s  sweep::all a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_body_sunk_beside_its_corner_is_refused
 # A trim's corner a rounding off its chart, on each side of two charts, and the
 # cut loft whose wall lost its area so (local, alone):
 #    4.6 s  geom-brep props::quad::trimmed::tests::a_corner_a_rounding_off_the_chart_is_held_to_it
@@ -4650,6 +4661,7 @@ not (
   (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
   (binary_id(sweep::all) & test(=a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it)) |
+  (binary_id(sweep::all) & (test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_disc_stands_on_its_rim) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_cylinder_stands_on_its_rim) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_cone_stands_on_its_rim) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_spline_wall_stands_on_its_rim) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_ball_stands_beside_its_pole) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_leaning_ring_stands_beside_its_corner) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_spline_tube_stands_on_its_keel_near_its_end) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_gentle_lean_stands_beside_its_corner) | test(=a_body_beside_its_corner_is_sound_with_the_corner_on_record::a_body_sunk_beside_its_corner_is_refused))) |
   (binary_id(sweep::all) & (test(=point_touch_records::a_join_hands_the_touch_on_f64) | test(=point_touch_records::a_join_hands_the_touch_on_interval))) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
