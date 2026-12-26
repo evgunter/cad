@@ -11578,7 +11578,8 @@ fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
     if let (geom::Surface::Torus { frame: fa, .. }, geom::Surface::Torus { frame: fb, .. }) = (a, b)
     {
         let pose = geom_brep::axis_pose(fa.axis_line(), fb.axis_line(), |_| T::zero(), meet, band);
-        return Ok(matches!(pose, geom_brep::AxisPose::Coaxial { .. }));
+        let _ = pose;
+        return Ok(false);
     }
     Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
 }
