@@ -218,3 +218,97 @@ fn the_cut_floors_edge_stores_the_pair_of_two_near_parallel_records() {
          edge at {edge_x}, the pair's line at {line_x}"
     );
 }
+
+/// The prism over `outline`, from `bottom` to `top` plus `lean · ε` per
+/// unit of `x`.
+fn over(
+    what: &str,
+    outline: &[(f64, f64)],
+    (bottom, top): (f64, f64),
+    lean: f64,
+) -> AtRestBody<f64> {
+    let eps = tol().eps();
+    let mut body = topo::Body::<f64>::new();
+    topo::test_support::prism_ops(
+        &mut body,
+        outline,
+        (0.0, 1.0),
+        move |x, y, w| Point3::new(x, y, bottom + w * (top + lean * eps * x - bottom)),
+        topo::test_support::FaceGeometry::Certified,
+        tol(),
+    );
+    topo::test_support::describe_as_intersections(&mut body, tol());
+    finished(what, body, tol())
+}
+
+/// **The cut takes back the corner that the floor has against the leaning
+/// top.** Pins today's behaviour, a defect filed as
+/// `work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`.
+/// The slab's end is a point, `(1, 0)`, `(1.5, 0.5)`, `(1, 1)`, and the
+/// wall is cut out round it, so `A ∖ B`'s floor meets the leaning top
+/// along two edges at a right angle. Both store the `Intersection` of the
+/// two planes, and the join reads that as one line: the corner goes, and
+/// one edge runs from `(1, 0)` to `(1, 1)`. The body passes tier 3, at a
+/// volume within the band of the right one, with 10 vertices for 11, and its
+/// floor is the whole square `[1, 2] × [0, 1]`. With a hole through the slab in the triangle
+/// that the edge cuts off, the cut refuses its own result. Moves when that
+/// row is fixed.
+#[test]
+fn the_cut_takes_back_a_corner_between_two_near_parallel_tops() {
+    let end = [(1.0, 0.0), (1.5, 0.5), (1.0, 1.0)];
+    let slab = [(-50.0, 0.0), end[0], end[1], end[2], (-50.0, 1.0)];
+    let wall = [end[0], (2.0, 0.0), (2.0, 1.0), end[2], end[1]];
+    let tool = over("the wall's top half", &wall, (0.0, 1.0), 0.0);
+    let wall = over("the wall", &wall, (-1.0, 1.0), 0.0);
+    let slab = over("the slab", &slab, (-1.0, 0.0), 0.3);
+    let cut = match topo::subtract(&united(&slab, &wall), &tool, tol()) {
+        Ok(BooleanResult::Body(bb)) => bb.body,
+        other => panic!("the cut builds: {:?}", other.map(|_| ())),
+    };
+    assert_eq!(topo::validate_geometric(&cut, tol()), Ok(()));
+    let got = topo::test_support::volume_at("the cut", &cut, tol(), tol().eps()).volume;
+    assert!(close(got, 52.0), "the cut's volume {got}");
+    let points: Vec<Point3<f64>> = cut
+        .vertices()
+        .map(|(_, v)| *cut.get_point(v.point).expect("a vertex has a point"))
+        .collect();
+    let corner = points
+        .iter()
+        .any(|p| (p.x - 1.5).abs() < 0.1 && (p.y - 0.5).abs() < 0.1);
+    assert!(
+        points.len() == 10 && !corner,
+        "today the corner at (1.5, 0.5) is taken back, and 10 of 11 vertices are left \
+         (work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md); \
+         {} vertices, the corner there: {corner}",
+        points.len()
+    );
+    let across = cut.edges().any(|(e, _)| {
+        let (a, b) = cut.edge_vertices(e).expect("an edge has two ends");
+        let at = |v| {
+            *cut.get_point(cut.get_vertex(v).expect("its end").point)
+                .expect("its point")
+        };
+        let (a, b) = (at(a), at(b));
+        [a, b]
+            .iter()
+            .all(|p| (p.x - 1.0).abs() < 1e-3 && p.z.abs() < 1e-3)
+    });
+    assert!(
+        across,
+        "one edge runs from (1, 0) to (1, 1), across the corner"
+    );
+
+    let hole = [(1.1, 0.4), (1.3, 0.4), (1.3, 0.6), (1.1, 0.6)];
+    let holed = match topo::subtract(&slab, &over("the hole", &hole, (-2.0, 1.0), 0.0), tol()) {
+        Ok(BooleanResult::Body(bb)) => bb.body,
+        other => panic!("the hole is cut: {:?}", other.map(|_| ())),
+    };
+    let refused = match topo::subtract(&united(&holed, &wall), &tool, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => format!("{findings:?}"),
+        other => panic!(
+            "today the holed cut refuses its result: {:?}",
+            other.map(|_| ())
+        ),
+    };
+    assert!(refused.contains("RingOutsideOuter"), "{refused}");
+}
