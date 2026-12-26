@@ -417,8 +417,20 @@ pub(crate) struct TakenOff<T: geom_core::Real> {
     rims: BTreeMap<SurfaceKey, BTreeMap<EdgeKey, Rim>>,
     /// The corners the cuts ended at.
     freed: BTreeSet<VertexKey>,
+    /// Those of them that are inside an edge now that the cuts are off.
+    places: Vec<Place<T>>,
     /// What taking them off joined.
     trace: Trace,
+}
+
+/// A corner that a cut made on an edge of its wall.
+#[derive(Clone, Copy, Debug)]
+struct Place<T> {
+    vertex: VertexKey,
+    /// The edge, as it is while the cuts are off, and how far along it the
+    /// corner is, as a part of the edge.
+    edge: EdgeKey,
+    at: T,
 }
 
 /// The parts that each wall is in while the lines are laid, by the face
@@ -545,7 +557,9 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             .iter()
             .map(|line| corners_of(before, line, &rims[&line.chart], &trace))
             .collect();
+        let places = places(before, body, &freed, &trace, band);
         Ok(Self {
+            places,
             lines,
             corners,
             stands,
@@ -604,6 +618,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         let mut trace = self.trace.clone();
         let mut walls = Walls(self.stands.values().map(|&f| (f, [f].into())).collect());
         let mut laid = Vec::new();
+        let whole = self.edges_of_places(body);
         for line in 0..self.lines.len() {
             let done = self
                 .lay_line(body, (&mut trace, &mut walls, &mut laid), line, (band, tol))
@@ -629,6 +644,74 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             trace.lay(l.edge, l.pieces.iter().map(|&k| pieces[k].edge).collect());
         }
         Ok((laid.into_iter().map(|l| l.edge).collect(), trace))
+    }
+
+    /// The curves of the edges that [`Self::places`] are on, as `body` has
+    /// them now.
+    fn edges_of_places(&self, body: &Body<T>) -> BTreeMap<EdgeKey, (Curve3<T>, (T, T))> {
+        let edges: BTreeSet<EdgeKey> = self.places.iter().map(|p| p.edge).collect();
+        edges
+            .into_iter()
+            .filter_map(|e| {
+                let curve = body.proven_edge(e).certified()?;
+                Some((e, (curve.carrier().clone(), curve.params())))
+            })
+            .collect()
+    }
+
+    /// **The pairs of old corners that passed each other along an edge of
+    /// their wall**, so that what lay between them does no more: `whole` has
+    /// the moved edges before any was split. Round a closed edge a corner is
+    /// read on the turn that it was on, since a move carries none half way
+    /// round.
+    fn passed(
+        &self,
+        body: &Body<T>,
+        trace: &Trace,
+        whole: &BTreeMap<EdgeKey, (Curve3<T>, (T, T))>,
+        band: Band,
+    ) -> Result<BTreeSet<[VertexKey; 2]>, ReplaceFaceError<T>> {
+        let mut now: Vec<(Place<T>, T)> = Vec::new();
+        for (&v, corner) in &trace.corners {
+            let place = self.places.iter().find(|p| Some(p.vertex) == corner.was);
+            let Some((place, (curve, (t0, t1)))) =
+                place.and_then(|p| Some((p, whole.get(&p.edge)?)))
+            else {
+                continue;
+            };
+            let point = body.linked_vertex_point(v, EntityId::Vertex(v), "point");
+            let foot = crate::offset_derive::passes_nearest(curve, (*t0, *t1), point, band).0;
+            let foot = match curve.period() {
+                Some(turn) => turn.near(foot, *t0 + (*t1 - *t0) * place.at),
+                None => foot,
+            };
+            now.push((*place, (foot - *t0) / (*t1 - *t0)));
+        }
+        let mut out = BTreeSet::new();
+        for (k, (a, a_now)) in now.iter().enumerate() {
+            for (b, b_now) in now[..k].iter().filter(|(b, _)| b.edge == a.edge) {
+                let (curve, (t0, t1)) = &whole[&a.edge];
+                let metres = (*t1 - *t0) * curve.deriv(*t0).norm();
+                let ahead = |by: T| {
+                    decide(CutRead::Order, Margin::of(by * metres), band)
+                        .map(|sign| sign == Sign::Positive)
+                        .map_err(esc)
+                };
+                // Which of the two is ahead, and by less than a turn.
+                let (far, near) = if ahead(a.at - b.at)? {
+                    (*a_now, *b_now)
+                } else {
+                    (*b_now, *a_now)
+                };
+                // question-mark: not-a-search — every pair on the edge is read.
+                if !ahead(far - near)? || !ahead(T::one() - (far - near))? {
+                    let mut pair = [a.vertex, b.vertex];
+                    pair.sort();
+                    out.insert(pair);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// `error` with its face and edges as the caller's body has them.
@@ -977,6 +1060,47 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         }
         Some(is)
     }
+}
+
+/// Where on the edges of `body` the corners `freed` of `before` are, that
+/// were joined away or stand on a closed edge.
+fn places<T: Decide + crate::props::AtRestPolicy>(
+    before: &Body<T>,
+    body: &Body<T>,
+    freed: &BTreeSet<VertexKey>,
+    trace: &Trace,
+    band: Band,
+) -> Vec<Place<T>> {
+    let mut out = Vec::new();
+    for &vertex in freed {
+        let point = before.linked_vertex_point(vertex, EntityId::Vertex(vertex), "point");
+        let around = before.vertex_orbit_linked(vertex).into_iter();
+        let edges = around.map(|he| trace.stem(edge_of(before, he)));
+        let edges: BTreeSet<EdgeKey> = edges.filter(|&e| body.get_edge(e).is_some()).collect();
+        for edge in edges {
+            let (a, b) = crate::query::edge_ends(body, edge);
+            let ends = a == vertex || b == vertex;
+            let Some(curve) = body.proven_edge(edge).certified() else {
+                continue;
+            };
+            let (t0, t1) = curve.params();
+            let at = if ends && a == b {
+                T::zero()
+            } else if ends {
+                continue;
+            } else {
+                let foot =
+                    crate::offset_derive::passes_nearest(curve.carrier(), (t0, t1), point, band).0;
+                let foot = match curve.carrier().period() {
+                    Some(turn) => turn.near(foot, geom::mid_param(t0, t1)),
+                    None => foot,
+                };
+                (foot - t0) / (t1 - t0)
+            };
+            out.push(Place { vertex, edge, at });
+        }
+    }
+    out
 }
 
 /// Joins the edges that meet at the corners `freed` alone: each edge kept,

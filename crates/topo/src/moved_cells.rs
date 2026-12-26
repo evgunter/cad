@@ -230,6 +230,9 @@ pub(crate) struct Trace {
     pub(crate) faces: BTreeMap<FaceKey, FaceKey>,
     /// Each corner a cut was laid to that is under no old key.
     pub(crate) corners: BTreeMap<VertexKey, NewCorner>,
+    /// The old corners, each pair in order, that passed each other along
+    /// their edge.
+    pub(crate) passed: BTreeSet<[VertexKey; 2]>,
     /// Each edge split or joined, and the old edges it lies along.
     runs: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
     /// Each edge that a split made, and the edge it was split from.
@@ -380,10 +383,8 @@ impl Trace {
     /// In a run:
     ///
     /// - a new edge between two corners that one old edge ran between, the
-    ///   same way, is that edge;
-    /// - of those left, a new edge between two faces that no other new one is
-    ///   between is the one old edge between them;
-    /// - of those left again, one alone is all the old ones left, and one of
+    ///   same way, is that edge, unless the two passed each other;
+    /// - of those left, one alone is all the old ones left, and one of
     ///   several is a part of them.
     fn arcs<T: Real>(
         &self,
@@ -421,29 +422,29 @@ impl Trace {
                 .into_iter()
                 .map(|e| (e, Arc::of(before, after, e, |f| self.face(f), was)))
                 .collect();
-            type Alike = fn(&Arc, &Arc) -> bool;
-            let same_ends: Alike = |a, b| a.ends.is_some() && a.ends == b.ends;
-            let same_faces: Alike = |a, b| a.faces == b.faces;
-            for (alike, however_many) in [(same_ends, true), (same_faces, false)] {
-                // A run in more parts than it was has two where one was, and
-                // the faces beside one of them do not say it is the old one.
-                if !however_many && new.len() > old.len() {
-                    continue;
-                }
-                let one = |of: &[(EdgeKey, Arc)], arc: &Arc| {
-                    let mut found = of.iter().filter(|(_, a)| alike(a, arc)).map(|(e, _)| *e);
-                    found.next().filter(|_| found.next().is_none())
-                };
-                let told: Vec<(EdgeKey, EdgeKey)> = new
+            let stands = |arc: &Arc| {
+                let ends = arc.ends.map(|mut ends| {
+                    ends.sort();
+                    ends
+                });
+                ends.is_some_and(|ends| !self.passed.contains(&ends))
+            };
+            let one = |of: &[(EdgeKey, Arc)], arc: &Arc| {
+                let mut found = of
                     .iter()
-                    .filter(|(edge, arc)| one(&new, arc) == Some(*edge))
-                    .filter_map(|(edge, arc)| Some((*edge, one(&old, arc)?)))
-                    .collect();
-                for (edge, is) in told {
-                    out.insert(edge, EdgeOrigin::Edge(is));
-                    new.retain(|(e, _)| *e != edge);
-                    old.retain(|(e, _)| *e != is);
-                }
+                    .filter(|(_, a)| a.ends == arc.ends)
+                    .map(|(e, _)| *e);
+                found.next().filter(|_| found.next().is_none())
+            };
+            let told: Vec<(EdgeKey, EdgeKey)> = new
+                .iter()
+                .filter(|(edge, arc)| stands(arc) && one(&new, arc) == Some(*edge))
+                .filter_map(|(edge, arc)| Some((*edge, one(&old, arc)?)))
+                .collect();
+            for (edge, is) in told {
+                out.insert(edge, EdgeOrigin::Edge(is));
+                new.retain(|(e, _)| *e != edge);
+                old.retain(|(e, _)| *e != is);
             }
             let left: Vec<EdgeKey> = old.iter().map(|(e, _)| *e).collect();
             for (edge, _) in &new {
@@ -460,13 +461,11 @@ impl Trace {
 }
 
 /// An edge of a wall's rim as the body before the move has it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Arc {
     /// Its corners there, from the one that its half on the first of its two
     /// charts leaves, where both were there.
     ends: Option<[VertexKey; 2]>,
-    /// Its faces there, on the first chart first.
-    faces: [FaceKey; 2],
 }
 
 impl Arc {
@@ -479,18 +478,16 @@ impl Arc {
         face: impl Fn(FaceKey) -> FaceKey,
         vertex: impl Fn(VertexKey) -> Option<VertexKey>,
     ) -> Self {
-        let mut faces = crate::wedge_reach::edge_faces(body, edge).map(face);
+        let faces = crate::wedge_reach::edge_faces(body, edge).map(face);
         let (a, b) = crate::query::edge_ends(body, edge);
         let mut ends = [a, b];
-        let chart = |f: FaceKey| before.get_face(f).map(|f| f.surface);
-        if (chart(faces[1]), faces[1]) < (chart(faces[0]), faces[0]) {
-            faces.reverse();
+        let [plus, minus] = faces.map(|f| (before.get_face(f).map(|f| f.surface), f));
+        if minus < plus {
             ends.reverse();
         }
         let [a, b] = ends.map(vertex);
         Self {
             ends: a.zip(b).map(|(a, b)| [a, b]),
-            faces,
         }
     }
 }

@@ -153,7 +153,13 @@ pub fn origins_stand(
                 if !along {
                     was.reverse();
                 }
-                let is = |was: [FaceKey; 2]| (0..2).all(|k| beside[k].is_none_or(|f| f == was[k]));
+                // A part of a run can lie between other faces than the edges
+                // that made it, once a cut that parts them has moved along it.
+                let part = matches!(origin, EdgeOrigin::PartOf(_));
+                let is = |was: [FaceKey; 2]| {
+                    let on = |k: usize| beside[k].is_none_or(|f| f == was[k]);
+                    (on(0) && on(1)) || (part && (on(0) || on(1)))
+                };
                 [(is(was), false), (is([was[1], was[0]]), true)]
             })
             .filter_map(|(is, turned)| is.then_some(turned))
