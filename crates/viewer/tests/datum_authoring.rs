@@ -595,7 +595,7 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     for loops in [
         Vec::new(),
-        vec![crate::common::circle_at([0.0, 0.0], 0.003)],
+        vec![crate::common::circle_at([0.0, 0.0], 0.003).into()],
     ] {
         let empty = loops.is_empty();
         let (doc, profile) = crate::common::inserted(
