@@ -72,6 +72,8 @@ mod a_bending_carrier_on_a_spline_wall_takes_the_general_lane;
 mod a_block_flush_on_one_whose_side_moves_certifies;
 #[path = "a_block_resting_in_the_zero_band_unions.rs"]
 mod a_block_resting_in_the_zero_band_unions;
+#[path = "a_boolean_of_overlapping_solids.rs"]
+mod a_boolean_of_overlapping_solids;
 #[path = "a_callers_interval_is_refused_at_its_door.rs"]
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
@@ -134,6 +136,8 @@ mod a_thin_faces_middle_is_read_as_its_strip;
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
 mod a_verdict_moves_only_the_faces_it_read;
+#[path = "a_wall_torn_at_its_seam_by_its_weights.rs"]
+mod a_wall_torn_at_its_seam_by_its_weights;
 #[path = "a_zero_vertex_pair_keeps_the_kept_sides_point.rs"]
 mod a_zero_vertex_pair_keeps_the_kept_sides_point;
 #[path = "an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs"]

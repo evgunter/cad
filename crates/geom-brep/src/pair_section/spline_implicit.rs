@@ -136,19 +136,20 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
+use super::cells;
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::ssi::boundary::BoundaryPass;
+use crate::ssi::boundary::{BoundaryPass, ChartEnd, ChartSide};
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::pose::Anchor;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
-    BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+    BranchEnd, BranchTip, ChartAxis, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
 
 geom_core::decisions! {
@@ -187,8 +188,7 @@ geom_core::decisions! {
 }
 
 #[cfg(test)]
-mod carry_rows;
-mod cells;
+pub(super) mod carry_rows;
 mod curved;
 mod faces;
 #[cfg(test)]
@@ -199,6 +199,8 @@ mod rest_rows;
 mod rim_off_rows;
 #[cfg(test)]
 mod rim_rows;
+#[cfg(test)]
+mod seam_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
@@ -667,9 +669,9 @@ impl Pivot {
 /// step, and its form, the stored surface's certified sign deciding it
 /// ([`ImplicitForm::plus_lift`]).
 #[derive(Clone, Copy)]
-struct Bracketed<'a> {
-    surface: &'a Surface<f64>,
-    form: &'a ImplicitForm,
+pub(super) struct Bracketed<'a> {
+    pub(super) surface: &'a Surface<f64>,
+    pub(super) form: &'a ImplicitForm,
 }
 
 impl Bracketed<'_> {
@@ -709,7 +711,7 @@ fn witness(
 /// The point [`witness`] brackets from, `P(mid)`, and the window of the
 /// branch's certified chart tube, laid as the certificate records, that
 /// holds it.
-fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
+pub(super) fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
@@ -1410,9 +1412,9 @@ fn listed(
         read.push((b, shape, minted));
     }
     let mut unread = Vec::new();
-    for RegionRow { region, row } in regions {
+    for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
-            Some(Ok(b)) => read.push((b, open(contact_reach(&region)), Ok([None, None]))),
+            Some(Ok(b)) => read.push((b, open(reach), Ok([None, None]))),
             Some(Err(e)) => unread.push((
                 region,
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
@@ -1453,7 +1455,7 @@ fn listed(
     }
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
-    let mut arcs: Vec<cells::Listed<'_>> = read
+    let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
         .iter()
         .map(|(b, _, minted)| match minted {
             Ok(ends) => cells::Listed::arc(cells::Enclosure::first_on(
@@ -1470,15 +1472,7 @@ fn listed(
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, (pose.net(), pose.grid), partner);
-        let carrier = match (arc, meet) {
-            (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
-            (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
-                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
-            }
-            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
-                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
-            )),
-        };
+        let carrier = arc.carrier(meet, |cells| cells.carried(b, *shape, pose.partner_first));
         let winds = match &carrier {
             ClassCarrier::Fitted(carried) => carried
                 .as_ref()
@@ -1528,6 +1522,58 @@ fn listed(
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+}
+
+/// **The boundary regions as lines of the wall**, each with the sides it
+/// lies along. A closed wall has one seam and its chart two sides there,
+/// so a section along the seam is a region along each: one line, listed
+/// once, off the channel's low side, and reaching both. An open wall's two
+/// sides are two lines.
+fn on_the_wall(
+    regions: Vec<RegionRow>,
+    net: &NurbsSurface<f64>,
+    band: Band,
+) -> Vec<(RegionRow, ChartReach)> {
+    let along = |axis, end| ChartSide { fixed: axis, end };
+    let has = |side| {
+        regions
+            .iter()
+            .any(|r| matches!(r.region, SsiBoundaryContact::Side { side: s, .. } if s == side))
+    };
+    let seams: Vec<ChartAxis> = [ChartAxis::U, ChartAxis::V]
+        .into_iter()
+        .filter(|&axis| has(along(axis, ChartEnd::Low)) && has(along(axis, ChartEnd::High)))
+        .collect();
+    // Whether the wall closes is asked only where a region lies on both.
+    let closed =
+        (!seams.is_empty()).then(|| crate::curve_face::spline_face::ClosedIn::of(net, band));
+    let one = |axis| closed.is_some_and(|c| c.holds(axis)) && seams.contains(&axis);
+    regions
+        .into_iter()
+        .filter_map(|r| {
+            let reach = contact_reach(&r.region);
+            let SsiBoundaryContact::Side { side, .. } = r.region else {
+                return Some((r, reach));
+            };
+            if !one(side.fixed) {
+                return Some((r, reach));
+            }
+            // The seam runs the whole of the other channel, so its line ends
+            // on that channel's two sides.
+            let across = match side.fixed {
+                ChartAxis::U => ChartAxis::V,
+                ChartAxis::V => ChartAxis::U,
+            };
+            let reach = [
+                along(side.fixed, ChartEnd::High),
+                along(across, ChartEnd::Low),
+                along(across, ChartEnd::High),
+            ]
+            .into_iter()
+            .fold(reach, |reach, s| reach.or(ChartReach::side(s)));
+            (side.end == ChartEnd::Low).then_some((r, reach))
+        })
+        .collect()
 }
 
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
@@ -1592,7 +1638,7 @@ fn ray_at(
 ///
 /// [`SectionError::Unaccounted`] where the arc's tube does not end in
 /// the node's box, or holds no box of its own before it.
-fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
+pub(super) fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };
@@ -1741,7 +1787,7 @@ mod tests {
         let cause = |predicate| Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |predicate| SsiError::CertificateEscalated {
@@ -1756,6 +1802,7 @@ mod tests {
                 geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: MarginDiag::value(5e-10),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
             )

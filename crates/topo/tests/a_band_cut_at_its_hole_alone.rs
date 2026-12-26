@@ -128,7 +128,7 @@ fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
         match at_interval(Toward::X, up) {
             Err(topo::SplitError::Join(topo::JoinError::Escalated { diag, .. })) => assert_eq!(
                 diag.predicate,
-                Some(topo::RingPathRead::Turn.erased()),
+                topo::RingPathRead::Turn.erased(),
                 "normal {up:+}: {diag:?}"
             ),
             Err(e) => panic!("normal {up:+}: the join escalates on the side, got {e:?}"),

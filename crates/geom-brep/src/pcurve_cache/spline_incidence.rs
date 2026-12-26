@@ -30,16 +30,18 @@
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
-//! (its control net's longer polyline), and the floor of
-//! the chart is the least floor over the cells that cleared. The chart's
-//! point at a kept cell's parameter centre bounds the sample's distance
-//! from above: decided within the zero band, the sample is on the
-//! chart. The walk ends when every cell has cleared (the sample is off),
-//! at such a point (on), or at its depth or visit cap with a cell kept,
-//! unsettled: the first decision it made in band is the read's cause, or,
-//! where every decision was definite, the straddle of the kept cells'
-//! least floor (decided zero) and the points' least distance (decided
-//! past the band), [`geom_core::k_stats::straddle`].
+//! (its control net's longer polyline), and the floor of the chart is the
+//! least floor over the cells that cleared. The chart's point at a kept
+//! cell's parameter centre bounds the sample's distance from above:
+//! decided within the zero band, the sample is on the chart. The walk
+//! ends when every cell has cleared (the sample is off), at such a point
+//! (on), with every cell's floor past the band's zero and a point read in
+//! the band (in band, by the first decision that read so), or at its
+//! depth or visit cap with a cell kept, unsettled: the first decision it
+//! made in band is the read's cause, or, where every decision was
+//! definite, the straddle of the kept cells' least floor (decided zero)
+//! and the points' least distance (decided past the band),
+//! [`geom_core::k_stats::straddle`].
 //!
 //! **The foot first.** Before the walk, each sample's foot on the chart
 //! is found by Gauss–Newton on `|S(u, v) − q|²`, from the last sample's
@@ -97,7 +99,9 @@ use geom_core::spline::plan_inputs::refine_in_place;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
-use super::{INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated};
+use super::{
+    INCIDENCE_SAMPLES, Incidence, PcurveCertifyError, incidence_escalated, incidence_unsettled,
+};
 
 geom_core::decisions! {
     /// How a sample is read against a spline chart, cell by cell.
@@ -237,8 +241,8 @@ pub(super) fn spline_point_incidence_as<N: geom_core::decision::Names, T: Decide
 }
 
 /// Each sample's walk over the chart's cells, cut once: `Off` at the
-/// first sample shown off, else unsettled at the first sample not shown
-/// on, else `On`.
+/// first sample shown off, else in band at the first sample read there,
+/// else unsettled at the first sample not shown on, else `On`.
 fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
     name: N,
     chart: &NurbsSurface<T>,
@@ -246,9 +250,10 @@ fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     let Some(net) = Net::of(chart, band) else {
-        return Err(incidence_escalated(unreadable(band)));
+        return Err(incidence_unsettled(unreadable(band)));
     };
     let mut pending: Option<Indeterminate> = None;
+    let mut in_band: Option<Indeterminate> = None;
     let mut hint = None;
     for sample in samples {
         match net.read_from(sample, band, Some(&mut hint)) {
@@ -257,18 +262,21 @@ fn read_samples_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
                 Ok(Decided {
                     sign: Sign::Positive,
                     margin,
+                    ..
                 }) => return Ok(Incidence::Off(margin)),
                 Ok(_) => unreachable!(
                     "spline_incidence: the least of floors each decided past the band is past it"
                 ),
                 Err(cause) => keep(&mut pending, N::erase(cause)),
             },
+            Read::InBand(cause) => keep(&mut in_band, cause),
             Read::Unsettled(cause) => keep(&mut pending, cause),
         }
     }
-    match pending {
-        None => Ok(Incidence::On),
-        Some(cause) => Err(incidence_escalated(cause)),
+    match (in_band, pending) {
+        (Some(cause), _) => Err(incidence_escalated(cause)),
+        (None, Some(cause)) => Err(incidence_unsettled(cause)),
+        (None, None) => Ok(Incidence::On),
     }
 }
 
@@ -296,7 +304,11 @@ enum Read<T> {
     On,
     /// Every cell cleared it: the least of their floors.
     Off(T),
-    /// Neither, with the cause.
+    /// In band of it: a point of the chart was read in the band of it, and
+    /// every cell's floor past the band's zero, with the point's reading.
+    InBand(Indeterminate),
+    /// Neither, with the cause: the walk stopped at a cap or a poison with a
+    /// cell kept, or no point of the chart was read wholly in the band.
     Unsettled(Indeterminate),
 }
 
@@ -476,7 +488,11 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         let mut pending: Option<Indeterminate> =
             foot_cause.map(geom_core::decision::Escalation::erased);
         let mut near = pending.is_some();
+        // A point of the chart read wholly in the band of the sample.
+        let mut within = pending.filter(Indeterminate::in_band);
         let mut unsettled = false;
+        // A cell was kept past its reading: a cap, or a poison.
+        let mut stopped = false;
         let mut visits = 0usize;
         #[cfg(test)]
         let mut cut_short = 0usize;
@@ -503,12 +519,12 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             if near && super::mutants::spline_on_cut_short() {
                 cut_short += 1;
                 if cut_short > 4 {
-                    unsettled = true;
+                    (unsettled, stopped) = (true, true);
                     break;
                 }
             }
             if visits > CELL_VISITS {
-                unsettled = true;
+                (unsettled, stopped) = (true, true);
                 break;
             }
             let [u0, u1, v0, v1] = cell.rect;
@@ -526,14 +542,18 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 }
                 Ok(_) => foot = least(foot, distance),
                 Err(cause) => {
-                    keep(&mut pending, cause.erased());
+                    let cause = cause.erased();
+                    keep(&mut pending, cause);
+                    if within.is_none() && cause.in_band() {
+                        within = Some(cause);
+                    }
                     near = true;
                 }
             }
             // A poisoned floor or point is not cured by halving, since
             // the poison is in the net or the sample: the cell is a leaf.
             if cell.depth >= self.depth || gap.is_poison() || distance.is_poison() {
-                unsettled = true;
+                (unsettled, stopped) = (true, true);
                 continue;
             }
             let (a, b) = cell.split(self.pu, self.pv, cell.longer_along_u(self.pu, self.pv));
@@ -545,6 +565,9 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 Some(floor) => Read::Off(floor),
                 None => Read::Unsettled(unreadable(band)),
             };
+        }
+        if let (false, Some(point)) = (stopped, within) {
+            return Read::InBand(pending.filter(Indeterminate::in_band).unwrap_or(point));
         }
         Read::Unsettled(pending.unwrap_or_else(|| match (kept, foot) {
             (Some(kept), Some(foot)) => match (
@@ -676,7 +699,7 @@ impl<T: Decide> Cut<T> {
         if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
             return None;
         }
-        let (control, weights) = (chart.control(), chart.weights());
+        let (control, weights) = (chart.control(), chart.held_weights());
         // Moved about the centre and out to homogeneous form.
         let homogeneous = |k: usize| -> Control<T> {
             let (p, w) = (control[k], weights[k]);

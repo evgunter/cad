@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
+    CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
     VarName,
 };
@@ -135,8 +135,18 @@ const INSTANCE_LOG: usize = 19;
 /// Two instances, both pinned to the world, so both ops do the same
 /// work. `o` reaches the part they copy.
 fn placed(doc: ProfileDoc, ids: &[RecipeNodeId], o: &EvalOptions) -> ProfileDoc {
-    let doc = fixture::pin(doc, ids[0], &Frame::translation([0.0, 9.0, 0.0]), o);
-    fixture::pin(doc, ids[1], &Frame::translation([9.0, 0.0, 0.0]), o)
+    let doc = fixture::pin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([0.0, 9.0, 0.0]),
+        o,
+    );
+    fixture::pin(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        o,
+    )
 }
 
 fn logs(ev: &Evaluation<f64>, ids: &[RecipeNodeId]) -> Vec<usize> {
@@ -616,8 +626,10 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     ]);
     let program = ProfileProgram {
         loops: vec![
-            LoopProgram::polygon(square(0.0, 0.0, 0.5)).expect("finite corners"),
-            island,
+            LoopProgram::polygon(square(0.0, 0.0, 0.5))
+                .expect("finite corners")
+                .into(),
+            island.into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -685,12 +697,15 @@ fn a_pre_key_expr_refusal_carries_no_escalations() {
             .expect("a length over a scalar")
     };
     let program = ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [over(), len(0.0)],
-            [over(), len(1.0)],
-            [len(0.0), len(1.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [over(), len(0.0)],
+                [over(), len(1.0)],
+                [len(0.0), len(1.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     };

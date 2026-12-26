@@ -206,8 +206,12 @@ fn a_random_loft_that_builds_holds_its_slices_volume() {
                 );
                 let points: usize = loops.iter().map(|(p, _)| p[0].len() + p[1].len()).sum();
                 let walls: usize = loops.iter().map(|(_, s)| s.0.len()).sum();
-                assert_eq!(l.body.vertices().count(), points, "{what}");
-                assert_eq!(l.body.edges().count(), points + walls, "{what}");
+                // A seam between two walls that turns ends at a vertex there.
+                let seams = l.seam_edges.iter().flatten().flatten();
+                let seams = seams.filter_map(sweep::Seam::own);
+                let turns: usize = seams.map(|seam| seam.turns().count()).sum();
+                assert_eq!(l.body.vertices().count(), points + turns, "{what}");
+                assert_eq!(l.body.edges().count(), points + walls + turns, "{what}");
                 assert_eq!(l.body.faces().count(), walls + 2, "{what}");
                 *tally
                     .entry(format!("built, corners {corners}"))

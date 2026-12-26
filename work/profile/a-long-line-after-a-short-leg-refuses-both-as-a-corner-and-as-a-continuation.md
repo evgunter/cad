@@ -38,3 +38,29 @@ way out is to move `q` onto the ray, or to lengthen the short leg.
 The junction's text (`JUNCTION_TURN_LEVER`) no longer sends its author to
 the target check: it offers `.tangent().line(len)`, which always draws.
 `ContinuationTargetOffRay`'s is as it was.
+
+## 2026-12-26: two repairs that were tried on paper
+
+From REPEAT's fork on a joint's arm (`[ev]` PR 11353), which leaves this
+case out on purpose. Read and reasoned, not built.
+
+- **The joint's own reading for `.tangent().line_to(q)`** promises more
+  than the numbers hold. A straight leg after `.tangent()` on a straight
+  piece continues it by construction (`ChainShape::continues`), so the
+  document expects one wall for the two, and the distance check is what
+  makes that true. After an *arc* the leg continues nothing, and there it
+  does take the joint's reading, by that PR.
+- **The distance from the run's line, times `min(run, leg)/leg`** closes
+  the table above and breaks elsewhere. After 1 m and then 0.01 m, a leg
+  of 1 m that ends 50ε off refuses it, and refuses bare too. So do equal
+  legs that each turn 0.9ε from the last.
+
+What both failures share is that the bare spelling reads one *piece* and
+the declared one the whole *run*. A joint read between two whole straight
+runs would ask both one question. Its open points:
+
+- a run grows after its first joint is read, so that joint has to be read
+  again;
+- which pieces form a run is not unique inside the band;
+- the row that PR 5498 pinned (forty points on one slightly tilted line)
+  would change its answer.

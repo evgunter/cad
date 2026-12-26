@@ -42,7 +42,7 @@ fn small() -> String {
 }
 
 fn split(text: &str) -> (String, serde_json::Value) {
-    let (id_line, body) = text.split_once('\n').unwrap();
+    let (id_line, body) = crate::wire::header_and_body(text);
     (
         format!("{id_line}\n"),
         serde_json::from_str(body).expect("a save's body is JSON"),
@@ -141,7 +141,7 @@ fn a_missing_top_level_field_refuses_unreadable_naming_it() {
 #[test]
 fn a_duplicate_top_level_key_lands_on_unreadable_with_the_recourse() {
     let text = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let body = body.trim_end();
     assert!(body.ends_with('}'));
     let doubled = format!(
@@ -245,7 +245,7 @@ fn a_wrong_type_at_the_top_is_unreadable() {
 #[test]
 fn a_duplicate_node_key_names_the_section_and_carries_the_recourse() {
     let text = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     // Duplicate the first node entry by re-parsing and
     // re-emitting the nodes object with the key twice (serde_json's
     // Value cannot hold duplicates, so splice text).
@@ -417,11 +417,11 @@ const OLDER_SHAPED: &str = concat!(
     "d7bb3bdcb7\"},{\"var\":\"17:81ce999350e904b5\"},{\"var\":\"18:17f56160ae79b3",
     "81\"},{\"node\":\"19:d301f272079c5ac3\"},{\"var\":\"20:2e7c9215bee53fb4\"},{",
     "\"var\":\"21:acadf5efac0ad883\"}]},\"nodes\":{\"9:b5f34a51587e847a\":{\"Prof",
-    "ile\":{\"loops\":[{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
+    "ile\":{\"loops\":[{\"Drawn\":{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
     "64b77a\"]},{\"LineTo\":{\"Point\":[\"3:e49b83e35d1cfaf8\",\"4:9c83dccc6e32d7",
     "b3\"]}},{\"LineTo\":{\"Point\":[\"5:d786bf1ceccb8f00\",\"6:23ee116d75b4556b",
     "\"]}},{\"LineTo\":{\"Point\":[\"7:455ba71f3c08cba1\",\"8:4665cdc912ba37b9\"]",
-    "}},{\"LineTo\":\"Start\"}]}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
+    "}},{\"LineTo\":\"Start\"}]}}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
     "43e500c9\",\"12:40ebf48fc1ce9abb\",\"13:5515fee17d00383e\",\"14:74e05563fbf6",
     "73eb\"]]}},\"19:d301f272079c5ac3\":{\"Extrude\":{\"profile\":\"15:11be59149c",
     "f7b592\",\"distance\":\"16:a2264ed7bb3bdcb7\",\"slide\":[\"17:81ce999350e904",
@@ -464,7 +464,7 @@ fn the_older_shaped_document_loads_at_the_ambient_eps() {
     let eps = Tol::witness().eps();
     let text = OLDER_SHAPED.replacen("\"epsilon\":1e-09", &format!("\"epsilon\":{eps:?}"), 1);
     assert_ne!(text, OLDER_SHAPED);
-    let v: serde_json::Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+    let v: serde_json::Value = serde_json::from_str(crate::wire::header_and_body(&text).1).unwrap();
     // In document order: the node map is keyed by minted id, which
     // orders as the nodes were inserted.
     let nodes = v["snapshot"]["nodes"].as_object().unwrap();
@@ -506,11 +506,11 @@ const PRE_OUTPUTS: &str = concat!(
     "d7bb3bdcb7\"},{\"var\":\"17:81ce999350e904b5\"},{\"var\":\"18:17f56160ae79b3",
     "81\"},{\"node\":\"19:d301f272079c5ac3\"},{\"var\":\"20:2e7c9215bee53fb4\"},{",
     "\"var\":\"21:acadf5efac0ad883\"}]},\"nodes\":{\"9:b5f34a51587e847a\":{\"Prof",
-    "ile\":{\"loops\":[{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
+    "ile\":{\"loops\":[{\"Drawn\":{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
     "64b77a\"]},{\"LineTo\":{\"Point\":[\"3:e49b83e35d1cfaf8\",\"4:9c83dccc6e32d7",
     "b3\"]}},{\"LineTo\":{\"Point\":[\"5:d786bf1ceccb8f00\",\"6:23ee116d75b4556b",
     "\"]}},{\"LineTo\":{\"Point\":[\"7:455ba71f3c08cba1\",\"8:4665cdc912ba37b9\"]",
-    "}},{\"LineTo\":\"Start\"}]}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
+    "}},{\"LineTo\":\"Start\"}]}}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
     "43e500c9\",\"12:40ebf48fc1ce9abb\",\"13:5515fee17d00383e\",\"14:74e05563fbf6",
     "73eb\"]]}},\"19:d301f272079c5ac3\":{\"Extrude\":{\"profile\":\"9:b5f34a51587",
     "e847a\",\"distance\":\"16:a2264ed7bb3bdcb7\",\"slide\":[\"17:81ce999350e904b",
@@ -543,7 +543,7 @@ fn a_document_from_before_outputs_refuses_at_the_ambient_eps() {
     let eps = Tol::witness().eps();
     let text = PRE_OUTPUTS.replacen("\"epsilon\":1e-09", &format!("\"epsilon\":{eps:?}"), 1);
     assert_ne!(text, PRE_OUTPUTS);
-    let v: serde_json::Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+    let v: serde_json::Value = serde_json::from_str(crate::wire::header_and_body(&text).1).unwrap();
     // In document order: the node map is keyed by minted id, which
     // orders as the nodes were inserted.
     let nodes = v["snapshot"]["nodes"].as_object().unwrap();

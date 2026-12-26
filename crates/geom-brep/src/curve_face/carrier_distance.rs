@@ -115,7 +115,10 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
         // A sheet's medial axis reaches its apexes, and no distance to
         // it is written yet.
+        // A point's distance from a spheroid is a quartic's root, and
+        // neither it nor the reach is written yet.
         geom::Surface::Cone { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -161,6 +164,7 @@ pub fn distance<T: Real>(
             read(n, (q - frame.origin()).dot(n))
         }
         geom::Surface::Cone { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -1603,10 +1607,11 @@ where
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
-            // An open ring is told to nobody here: its distance stands on the
-            // record, and the corners that ask this side
+            // An open ring counts as one, and is told to nobody here: its distance
+            // stands on the record, and the corners that ask this side
             // (`topo::boolean::sectors`) keep that record whole.
-            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
+            crate::curve_pair::ringed_by([point(other)], point(end), band)
+                != crate::curve_pair::Ringed::Out
         };
     // The stretch: past the end's own meeting, to the next one.
     let start = held

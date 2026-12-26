@@ -723,7 +723,7 @@ fn sliver_beside<const N: usize>(
 /// **A piece whose edges run back along one another holds no ring**
 /// ([`LoopLegs`]). A ring clear of it stays, and one on it is not decided.
 /// Where the piece that was left is as thin, either may be the sliver, and
-/// nothing is said. *Breaks if* only the paths to its edges are asked: each
+/// the ring is tied between them. *Breaks if* only the paths to its edges are asked: each
 /// edge lies on the other.
 #[test]
 fn a_piece_that_runs_back_along_itself_holds_no_ring() {
@@ -731,7 +731,41 @@ fn a_piece_that_runs_back_along_itself_holds_no_ring() {
     let side = |oldf, ring| wall_side(&body, (oldf, sliver), ring).unwrap();
     assert_eq!(side(face, clear), RingSide::Out);
     assert_eq!(side(face, on), RingSide::Undecided);
-    assert_eq!(side(sliver, clear), RingSide::Undecided);
+    assert_eq!(side(sliver, clear), RingSide::Tied);
+    assert_eq!(side(sliver, on), RingSide::Undecided);
+}
+
+/// **A tied ring stays tied where a division shows no area, and refuses when
+/// the joins are done** ([`ChordJoiner::settle_ties`]): both pieces are slivers.
+#[test]
+fn a_ring_no_division_unties_refuses() {
+    let (body, face, sliver, [ring]) = sliver_beside([at(0.8, 0.5)]);
+    let mut joiner = ChordJoiner::new(band());
+    joiner.tie(ring, vec![face, sliver]);
+    joiner.settle_ties(&body, (sliver, sliver)).unwrap();
+    assert_eq!(body.get_loop(ring).unwrap().face, face, "it is not moved");
+    assert!(matches!(
+        joiner.finish(&body),
+        Err(JoinError::RingHomingAmbiguous { ring: named }) if named == ring
+    ));
+}
+
+/// **A face bounded by one edge up and back is all round it, and no piece of
+/// no width** ([`LoopLegs::sliver_width`]), as a whole ball's is by its seam:
+/// here a wall's strut, its ring made a face's outline. The same strut closed
+/// by a copy of itself walls off a piece between two edges, which is one.
+/// *Breaks if* two halves of one edge are read as two edges on one curve.
+#[test]
+fn an_edge_up_and_back_alone_bounds_no_sliver() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let strut = ring_at(&mut body, face, at(0.0, 0.2), &[at(0.0, 0.8)]);
+    let all_round = body.mfkrh_piece_minting(strut, tol()).unwrap().face;
+    let width = |body: &Body<f64>, f| LoopLegs::of(body, f).unwrap().sliver_width(band());
+    assert_eq!(width(&body, all_round), Ok(None), "one edge, both sides");
+    let (body, _, sliver, []) = sliver_beside([]);
+    assert!(matches!(width(&body, sliver), Ok(Some(_))), "two edges");
 }
 
 /// **A path read in the escalation band leaves the side to the width**: the
@@ -1080,6 +1114,50 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
         let (got, described) = closed_form_chord(comp, partner.clone(), ends, dir);
         let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         runs_between(&chord, described, ends, what);
+        let (t0, t1) = (chord.spec.param_start, chord.spec.param_end);
+        assert!(
+            (t0 - want.0).abs() < 1e-12 && (t1 - want.1).abs() < 1e-12,
+            "{what}: over [{t0}, {t1}], not {want:?}"
+        );
+    }
+}
+
+/// **A site off the carrier by more than the band is still at the seat
+/// where its foot is the seat.** The unit circle at height 0.5, seated at
+/// angle 3, its component padded by 1e-5, and a site 5e-6 above the seat,
+/// past the band. The chord from angle 4 forward to that site ends at the
+/// span's far end `3 + τ`, and the one leaving it forward to angle 4 starts
+/// at 3. Red against a seat read by the site's point: the first then ends
+/// at 3, runs back, and refuses as a section invariant.
+#[test]
+fn a_site_off_the_carrier_is_at_the_seat_its_foot_is() {
+    use core::f64::consts::TAU;
+    let circle = geom::Curve3::circle(
+        Point3::new(0.0, 0.0, 0.5),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let partner = geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.25_f64.sqrt(), geom_core::Tol::witness()),
+    };
+    let off = 5.0e-6;
+    assert!(off > band().escalate(), "the site is past the band");
+    let (seat, far) = (at(3.0, 0.5 + off), at(4.0, 0.5));
+    let tangent = |u: f64| Vec3::new(-u.sin(), u.cos(), 0.0);
+    for (what, ends, dir, want) in [
+        ("to the seat", (far, seat), tangent(4.0), (4.0, 3.0 + TAU)),
+        ("from the seat", (seat, far), tangent(3.0), (3.0, 4.0)),
+    ] {
+        let mut comp = closed_form(
+            circle.clone(),
+            (3.0, 3.0 + TAU),
+            geom_brep::ComponentShape::Loop,
+        );
+        comp.pad = 1.0e-5;
+        let (got, _) = closed_form_chord(comp, partner.clone(), ends, dir);
+        let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let (t0, t1) = (chord.spec.param_start, chord.spec.param_end);
         assert!(
             (t0 - want.0).abs() < 1e-12 && (t1 - want.1).abs() < 1e-12,

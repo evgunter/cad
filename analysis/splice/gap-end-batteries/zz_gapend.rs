@@ -129,7 +129,7 @@ fn zz_gapend_read() {
                     .map(|w| {
                         let s = format!("{:?}", w.why);
                         let pred = s
-                            .find("predicate: Some(\"")
+                            .find("predicate: \"")
                             .map(|k| s[k + 17..].split('"').next().unwrap().to_string());
                         let head: String = s
                             .chars()

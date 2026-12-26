@@ -46,3 +46,35 @@ is, and what their walk left unread, has not been looked for.
 
 The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
 `1e-3 then=cut "only=L, inner corner round, wall"`.
+
+## The second document, traced (2026-12-26)
+
+The pair is a line of the cut face and the fillet's arc that touches it at their shared vertex. Two defects, a row each:
+- the walk refuses it for want of a number for a quarter turn:
+  `an-angle-a-quarter-turn-from-its-seam-is-no-number-to-the-symbolic-tier-so-a-tangent-arcs-start-stays-as-wide-as-the-box`;
+- the search then cuts one piece over and over:
+  `a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`.
+
+**The question above has its answer**: the search does clear pairs at widths where the walk refused them.
+
+## Read 2026-12-26 (nothing run)
+
+**What bounds the search.** `past_ends` (`crates/geom-brep/src/curve_pair/beside.rs`) runs on
+`geom_core::bisect::bisect`, a budget of 4096 pieces (`PIECE_BUDGET`) for each walk. `apart_past_ends` runs
+`past_ends` twice, `a` against `b` and then `b` against `a`, the second only where the first answers. Each visit
+calls `clear_of`, and then `point_clear` at the `SPLITS` until one is clear; the stacks above show a `bisect`
+under those too. That inner walk calls `bisect` as well, so it has a fresh budget for each call: nothing caps the
+readings of one pair but the outer count times the inner.
+
+**What is already refused at once.** An end that is not shared and does not read clear ends the search before
+any halving (`bare`). A piece with one shared end that neither cuts nor keeps a side, or with two, stops it. So the
+pieces that spend the budget are those that are cut: at a clear point, or, with no shared end, at the middle
+until their reach is down to a quarter of `SPARE` escalations.
+
+**Next step:** one `Budget` passed through both levels (`bisect_within` takes one) would bound time and
+expression nodes together. Whether a wide box can be cleared at all stays unanswered.
+
+**Against the measurements** (2026-12-26, main `f53f2eb43b`). It was the outer walk that ran on: more than 2,700 pieces, all but some
+forty the same piece cut again, with inner walks of about 17 and 34 pieces. Plain shares and the floor on every cut end it at 111 outer
+pieces at most, so no budget is reached, and one budget for both levels is no part of the cure. A search that shows a pair apart
+reads 2,400 to 2,700 pieces over both levels. A wide box can be cleared: a moving radius at ±1e-4 and ±3e-4, a moving wall on `[-1e-3, -5e-4]`.

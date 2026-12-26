@@ -432,8 +432,8 @@ fn a_moved_target_reaches_an_unedited_placements_value() {
     let after = solve(&s.doc, &s.opts, Tol::witness())
         .relative(s.top_b)
         .expect("the upper block is placed");
-    assert_ne!(
-        before.translation, after.translation,
+    assert!(
+        !before.origin().equals_exactly(after.origin()),
         "the premise: the unedited placement moved with its target"
     );
     assert!(

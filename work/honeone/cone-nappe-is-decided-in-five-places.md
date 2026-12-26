@@ -8,7 +8,7 @@ priority: P1
 cost: H
 design: true
 pr: 10985
-blocked_on: [10985, 10890]
+blocked_on: [10985]
 ---
 
 

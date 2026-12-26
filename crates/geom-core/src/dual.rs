@@ -95,7 +95,7 @@
 //! not that the point is somewhere else. Delegation settles Q1's
 //! "comparison/signum semantics of `Dual<Interval>`" with no new design:
 //! `Dual<f64>` inherits `f64`'s total-with-escalation semantics and
-//! `Dual<Interval>` inherits the enclosure semantics, Indeterminate ⇒
+//! `Dual<Interval>` inherits the enclosure semantics, an open sign ⇒
 //! subdivision included. Consistently with [`Real`], there is no `signum`.
 //!
 //! # [`crate::Bounds`] yes, [`crate::CertifiedEnclosure`] no
@@ -225,7 +225,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::predicate::{Against, Decide, Decided, Indeterminate};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign};
 use crate::real::{Bounds, Real};
 use crate::tolerance::Tol;
 
@@ -618,6 +618,14 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// the CANDIDATES, whose difference is enclosed, not in a factor of
     /// unbounded slope).
     fn select_le_zero_kink(self) -> Kink<Self>;
+
+    /// `self`, a slot of a number that holds only while a gap stays zero,
+    /// where the gap's own slot `gap` is exactly zero, and poison anywhere
+    /// else ([`Decide::slope_resting_on`]). `f64`: either signed zero is
+    /// still, and NaN is not. `Interval`: the point enclosure of zero is
+    /// still, with its decoration trusted; one that merely holds zero is
+    /// not.
+    fn known_while_still(self, gap: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -637,6 +645,10 @@ impl KinkJacobian for f64 {
         } else {
             -1.0
         }
+    }
+
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap == 0.0 { self } else { f64::NAN }
     }
 
     type Settle = ();
@@ -894,6 +906,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
+    }
+
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
     }
 
     /// `(0, 0)`.
@@ -1481,6 +1499,52 @@ where
         self.value.plain_constant()
     }
 
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        core::array::from_fn(|i| Self {
+            value: exact[i].value,
+            deriv: read[i].deriv,
+        })
+    }
+
+    /// The tangents are chosen slot by slot, and never by what another
+    /// slot does.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut moves = vec![false; D::SLOTS];
+        for x in by {
+            let mut slot = moves.iter_mut();
+            x.deriv.each(|d| {
+                if let Some(m) = slot.next() {
+                    *m |= d.plain_constant() != Some(0.0);
+                }
+            });
+        }
+        if !moves.contains(&true) {
+            return exact;
+        }
+        let read = read();
+        core::array::from_fn(|i| {
+            let mut slot = moves.iter();
+            Self {
+                value: exact[i].value,
+                deriv: exact[i].deriv.zip(read[i].deriv, |own, theirs| {
+                    if slot.next() == Some(&true) {
+                        theirs
+                    } else {
+                        own
+                    }
+                }),
+            }
+        })
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::DualArm(
             arm,
@@ -1496,7 +1560,7 @@ where
 /// `Dual<Interval>` comparison semantics — `Dual<f64>` inherits `f64`'s
 /// total-with-escalation classification, `Dual<Interval>` inherits the
 /// certified enclosure classification (decoration poison, straddle ⇒
-/// [`Indeterminate`] ⇒ subdivision), with no dual-specific decision
+/// [`OpenSign`] ⇒ subdivision), with no dual-specific decision
 /// design at all. A poisoned or astronomically large derivative on a
 /// cleanly classifiable value classifies cleanly (under test): bad
 /// sensitivity is M6's stackup machinery's news to report, not a
@@ -1511,13 +1575,22 @@ where
         self.value.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.value.sign_within(against)
     }
 
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()
+    }
+
+    /// Each slot of the tangent kept where `gap`'s is exactly zero, and
+    /// unknown ([`KinkJacobian::known_while_still`]) where it is not.
+    fn slope_resting_on(self, gap: Self) -> Self {
+        Self {
+            value: self.value,
+            deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
     }
 }
 
@@ -2367,7 +2440,7 @@ mod tests {
                 "deriv = {adversarial:?}"
             );
         }
-        // In-band value: Indeterminate carrying the VALUE part as the
+        // In-band value: an open sign carrying the VALUE part as the
         // margin diagnostic, whatever the tangent.
         let err = Dual::new(5e-9, f64::NAN)
             .sign_within(band)
@@ -3622,6 +3695,51 @@ mod tests {
             let many = Weights::new(moving).unwrap();
             assert_eq!(one.constant(), Some(1.0));
             assert_eq!(many.constant(), None);
+        }
+
+        /// **A value held while its tangent is read elsewhere**: the
+        /// value is `exact`'s, and `read` gives the tangent in each slot
+        /// that a member of `by` moves in, a NaN one among them, and in no
+        /// other. `read` is not run where nothing moves, nor at `f64`. A
+        /// symbol over a dual is `read` whole where something moves.
+        #[test]
+        fn a_value_moves_as_read_only_in_the_slots_that_move_it() {
+            use crate::spline::SpanLocate;
+            use crate::{Dual64x4, Sym};
+            let of = |v: f64, d: [f64; 4]| Dual::<f64, _>::new(v, Slots(d));
+            let exact = of(1.0, [1.0, 2.0, 3.0, 4.0]);
+            let read = of(9.0, [10.0, 20.0, 30.0, 40.0]);
+            let by = [
+                of(5.0, [0.0, 1.0, -0.0, 0.0]),
+                of(5.0, [0.0, 0.0, 0.0, f64::NAN]),
+            ];
+            let [got] = Dual64x4::moving_as([exact], &by, || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, [1.0, 20.0, 3.0, 40.0]));
+            let [got] = Dual64x4::read_exactly([exact], || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, read.deriv.0));
+            let unread = || -> [Dual64x4; 1] { panic!("nothing moves") };
+            let [got] = Dual64x4::moving_as([exact], &[Dual64x4::still(5.0)], unread);
+            assert_eq!(got.deriv.0, exact.deriv.0);
+            assert_eq!(
+                f64::moving_as([1.0], &[5.0], || panic!("no tangent")),
+                [1.0]
+            );
+            use crate::test_support::RawEnds as _;
+            let one = Interval::one();
+            let moving_as = Interval::moving_as([one], &[one], || panic!("no tangent"));
+            let read_exactly = Interval::read_exactly([one], || panic!("no tangent"));
+            for [x] in [moving_as, read_exactly] {
+                assert_eq!((x.lo(), x.hi()), (1.0, 1.0));
+            }
+
+            let sym = |x: Dual64| Sym::opaque(x);
+            let (a, b) = (sym(Dual64::constant(1.0)), sym(Dual64::new(1.0, 3.0)));
+            let rate = |by: Dual64| Sym::moving_as([a], &[sym(by)], || [b])[0].value().deriv;
+            assert_eq!(
+                [rate(Dual64::constant(5.0)), rate(Dual64::variable(5.0))],
+                [0.0, 3.0]
+            );
+            assert_eq!(Sym::read_exactly([a], || [b])[0].value().deriv, 3.0);
         }
 
         /// **A value is a plain constant only with every slot exactly
