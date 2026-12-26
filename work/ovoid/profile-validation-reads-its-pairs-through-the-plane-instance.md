@@ -68,6 +68,9 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/README.md` and the `seg` module doc describe the pass
   as it is (the ruled text is already in C5 and the Layering row).
 
+- The documents under "Three documents that wait on it" in
+  `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root` certify at ± 1e-3 m.
+
 ## First check, and what to do if it fails
 
 **How a reader's refusal becomes a profile refusal.** Every profile
