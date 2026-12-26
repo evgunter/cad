@@ -5524,6 +5524,14 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "CoordinateUnreached(outside the box)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(5000.0),
+                missed: profile::CoordinateMissed::OutsideTheBox,
+            },
+        ),
+        (
             "NonpositiveFilletRadius",
             P::NonpositiveFilletRadius { radius: gl(-0.1) },
         ),

@@ -28732,14 +28732,13 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Review 2 of PR 11210: the coordinate picker keeps an expression.**
+    /// **The coordinate picker keeps an expression.**
     /// A leg runs until `x = w`. Picking "until y" either is greyed, as
     /// every other choice that would drop an expression is
     /// ([`crate::widgets::drops_driven`]), or keeps `w` somewhere. *Breaks
     /// if* the draft holds the leg with no `w` in it.
     #[test]
-    #[ignore = "red at PR 11210: the axis picker drops the coordinate's expression"]
-    fn review2_11210_until_y_does_not_drop_the_expression_of_until_x() {
+    fn until_y_does_not_drop_the_expression_of_until_x() {
         use pncad::document::{
             Dimension, Formula, FreeVar, LoopProgram, ProgramStep, ProgramTarget, StepArg, VarName,
         };

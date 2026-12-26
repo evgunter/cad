@@ -166,6 +166,38 @@ fn a_heading_reaches_as_far_as_the_box() {
     }
 }
 
+/// **A coordinate that lies outside the box is refused as that**, and not
+/// as the heading's: 5000 m written for 5000 mm, with the heading straight
+/// at it or leaning, is to be placed nearer or modelled smaller. A heading
+/// that points nearly along a coordinate in the box is still to be turned.
+#[test]
+fn a_coordinate_outside_the_box_is_not_the_headings_to_reach() {
+    let said = |axis, way, at| {
+        let refused = leg(axis, (0.0, 0.0), way, at).map(|_| ()).unwrap_err();
+        refused.to_string()
+    };
+    for axis in AXES {
+        for way in [(1.0, 0.0), (1.0, 1.0), (1.0, 1.0e6)] {
+            missed(
+                axis,
+                leg(axis, (0.0, 0.0), way, 5000.0),
+                CoordinateMissed::OutsideTheBox,
+            );
+            let said = said(axis, way, 5000.0);
+            assert!(
+                said.contains("lies outside the session box")
+                    && said.ends_with("place the geometry nearer the origin, or model it smaller"),
+                "{said}"
+            );
+        }
+        let shallow = said(axis, (1.0, 1.0e6), 1.0);
+        assert!(
+            shallow.ends_with("turn the heading toward the coordinate"),
+            "{shallow}"
+        );
+    }
+}
+
 /// `leg` is refused as not reaching its coordinate, in this way.
 fn missed(axis: CoordinateAxis, leg: LegEnd<f64>, want: CoordinateMissed) {
     match leg {

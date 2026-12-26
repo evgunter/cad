@@ -134,7 +134,7 @@ fn fall(x0: f64, y0: f64, run: f64, fall: f64) -> Result<f64, String> {
 /// which the leg's slope would magnify. *Breaks if* a leg's end does not
 /// keep the coordinate it was written to.
 #[test]
-fn a_leg_from_a_computed_pen_is_placed_or_refused() {
+fn a_leg_from_a_computed_pen_is_placed() {
     let eps = Tol::witness().eps();
     let mut worst = (0.0_f64, 0.0, 0.0);
     for scale in [10.0, 100.0, 900.0] {
@@ -142,9 +142,8 @@ fn a_leg_from_a_computed_pen_is_placed_or_refused() {
             for k in 0..12 {
                 let up = scale * (1.0 + 0.0137 * f64::from(k));
                 let (steps, x, y) = spike(up, slope, 1.0);
-                if let Ok(d) = off(steps, x, y)
-                    && d.abs() > worst.0
-                {
+                let d = off(steps, x, y).unwrap_or_else(|e| panic!("{up} m, {slope:e}: {e}"));
+                if d.abs() > worst.0 {
                     worst = (d.abs(), up, slope);
                 }
             }
@@ -177,9 +176,9 @@ fn a_heading_near_half_a_turn_places_its_leg() {
                     to(-0.5 * run, -1.0),
                     home(),
                 ];
-                if let Ok(d) = off(steps, -run, rise) {
-                    assert!(d.abs() <= eps, "{degrees} deg over {run} m: {d:e} off");
-                }
+                let what = format!("{degrees} deg over {run} m");
+                let d = off(steps, -run, rise).unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(d.abs() <= eps, "{what}: {d:e} off");
             }
         }
     }

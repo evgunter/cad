@@ -201,7 +201,7 @@ fn a_dual_end_is_its_difference_quotient() {
 /// undecided against the run's line, and within the band of a line begun at
 /// the leg's own pen.
 ///
-/// *Breaks if* `line_along_to_coordinate` begins a run at its own pen.
+/// *Breaks if* `line_to_coordinate` begins a run at its own pen.
 #[test]
 fn a_leg_to_a_coordinate_hands_on_the_run_it_rides() {
     let off = 0.8 * tol().eps();
@@ -228,7 +228,7 @@ fn a_leg_to_a_coordinate_hands_on_the_run_it_rides() {
 /// from the origin runs `(len·c)/c`, which is `len` to the bit in most
 /// draws; there the two doors store one leg.
 ///
-/// *Breaks if* `line_along_to_coordinate` hands no stride on.
+/// *Breaks if* `line_to_coordinate` hands no stride on.
 #[test]
 fn a_slanted_leg_stores_the_stride_it_ran() {
     let home = |tip: PartialPath<f64, HasPos<WithIncoming>, NoAng>| {

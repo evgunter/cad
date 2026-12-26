@@ -2637,7 +2637,8 @@ impl core::fmt::Display for Refused {
 /// A verb the state HAS a row for was refused on its arc spec, so the
 /// clause names the arc-spec modes that row admits ([`arc_specs_at`]),
 /// each with its target forms, after what a mode that takes a direction
-/// needs first ([`super::words::Heading`]); otherwise it names the verbs the state
+/// needs first ([`super::words::Heading`]); a verb that a direction would
+/// admit is told that; otherwise it names the verbs the state
 /// takes in the refusal's [`Vocabulary`], and a closed loop takes none.
 #[derive(Clone, Copy, Debug)]
 pub struct Takes(Refused);
@@ -2695,6 +2696,9 @@ impl core::fmt::Display for Takes {
                 )?;
             }
             return Ok(());
+        }
+        if let Some(heading) = verb.and_then(|verb| super::words::Heading::first(verb, state)) {
+            return write!(f, "{heading}");
         }
         let mut takes = state
             .verbs()
@@ -3018,12 +3022,9 @@ fn do_line_to_coordinate<T: Decide, F: Flavor>(
     at: T,
     tol: Tol,
 ) -> Applying<T> {
-    use super::{AtX, AtY, CoordinateAxis, LineTarget};
-    let drawn = match axis {
-        CoordinateAxis::X => LineTarget::line_from(p, AtX(at), tol)?,
-        CoordinateAxis::Y => LineTarget::line_from(p, AtY(at), tol)?,
-    };
-    Ok(Applied::Tip(DynTip::DirectedPoint(drawn)))
+    Ok(Applied::Tip(DynTip::DirectedPoint(
+        p.line_to_coordinate(axis, at, tol)?,
+    )))
 }
 
 fn do_ellipse_to<T: Decide, F: Flavor, A>(

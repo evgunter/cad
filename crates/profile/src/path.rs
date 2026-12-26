@@ -407,8 +407,8 @@
 use core::marker::PhantomData;
 
 use geom_core::{
-    Arc2, Band, Decide, Dimension, Indeterminate, KERNEL_DEFECT_ENDING, Lever, Margin, Notation,
-    Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2, is_finite_length,
+    Arc2, Band, Decide, Dimension, Indeterminate, KERNEL_DEFECT_ENDING, Margin, Notation, Point2,
+    Real, Sign, Tell, Tol, Told, UnitVec2, Vec2, is_finite_length,
 };
 
 use crate::fillet_recourse::{
@@ -2697,6 +2697,9 @@ pub enum CoordinateMissed {
     /// Farther off than any two points of the session box stand apart, or
     /// nowhere.
     PastTheBox,
+    /// Nowhere in the box, whatever the heading: the coordinate itself is
+    /// that far off.
+    OutsideTheBox,
 }
 
 impl core::fmt::Display for CoordinateMissed {
@@ -2706,6 +2709,7 @@ impl core::fmt::Display for CoordinateMissed {
             Self::PastTheBox => {
                 "it runs level with the coordinate, or meets it only past the session box"
             }
+            Self::OutsideTheBox => "the coordinate lies outside the session box",
         })
     }
 }
@@ -3147,7 +3151,12 @@ impl<T: Real> Tell for PathError<T> {
                 f,
                 "this leg's heading does not reach {axis} = {at}: {missed}. Recourse: {lever}",
                 at = at.told_in(notation),
-                lever = crate::gate::COORDINATE_HEADING_LEVER
+                lever = match missed {
+                    CoordinateMissed::Behind | CoordinateMissed::PastTheBox => {
+                        crate::gate::COORDINATE_HEADING_LEVER
+                    }
+                    CoordinateMissed::OutsideTheBox => crate::gate::COORDINATE_PLACE_LEVER,
+                }
             ),
             Self::NonpositiveFilletRadius { radius } => write!(
                 f,
@@ -5403,7 +5412,9 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 /// heading's `rate` across it, both signed along `axis`.
 ///
 /// Three readings, each a refusal only where it is shown, and undecided by
-/// its own gate where it is not:
+/// its own gate where it is not. **What is shown is said before what is
+/// undecided**: a heading shown to miss the coordinate one way is refused
+/// so, though another reading of it is in band.
 ///
 /// - **The departure stands off the coordinate**: `gap`, on the linear band.
 /// - **The heading meets it in the box.** Both ends of the leg are points of
@@ -5411,7 +5422,8 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 ///   whatever frame the sketch is stood on. The coordinate is met within
 ///   that where `|gap|` is at most what the heading covers of it over the
 ///   diagonal. So a heading is never held to be level with the coordinate
-///   for being nearly so.
+///   for being nearly so. Where the gap is past the diagonal itself, no
+///   heading meets it, and the refusal says so.
 /// - **It meets it ahead**: the quotient. Behind the departure it is not
 ///   reached, on whichever side of the box's edge it falls.
 ///
@@ -5435,23 +5447,26 @@ fn run_to_coordinate<T: Decide>(
     if off.map_err(PathError::escalated)? == Sign::Zero {
         return Err(PathError::CoordinateAtDeparture { axis, at: at() });
     }
-    let covered = Margin::levered(rate.abs(), Lever::session_box_diagonal());
-    let past = decide(
-        Gate::PathCoordinatePastTheBox,
-        Margin::of(gap.abs() - covered.value()),
-        band,
-    );
-    if let Ok(Sign::Positive) = past {
-        return Err(unreached(CoordinateMissed::PastTheBox));
+    // Past what a heading that crosses the coordinate at `rate` covers.
+    let past = |rate: T| {
+        let covered = rate * T::from_f64(geom_core::tolerance::SESSION_BOX_DIAGONAL);
+        let past = Margin::of(gap.abs() - covered);
+        decide(Gate::PathCoordinatePastTheBox, past, band)
+    };
+    let past_the_box = past(rate.abs());
+    if let Ok(Sign::Positive) = past_the_box {
+        return Err(unreached(match past(T::one()) {
+            Ok(Sign::Positive) => CoordinateMissed::OutsideTheBox,
+            _ => CoordinateMissed::PastTheBox,
+        }));
     }
     let len = gap / rate;
     let ahead = decide(Gate::PathCoordinateAhead, Margin::of(len), band);
-    if let Ok(Sign::Zero | Sign::Negative) = ahead {
-        return Err(unreached(CoordinateMissed::Behind));
+    match (past_the_box, ahead) {
+        (_, Ok(Sign::Zero | Sign::Negative)) => Err(unreached(CoordinateMissed::Behind)),
+        (Err(undecided), _) | (_, Err(undecided)) => Err(PathError::escalated(undecided)),
+        (Ok(_), Ok(Sign::Positive)) => Ok(len),
     }
-    past.map_err(PathError::escalated)?;
-    ahead.map_err(PathError::escalated)?;
-    Ok(len)
 }
 
 /// The emission of a straight leg along a bound direction: a line vertex
@@ -7275,12 +7290,13 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     /// **The end keeps the coordinate that was written**, and the other is
     /// the stride's. So the next step leaves from the number the author
     /// wrote, whatever rounding the departure came with.
-    fn line_along_to_coordinate(
+    fn line_to_coordinate(
         mut self,
         axis: CoordinateAxis,
         to: T,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.record(Step::LineToCoordinate { axis, at: to });
         let (at, ang) = self.dep()?;
         let run = self.ridden((at, ang));
         let (gap, rate) = (
@@ -8017,27 +8033,15 @@ where
 
 impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtX<T> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn line_from(
-        mut path: PartialPath<T, HasPos<F>, HasAng>,
-        Self(at): Self,
-        tol: Tol,
-    ) -> Self::Out {
-        let axis = CoordinateAxis::X;
-        path.core.record(Step::LineToCoordinate { axis, at });
-        path.line_along_to_coordinate(axis, at, tol)
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::X, target.0, tol)
     }
 }
 
 impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtY<T> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn line_from(
-        mut path: PartialPath<T, HasPos<F>, HasAng>,
-        Self(at): Self,
-        tol: Tol,
-    ) -> Self::Out {
-        let axis = CoordinateAxis::Y;
-        path.core.record(Step::LineToCoordinate { axis, at });
-        path.line_along_to_coordinate(axis, at, tol)
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::Y, target.0, tol)
     }
 }
 
