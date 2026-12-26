@@ -154,8 +154,7 @@ fn walked(record: &Recorded) -> usize {
 
 /// **Two arcs of one section in two faces of one wall join by its statement
 /// too**: the split reads a wall's section once. Red where it reads the
-/// section again for each face, when the join walks one arc onto the other
-/// and a box leaves it undecided.
+/// section again for each face, when the join walks one arc onto the other.
 #[test]
 fn a_cut_that_crosses_the_walls_seam_joins_by_the_walls_one_section() {
     // The rim's two half circles are stated apart, and walked in every pose.
@@ -164,6 +163,11 @@ fn a_cut_that_crosses_the_walls_seam_joins_by_the_walls_one_section() {
         let walks = walked(&cut::<f64>(1.0, pose));
         assert_eq!(walks, rim, "{pose:?}: the rim's walk alone");
     }
+}
+
+/// The same over a box, where a walk leaves the join undecided.
+#[test]
+fn a_cut_that_crosses_the_walls_seam_leaves_one_record_over_a_box() {
     if !ends_certify_over_an_enclosure() {
         return test_utils::vacuity::stood_down(
             "a cut that crosses the wall's seam, over a box",

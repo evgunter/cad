@@ -1054,22 +1054,26 @@ numbers are cited from code.
 3. **Splitting an edge** divides its interval and keeps its carrier
    (`EdgeCurve::split_specs`): both pieces hold the one statement of the
    curve (`StatedCurve`). So do the chords cut from one reading of a
-   section, whichever way each runs. A plane split chooses a wall's
-   section once, over every face on it that the plane crosses, and each face
-   takes its part (`[one-way.region]`). The join of two edges asks whether they hold one
-   statement. That is no measurement, so a box joins them where its witness
-   does (`src/stated_curve.rs` says which doors keep the statement). A
-   spline can pass one point twice, so there it also reads that the two
+   section, whichever way each runs. A plane split chooses a wall's section
+   once, over every face on it that the plane crosses, and each face takes
+   its part (`[one-way.region]`). The join of two edges asks whether they
+   hold one statement. That is no measurement, so a box joins them where its
+   witness does (`src/stated_curve.rs` says which doors keep the statement).
+   A spline can pass one point twice, so there it also reads that the two
    meet on the curve at one place. Two edges stated apart are walked onto
    each other at every scalar, equal numbers or not.
    *Not yet*: a section is read again by the Boolean for each chord
    (`work/boxfinish/a-boolean-reads-a-plane-pairs-section-once-for-each-chord.md`),
-   and some doors move each edge's curve by itself
+   each arc of an open conic is a spline of its own
+   (`work/boxfinish/two-arcs-of-one-open-conic-are-two-splines.md`), and
+   some doors move each edge's curve by itself
    (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
    Two edges so made are walked, which a wide box can leave undecided.
-   *Not yet*: a plane that leans off a long wall's rulings by about the band
-   is refused, since no curve held today runs so nearly along a ruling. At
-   ε = 1e-9 that is a lean of up to 2e-9 over a wall 40 long
+   *Not yet*: a plane is refused that leans off a long wall's rulings by
+   enough to show over the wall, and by less than a few hundred times the
+   band, since the kernel holds no curve that runs so nearly along a ruling.
+   At ε = 1e-9 and over a wall 40 long, those are the leans from about
+   2.5e-11 to 5e-7
    (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a

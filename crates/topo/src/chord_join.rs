@@ -3585,14 +3585,14 @@ pub(crate) enum ApexRulingFault {
 /// with that point ([`geom_brep::Reach::foot_on`]), and a middle, half of a
 /// least and a greatest, moves with every end that a box moves.
 ///
-/// *Not yet*: a plane that leans off a long wall's rulings by about the band
-/// is refused. Over the wall the lean shows, or is in band, and the kernel
-/// holds no curve that runs so nearly along a ruling: rulings are off by more
-/// than the band on a far face, and the ellipse is held about a centre some
-/// `1/ε` away, where its own rounding is past the band
-/// ([`JoinError::SectionUnresolved`]). At ε = 1e-9 that is a lean of up to
-/// 2e-9 over a wall 40 long
+/// *Not yet*: a plane is refused that leans off a long wall's rulings by enough
+/// to show over the wall, and by less than a few hundred times the band, since
+/// the kernel holds no curve that runs so nearly along a ruling. At ε = 1e-9
+/// and over a wall 40 long, those are the leans from about 2.5e-11 to 5e-7
 /// (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
+/// Rulings are off by more than the band on a far face, and the ellipse is
+/// held about a centre one over the lean away, where its own rounding is past
+/// the band ([`JoinError::SectionUnresolved`]).
 pub(crate) struct CutWall<T: Real> {
     surface: geom::Surface<T>,
     /// Measured before the join divides a face ([`wall_reach`]).
@@ -8090,6 +8090,57 @@ mod tests {
         }
         series::<f64>();
         series::<geom_core::Interval>();
+    }
+
+    /// **One hyperbola is one section for faces on both nappes**: the wall
+    /// holds the pair of its branches, and each face takes the arc of the one
+    /// that its own ends stand on. Red where the held section is of the nappe
+    /// that asked first.
+    #[test]
+    fn a_hyperbola_serves_a_walls_faces_on_both_nappes() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let surface = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        };
+        // Where the plane `x = 0.3` meets the cone at height `z`.
+        let at = |z: f64| Point3::new(0.3, (z * z - 0.09).sqrt(), z);
+        let mut body = crate::Body::<f64>::new();
+        let mut face = |side: f64| {
+            let seed = body.mvfs(at(side), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = crate::construction::FaceSurface::New {
+                surface: surface.clone(),
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = crate::construction::MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            // Out along the ruling through the seed.
+            let out = Point3::origin() + (at(side) - Point3::origin()) * 2.0;
+            body.mev_line(site, out, tol).unwrap();
+            (seed.face, seed.vertex)
+        };
+        let faces = [face(1.0), face(-1.0)];
+        let least = faces[0].1.min(faces[1].1);
+        let wall = CutWall::of(&body, &surface, (&faces.map(|(f, _)| f), least), band);
+        let plane = (
+            Point3::new(0.3, 0.0, 0.0),
+            UnitVec3::squared(Vec3::unit_x()),
+        );
+        for ((face, _), side) in faces.into_iter().zip([1.0, -1.0]) {
+            let WallSection { case, .. } = wall.section(plane, face, band).unwrap();
+            let SectionCase::Open(section) = case else {
+                panic!("a plane along the axis cuts a cone in a hyperbola")
+            };
+            let ends = (at(side), at(2.0 * side));
+            let (arc, t0, t1) = open_conic_arc(section, face, ends, band).unwrap();
+            assert!(arc.eval(t0).distance(ends.0) < 1e-12, "{side}");
+            assert!(arc.eval(t1).distance(ends.1) < 1e-12, "{side}");
+            let mid = arc.eval(0.5 * (t0 + t1));
+            assert!(mid.z * side > 1.0, "{side}: on its own nappe");
+        }
     }
 
     /// **A box of leans that the wall leaves open is refused, and its narrower
