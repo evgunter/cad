@@ -2086,6 +2086,15 @@ pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
     geom_brep::chord_slack(allowance, radius)
 }
 
+/// A face's loops ([`face_window_steps`]), where every one closes in the
+/// chart and none is a lone vertex.
+pub(crate) fn closed_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
+    let loops = face_window_steps(body, face);
+    (loops.iter())
+        .all(|lp| lp.closes() && !lp.steps.is_empty())
+        .then_some(loops)
+}
+
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time
 /// through [`FaceView::boundary_by_loop`]: the steps every periodic
 /// face's window ([`bounded_chart_window`]) and [`chart_boundary`] read.

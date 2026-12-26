@@ -326,6 +326,7 @@ use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
+pub(crate) use spline_apart::spline_faces_apart;
 pub use stands_on::StandsOnRead;
 use std::collections::BTreeSet;
 
@@ -12458,6 +12459,7 @@ mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
+mod spline_apart;
 #[cfg(test)]
 mod standing_rows;
 pub(crate) mod stands_on;
