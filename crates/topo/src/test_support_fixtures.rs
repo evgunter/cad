@@ -2567,10 +2567,11 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
 /// spheres centred there restated as the spheroids they become, with its
 /// topology and its pcurves kept: a sphere's images are its spheroid's, the
 /// stretch being affine in the chart's own terms. Its curves are circles
-/// round the axis, circles through it whose seam is on or square to it, and
-/// lines on or square to it; its other surfaces are planes on or square to
-/// it, whose images are left as found and may be stale. Nothing is
-/// certified, so the result is a body for the mesher and not at rest.
+/// and lines, a circle leaning off the axis becoming an ellipse seamed on
+/// its level diameter, so its parameter moves; its other surfaces are
+/// planes, whose images are left as found and may be stale. Nothing is
+/// certified, so the result is a body for the mesher and the measures and
+/// not at rest.
 ///
 /// # Panics
 ///
@@ -2608,33 +2609,37 @@ pub fn stretched_along<T: geom_core::Decide>(
                 (Curve3::Circle(c.translated(by)), (t0, t1))
             }
             Curve3::Circle(c) => {
-                let r = c.radius();
-                let (u, v) = if on(c.u_ref().dot(k)) {
-                    (ratio * r, r)
+                let (r, n, u) = (c.radius(), c.axis(), c.u_ref());
+                // Its level diameter, which keeps its length, and the one
+                // square to it, which the stretch keeps square.
+                let principal = on(u.dot(k)) || square(u.dot(k));
+                let first = if principal { u } else { n.cross(k).normalize() };
+                let turn = if principal {
+                    T::zero()
                 } else {
-                    assert!(
-                        square(c.u_ref().dot(k)),
-                        "a meridian's seam is a principal one, and not {:?}",
-                        c.u_ref()
-                    );
-                    (r, ratio * r)
+                    // atan2: turn — the seam's own angle round to the level diameter
+                    first.dot(n.cross(u)).atan2(first.dot(u))
                 };
+                let of = |v: Vec3<T>| v + k * ((ratio - T::one()) * v.dot(k));
+                let (first, second) = (of(first), of(n.cross(first)));
                 let size = |x| geom_core::Size::fixture(x);
-                let ellipse = geom::Ellipse::new(c.frame(), size(u), size(v));
-                (Curve3::Ellipse(ellipse), (t0, t1))
+                let center = c.frame().origin();
+                let frame = geom::Frame::new(center + lift(center), first.cross(second), first);
+                let (long, wide) = (size(r * first.norm()), size(r * second.norm()));
+                let ellipse = geom::Ellipse::new(frame, long, wide);
+                (Curve3::Ellipse(ellipse), (t0 - turn, t1 - turn))
             }
             Curve3::Line(l) => {
-                let along = if on(l.dir.get().dot(k)) {
-                    ratio
+                let dir = l.dir.get();
+                let of = dir + k * ((ratio - T::one()) * dir.dot(k));
+                let along = of.norm();
+                let to = if on(dir.dot(k)) || square(dir.dot(k)) {
+                    l.dir
                 } else {
-                    assert!(
-                        square(l.dir.get().dot(k)),
-                        "a line on or square to the axis"
-                    );
-                    T::one()
+                    geom::Frame::new(l.origin, of, of.cross(k)).axis_unit()
                 };
                 let origin = l.origin + lift(l.origin);
-                (Curve3::line(origin, l.dir), (along * t0, along * t1))
+                (Curve3::line(origin, to), (along * t0, along * t1))
             }
             other => panic!("no such curve is stretched: {other:?}"),
         };
@@ -2649,10 +2654,17 @@ pub fn stretched_along<T: geom_core::Decide>(
                 Surface::Spheroid { frame, radii }
             }
             Surface::Plane { frame } => {
-                assert!(on(frame.axis().dot(k)) || square(frame.axis().dot(k)));
                 let at = frame.origin() + lift(frame.origin());
+                let n = frame.axis();
+                let axis = if on(n.dot(k)) || square(n.dot(k)) {
+                    n
+                } else {
+                    n - k * (n.dot(k) * (T::one() - T::one() / ratio))
+                };
+                let u = frame.u_ref();
+                let first = u + k * ((ratio - T::one()) * u.dot(k));
                 Surface::Plane {
-                    frame: geom::Frame::new(at, frame.axis(), frame.u_ref()),
+                    frame: geom::Frame::new(at, axis, first),
                 }
             }
             ref other => panic!("no such surface is stretched: {:?}", other.kind()),
