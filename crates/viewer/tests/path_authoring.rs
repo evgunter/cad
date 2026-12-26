@@ -88,7 +88,7 @@ fn a_line_chain_previews_and_authors_the_same_square() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&square(side))],
+            loops: vec![shape(&square(side)).into()],
         },
     );
     let extrude = session_insert(
@@ -240,7 +240,7 @@ fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
     let evaluated = |steps: &[Step<f64>]| {
         let mut session = session(tol);
         let out = session.perform(SessionOp::AddProfile {
-            loops: vec![shape(steps)],
+            loops: vec![shape(steps).into()],
         });
         let profile = out.made.expect("the op makes the profile");
         session.pump();
@@ -327,7 +327,7 @@ fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
 fn held(template: &[Step<f64>], tol: Tol) -> (u32, pncad::profile::ReplayError<f64>, bool) {
     let mut session = session(tol);
     let out = session.perform(SessionOp::AddProfile {
-        loops: vec![shape(template)],
+        loops: vec![shape(template).into()],
     });
     assert!(
         out.refusal.is_none(),
@@ -409,7 +409,10 @@ fn an_invalid_profile_is_drawn_with_its_refusal_beside_it() {
 
     let mut session = session(tol);
     let out = session.perform(SessionOp::AddProfile {
-        loops: overlapping.iter().map(|steps| shape(steps)).collect(),
+        loops: overlapping
+            .iter()
+            .map(|steps| shape(steps).into())
+            .collect(),
     });
     assert!(
         out.refusal.is_none(),
@@ -623,7 +626,7 @@ fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&steps)],
+            loops: vec![shape(&steps).into()],
         },
     );
 }
@@ -678,7 +681,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     let node = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&steps)],
+            loops: vec![shape(&steps).into()],
         },
     );
     session.pump();
@@ -1205,7 +1208,7 @@ fn a_scalar_arguments_recorded_row_leaves_the_lowering_the_save_and_the_field_al
         session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![program],
+                loops: vec![program.into()],
             },
         );
         let doc = session.committed_doc().clone();

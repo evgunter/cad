@@ -459,6 +459,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use crate::test_support::len;
     use crate::{
@@ -484,10 +485,13 @@ mod tests {
         };
         let doc = apply(&doc, declare).doc;
         let circle = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: Formula::named(name.clone(), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: Formula::named(name.clone(), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

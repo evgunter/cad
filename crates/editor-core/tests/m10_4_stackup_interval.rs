@@ -265,7 +265,8 @@ fn plate_spaced(
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)])
-                .expect("finite plate corners"),
+                .expect("finite plate corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -278,10 +279,13 @@ fn plate_spaced(
     let mut holes = Vec::new();
     for cx in [-hole_x, hole_x] {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: param("hole_r", Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: param("hole_r", Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -352,7 +356,8 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -402,7 +407,8 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1705,11 +1711,13 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let bore_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
             LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(0.5),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1720,10 +1728,13 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.1), len(0.0)],
-            radius: param("r", Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.1), len(0.0)],
+                radius: param("r", Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1824,22 +1835,25 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
     // it up the first's z.
     let section = || {
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                editor_core::ProgramStep::At([len(0.0), len(0.0)]),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(0.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    param("w", Dimension::Length),
-                    len(1.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                    len(0.0),
-                    len(1.0),
-                ])),
-                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                        param("w", Dimension::Length),
+                        len(0.0),
+                    ])),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                        param("w", Dimension::Length),
+                        len(1.0),
+                    ])),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                        len(0.0),
+                        len(1.0),
+                    ])),
+                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })

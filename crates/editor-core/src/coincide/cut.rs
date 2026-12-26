@@ -517,12 +517,10 @@ mod tests {
         let [a, b, c] = points;
         let start = ProgramStep::LineTo(ProgramTarget::Start);
         Node::Profile(crate::ProfileProgram {
-            loops: vec![crate::LoopProgram::Chain(vec![
-                ProgramStep::At(len2(a)),
-                to(b),
-                to(c),
-                start,
-            ])],
+            loops: vec![
+                crate::LoopProgram::Chain(vec![ProgramStep::At(len2(a)), to(b), to(c), start])
+                    .into(),
+            ],
             ids: Vec::new(),
             on: Some(crate::DrawnOn {
                 frame: crate::Operand::Var(frame),
@@ -610,10 +608,13 @@ mod tests {
         }
         let circle = |radius| {
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius,
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius,
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             })

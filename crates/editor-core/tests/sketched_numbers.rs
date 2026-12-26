@@ -68,12 +68,15 @@ fn rectangle(x: Formula, w: Formula, h: Formula) -> editor_core::AuthoredNode {
     let right = plus(x.clone(), w);
     let zero = || Formula::zero(Dimension::Length);
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [x.clone(), zero()],
-            [right.clone(), zero()],
-            [right, h.clone()],
-            [x, h],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [x.clone(), zero()],
+                [right.clone(), zero()],
+                [right, h.clone()],
+                [x, h],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -347,10 +350,13 @@ fn a_drawing_with_no_value_beside_it_is_no_row() {
     let doc = ProfileDoc::empty(DocumentId::derive("sketched-alone"), Tol::witness());
     let doc = declare(&doc, "r", length(1.0));
     let circle = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [named("r"), named("r")],
-            radius: named("r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [named("r"), named("r")],
+                radius: named("r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
