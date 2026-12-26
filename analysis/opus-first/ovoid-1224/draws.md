@@ -159,3 +159,5 @@ PR 10651: j4's session could not start (container limit, 17:51Z), so M1's reread
 PR 11690 (the readers of the final check take a spheroid): letter H, tier **dual**, as its row says since it was split off; logged 2026-12-26T18:17Z, before any draw. Frozen head a492b6c983, base e5b14b1a2b (branch ovoid/base-readers).
 
 PR 11690: byte 195, 2026-12-26T18:17Z, arm OF. Protocol 1a8bbd3642.
+
+PR 11690: both reviewers were refused a machine at 18:18Z and 18:21Z (container limit). They run as local agents of the orchestrator from 18:24Z, on the same words, each in a worktree of its own: w5 (R1, Opus), m8 (R2, Fable).
