@@ -4319,8 +4319,9 @@ pub const KERNEL_OR_FILE_DEFECT_ENDING: &str = crate::kernel_or_file_defect_endi
 pub const DAMAGED_FILE_ENDING: &str = crate::damaged_file_ending!();
 
 /// The subject a door states for an escalation whose decision it has no
-/// words for: a name its table does not carry. One phrase for every door, so the refusal-shape guard can read it as no
-/// subject: a row that renders it is red unless admitted by name.
+/// words for: a name its table does not carry. One phrase for every
+/// door, so the refusal-shape guard can read it as no subject: a row that
+/// renders it is red unless admitted by name.
 pub const UNNAMED_DECISION: &str = "an unnamed decision";
 
 /// The one ending of a refusal at a shape or configuration the kernel
@@ -4557,8 +4558,8 @@ impl EndingKind {
 /// recourse by predicate name does not carry the name that escalated:
 /// it states the hole. The name is routing, so it stays on the escalation
 /// ([`Indeterminate::predicate`]) rather than in the sentence. Never a
-/// category asserted over the unknown name, never silence — both read as a statement about the escalation, and
-/// neither is one anybody made.
+/// category asserted over the unknown name, never silence — both read as
+/// a statement about the escalation, and neither is one anybody made.
 ///
 /// Every `Display` that routes a recourse by predicate name composes
 /// this on its fall-through arm, through [`Indeterminate::ending_by`].
