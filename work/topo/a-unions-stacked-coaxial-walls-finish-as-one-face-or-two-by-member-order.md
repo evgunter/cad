@@ -2,8 +2,9 @@
 id: a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order
 kind: issue
 title: A union of two stacked coaxial cylinders and a slab finishes the lower wall as one face in three member orders and as two faces split at z = 0.5 in the other three
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -34,20 +35,19 @@ built the body, from records the body already carries, so this is the
 fold's own behaviour on `origin/main`. Its holdings are exact in every
 order, and only the face count differs.
 
-## Narrowed (2026-12-25, BORDERS)
+## Closed (2026-12-26, BORDERS, PR 11252)
 
-The order showed in a second way: a wall that was open after one step was
-glued whole, and a later member closed it. Three stacked cylinders and a
-post gave four different bodies over their 24 orders. The merge now settles
-the cuts on a wall at the fold's last step alone, and they give one
-(`crates/topo/README.md`, `[topo.seams]`).
+Two causes, and both are cured (`crates/topo/README.md`, `[topo.seams]`):
 
-What is left is this row's own case, two members whose walls **overlap** on
-one carrier. The first listed keeps the shared stretch (that is the glued
-face's kept description), and the rim of the other that is left on the wall
-stands at z = 1 or at z = 0.5. No author wrote either rim as a cut. The slab
-hides one of them, so three orders give 12 faces and three 14.
+- **Walls that overlap are one face**, so the rim at z = 1 or z = 0.5, where one
+  copy ends inside the other wall, is no cut. The step that keeps one copy
+  glues across it. The witness has 12 faces and one set of names in all six
+  orders.
+- **The cuts on a wall are settled at the fold's last step.** A wall that was
+  open after one step was glued whole, and a later member closed it. Three
+  stacked cylinders and a post gave four bodies over their 24 orders and give
+  one.
 
-The rim goes where the merge glues two members' walls across it, which it
-does not do on a wall that winds:
-`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`.
+A wall whose members overlap all the way round its axis still turns on the
+order in its names:
+`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`.

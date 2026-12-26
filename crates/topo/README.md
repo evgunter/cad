@@ -1149,9 +1149,10 @@ there stays, and its run with it.
 - **Two members' walls that meet along a full rim** stay two faces, though
   no author wrote the rim as a cut
   (`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`).
-  Where the two overlap, the first listed keeps the shared stretch, so the
-  order says which of the two rims stays
-  (`work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`).
+- **A wall whose members overlap all the way round** has no cut left that
+  keeps it open, and stays two faces. Which rim parts them turns on the order
+  of the members
+  (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
 - **A spline wall that is not decided open** keeps every cut that its glue
   would leave with the face on both its sides, whether it winds or not
   (`work/topo/a-curved-merge-group-with-a-dangling-seam-refuses-as-period-closure.md`).
