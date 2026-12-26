@@ -63,12 +63,17 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
             crate::implicit::cone_offset(rho, h.abs(), slope).abs()
                 + strays(circle, frame.axis(), off)
         }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (major, minor) = surface.revolved_radii();
+        Surface::Torus { frame, ring } => {
+            let (major, minor) = (ring.major_radius(), ring.minor_radius());
             let (h, off) = placed(frame.axis_line());
             from_radius(rho - major, h, minor) + strays(circle, frame.axis(), off)
         }
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spindle is one sheet of its revolved circle, and the nearest point
+        // of the whole circle may be on the other.
+        Surface::Spindle { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
