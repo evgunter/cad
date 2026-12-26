@@ -7773,18 +7773,17 @@ impl BooleanError {
             ),
             Self::LineMaterialUnread { why, .. } => write!(
                 f,
-                "the solids share an edge along one line, and {}, so which side of the \
-                 other solid that edge's faces leave on is unread. Recourse: move the parts \
-                 so the faces along that edge part from it and from each other by more \
-                 than ε_input (K·ε)",
+                "one line runs along the boundary of both solids at a point where they meet, \
+                 and {}, so which side of the other solid a face there leaves on is unread. \
+                 Recourse: part the faces about that line by more than ε_input (K·ε)",
                 match why {
                     LineUnread::Along => {
                         "a face's edge runs along that line, or onto two faces of the other \
                          solid at once"
                     }
                     LineUnread::Unplaced => {
-                        "the other solid's faces about it lie within ε_input of each other or \
-                         of a face of the first"
+                        "one solid's faces about it lie within ε_input of each other or of the \
+                         other solid's"
                     }
                     LineUnread::Contradicted => {
                         "a face's edge reads on one side of a face of the other solid along \
