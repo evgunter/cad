@@ -37,9 +37,10 @@ Beside `docs/prompts/implementer-discipline.md` and
 - **A new stop** comes with its row in `docs/guide/north-star-audit.md`
   (tallies and cross-references derived again), its row in
   `demos/README.md`, its entry in `docs/guide/examples.md`, and a Python
-  row in
-  `crates/pncad-py/tests/test_north_star.py` wherever the doors are
-  bound. Put it at the end of the tour's order, so that no other row is
+  row in `crates/pncad-py/tests/test_north_star.py` wherever the doors
+  are bound. `docs/TESS-BUDGET.md` asks for its faces in the tess-budget
+  baseline, and `cargo test` in `tools/tess-lint` prints the counts to
+  move. Put it at the end of the tour's order, so that no other row is
   renumbered.
 - **A scene's numbers are held to an independent closed form**, kept
   short beside the model, or in `demos/tour/tests/`.
