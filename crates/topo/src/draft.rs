@@ -1389,23 +1389,25 @@ fn neighbours_crossed<T: geom_brep::ScalarLanes>(
             }
         };
         if !crosses {
+            // Whether drafting that face too is a way through.
+            let can_turn = if let Some((frame, _)) = barrel(curved) {
+                let arm = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
+                let lean = frame.axis().cross(pull.get()).norm();
+                let leans = decide(DraftRead::RoundAlongPull, Margin::levered(lean, arm), band);
+                let leans = leans.map_err(|source| DraftError::Undecided {
+                    wall: Some(neighbour),
+                    question: DraftQuestion::Upright,
+                    source: source.erased(),
+                })?;
+                leans == Sign::Zero
+            } else {
+                curved.kind() == geom::SurfaceKind::Plane
+            };
             return Err(DraftError::NeighbourTangent {
                 wall,
                 neighbour,
                 kind,
-                can_turn: match curved {
-                    geom::Surface::Plane { .. } => true,
-                    geom::Surface::Cylinder { frame, .. } => {
-                        let arm = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
-                        let lean = frame.axis().cross(pull.get()).norm();
-                        // question-mark: not-a-search — it words a refusal that is decided, and an open reading offers less
-                        matches!(
-                            decide(DraftRead::RoundAlongPull, Margin::levered(lean, arm), band),
-                            Ok(Sign::Zero)
-                        )
-                    }
-                    _ => false,
-                },
+                can_turn,
             });
         }
     }
@@ -1601,6 +1603,14 @@ fn turned<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// A cylinder's frame and radius.
+fn barrel<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<(geom::Frame<T>, T)> {
+    match surface {
+        geom::Surface::Cylinder { frame, radius } => Some((*frame, radius.get())),
+        _ => None,
+    }
+}
+
 /// **A cylinder wall made the cone of the draft angle.**
 ///
 /// At a height `z` along the pull from the neutral plane the cone's
@@ -1618,13 +1628,12 @@ fn tapered<T: geom_brep::ScalarLanes>(
     let wall = faces[0];
     let record = proven(&body.faces, wall, EntityId::Face);
     let was = body.proven_face(wall).expect_described();
-    let &geom::Surface::Cylinder { frame, radius } = was else {
+    let Some((frame, radius)) = barrel(was) else {
         unreachable!(
             "{wall:?} was selected as a cylinder and is {:?}",
             was.kind()
         )
     };
-    let radius = radius.get();
     let (p, m, o) = (
         draft.pull.get(),
         draft.neutral.normal.get(),
@@ -1639,8 +1648,8 @@ fn tapered<T: geom_brep::ScalarLanes>(
     };
 
     // ---- The neutral plane crosses the wall. ----
-    // cover-reader: conservative-out — how far the wall reaches along the pull on each side of the neutral plane, off its faces' covers: a wider range levers the leans by a longer arm and holds the radius farther out than the wall goes, so it only refuses more; and it serves a neutral plane beside the wall, whose cone is the same
     let covered = |&face: &FaceKey| {
+        // cover-reader: refuses — how far the wall reaches along the pull on each side of the neutral plane, off its faces' covers: a wider range levers the leans by a longer arm and holds the radius farther out than the wall goes, so it only refuses more; and it serves a neutral plane beside the wall, whose cone is the same
         crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
             unreachable!("{face:?} is a cylinder face at rest, so its boundary covers it")
         })
@@ -1685,7 +1694,6 @@ fn tapered<T: geom_brep::ScalarLanes>(
         (DraftRead::RoundAcrossNeutral, m, RoundLean::Neutral),
     ] {
         let sine = frame.axis().cross(dir).norm();
-        // question-mark: not-a-search — both have to hold, and a refusal is the wall's
         let leans = decide(read, Margin::levered(sine, arm), band)
             .map_err(undecided(DraftQuestion::Upright))?;
         if leans != Sign::Zero {

@@ -88,7 +88,14 @@ fn drafts_to<T: Lane>(body: Body<T>, walls: &[FaceKey], z0: f64, angle: f64, wan
     .expect("the drafted body measures")
     .enclosure
     .volume_bracket();
-    let (lo, hi) = (v.lo() - 1e-10, v.hi() + 1e-10);
+    // A marched rim is a fit, which the body holds within the run's ε.
+    let marched = out.body.edges().any(|(_, e)| {
+        (out.body.get_curve_geom(e.curve))
+            .and_then(|c| c.certified())
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+    });
+    let slack = 1e-10 + if marched { tol().eps() } else { 0.0 };
+    let (lo, hi) = (v.lo() - slack, v.hi() + slack);
     assert!(
         lo <= want && want <= hi && hi - lo <= 1e-4,
         "volume [{lo}, {hi}], closed form {want}"

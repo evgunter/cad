@@ -314,6 +314,45 @@ fn a_drafted_wall_keeps_its_round_hole() {
     assert!((got.volume - want).abs() < 1e-5, "{} is {want}", got.volume);
 }
 
+/// **The rounds on a block's upright edges draft with its walls**: each
+/// section is the rounded rectangle moved in all round, and every name
+/// stands.
+#[test]
+fn a_block_drafts_with_the_rounds_on_its_edges() {
+    let (doc, base) = block();
+    let ev = eval::<f64>(&doc);
+    let upright: Vec<StableName> = (ev.table_at(base).expect("a table").iter())
+        .map(|(name, _)| name.clone())
+        .filter(|name| matches!(name.path[..], [editor_core::RoleSeg::LateralEdge(_)]))
+        .collect();
+    assert_eq!(upright.len(), 4);
+    let r = 0.5;
+    let (doc, part) = fixture::insert(
+        doc,
+        Node::Fillet {
+            radius: len(r),
+            selection: Operand::select(Operand::output(base, 0), upright),
+        },
+    );
+    let ev = eval::<f64>(&doc);
+    let caps = faces(&ev, part, |n, _| n[2].abs() > 0.5);
+    let walls: Vec<StableName> = (ev.table_at(part).expect("a table").iter())
+        .map(|(name, _)| name.clone())
+        .filter(|name| name.kind == EntityKind::Face && !caps.contains(name))
+        .collect();
+    assert_eq!(walls.len(), 8);
+    let node = from_level(&doc, part, walls, 0.0, TWO);
+    let (doc, draft) = fixture::insert(doc, node);
+    let ev = eval::<f64>(&doc);
+    let drafted =
+        topo::test_support::finished("the drafted body", body(&ev, draft).clone(), Tol::witness());
+    let got = topo::test_support::pinned_volume("the drafted body", &drafted, Tol::witness());
+    // ∫₀² (r − z·tan α)² dz.
+    let squares = (r.powi(3) - (r - 2.0 * TWO.tan()).powi(3)) / (3.0 * TWO.tan());
+    let want = block_volume(0.0, TWO) - (4.0 - core::f64::consts::PI) * squares;
+    assert!((got.volume - want).abs() < 1e-5, "{} is {want}", got.volume);
+}
+
 /// **The box with a pocket**, every upright wall selected by name off the
 /// evaluated part: the block widens downward and the pocket narrows to
 /// its floor.

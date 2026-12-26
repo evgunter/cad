@@ -6184,7 +6184,7 @@ fn moved_region<T: Decide>(
     let slide = (stands_off(a) + stands_off(b)) / sine;
     // An edge that the move leaves in place reaches the old ball's own
     // rim, so the ball is wider by what decides it inside.
-    let pad = T::from_f64(2.0 * band.escalate());
+    let pad = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
     let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide + pad;
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
