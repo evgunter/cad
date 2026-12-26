@@ -3,7 +3,7 @@
 
 use geom::cover::ParamWindow;
 use geom::{Conic as _, Curve3};
-use geom_core::{Decide, Point3, Vec3, structure_ascends, structure_nonzero};
+use geom_core::{Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -13,16 +13,17 @@ use crate::live::{EdgeView, Proven, UncheckedLoop};
 /// inside the face there and in its tangent plane of unit normal `n`: the
 /// least distance at which the ray meets an edge of the face's boundary, seen
 /// square to that plane, bounded from both sides. `None` where that is not
-/// known: an edge whose meeting is not placed ahead of the vertex for every
-/// value it stands for, or a curved one that leaves the vertex and is not read
-/// ([`Beside::leaving`]).
+/// known: where the ray meets no edge, as on a curved face it can run past
+/// the last of it that is seen, and where an edge is not read
+/// ([`Meeting::NotRead`]) or not placed ahead of the vertex for every value it
+/// stands for.
 ///
 /// A line edge with an end at the vertex's point meets the ray there alone
 /// and is passed over, as are the null edges a Boolean has hung at it. Which
 /// edges the ray meets is structure ([`structure_ascends`]) and is decided
 /// against no band: one that some values meet and some miss bounds the run
-/// from below and not from above, and a ray through a corner of the
-/// boundary, grazing it or leaving by it, is bounded from below there.
+/// from below and not from above, and a ray through a corner of the boundary,
+/// or leaving by it, is bounded from below there.
 pub(super) fn face_run<T: Decide>(
     body: &Body<T>,
     (face, n): (FaceKey, Vec3<T>),
@@ -30,12 +31,13 @@ pub(super) fn face_run<T: Decide>(
     d: Vec3<T>,
 ) -> Option<geom_brep::LeverBounds<T>> {
     let zero = T::zero();
-    let below = |x: T| structure_ascends(x, zero);
-    let above = |x: T| structure_ascends(zero, x);
-    let p = body.resolve_vertex_point(vertex, Proven);
+    let ray = Ray {
+        p: body.resolve_vertex_point(vertex, Proven),
+        across: n.cross(d),
+        d,
+    };
     let at = body.resolve_vertex_point_key(vertex, Proven);
     let flat = crate::face_normal::face_plane(body, face).is_some();
-    let axes = (n.cross(d), d);
     // The least the ray can run, the least of the meetings every value has,
     // and the farthest of those only some may have.
     let (mut least, mut met, mut farthest) = (None, None, None);
@@ -52,59 +54,115 @@ pub(super) fn face_run<T: Decide>(
             if crate::null::is_placeholder(body, half.edge) {
                 continue;
             }
-            let ends = [half.start, body.half_edge_end(he)?];
-            let leaves = ends
-                .map(|v| body.resolve_vertex_point_key(v, Proven))
-                .contains(&at);
-            let edge = if crate::census::edge_is_line(body, half.edge) {
-                if leaves {
+            let edge = body.proven_edge(half.edge);
+            let ends = [edge.record().he_plus, edge.record().he_minus]
+                .map(|he| body.half_edges.get(he).map(|half| half.start));
+            let [Some(start), Some(end)] = ends else {
+                return None;
+            };
+            let ends = [start, end].map(|v| End {
+                point: body.resolve_vertex_point(v, Proven),
+                at_start: body.resolve_vertex_point_key(v, Proven) == at,
+            });
+            let meeting = if crate::census::edge_is_line(body, half.edge) {
+                ray.meets_line(ends)
+            } else {
+                ray.meets_curve(edge, ends, flat)
+            };
+            let exits = match meeting {
+                Meeting::NotRead => return None,
+                Meeting::NotMet => continue,
+                Meeting::At(exits) => exits,
+            };
+            for Exit { along, met: every } in exits {
+                if structure_ascends(along.1, zero) {
                     continue;
                 }
-                Beside::line(ends.map(|v| body.resolve_vertex_point(v, Proven) - p), axes)
-            } else if leaves {
-                let edge = body.proven_edge(half.edge);
-                let forward = he == edge.record().he_plus;
-                let starts = body.resolve_vertex_point_key(half.start, Proven) == at;
-                let far = body.resolve_vertex_point(ends[usize::from(starts)], Proven);
-                match Beside::leaving(edge, (forward == starts, far), (p, axes), flat)? {
-                    Some(edge) => edge,
-                    None => continue,
+                if !structure_ascends(zero, along.0) {
+                    return None;
                 }
-            } else {
-                Beside::curve(body, body.proven_edge(half.edge), p, axes)?
-            };
-            let (left, right) = edge.across;
-            if above(left) || below(right) || below(edge.along.1) {
-                continue;
-            }
-            if !above(edge.along.0) {
-                return None;
-            }
-            keep(&mut least, edge.along.0, T::min);
-            if edge.met {
-                keep(&mut met, edge.along.0, T::min);
-            } else {
-                keep(&mut farthest, edge.along.1, T::max);
+                keep(&mut least, along.0, T::min);
+                if every {
+                    keep(&mut met, along.0, T::min);
+                } else {
+                    keep(&mut farthest, along.1, T::max);
+                }
             }
         }
     }
     geom_brep::LeverBounds::first_exit(least?, met, farthest)
 }
 
-/// An edge as the ray sees it: its least and greatest distance to the ray's
-/// side, and the nearest and farthest it can meet the ray, from the ray's
-/// start.
-struct Beside<T> {
-    across: (T, T),
+/// Where an edge meets the line of a [`Ray`], ahead of its start or behind.
+#[derive(Clone, Debug, PartialEq)]
+enum Meeting<T> {
+    /// The edge is not read.
+    NotRead,
+    /// Nowhere, but at the ray's start where the edge leaves it.
+    NotMet,
+    At(Vec<Exit<T>>),
+}
+
+impl<T> Meeting<T> {
+    fn at(exits: Vec<Exit<T>>) -> Self {
+        if exits.is_empty() {
+            Self::NotMet
+        } else {
+            Self::At(exits)
+        }
+    }
+}
+
+/// A place where an edge can meet a ray's line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Exit<T> {
+    /// The nearest and the farthest it can be, from the ray's start.
     along: (T, T),
-    /// Whether every value the ray and the edge stand for meets it, at the one
-    /// place that the two of `along` are.
+    /// Whether every value the ray and the edge stand for meets there, at the
+    /// one place that the two of `along` are.
     met: bool,
 }
 
-impl<T: Decide> Beside<T> {
-    fn line([u, v]: [Vec3<T>; 2], (across, d): (Vec3<T>, Vec3<T>)) -> Self {
-        let [(su, tu), (sv, tv)] = [u, v].map(|x| (x.dot(across), x.dot(d)));
+/// An end of an edge, and whether it is the ray's start.
+#[derive(Clone, Copy, Debug)]
+struct End<T: Real> {
+    point: Point3<T>,
+    at_start: bool,
+}
+
+/// A ray from `p` along the unit `d`, in a plane where `across` is the unit
+/// square to it: what is read along it is seen square to that plane.
+#[derive(Clone, Copy, Debug)]
+struct Ray<T: Real> {
+    p: Point3<T>,
+    across: Vec3<T>,
+    d: Vec3<T>,
+}
+
+/// How often a curved edge's window is halved at the most: until what may meet
+/// the ray lies ahead of its start, and the farthest of it within twice the
+/// nearest.
+// work-bound: a reach past it — the run is not known, or known less closely
+const HALVED: u32 = 12;
+
+impl<T: Decide> Ray<T> {
+    /// The side of the ray's line that `q` is on, and how far along it.
+    fn sees(&self, q: Point3<T>) -> (T, T) {
+        let q = q - self.p;
+        (q.dot(self.across), q.dot(self.d))
+    }
+
+    /// The line edge between `ends`.
+    fn meets_line(&self, ends: [End<T>; 2]) -> Meeting<T> {
+        if ends.iter().any(|end| end.at_start) {
+            return Meeting::NotMet;
+        }
+        let zero = T::zero();
+        let [(su, tu), (sv, tv)] = ends.map(|end| self.sees(end.point));
+        let (left, right) = (su.min(sv), su.max(sv));
+        if structure_ascends(zero, left) || structure_ascends(right, zero) {
+            return Meeting::NotMet;
+        }
         let ends = (tu.min(tv), tu.max(tv));
         let placed = structure_nonzero(sv - su);
         let along = if placed {
@@ -113,147 +171,265 @@ impl<T: Decide> Beside<T> {
         } else {
             ends
         };
-        let (left, right) = (su.min(sv), su.max(sv));
-        let zero = T::zero();
-        Self {
-            across: (left, right),
+        Meeting::At(vec![Exit {
             along,
             met: placed && structure_ascends(left, zero) && structure_ascends(zero, right),
-        }
+        }])
     }
 
-    /// A curved edge by its cover, which can stand past it either way. `None`
-    /// where it has none.
-    fn curve(
-        body: &Body<T>,
+    /// A curved edge that runs from the first of `ends` to the second.
+    fn meets_curve(
+        &self,
         edge: EdgeView<'_, T>,
-        p: Point3<T>,
-        (across, d): (Vec3<T>, Vec3<T>),
-    ) -> Option<Self> {
-        // cover-reader: two-sided — a curved edge of a face, as a ray in its tangent plane can meet it: a looser cover meets a ray the edge misses, or meets it nearer, and bounds the face's run (`face_run`) from below by less; the bound from above is the farthest meeting any edge can have, so the run lies between the two whatever the cover adds
-        let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
-        Some(Self {
-            across: cover.range_along(p, across),
-            along: cover.range_along(p, d),
-            met: false,
-        })
-    }
-
-    /// A curved edge that leaves the ray's start, at its own `start` or its
-    /// end, and runs to the vertex at `far`, where it meets the ray again:
-    /// `Some(None)` where it does not, and `None` where that is not read. Read
-    /// for a circle and an ellipse ([`Self::conic`]) and for a spline
-    /// ([`Self::spline`]).
-    ///
-    /// The side of the ray that it ends on is `far`'s, which the edge after it
-    /// starts from: a ray through that vertex is not passed over by both.
-    fn leaving(
-        edge: EdgeView<'_, T>,
-        (start, far): (bool, Point3<T>),
-        (p, axes): (Point3<T>, (Vec3<T>, Vec3<T>)),
+        [from, to]: [End<T>; 2],
         flat: bool,
-    ) -> Option<Option<Self>> {
-        let curve = edge.certified()?;
+    ) -> Meeting<T> {
+        let Some(curve) = edge.certified() else {
+            return Meeting::NotRead;
+        };
         let (t0, t1) = curve.params();
-        let at = if start { t0 } else { t1 };
+        // A conic leaves the ray's start where either end does.
+        let turned = to.at_start && !from.at_start;
+        let at = if turned { t1 } else { t0 };
         let jet = match curve.carrier() {
-            Curve3::Circle(c) => (c.derivative_at(at), c.second_derivative_at(at)),
-            Curve3::Ellipse(e) => (e.derivative_at(at), e.second_derivative_at(at)),
-            spline => {
-                let mut nets = spline.spline_nets(ParamWindow::new(t0, t1))?;
-                if !start {
-                    nets.reverse();
-                    nets.iter_mut().for_each(|net| net.reverse());
-                }
-                return Self::spline(&nets, far, p, axes);
+            Curve3::Circle(c) => Some((c.derivative_at(at), c.second_derivative_at(at))),
+            Curve3::Ellipse(e) => Some((e.derivative_at(at), e.second_derivative_at(at))),
+            Curve3::Line(_) | Curve3::Nurbs(_) | Curve3::Periodic(_) | Curve3::Spiric { .. } => {
+                None
             }
         };
-        let away = if start { jet.0 } else { -jet.0 };
-        Self::conic((away, jet.1), far - p, axes, flat)
+        if let Some((v, c)) = jet {
+            let arc = Arc {
+                v: if turned { -v } else { v },
+                c,
+                span: t1 - t0,
+                ends: if turned { [to, from] } else { [from, to] },
+            };
+            let read = self.meets_conic(&arc, flat);
+            let read_so = !matches!(read, Meeting::NotRead);
+            if read_so || from.at_start || to.at_start {
+                return read;
+            }
+        }
+        let mut exits = Vec::new();
+        match self.meets_window(curve.carrier(), (t0, t1), [from, to], 0, &mut exits) {
+            Some(()) => Meeting::at(exits),
+            None => Meeting::NotRead,
+        }
     }
 
-    /// A circle or an ellipse that leaves the ray's start with velocity `v`
-    /// and second derivative `c`, the way to its centre, and ends `far` from
-    /// it, a turn on at most: at `φ` of its parameter it stands off the start
-    /// by `v·sin φ + c·(1 − cos φ)`, whose side of the ray is
-    /// `2·sin(φ/2)·(a·cos(φ/2) + b·sin(φ/2))` with `a` and `b` the two's own.
-    /// So it is back on the ray's line once in a turn, where the bracket
-    /// vanishes, and has not been where it ends on the side it left by. A
-    /// curved face's (`flat` false) that comes back is seen folded over itself,
-    /// and is not read.
-    fn conic(
-        (v, c): (Vec3<T>, Vec3<T>),
-        far: Vec3<T>,
-        (across, d): (Vec3<T>, Vec3<T>),
-        flat: bool,
-    ) -> Option<Option<Self>> {
+    /// **A circle's or an ellipse's arc, wherever it stands**, in closed form.
+    /// Past `φ` of its parameter from its first end, which is `m` to the side
+    /// of the ray, its own side is
+    ///
+    /// `m + a·sin φ + b·(1 − cos φ) = (a·sin φ − b·cos φ) − k`,
+    ///
+    /// `a` and `b` being `v`'s and `c`'s sides and `k = −(m + b)` its centre's
+    /// the other way. So over a turn it crosses the ray's line twice at the
+    /// most, at `(sin φ, cos φ) = (a·k ± b·w, −b·k ± a·w)/(a² + b²)` with
+    /// `w² = a² + b² − k²`, and there its side changes at the rate `±w`: **the
+    /// one crossing is to the left alone and the other to the right alone**.
+    /// An arc with its ends on two sides makes the one that changes sides so.
+    /// One with both on one side makes both or neither, as it holds the point
+    /// of the turn farthest to the other side or not. The ends' sides are
+    /// their vertices', which the edges beside it start from: a ray through a
+    /// vertex is not passed over by both.
+    ///
+    /// Where the arc leaves the ray's start, `m` is nothing, that end is on
+    /// the side the arc leaves by, and the crossing there is not one. On a
+    /// curved face (`flat` false) one that comes back to the ray is seen
+    /// folded over itself, and is not read.
+    fn meets_conic(&self, arc: &Arc<T>, flat: bool) -> Meeting<T> {
         let zero = T::zero();
-        let sides = [v, c, far].map(|x| x.dot(across));
-        // Each side by the one it leaves by.
-        let [a, b, end] = if structure_ascends(zero, sides[0]) {
-            sides
-        } else if structure_ascends(sides[0], zero) {
-            sides.map(|x| -x)
+        let one = T::one();
+        let &Arc { v, c, span, ends } = arc;
+        let leaves = ends[0].at_start;
+        let (m, along) = if leaves {
+            (zero, zero)
         } else {
-            return None;
+            self.sees(ends[0].point)
         };
-        if structure_ascends(zero, end) {
-            return Some(None);
+        let [a, b] = [v, c].map(|x| x.dot(self.across));
+        let [e, f] = [v, c].map(|x| x.dot(self.d));
+        let far = if ends[1].at_start {
+            zero
+        } else {
+            self.sees(ends[1].point).0
+        };
+        let from = if leaves { a } else { m };
+        let side = |x: T| {
+            if structure_ascends(zero, x) {
+                Some(true)
+            } else if structure_ascends(x, zero) {
+                Some(false)
+            } else {
+                None
+            }
+        };
+        let from = side(from);
+        // A whole turn comes back to the ray's start from the other side.
+        let to = if leaves && ends[1].at_start {
+            from.map(|left| !left)
+        } else {
+            side(far)
+        };
+        if leaves && from.is_none() {
+            return Meeting::NotRead;
         }
-        let size = (a.powi(2) + b.powi(2)).sqrt();
-        let (a, b) = (a / size, b / size);
-        let t = T::from_f64(2.0) * a * (c.dot(d) * a - v.dot(d) * b);
-        flat.then_some(Some(Self {
-            across: (zero, zero),
-            along: (t, t),
-            met: structure_ascends(end, zero),
-        }))
-    }
-
-    /// A spline that leaves the ray's start and ends at `far`, by its pieces'
-    /// nets from there. The first piece never comes back to the ray's line
-    /// where every point of its net but the start lies on one side of it;
-    /// `None` where they do not. The others are read as covers are
-    /// ([`Self::curve`]), each with the end of the one before.
-    fn spline(
-        nets: &[Vec<Point3<T>>],
-        far: Point3<T>,
-        p: Point3<T>,
-        (across, d): (Vec3<T>, Vec3<T>),
-    ) -> Option<Option<Self>> {
-        let zero = T::zero();
-        let range = |net: &[Point3<T>], along: Vec3<T>| {
-            net.iter()
-                .map(|&q| (q - p).dot(along))
-                .map(|x| (x, x))
-                .reduce(|(lo, hi), (x, _)| (lo.min(x), hi.max(x)))
-        };
-        let astride = |net: &[Point3<T>]| {
-            let (left, right) = range(net, across)?;
-            Some(!structure_ascends(zero, left) && !structure_ascends(right, zero))
-        };
-        let (first, rest) = nets.split_first()?;
-        if astride(first.get(1..)?)? {
-            return None;
+        // Whether the arc holds the point at `(sin φ, cos φ)`, times what
+        // scales the two.
+        let (half_sin, half_cos) = (span / T::from_f64(2.0)).sin_cos();
+        let holds = |sin: T, cos: T, of: T| side(cos * half_cos + sin * half_sin - of * half_cos);
+        let size = a.powi(2) + b.powi(2);
+        if side(size) != Some(true) {
+            return Meeting::NotRead;
         }
-        let mut before = *first.last()?;
-        let mut met: Option<(T, T)> = None;
-        for net in rest.iter().map(Vec::as_slice).chain([[far].as_slice()]) {
-            let piece: Vec<_> = core::iter::once(before)
-                .chain(net.iter().copied())
-                .collect();
-            before = *net.last()?;
-            if astride(&piece)? {
-                let (x, y) = range(&piece, d)?;
-                met = Some(met.map_or((x, y), |(lo, hi)| (lo.min(x), hi.max(y))));
+        let k = -(m + b);
+        let w = if leaves {
+            a.abs()
+        } else {
+            let square = a.powi(2) - m * (m + b + b);
+            if structure_ascends(square, zero) {
+                return Meeting::NotMet;
+            }
+            square.max(zero).sqrt()
+        };
+        let crossing = |to_left: bool| {
+            let w = if to_left { w } else { -w };
+            let (sin, cos) = ((a * k + b * w) / size, (a * w - b * k) / size);
+            (sin, cos, along + e * sin + f * (one - cos))
+        };
+        let mut exits = Vec::new();
+        // The crossing that leaves the arc on its far end's side, and the
+        // other, which is at the ray's start where the arc leaves it.
+        for to_left in [true, false] {
+            if leaves && from == Some(to_left) {
+                continue;
+            }
+            let (sin, cos, t) = crossing(to_left);
+            let every = match (from, to) {
+                (Some(x), Some(y)) if x != y => {
+                    if y != to_left {
+                        continue;
+                    }
+                    true
+                }
+                (Some(_), Some(_)) if leaves => continue,
+                (Some(x), Some(_)) => {
+                    let far = if x { (-a, b) } else { (a, -b) };
+                    match holds(far.0, far.1, size.sqrt()) {
+                        Some(false) => continue,
+                        held => held == Some(true) && structure_ascends(zero, w),
+                    }
+                }
+                _ => {
+                    if holds(sin, cos, one) == Some(false) {
+                        continue;
+                    }
+                    false
+                }
+            };
+            exits.push(Exit {
+                along: (t, t),
+                met: every,
+            });
+        }
+        // An end that the ray may pass through is met there, whichever side
+        // rounding puts the crossing beside it on.
+        for (end, side) in ends.into_iter().zip([from, to]) {
+            if side.is_none() && !end.at_start {
+                let t = self.sees(end.point).1;
+                exits.push(Exit {
+                    along: (t, t),
+                    met: false,
+                });
             }
         }
-        Some(met.map(|along| Self {
-            across: (zero, zero),
-            along,
-            met: false,
-        }))
+        if leaves && !flat && !exits.is_empty() {
+            return Meeting::NotRead;
+        }
+        Meeting::at(exits)
     }
+
+    /// A curve over `window`, between `ends`, which the windows on either side
+    /// of it share: by its cover, halved while it is astride the ray and not close
+    /// ([`HALVED`]). A window that leaves the ray's start is
+    /// not met where every point of its nets but that one is on one side,
+    /// which a spline alone tells ([`Curve3::spline_nets`]). `None` where a
+    /// window is not read.
+    fn meets_window(
+        &self,
+        curve: &Curve3<T>,
+        window: (T, T),
+        ends: [End<T>; 2],
+        halved: u32,
+        exits: &mut Vec<Exit<T>>,
+    ) -> Option<()> {
+        let zero = T::zero();
+        let hull = |seen: Option<((T, T), (T, T))>, (s, t): (T, T)| {
+            Some(seen.map_or(((s, s), (t, t)), |(across, along)| {
+                (
+                    (across.0.min(s), across.1.max(s)),
+                    (along.0.min(t), along.1.max(t)),
+                )
+            }))
+        };
+        let [starts, stops] = ends.map(|end| end.at_start);
+        let of = ParamWindow::new(window.0, window.1);
+        let within = if starts || stops {
+            let nets = curve.spline_nets(of)?;
+            let last = nets.len() - 1;
+            let points = nets.iter().enumerate().flat_map(|(i, net)| {
+                let skip = usize::from(starts && i == 0);
+                let take = net.len() - usize::from(stops && i == last);
+                net.get(skip..take).unwrap_or_default().iter().copied()
+            });
+            points.map(|q| self.sees(q)).fold(None, hull)?
+        } else {
+            // cover-reader: two-sided — a curved edge of a face, as a ray in its tangent plane can meet it: a looser cover meets a ray the edge misses, or meets it nearer, and bounds the face's run (`face_run`) from below by less; the bound from above is the farthest meeting any edge can have, so the run lies between the two whatever the cover adds
+            let cover = curve.cover_over(of).ok()?;
+            (
+                cover.range_along(self.p, self.across),
+                cover.range_along(self.p, self.d),
+            )
+        };
+        let (across, along) = ends
+            .into_iter()
+            .filter(|end| !end.at_start)
+            .map(|end| self.sees(end.point))
+            .fold(Some(within), hull)?;
+        if structure_ascends(zero, across.0) || structure_ascends(across.1, zero) {
+            return Some(());
+        }
+        let leaves = starts || stops;
+        if !leaves && structure_ascends(along.1, zero) {
+            return Some(());
+        }
+        let ahead = !leaves && structure_ascends(zero, along.0);
+        let close = ahead && structure_ascends(along.1, T::from_f64(2.0) * along.0);
+        let ends_at = window.0.point_value().zip(window.1.point_value());
+        let Some((lo, hi)) = ends_at.filter(|_| !close && halved < HALVED) else {
+            return ahead.then(|| exits.push(Exit { along, met: false }));
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: where a window is cut, which the reading chooses
+        let mid = T::from_f64(lo + (hi - lo) / 2.0);
+        let cut = End {
+            point: curve.eval(mid),
+            at_start: false,
+        };
+        self.meets_window(curve, (window.0, mid), [ends[0], cut], halved + 1, exits)?;
+        self.meets_window(curve, (mid, window.1), [cut, ends[1]], halved + 1, exits)
+    }
+}
+
+/// A circle's or an ellipse's arc from its first end: its velocity there, its
+/// second derivative, which is the way to its centre, and how much of its
+/// parameter it runs, a turn at most.
+struct Arc<T: Real> {
+    v: Vec3<T>,
+    c: Vec3<T>,
+    span: T,
+    ends: [End<T>; 2],
 }
 
 #[cfg(test)]
@@ -281,119 +457,321 @@ mod tests {
         (0.0, 2.0),
     ];
 
-    /// **A circle or an ellipse that leaves the vertex is met at its chord**,
-    /// where it runs so far, and not where it ends before; an ellipse's in the
-    /// middle of its long side at twice its short radius, and askew where its
-    /// own equation says. Red with a circle's chord for both, with the edge
-    /// taken to turn however short it is, or with it read backwards.
-    #[test]
-    fn a_conic_is_met_at_its_chord_if_it_runs_so_far() {
-        use core::f64::consts::PI;
-        // x = 2·cos θ, y = sin θ, from (0, −1) at θ = −π/2.
-        let axes = |x: f64, y: f64| {
-            let d = Vec3::new(x, y, 0.0).normalize();
-            (Vec3::new(0.0, 0.0, 1.0).cross(d), d)
-        };
-        let up = Vec3::new(0.0, 1.0, 0.0);
-        let far = |away: f64, span: f64| Vec3::new(2.0 * away * span.sin(), 1.0 - span.cos(), 0.0);
-        let met = |away: f64, span: f64, (x, y): (f64, f64)| {
-            let v = Vec3::new(2.0 * away, 0.0, 0.0);
-            Beside::conic((v, up), far(away, span), axes(x, y), true)
-                .expect("the ray is off the edge")
-                .map(|e| e.along.0)
-        };
-        let whole = 2.0 * PI;
-        for away in [1.0, -1.0] {
-            assert!((met(away, whole, (0.0, 1.0)).unwrap() - 2.0).abs() < 1e-12);
-            // (t, t − 1)/√2 on x²/4 + y² = 1: 5t²/4 = 2t.
-            let askew = met(away, whole, (1.0, 1.0)).unwrap();
-            assert!((askew - 1.6 * 2.0_f64.sqrt()).abs() < 1e-12, "{askew}");
+    /// The ray from the origin along the angle `turn` in the plane `z = 0`.
+    fn ray<T: Decide>(turn: T) -> Ray<T> {
+        let (s, c) = turn.sin_cos();
+        Ray {
+            p: Point3::new(T::zero(), T::zero(), T::zero()),
+            across: Vec3::new(-s, c, T::zero()),
+            d: Vec3::new(c, s, T::zero()),
         }
-        // The point (1.6, 0.6) is past θ = 0, a quarter turn on.
-        assert!(met(1.0, 0.5 * PI, (1.0, 1.0)).is_none());
-        assert!(met(1.0, 0.75 * PI, (1.0, 1.0)).is_some());
-        assert!(met(-1.0, 0.75 * PI, (1.0, 1.0)).is_none());
-        // Seen folded, a curved face's is not read; one that ends before is.
-        let v = Vec3::new(2.0, 0.0, 0.0);
-        let folded = |span| Beside::conic((v, up), far(1.0, span), axes(0.0, 1.0), false);
-        assert!(folded(1.5 * PI).is_none());
-        assert!(matches!(folded(0.5 * PI), Some(None)));
     }
 
-    /// **Over a box of directions a conic's chord encloses each one's**, and is
-    /// met by all of them only where each is within the edge's span.
-    #[test]
-    fn a_boxed_direction_meets_a_conic_where_each_of_its_values_does() {
-        fn met<T: Decide>(x: T, span: f64) -> Option<Beside<T>> {
-            let at = |x: f64, y: f64| Vec3::new(fixture(x), fixture(y), T::zero());
-            let d = Vec3::new(x, T::one(), T::zero()).normalize();
-            let axes = (at(0.0, 0.0) + Vec3::new(-d.y, d.x, T::zero()), d);
-            let far = at(2.0 * span.sin(), 1.0 - span.cos());
-            Beside::conic((at(2.0, 0.0), at(0.0, 1.0)), far, axes, true)
-                .expect("the ray is off the edge")
+    /// The point at `φ` of the ellipse of semi-axes 2 and 1 about `centre`,
+    /// turned by `lean`, with its two derivatives.
+    fn on_ellipse(centre: (f64, f64), lean: f64, phi: f64) -> [Vec3<f64>; 3] {
+        let (x, y) = (
+            Vec3::new(lean.cos(), lean.sin(), 0.0) * 2.0,
+            Vec3::new(-lean.sin(), lean.cos(), 0.0),
+        );
+        let (s, c) = phi.sin_cos();
+        let off = x * c + y * s;
+        [
+            Vec3::new(centre.0, centre.1, 0.0) + off,
+            y * c - x * s,
+            -off,
+        ]
+    }
+
+    /// The arc of [`on_ellipse`] from `phi` over `span`, `at_start` saying
+    /// which of its ends is the origin.
+    fn arc<T: Decide>(
+        (centre, lean, phi, span): ((f64, f64), f64, f64, f64),
+        at_start: [bool; 2],
+    ) -> Arc<T> {
+        let up = |v: Vec3<f64>| Vec3::new(fixture::<T>(v.x), fixture(v.y), fixture(v.z));
+        let [first, v, c] = on_ellipse(centre, lean, phi);
+        let [last, ..] = on_ellipse(centre, lean, phi + span);
+        let origin = Point3::new(T::zero(), T::zero(), T::zero());
+        Arc {
+            v: up(v),
+            c: up(c),
+            span: fixture(span),
+            ends: [(first, at_start[0]), (last, at_start[1])].map(|(at, at_start)| End {
+                point: origin + up(at),
+                at_start,
+            }),
         }
-        // Back on the ray at a half turn along (0, 1), and sooner to its right.
-        for (lo, hi, span, all) in [(-0.2, 0.3, 4.5, true), (-0.2, 0.3, 3.0, false)] {
-            let boxed = met(Interval::from_bounds(lo, hi), span).expect("some meet it");
-            assert_eq!(boxed.met, all, "{span}");
-            for i in 0..=20 {
-                let own = met(lo + (hi - lo) * f64::from(i) / 20.0, span);
-                assert!(own.is_some() || !all, "{span}: {i}");
-                if let Some(own) = own {
-                    let (least, most) = (boxed.along.0.lo(), boxed.along.1.hi());
-                    assert!(least <= own.along.0 && own.along.0 <= most, "{span}: {i}");
-                }
+    }
+
+    /// Where `at`, over `[0, 1]`, crosses the ray's line, by stepping along it.
+    fn stepped(ray: &Ray<f64>, at: impl Fn(f64) -> Point3<f64>) -> Vec<f64> {
+        const STEPS: u32 = 4000;
+        let seen: Vec<_> = (0..=STEPS)
+            .map(|k| ray.sees(at(f64::from(k) / f64::from(STEPS))))
+            .collect();
+        let crossed = seen.windows(2).filter(|w| (w[0].0 > 0.0) != (w[1].0 > 0.0));
+        let mut along: Vec<_> = crossed
+            .map(|w| w[0].1 - w[0].0 * (w[1].1 - w[0].1) / (w[1].0 - w[0].0))
+            .collect();
+        along.sort_by(f64::total_cmp);
+        along
+    }
+
+    fn exits<T>(met: Meeting<T>) -> Option<Vec<Exit<T>>> {
+        match met {
+            Meeting::NotRead => None,
+            Meeting::NotMet => Some(Vec::new()),
+            Meeting::At(exits) => Some(exits),
+        }
+    }
+
+    /// A draw of `[0, 1)`.
+    fn draws() -> impl FnMut() -> f64 {
+        let mut state = 0x1234_5678_9abc_u64;
+        move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 31)
+        }
+    }
+
+    /// **An ellipse's arc is met where it crosses the ray's line and nowhere
+    /// else**, wherever it stands to the ray's start: beside it, round it and
+    /// behind it, short and over most of a turn, against the arc stepped along.
+    /// Red where an arc with both ends on one side is taken to miss, where the
+    /// crossing of the other direction is taken, or with either root's sign.
+    #[test]
+    fn an_arc_is_met_where_it_crosses_the_ray_wherever_it_stands() {
+        let mut draw = draws();
+        let (mut both, mut one, mut none) = (0, 0, 0);
+        for k in 0..2000 {
+            let centre = (4.0 * draw() - 2.0, 4.0 * draw() - 2.0);
+            let (lean, phi, span) = (3.0 * draw(), 6.0 * draw(), 6.2 * draw() + 0.05);
+            let ray = ray(6.3 * draw());
+            let want = stepped(&ray, |t| {
+                Point3::origin() + on_ellipse(centre, lean, phi + t * span)[0]
+            });
+            let met = ray.meets_conic(&arc((centre, lean, phi, span), [false; 2]), true);
+            let mut got = exits(met).expect("a flat arc is read");
+            got.sort_by(|a, b| a.along.0.total_cmp(&b.along.0));
+            assert_eq!(got.len(), want.len(), "{k}: {got:?}, stepped {want:?}");
+            for (exit, want) in got.iter().zip(&want) {
+                assert!(exit.met, "{k}: at one value it is met or not");
+                assert!((exit.along.0 - want).abs() < 1e-4, "{k}: {got:?}, {want:?}");
             }
+            *[&mut none, &mut one, &mut both][want.len()] += 1;
         }
+        assert!(none > 200 && one > 200 && both > 200, "{none} {one} {both}");
     }
 
-    /// **A ray that ends on the vertex between two edges leaves by it**, askew
+    /// **An arc that leaves the ray's start is met where it comes back**, from
+    /// either of its ends and round to its start again, and not at the start.
+    /// On a curved face one that comes back is seen folded, and is not read.
+    /// Red where the crossing at the start is kept, or the arc is taken to turn
+    /// however short it is.
+    #[test]
+    fn an_arc_that_leaves_the_vertex_is_met_where_it_comes_back() {
+        use core::f64::consts::TAU;
+        let mut draw = draws();
+        let mut back = 0;
+        for k in 0..1000 {
+            let (lean, phi) = (3.0 * draw(), 6.0 * draw());
+            let whole = k % 5 == 0;
+            let span = if whole { TAU } else { 6.0 * draw() + 0.1 };
+            // The first end stands at the origin.
+            let [off, ..] = on_ellipse((0.0, 0.0), lean, phi);
+            let centre = (-off.x, -off.y);
+            let ray = ray(6.3 * draw());
+            let want: Vec<_> = stepped(&ray, |t| {
+                let t = 1e-3 + t * (1.0 - 2e-3 * f64::from(whole));
+                Point3::origin() + on_ellipse(centre, lean, phi + t.min(1.0) * span)[0]
+            });
+            let leaving = arc::<f64>((centre, lean, phi, span), [true, whole]);
+            let got = exits(ray.meets_conic(&leaving, true)).expect("off the arc's tangent");
+            let got: Vec<_> = got.iter().map(|exit| exit.along.0).collect();
+            assert_eq!(got.len(), want.len(), "{k}: {got:?}, stepped {want:?}");
+            if let ([got], [want]) = (&got[..], &want[..]) {
+                assert!((got - want).abs() < 1e-3, "{k}: {got}, stepped {want}");
+                back += 1;
+            }
+            let folded = ray.meets_conic(&leaving, false);
+            assert_eq!(folded == Meeting::NotRead, !want.is_empty(), "{k}");
+        }
+        assert!(back > 200, "{back}");
+    }
+
+    /// **Over a box of directions an arc's crossings enclose each one's**,
+    /// across an end of the arc and across a tangent to it, where the number
+    /// of them changes; and it is met by all of them only where it is.
+    #[test]
+    fn a_boxed_direction_meets_an_arc_where_each_of_its_values_does() {
+        let mut draw = draws();
+        let (mut certain, mut some) = (0, 0);
+        for k in 0..600 {
+            let centre = (4.0 * draw() - 2.0, 4.0 * draw() - 2.0);
+            let shape = (centre, 3.0 * draw(), 6.0 * draw(), 6.0 * draw() + 0.1);
+            let (mid, half) = (6.3 * draw(), 0.05 * draw());
+            let boxed = ray(Interval::from_bounds(mid - half, mid + half))
+                .meets_conic(&arc(shape, [false; 2]), true);
+            let boxed = exits(boxed).expect("a flat arc is read");
+            for i in 0..=10 {
+                let turn = mid + half * (f64::from(i) / 5.0 - 1.0);
+                let own = exits(ray(turn).meets_conic(&arc(shape, [false; 2]), true))
+                    .expect("a flat arc is read");
+                let holds = |t: f64| {
+                    let within = |exit: &&Exit<Interval>| {
+                        exit.along.0.lo() <= t + 1e-9 && t <= exit.along.1.hi() + 1e-9
+                    };
+                    boxed.iter().any(|exit| within(&exit))
+                };
+                assert!(
+                    own.iter().all(|exit| holds(exit.along.0)),
+                    "{k}: {own:?} in {boxed:?}"
+                );
+                let every = boxed.iter().filter(|exit| exit.met).count();
+                assert!(own.len() >= every, "{k}: {own:?}, all of {boxed:?}");
+            }
+            certain += usize::from(boxed.iter().any(|exit| exit.met));
+            some += usize::from(boxed.iter().any(|exit| !exit.met));
+        }
+        assert!(certain > 100 && some > 10, "{certain} {some}");
+    }
+
+    /// **A ray that ends on the vertex between two arcs leaves by it**, askew
     /// ellipses from end to end of a long axis, whichever of the two its
     /// rounding puts the ray on. Red where each arc says for itself whether it
     /// runs so far: both can round to not.
     #[test]
     fn a_ray_through_the_vertex_between_two_arcs_is_met() {
+        use core::f64::consts::PI;
         for k in 0..200 {
             let turn = 0.01 + 0.03 * f64::from(k);
-            let (x, y) = (
-                Vec3::new(turn.cos(), turn.sin(), 0.0),
-                Vec3::new(-turn.sin(), turn.cos(), 0.0),
-            );
-            let d = (x * 0.9).normalize();
-            let axes = (Vec3::new(0.0, 0.0, 1.0).cross(d), d);
-            let chord = [1.0, -1.0].map(|way| {
-                Beside::conic((y * way, x * 0.45), x * 0.9, axes, true)
-                    .expect("the ray is off the edge")
-                    .map(|e| e.along.0)
-            });
-            let least = chord.into_iter().flatten().reduce(f64::min);
-            assert!((least.expect("an arc meets it") - 0.9).abs() < 1e-12);
+            let ray = ray(turn);
+            let far = End {
+                point: Point3::origin() + ray.d * 4.0,
+                at_start: false,
+            };
+            for leaves in [true, false] {
+                // From the origin, or from a quarter turn round either way.
+                let met = [1.0, -1.0].map(|way| {
+                    let [first, v, c] = if leaves {
+                        [Vec3::zero(), ray.across * way, ray.d * 2.0]
+                    } else {
+                        [
+                            ray.d * 2.0 + ray.across * way,
+                            ray.d * 2.0,
+                            ray.across * -way,
+                        ]
+                    };
+                    let first = End {
+                        point: Point3::origin() + first,
+                        at_start: leaves,
+                    };
+                    let span = if leaves { PI } else { 0.5 * PI };
+                    let ends = [first, far];
+                    exits(ray.meets_conic(&Arc { v, c, span, ends }, true)).expect("read")
+                });
+                let least = met.iter().flatten().map(|exit| exit.along.0);
+                let least = least.reduce(f64::min).expect("an arc meets it");
+                assert!((least - 4.0).abs() < 1e-12, "{k} {leaves}: {met:?}");
+            }
         }
     }
 
-    /// **A spline that leaves the vertex is met no nearer than its nets**, and
-    /// not at all where they stay on one side; one whose first net does not is
-    /// not read. Red where the first net's own start counts, or where only the
-    /// first is read.
+    /// **A spline is met where it crosses the ray, and no nearer than its
+    /// windows**: beside the ray's start, round it, leaving it, bent back over
+    /// the ray at once, and closed with its seam there. Red where a window that
+    /// reaches the start is not halved, or the start itself counts as met.
     #[test]
-    fn a_spline_is_met_no_nearer_than_its_nets() {
-        let zero = Point3::new(0.0, 0.0, 0.0);
-        let axes = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        let net = |pts: &[(f64, f64)]| {
-            pts.iter()
+    fn a_spline_is_met_where_it_crosses_the_ray_wherever_it_stands() {
+        let spline = |points: &[(f64, f64)]| {
+            let points: Vec<_> = points
+                .iter()
                 .map(|&(x, y)| Point3::new(x, y, 0.0))
-                .collect::<Vec<_>>()
+                .collect();
+            let n = points.len();
+            // Cubic, clamped, its inner knots even.
+            let inner = (1..=n - 4).map(|k| k as f64 / (n - 3) as f64);
+            let knots = core::iter::repeat_n(0.0, 4)
+                .chain(inner)
+                .chain(core::iter::repeat_n(1.0, 4));
+            let weights = vec![1.0; n];
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::KnotVector::clamped(knots.collect(), 3).unwrap(),
+                    points,
+                    weights,
+                )
+                .unwrap(),
+            ))
         };
-        let first = net(&[(0.0, 0.0), (1.0, 0.5), (1.5, 1.0)]);
-        let read = |nets: &[Vec<Point3<f64>>]| {
-            let far = *nets.last().unwrap().last().unwrap();
-            Beside::spline(nets, far, zero, axes).map(|e| e.map(|e| e.along))
-        };
-        let off = net(&[(1.5, 1.0), (1.0, 2.0)]);
-        let back = net(&[(1.0, 2.0), (0.5, 2.5), (-1.0, 3.0)]);
-        assert_eq!(read(&[first.clone(), off.clone()]), Some(None));
-        assert_eq!(read(&[first, off, back]), Some(Some((2.0, 3.0))));
-        assert_eq!(read(&[net(&[(0.0, 0.0), (1.0, 0.5), (-1.0, 1.0)])]), None);
+        let round = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.2),
+            (-1.4, 0.0),
+            (-0.9, -1.1),
+            (0.8, -1.3),
+            (1.1, -0.4),
+        ];
+        let seam = [
+            (0.0, 0.0),
+            (0.5, 0.1),
+            (1.5, 0.6),
+            (1.0, 1.6),
+            (0.0, 1.8),
+            (-0.6, 0.7),
+            (0.0, 0.0),
+        ];
+        let bent = [(0.0, 0.0), (0.1, 0.4), (1.5, -0.4), (2.0, 1.0), (0.5, 2.0)];
+        for (name, points, at_start) in [
+            ("round", &round[..], [false; 2]),
+            ("seam", &seam[..], [true, true]),
+            ("bent", &bent[..], [true, false]),
+        ] {
+            let curve = spline(points);
+            let ends = [0.0, 1.0].map(|t| curve.eval(t));
+            let ends = [0, 1].map(|i| End {
+                point: ends[i],
+                at_start: at_start[i],
+            });
+            let (mut read, mut met) = (0, 0);
+            for k in 0..180 {
+                let ray = ray(0.0123 + 0.0349 * f64::from(k));
+                let want = stepped(&ray, |t| {
+                    let (lo, hi) = (
+                        1e-6 * f64::from(at_start[0]),
+                        1.0 - 1e-6 * f64::from(at_start[1]),
+                    );
+                    curve.eval(lo + t * (hi - lo))
+                });
+                let mut got = Vec::new();
+                if ray
+                    .meets_window(&curve, (0.0, 1.0), ends, 0, &mut got)
+                    .is_none()
+                {
+                    continue;
+                }
+                read += 1;
+                met += usize::from(!want.is_empty());
+                let holds = |t: f64| {
+                    got.iter()
+                        .any(|exit| exit.along.0 <= t + 1e-6 && t <= exit.along.1 + 1e-6)
+                };
+                assert!(
+                    want.iter().all(|&t| t < 0.0 || holds(t)),
+                    "{name} {k}: {got:?} {want:?}"
+                );
+                let ahead = want.iter().copied().filter(|&t| t > 0.0).reduce(f64::min);
+                let least = got.iter().map(|exit| exit.along.0).reduce(f64::min);
+                if let (Some(want), Some(got)) = (ahead, least) {
+                    assert!(got >= 0.5 * want - 1e-6, "{name} {k}: {got} for {want}");
+                }
+            }
+            assert!(read > 170 && met > 60, "{name}: {read} read, {met} met");
+        }
     }
 
     fn notched<T: Decide + crate::props::AtRestPolicy>() -> Prism<T> {

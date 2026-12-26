@@ -2437,20 +2437,9 @@ fn review3_a_meeting_off_the_carrier_says_so() {
         "the holed plate",
         extruded(vec![square(), hole_rim], -0.5, 0.5),
     );
-    for (first, second, tied) in [(&holed, &boss, true), (&boss, &holed, false)] {
+    for (first, second) in [(&holed, &boss), (&boss, &holed)] {
         let got = topo::union(first, second, tol());
-        // About the tip the two walls run 1e-5 and lie within ε of each other
-        // as far. The finish reads the edges between them as tied, or before
-        // it the boss's line cone reads nothing of the hole's walls there.
-        let unplaced = matches!(
-            got,
-            Err(topo::BooleanError::LineMaterialUnread {
-                why: topo::LineUnread::Unplaced,
-                ..
-            })
-        );
-        assert_eq!(refused_as(&got) == Some(Tip::Tied), tied, "{got:?}");
-        assert_eq!(unplaced, !tied, "{got:?}");
+        assert_eq!(refused_as(&got), Some(Tip::Tied));
         let text = got
             .expect_err("a refusal")
             .render(geom_brep::recourse::Reading::Build);
