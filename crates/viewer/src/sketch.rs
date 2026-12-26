@@ -3854,37 +3854,53 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
     Some(if second == arrival { arg } else { twin })
 }
 
-/// **What a step's leg is written as**: a target alone, an arc spec, or
-/// an ellipse arc's way round and target.
+/// **What a step's leg is written as**: a target alone, one coordinate of
+/// where its heading takes it, an arc spec, or an ellipse arc's way round
+/// and target.
 #[derive(Clone, Copy, Debug)]
 enum Leg {
     To(Target<f64>),
+    Until(CoordinateAxis, f64),
     Arc(ArcData<f64>),
     Ellipse(ArcSweep, Target<f64>),
 }
 
 impl Leg {
+    /// The target it is written to; where a coordinate stops it,
+    /// [`Site::until`] says.
     fn end(self) -> Option<Target<f64>> {
         match self {
+            Self::Until(..) => None,
             Self::To(at) | Self::Ellipse(_, at) => Some(at),
             Self::Arc(spec) => spec.target().copied(),
         }
     }
 
-    /// Its arc's mode, and the form its end is written in.
-    fn form(self) -> (Option<ArcMode>, Option<TargetKind>) {
-        let mode = match self {
-            Self::To(_) | Self::Ellipse(..) => None,
-            Self::Arc(spec) => Some(spec.mode()),
-        };
-        (mode, self.end().map(|end| end.kind()))
+    /// The kind of target that a leg to the same end has.
+    fn end_kind(self) -> Option<TargetKind> {
+        match self {
+            Self::Until(..) => Some(TargetKind::Point),
+            leg => leg.end().map(|end| end.kind()),
+        }
+    }
+
+    /// Its arc's mode, and the form its end is written in: a target of a
+    /// kind, or the coordinate of an axis.
+    fn form(self) -> (Option<ArcMode>, Option<TargetKind>, Option<CoordinateAxis>) {
+        match self {
+            Self::To(end) | Self::Ellipse(_, end) => (None, Some(end.kind()), None),
+            Self::Until(axis, _) => (None, None, Some(axis)),
+            Self::Arc(spec) => (Some(spec.mode()), spec.target().map(|end| end.kind()), None),
+        }
     }
 
     /// The way it turns, where its form writes that ([`Site::turns`] reads
     /// a through point too).
     fn turns(self) -> Option<ArcSide> {
         let left = match self {
-            Self::To(_) | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
+            Self::To(_)
+            | Self::Until(..)
+            | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
             Self::Arc(
                 ArcData::Radius { side, .. }
                 | ArcData::Sweep { side, .. }
@@ -3907,10 +3923,11 @@ fn winding_to(side: ArcSide) -> ArcSweep {
     }
 }
 
-/// The legs a step draws to an end it writes, in its own order.
+/// The legs a step draws to an end or about a centre, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
         Step::LineTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
+        Step::LineToCoordinate { axis, at } => [Some(Leg::Until(axis, at)), None],
         Step::EllipseTo {
             winding, target, ..
         } => [Some(Leg::Ellipse(winding, target)), None],
@@ -3925,7 +3942,6 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Cusp
         | Step::Turn(_)
         | Step::Line(_)
-        | Step::LineToCoordinate { .. }
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
         | Step::CloseTo
@@ -4098,12 +4114,17 @@ impl<'a> Shared<'a> {
                         .is_some_and(|arg| step_args(was).contains(&arg))
             })
             .map(Kept::of);
+        // An end at the start is no argument of the step's, nor is where a
+        // coordinate stopped a leg.
+        let had = Self::legs(self.was.step, self.now);
+        let bare = |nth: usize, end: &Target<f64>| {
+            !matches!(end, Target::Point(_)) || matches!(had[nth], Some(Leg::Until(..)))
+        };
         let legs = self.kept(site, GivesWay::default()).into_iter().enumerate();
         let of_legs = legs
             .filter(|&(nth, _)| !self.same[nth])
-            .flat_map(|(_, leg)| {
-                // An end at the start has no argument.
-                let end = leg.end.filter(|end| !matches!(end, Target::Point(_)));
+            .flat_map(|(nth, leg)| {
+                let end = leg.end.filter(|end| bare(nth, end));
                 [leg.turns.map(|_| Kept::Turn), end.map(|_| Kept::End)]
             })
             .flatten();
@@ -4135,8 +4156,12 @@ impl<'a> Shared<'a> {
                 }
                 _ => None,
             };
+            let end = match leg {
+                Leg::Until(axis, at) => site.until(axis, at).map(Target::Point),
+                leg => leg.end(),
+            };
             KeptLeg {
-                end: leg.end().filter(|_| keeps(Kept::End)),
+                end: end.filter(|_| keeps(Kept::End)),
                 turns: turns.filter(|_| keeps(Kept::Turn)),
                 centre: centre.filter(|_| keeps(Kept::Shape)),
             }
@@ -4168,18 +4193,18 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
     let shared = Shared::legs(was, verb);
     let forms = state.map_or(&[][..], |state| arc_specs_at(verb, state));
     let to = |at: &mut Target<f64>| {
-        if let Some(end) = shared[0].and_then(Leg::end) {
-            *at = fresh_target(end.kind());
+        if let Some(kind) = shared[0].and_then(Leg::end_kind) {
+            *at = fresh_target(kind);
         }
     };
     let arc = |nth: usize, spec: &mut ArcData<f64>| {
         let (Some(leg), Some(forms)) = (shared[nth], forms.get(nth)) else {
             return;
         };
-        let end = leg.end().map(|end| end.kind());
+        let end = leg.end_kind();
         let mode = match leg {
             Leg::Arc(was) => was.mode(),
-            Leg::To(_) | Leg::Ellipse(..) => spec.mode(),
+            Leg::To(_) | Leg::Until(..) | Leg::Ellipse(..) => spec.mode(),
         };
         let taken = (forms.admits(mode, end).then_some((mode, end)))
             .or_else(|| forms.forms().iter().copied().find(|&(_, at)| at == end));
@@ -4367,6 +4392,14 @@ pub fn placed(
     let site = Site::of(before, after, within, tol);
     let grids = site.grids(notation);
     let chord = 0.01 * site.room;
+    // Which coordinate a leg runs until is the person's where the step
+    // before said one.
+    let mut shape = shape;
+    if let Step::LineToCoordinate { axis, .. } = &mut shape
+        && !was.is_some_and(|was| matches!(was.step, Step::LineToCoordinate { .. }))
+    {
+        *axis = site.along();
+    }
     let standing = |row: Option<Step<f64>>| {
         let steps: Vec<Step<f64>> = before
             .iter()
@@ -4828,6 +4861,31 @@ impl Site {
         }
     }
 
+    /// **Where the heading takes a leg whose end has `at` for its
+    /// coordinate on `axis`**, which it keeps exactly.
+    fn until(&self, axis: CoordinateAxis, at: f64) -> Option<Point2<f64>> {
+        let ([x, y], [dx, dy]) = (self.pen?, self.heading?);
+        let (reach, end) = match axis {
+            CoordinateAxis::X => {
+                let reach = (at - x) / dx;
+                (reach, [at, y + reach * dy])
+            }
+            CoordinateAxis::Y => {
+                let reach = (at - y) / dy;
+                (reach, [x + reach * dx, at])
+            }
+        };
+        (reach.is_finite() && reach > 0.0).then_some(Point2::from_array(end))
+    }
+
+    /// The axis that the heading covers more of.
+    fn along(&self) -> CoordinateAxis {
+        match self.heading {
+            Some([dx, dy]) if dx.abs() < dy.abs() => CoordinateAxis::Y,
+            _ => CoordinateAxis::X,
+        }
+    }
+
     /// **The way `leg`, one that starts at the pen, turns**: a through
     /// point says it by the side of the chord it stands on.
     fn turns(&self, leg: Leg) -> Option<ArcSide> {
@@ -4987,14 +5045,14 @@ impl Site {
             Step::LineTo(at) | Step::ArcOnto(at) => {
                 point(0, at);
             }
-            // The coordinate that the heading covers more of.
             Step::LineToCoordinate { axis, at } => {
-                let end = self.landing(grid, target);
-                let level = self.heading.is_none_or(|[dx, dy]| dx.abs() >= dy.abs());
-                (*axis, *at) = if level {
-                    (CoordinateAxis::X, end.x)
-                } else {
-                    (CoordinateAxis::Y, end.y)
+                let end = match kept[0].end {
+                    Some(Target::Point(end)) => end,
+                    _ => self.landing(grid, target),
+                };
+                *at = match axis {
+                    CoordinateAxis::X => end.x,
+                    CoordinateAxis::Y => end.y,
                 };
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
@@ -6996,6 +7054,74 @@ mod tests {
                 "{q:?} in {now:?}"
             );
         }
+    }
+
+    /// **A leg until a coordinate shares its number and its end** with a leg
+    /// to a point, an arc, and a leg until the other coordinate.
+    #[test]
+    fn a_leg_until_a_coordinate_keeps_the_end_it_shares() {
+        use pncad::profile::CoordinateAxis::{X, Y};
+        let tol = Tol::witness();
+        // Off (20, 0) by three across and four up.
+        let before = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.02, 0.0),
+            Step::Toward { dx: 3.0, dy: 4.0 },
+        ];
+        let state = super::tip_state_at(&before, before.len(), tol);
+        let clean = |now: Step<f64>| {
+            let steps = [&before[..], &[now]].concat();
+            assert!(super::stands_clean(&steps, tol), "{now:?}");
+        };
+        let as_verb = |was: &Step<f64>, verb| {
+            assert!(super::admits_at(state, verb).is_ok(), "{verb}");
+            let now = super::placed_step(
+                (verb, state, super::ReadAs::Loops),
+                Some(super::Was::plain(was)),
+                (&before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            clean(now);
+            now
+        };
+        let until = |axis, at| Step::LineToCoordinate { axis, at };
+        let x = 0.0263;
+        let y = (x - 0.02) * 4.0 / 3.0;
+        let at_end = |step: &Step<f64>| {
+            let Some(Target::Point(p)) = super::legs(step)[0].and_then(super::Leg::end) else {
+                panic!("a leg to a point: {step:?}");
+            };
+            p
+        };
+
+        // To a point, and to an arc: the number itself, and where the
+        // heading takes it.
+        for verb in [Verb::LineTo, Verb::ArcTo] {
+            let to = as_verb(&until(X, x), verb);
+            if verb == Verb::ArcTo && super::legs(&to)[0].and_then(super::Leg::end).is_none() {
+                continue; // a mode that writes no end
+            }
+            let p = at_end(&to);
+            assert_eq!(p.x.to_bits(), x.to_bits(), "{to:?}");
+            assert!((p.y - y).abs() < 1.0e-15, "{to:?}");
+        }
+        // Back, by the coordinate that the heading covers more of.
+        let line = as_verb(&until(X, x), Verb::LineTo);
+        let back = as_verb(&line, Verb::LineToCoordinate);
+        assert!(
+            matches!(back, Step::LineToCoordinate { axis: Y, at } if at.to_bits() == at_end(&line).y.to_bits()),
+            "{back:?}"
+        );
+        // To the other coordinate of the same end, as the row's control
+        // makes it: the axis moved, and the number not yet.
+        let other = switched(&before, until(X, x), until(Y, x));
+        clean(other);
+        assert!(
+            matches!(other, Step::LineToCoordinate { axis: Y, at } if (at - y).abs() < 1.0e-15),
+            "{other:?}"
+        );
     }
 
     /// **An end gives way where nothing builds to it**: a line off a bound

@@ -211,7 +211,9 @@ number that would cover a label is left out, but the lit step's never is.
   of them reads. An arc switched to another mode, or to end on the start
   or at a point, does the same, and turns the way it did, unless it was a
   corner's arc that arrives through a point, whose turn is not read. The
-  other numbers are placed by what is drawn around the step. A number
+  other numbers are placed by what is drawn around the step. A line that
+  runs until a coordinate and is made to run until the other, or to a
+  point, ends where it did. A number
   gives way only where the step itself cannot be built with it, and as few
   kinds of number do as let it build: an arc's centre that is not as far
   from the start as from where the arc begins is placed again when the arc
