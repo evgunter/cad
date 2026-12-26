@@ -2,12 +2,13 @@
 id: a-line-meets-a-screw-wall-in-its-flat-section
 kind: unit
 title: A line meets a screw wall in its flat section, and does not search every turn
-status: parked
+status: dispatched
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
-blocked_on: [a-section-sweeps-along-a-screw]
+branch: newverbs/screw-line
+pr: 10761
 ---
 
 A ray near the axis visits every turn (about 1,770 cells at 20 turns), and

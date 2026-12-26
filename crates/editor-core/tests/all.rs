@@ -1164,6 +1164,10 @@ mod intent_vars_3_readers;
 mod member_read_key;
 #[path = "member_read_shapes.rs"]
 mod member_read_shapes;
+#[path = "review_11210_a_written_coordinates_place.rs"]
+mod review_11210_a_written_coordinates_place;
+#[path = "review_2_11210.rs"]
+mod review_2_11210;
 #[path = "review_binders_a.rs"]
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
@@ -1233,6 +1237,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
+mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
