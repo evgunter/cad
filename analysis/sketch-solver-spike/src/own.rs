@@ -131,7 +131,12 @@ pub struct Opts {
 }
 impl Default for Opts {
     fn default() -> Self {
-        Opts { stop: 0.0, rank_tol: 1e-8, cap: 0.25, max: 100 }
+        Opts {
+            stop: 0.0,
+            rank_tol: 1e-8,
+            cap: 0.25,
+            max: 100,
+        }
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -149,7 +154,11 @@ pub struct Out {
     pub status: Status,
 }
 pub fn extent(x: &[f64]) -> f64 {
-    let (lo, hi) = x.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| (l.min(v), h.max(v)));
+    let (lo, hi) = x
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| {
+            (l.min(v), h.max(v))
+        });
     hi - lo
 }
 pub fn solve(cs: &[C], x0: &[f64], o: Opts) -> Out {
@@ -201,7 +210,13 @@ pub fn solve(cs: &[C], x0: &[f64], o: Opts) -> Out {
         status = Status::Solved;
         at9 = at9.or(Some(iters));
     }
-    Out { x, res, iters, at9, status }
+    Out {
+        x,
+        res,
+        iters,
+        at9,
+        status,
+    }
 }
 
 pub struct Diag {
@@ -219,13 +234,22 @@ pub struct Diag {
 }
 pub fn diagnose(cs: &[C], x: &[f64]) -> Diag {
     let n = x.len();
-    let owner: Vec<usize> = cs.iter().enumerate().flat_map(|(i, c)| vec![i; c.dim()]).collect();
+    let owner: Vec<usize> = cs
+        .iter()
+        .enumerate()
+        .flat_map(|(i, c)| vec![i; c.dim()])
+        .collect();
     let (r, j) = jacobian(cs, x);
     let q = qrcp(j.clone(), n, 1e-8);
     let mut free: Vec<usize> = Vec::new();
     for (f, co) in q.dependents() {
         free.push(f);
-        free.extend(co.iter().enumerate().filter(|(_, c)| c.abs() > 1e-6).map(|(k, _)| q.perm[k]));
+        free.extend(
+            co.iter()
+                .enumerate()
+                .filter(|(_, c)| c.abs() > 1e-6)
+                .map(|(k, _)| q.perm[k]),
+        );
     }
     free.sort();
     free.dedup();
@@ -235,9 +259,17 @@ pub fn diagnose(cs: &[C], x: &[f64]) -> Diag {
         .dependents()
         .iter()
         .map(|(row, co)| {
-            let miss = r[*row] - co.iter().enumerate().map(|(k, c)| c * r[qt.perm[k]]).sum::<f64>();
-            let mut with: Vec<usize> =
-                co.iter().enumerate().filter(|(_, c)| c.abs() > 1e-6).map(|(k, _)| owner[qt.perm[k]]).collect();
+            let miss = r[*row]
+                - co.iter()
+                    .enumerate()
+                    .map(|(k, c)| c * r[qt.perm[k]])
+                    .sum::<f64>();
+            let mut with: Vec<usize> = co
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.abs() > 1e-6)
+                .map(|(k, _)| owner[qt.perm[k]])
+                .collect();
             with.sort();
             with.dedup();
             (owner[*row], with, miss)
@@ -266,8 +298,17 @@ pub fn diagnose(cs: &[C], x: &[f64]) -> Diag {
         false
     }
     let mut at = vec![None; n];
-    let matching = (0..vars.len()).filter(|&e| aug(e, &vars, &mut vec![false; n], &mut at)).count();
-    Diag { rows: r.len(), rank: q.rank, generic, matching, free, dependent }
+    let matching = (0..vars.len())
+        .filter(|&e| aug(e, &vars, &mut vec![false; n], &mut at))
+        .count();
+    Diag {
+        rows: r.len(),
+        rank: q.rank,
+        generic,
+        matching,
+        free,
+        dependent,
+    }
 }
 
 /// splitmix64, so that every draw here is a named fixture.

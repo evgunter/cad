@@ -41,7 +41,9 @@ impl C {
             Ver(a, b) | HDist(a, b, _) => vec![a, b],
             Dist(a, b, _) => p(&[a, b]),
             Arc(a, b, c) | ArcR(a, b, c, _) | PLD(a, b, c, _) => p(&[a, b, c]),
-            EqLen(a, b, c, d) | Par(a, b, c, d) | Perp(a, b, c, d) | Ang(a, b, c, d, _) => p(&[a, b, c, d]),
+            EqLen(a, b, c, d) | Par(a, b, c, d) | Perp(a, b, c, d) | Ang(a, b, c, d, _) => {
+                p(&[a, b, c, d])
+            }
             TanL(a, b, c, r) => [p(&[a, b, c]), vec![r]].concat(),
             DistV(a, b, r) => [p(&[a, b]), vec![r]].concat(),
         };
@@ -55,9 +57,26 @@ impl C {
     /// The constraint's dimension, or 0.
     pub fn dim_value(&self) -> f64 {
         match *self {
-            Fix(_, v) | HDist(_, _, v) | VDist(_, _, v) | Dist(_, _, v) | ArcR(_, _, _, v) | Ang(_, _, _, _, v)
+            Fix(_, v)
+            | HDist(_, _, v)
+            | VDist(_, _, v)
+            | Dist(_, _, v)
+            | ArcR(_, _, _, v)
+            | Ang(_, _, _, _, v)
             | PLD(_, _, _, v) => v,
             _ => 0.0,
+        }
+    }
+    pub fn with_dim(self, v: f64) -> C {
+        match self {
+            Fix(a, _) => Fix(a, v),
+            HDist(a, b, _) => HDist(a, b, v),
+            VDist(a, b, _) => VDist(a, b, v),
+            Dist(a, b, _) => Dist(a, b, v),
+            ArcR(a, b, c, _) => ArcR(a, b, c, v),
+            Ang(a, b, c, d, _) => Ang(a, b, c, d, v),
+            PLD(a, b, c, _) => PLD(a, b, c, v),
+            c => c,
         }
     }
     /// The equations at the assignment `x` with the dimension `v`.
@@ -111,7 +130,11 @@ impl C {
     pub fn to_ezpz(&self) -> E {
         let p = |q: P| DatumPoint::new_xy(q as u32, q as u32 + 1);
         let l = |a: P, b: P| DatumLineSegment::new(p(a), p(b));
-        let arc = |c: P, s: P, e: P| DatumCircularArc { center: p(c), start: p(s), end: p(e) };
+        let arc = |c: P, s: P, e: P| DatumCircularArc {
+            center: p(c),
+            start: p(s),
+            end: p(e),
+        };
         match *self {
             Fix(a, v) => E::Fixed(a as u32, v),
             EqS(a, b) => E::ScalarEqual(a as u32, b as u32),
@@ -125,11 +148,16 @@ impl C {
             EqLen(a, b, c, d) => E::LinesEqualLength(l(a, b), l(c, d)),
             Par(a, b, c, d) => E::lines_parallel([l(a, b), l(c, d)]),
             Perp(a, b, c, d) => E::lines_perpendicular([l(a, b), l(c, d)]),
-            Ang(a, b, c, d, t) => E::LinesAtAngle(l(a, b), l(c, d), AngleKind::Other(Angle::from_radians(t))),
+            Ang(a, b, c, d, t) => {
+                E::LinesAtAngle(l(a, b), l(c, d), AngleKind::Other(Angle::from_radians(t)))
+            }
             PLD(q, a, b, v) => E::PointLineDistance(p(q), l(a, b), v),
             TanL(a, b, c, r) => E::LineTangentToCircle(
                 l(a, b),
-                DatumCircle { center: p(c), radius: DatumDistance::new(r as u32) },
+                DatumCircle {
+                    center: p(c),
+                    radius: DatumDistance::new(r as u32),
+                },
                 LineSide::Left,
             ),
             DistV(a, b, r) => E::DistanceVar(p(a), p(b), DatumDistance::new(r as u32)),
@@ -176,5 +204,11 @@ pub fn jacobian<S: Num>(cs: &[C], x: &[S]) -> (Vec<S>, Vec<Vec<S>>) {
     (r, j)
 }
 pub fn max_abs(v: &[f64]) -> f64 {
-    v.iter().fold(0.0, |m, x| if x.is_nan() { f64::INFINITY } else { m.max(x.abs()) })
+    v.iter().fold(0.0, |m, x| {
+        if x.is_nan() {
+            f64::INFINITY
+        } else {
+            m.max(x.abs())
+        }
+    })
 }

@@ -39,6 +39,14 @@ impl Homotopy {
         h.misfit = residual(cs, x0);
         h
     }
+    /// The constraints with their dimensions at t.
+    pub fn cs_at(&self, t: f64) -> Vec<C> {
+        self.cs
+            .iter()
+            .enumerate()
+            .map(|(i, c)| c.with_dim(self.dim(i, t)))
+            .collect()
+    }
     fn dim<S: Num>(&self, i: usize, t: S) -> S {
         if self.p0[i] == self.p1[i] {
             S::c(self.p0[i])
@@ -63,7 +71,10 @@ impl Homotopy {
             for o in &out[..c.dim()] {
                 let m = S::c(self.misfit[h.len()]);
                 h.push(o.v - (S::c(1.0) - t) * m);
-                js.push(Row { j: vs.iter().enumerate().map(|(k, &v)| (v, o.g[k])).collect(), t: o.g[N - 1] + m });
+                js.push(Row {
+                    j: vs.iter().enumerate().map(|(k, &v)| (v, o.g[k])).collect(),
+                    t: o.g[N - 1] + m,
+                });
             }
         }
         (h, js)
@@ -103,14 +114,18 @@ impl Homotopy {
         // T, and H's value at its middle, which the mean value form in t starts from
         let tt = Iv::c(tk) + span;
         let hm = 0.5 * h;
-        let mid: Vec<Iv> = (0..n).map(|i| Iv::c(xk[i]) + Iv::c(v[i]) * Iv::c(hm)).collect();
+        let mid: Vec<Iv> = (0..n)
+            .map(|i| Iv::c(xk[i]) + Iv::c(v[i]) * Iv::c(hm))
+            .collect();
         let g0 = self.at(&mid, Iv::c(tk) + Iv::c(hm)).0;
         let line: Vec<Iv> = (0..n).map(|i| Iv::c(xk[i]) + Iv::c(v[i]) * span).collect();
         let on_line = self.at(&line, tt).1;
         let bx: Vec<Iv> = (0..n).map(|i| line[i] + Iv::new(-z[i], z[i])).collect();
         let jx = self.at(&bx, tt).1;
-        let drift: Vec<Iv> =
-            on_line.iter().map(|r| r.j.iter().fold(r.t, |s, &(c, g)| s + g * Iv::c(v[c]))).collect();
+        let drift: Vec<Iv> = on_line
+            .iter()
+            .map(|r| r.j.iter().fold(r.t, |s, &(c, g)| s + g * Iv::c(v[c])))
+            .collect();
         let dt = span - Iv::c(hm);
         (0..n)
             .map(|i| {
@@ -147,7 +162,7 @@ pub struct Walk {
     pub x: Vec<f64>,
 }
 /// The shortest piece before it is called a wall.
-pub const SHORTEST: f64 = 1e-7;
+pub const SHORTEST: f64 = 1e-12;
 pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
     let n = x0.len();
     let ext = extent(x0);
@@ -157,11 +172,21 @@ pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
     // root to rounding, and the first piece's box takes in that much round it.
     let mut err = vec![1e-12 * ext; n];
     'pieces: while t < 1.0 {
-        let stop = |x: Vec<f64>, pieces, tries| Walk { t, pieces, tries, x };
+        let stop = |x: Vec<f64>, pieces, tries| Walk {
+            t,
+            pieces,
+            tries,
+            x,
+        };
         // x stays put (err is about it); the inverse and the tangent are taken there.
         let (_, js) = hm.at(&x, t);
-        let Some(y) = inverse(hm.dense(&js, n)) else { return stop(x, pieces, tries) };
-        let v: Vec<f64> = y.iter().map(|r| -r.iter().zip(&js).map(|(a, q)| a * q.t).sum::<f64>()).collect();
+        let Some(y) = inverse(hm.dense(&js, n)) else {
+            return stop(x, pieces, tries);
+        };
+        let v: Vec<f64> = y
+            .iter()
+            .map(|r| -r.iter().zip(&js).map(|(a, q)| a * q.t).sum::<f64>())
+            .collect();
         h = h.min(1.0 - t);
         loop {
             if h < SHORTEST.min(1.0 - t) || pieces > 100_000 {
@@ -196,8 +221,9 @@ pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
                 let mut next = step.clone();
                 if let Some(y2) = hm.newton(&mut next, end) {
                     let zero = vec![0.0; n];
-                    let mut z: Vec<f64> =
-                        (0..n).map(|i| (k[i].mag() + (next[i] - step[i]).abs()) * 1.0001 + 1e-13 * ext).collect();
+                    let mut z: Vec<f64> = (0..n)
+                        .map(|i| (k[i].mag() + (next[i] - step[i]).abs()) * 1.0001 + 1e-13 * ext)
+                        .collect();
                     let mut held = true;
                     for pass in 0..4 {
                         let k = hm.test(&next, &zero, &y2, end, 0.0, &z);
@@ -222,7 +248,12 @@ pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
             h *= 0.5;
         }
     }
-    Walk { t, pieces, tries, x }
+    Walk {
+        t,
+        pieces,
+        tries,
+        x,
+    }
 }
 
 /// Full Newton steps with no damping, on the target.

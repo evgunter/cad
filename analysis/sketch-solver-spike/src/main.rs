@@ -8,8 +8,17 @@ use std::time::Instant;
 fn main() {
     let which = std::env::args().nth(1).unwrap_or("all".into());
     let all: [(&str, fn()); 11] = [
-        ("check", check), ("rough", rough_starts), ("redim", redim), ("sweep", sweep), ("variants", variants_table),
-        ("redundant", redundant), ("bits", bits), ("time", time), ("kraw", kraw), ("hull", hull), ("scale", scale),
+        ("check", check),
+        ("rough", rough_starts),
+        ("redim", redim),
+        ("sweep", sweep),
+        ("variants", variants_table),
+        ("redundant", redundant),
+        ("bits", bits),
+        ("time", time),
+        ("kraw", kraw),
+        ("hull", hull),
+        ("scale", scale),
     ];
     for (n, f) in all {
         if which == n || which == "all" {
@@ -33,14 +42,35 @@ fn med<T: PartialOrd + Copy>(v: &mut [T]) -> T {
 
 /// Both translations hold at the closed-form solution, and each sketch is regular there.
 fn check() {
-    println!("sketch     vars eqs rank generic matching | residual at closed form: ours, ezpz-iters, ezpz-unsat");
+    for (k, d) in HARD {
+        let s = build(k, d);
+        let g = diagnose(&s.cs, &s.x);
+        let e = ezp::solve(&s.cs, &s.x, ezp::default()).unwrap();
+        println!(
+            "hard {k}: {} vars, rank {}, residual {:.1e}, ezpz unsat {:?}",
+            s.x.len(),
+            g.rank,
+            max_abs(&residual(&s.cs, &s.x)),
+            e.unsat
+        );
+    }
+    println!(
+        "sketch     vars eqs rank generic matching | residual at closed form: ours, ezpz-iters, ezpz-unsat"
+    );
     for (k, d, _) in kinds() {
         let s = build(k, &d);
         let g = diagnose(&s.cs, &s.x);
         let e = ezp::solve(&s.cs, &s.x, ezp::default()).unwrap();
         println!(
             "{k:10} {:4} {:3} {:4} {:7} {:8} | {:.1e} {} {:?}",
-            s.x.len(), g.rows, g.rank, g.generic, g.matching, max_abs(&residual(&s.cs, &s.x)), e.iters, e.unsat
+            s.x.len(),
+            g.rows,
+            g.rank,
+            g.generic,
+            g.matching,
+            max_abs(&residual(&s.cs, &s.x)),
+            e.iters,
+            e.unsat
         );
     }
 }
@@ -59,7 +89,11 @@ impl Tally {
             self.fail += 1;
             return;
         }
-        if off(x, &s.x) <= 1e-5 * extent(&s.x) { self.meant += 1 } else { self.other += 1 }
+        if off(x, &s.x) <= 1e-5 * extent(&s.x) {
+            self.meant += 1
+        } else {
+            self.other += 1
+        }
         self.iters.push(iters);
         self.res.push(res);
     }
@@ -70,7 +104,13 @@ impl Tally {
         let mx = *self.iters.iter().max().unwrap();
         format!(
             "{:4}/{:3}/{:3} it {:2}..{:3} res {:.0e}..{:.0e}",
-            self.meant, self.other, self.fail, med(&mut self.iters), mx, med(&mut self.res), max_abs(&self.res)
+            self.meant,
+            self.other,
+            self.fail,
+            med(&mut self.iters),
+            mx,
+            med(&mut self.res),
+            max_abs(&self.res)
         )
     }
 }
@@ -82,8 +122,13 @@ fn rough_starts() {
         let s = build(k, &d);
         let runs = if k == "plate" { 40 } else { 200 };
         for frac in [0.05, 0.1, 0.2] {
-            let (mut e, mut et, mut o, mut o9, mut ol) =
-                (Tally::default(), Tally::default(), Tally::default(), Tally::default(), Tally::default());
+            let (mut e, mut et, mut o, mut o9, mut ol) = (
+                Tally::default(),
+                Tally::default(),
+                Tally::default(),
+                Tally::default(),
+                Tally::default(),
+            );
             let (mut pol, mut poli) = (0.0f64, 0);
             for seed in 0..runs {
                 let x0 = rough(&s.x, frac, seed);
@@ -103,12 +148,29 @@ fn rough_starts() {
                 }
                 let r = own::solve(&s.cs, &x0, Opts::default());
                 o.put(&s, &r.x, r.res, r.iters, 1e-9);
-                let r = own::solve(&s.cs, &x0, Opts { stop: 1e-9, ..Opts::default() });
+                let r = own::solve(
+                    &s.cs,
+                    &x0,
+                    Opts {
+                        stop: 1e-9,
+                        ..Opts::default()
+                    },
+                );
                 o9.put(&s, &r.x, r.res, r.iters, 1e-9);
-                let r = own::solve(&s.cs, &x0, Opts { cap: f64::INFINITY, ..Opts::default() });
+                let r = own::solve(
+                    &s.cs,
+                    &x0,
+                    Opts {
+                        cap: f64::INFINITY,
+                        ..Opts::default()
+                    },
+                );
                 ol.put(&s, &r.x, r.res, r.iters, 1e-9);
             }
-            println!("{k:9} {frac:4} ezpz default  {}   polished: {pol:.0e} in {poli}", e.show());
+            println!(
+                "{k:9} {frac:4} ezpz default  {}   polished: {pol:.0e} in {poli}",
+                e.show()
+            );
             println!("               ezpz tight    {}", et.show());
             println!("               own to 1e-9   {}", o9.show());
             println!("               own to floor  {}", o.show());
@@ -119,7 +181,9 @@ fn rough_starts() {
 
 /// From the exact solution, one dimension changed.
 fn redim() {
-    println!("sketch, new dimension | verdict (off the meant solution), iterations, residual: ezpz default; own to floor (iterations to 1e-9)");
+    println!(
+        "sketch, new dimension | verdict (off the meant solution), iterations, residual: ezpz default; own to floor (iterations to 1e-9)"
+    );
     for (k, d, i) in kinds() {
         let w = build(k, &d);
         for f in [1.01, 1.1, 1.3, 0.7] {
@@ -129,11 +193,23 @@ fn redim() {
             let e = ezp::solve(&s.cs, &w.x, ezp::default()).unwrap();
             let o = own::solve(&s.cs, &w.x, Opts::default());
             let v = |x: &[f64], r: f64| {
-                if r > 1e-7 { "NONE" } else if off(x, &s.x) < 1e-5 * extent(&s.x) { "meant" } else { "OTHER" }
+                if r > 1e-7 {
+                    "NONE"
+                } else if off(x, &s.x) < 1e-5 * extent(&s.x) {
+                    "meant"
+                } else {
+                    "OTHER"
+                }
             };
             println!(
                 "{k:9} ×{f:4} | {} {} {:.0e} | {} {} ({:?}) {:.0e}",
-                v(&e.x, e.res), e.iters, e.res, v(&o.x, o.res), o.iters, o.at9, o.res
+                v(&e.x, e.res),
+                e.iters,
+                e.res,
+                v(&o.x, o.res),
+                o.iters,
+                o.at9,
+                o.res
             );
         }
     }
@@ -157,9 +233,12 @@ fn sweep() {
         d[i] = from;
         let w = build(k, &d);
         println!("{k} dimension {i}: {from} → {to} in {steps} steps");
-        for (label, ez, walk) in
-            [("ezpz walk ", true, true), ("ezpz fixed", true, false), ("own walk  ", false, true), ("own fixed ", false, false)]
-        {
+        for (label, ez, walk) in [
+            ("ezpz walk ", true, true),
+            ("ezpz fixed", true, false),
+            ("own walk  ", false, true),
+            ("own fixed ", false, false),
+        ] {
             let mut x = w.x.clone();
             let mut runs: Vec<(String, f64, f64)> = Vec::new();
             for t in 1..=steps {
@@ -190,8 +269,20 @@ fn sweep() {
                     _ => runs.push((r.into(), v, v)),
                 }
             }
-            let txt: Vec<String> = runs.iter().take(7).map(|(r, a, b)| format!("{r} {a:.4}..{b:.4}")).collect();
-            println!("  {label} {}{}", txt.join(", "), if runs.len() > 7 { format!(", … {} runs", runs.len()) } else { String::new() });
+            let txt: Vec<String> = runs
+                .iter()
+                .take(7)
+                .map(|(r, a, b)| format!("{r} {a:.4}..{b:.4}"))
+                .collect();
+            println!(
+                "  {label} {}{}",
+                txt.join(", "),
+                if runs.len() > 7 {
+                    format!(", … {} runs", runs.len())
+                } else {
+                    String::new()
+                }
+            );
         }
     }
 }
@@ -203,8 +294,13 @@ fn variants_table() {
             match ezp::solve(&s.cs, &x0, ezp::default()) {
                 Ok(e) => println!(
                     "  {label} ezpz: res {:.1e} off {:.1e} it {} converged {} unsat {:?} warned {:?} free {:?}",
-                    e.res, off(&e.x, &s.x), e.iters, e.converged,
-                    e.unsat.iter().map(|&i| s.cs[i]).collect::<Vec<_>>(), e.warned, ezp::free(&s.cs, &x0)
+                    e.res,
+                    off(&e.x, &s.x),
+                    e.iters,
+                    e.converged,
+                    e.unsat.iter().map(|&i| s.cs[i]).collect::<Vec<_>>(),
+                    e.warned,
+                    ezp::free(&s.cs, &x0)
                 ),
                 Err(e) => println!("  {label} ezpz: ERROR {e}"),
             }
@@ -212,12 +308,21 @@ fn variants_table() {
             let g = diagnose(&s.cs, &o.x);
             println!(
                 "  {label} own : res {:.1e} off {:.1e} it {} (1e-9 at {:?}) {:?} rank {} generic {} matching {} free {:?}",
-                o.res, off(&o.x, &s.x), o.iters, o.at9, o.status, g.rank, g.generic, g.matching, g.free
+                o.res,
+                off(&o.x, &s.x),
+                o.iters,
+                o.at9,
+                o.status,
+                g.rank,
+                g.generic,
+                g.matching,
+                g.free
             );
             for (c, with, miss) in &g.dependent {
                 println!(
                     "        dependent {:?} on {:?}, misses by {miss:.1e}",
-                    s.cs[*c], with.iter().map(|&i| s.cs[i]).collect::<Vec<_>>()
+                    s.cs[*c],
+                    with.iter().map(|&i| s.cs[i]).collect::<Vec<_>>()
                 );
             }
         }
@@ -228,7 +333,10 @@ fn variants_table() {
         if v == "contra" {
             for (c, with, miss) in diagnose(&s.cs, &s.x).dependent {
                 let w = with.iter().map(|&i| s.cs[i]).collect::<Vec<_>>();
-                println!("{k}, contra, asked at the old solution: {:?} on {w:?}, misses by {miss:.1e}", s.cs[c]);
+                println!(
+                    "{k}, contra, asked at the old solution: {:?} on {w:?}, misses by {miss:.1e}",
+                    s.cs[c]
+                );
             }
         }
     }
@@ -237,43 +345,70 @@ fn variants_table() {
     let x0 = [0.0, 0.0, 50.0, 0.0, 20.0, 0.0];
     let e = ezp::solve(&s.cs, &x0, ezp::default()).unwrap();
     let o = own::solve(&s.cs, &x0, Opts::default());
-    println!("\ntriangle drawn flat: ezpz {:?} res {:.1e} converged {} unsat {:?}", e.x, e.res, e.converged, e.unsat);
-    println!("                     own  {:?} res {:.1e} {:?} rank {}", o.x, o.res, o.status, diagnose(&s.cs, &o.x).rank);
+    println!(
+        "\ntriangle drawn flat: ezpz {:?} res {:.1e} converged {} unsat {:?}",
+        e.x, e.res, e.converged, e.unsat
+    );
+    println!(
+        "                     own  {:?} res {:.1e} {:?} rank {}",
+        o.x,
+        o.res,
+        o.status,
+        diagnose(&s.cs, &o.x).rank
+    );
 }
 
 /// Every constraint said k times over, and the consistent extra dimensions.
 fn redundant() {
-    println!("sketch, copies | solution moved (max coordinate), iterations, residual, over 20 starts at 5%");
+    println!(
+        "sketch, copies | solution moved (max coordinate), iterations, residual, over 20 starts at 5%"
+    );
     for (k, d, _) in kinds() {
         let s = build(k, &d);
         for copies in [2, 4] {
             let cs: Vec<C> = (0..copies).flat_map(|_| s.cs.clone()).collect();
-            let (mut me, mut mo, mut ie, mut io, mut re, mut ro) = (0.0f64, 0.0f64, (0, 0), (0, 0), 0.0f64, 0.0f64);
+            let (mut me, mut mo, mut ie, mut io, mut re, mut ro) =
+                (0.0f64, 0.0f64, (0, 0), (0, 0), 0.0f64, 0.0f64);
             for seed in 0..20 {
                 let x0 = rough(&s.x, 0.05, seed);
-                let (a, b) = (ezp::solve(&s.cs, &x0, ezp::default()).unwrap(), ezp::solve(&cs, &x0, ezp::default()).unwrap());
+                let (a, b) = (
+                    ezp::solve(&s.cs, &x0, ezp::default()).unwrap(),
+                    ezp::solve(&cs, &x0, ezp::default()).unwrap(),
+                );
                 me = me.max(off(&a.x, &b.x));
                 ie = (ie.0.max(a.iters), ie.1.max(b.iters));
                 re = re.max(b.res);
-                let (a, b) = (own::solve(&s.cs, &x0, Opts::default()), own::solve(&cs, &x0, Opts::default()));
+                let (a, b) = (
+                    own::solve(&s.cs, &x0, Opts::default()),
+                    own::solve(&cs, &x0, Opts::default()),
+                );
                 mo = mo.max(off(&a.x, &b.x));
                 io = (io.0.max(a.at9.unwrap_or(99)), io.1.max(b.at9.unwrap_or(99)));
                 ro = ro.max(b.res);
             }
-            println!("{k:9} ×{copies} | ezpz {me:.0e} it {}→{} {re:.0e} | own {mo:.0e} it(1e-9) {}→{} {ro:.0e}", ie.0, ie.1, io.0, io.1);
+            println!(
+                "{k:9} ×{copies} | ezpz {me:.0e} it {}→{} {re:.0e} | own {mo:.0e} it(1e-9) {}→{} {ro:.0e}",
+                ie.0, ie.1, io.0, io.1
+            );
         }
     }
 }
 
 fn bits() {
     let same = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
-    println!("sketch | bit-identical of 50: rerun, constraints shuffled, variables renumbered; largest difference");
+    println!(
+        "sketch | bit-identical of 50: rerun, constraints shuffled, variables renumbered; largest difference"
+    );
     for (k, d, _) in kinds() {
         let s = build(k, &d);
         let n = s.x.len();
         for (name, ez) in [("ezpz", true), ("own", false)] {
             let f = |cs: &[C], x: &[f64]| {
-                if ez { ezp::solve(cs, x, ezp::default()).unwrap().x } else { own::solve(cs, x, Opts::default()).x }
+                if ez {
+                    ezp::solve(cs, x, ezp::default()).unwrap().x
+                } else {
+                    own::solve(cs, x, Opts::default()).x
+                }
             };
             let (mut a, mut b, mut c, mut worst, mut worst2) = (0, 0, 0, 0.0f64, 0.0f64);
             for seed in 0..50 {
@@ -300,14 +435,22 @@ fn bits() {
         }
     }
     for w in 0..2 {
-        let h: Vec<String> = (0..7).map(|k| format!("{:016x}", sketch_solver_spike::solve_hash(w, k))).collect();
+        let h: Vec<String> = (0..7)
+            .map(|k| format!("{:016x}", sketch_solver_spike::solve_hash(w, k)))
+            .collect();
         println!("hash {} {}", ["ezpz", "own "][w as usize], h.join(" "));
     }
 }
 /// A shuffled numbering that keeps each point's y beside its x.
 fn renumber(s: &Sketch, g: &mut Rng) -> Vec<usize> {
     let scalars: Vec<usize> =
-        s.cs.iter().flat_map(|c| match *c { C::EqS(a, b) => vec![a, b], C::TanL(_, _, _, r) | C::DistV(_, _, r) => vec![r], _ => vec![] }).collect();
+        s.cs.iter()
+            .flat_map(|c| match *c {
+                C::EqS(a, b) => vec![a, b],
+                C::TanL(_, _, _, r) | C::DistV(_, _, r) => vec![r],
+                _ => vec![],
+            })
+            .collect();
     let mut units = Vec::new();
     let mut i = 0;
     while i < s.x.len() {
@@ -366,16 +509,43 @@ fn time() {
                 }
             }
             v.sort_by(f64::total_cmp);
-            format!("{:6.0} {:6.0} {:6.0}", v[v.len() / 10], v[v.len() / 2], v[v.len() * 9 / 10])
+            format!(
+                "{:6.0} {:6.0} {:6.0}",
+                v[v.len() / 10],
+                v[v.len() / 2],
+                v[v.len() * 9 / 10]
+            )
         };
         let e = |cs: &[C], x: &[f64]| ezp::solve(cs, x, ezp::default()).unwrap().iters;
         let ea = |cs: &[C], x: &[f64]| ezp::free(cs, x).map_or(0, |v| v.len());
-        let o9 = |cs: &[C], x: &[f64]| own::solve(cs, x, Opts { stop: 1e-9, ..Opts::default() }).iters;
+        let o9 = |cs: &[C], x: &[f64]| {
+            own::solve(
+                cs,
+                x,
+                Opts {
+                    stop: 1e-9,
+                    ..Opts::default()
+                },
+            )
+            .iters
+        };
         let of = |cs: &[C], x: &[f64]| own::solve(cs, x, Opts::default()).iters;
         let dg = |cs: &[C], x: &[f64]| diagnose(cs, x).rank;
         let one = vec![s.x.clone(); 10];
-        println!("{k:9} rough 10%: ezpz {} | ezpz+analysis {} | own 1e-9 {} | own floor {}", go(&e, &s.cs, &starts), go(&ea, &s.cs, &starts), go(&o9, &s.cs, &starts), go(&of, &s.cs, &starts));
-        println!("          redim ×1.1: ezpz {} | own 1e-9 {} | own floor {} | own diagnosis {}", go(&e, &s2.cs, &one), go(&o9, &s2.cs, &one), go(&of, &s2.cs, &one), go(&dg, &s2.cs, &one));
+        println!(
+            "{k:9} rough 10%: ezpz {} | ezpz+analysis {} | own 1e-9 {} | own floor {}",
+            go(&e, &s.cs, &starts),
+            go(&ea, &s.cs, &starts),
+            go(&o9, &s.cs, &starts),
+            go(&of, &s.cs, &starts)
+        );
+        println!(
+            "          redim ×1.1: ezpz {} | own 1e-9 {} | own floor {} | own diagnosis {}",
+            go(&e, &s2.cs, &one),
+            go(&o9, &s2.cs, &one),
+            go(&of, &s2.cs, &one),
+            go(&dg, &s2.cs, &one)
+        );
     }
 }
 
@@ -383,7 +553,9 @@ fn show(r: Option<(f64, f64)>) -> String {
     r.map_or("never".into(), |(a, b)| format!("{a:.0e} .. {b:.1e}"))
 }
 fn kraw() {
-    println!("cube half-widths at which K(X) ⊂ int X, about the solution polished by own; extent beside");
+    println!(
+        "cube half-widths at which K(X) ⊂ int X, about the solution polished by own; extent beside"
+    );
     for (k, d, _) in kinds() {
         let s = build(k, &d);
         let x = own::solve(&s.cs, &rough(&s.x, 0.02, 1), Opts::default()).x;
@@ -395,10 +567,14 @@ fn kraw() {
         let one = t.elapsed().as_secs_f64() * 1e6;
         println!(
             "{k:9} extent {ext:.0}: {}   about ezpz's unpolished answer (res {:.0e}): {}   one test {one:.0} µs",
-            show(range(&s.cs, &x, &f, ext)), e.res, show(range(&s.cs, &e.x, &frame(&s.cs, &e.x), ext))
+            show(range(&s.cs, &x, &f, ext)),
+            e.res,
+            show(range(&s.cs, &e.x, &frame(&s.cs, &e.x), ext))
         );
     }
-    println!("\nvariants: rows left out / variables held, then the leftover equations' enclosure over K(X)");
+    println!(
+        "\nvariants: rows left out / variables held, then the leftover equations' enclosure over K(X)"
+    );
     for (k, v, s) in variants() {
         if v == "contra" {
             continue;
@@ -406,27 +582,49 @@ fn kraw() {
         let o = own::solve(&s.cs, &rough(&s.x, 0.02, 1), Opts::default());
         let f = frame(&s.cs, &o.x);
         let r = range(&s.cs, &o.x, &f, extent(&o.x));
-        print!("{k:9} {v:24} res {:.0e} {} left out {:?} held {:?}", o.res, show(r), f.left_out, f.held);
+        print!(
+            "{k:9} {v:24} res {:.0e} {} left out {:?} held {:?}",
+            o.res,
+            show(r),
+            f.left_out,
+            f.held
+        );
         if let Some((lo, _)) = r {
             let kx = krawczyk(&s.cs, &o.x, &vec![lo; o.x.len()], &f).unwrap();
-            let mut bx: Vec<_> = o.x.iter().map(|&v| sketch_solver_spike::num::Iv::new(v, v)).collect();
+            let mut bx: Vec<_> =
+                o.x.iter()
+                    .map(|&v| sketch_solver_spike::num::Iv::new(v, v))
+                    .collect();
             f.cols.iter().zip(&kx).for_each(|(&c, k)| bx[c] = *k);
             let rx = residual(&s.cs, &bx);
-            f.left_out.iter().for_each(|&l| print!("  eq {l} in [{:.0e}, {:.0e}]", rx[l].lo, rx[l].hi));
+            f.left_out
+                .iter()
+                .for_each(|&l| print!("  eq {l} in [{:.0e}, {:.0e}]", rx[l].lo, rx[l].hi));
         }
         println!();
     }
-    println!("\ntriangle with sides 40, 35 and base 75 − δ: apex height, range, own iterations, σ proxy (last pivot / first)");
+    println!(
+        "\ntriangle with sides 40, 35 and base 75 − δ: apex height, range, own iterations, σ proxy (last pivot / first)"
+    );
     for p in [1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-6, 1e-8, 1e-10, 1e-12] {
         let s = build("triangle", &[75.0 - p, 40.0, 35.0]);
         let o = own::solve(&s.cs, &rough(&s.x, 0.02, 1), Opts::default());
         let q = own::qrcp(jacobian(&s.cs, &s.x).1, 6, 0.0);
-        let square = Frame { rows: (0..6).collect(), cols: (0..6).collect(), ..Default::default() };
+        let square = Frame {
+            rows: (0..6).collect(),
+            cols: (0..6).collect(),
+            ..Default::default()
+        };
         println!(
             "δ {p:.0e}: h {:.1e}, {} (about the closed form), solved res {:.0e} off {:.0e} it {}, pivot {:.0e}; ezpz off {:.0e}",
-            s.x[5], show(range(&s.cs, &s.x, &square, 75.0)), o.res, off(&o.x, &s.x), o.iters,
+            s.x[5],
+            show(range(&s.cs, &s.x, &square, 75.0)),
+            o.res,
+            off(&o.x, &s.x),
+            o.iters,
             q.a[5][5].abs() / q.a[0][0].abs(),
-            ezp::solve(&s.cs, &rough(&s.x, 0.02, 1), ezp::default()).map_or(f64::NAN, |e| off(&e.x, &s.x))
+            ezp::solve(&s.cs, &rough(&s.x, 0.02, 1), ezp::default())
+                .map_or(f64::NAN, |e| off(&e.x, &s.x))
         );
     }
 }
@@ -454,7 +652,11 @@ fn hull() {
                     }
                     best = f;
                 }
-                line += &format!("  {}{:.2}%", if sign > 0.0 { "+" } else { "-" }, 100.0 * best);
+                line += &format!(
+                    "  {}{:.2}%",
+                    if sign > 0.0 { "+" } else { "-" },
+                    100.0 * best
+                );
             }
             println!("{line}");
         }
@@ -463,11 +665,17 @@ fn hull() {
 
 /// The same sketch at other sizes, from a rough start at 5%.
 fn scale() {
-    println!("sketch, scale | relative error of the solution over 20 starts, solved to the meant root; what ezpz said");
+    println!(
+        "sketch, scale | relative error of the solution over 20 starts, solved to the meant root; what ezpz said"
+    );
     for k in ["triangle", "slot", "rrect", "chain"] {
         for sc in [1e-6, 1e-5, 1e-4, 1e-3, 1.0, 1e3, 1e6] {
             let mut d = default(k);
-            d.iter_mut().enumerate().for_each(|(i, v)| if !(k == "chain" && i == 2) { *v *= sc });
+            d.iter_mut().enumerate().for_each(|(i, v)| {
+                if !(k == "chain" && i == 2) {
+                    *v *= sc
+                }
+            });
             let s = build(k, &d);
             let ext = extent(&s.x);
             let (mut ge, mut go, mut we, mut wo, mut said) = (0, 0, 0.0f64, 0.0f64, 0);
@@ -485,7 +693,9 @@ fn scale() {
                 go += (b < 1e-5 && o.status == Status::Solved) as usize;
                 wo = wo.max(b);
             }
-            println!("{k:9} {sc:.0e} | ezpz {ge}/20 worst {we:.0e}, reported satisfied but off: {said} | own {go}/20 worst {wo:.0e}");
+            println!(
+                "{k:9} {sc:.0e} | ezpz {ge}/20 worst {we:.0e}, reported satisfied but off: {said} | own {go}/20 worst {wo:.0e}"
+            );
         }
     }
 }

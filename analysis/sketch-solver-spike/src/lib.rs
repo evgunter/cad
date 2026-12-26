@@ -1,10 +1,10 @@
 //! A measuring spike for DESIGN `[open.sketch-solver]`: ezpz beside a small
 //! hand-written solver, on the same sketches. See REPORT.md.
 pub mod cons;
+pub mod elim;
 pub mod ezp;
 pub mod kraw;
 pub mod num;
-pub mod elim;
 pub mod own;
 pub mod path;
 pub mod sketches;
@@ -27,7 +27,9 @@ pub extern "C" fn solve_hash(which: u32, kind: u32) -> u64 {
     for seed in 0..20 {
         let x0 = rough(&s.x, 0.05, seed);
         let x = if which == 0 {
-            ezp::solve(&s.cs, &x0, ezp::default()).map(|o| o.x).unwrap_or_default()
+            ezp::solve(&s.cs, &x0, ezp::default())
+                .map(|o| o.x)
+                .unwrap_or_default()
         } else {
             own::solve(&s.cs, &x0, Default::default()).x
         };

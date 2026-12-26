@@ -19,17 +19,27 @@ pub fn frame(cs: &[C], x: &[f64]) -> Frame {
     let n = x.len();
     let q = qrcp(j.clone(), n, 1e-8);
     let (mut cols, mut held) = (q.perm[..q.rank].to_vec(), q.perm[q.rank..].to_vec());
-    let jt: Vec<Vec<f64>> = cols.iter().map(|&c| j.iter().map(|r| r[c]).collect()).collect();
+    let jt: Vec<Vec<f64>> = cols
+        .iter()
+        .map(|&c| j.iter().map(|r| r[c]).collect())
+        .collect();
     let qt = qrcp(jt, r.len(), 1e-8);
     let (mut rows, mut left_out) = (qt.perm[..qt.rank].to_vec(), qt.perm[qt.rank..].to_vec());
     for v in [&mut cols, &mut held, &mut rows, &mut left_out] {
         v.sort();
     }
-    Frame { rows, cols, left_out, held }
+    Frame {
+        rows,
+        cols,
+        left_out,
+        held,
+    }
 }
 pub fn inverse(mut a: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
     let n = a.len();
-    let mut b: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| (i == j) as u8 as f64).collect()).collect();
+    let mut b: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| (i == j) as u8 as f64).collect())
+        .collect();
     for k in 0..n {
         let p = (k..n).max_by(|&i, &j| a[i][k].abs().total_cmp(&a[j][k].abs()))?;
         a.swap(k, p);
@@ -59,7 +69,10 @@ pub fn inverse(mut a: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
 /// box K(X) when it is inside, over the frame's columns.
 pub fn krawczyk(cs: &[C], x: &[f64], rad: &[f64], f: &Frame) -> Option<Vec<Iv>> {
     let k = image(cs, x, rad, f)?;
-    k.iter().zip(&f.cols).all(|(k, &c)| k.lo > x[c] - rad[c] && k.hi < x[c] + rad[c]).then_some(k)
+    k.iter()
+        .zip(&f.cols)
+        .all(|(k, &c)| k.lo > x[c] - rad[c] && k.hi < x[c] + rad[c])
+        .then_some(k)
 }
 /// K(X) itself, inside the box or not.
 fn image(cs: &[C], x: &[f64], rad: &[f64], f: &Frame) -> Option<Vec<Iv>> {
@@ -68,11 +81,20 @@ fn image(cs: &[C], x: &[f64], rad: &[f64], f: &Frame) -> Option<Vec<Iv>> {
         return None;
     }
     let jm = jacobian(cs, x).1;
-    let y = inverse(f.rows.iter().map(|&r| f.cols.iter().map(|&c| jm[r][c]).collect()).collect())?;
+    let y = inverse(
+        f.rows
+            .iter()
+            .map(|&r| f.cols.iter().map(|&c| jm[r][c]).collect())
+            .collect(),
+    )?;
     let point: Vec<Iv> = x.iter().map(|&v| Iv::c(v)).collect();
     let bx: Vec<Iv> = (0..x.len())
         .map(|i| {
-            if f.cols.contains(&i) { Iv::new((x[i] - rad[i]).next_down(), (x[i] + rad[i]).next_up()) } else { point[i] }
+            if f.cols.contains(&i) {
+                Iv::new((x[i] - rad[i]).next_down(), (x[i] + rad[i]).next_up())
+            } else {
+                point[i]
+            }
         })
         .collect();
     let fx = residual(cs, &point);
@@ -114,12 +136,26 @@ pub fn range(cs: &[C], x: &[f64], f: &Frame, ext: f64) -> Option<(f64, f64)> {
 /// from the offsets, and grows each coordinate to take in K where K sticks out.
 pub fn one_box(cs: &[C], x: &[f64], w: &[f64], ext: f64) -> bool {
     let n = x.len();
-    let sq = Frame { rows: (0..n).collect(), cols: (0..n).collect(), ..Default::default() };
-    let far: Vec<f64> = x.iter().zip(w).map(|(a, b)| 1.01 * (a - b).abs() + 1e-9 * ext).collect();
+    let sq = Frame {
+        rows: (0..n).collect(),
+        cols: (0..n).collect(),
+        ..Default::default()
+    };
+    let far: Vec<f64> = x
+        .iter()
+        .zip(w)
+        .map(|(a, b)| 1.01 * (a - b).abs() + 1e-9 * ext)
+        .collect();
     let mut z = far.clone();
     for _ in 0..12 {
-        let Some(k) = image(cs, x, &z, &sq) else { return false };
-        let mag: Vec<f64> = k.iter().zip(x).map(|(k, x)| (k.hi - x).max(x - k.lo)).collect();
+        let Some(k) = image(cs, x, &z, &sq) else {
+            return false;
+        };
+        let mag: Vec<f64> = k
+            .iter()
+            .zip(x)
+            .map(|(k, x)| (k.hi - x).max(x - k.lo))
+            .collect();
         if mag.iter().zip(&z).all(|(m, z)| m < z) {
             return true;
         }

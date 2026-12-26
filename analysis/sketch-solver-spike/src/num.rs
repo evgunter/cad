@@ -3,7 +3,12 @@
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 pub trait Num:
-    Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Neg<Output = Self>
+    Copy
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+    + Div<Output = Self>
+    + Neg<Output = Self>
 {
     fn c(v: f64) -> Self;
     /// (cos, sin)
@@ -42,9 +47,19 @@ impl Iv {
     #[inline(always)]
     fn out(lo: f64, hi: f64) -> Iv {
         const E: f64 = 2.3e-16;
-        let (l, h) = (lo - lo.abs() * E - f64::MIN_POSITIVE, hi + hi.abs() * E + f64::MIN_POSITIVE);
+        let (l, h) = (
+            lo - lo.abs() * E - f64::MIN_POSITIVE,
+            hi + hi.abs() * E + f64::MIN_POSITIVE,
+        );
         // An infinite end stays infinite except where the wrong way round, which is NaN here.
-        if l <= h { Iv { lo: l, hi: h } } else { Iv { lo: f64::NEG_INFINITY, hi: f64::INFINITY } }
+        if l <= h {
+            Iv { lo: l, hi: h }
+        } else {
+            Iv {
+                lo: f64::NEG_INFINITY,
+                hi: f64::INFINITY,
+            }
+        }
     }
     pub fn mag(self) -> f64 {
         self.lo.abs().max(self.hi.abs())
@@ -72,7 +87,10 @@ impl Sub for Iv {
 impl Neg for Iv {
     type Output = Iv;
     fn neg(self) -> Iv {
-        Iv { lo: -self.hi, hi: -self.lo }
+        Iv {
+            lo: -self.hi,
+            hi: -self.lo,
+        }
     }
 }
 impl Mul for Iv {
@@ -82,9 +100,17 @@ impl Mul for Iv {
         if (self.lo == 0.0 && self.hi == 0.0) || (o.lo == 0.0 && o.hi == 0.0) {
             return Iv { lo: 0.0, hi: 0.0 };
         }
-        let (a, b, c, d) = (self.lo * o.lo, self.lo * o.hi, self.hi * o.lo, self.hi * o.hi);
+        let (a, b, c, d) = (
+            self.lo * o.lo,
+            self.lo * o.hi,
+            self.hi * o.lo,
+            self.hi * o.hi,
+        );
         if (a + b + c + d).is_nan() {
-            return Iv { lo: f64::NEG_INFINITY, hi: f64::INFINITY };
+            return Iv {
+                lo: f64::NEG_INFINITY,
+                hi: f64::INFINITY,
+            };
         }
         let (p, q) = if a < b { (a, b) } else { (b, a) };
         let (r, s) = if c < d { (c, d) } else { (d, c) };
@@ -117,12 +143,25 @@ impl Num for Iv {
     }
     fn sq(self) -> Iv {
         let (a, b) = (self.lo * self.lo, self.hi * self.hi);
-        let r = Iv::out(if self.lo <= 0.0 && self.hi >= 0.0 { 0.0 } else { a.min(b) }, a.max(b));
-        Iv { lo: r.lo.max(0.0), hi: r.hi }
+        let r = Iv::out(
+            if self.lo <= 0.0 && self.hi >= 0.0 {
+                0.0
+            } else {
+                a.min(b)
+            },
+            a.max(b),
+        );
+        Iv {
+            lo: r.lo.max(0.0),
+            hi: r.hi,
+        }
     }
     fn sqrt(self) -> Iv {
         let r = Iv::out(self.lo.max(0.0).sqrt(), self.hi.sqrt());
-        Iv { lo: r.lo.max(0.0), hi: r.hi }
+        Iv {
+            lo: r.lo.max(0.0),
+            hi: r.hi,
+        }
     }
 }
 
@@ -182,7 +221,10 @@ impl<S: Num> Div for Du<S> {
 }
 impl<S: Num> Num for Du<S> {
     fn c(v: f64) -> Self {
-        Du { v: S::c(v), g: [S::c(0.0); N] }
+        Du {
+            v: S::c(v),
+            g: [S::c(0.0); N],
+        }
     }
     fn cos_sin(self) -> (Self, Self) {
         let (c, s) = self.v.cos_sin();

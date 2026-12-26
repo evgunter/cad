@@ -36,7 +36,9 @@ impl Elim<'_> {
     /// Solves form = 0 for one variable. False when the form has none left.
     fn put(&mut self, f: F) -> bool {
         let n = self.n();
-        let p = (0..n).max_by(|&a, &b| f[a].abs().total_cmp(&f[b].abs()).then(b.cmp(&a))).unwrap();
+        let p = (0..n)
+            .max_by(|&a, &b| f[a].abs().total_cmp(&f[b].abs()).then(b.cmp(&a)))
+            .unwrap();
         if f[p].abs() < TINY {
             return false;
         }
@@ -55,7 +57,9 @@ impl Elim<'_> {
         let dx = self.comb(&[(b, 1.0), (a, -1.0)], 0.0);
         let dy = self.comb(&[(b + 1, 1.0), (a + 1, -1.0)], 0.0);
         // The two forms are proportional exactly when the direction is known.
-        let k = (0..=n).max_by(|&i, &j| dx[i].hypot(dy[i]).total_cmp(&dx[j].hypot(dy[j]))).unwrap();
+        let k = (0..=n)
+            .max_by(|&i, &j| dx[i].hypot(dy[i]).total_cmp(&dx[j].hypot(dy[j])))
+            .unwrap();
         let l = dx[k].hypot(dy[k]);
         if l < TINY {
             return None;
@@ -67,7 +71,11 @@ impl Elim<'_> {
         if c * (self.at[b] - self.at[a]) + s * (self.at[b + 1] - self.at[a + 1]) < 0.0 {
             (c, s) = (-c, -s);
         }
-        Some((c, s, dx.iter().zip(&dy).map(|(x, y)| c * x + s * y).collect()))
+        Some((
+            c,
+            s,
+            dx.iter().zip(&dy).map(|(x, y)| c * x + s * y).collect(),
+        ))
     }
     /// The equation as an affine form, where it now is one.
     fn linear(&self, c: &C, part: usize, native: bool) -> Option<F> {
@@ -87,13 +95,25 @@ impl Elim<'_> {
             _ => {}
         }
         // The cross product of a known direction with p→q
-        let cross = |c: f64, s: f64, p: P, q: P| self.comb(&[(q + 1, c), (p + 1, -c), (q, -s), (p, s)], 0.0);
+        let cross = |c: f64, s: f64, p: P, q: P| {
+            self.comb(&[(q + 1, c), (p + 1, -c), (q, -s), (p, s)], 0.0)
+        };
         let turned = |a: P, b: P, c: P, d: P, t: f64| {
             if let Some((co, si, _)) = self.line(a, b) {
-                Some(cross(co * t.cos() - si * t.sin(), si * t.cos() + co * t.sin(), c, d))
+                Some(cross(
+                    co * t.cos() - si * t.sin(),
+                    si * t.cos() + co * t.sin(),
+                    c,
+                    d,
+                ))
             } else {
                 let (co, si, _) = self.line(c, d)?;
-                Some(cross(co * t.cos() + si * t.sin(), si * t.cos() - co * t.sin(), a, b))
+                Some(cross(
+                    co * t.cos() + si * t.sin(),
+                    si * t.cos() - co * t.sin(),
+                    a,
+                    b,
+                ))
             }
         };
         match *c {
@@ -122,9 +142,17 @@ impl Elim<'_> {
 /// None: eliminate nothing.
 pub fn left(cs: &[C], x: &[f64], native: Option<bool>) -> Left {
     let n = x.len();
-    let mut e = Elim { x: (0..n).map(|i| (0..=n).map(|j| (i == j) as u8 as f64).collect()).collect(), at: x };
-    let mut todo: Vec<(usize, usize)> =
-        cs.iter().enumerate().flat_map(|(i, c)| (0..c.dim()).map(move |p| (i, p))).collect();
+    let mut e = Elim {
+        x: (0..n)
+            .map(|i| (0..=n).map(|j| (i == j) as u8 as f64).collect())
+            .collect(),
+        at: x,
+    };
+    let mut todo: Vec<(usize, usize)> = cs
+        .iter()
+        .enumerate()
+        .flat_map(|(i, c)| (0..c.dim()).map(move |p| (i, p)))
+        .collect();
     if let Some(native) = native {
         loop {
             let before = todo.len();
@@ -140,31 +168,53 @@ pub fn left(cs: &[C], x: &[f64], native: Option<bool>) -> Left {
             }
         }
     }
-    let free: Vec<usize> = (0..n).filter(|&v| e.x[v][v] == 1.0 && (0..=n).all(|j| j == v || e.x[v][j] == 0.0)).collect();
+    let free: Vec<usize> = (0..n)
+        .filter(|&v| e.x[v][v] == 1.0 && (0..=n).all(|j| j == v || e.x[v][j] == 0.0))
+        .collect();
     // The pattern of the remaining equations, from their partials at a random point.
     let mut g = Rng(5);
     let ext = extent(x);
     let mut z = x.to_vec();
     z.iter_mut().for_each(|v| *v += 0.03 * ext * g.pm());
-    let y: Vec<f64> = (0..n).map(|i| free.iter().map(|&f| e.x[i][f] * z[f]).sum::<f64>() + e.x[i][n]).collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| free.iter().map(|&f| e.x[i][f] * z[f]).sum::<f64>() + e.x[i][n])
+        .collect();
     let j = jacobian(cs, &y).1;
-    let first: Vec<usize> = cs.iter().scan(0, |a, c| { let b = *a; *a += c.dim(); Some(b) }).collect();
+    let first: Vec<usize> = cs
+        .iter()
+        .scan(0, |a, c| {
+            let b = *a;
+            *a += c.dim();
+            Some(b)
+        })
+        .collect();
     assert_eq!(j.len(), rows(cs));
     let pat: Vec<Vec<usize>> = todo
         .iter()
         .map(|&(i, p)| {
             let r = &j[first[i] + p];
-            (0..free.len()).filter(|&k| (0..n).map(|v| r[v] * e.x[v][free[k]]).sum::<f64>().abs() > 1e-7).collect()
+            (0..free.len())
+                .filter(|&k| (0..n).map(|v| r[v] * e.x[v][free[k]]).sum::<f64>().abs() > 1e-7)
+                .collect()
         })
         .collect();
-    let off = free.is_empty().then(|| (0..n).map(|i| (e.x[i][n] - x[i]).abs()).fold(0.0, f64::max));
-    Left { off, unknowns: free.len(), equations: todo.len(), blocks: blocks(&pat, free.len()) }
+    let off = free
+        .is_empty()
+        .then(|| (0..n).map(|i| (e.x[i][n] - x[i]).abs()).fold(0.0, f64::max));
+    Left {
+        off,
+        unknowns: free.len(),
+        equations: todo.len(),
+        blocks: blocks(&pat, free.len()),
+    }
 }
 /// Match equations to unknowns, then the strongly connected components.
 fn blocks(pat: &[Vec<usize>], n: usize) -> Vec<usize> {
     fn aug(e: usize, pat: &[Vec<usize>], seen: &mut [bool], at: &mut [Option<usize>]) -> bool {
         for &v in &pat[e] {
-            if !std::mem::replace(&mut seen[v], true) && (at[v].is_none() || aug(at[v].unwrap(), pat, seen, at)) {
+            if !std::mem::replace(&mut seen[v], true)
+                && (at[v].is_none() || aug(at[v].unwrap(), pat, seen, at))
+            {
                 at[v] = Some(e);
                 return true;
             }
