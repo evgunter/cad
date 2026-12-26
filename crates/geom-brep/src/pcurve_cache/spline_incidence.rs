@@ -759,7 +759,7 @@ impl<T: Decide> Cell<T> {
         let (u, v) = (piece(ku, i)?, piece(kv, j)?);
         let homogeneous = |a: usize, b: usize| -> Option<Control<T>> {
             let k = a * nv + b;
-            let (p, w) = (*chart.control().get(k)?, *chart.weights().get(k)?);
+            let (p, w) = (*chart.control().get(k)?, *chart.held_weights().get(k)?);
             let at = |x: T, c: T| (x - c) * w;
             Some([at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w])
         };

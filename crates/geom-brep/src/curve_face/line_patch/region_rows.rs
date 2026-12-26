@@ -56,6 +56,10 @@ fn offset() -> NurbsSurface<f64> {
 
 /// Three turns of an M6 thread's flank.
 fn screw() -> NurbsSurface<f64> {
+    flank().fit().clone()
+}
+
+fn flank() -> geom::ApproxSurface<f64> {
     let frame = Axes::new(
         Point3::origin(),
         Vec3::new(0.0, 0.0, 1.0),
@@ -78,7 +82,7 @@ fn screw() -> NurbsSurface<f64> {
     let section = fit_section(&s, tol).unwrap();
     let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).unwrap();
     let spec = wall(&s, &section, spans).unwrap();
-    geom::ApproxSurface::new(spec).fit().clone()
+    geom::ApproxSurface::new(spec)
 }
 
 fn charts() -> [(&'static str, NurbsSurface<f64>); 3] {
@@ -349,5 +353,38 @@ fn a_region_is_shown_to_turn_together_up_to_the_lean_that_folds_it() {
             let says = Walk::turn_together(&parts, &mut Wanting::default());
             assert_eq!(says, holds.then_some(Sign::Positive), "a lean of {l}");
         }
+    }
+}
+
+/// *Red where* the parts that a line is read in leave one out without a
+/// word, or where a wall read whole for want of one does not say so.
+#[test]
+fn a_part_that_the_wall_does_not_have_has_it_read_whole() {
+    let surface = geom::Surface::Approx(std::sync::Arc::new(flank()));
+    let chart = surface.spline_chart().unwrap();
+    let ends = chart.knot_values_v().runs().count() - 1;
+    let line = geom::Line {
+        origin: Point3::new(0.0, 0.0, 1.8e-3),
+        dir: UnitVec3::squared(Vec3::new(1.0, 0.2, 0.0)),
+    };
+    let band = Band::linear_at(Tol::witness(), 1.0e-9).unwrap();
+    let span = (0.0, 1.0e-2);
+    let every = read_measured(&line, span, chart, band, &mut Measure::default()).unwrap();
+    assert!(!every.is_empty(), "the line crosses the wall");
+    for part in [ends, ends + 7] {
+        let near = [(0, 0), (0, part)];
+        assert!(Cells::about_parts(chart, about(&line), &near).is_none());
+        let (read, general) = geom::surfaces::screw::general_routes_of(|| {
+            read_about(
+                &line,
+                span,
+                (&surface, chart),
+                Some(&near),
+                band,
+                &mut Measure::default(),
+            )
+        });
+        assert_eq!(general, ["a line across a face"]);
+        assert_eq!(format!("{:?}", read.unwrap()), format!("{every:?}"));
     }
 }

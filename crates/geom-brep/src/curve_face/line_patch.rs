@@ -1440,9 +1440,23 @@ pub fn read_on_measured<T: Decide>(
     let Some(chart) = surface.spline_chart() else {
         return Err(PatchRefusal::Whole(MeetFault::Desync));
     };
-    let near = near_parts(line, span, surface, band)
-        .and_then(|near| Cells::about_parts(chart, about(line), &near));
-    if let Some(cells) = near {
+    let near = near_parts(line, span, surface, band);
+    read_about(line, span, (surface, chart), near.as_deref(), band, measure)
+}
+
+/// The line's crossings of `surface`'s `chart` in its parts `near`, or in
+/// every cell, which is reported of a screw's wall: where the section named
+/// no parts, or a part that it named is not cut.
+fn read_about<T: Decide>(
+    line: &geom::Line<T>,
+    span: (T, T),
+    (surface, chart): (&geom::Surface<T>, &NurbsSurface<T>),
+    near: Option<&[(usize, usize)]>,
+    band: Band,
+    measure: &mut Measure,
+) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
+    let cells = near.and_then(|near| Cells::about_parts(chart, about(line), near));
+    if let Some(cells) = cells {
         return walk(line, span, cells, chart, band, measure);
     }
     geom::surfaces::screw::screw_took_general_route(surface, "a line across a face");
@@ -1499,7 +1513,9 @@ struct Cells<T> {
 impl<T: Decide> Cells<T> {
     /// The cells of `parts`, each its place along `u` and along `v`, and
     /// those beside them: a cell is grown by half its size each way, on
-    /// even knots within the cells next to it.
+    /// even knots within the cells next to it. `None` where one does not cut,
+    /// or the chart has not every one of `parts`: a part passed over could
+    /// hold a crossing.
     fn about_parts(
         chart: &NurbsSurface<T>,
         centre: Vec3<T>,
@@ -1521,7 +1537,7 @@ impl<T: Decide> Cells<T> {
             }
             cut.push(cell);
         }
-        Some(Self {
+        (start.len() == parts.len()).then_some(Self {
             start,
             cut,
             degrees: (ku.degree(), kv.degree()),

@@ -434,8 +434,9 @@ fn a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections() {
 /// it is still wider than the band only by its partials turning together,
 /// and one beside the line is told clear of it early only by its own planes
 /// through the line. *Red where* either test goes: without the first no
-/// crossing is found, and without the second three times the regions are
-/// read.
+/// crossing is found, and without the second about twice the regions are
+/// read. One line may cost twenty times another, so the bound is on what
+/// 60 of them cost together: 90 regions a line, and 210 without the second.
 #[test]
 fn a_line_out_through_a_thread_is_read_in_few_regions() {
     let mut rng = fuzz::pinned("a line out through a thread", 5);
@@ -456,7 +457,7 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
     let (surface, _) = walled(screw, flank, (0.0, (b - a).norm()), 40.0);
     let band = Band::linear_at(Tol::witness(), 1.0e-6).unwrap();
     let (mut crossed, mut cost) = (0, Measure::default());
-    for _ in 0..12 {
+    for k in 0..60 {
         let (lean, turn) = (
             10.0_f64.to_radians(),
             rng.range(0.0, core::f64::consts::TAU),
@@ -474,8 +475,10 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
             )),
         };
         let read = read_on_measured(&line, (0.0, 0.1), &surface, band, &mut cost);
-        meets_what_newton_does(&line, (0.0, 0.1), &surface, band, &read)
-            .unwrap_or_else(|e| panic!("{e}: {line:?}"));
+        if k < 12 {
+            meets_what_newton_does(&line, (0.0, 0.1), &surface, band, &read)
+                .unwrap_or_else(|e| panic!("{e}: {line:?}"));
+        }
         crossed += found(&read).len();
     }
     if Tol::witness().eps() < 1.0e-9 {
@@ -485,8 +488,8 @@ fn a_line_out_through_a_thread_is_read_in_few_regions() {
         );
         return;
     }
-    assert!(crossed >= 30, "{crossed} crossings");
-    assert!(cost.visits <= 600, "{cost:?}");
+    assert!(crossed >= 150, "{crossed} crossings");
+    assert!(cost.visits <= 7_500, "{cost:?}");
 }
 
 /// *Red where* a wall read whole does not say so.
