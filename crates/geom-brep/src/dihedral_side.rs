@@ -1058,7 +1058,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
         // only sum to, so a stack its ends are a step apart reads the step.
         // Not [`crate::spline_net_closes`], whose fold of an undecided net
         // into an open one would read a side here where this escalates, and
-        // which does not read the weights the station's two points do.
+        // which asks the whole of the two rows where this asks one station.
         let closed = || {
             let (nu, nv) = chart.control_counts();
             let control = chart.control();

@@ -522,6 +522,45 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
     }
 }
 
+/// **An image past the side of a wall its weights tear is refused as off the
+/// chart**, in either channel, and it is this certificate that refuses it:
+/// the volume lane reads such a trim on the net's own domain, as it does past
+/// any open side. The image runs along the rim where the two sides meet, so
+/// its edge is on the wall on both of them, and certifies on the wall that is
+/// not torn.
+///
+/// *Breaks if* a net closes by its control points alone: the image then
+/// crosses a seam, and certifies.
+#[test]
+fn an_image_past_a_torn_walls_side_is_refused_as_off_the_chart() {
+    let tube = tube();
+    let mut weights = tube.weights().to_vec();
+    weights[17] = 2.0;
+    let torn = NurbsSurface::new(
+        again(tube.knot_values_u()),
+        again(tube.knot_values_v()),
+        tube.control().to_vec(),
+        weights,
+    )
+    .unwrap();
+    let (a, b) = ((0.9, 0.0), (1.1, 0.0));
+    let (carrier, image) = (on_wall(&torn, a, b), line(a, b));
+    for (wall, closes) in [(&tube, true), (&torn, false)] {
+        let (turned, turned_image) = exchanged(wall, &image);
+        for (wall, image) in [(wall, &image), (&turned, &turned_image)] {
+            let read = certify(&carrier, image, wall);
+            if closes {
+                assert!(read.is_ok(), "{read:?}");
+            } else {
+                assert!(
+                    matches!(read, Err(PcurveCertifyError::ResidualExceeded { .. })),
+                    "{read:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A trim past a closed channel's seam is read on the net repeated past
 /// it**, and one past an open channel's end, which check 4 holds, on the
 /// chart's own.
@@ -571,12 +610,11 @@ fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
     }
 }
 
-/// **A row that runs along a seam is held to the chart's own point there**:
-/// the wall's boundary rows agree in their control points and not in one
-/// weight, so its `u` reads closed while the two rows stand 7.5e-2 m apart
-/// over one piece of `v`, between the certificate's breaks and samples. The
-/// image runs up `u = 0.75`, the last row, and on past it; the carrier runs
-/// up the first.
+/// **A row along the side of a wall that its weights tear is held to its own
+/// side**: the wall's boundary rows agree in their control points and not in
+/// one weight, and stand 7.5e-2 m apart over one piece of `v`, between the
+/// certificate's breaks and samples, so its `u` does not close. The image runs
+/// up `u = 0.75`, the last row, and on past it; the carrier runs up the first.
 #[test]
 fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     let (lo, hi, past) = (0.1, 0.75, 0.065);
@@ -638,6 +676,11 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     )
     .unwrap();
     let t = 0.5 * (a + b);
+    assert!(!crate::spline_net_closes(
+        &wall,
+        crate::ChartAxis::U,
+        band()
+    ));
     let off = carrier.eval(t).distance(wall.eval(hi, t));
     assert!(off > 0.07, "the edge leaves the image's own point: {off:e}");
     let read = certify(&Curve3::Nurbs(Arc::new(carrier)), &image, &wall);
@@ -943,4 +986,83 @@ fn a_chain_of_windows_is_charged_the_seams_it_passes() {
         let (read, _) = read.unwrap();
         assert_eq!((read[0].u_min, read[0].u_max), (end, end), "at {u}");
     }
+}
+
+/// Two sides of five points and quadratic knots with breaks in them, the
+/// other channel linear: `first` and `last` the sides' points and weights.
+fn two_sides(first: &[(Point3<f64>, f64); 5], last: &[(Point3<f64>, f64); 5]) -> NurbsSurface<f64> {
+    let across = vec![0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0];
+    let both = || first.iter().chain(last);
+    NurbsSurface::new(
+        KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
+        KnotVector::clamped(across, 2).unwrap(),
+        both().map(|&(p, _)| p).collect(),
+        both().map(|&(_, w)| w).collect(),
+    )
+    .unwrap()
+}
+
+/// **The sides' bound holds their distance as curves**, in either channel,
+/// whatever their points and weights, and is their points' own where the
+/// weights are in one proportion or the side is one point.
+///
+/// *Breaks if* a pair that shares a span is left out, if the bound reads the
+/// points alone, or if it charges a factor common to a side's weights.
+#[test]
+fn the_sides_bound_holds_their_distance_as_curves() {
+    use crate::pcurve_cache::sides_apart;
+    let most = |net: &NurbsSurface<f64>| -> [f64; 2] {
+        [
+            (net.clone(), crate::ChartAxis::U),
+            (net.transposed(), crate::ChartAxis::V),
+        ]
+        .map(|(net, axis)| {
+            sides_apart(&net, axis)
+                .unwrap()
+                .into_iter()
+                .fold(0.0, f64::max)
+        })
+    };
+    let apart = |net: &NurbsSurface<f64>| {
+        (0..=200)
+            .map(|k| f64::from(k) / 200.0)
+            .map(|v| net.eval(0.0, v).distance(net.eval(1.0, v)))
+            .fold(0.0, f64::max)
+    };
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut draw = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let unit = (seed >> 11) as f64 / (1_u64 << 53) as f64;
+        unit
+    };
+    let mut nearest = f64::INFINITY;
+    for _ in 0..2000 {
+        let mut side = || {
+            core::array::from_fn::<_, 5, _>(|_| {
+                let p = Point3::new(draw(), draw(), draw());
+                (p, 0.1 + 5.0 * draw())
+            })
+        };
+        let (first, other) = (side(), side());
+        let last = core::array::from_fn(|i| (first[i].0, other[i].1));
+        for net in [two_sides(&first, &last), two_sides(&first, &other)] {
+            let true_gap = apart(&net);
+            for bound in most(&net) {
+                assert!(true_gap <= bound * (1.0 + 1e-12), "{true_gap} past {bound}");
+                nearest = nearest.min(bound / true_gap);
+            }
+        }
+        let doubled = first.map(|(p, w)| (p, 2.0 * w));
+        assert_eq!(most(&two_sides(&first, &doubled)), [0.0; 2]);
+        let one = first[0].0;
+        let place = |side: [(Point3<f64>, f64); 5]| side.map(|(_, w)| (one, w));
+        assert_eq!(most(&two_sides(&place(first), &place(other))), [0.0; 2]);
+    }
+    assert!(
+        nearest < 2.0,
+        "the bound is never nearer than {nearest} times"
+    );
 }

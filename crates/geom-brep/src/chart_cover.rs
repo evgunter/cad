@@ -417,10 +417,11 @@ pub const MEASURED_PARTS: u32 = 4;
 ///
 /// **Between two points of one group the segment stays on their lap**, which
 /// is a rectangle, so their distance is no longer than the segment is in the
-/// model. Of a path that is not straight that would not hold. Of two groups nothing is said. That a net closes says its two
-/// sides' control points are within the band ([`crate::spline_net_closes`]),
-/// and nothing of their weights, so the same point of two sides can stand
-/// apart by a jump that is no part of the path.
+/// model. Of a path that is not straight that would not hold.
+///
+/// Of two groups nothing is said. The two sides of a seam are one curve within
+/// the band ([`crate::spline_net_closes`]) and not to the bit, so the same
+/// point of two sides can stand apart by a jump that is no part of the path.
 ///
 /// A coordinate on a seam is on the laps both sides of it, on each as that
 /// lap's own end. A point that some member has past a seam and another short
