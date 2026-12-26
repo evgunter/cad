@@ -2,11 +2,13 @@
 id: tess-budget-doc-note-finding-rule
 kind: issue
 title: the note-vs-finding rule has a fourth home in docs/TESS-BUDGET.md, carrying only its short form
-status: dispatched
+status: closed
 opened: 2026-09-07
 priority: P4
 cost: E
 branch: embedsmooth/quick-instrdocs
+closed: 2026-12-26
+pr: 11462
 ---
 
 Filed by the style-review fix pass on `meter/join-gated-voice` (PR 2111,
