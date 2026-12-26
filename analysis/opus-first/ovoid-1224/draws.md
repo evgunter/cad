@@ -172,4 +172,6 @@ PR 11690: R2 (m8, Fable) reported 21:07Z: APPROVE-WITH-FIXES 2/4/8, 27 style; re
 
 Landed 26 Dec: 10651 (ae202b0306, 21:18Z), 10788 (096921f6a7, 21:30Z), 11741 (rows and text, read by the orchestrator alone, no tier drawn), 10614 (7b3bba818c, 21:44Z).
 
-PR 11690: R1 (w5, Opus) reported 21:54Z: APPROVE-WITH-FIXES 2/5/6; report 6ef84c287d. Findings of both sent to the lane 21:57Z. Coding byte 84: A = R1 (w5), B = R2 (m8). R2's report names a frozen build of its own; w5 says that one of its builds may have killed one of R2's by the memory limit.
+PR 11690: R1 (w5, Opus) reported 21:54Z: APPROVE-WITH-FIXES 2/5/6; report 6ef84c287d. Findings of both sent to the lane 21:55Z. Coding byte 84: A = R1 (w5), B = R2 (m8). R2's report names a frozen build of its own; w5 says that one of its builds may have killed one of R2's by the memory limit.
+
+PR 11690: blind coding done 21:59Z. Tally 3: A-M1, A-M2 (R1), B-M1 (R2). Fair pair: held.
