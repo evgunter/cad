@@ -35,3 +35,5 @@
   the scene and not off the kernel.
 - `close_cuts_trial.patch`: traces, a local stand-in for the missing `esc`, and
   a trial cure in `close_cuts` marked `TRIAL`.
+
+- Last look, at `1baffd0475`: `gen13.py 70 21` (f8, holes a cut meets from both sides); `cmp.py` compares any two builds.
