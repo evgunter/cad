@@ -1,0 +1,338 @@
+use crate::common::*;
+use crate::draft_curved_neighbours::{bar, with};
+use crate::draft_plane_walls::{from_level, slab, rect, upright as flats};
+use core::f64::consts::PI;
+use geom::SurfaceKind as K;
+
+pub(crate) fn turned<T: Lane>(outline: &[(f64, f64, f64)]) -> Body<T> {
+    let pts = outline.iter().map(|&(x, z, b)| (Point2::new(T::from_f64(x), T::from_f64(z)), T::from_f64(b)));
+    let b = revolved_about_y_at(pts.collect(), sweep::Revolution::Full, tol());
+    let up = Affine3::rotation_about_axis(Point3::new(T::zero(), T::zero(), T::zero()), Vec3::unit_x(), T::from_f64(PI / 2.0));
+    topo::transform_rigid(&b, &geom_core::test_support::rigid(&up, tol())).unwrap()
+}
+fn r_max() -> f64 { 0.31 }
+pub(crate) fn sides<T: Lane>(b: &Body<T>) -> Vec<FaceKey> { b.faces().map(|(f, _)| f).filter(|&f| normal_of(b, f).is_none_or(|n| n[2].abs() < 0.5)).collect() }
+
+/// Runs one draft, prints what came, checks points by `slack`.
+pub(crate) fn go(name: &str, body: &Body<f64>, walls: &[FaceKey], d: Draft<f64>, z: (f64, f64), reach: f64, slack: Option<&dyn Fn(f64, f64, f64) -> f64>) -> Option<Done<f64>> {
+    let op = at_rest(body.clone());
+    let before = snapshot::<f64>(&op);
+    let t = std::time::Instant::now();
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draft_faces(&op, walls, d, tol())));
+    let t = t.elapsed().as_secs_f64();
+    let r = match r { Ok(r) => r, Err(_) => { println!("[{name}] PANIC"); return None; } };
+    assert_eq!(before, snapshot::<f64>(&op));
+    match r {
+        Err(e) => { println!("[{name}] {t:.2}s REFUSED {e}\n      {}", format!("{e:?}").chars().take(330).collect::<String>()); None }
+        Ok(out) => {
+            let v = volume::<f64>(&out.body);
+            assert_eq!(keys::<f64>(&op), keys::<f64>(&out.body));
+            let mut msg = String::new();
+            if let Err(e) = edges_lie(&out.body, 20.0 * tol().eps()) { msg += &format!(" EDGE-OFF {e}"); }
+            if let Some(slack) = slack {
+                let mut rng = test_utils::fuzz::start(name);
+                let (mut bad, mut asked, mut unread, mut inn) = (0, 0, 0, 0);
+                for _ in 0..400 {
+                    let (x, y, zz) = (rng.range(-reach, reach), rng.range(-reach, reach), rng.range(z.0, z.1));
+                    let s = slack(x, y, zz); if s.abs() < 2e-3 { continue; }
+                    asked += 1; if s > 0.0 { inn += 1; }
+                    match stands(&out.body, Point3::new(x, y, zz)) { None => unread += 1, Some(g) => if g != (s > 0.0) { bad += 1; if bad == 1 { msg += &format!(" WRONG-POINT {:?} want {}", (x, y, zz), s > 0.0); } } }
+                }
+                msg += &format!(" points {asked} in {inn} bad {bad} unread {unread}");
+            }
+            println!("[{name}] {t:.2}s SERVED volume {v:?}{msg}");
+            Some(out.body)
+        }
+    }
+}
+fn rho(x: f64, y: f64) -> f64 { x.hypot(y) }
+
+/// A cone whose apex is past the rim and short of the face that holds: its other nappe crosses it.
+#[test] fn other_nappe() {
+    for (z0, t) in [(0.0, 1.0_f64 / 2.05), (0.0, 1.0 / 2.3), (0.0, 1.0 / 2.55), (0.0, 1.0 / 2.618), (0.0, 1.0 / 2.65), (0.0, 1.0 / 4.0), (0.0, 0.1), (1.0, 1.0 / 1.3)] {
+        // Dome: ball centre (0,1.5), R² = 1.25, top 2.618.
+        let ball = 1.25_f64.sqrt();
+        let dome = turned::<f64>(&[(0., 0., 0.), (1., 0., 0.), (1., 2., ((1.0 / ball).asin() / 4.0).tan()), (0., 1.5 + ball, 0.)]);
+        let a = f64::atan(t);
+        go(&format!("dome z0 {z0} apex {:.3}", z0 + 1.0 / t), &dome, &faces_of_kind(&dome, K::Cylinder), from_level(z0, a), (-0.1, 2.7), 1.6,
+            Some(&|x, y, z| z.min(1.0 - (z - z0) * t - rho(x, y)).min(ball - (x * x + y * y + (z - 1.5).powi(2)).sqrt())));
+        let pencil = turned::<f64>(&[(0., 0., 0.), (1., 0., 0.), (1., 2., 0.), (0., 2.618, 0.)]);
+        go(&format!("pencil z0 {z0} apex {:.3}", z0 + 1.0 / t), &pencil, &faces_of_kind(&pencil, K::Cylinder), from_level(z0, a), (-0.1, 2.7), 1.6,
+            Some(&|x, y, z| z.min(1.0 - (z - z0) * t - rho(x, y)).min((2.618 - z) / 0.618 - rho(x, y))));
+        // A blind hole with a drill point, drafted from the top, narrowing down.
+        let hole = turned::<f64>(&[(0., 0., 0.), (2., 0., 0.), (2., 4., 0.), (1., 4., 0.), (1., 2., 0.), (0., 1.382, 0.)]);
+        let bore: Vec<_> = faces_of_kind(&hole, K::Cylinder).into_iter().filter(|&f| matches!(hole.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() < 1.5)).collect();
+        let zh = 4.0 - z0;
+        go(&format!("drill z0 {zh} apex {:.3}", zh - 1.0 / t), &hole, &bore, from_level(zh, a), (-0.1, 4.1), 2.2,
+            Some(&|x, y, z| { let empty = (1.0 + (z - zh) * t - rho(x, y)).min((z - 1.382) / 0.618 - rho(x, y)); (-empty).min(z).min(4.0 - z).min(2.0 - rho(x, y)) }));
+    }
+}
+
+/// The recourse, followed.
+#[test] fn ways_through() {
+    // A nose: tangent to the floor side, crossing the top one.
+    let y = 1.8_f64; let c = (3.0, 1.0); let end = (c.0 + (1.0 - (y - 1.0).powi(2)).sqrt(), y);
+    let sweep = PI / 2.0 + (y - 1.0).asin();
+    let nose: Loop = vec![(0., 0., 0.), (3., 0., (sweep / 4.0).tan()), (end.0, end.1, 0.), (0., y, 0.)];
+    let b = prism::<f64>(&[nose], (0., 1.));
+    let all = sides(&b); let round = faces_of_kind(&b, K::Cylinder);
+    let flat: Vec<_> = all.iter().copied().filter(|f| !round.contains(f)).collect();
+    go("nose all", &b, &all, from_level(0., 2. * DEG), (0., 1.), 1., None);
+    go("nose, round left out", &b, &flat, from_level(0., 2. * DEG), (0., 1.), 1., None);
+    let not_floor: Vec<_> = flat.iter().copied().filter(|&f| normal_of(&b, f).unwrap()[1] > -0.5).collect();
+    go("nose, round and floor out", &b, &not_floor, from_level(0., 2. * DEG), (0., 1.), 1., None);
+    // Askew neutral plane: the round "can turn".
+    let r = prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.5; 4])], (0., 2.));
+    let mut d = from_level::<f64>(1.0, 2. * DEG);
+    d.neutral.normal = UnitVec3::squared(Vec3::new(0.1, 0.0, 1.0)); d.neutral.origin = Point3::new(2., 1.5, 1.);
+    let all = sides(&r); let round = faces_of_kind(&r, K::Cylinder);
+    let flat: Vec<_> = all.iter().copied().filter(|f| !round.contains(f)).collect();
+    go("askew flats", &r, &flat, d, (0., 1.), 1., None);
+    go("askew all", &r, &all, d, (0., 1.), 1., None);
+    // A round that the neutral plane misses: a pocket's round floor-height step.
+    let step = with(prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.5; 4])], (0., 1.)),
+                    prism(&[round_corners(&[(1., 1.), (3., 1.), (3., 2.), (1., 2.)], &[0.2; 4])], (1., 2.)));
+    go("two storeys from the foot", &step, &sides(&step), from_level(0., 2. * DEG), (0., 1.), 1., None);
+    go("two storeys from the join", &step, &sides(&step), from_level(1., 2. * DEG), (0., 1.), 1., None);
+    // Round alone on the D.
+    let q: Loop = vec![(0.5, 0., (1.5 * PI / 4.0).tan()), (0., -0.5, 0.)];
+    let db = prism::<f64>(&[q], (0., 1.));
+    go("D round alone", &db, &faces_of_kind(&db, K::Cylinder), from_level(0., 2. * DEG), (0., 1.), 1., None);
+    // Runs out on a round corner: the flats first.
+    go("round runs out", &r, &all, from_level(0., 15. * DEG), (0., 1.), 1., None);
+    // A wedge pin: slot across the bar.
+    let slot = less(bar([0., 0., 0.], [0., 0., 2.], 0.6), slab(&[&rect((-0.1, 0.1), (-2., 2.))], (1.5, 3.)));
+    let bars: Vec<_> = faces_of_kind(&slot, K::Cylinder);
+    go("slotted bar", &slot, &bars, from_level(0., 2. * DEG), (0., 1.), 1., None);
+    // Bar with a flat keyed level and a step.
+    let key = less(bar([0., 0., 0.], [0., 0., 2.], 0.6), slab(&[&rect((0.4, 1.0), (-2., 2.))], (1.5, 3.)));
+    let bars: Vec<_> = faces_of_kind(&key, K::Cylinder);
+    go("keyed bar", &key, &bars, from_level(0., 2. * DEG), (0., 1.), 1., None);
+}
+
+/// The lean near the threshold.
+#[test] fn leans() {
+    let e = tol().eps();
+    for (r, h) in [(0.5, 1.0), (0.01, 1.0), (5.0, 0.1)] {
+        let b = bar::<f64>([0., 0., 0.], [0., 0., h], r); let w = faces_of_kind(&b, K::Cylinder);
+        for k in [0.0, 0.5, 0.9, 1.1, 3.0, 9.0, 11.0, 100.0] {
+            let arm = f64::max(r, h);
+            for which in 0..2 {
+                let th = k * e / arm;
+                let tilt = UnitVec3::squared(Vec3::new(th.sin(), 0.0, th.cos()));
+                let mut d = from_level::<f64>(0.0, 2. * DEG);
+                if which == 0 { d.pull = tilt } else { d.neutral.normal = tilt }
+                let op = at_rest(b.clone());
+                match draft_faces(&op, &w, d, tol()) {
+                    Ok(o) => {
+                        let mut worst = 0.0_f64;
+                        for f in &w { if let geom::Surface::Cone { frame, slope } = o.body.face_surface(*f).unwrap() {
+                            let a = slope.get().atan(); worst = worst.max((frame.axis().cross(d.pull.get()).norm()) + (a - 2. * DEG).abs()); } }
+                        println!("r {r} h {h} {which} k {k}: served, lean off by {worst:e} rad, {:e} at the end", worst * h);
+                    }
+                    Err(x) => println!("r {r} h {h} {which} k {k}: {x}"),
+                }
+            }
+        }
+    }
+}
+
+/// Walls that touch or pass another.
+#[test] fn sweeps() {
+    let circ = |x: f64, y: f64, r: f64| -> Loop { vec![(x - r, y, 1.0), (x + r, y, 1.0)] };
+    // Two holes 0.4 between, both drafted, one drafted.
+    let plate = vec![(0., 0., 0.), (4., 0., 0.), (4., 3., 0.), (0., 3., 0.)];
+    let two = prism::<f64>(&[plate.clone(), circ(1.3, 1.5, 0.5), circ(2.7, 1.5, 0.5)], (0., 2.));
+    let holes = faces_of_kind(&two, K::Cylinder);
+    let d2 = |t: f64| from_level::<f64>(0., f64::atan(t));
+    for t in [0.05, 0.099, 0.0999, 0.1, 0.101, 0.2, 0.4] {
+        go(&format!("two holes t {t}"), &two, &holes, d2(t), (0., 2.), 4., Some(&|x, y, z| {
+            let q = |cx: f64| rho(x - cx, y - 1.5) - 0.5 - z * t;
+            z.min(2. - z).min(x).min(y).min(4. - x).min(3. - y).min(q(1.3)).min(q(2.7)) }));
+    }
+    for t in [0.19, 0.2, 0.21, 0.6] { go(&format!("one hole into a held one t {t}"), &two, &holes[..2], d2(t), (0., 2.), 4., None); }
+    // Two bosses on a plate that widen into each other below: neutral at the top.
+    let bosses = with(prism::<f64>(&[plate.clone()], (0., 1.)), prism(&[circ(1.3, 1.5, 0.5)], (1., 3.)));
+    let bosses = with(bosses, prism(&[circ(2.7, 1.5, 0.5)], (1., 3.)));
+    let w = faces_of_kind(&bosses, K::Cylinder);
+    for t in [0.05, 0.099, 0.101, 0.3] { go(&format!("bosses t {t}"), &bosses, &w, from_level(3., f64::atan(t)), (0., 3.), 4., Some(&|x, y, z| {
+        let q = |cx: f64| (0.5 + (3. - z) * t - rho(x - cx, y - 1.5)).min(z - 0.5).min(3. - z);
+        z.min(1. - z).min(x).min(y).min(4. - x).min(3. - y).max(q(1.3)).max(q(2.7)) })); }
+    // A hole that reaches the plate's side, and a round boss that reaches its edge.
+    for t in [0.3, 0.4, 0.41, 0.6] { go(&format!("hole to the side t {t}"), &two, &holes, d2(t), (0., 2.), 4., None); }
+    let edge = with(prism::<f64>(&[plate.clone()], (0., 1.)), prism(&[circ(0.8, 1.5, 0.5)], (1., 3.)));
+    for t in [0.1, 0.149, 0.151, 0.4] { go(&format!("boss off the plate t {t}"), &edge, &faces_of_kind(&edge, K::Cylinder), from_level(3., f64::atan(t)), (0., 3.), 4., None); }
+    // A chamfered bar, and a stepped one, whose rim passes the small face.
+    let ch = turned::<f64>(&[(0., 0., 0.), (1., 0., 0.), (1., 1.9, 0.), (0.9, 2., 0.), (0., 2., 0.)]);
+    for t in [0.02, 0.049, 0.051, 0.1] { go(&format!("chamfer t {t}"), &ch, &faces_of_kind(&ch, K::Cylinder), d2(t), (0., 2.), 1.2,
+        Some(&|x, y, z| z.min(2. - z).min(1. - z * t - rho(x, y)).min(1.0 - (z - 1.9) - rho(x, y)))); }
+    let st = turned::<f64>(&[(0., 0., 0.), (1., 0., 0.), (1., 1., 0.), (0.9, 1., 0.), (0.9, 2., 0.), (0., 2., 0.)]);
+    let low: Vec<_> = faces_of_kind(&st, K::Cylinder).into_iter().filter(|&f| matches!(st.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect();
+    for t in [0.05, 0.099, 0.101, 0.3] { go(&format!("step t {t}"), &st, &low, d2(t), (0., 2.), 1.2, None); }
+    // A tube: the bore held.
+    let tube = turned::<f64>(&[(0.8, 0., 0.), (1., 0., 0.), (1., 2., 0.), (0.8, 2., 0.)]);
+    let outer: Vec<_> = faces_of_kind(&tube, K::Cylinder).into_iter().filter(|&f| matches!(tube.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect();
+    for t in [0.05, 0.099, 0.101, 0.3] { go(&format!("tube t {t}"), &tube, &outer, d2(t), (0., 2.), 1.2, Some(&|x, y, z| z.min(2. - z).min(1. - z * t - rho(x, y)).min(rho(x, y) - 0.8))); }
+    for t in [0.05, 0.3] { go(&format!("tube both t {t}"), &tube, &faces_of_kind(&tube, K::Cylinder), d2(t), (0., 2.), 1.2, Some(&|x, y, z| z.min(2. - z).min(1. - z * t - rho(x, y)).min(rho(x, y) - 0.8 - z * t))); }
+    // A void in a bar, passed whole.
+    let v = less(bar([0., 0., 0.], [0., 0., 4.], 1.0), crate::common::Pose { shift: [0.7, 0., 3.5], ..Pose::HOME }.body(prism::<f64>(&[circ(0., 0., 0.1)], (0., 0.2))));
+    let ow: Vec<_> = faces_of_kind(&v, K::Cylinder).into_iter().filter(|&f| matches!(v.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect();
+    for t in [0.03, 0.07, 0.12, 0.2] { go(&format!("void t {t}"), &v, &ow, d2(t), (0., 4.), 1.2, None); }
+    // A pocket's round that swallows a post.
+    let post = prism::<f64>(&[plate.clone(), circ(2., 1.5, 1.0)], (0., 2.));
+    let post = with(post, prism(&[circ(3.6, 1.5, 0.1)], (2., 3.)));
+    let bore = faces_of_kind(&post, K::Cylinder).into_iter().filter(|&f| matches!(post.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect::<Vec<_>>();
+    for t in [0.2, 0.24, 0.26, 0.45] { go(&format!("bore under a post t {t}"), &post, &bore, d2(t), (0., 2.), 4., None); }
+}
+
+/// The hole across a bar, varied.
+#[test] fn bored() {
+    for (i, (r, h, a, off, tilt, z0, t)) in [(0.6, 2.0, 0.2, 0.1, 0.0, 0.0, 0.05), (0.6, 2.0, 0.35, 0.0, 0.4, 1.0, 0.1), (1.0, 2.0, 0.25, 0.3, 0.3, 2.0, -0.08)].into_iter().enumerate() {
+        let b = less(bar::<f64>([0., 0., 0.], [0., 0., h], r), bar([-3., off, 0.9 - 3. * tilt], [3., off, 0.9 + 3. * tilt], a));
+        let w: Vec<_> = faces_of_kind(&b, K::Cylinder).into_iter().filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - r).abs() < 1e-9)).collect();
+        let n = (1.0_f64 + tilt * tilt).sqrt();
+        let hole = move |x: f64, y: f64, z: f64| { let (dy, dz) = (y - off, z - 0.9); let along = (x + dz * tilt) / n; ((x * x + dy * dy + dz * dz) - along * along).max(0.).sqrt() };
+        go(&format!("bored {i}"), &b, &w, from_level(z0, f64::atan(t)), (0., h), r * 1.2, Some(&|x, y, z| z.min(h - z).min(r - (z - z0) * t - rho(x, y)).min(hole(x, y, z) - a)));
+    }
+}
+
+/// A plate with rounded or sharp corners, and `n × m` held holes.
+#[test] fn plates() {
+    for (n, m) in [(3, 2), (6, 5), (10, 8), (14, 10)] {
+        for rounds in [false, true] {
+            let (w, d) = (n as f64, m as f64);
+            let mut loops: Vec<Loop> = vec![if rounds { round_corners(&[(0., 0.), (w, 0.), (w, d), (0., d)], &[0.3; 4]) } else { vec![(0., 0., 0.), (w, 0., 0.), (w, d, 0.), (0., d, 0.)] }];
+            for i in 0..n { for j in 0..m { let (x, y) = (i as f64 + 0.5, j as f64 + 0.5); loops.push(vec![(x - 0.2, y, 1.0), (x + 0.2, y, 1.0)]); } }
+            let b = prism::<f64>(&loops, (0., 0.5));
+            let bores: Vec<_> = faces_of_kind(&b, K::Cylinder).into_iter().filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() < 0.25)).collect();
+            let walls: Vec<_> = sides(&b).into_iter().filter(|f| !bores.contains(f)).collect();
+            go(&format!("plate {n}x{m} rounds {rounds} faces {} walls {}", b.faces().count(), walls.len()), &b, &walls, from_level(0., 2. * DEG), (0., 0.5), 1., None);
+        }
+    }
+    // Every hole of a plate drafted.
+    for (n, m) in [(3, 2), (6, 5)] {
+        let mut loops: Vec<Loop> = vec![vec![(0., 0., 0.), (n as f64, 0., 0.), (n as f64, m as f64, 0.), (0., m as f64, 0.)]];
+        for i in 0..n { for j in 0..m { let (x, y) = (i as f64 + 0.5, j as f64 + 0.5); loops.push(vec![(x - 0.2, y, 1.0), (x + 0.2, y, 1.0)]); } }
+        let b = prism::<f64>(&loops, (0., 0.5)); let bores = faces_of_kind(&b, K::Cylinder);
+        go(&format!("all holes {n}x{m} faces {}", b.faces().count()), &b, &bores, from_level(0., 2. * DEG), (0., 0.5), 1., None);
+    }
+}
+
+/// An arc that meets a flat at a hair off smooth.
+#[test] fn near_tangency() {
+    for k in [0.0, 0.3, 0.9, 2.0, 5.0, 9.0, 12.0, 1e2, 1e4, 1e6] {
+        let off = k * tol().eps();
+        // Rounded square whose arc at one corner is swung by `off` rad: its bulge is off.
+        let mut l = round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.5; 4]);
+        let i = l.iter().position(|p| p.2 != 0.0).unwrap();
+        l[i].2 = ((PI / 2.0 + 2.0 * off) / 4.0).tan();
+        let Ok(b) = std::panic::catch_unwind(|| at_rest(prism::<f64>(&[l], (0., 2.)))) else { println!("k {k}: the prism itself refuses"); continue };
+        let w = sides(&b);
+        go(&format!("arc off by {k} eps, all"), &b, &w, from_level(0., 2. * DEG), (0., 2.), 1., None);
+        let round = faces_of_kind(&b, K::Cylinder);
+        go(&format!("arc off by {k} eps, flats"), &b, &w.iter().copied().filter(|f| !round.contains(f)).collect::<Vec<_>>(), from_level(0., 2. * DEG), (0., 2.), 1., None);
+    }
+}
+
+/// Splits: a grooved bar, a cover that is wide, a leaning top.
+#[test] fn splits() {
+    let g = turned::<f64>(&[(0., 0., 0.), (1., 0., 0.), (1., 1., 0.), (0.7, 1., 0.), (0.7, 1.3, 0.), (1., 1.3, 0.), (1., 2., 0.), (0., 2., 0.)]);
+    let big = |b: &Body<f64>| faces_of_kind(b, K::Cylinder).into_iter().filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() > 0.95)).collect::<Vec<_>>();
+    let keyed = |b: &Body<f64>| { let mut s: Vec<_> = big(b).iter().map(|&f| b.get_face(f).unwrap().surface).collect(); s.dedup(); s.len() };
+        println!("grooved by revolve: {} surfaces", keyed(&g));
+    go("grooved by revolve", &g, &big(&g), from_level(0., 2. * DEG), (0., 2.), 1.2, None);
+    let ring = turned::<f64>(&[(0.7, 1., 0.), (1.5, 1., 0.), (1.5, 1.3, 0.), (0.7, 1.3, 0.)]);
+    let c = less(bar([0., 0., 0.], [0., 0., 2.], 1.0), ring);
+    println!("grooved by cut: {} surfaces", keyed(&c));
+    go("grooved by cut", &c, &big(&c), from_level(0., 2. * DEG), (0., 2.), 1.2, None);
+    go("grooved by cut, from the groove", &c, &big(&c), from_level(1.1, 2. * DEG), (0., 2.), 1.2, None);
+    // The least tangent that runs out, against the round's own highest point.
+    let block = prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.2; 4])], (0., 4.));
+    for lean in [0.1, 0.5, 0.9] {
+        let tool = { let up = Affine3::rotation_about_axis(Point3::new(0., 0., 0.), Vec3::unit_x(), PI / 2.0);
+            topo::transform_rigid(&prism::<f64>(&[vec![(-1., 1. - lean, 0.), (5., 1. + 5. * lean, 0.), (5., 9., 0.), (-1., 9., 0.)]], (-4., 1.)), &geom_core::test_support::rigid(&up, tol())).unwrap() };
+        let b = less(block.clone(), tool);
+        let all = sides(&b);
+        // Each round alone sees its own height; all together the tallest one rules: x = 4.
+        let tall = 1. + 4. * lean; // the round's far ruling
+        for frac in [0.9, 0.97, 0.99, 0.999] { let t = 0.2 / tall * frac;
+            go(&format!("lean {lean} t {frac} of the limit"), &b, &all, from_level(0., f64::atan(t)), (0., 4.), 5., None); }
+    }
+}
+
+/// The pull and the neutral normal reversed give the angle's reverse.
+#[test] fn reversed() {
+    let b = prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.3, 0.4, 0.6, 1.0])], (0., 2.));
+    for (p, n, a) in [(1., 1., 3.), (-1., 1., -3.), (1., -1., 3.), (-1., -1., -3.)] {
+        let up = |s: f64| UnitVec3::squared(Vec3::new(0., 0., s));
+        let d = Draft { pull: up(p), neutral: NeutralPlane { origin: Point3::new(7., -3., 0.5), normal: up(n) }, angle: Angle::radians(a * DEG) };
+        go(&format!("reversed {p} {n}"), &b, &sides(&b), d, (0., 2.), 1., None);
+    }
+}
+
+/// Mixed: a boss of rounds on a plate, holes in the walls and in a round.
+#[test] fn mixed() {
+    let block = || prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.6; 4])], (0., 2.));
+    let outer = |b: &Body<f64>| sides(b).into_iter().filter(|&f| !matches!(b.face_surface(f), Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - 0.6).abs() > 1e-9)).collect::<Vec<_>>();
+    let sq = |p: (f64, f64), i: f64| sdf(&round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[0.6; 4]), p) - i;
+    let line = |a: [f64; 3], u: [f64; 3], p: [f64; 3]| { let d = [p[0] - a[0], p[1] - a[1], p[2] - a[2]]; let n = (u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt(); let h = ((d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / n); let _ = h; let hh = (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / n; let _ = hh; (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - h * h).max(0.).sqrt() };
+    for (name, a, u, r) in [("hole in a wall", [2.0, 1.5, 1.0], [1., 0., 0.], 0.3), ("hole in a round", [2.0, 1.0, 1.0], [2., -1., 0.], 0.1), ("hole at the round's joint", [4.0, 0.6, 1.0], [1., 0.0, 0.], 0.2)] {
+        let e = |s: f64| [a[0] + s * u[0], a[1] + s * u[1], a[2] + s * u[2]];
+        let b = less(block(), bar(e(-4.0), e(4.0), r));
+        for t in [0.03, 0.1] { go(&format!("{name} t {t}"), &b, &outer(&b), from_level(0., f64::atan(t)), (0., 2.), 4., Some(&|x, y, z| z.min(2. - z).min(sq((x, y), z * t)).min(line(a, u, [x, y, z]) .max(0.0) - r).max(-1.0) )); }
+    }
+}
+
+/// A dome that the cone crosses well inside: the ball's top is far past the crossing, the apex farther.
+#[test] fn domes() {
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for (r, h, rise) in [(0.5_f64, 1.0_f64, 0.2_f64), (1.0, 2.0, 0.618), (0.5, 1.0, 0.05), (0.5, 3.0, 0.4)] {
+        // The cap's ball: radius (r² + rise²) / 2 rise.
+        let ball = (r * r + rise * rise) / (2.0 * rise); let c = h + rise - ball;
+        let b = turned::<f64>(&[(0., 0., 0.), (r, 0., 0.), (r, h, ((r / ball).asin() / 4.0).tan()), (0., h + rise, 0.)]);
+        let w = faces_of_kind(&b, K::Cylinder);
+        for deg in [-20.0, -10.0, -5.0, -2.0, -1.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0] {
+            let t = f64::tan(deg * DEG); if r - (h + rise) * t < 0.02 { continue; }
+            // The crossing of the cone and the ball's upper part, and the volume.
+            let (qa, qb, qc) = (1.0 + t * t, -2.0 * (r * t + c), r * r + c * c - ball * ball);
+            let meet = (-qb + (qb * qb - 4.0 * qa * qc).sqrt()) / (2.0 * qa);
+            let want = integral(0., meet, 200, |z| PI * (r - z * t).powi(2)) + integral(meet, h + rise, 200, |z| PI * (ball * ball - (z - c).powi(2)));
+            let op = at_rest(b.clone());
+            match draft_faces(&op, &w, from_level(0., deg * DEG), tol()) {
+                Ok(o) => { let v = volume::<f64>(&o.body).unwrap(); let ok = v.0 - 1e-7 < want && want < v.1 + 1e-7; println!("dome r {r} h {h} rise {rise} {deg}°: served {}", if ok { "right".into() } else { format!("WRONG {v:?} want {want}") }); }
+                Err(e) => println!("dome r {r} h {h} rise {rise} {deg}° (rim {meet:.3} of radius {:.3}): {}", r - meet * t, e.to_string().chars().take(170).collect::<String>()),
+            }
+        }
+    }
+}
+/// A block with rounded upright edges under a top that leans, by angle and lean.
+fn wedge(rad: f64, lean: f64, h: f64) -> Body<f64> {
+    let block = prism::<f64>(&[round_corners(&[(0., 0.), (4., 0.), (4., 3.), (0., 3.)], &[rad; 4])], (0., h + 4. * lean + 1.));
+    let up = Affine3::rotation_about_axis(Point3::new(0., 0., 0.), Vec3::unit_x(), PI / 2.0);
+    let tool = topo::transform_rigid(&prism::<f64>(&[vec![(-1., h - lean, 0.), (5., h + 5. * lean, 0.), (5., h + 9. * lean + 9., 0.), (-1., h + 9. * lean + 9., 0.)]], (-4., 1.)), &geom_core::test_support::rigid(&up, tol())).unwrap();
+    less(block, tool)
+}
+#[test] fn wedges() {
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for rad in [0.2, 0.5, 1.0] { for lean in [0.05, 0.1, 0.2, 0.3, 0.5] {
+        let b = at_rest(wedge(rad, lean, 1.0)); let w = sides(&b);
+        assert_eq!(w.len(), 8);
+        let mut line = String::new();
+        for deg in [0.5, 1.0, 1.5, 2.0, 3.0, 5.0, -2.0, -5.0] {
+            let r = match draft_faces(&b, &w, from_level(0., deg * DEG), tol()) { Ok(_) => "ok".to_string(), Err(e) => format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string() };
+            line += &format!(" {deg}:{r}"); *tally.entry(r).or_default() += 1;
+        }
+        println!("round {rad} lean {lean}:{line}");
+        // The same block with sharp edges, which the base serves.
+    } }
+    println!("wedges {tally:?}");
+}
+/// The heights are read from the plane's origin along the pull.
+#[test] fn far_origin() {
+    let b = bar::<f64>([0., 0., 0.], [0., 0., 2.], 0.5); let w = faces_of_kind(&b, K::Cylinder);
+    for (lean, away, z0) in [(5.0 * DEG, 0.0, 1.0), (5.0 * DEG, 100.0, 1.0), (-5.0 * DEG, 100.0, 1.0), (0.4 * tol().eps(), 1e3, 1.0), (0.4 * tol().eps(), 1e3, 0.0), (0.4 * tol().eps(), 1e4, 2.0)] {
+        let mut d = from_level::<f64>(z0, 2. * DEG);
+        d.pull = UnitVec3::squared(Vec3::new(lean.sin(), 0., lean.cos())); d.neutral.origin = Point3::new(away, 0., z0);
+        go(&format!("pull leans {lean:e}, origin {away} away, z0 {z0}"), &b, &w, d, (0., 2.), 1., None);
+    }
+}
