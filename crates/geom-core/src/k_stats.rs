@@ -1183,7 +1183,7 @@ fn mint_rejection(
     record_escalation(Indeterminate {
         margin: margin.rejected_by(sign, passes),
         band,
-        predicate: Some(name),
+        predicate: name,
         terminal_sliver: false,
     })
 }
@@ -1239,7 +1239,7 @@ pub fn straddle<N: Names>(
     let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(key),
+        predicate: key,
         terminal_sliver: false,
     });
     name.escalation(source, Mint(()))
@@ -2251,7 +2251,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
             escalation: record_escalation(Indeterminate {
-                predicate: Some(name),
+                predicate: name,
                 ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
@@ -2933,10 +2933,10 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
-/// that reader's decisions and are asked as decisions are, proof and all:
-/// the door sees none of them, and what the reader does at a zero is the
-/// reader's own.
+/// inside [`unlogged`] under its row, at [`Band::least`]. The door sees none
+/// of its margins, and what the reader does at a zero is the reader's own.
+/// One that does the same at a zero and at an undecided margin asks for no
+/// proof of it ([`side_of_a_pick`]).
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2962,6 +2962,19 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     pick_off_the_record(name, margin, ledger_row, band)
+}
+
+/// **One margin of a compound pick** ([`steer`]'s doc), for the reader that
+/// runs inside [`unlogged`] under its own row and answers alike at a zero and
+/// at an undecided margin: asked for no proof, as a [`Pick`]'s is
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)). On [`Band::least`], as the
+/// picks are.
+pub(crate) fn side_of_a_pick<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+) -> Result<Decided, Indeterminate> {
+    let against = Against::a_pick(Band::least());
+    classify_quoting(name.predicate(), margin, against, |e| e)
 }
 
 /// The one classification of a pick off the record.
@@ -3477,7 +3490,7 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name.predicate()),
+            predicate: name.predicate(),
             terminal_sliver: false,
         }));
     }
@@ -3509,7 +3522,7 @@ pub struct Verdict {
 ///
 /// The predicate's name rides `source.predicate`: the funnel attaches
 /// the name it was called with before recording, so on a recorded
-/// escalation it is always present ([`Escalation::predicate`] reads
+/// escalation it is the deciding call's ([`Escalation::predicate`] reads
 /// it), and a second copy beside it would be a second thing to keep
 /// equal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3520,12 +3533,10 @@ pub struct Escalation {
 
 impl Escalation {
     /// The predicate that escalated (the funnel's static name, the same
-    /// key [`Verdict::predicate`] carries). `classify` attaches it
-    /// before recording, so the fallback is unreachable through the
-    /// funnel and exists only because the field is an `Option`.
+    /// key [`Verdict::predicate`] carries).
     #[must_use]
     pub fn predicate(&self) -> Predicate {
-        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+        self.source.predicate
     }
 }
 
@@ -6059,7 +6070,7 @@ mod tests {
         assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            StatsAsked::VlogE.erased()
         );
         assert_eq!(open_frames(), 0);
     }
@@ -6147,8 +6158,8 @@ mod tests {
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+            let want: &[Predicate] = if refused {
+                &[StatsAsked::RouteEscalation.erased()]
             } else {
                 &[]
             };
@@ -6907,7 +6918,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
+            assert_eq!(got.predicate, StatsAsked::LaneStraddle.erased());
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(
