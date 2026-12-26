@@ -1937,3 +1937,6 @@ mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
+
+#[path = "bodies_flush_at_the_size_of_the_box.rs"]
+mod bodies_flush_at_the_size_of_the_box;

@@ -7322,7 +7322,7 @@ impl BooleanError {
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
-                "an edge of the {} operand touches or crosses a curved face of the \
+                "an edge of the {} operand touches or crosses a face of the \
                  other operand away from that face's edges, and the Boolean cannot yet \
                  settle where or whether it passes through. Recourse: \
                  {}",

@@ -39,3 +39,14 @@ At ε 1e-12 (`far ≈ 31.6 m`) it still reads `Lies`. Its in-box twin
 `within_reach` reads that reach in place of the box, and the row above
 reads `Lies` again at the default ε. `conic/far-touch`'s door beside its
 lever table joins this row when it merges.
+
+## Narrowed, 2026-12-26 (TALLY, `tally/planar-flush-union`)
+
+The least admissible ε puts the run's reach at the box's *diagonal*
+(`geom_core::tolerance::rounding_reach`), not at the box, so the paragraph
+above that calls the two equal is wrong. `STORED_FRAME_REACH` is now the
+diagonal (3,464 m), and the lever is the farthest the span's cover stands from
+the surface's stored point (`crate::extent::cover_far`). So geometry stored in
+the box is always read, and the wall stored 1 km down its axis reads `Lies`
+again at the default ε. What is left here is a surface stored past the
+diagonal, which a larger ε admits.

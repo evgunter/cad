@@ -1,0 +1,106 @@
+//! **Two bodies that lie flush are glued at any size the session box
+//! holds.** An edge that lies in the other body's cap is read against that
+//! cap's plane from the point the plane stores, which two bodies in the box
+//! can have up to the box's diagonal away.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Point2, Tol};
+use sweep::test_support::{brick, disc_of_arcs, finished, prism_at};
+use topo::{AtRestBody, BooleanError, BooleanResult};
+
+/// Asserts that `got` built one valid solid of volume `want`.
+fn assert_built(tag: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64) {
+    let tol = Tol::witness();
+    let Ok(BooleanResult::Body(built)) = got else {
+        panic!("{tag}: builds a body, got {got:?}")
+    };
+    let volume = topo::test_support::pinned_volume(tag, &built.body, tol).volume;
+    assert!(
+        (volume - want).abs() <= 1e-12 * want,
+        "{tag}: volume {volume} against {want}"
+    );
+    assert_eq!(built.body.solids().count(), 1, "{tag}: one solid");
+    assert_eq!(
+        topo::validate_pseudomanifold(&built.body, built.contacts(), tol),
+        Ok(()),
+        "{tag}: the census"
+    );
+}
+
+/// Asserts that `a ∪ b` builds at `want`, in both orders.
+fn assert_unites(tag: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, want: f64) {
+    let tol = Tol::witness();
+    assert_built(&format!("{tag}, a ∪ b"), topo::union(a, b, tol), want);
+    assert_built(&format!("{tag}, b ∪ a"), topo::union(b, a, tol), want);
+}
+
+/// **A block against a wall unites with it**, flush with the wall's body at
+/// both caps and at one: a plain wall 900 m long, and one with a spike
+/// beside it.
+#[test]
+fn a_block_flush_with_a_long_wall_unites() {
+    let tol = Tol::witness();
+    let plain = [(0.0, -900.0), (870.0, -900.0), (870.0, 0.0), (0.0, 0.0)];
+    let spiked = [
+        (0.0, -900.0),
+        (870.0, -900.0),
+        (870.0, 0.0),
+        (730.0, 0.0),
+        (550.0, 730.0),
+        (0.0, 0.0),
+    ];
+    for (name, corners) in [("plain", &plain[..]), ("spiked", &spiked[..])] {
+        let twice_area: f64 = (0..corners.len())
+            .map(|i| {
+                let ((ax, ay), (bx, by)) = (corners[i], corners[(i + 1) % corners.len()]);
+                ax * by - ay * bx
+            })
+            .sum();
+        let outline = corners.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+        let part = finished("the part", prism_at(outline.collect(), 0.0, 1.0, tol), tol);
+        for z in [(0.0, 1.0), (0.0, 0.5), (0.25, 0.75)] {
+            let block = brick::<f64>((870.0, 890.0), (-800.0, -100.0), z, tol);
+            assert_unites(
+                &format!("{name}, z {z:?}"),
+                &part,
+                &finished("the block", block, tol),
+                0.5 * twice_area + 20.0 * 700.0 * (z.1 - z.0),
+            );
+        }
+    }
+}
+
+/// **Two bodies that fill the box between them unite**: their far corners
+/// stand nearly the box's diagonal apart.
+#[test]
+fn two_halves_of_the_box_unite() {
+    let tol = Tol::witness();
+    let e = 999.0;
+    let half = |x| finished("a half", brick::<f64>(x, (-e, e), (-e, e), tol), tol);
+    assert_unites(
+        "the halves",
+        &half((-e, 0.0)),
+        &half((0.0, e)),
+        8.0 * e.powi(3),
+    );
+}
+
+/// **A disc flush in a plate is cut from it** at 400 m of radius: an arc
+/// longer than the box, no point of it past the box.
+#[test]
+fn a_large_disc_flush_in_a_plate_is_cut_from_it() {
+    let tol = Tol::witness();
+    let (e, r) = (999.0, 400.0);
+    let plate = finished(
+        "the plate",
+        brick::<f64>((-e, e), (-e, e), (0.0, 1.0), tol),
+        tol,
+    );
+    let disc = finished("the disc", disc_of_arcs(2, r, 1.0, tol), tol);
+    assert_built(
+        "plate ∖ disc",
+        topo::subtract(&plate, &disc, tol),
+        4.0 * e * e - core::f64::consts::PI * r * r,
+    );
+}
