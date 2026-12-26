@@ -62,7 +62,7 @@ back what was held, and dropping that takes a reason, as
 
 ## Read 2026-12-26 (nothing run)
 
-On two of the five sites "to settle first":
+On four of the five sites "to settle first":
 
 - `profile/src/seg.rs`, `Screen`: `Screen::before` answers "no contacts" on
   `clear` and drops `unshown`. The three `Screen::of` closures read here (the
@@ -80,3 +80,7 @@ On two of the five sites "to settle first":
   `geom::spiric_regime`, whose two decisions (off the axis, two ovals) are each
   taken with `?`. So `Ok(TwoOvals)` likely has nothing undecided beside it, and
   what is dropped there is the refusal's.
+- `census.rs`, `stand_clear` over `faces_apart`: `faces_parted`
+  (`census/face_pair.rs`) tries one proof of "apart" after another, so what is
+  open beside `true` is likely an earlier proof that did not hold, as for
+  `Screen`. Read as far as its first proof and not through the depth gap's.

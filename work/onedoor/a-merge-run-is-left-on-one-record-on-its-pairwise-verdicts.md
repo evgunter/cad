@@ -2,8 +2,9 @@
 id: a-merge-run-is-left-on-one-record-on-its-pairwise-verdicts
 kind: issue
 title: A merge run is left on one record on its pairwise margins, not on one verdict read over every face the act moves
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-26
 priority: P2
 cost: H
 design: true
@@ -41,3 +42,13 @@ the two outcomes the row asks for. The refusal carries its lever too:
 in band or only bounded, with `CLASS_LEVER` ("tighten ε below the gap
 between the faces, ..."). By reading, nothing the row asks for is left, so
 the next step is to check it against its owner's intent and close it.
+
+## Closed
+
+Read a second time on 2026-12-26 (nothing run). The run's verdict is read once
+over the run: `merge_coplanar_faces` mints one token per run through
+`Body::class_token` before any surgery, and `mint` keeps a record only where
+`worst_cell` reads every boundary cell of every face the act moves Zero against
+it, so a chain of pairs each Zero refuses where its ends stand apart. The
+refusal is `MergeCoplanarError::ClassUnheld`, whose text offers `CLASS_LEVER`
+in band. The pairs (`faces_continue`) now only propose the run.

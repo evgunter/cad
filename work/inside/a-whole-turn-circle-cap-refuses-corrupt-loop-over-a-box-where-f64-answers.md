@@ -79,3 +79,18 @@ that row's second half from an undecided refusal into a pass.
   go in as fixed values there; a boxed radius was not looked for.
 - So the row is likely answered. Next step: a cap with a boxed radius asked
   through `point_in_solid`; close the row if it answers.
+
+## Second read 2026-12-26 (nothing run)
+
+- Left open: it needs a run. `containment::carrier_loop` has no refusal for a
+  whole-turn circle as such; `ConicArc::read` refuses `WoundPastPeriod` only
+  on a turn read definitely over, and takes `Turn::Whole` as an arc.
+- `a_boxed_query_of_a_drum_answers_as_its_points` does not cover the claim: its
+  radius and height are fixed, and its `row` helper skips every query the box
+  leaves unread and asks only that one of 60 is certified.
+- The bodies this row names (boxed radius, height, apex) are built in
+  `boxed_revolved_bodies_read_what_their_members_read.rs` and
+  `an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs` (`crates/topo/tests`).
+  Both still say that the caps refuse `CorruptLoop` and that their rows are
+  tripwires for the day they read. To close: count the answers there that need
+  a cap's crossing, and correct those two comments if there are any.

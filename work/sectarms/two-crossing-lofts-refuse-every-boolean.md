@@ -101,3 +101,21 @@ subtract at 1e-9, the six reported ones among them. Eleven intersections
 agree with a sampled volume to within its spread (at most 3e-4 of the
 volume), and at every ε the results add up to the operands within their
 stated pads. No row pins any of this yet.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the five stops still stand in the code? Read for 1 and 3 only.
+
+- **Stop 3 looks fixed here.** `inside` (`crates/geom-brep/src/ssi/enclose.rs`)
+  now takes a window of no width as a part of the span (`lo == hi && a == b`),
+  and its doc says so. The refusal `PairTangency::Boundary` on the tilted
+  barrels and the prisms is likely gone with it; a run has to say.
+- **Stop 1 stands.** `pair_section::builds` is
+  `serves(a, b) || arm(a, b) == Arm::SplineImplicit`, whose doc says that two
+  spline walls are not among them, and `spline_pair.rs` still returns
+  `ClassCarrier::Unminted(NoCarrier::SplinePairWhole)`.
+- **Stop 2 stands, in another function.** The `ClassificationInvariant` for a
+  held spline pair is in `surfaces_verdict` (`crates/topo/src/boolean/ops.rs`),
+  which `pair_verdict` calls. Its reason is that the shared rows are found per
+  face pair (`spline_known::shared`), so carrying stop 1's section in the
+  table meets it at once.

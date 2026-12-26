@@ -117,3 +117,18 @@ and not by the face's arm:
   They let a refusal through, so a green run does not show it happens.
 - Next step: run those four with the skip arms made failures. If none goes
   red, what this row names is done and the arms can come out.
+
+## Second read 2026-12-26 (nothing run)
+
+- Left open: it needs a run. The refusal as titled is gone by reading:
+  `torus_face_region_as` admits `Nurbs`, and `region::boundary` answers `None`
+  only for another carrier kind or an uncertified edge that is no placeholder.
+  `germ_tilted_rod.rs` `holds` now checks a volume and point probes.
+- The skips are still there, each citing this row or its refusal:
+  `subtract_and_intersect_reach_the_doors_union_does` (`germ_torus_doors.rs`),
+  and arms in `germ_interior_oval.rs`, `germ_plane_torus_frame.rs` (two) and
+  `germ_torus_rods.rs`. `germ_coplanar_conic.rs` also still has a
+  `PartialTorusFace` arm. The doc of `PieceSortError::Probe` (`pieces.rs`)
+  still says that such a difference reaches the refusal.
+- To close: make those arms failures, run them at each ε, then take the arms
+  and the `pieces.rs` sentence out.

@@ -5,7 +5,7 @@ title: The circle × torus subdivision reads its clear margin through the whole 
 status: open
 opened: 2026-10-03
 priority: P2
-cost: M
+cost: E
 refs: [degree-2-subdivision-doors-carry-no-root-slack-meter, 3973]
 ---
 
@@ -108,3 +108,18 @@ frame's own `f_per_metre_hi` is 1 with no `residual_reach`, so
 Next step: re-run the 2026-11-09 near-graze family on the door as it
 stands, to see whether the refused `Miss` and root answers came back. If
 they did, the row likely closes.
+
+## Second read 2026-12-26 (nothing run)
+
+L, the bound this row still asked for,
+is built: `conic_distance::walk` gives a torus's quartic
+`ConicDistance::step_per_metre`, `|δ + 2r|·Q` at its most over the piece
+`[m − w, m + w]`, and `half_angle`'s clear test divides by it in place of the
+frame's. A near-graze stretch no longer costs the circle its other roots:
+`certified_subdivision_past` records the refused piece as a window and walks
+on, and `cross::Walked::of_walk` keeps the roots beside it. The 2026-11-09
+near-graze family was not run again, so how many answers came back is not
+measured.
+
+**What is left** is that one measurement. The row stands on a liveness cost,
+so it closes when the family shows that the lost answers came back.

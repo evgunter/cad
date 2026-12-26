@@ -66,3 +66,18 @@ them by construction), or by an overlap read on the undivided sectors.
 Past this corner the pose may meet
 `the-uncut-shell-witness-reads-no-curved-face-interior`, which stopped it
 in a run whose sector readings were loosened by hand.
+
+## Read 2026-12-26 (nothing run)
+
+Where could a divider be chosen with the partner's bounds in hand? In
+`pair_sectors` (`crates/topo/src/boolean/sectors.rs`): it walks both stars
+first, holds both, and only then refines each (`Star::refine`) and builds the
+sectors.
+
+- `Star::walk` itself knows no partner, and `corner_shape` gives it `n × b̂`
+  for a straight corner, so the ray square to the seam is fixed there.
+- What `pair_sectors` hands to `refine` are the partner's faces (`datums_of`),
+  not its bounds, so a redraw here needs the partner's bounds as well.
+- `work/sectarms/a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane.md`
+  is the same choice of ray against a plane; its fix as written (away from the
+  datum's trace) does not see an edge.

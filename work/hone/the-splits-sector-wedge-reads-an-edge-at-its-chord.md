@@ -2,8 +2,9 @@
 id: the-splits-sector-wedge-reads-an-edge-at-its-chord
 kind: issue
 title: The split's sector wedge reads an edge's two faces at the edge's chord, not their extent
-status: open
+status: closed
 opened: 2026-10-15
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -41,3 +42,11 @@ passes it to `classify_dihedral` and, folded, to
 tier 3's check 4 reads the edge at. That is the fix the row asks for, so
 the next step is likely to close it. No fixture that shows the difference
 was looked for.
+
+## Closed
+
+Read a second time on 2026-12-26 (nothing run). `splitting::rules::edge_wedge`
+levers `classify_dihedral`, `spline_edge_smooth` and `enters_material_at_reach`
+at `crate::edge_wedge_reach`, which is `wedge_reach` of the edge's two faces.
+The chord is no longer read there. A null scaffold refuses typed earlier, in
+the star's walk (`star::Departure::of`, `StarFault::NoCarrier`).

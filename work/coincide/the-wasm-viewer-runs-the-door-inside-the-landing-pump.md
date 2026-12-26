@@ -66,3 +66,15 @@ cut it short.
 
 Next step: restate the done-when as "no frame waits for the whole door", or
 close the row on the wording it has.
+
+## Second read 2026-12-26 (nothing run)
+
+Not done: one frame can still run the door before it draws. egui may take up
+to three passes for a frame (`PASSES`, `crates/viewer/src/pane/hold.rs`), and
+`ViewerApp::ui` calls `sync_scene`, so `DocSession::pump`, on each pass, with
+no guard on the pass. On wasm the first pass can land the run, settle the
+inline checks and submit the door (`settle_checks`, `ask_the_door`). If a pane
+then calls `request_discard` (a block above the pointer changed height), the
+next pass's `pump` polls `InlineProver` and runs the door before that frame is
+painted. With no discard the landing is drawn first, as the read above says,
+and the later frame still runs the whole door on the page's thread.

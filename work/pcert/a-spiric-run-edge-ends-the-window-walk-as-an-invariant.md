@@ -2,8 +2,9 @@
 id: a-spiric-run-edge-ends-the-window-walk-as-an-invariant
 kind: issue
 title: A spiric run edge ends the window walk as SectionInvariant, though it is the torus's own curve and only the walk's lane for it is unwritten
-status: open
+status: closed
 opened: 2026-10-25
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -42,3 +43,16 @@ and the ending in the title is not reached that way.
 What is left to check is the second half of "Done when": whether a row cuts
 a torus twice through one wall face at `f64` and `Interval`. That was not
 searched for. If one does, or once one is added, this row looks done.
+
+## Closed
+
+Second read 2026-12-26 (nothing run). The first "Done when" is met by
+another reading: `ChordJoiner::rehome_rings` and `IslandClosing::Quadric`
+in `boolean/join.rs` send a torus face to `path_ring_side` and
+`path_island_winding`, and `quadric_loop_arc` reads a `Curve3::Spiric` run
+edge there through `Quadric::torus_spiric_arc`. No azimuth box is asked, and
+`chart_island_region` refuses a torus as `RingIslandUnread`, not as an invariant.
+The row asked for is `a_torus_cut_off_its_axis_holds_across_its_spiric_caps`
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`): one plane cuts
+each torus half in arcs of two ovals (four spiric edges counted at `f64`), and
+the body is pinned to hold at `f64` and at `Interval`.
