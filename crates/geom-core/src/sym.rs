@@ -2606,6 +2606,11 @@ struct NodeOverBrackets {
     ring_early: IdMap<u64>,
     /// `ring_early`'s twin for the door walk, cleared with `forms_door`.
     ring_door: IdMap<u64>,
+    /// **The asks found past [`RING_WORK`]**: asked again, one is left open
+    /// at once. It is a fact of the expression, and of the registry that the
+    /// door's walk applies, with which it is cleared. It says nothing of an
+    /// expression over it, which is counted on its own.
+    ring_past: IdSet,
     /// **The retry attempts' memos, one entry per attempt beyond the
     /// first** ([`SymRetry`]). An attempt's forms are built under its
     /// own rules or ring bound and are never read into the first
@@ -2958,6 +2963,7 @@ impl Session {
         self.node.node_forms.forms_door.clear();
         self.node.node_forms.lost_door.clear();
         self.node.node_forms.ring_door.clear();
+        self.node.node_forms.ring_past.clear();
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -5571,6 +5577,9 @@ fn rungs(
     let wider = attempt > 0 && bits > rational::COEFF_BITS;
     // The one ask is counted over both its walks, and one past
     // [`RING_WORK`] is asked no more.
+    if wider && sess.node.node_forms.ring_past.contains_key(&id) {
+        return None;
+    }
     let _allowed = wider.then(|| form::Allowance::of(RING_WORK));
     let asks =
         |sess: &Session, kind| !wider || (sess.lost_at(kind, id).stopped && !form::spent_out());
@@ -5609,6 +5618,9 @@ fn rungs(
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
+    }
+    if wider && form::spent_out() {
+        sess.node.node_forms.ring_past.insert(id, ());
     }
     None
 }
@@ -6828,7 +6840,7 @@ mod tests {
     }
 
     /// Whether `m` is proved, and what the ask came to at the wider ring
-    /// ([`RING_WORK`]).
+    /// ([`RING_WORK`]): nothing where it was found past the bound before.
     fn asked(m: Sym<f64>) -> (bool, u64) {
         let before = form::Mark::now();
         let proof = discharge_in(m.node(), Path::Decision);
@@ -6870,24 +6882,33 @@ mod tests {
 
     /// **Past [`RING_WORK`] an ask is answered nothing, in either order**: of
     /// two that share most of their work, the one within it is proved and the
-    /// one past it is not, whichever comes first and however often. Red with
-    /// the work of a form that an earlier ask built not counted.
+    /// one past it is not, whichever comes first. Asked again, the one past it
+    /// is left open with nothing built. Red with the work of a form that an
+    /// earlier ask built not counted, and with the ask past it not marked.
     #[test]
     fn an_ask_past_the_rings_work_is_open_in_either_order() {
-        for first_past in [false, true] {
+        let ask = |past: bool| {
+            let n = if past { 18 } else { 17 };
+            asked(dear_two_ways(n, n / 2))
+        };
+        for past_first in [false, true] {
             at_the_drives_dials(|| {
-                for (at, past) in [first_past, !first_past, true].into_iter().enumerate() {
-                    let n = if past { 18 } else { 17 };
-                    let (proved, work) = asked(dear_two_ways(n, n / 2));
-                    assert_eq!(work > RING_WORK, past, "the power {n}: {work}");
-                    assert_eq!(proved, !past, "the power {n}");
-                    // Where all of it is to be built, it stops at the
-                    // coefficient that passes the bound, and not at the end
-                    // of the product that holds it.
-                    if at == 0 {
-                        assert!(work < RING_WORK + (1 << 12), "the power {n}: {work}");
-                    }
+                let (first, second) = (ask(past_first), ask(!past_first));
+                let (within, past) = if past_first {
+                    (second, first)
+                } else {
+                    (first, second)
+                };
+                assert!(within.0 && within.1 <= RING_WORK, "{within:?}");
+                assert!(!past.0 && past.1 > RING_WORK, "{past:?}");
+                // Where all of it is to be built, it stops at the coefficient
+                // that passes the bound, and not at the end of the product
+                // that holds it.
+                if past_first {
+                    assert!(past.1 < RING_WORK + (1 << 12), "{past:?}");
                 }
+                assert_eq!(ask(true), (false, 0), "asked again");
+                assert!(ask(false).0, "and the one within it is as it was");
             });
         }
     }

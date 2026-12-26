@@ -183,9 +183,20 @@ fn an_ask_comes_to_the_same_work_in_any_order() {
                 let asks = [draw(&mut rng, &made, 3), one - draw(&mut rng, &made, 3)];
                 let ask = |i: &usize| {
                     let before = form::Mark::now();
-                    let _ = discharge_in(asks[*i].node(), Path::Decision);
-                    // Past the bound it stops counting where it stands.
-                    before.since().spent.min(RING_WORK + 1)
+                    let id = asks[*i].node();
+                    let _ = discharge_in(id, Path::Decision);
+                    // Past the bound it stops counting where it stands, and
+                    // is not counted again.
+                    let past = SESSION.with(|s| {
+                        let s = s.borrow();
+                        let forms = &s.as_ref().unwrap().node.node_forms;
+                        forms.ring_past.contains_key(&id)
+                    });
+                    if past {
+                        RING_WORK + 1
+                    } else {
+                        before.since().spent
+                    }
                 };
                 order.iter().map(ask).collect::<Vec<_>>()
             })
