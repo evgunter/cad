@@ -202,6 +202,8 @@ pub mod containment;
 pub mod copy_out;
 mod edge_pieces;
 #[cfg(test)]
+mod review_ladder_sites_rows;
+#[cfg(test)]
 mod ladder_site_rows;
 mod over_base;
 #[cfg(test)]

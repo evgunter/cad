@@ -108,3 +108,71 @@ fn a_witness_on_a_shell_answers_past_one_in_band() {
     assert_eq!(on([still(gap), still(0.0)]), Some(None));
     assert_eq!(on([still(gap), still(0.5)]), None, "on none, it refuses");
 }
+
+/// Review: the same about a drum's side `x = 1`, a block's wall through it and
+/// another's across, inside a shell round all three, which nests them.
+#[test]
+#[ignore = "a measurement"]
+fn review_a_witness_about_a_drum_and_two_walls() {
+    fn shells<T: AtRestPolicy>() -> (Body<T>, Vec<ShellKey>) {
+        let tol = Tol::witness();
+        let mut body = crate::test_support_fixtures::seamless_drum::<T>(1.0, 1.0, tol);
+        for (x, y, z) in [
+            ((1.0, 3.0), (-2.0, 2.0), (-1.0, 2.0)),
+            ((-2.0, 3.0), (0.0, 2.5), (-1.5, 2.5)),
+            ((-4.0, 4.0), (-4.0, 4.0), (-4.0, 4.0)),
+        ] {
+            crate::graft_disjoint_all_keyed(&mut body, &brick::<T>(x, y, z, tol)).unwrap();
+        }
+        let shells = body.shells().map(|(shell, _)| shell).collect();
+        (body, shells)
+    }
+    type Pose = ([Off; 2], [usize; 4], bool);
+    fn read<T: AtRestPolicy>(
+        (body, shells): &(Body<T>, Vec<ShellKey>),
+        p: T,
+        (at, order, cavity): &Pose,
+    ) -> Option<Option<Vec<bool>>> {
+        let of = |k: usize| {
+            let role = if k == 3 && *cavity { ShellRole::Void } else { ShellRole::Outer };
+            ShellRead {
+                shell: shells[k],
+                role,
+                sel: SolidFaces::of_shell(body, shells[k]).with_role(role),
+            }
+        };
+        let reads: Vec<_> = std::iter::once(of(order[0]))
+            .chain(order.iter().map(|&k| of(k)))
+            .collect();
+        let q = Point3::new(T::one() + off(p, at[0]), off(p, at[1]), T::from_f64(0.25));
+        let tol = Tol::witness();
+        match insides_at(0, &reads, &|_| true, q, members::band(tol), tol) {
+            Ok(Witness::On) => Some(None),
+            Ok(Witness::Side(inside)) => Some(Some(inside)),
+            Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => None,
+        }
+    }
+    let tol = Tol::witness();
+    let (over, point) = (shells::<Interval>(), shells::<f64>());
+    let mut draw = Draw(0x4_2001);
+    let (mut tally, mut said) = (Tally::default(), BTreeMap::new());
+    for _ in 0..1_500 {
+        let at = [draw.moved(0.0, tol), draw.moved(0.0, tol)];
+        let order = draw.pick(&[[0, 1, 2, 3], [1, 0, 2, 3], [3, 2, 1, 0], [2, 3, 0, 1]]);
+        let pose: Pose = (at, order, draw.pick(&[true, false]));
+        let half = draw.half(tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = read(&over, p, &pose);
+                *said.entry(format!("{got:?}")).or_insert(0) += 1;
+                got
+            },
+            |p| read(&point, p, &pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    eprintln!("REVIEW insides by a drum: {said:?} {tally:#?}");
+    tally.holds("insides_at, by a drum", 100);
+}
