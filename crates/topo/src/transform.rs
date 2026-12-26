@@ -1464,7 +1464,7 @@ mod chain_rows {
         // Each move translates the brick; a small step keeps a thousand
         // of them inside the session box.
         use super::{Curve3, CurveGeom, RigidMotion, transform_rigid};
-        use geom_core::{Affine3, Point3, UnitVec3};
+        use geom_core::{Affine3, Point3};
         let tol = Tol::witness();
         let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.7, 0.64), 0.83);
         let off = 1.0 + 4.0 * f64::EPSILON;

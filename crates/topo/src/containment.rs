@@ -2338,9 +2338,9 @@ mod tests {
 
     /// **A straight edge over a box holds the points on its line**
     /// ([`LoopEdge::contact`]): an edge along x a metre and a half long, its
-    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it. The stated
-    /// direction reads it on the edge. The chord of the two vertices, as wide
-    /// in direction as that box over the length, leaves it undecided.
+    /// far vertex a box 1e-4 wide, read at a point 0.7 m along it: on the
+    /// edge, with a direction stated for it and by the chord of its two
+    /// vertices alone, which runs along x over the whole box.
     #[test]
     fn a_straight_edge_over_a_box_holds_the_points_on_its_line() {
         use geom_core::{Interval, Real};
@@ -2358,7 +2358,10 @@ mod tests {
             )))),
             Ok(EdgeContact::On(_))
         ));
-        assert!(read(LoopEdge::Straight(None)).is_err(), "the premise");
+        assert!(matches!(
+            read(LoopEdge::Straight(None)),
+            Ok(EdgeContact::On(_))
+        ));
     }
 
     /// **A ball in a short arc's annulus that the cover cannot clear is

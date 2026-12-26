@@ -8829,7 +8829,7 @@ mod tests {
         let dir = UnitVec3::exact_x();
         let slid = Point3::new(hull(1.49, 1.51), i(0.0), i(0.0));
         let one = line(Some(dir), slid);
-        assert!(one.x.lo() > 1.0 - 1e-14 && line(None, slid).x.lo() < 0.999);
+        assert!(one.x.lo() > 1.0 - 1e-14, "{one:?}");
         assert_eq!(bits(one), bits(line(Some(dir.reversed()), slid)));
         let turns = Point3::new(hull(-1e-3, 1e-3), i(1.5), i(0.0));
         assert_eq!(bits(line(Some(dir), turns)), bits(line(None, turns)));
@@ -8862,10 +8862,9 @@ mod tests {
     ///
     /// - A floor and a wall that opens against it (its normal `(s/10, s, ·)`,
     ///   `s` a box of 1e-4 about 0.9 and 0.05), an edge between the walls
-    ///   square to it, 1 m and 10 m long: the normals' cross over its own
-    ///   length is wider than the chord. Red with the cross handed on.
-    /// - An edge whose far end slides along it by a centimetre: the chord is
-    ///   the wide one. Red with the chord handed on.
+    ///   square to it, 1 m and 10 m long, read off the normals' cross too.
+    /// - An edge whose far end slides along it by a centimetre, read off its
+    ///   axis too: exact, as its chord is.
     #[test]
     fn a_direction_is_as_tight_as_the_tighter_of_its_two_readings() {
         use geom_core::{Interval, Sym, UnitVec3, test_support::RawEnds as _};
@@ -8907,21 +8906,16 @@ mod tests {
                     let far = Point3::new(k(-length), k(length) * across / s, k(0.0));
                     (UnitVec3::along(cross), far)
                 });
-                assert!(planes > 2.0 * chord, "the premise: {planes:e}, {chord:e}");
                 assert!(
-                    read <= chord + 1e-14,
-                    "{sine}, {length} m: {read:e} past {chord:e}"
+                    read <= chord.min(planes) + 1e-14,
+                    "{sine}, {length} m: {read:e} past {chord:e} or {planes:e}"
                 );
             }
         }
         let [planes, chord, read] = over(1e-2, &|t| {
             (UnitVec3::exact_x(), Point3::new(k(1.5) + t, k(0.0), k(0.0)))
         });
-        assert!(
-            chord > 1e-3 && planes == 0.0,
-            "the premise: {chord:e}, {planes:e}"
-        );
-        assert!(read <= 1e-14, "{read:e}");
+        assert_eq!([planes, chord, read], [0.0; 3]);
     }
 
     /// **The box is asked before the span, whatever the span**: an edge

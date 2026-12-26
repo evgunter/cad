@@ -1,0 +1,30 @@
+---
+id: a-straight-edges-second-reading-off-its-planes-narrows-nothing
+kind: issue
+title: line_through's second reading, off the edge's two planes, narrows nothing now that a chord's direction is read as its box's exact range
+status: open
+opened: 2026-12-26
+priority: P3
+cost: E
+---
+
+`geom_brep::line_through` (`crates/geom-brep/src/certify.rs`) reads a
+straight edge's direction twice at `Interval`: as its chord `b − a` over
+its length, and, through `held_near`, within twice
+`|(b − a) × d|/|b − a|` of a direction `d` that the edge's two planes
+give (`crates/topo/src/straight_edge.rs`). The second reading was for a
+vertex that slides along its edge: `b − a` is then wide, and the chord's
+quotient was wide with it.
+
+A direction is now made as each component's own range over the box of
+`b − a` (`Real::unit_along`). The second reading rests on nothing but
+that same box and `d`, so it holds the chord of every member of the box,
+and so it holds that range. It can be narrower only by a rounding. Two
+rows whose premise was that the chord is the wide one no longer had it
+(`a_stated_directions_sense_is_read_off_the_edge`,
+`a_direction_is_as_tight_as_the_tighter_of_its_two_readings`).
+
+So `held_near`, `line_through`'s `dir`, `UnitVec3::also_read` and
+`straight_edge`'s `planes_direction` can go, and an edge's course is its
+chord. What to check first: that no body's verdict moves with them gone,
+at the three ε.

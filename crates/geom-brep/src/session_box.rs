@@ -886,20 +886,26 @@ mod tests {
     }
 
     /// **A straight edge's cover is no wider than its vertices**: an edge a
-    /// metre and a half long whose far end is a box 1e-4 wide along it, read at
-    /// a point 7e-5 past that box, is clear of the point. Red with the stored
-    /// line's own far end in the cover, three times as wide as the vertex.
+    /// metre and a half long, along no axis, whose far end is a box 1e-4 wide,
+    /// read at a point 3e-5 past that box, is clear of the point. Red with the
+    /// stored line's own far end in the cover, twice as wide as the vertex.
     /// `kitchen_sink#v18` is the document that needs it.
     #[test]
     fn a_straight_edges_cover_is_no_wider_than_its_vertices() {
         use geom_core::{Interval, Real as _, test_support::RawEnds as _};
-        let at = |x| Point3::new(x, Interval::from_f64(0.0), Interval::from_f64(0.0));
+        let at = |x, y| Point3::new(x, y, Interval::from_f64(0.0));
         let ends = (
-            at(Interval::from_f64(0.0)),
-            at(Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5)),
+            at(Interval::from_f64(0.0), Interval::from_f64(0.0)),
+            at(
+                Interval::from_bounds(0.9 - 3e-5, 0.9 + 3e-5),
+                Interval::from_bounds(1.2 - 4e-5, 1.2 + 4e-5),
+            ),
         );
         let (line, length) = geom::Line::chord(ends.0, ends.1);
-        let past = at(Interval::from_f64(1.5 + 1.2e-4));
+        let past = at(
+            Interval::from_f64(0.9 + 5.5e-5),
+            Interval::from_f64(1.2 + 6e-5),
+        );
         assert!(
             (line.at(length) - past).norm().lo() == 0.0,
             "the premise: the line's own far end reaches the point"
@@ -911,7 +917,7 @@ mod tests {
         )
         .unwrap();
         let (near, _) = cover.distance_range(&geom::cover::Site::Point(past));
-        assert!(near.lo() > 6e-5, "{near:?}");
+        assert!(near.lo() > 3e-5, "{near:?}");
     }
 
     /// **An edge is read with its ends, its carrier over its span, and

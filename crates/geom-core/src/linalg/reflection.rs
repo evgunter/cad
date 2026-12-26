@@ -54,11 +54,11 @@ impl<T: Real> Reflection<T> {
         self.map
     }
 
-    /// **`direction` reflected**: its stored vector through the linear
-    /// part, as [`RigidMotion::turn`](super::RigidMotion::turn) carries one
+    /// **`direction` reflected**: its image through the linear part,
+    /// made unit as [`RigidMotion::turn`](super::RigidMotion::turn) makes one
     /// through a rotation.
     #[must_use]
     pub fn turn(&self, direction: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::image(self.map.linear * direction.stored())
+        UnitVec3::image(self.map.linear * direction.get())
     }
 }

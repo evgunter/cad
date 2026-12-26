@@ -122,7 +122,10 @@ fn kinds() -> Vec<Kind> {
     let mut line_twins = Vec::new();
     for i in 0..3 {
         line_twins.push((format!("origin[{i}]"), line(nudged(O, i), X)));
-        line_twins.push((format!("dir[{i}]"), line(O, nudged(X, i))));
+        // Off along itself, a direction is made unit again.
+        if X[i] == 0.0 {
+            line_twins.push((format!("dir[{i}]"), line(O, nudged(X, i))));
+        }
     }
     let frames = frame_twins();
     let base = frame(O, Z, X);

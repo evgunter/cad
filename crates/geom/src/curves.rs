@@ -287,7 +287,7 @@ impl<T: Real> Curve3<T> {
         };
         match (self, other) {
             (Self::Line(Line { origin, dir }), Self::Line(Line { origin: o, dir: d })) => {
-                point(*origin, *o) && dir.states_as(*d, &same)
+                point(*origin, *o) && vec(dir.get(), d.get())
             }
             (Self::Circle(c), Self::Circle(k)) => Conic::same_content_by(c, k, &same),
             (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_content_by(e, k, &same),

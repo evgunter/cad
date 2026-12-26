@@ -497,14 +497,13 @@ mod held {
         /// ([`Real::nearest_unit`]), since the cross product of two
         /// rounded units is not unit to rounding of one.
         pub(super) fn squared(w: Vec3<T>, u: Vec3<T>) -> Self {
-            Self::seamed_about(w.normalize(), u)
+            Self::seamed_about(UnitVec3::along(w), u)
         }
 
-        /// [`Self::squared`] about a unit axis the caller holds, taken to
-        /// the unit vector nearest it however it was held
-        /// ([`Real::nearest_unit`]).
+        /// [`Self::squared`] about a direction the caller holds, which is
+        /// the frame's `w` as it stands.
         pub(super) fn squared_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
-            Self::seamed_about(w.get(), u)
+            Self::seamed_about(w, u)
         }
 
         /// The frame about `w` whose first axis is the direction `u`,
@@ -524,8 +523,9 @@ mod held {
             }
         }
 
-        fn seamed_about(w: Vec3<T>, u: Vec3<T>) -> Self {
-            let u = square_part(w, u).normalize();
+        fn seamed_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
+            let w = w.get();
+            let u = UnitVec3::along(square_part(w, u)).get();
             let v = over_its_length(w.cross(u));
             Self { u, v, w }
         }
@@ -1205,18 +1205,18 @@ impl<T: Real> RigidMotion<T> {
         self.linear() * x
     }
 
-    /// **The motion acting on a direction**: the direction's stored vector
-    /// through the linear part ([`Mat3`]'s fixed matrix-vector order), the
-    /// image stored as computed.
+    /// **The motion acting on a direction**: the unit vector nearest its
+    /// image through the linear part ([`Mat3`]'s fixed matrix-vector
+    /// order), at an enclosure the image's box.
     #[must_use]
     pub fn turn(self, d: UnitVec3<T>) -> UnitVec3<T> {
-        UnitVec3::image(self.linear() * d.stored())
+        UnitVec3::image(self.linear() * d.get())
     }
 
     /// **A direction swung in this frame's `w`–`u` plane**: `w·c + u·s`,
     /// for `(c, s)` the cosine and sine of one angle off `w` toward `u`
-    /// (a cone's generator, `α` off its axis toward an azimuth), stored as
-    /// computed.
+    /// (a cone's generator, `α` off its axis toward an azimuth), made unit
+    /// as a turned direction is.
     ///
     /// A frame whose `u` is off square to `w` by `δ` swings a direction
     /// `δ·s` off its angle, and nothing here sees that: the frame's own
@@ -1799,13 +1799,13 @@ impl<T: Real> RigidMotion<T> {
         reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
     )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        let [w3, u3] = [w.stored(), u].map(|v| [v.x, v.y, v.z]);
+        let [w3, u3] = [w.get(), u].map(|v| [v.x, v.y, v.z]);
         if [w3, u3]
             .as_flattened()
             .iter()
             .all(|x| x.stated_point().is_some())
         {
-            return Self::squared(origin, w.stored(), u);
+            return Self::squared(origin, w.get(), u);
         }
         Self::squared_about(origin, w, u)
     }
@@ -4667,14 +4667,14 @@ mod motion_rows {
         }
     }
 
-    /// **The action on a direction is the linear part on its vector**,
-    /// read along the image.
+    /// **The action on a direction is the linear part on its unit
+    /// vector**, and the image is made unit.
     #[test]
     fn a_motion_turns_a_direction_into_a_direction() {
         let m = RigidMotion::rotation(unit(Vec3::new(1.0, 2.0, -0.5)), 0.8).unwrap();
         let v = Vec3::new(-0.2, 0.4, 1.0);
         let turned = m.turn(UnitVec3::along(v));
-        let by_hand = UnitVec3::along(m.linear() * v);
+        let by_hand = UnitVec3::along(m.linear() * UnitVec3::along(v).get());
         assert!(turned.is_exactly(by_hand));
         assert!((turned.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON);
     }
@@ -6365,7 +6365,10 @@ mod mint_rows {
     #[test]
     fn an_exact_factor_keeps_the_other_ones_bits() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::exact_factor");
-        let axes = |m: &RigidMotion<f64>| [m.u(), m.v(), m.w()].map(UnitVec3::get);
+        let axes = |m: &RigidMotion<f64>| {
+            let m = m.linear();
+            [m.c0, m.c1, m.c2]
+        };
         let about_x = |v: Vec3<f64>| Vec3::new(v.x, -v.z, v.y);
         let mut moved = 0usize;
         for _ in 0..fuzz::scaled(400) {
@@ -6638,8 +6641,8 @@ mod mint_rows {
                     "f64: {m:?}"
                 );
                 let dual = m.walk_by(|x| Dual::<f64>::new(x, 0.5 * x));
-                for (axis, w) in [dual.u(), dual.v(), dual.w()].iter().zip(want) {
-                    let c = axis.get();
+                let columns = dual.linear();
+                for (c, w) in [columns.c0, columns.c1, columns.c2].iter().zip(want) {
                     for (x, w) in [c.x, c.y, c.z].iter().zip(w) {
                         assert_eq!(x.value.to_bits(), w.to_bits(), "dual value: {m:?}");
                         assert_eq!(
@@ -6765,15 +6768,17 @@ mod mint_rows {
                 ),
             ];
             for (what, got, value, want) in rows {
-                for (k, v) in [f.u(), f.v(), f.w()].into_iter().enumerate() {
-                    let c = [got.u(), got.v(), got.w()][k].get();
-                    let held = [value.u(), value.v(), value.w()][k].get();
+                let columns = |m: Mat3<f64>| [m.c0, m.c1, m.c2];
+                for (k, v) in columns(f.linear()).into_iter().enumerate() {
+                    let got = got.linear();
+                    let c = [got.c0, got.c1, got.c2][k];
+                    let held = columns(value.linear())[k];
                     assert!(
                         same_bits(c.map(|x| x.value), held),
                         "{what}, axis {k}: the value is the f64 run's; {}",
                         fuzz::replay()
                     );
-                    let off = (c.map(|x| x.deriv) - want(v.get())).norm();
+                    let off = (c.map(|x| x.deriv) - want(v)).norm();
                     assert!(
                         off <= 1e-14,
                         "{what}, axis {k}: {off:e} off the closed form; {}",

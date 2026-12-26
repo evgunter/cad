@@ -36707,15 +36707,6 @@ mod presentation_rows {
         [-v[2], v[0], -v[1]]
     }
 
-    /// Whether the posed straight face's rims are one stored line as
-    /// values: off the origin by a non-dyadic offset its two carriers'
-    /// origins differ by a rounding off the line, so it reads a corner's
-    /// two pieces there (the residue row
-    /// `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`).
-    fn one_line_as_values(p: [f64; 3]) -> bool {
-        p != [0.1, 0.3, -0.7]
-    }
-
     /// Whether the face about vertex 1, sharing `shared`, reads one side.
     fn reads_one_side(f: &(Surface<Interval>, Boundary), shared: &[usize]) -> bool {
         let local = both_rims_and_vertex_1();
@@ -36808,9 +36799,8 @@ mod presentation_rows {
                     ..pose
                 },
             );
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[0, 1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             assert!(
@@ -36831,9 +36821,8 @@ mod presentation_rows {
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
-            assert_eq!(
+            assert!(
                 reads_one_side(&f, &[1]),
-                one_line_as_values(p),
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).

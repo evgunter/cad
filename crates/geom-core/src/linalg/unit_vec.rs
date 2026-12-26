@@ -4,22 +4,22 @@
 //!
 //! # What it holds, and the one read
 //!
-//! A [`UnitVec3`] is a vector over its length, or the image of one under
-//! an isometry: every way in divides ([`Real::unit_along`]), or moves a
-//! direction and stores the image it computed. So what it holds is a unit
-//! vector over the reals, and nothing measures how far its numbers stand
-//! from one: [`UnitVec3::get`], the only way to them, answers the unit
-//! vector nearest them ([`Real::nearest_unit`]). Per scalar:
+//! A [`UnitVec3`] holds a unit vector, and every way in makes it one:
+//! a direction made is a vector over its length ([`Real::unit_along`]),
+//! and a direction moved, the image of a unit vector under an isometry, is
+//! the unit vector nearest the image it computed ([`Real::nearest_unit`]).
+//! So nothing claims that three numbers are unit, nothing measures how far
+//! from unit they are, and [`UnitVec3::get`], the only way to them, divides
+//! nothing. Per scalar:
 //!
-//! - at `f64`, making divides, and the read divides again what a move
-//!   rounded;
+//! - at `f64`, making and moving both divide by the length;
 //! - at `Interval`, making gives each component's range over the vector's
 //!   box, found at two of its corners, which is narrower than the quotient
-//!   of the component's box by the length's; a move's box holds the image
-//!   of each member, and the read is the box;
-//! - at a dual or a form in symbols, the base scalar's value over the
-//!   held vector's own derivative or form. So a direction that a motion
-//!   turned keeps the form of the turned vector, with no root of its
+//!   of the component's box by the length's; a move keeps the image's box,
+//!   which holds the image of each member;
+//! - at a dual or a form in symbols, a move keeps the base scalar's value
+//!   over the image's own derivative or form. So a direction that a motion
+//!   turned has the form of the turned vector, with no root of its
 //!   length, which the symbolic tier cannot fold to one: it does not know
 //!   a frame's axes orthonormal.
 //!
@@ -40,10 +40,9 @@
 //!   it, beside the chord's length, and [`UnitVec3::stated`] is a file's:
 //!   `None` where the numbers name no direction.
 //! - A direction moved: [`RigidMotion::turn`](super::RigidMotion::turn)
-//!   and [`Reflection::turn`](super::Reflection::turn) store the image of
-//!   the stored vector, [`RigidMotion::swing`](super::RigidMotion::swing)
-//!   one frame's combination of its axes, and a frame hands out an axis as
-//!   it stores it. No door takes a bare matrix, so no map that shears
+//!   and [`Reflection::turn`](super::Reflection::turn) take its image,
+//!   [`RigidMotion::swing`](super::RigidMotion::swing) one frame's
+//!   combination of its axes, and a frame hands out an axis. No door takes a bare matrix, so no map that shears
 //!   reaches a direction.
 //! - `-u`, [`UnitVec3::reversed`], [`UnitVec3::turned_toward`] and
 //!   [`UnitVec3::signed_permutation`]: exact at every scalar.
@@ -76,8 +75,8 @@ use crate::predicate::{ArmEnds, Band, Decide, Indeterminate, Lever, Margin, Sign
 use crate::real::{Real, is_finite_length};
 
 /// **A direction that cannot be read unnormalized** ([module
-/// docs](self)): the field is private and every way in divides by the
-/// length or moves a direction, so a plane normal or an axis direction held here reads unit as
+/// docs](self)): the field is private and every way in makes it unit,
+/// so a plane normal or an axis direction held here reads unit as
 /// a property of the TYPE, not of the caller's diligence, and it stays so
 /// after it is copied back out of whatever structure holds it.
 ///
@@ -355,38 +354,22 @@ impl UnitVec3<f64> {
 }
 
 impl<T: Real> UnitVec3<T> {
-    /// **The unit vector**: the one nearest the stored numbers
-    /// ([`Real::nearest_unit`]), the only way to them. Poison where the
+    /// **The unit vector**, the only way to its numbers. Poison where the
     /// direction was made along none.
     #[must_use]
     pub fn get(self) -> Vec3<T> {
-        let [x, y, z] = T::nearest_unit([self.0.x, self.0.y, self.0.z]);
-        Vec3::new(x, y, z)
-    }
-
-    /// The numbers as stored: for an operation that moves them and stores
-    /// the image, and for the constructions that take their length out
-    /// themselves (a frame's squaring).
-    pub(in crate::linalg) fn stored(self) -> Vec3<T> {
         self.0
     }
 
-    /// **An isometry's image of a direction, or a frame's axis**, stored as
-    /// computed: `v` is a unit vector over the reals because the caller's
-    /// map keeps length. Reachable from this module's siblings alone, whose
-    /// types hold the isometries ([`RigidMotion`](super::RigidMotion),
+    /// **An isometry's image of a direction, or a frame's axis**: the unit
+    /// vector nearest `v` ([`Real::nearest_unit`]), which is unit over the
+    /// reals because the caller's map keeps length. Reachable from this
+    /// module's siblings alone, whose types hold the isometries
+    /// ([`RigidMotion`](super::RigidMotion),
     /// [`Reflection`](super::Reflection)).
     pub(in crate::linalg) fn image(v: Vec3<T>) -> Self {
-        Self(v)
-    }
-
-    /// **Whether `other` is held as the same numbers**, each pair read
-    /// by `same`: a comparison of what is stored, for a reader that asks
-    /// whether two records are one.
-    #[must_use]
-    pub fn states_as(self, other: Self, same: impl Fn(T, T) -> bool) -> bool {
-        let (a, b) = (self.0, other.0);
-        same(a.x, b.x) && same(a.y, b.y) && same(a.z, b.z)
+        let [x, y, z] = T::nearest_unit([v.x, v.y, v.z]);
+        Self(Vec3::new(x, y, z))
     }
 
     /// An orthonormal basis completing this direction to a
@@ -1484,7 +1467,7 @@ mod stored_rows {
                     d = mirror.turn(d);
                 }
                 assert!((d.get().norm() - 1.0).abs() <= 2.0 * f64::EPSILON, "{d:?}");
-                worst = worst.max((d.stored().norm() - 1.0).abs());
+                worst = worst.max((d.get().norm() - 1.0).abs());
             }
             assert!(worst > 8.0 * f64::EPSILON, "the row's reach: {worst:e}");
         }

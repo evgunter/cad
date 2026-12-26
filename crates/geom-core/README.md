@@ -557,14 +557,13 @@ or moved.
 
 Today a direction is made by deciding that a vector has one and dividing
 by its length, at `Interval` by each component's range over the box.
-Every vector of finite nonzero length is a direction exactly. An
-operation that moves a direction keeps its length over the reals, so it
-stores the image that it computed, and nothing makes that unit again.
-The read answers the unit vector nearest what is stored: at `f64` it
-divides again, and at `Interval` and in symbols it is the stored box or
-form. A read that took the root of a moved direction's length in symbols
-would part a moved line from its moved vertex, since the symbolic tier
-does not know that a frame's axes are orthonormal.
+An operation that moves a direction keeps its length over the reals, so
+the moved direction is the unit vector nearest the image: at `f64` the
+image over its length, and at `Interval` and in symbols the image's own
+box or form. So no read divides. A direction that took the root of its
+image's length in symbols would part a moved line from its moved vertex,
+since the symbolic tier does not know that a frame's axes are
+orthonormal.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
