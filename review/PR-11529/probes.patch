@@ -1,0 +1,117 @@
+diff --git a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+index a329c3a74e4..41af5715d36 100644
+--- a/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
++++ b/crates/step-import/tests/each_length_is_read_in_its_own_contexts_unit.rs
+@@ -852,3 +852,112 @@ fn a_placed_wireframe_is_copied_and_moved_with_its_assembly() {
+         }
+     }
+ }
++
++// ---- review probes, PR 11529 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod r1529 {
++    use super::*;
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
++    /// The cube at 0..1 mm, placed nowhere, with `records` beside it.
++    fn beside(records: &str) -> String { append(&cube_alone(), &format!("{records}\n")) }
++    fn say(name: &str, text: &str) {
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import(text)));
++        let s = match r {
++            Ok(Ok(b)) => { let d = format!("{b:?}"); let said = d.rfind("passed_over: [").map_or(String::new(), |i| cut(d[i..].replace("representation", "rep"), 420)); match b { StepImport::Wireframe { curves, .. } => format!("ok wire {} {said}", curves.len()), b => { let (e, _) = boxes(b); format!("ok {:?} {said}", e.iter().map(|e| e.0.map(|v| v.round())).collect::<Vec<_>>()) } } }
++            Ok(Err(e)) => format!("REF {}", cut(e.render(), 250)), Err(_) => "PANIC".into() };
++        println!("P {name} | {s}");
++    }
++    const SHEET: &str = "#901 = CARTESIAN_POINT('',(0.,0.,5.));\n#902 = AXIS2_PLACEMENT_3D('',#901,$,$);\n#903 = PLANE('',#902);\n#904 = CIRCLE('',#902,1.);\n#905 = CARTESIAN_POINT('',(1.,0.,5.));\n#906 = VERTEX_POINT('',#905);\n#907 = EDGE_CURVE('',#906,#906,#904,.T.);\n#908 = ORIENTED_EDGE('',*,*,#907,.T.);\n#909 = EDGE_LOOP('',(#908));\n#910 = FACE_OUTER_BOUND('',#909,.T.);\n#920 = ADVANCED_FACE('',(#910),#903,.T.);\n";
++    const RAT: &str = "( BOUNDED_SURFACE() B_SPLINE_SURFACE(1,1,((#12,#905),(#901,#905)),.UNSPECIFIED.,.F.,.F.,.F.) B_SPLINE_SURFACE_WITH_KNOTS((2,2),(2,2),(0.,1.),(0.,1.),.UNSPECIFIED.) GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_SURFACE(((1.,1.),(1.,2.))) REPRESENTATION_ITEM('') SURFACE() )";
++    const FAR: &str = "#962 = AXIS2_PLACEMENT_3D('',#963,$,$);\n#963 = CARTESIAN_POINT('',(5.,0.,0.));\n#960 = REPRESENTATION_MAP(#11,#36);\n";
++    /// One item in a representation of each spelling.
++    #[test]
++    fn r1529_items() {
++        let in_rep = |kw: &str, item: &str| format!("{SHEET}#931 = {item};\n#940 = {kw}('',(#931),#187);");
++        let gb = "GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION"; let cplx = |item: &str| format!("{SHEET}{FAR}#931 = {item};\n#940 = ( REPRESENTATION('',(#931),#187) SHAPE_REPRESENTATION() );");
++        // shape stated by a complex record
++        say("surface, simple, in a shape's rep", &beside(&in_rep(gb, "PLANE('',#902)")));
++        say("surface, rational (a complex record), in a shape's rep", &beside(&in_rep(gb, RAT)));
++        say("surface, rational, in a set", &beside(&format!("{SHEET}#932 = {RAT};\n{}", "#931 = GEOMETRIC_SET('',(#932));\n#940 = GEOMETRICALLY_BOUNDED_SURFACE_SHAPE_REPRESENTATION('',(#931),#187);")));
++        say("mapped copy 5 mm off, simple", &beside(&cplx("MAPPED_ITEM('',#960,#962)")));
++        say("mapped copy 5 mm off, a complex record", &beside(&cplx("( GEOMETRIC_REPRESENTATION_ITEM() MAPPED_ITEM(#960,#962) REPRESENTATION_ITEM('') )")));
++        say("face, a complex record", &beside(&cplx("( ADVANCED_FACE() FACE('',(#910)) FACE_SURFACE(#903,.T.) GEOMETRIC_REPRESENTATION_ITEM() REPRESENTATION_ITEM('') TOPOLOGICAL_REPRESENTATION_ITEM() )")));
++        say("extruded solid, a complex record", &beside(&cplx("( EXTRUDED_AREA_SOLID(#13,1.) GEOMETRIC_REPRESENTATION_ITEM() REPRESENTATION_ITEM('') SOLID_MODEL() SWEPT_AREA_SOLID(#903) )")));
++        say("triangulated set repositioned, a complex record", &beside(&format!("#950 = COORDINATES_LIST('',3,((0.,0.,9.),(1.,0.,9.),(0.,1.,9.)));\n#952 = TRIANGULATED_SURFACE_SET('',#950,3,((0.,0.,1.)),(),((1,2,3)));\n{SHEET}#931 = ( GEOMETRIC_REPRESENTATION_ITEM() REPOSITIONED_TESSELLATED_ITEM(#902) REPRESENTATION_ITEM('') TESSELLATED_GEOMETRIC_SET((#952)) TESSELLATED_ITEM() );\n#940 = TESSELLATED_SHAPE_REPRESENTATION('',(#931),#187);")));
++        say("mapped source of a rational surface, off", &beside(&format!("{SHEET}#962 = AXIS2_PLACEMENT_3D('',#963,$,$);\n#963 = CARTESIAN_POINT('',(5.,0.,0.));\n#932 = {RAT};\n#941 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#932),#187);\n#960 = REPRESENTATION_MAP(#11,#941);\n#931 = MAPPED_ITEM('',#960,#962);\n#940 = ( REPRESENTATION('',(#931),#187) SHAPE_REPRESENTATION() );")));
++        // things that are no shape, in a shape's representation
++        for (n, i) in [("direction", "DIRECTION('',(0.,0.,1.))"), ("vector", "VECTOR('',#13,1.)"), ("planar box", "PLANAR_BOX('',1.,1.,#902)"), ("edge loop", "EDGE_LOOP('',(#908))"), ("oriented edge", "ORIENTED_EDGE('',*,*,#907,.T.)"), ("path", "PATH('',(#908))"), ("vertex shell", "VERTEX_SHELL('',#909)"), ("wire shell", "WIRE_SHELL('',(#909))"), ("curve replica", "CURVE_REPLICA('',#904,#902)"), ("point replica", "POINT_REPLICA('',#901,#902)"), ("degenerate pcurve", "DEGENERATE_PCURVE('',#903,#902)"), ("boundary curve", "BOUNDARY_CURVE('',(#904),.F.)"), ("tessellated edge", "TESSELLATED_EDGE('',#950,$,(1,2))"), ("tessellated wire", "TESSELLATED_WIRE('',(#950),$)"), ("tessellated vertex", "TESSELLATED_VERTEX('',#950,$,1)"), ("callout, tolerance", "GEOMETRICAL_TOLERANCE_CALLOUT('',(#904))"), ("callout, datum", "DATUM_FEATURE_CALLOUT('',(#904))"), ("defined symbol", "DEFINED_SYMBOL('',#902,#902)"), ("fill area", "ANNOTATION_FILL_AREA('',(#904))"), ("over-riding style by context", "CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM('',(),#37,#37,())")] {
++            say(&format!("no shape: {n}"), &beside(&in_rep("SHAPE_REPRESENTATION_WITH_PARAMETERS", i)));
++        }
++        for (kw, i) in [("PLANAR_SHAPE_REPRESENTATION", "PLANE('',#902)"), ("DIRECTION_SHAPE_REPRESENTATION", "DIRECTION('',(0.,0.,1.))"), ("FACE_SHAPE_REPRESENTATION", "AXIS2_PLACEMENT_3D('',#901,$,$)"), ("PATH_SHAPE_REPRESENTATION", "TRIMMED_CURVE('',#904,(#905),(#905),.T.,.CARTESIAN.)"), ("CONSTRUCTIVE_GEOMETRY_REPRESENTATION", "SHELL_BASED_SURFACE_MODEL('',())"), ("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION", "CONTEXT_DEPENDENT_OVER_RIDING_STYLED_ITEM('',(),#37,#37,())"), ("REPRESENTATION", "CARTESIAN_POINT('centre point',(0.5,0.5,0.5))")] { say(&format!("a {kw} of {}", i.split('(').next().unwrap()), &beside(&in_rep(kw, i))); }
++        // representations whose names do not end so
++        for kw in ["DRAUGHTING_MODEL", "PRESENTATION_VIEW", "PRESENTATION_AREA", "TESSELLATED_SHAPE_REPRESENTATION_WITH_ACCURACY_PARAMETERS", "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_AREA"] {
++            let tail = if kw.contains("ACCURACY") { ",()" } else { "" };
++            for (n, i) in [("curve set", "GEOMETRIC_SET('',(#904))"), ("solid's tessellation", "TESSELLATED_SOLID('',(#952),#37)"), ("loose surface", "PLANE('',#902)"), ("loose triangles", "TESSELLATED_GEOMETRIC_SET('',(#953))")] { say(&format!("{kw} of a {n}"), &beside(&format!("{SHEET}#950 = COORDINATES_LIST('',3,((0.,0.,9.),(1.,0.,9.),(0.,1.,9.)));\n#952 = TRIANGULATED_FACE('',#950,3,((0.,0.,1.)),$,(),((1,2,3)));\n#953 = TRIANGULATED_SURFACE_SET('',#950,3,((0.,0.,1.)),(),((1,2,3)));\n#931 = {i};\n#940 = {kw}('',(#931),#187{tail});"))); }
++        }
++        // tessellated solid linked face by face, with edges that are not
++        say("tessellated solid, faces linked, an edge not", &beside("#950 = COORDINATES_LIST('',3,((0.,0.,0.),(1.,0.,0.),(0.,1.,0.)));\n#951 = TRIANGULATED_FACE('',#950,3,((0.,0.,1.)),#39,(),((1,2,3)));\n#952 = TESSELLATED_EDGE('',#950,$,(1,2));\n#953 = TESSELLATED_SOLID('',(#951,#952),$);\n#954 = TESSELLATED_SHAPE_REPRESENTATION('',(#953),#187);"));
++        // bodies in nothing
++        for (n, i) in [("faceted brep", "FACETED_BREP('',#38)"), ("solid replica", "SOLID_REPLICA('',#37,#902)"), ("boolean result", "BOOLEAN_RESULT('',.UNION.,#37,#37)"), ("block", "BLOCK('',#902,1.,1.,1.)"), ("open shell", "OPEN_SHELL('',(#920))"), ("face", "FACE_SURFACE('',(#910),#903,.T.)"), ("tessellated face", "TRIANGULATED_FACE('',#950,3,(),$,(),())"), ("half space", "HALF_SPACE_SOLID('',#903,.T.)")] { say(&format!("in no representation: {n}"), &beside(&format!("{SHEET}#950 = COORDINATES_LIST('',3,((0.,0.,9.),(1.,0.,9.),(0.,1.,9.)));\n#931 = {i};"))); }
++        // a drawing's representation maps the part, in a context with no unit
++        for (n, ctx) in [("the part's context", "#187"), ("a context with no unit", "#941"), ("inches", "#942")] { say(&format!("a presentation maps the part, {n}"), &beside(&format!("{UNITS}{FAR}#941 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) REPRESENTATION_CONTEXT('','') );\n#942 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#9002)) REPRESENTATION_CONTEXT('','') );\n#931 = MAPPED_ITEM('',#960,#11);\n#940 = MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(#931),{ctx});"))); }
++        say("a camera's usage maps the part", &beside(&format!("{SHEET}#960 = CAMERA_USAGE(#11,#36);\n#931 = MAPPED_ITEM('',#960,#11);\n#940 = SYMBOL_REPRESENTATION('',(#931),#187);")));
++        say("a saved view maps the part, a complex model", &beside("#960 = REPRESENTATION_MAP(#11,#36);\n#931 = MAPPED_ITEM('',#960,#11);\n#940 = ( CHARACTERIZED_OBJECT(*,*) CHARACTERIZED_REPRESENTATION() DRAUGHTING_MODEL() REPRESENTATION('',(#931,#11),#187) SHAPE_REPRESENTATION() TESSELLATED_SHAPE_REPRESENTATION() );"));
++        // the part is placed 5 mm off, and a second representation maps it where its own has it
++        { let mut a = Assembly::new(); let root = a.holder(&[MM]); a.place(CUBE, root, At([5., 0., 0.], X)); let t = a.text(&cube_alone()); say("placed off, and mapped at its own place", &append(&t, "#960 = REPRESENTATION_MAP(#11,#36);\n#931 = MAPPED_ITEM('',#960,#11);\n#940 = ( REPRESENTATION('',(#931),#187) SHAPE_REPRESENTATION() );\n")); }
++    }
++    /// `n` occurrences 700.. of the cube's product by the root's.
++    fn uses(n: u64) -> String { (0..n).map(|i| format!("#{} = NEXT_ASSEMBLY_USAGE_OCCURRENCE('{i}','','',#5,#31,$);\n", 700 + i)).collect() }
++    fn rel(id: u64, x: f64, rep: u64, into: u64, occ: Option<u64>) -> String {
++        let l = occ.map_or(String::new(), |o| format!("#{} = CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{id},#{});\n#{} = PRODUCT_DEFINITION_SHAPE('','',#{o});\n", id + 1, id + 2, id + 2));
++        format!("#{id} = ( REPRESENTATION_RELATIONSHIP('','',#{rep},#{into}) REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{}) SHAPE_REPRESENTATION_RELATIONSHIP() );\n#{} = ITEM_DEFINED_TRANSFORMATION('','',#11,#{});\n#{} = AXIS2_PLACEMENT_3D('',#{},$,$);\n#{} = CARTESIAN_POINT('',({x:?},0.,0.));\n{l}", id + 3, id + 3, id + 4, id + 4, id + 5, id + 5)
++    }
++    #[test]
++    fn r1529_uses() {
++        let p = |id, x, o| rel(id, x, 36, 10, o);
++        say("two uses, two placements linked to the first", &beside(&(uses(2) + &p(800, 5., Some(700)) + &p(810, 10., Some(700)))));
++        say("two uses, three placements linked to the first", &beside(&(uses(2) + &p(800, 5., Some(700)) + &p(810, 10., Some(700)) + &p(820, 15., Some(700)))));
++        say("one use, two placements", &beside(&(uses(1) + &p(800, 5., Some(700)) + &p(810, 10., Some(700)))));
++        say("no use, two placements", &beside(&(p(800, 5., None) + &p(810, 10., None))));
++        // sub-assembly S (#750, rep #751) used `s` times in the root, the cube `c` times in it
++        let sub = "#750 = PRODUCT_DEFINITION('design','',#6,#9);\n#751 = SHAPE_REPRESENTATION('',(#11),#187);\n#752 = PRODUCT_DEFINITION_SHAPE('','',#750);\n#753 = SHAPE_DEFINITION_REPRESENTATION(#752,#751);\n";
++        for (s, sp, c, cp) in [(1, 1, 1, 1), (2, 2, 2, 2), (3, 3, 2, 2), (2, 1, 1, 1), (1, 1, 2, 1), (1, 0, 1, 1), (2, 2, 1, 0)] { for linked in [true, false] {
++            let mut t = sub.to_owned(); for i in 0..s { t += &format!("#{} = NEXT_ASSEMBLY_USAGE_OCCURRENCE('s{i}','','',#5,#750,$);\n", 760 + i) } for i in 0..c { t += &format!("#{} = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c{i}','','',#750,#31,$);\n", 770 + i) }
++            for i in 0..sp { t += &rel(800 + 10 * i, 100.0 * (i + 1) as f64, 751, 10, linked.then_some(760 + i)) } for i in 0..cp { t += &rel(900 + 10 * i, 5.0 * (i + 1) as f64, 36, 751, linked.then_some(770 + i)) }
++            say(&format!("sub used {s} placed {sp}, cube used {c} placed {cp}, linked {linked}"), &beside(&t));
++        } }
++        // the cube used once in the root and once in S, both placements into S
++        for linked in [true, false] { say(&format!("used in the root and in S, placed twice in S, linked {linked}"), &beside(&(sub.to_owned() + "#760 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('s','','',#5,#750,$);\n#770 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c','','',#750,#31,$);\n#771 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('d','','',#5,#31,$);\n" + &rel(800, 100., 751, 10, linked.then_some(760)) + &rel(900, 5., 36, 751, linked.then_some(770)) + &rel(910, 10., 36, 751, linked.then_some(771))))); }
++        // two product definitions share the cube's representation, one unlinked placement for the two
++        say("two products of one representation, one placement", &beside(&("#740 = PRODUCT_DEFINITION('design','',#6,#9);\n#741 = PRODUCT_DEFINITION_SHAPE('','',#740);\n#742 = SHAPE_DEFINITION_REPRESENTATION(#741,#36);\n#700 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#31,$);\n#701 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#740,$);\n".to_owned() + &p(800, 5., None))));
++        say("two products of one representation, one placement linked", &beside(&("#740 = PRODUCT_DEFINITION('design','',#6,#9);\n#741 = PRODUCT_DEFINITION_SHAPE('','',#740);\n#742 = SHAPE_DEFINITION_REPRESENTATION(#741,#36);\n#700 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#31,$);\n#701 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#740,$);\n".to_owned() + &p(800, 5., Some(700)))));
++        // a part of no shape in this file, used beside the cube
++        let empty = "#740 = PRODUCT_DEFINITION('design','',#6,#9);\n#701 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#740,$);\n#702 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b2','','',#5,#740,$);\n";
++        say("a part of no shape used twice beside the cube", &beside(&(uses(1) + empty + &p(800, 5., Some(700)))));
++        // the same, its representation related to the root's as the cube's is, with no transform
++        say("a part of no shape used twice, every representation related to the root's", &beside(&(uses(1) + empty + "#743 = PRODUCT_DEFINITION_SHAPE('','',#740);\n#744 = SHAPE_REPRESENTATION('',(#11),#187);\n#745 = SHAPE_DEFINITION_REPRESENTATION(#743,#744);\n#746 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#744,#10);\n#747 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#36,#10);\n")));
++        for kw in ["PROMISSORY_USAGE_OCCURRENCE", "ASSEMBLY_COMPONENT_USAGE"] { say(&format!("a second use as {kw}"), &beside(&(uses(1) + &format!("#701 = {kw}('b','','',#5,#31,$);\n") + &p(800, 5., Some(700))))); }
++        for q in ["COUNT_MEASURE(1.)", "PARAMETER_VALUE(1.)", "CONTEXT_DEPENDENT_MEASURE(1.)", "RATIO_MEASURE(1.)", "NUMERIC_MEASURE(1.)", "COUNT_MEASURE(1.E300)"] { say(&format!("one placed, quantity {q}"), &beside(&format!("#700 = QUANTIFIED_ASSEMBLY_COMPONENT_USAGE('q','','',#5,#31,$,#701);\n#701 = MEASURE_WITH_UNIT({q},#188);\n{}", p(800, 5., Some(700))))); }
++        // a quantity by a complex measure, as every measure with a unit of its own is written
++        say("one placed, quantity 1 in a complex record", &beside(&format!("#700 = QUANTIFIED_ASSEMBLY_COMPONENT_USAGE('q','','',#5,#31,$,#701);\n#701 = ( COUNT_MEASURE_WITH_UNIT() MEASURE_REPRESENTATION_ITEM() MEASURE_WITH_UNIT(COUNT_MEASURE(1.),#188) REPRESENTATION_ITEM('q') );\n{}", p(800, 5., Some(700)))));
++    }
++    #[test]
++    fn r1529_cost() {
++        for n in [500u64, 1000, 2000, 4000] {
++            // a chain of n products of no shape, each used once in the next, the cube at the bottom
++            let mut t = String::new(); let mut below = 31; for i in 0..n { let d = 1_000_000 + 2 * i; t += &format!("#{d} = PRODUCT_DEFINITION('','',#6,#9);\n#{} = NEXT_ASSEMBLY_USAGE_OCCURRENCE('','','',#{d},#{below},$);\n", d + 1); below = d; } let s = std::time::Instant::now(); let r = import(&beside(&t)); println!("T chain {n}: {:?} {}", s.elapsed(), r.is_ok());
++            // n parts of no shape, each representation related to the root's
++            let mut t = String::new(); for i in 0..n { let d = 1_000_000 + 10 * i; t += &format!("#{d} = PRODUCT_DEFINITION('','',#6,#9);\n#{} = PRODUCT_DEFINITION_SHAPE('','',#{d});\n#{} = SHAPE_REPRESENTATION('',(#11),#187);\n#{} = SHAPE_DEFINITION_REPRESENTATION(#{},#{});\n#{} = SHAPE_REPRESENTATION_RELATIONSHIP('','',#{},#10);\n#{} = NEXT_ASSEMBLY_USAGE_OCCURRENCE('','','',#5,#{d},$);\n", d + 1, d + 2, d + 3, d + 1, d + 2, d + 4, d + 2, d + 5); } let s = std::time::Instant::now(); let r = import(&beside(&t)); println!("T star {n}: {:?} {}", s.elapsed(), r.is_ok());
++        }
++    }
++    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).unwrap() { let p = e.unwrap().path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|e| e == "step" || e == "stp") { out.push(p) } } }
++    #[test]
++    fn r1529_corpus() {
++        let mut fs = Vec::new(); let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")); walk(&root.join("tests/fixtures"), &mut fs); walk(&root.join("../step-export/tests/fixtures"), &mut fs); fs.sort();
++        for f in fs { let Ok(text) = std::fs::read_to_string(&f) else { println!("P {} | not utf8", f.display()); continue }; let n = f.strip_prefix(root.parent().unwrap()).unwrap_or(&f).display().to_string();
++            for eps_in in [None, Some(1e-6)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| import_step(&text, &ImportOptions { eps_in, ..ImportOptions::default() }, Tol::witness())));
++            let s = match r { Ok(Ok(i)) => { let d = format!("{i:?}"); let (d, said) = d.rfind(", passed_over: [").map_or((d.as_str(), ""), |i| d.split_at(i)); let d = d.trim_end_matches([' ', '}']); let mut h = 0xcbf29ce484222325u64; for b in d.bytes() { h ^= u64::from(b); h = h.wrapping_mul(0x100000001b3) } if said.len() > 22 { println!("S {n} {}", cut(said.to_owned(), 700)) } format!("ok {} {h:x}", d.len()) } Ok(Err(e)) => format!("REF {}", cut(e.render(), 200)), Err(_) => "PANIC".into() };
++            println!("P {n} {eps_in:?} | {s}"); } }
++    }
++}

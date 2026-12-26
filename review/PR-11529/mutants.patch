@@ -1,0 +1,147 @@
+diff --git a/crates/step-import/src/entities/said.rs b/crates/step-import/src/entities/said.rs
+index 0680e1329e3..d4f8e534fcf 100644
+--- a/crates/step-import/src/entities/said.rs
++++ b/crates/step-import/src/entities/said.rs
+@@ -47,7 +47,7 @@ fn references(instance: &Instance) -> Vec<u64> {
+ fn no_shape(kw: &str) -> bool {
+     kw.starts_with("AXIS")
+         || matches!(kw, "STYLED_ITEM" | "OVER_RIDING_STYLED_ITEM")
+-        || kw.ends_with("REPRESENTATION_ITEM")
++        || (if crate::m(1) { kw != "REPRESENTATION_ITEM" && kw != "GEOMETRIC_REPRESENTATION_ITEM" } else { true }) && kw.ends_with("REPRESENTATION_ITEM")
+ }
+ 
+ /// Whether `kw` states a curve, a point or an annotation: it is somewhere,
+@@ -168,7 +168,7 @@ impl Items<'_, '_> {
+     /// to one. A tessellation that is linked to none may be of anything.
+     fn restates(&mut self, id: u64, levels: usize) -> bool {
+         if self.held.contains(&id) {
+-            return true;
++            return !crate::m(15);
+         }
+         if let Some(&known) = self.restated.get(&id) {
+             return known;
+@@ -188,7 +188,7 @@ impl Items<'_, '_> {
+             })
+         };
+         let answer = if tessellated(instance) {
+-            if parts.iter().any(|part| self.held.contains(part)) {
++            if !crate::m(2) && parts.iter().any(|part| self.held.contains(part)) {
+                 true
+             } else {
+                 parts.retain(|part| self.file.data.get(part).is_some_and(tessellated));
+@@ -216,7 +216,7 @@ impl Items<'_, '_> {
+                 let instance = self.r.instance(rep, item)?;
+                 if let Some((_, [_, map])) = mapped(instance) {
+                     let (_, source) = self.map_of(item, *map)?;
+-                    if seen.insert(source) {
++                    if seen.insert(source) && !crate::m(14) {
+                         left.push(source);
+                     }
+                 } else if !any(instance, |kw| no_shape(kw) || no_material(kw)) {
+@@ -254,7 +254,7 @@ impl Items<'_, '_> {
+         if !self.states_a_shape(id, source)? {
+             return Ok(Some(PassedOverWhy::NoMaterial));
+         }
+-        for frame in [origin, target] {
++        for frame in if crate::m(4) { vec![] } else { vec![origin, target] } {
+             if !any(self.r.instance(id, frame)?, |kw| kw == "AXIS2_PLACEMENT_3D") {
+                 return Ok(None);
+             }
+@@ -265,7 +265,7 @@ impl Items<'_, '_> {
+         let (_, identity, _) = self
+             .r
+             .placed_pair(id, (source, origin), (into, target), band)?;
+-        Ok(identity.then_some(PassedOverWhy::Restated))
++        Ok((identity || crate::m(5)).then_some(PassedOverWhy::Restated))
+     }
+ }
+ 
+@@ -334,7 +334,7 @@ pub(super) fn unread(
+             };
+             let why = match why {
+                 Some(why) => why,
+-                None if shape => {
++                None if shape && !crate::m(8) => {
+                     return Err(StepImportError::UnsupportedEntity {
+                         id: item,
+                         keyword: instance_name(&named.records),
+@@ -343,7 +343,7 @@ pub(super) fn unread(
+                 None => PassedOverWhy::NotThePartsShape,
+             };
+             reach(file, [item], &mut stated);
+-            if said.insert(item) {
++            if said.insert(item) || crate::m(17) {
+                 r.pass_over(PassedOver {
+                     id: item,
+                     keyword: instance_name(&named.records),
+@@ -354,7 +354,7 @@ pub(super) fn unread(
+         }
+     }
+     let orphan = file.data.iter().find(|&(id, instance)| {
+-        any(instance, body) && !items.held.contains(id) && !stated.contains(id)
++        !crate::m(6) && any(instance, body) && !items.held.contains(id) && (crate::m(7) || !stated.contains(id))
+     });
+     if let Some((&id, _)) = orphan {
+         return Err(StepImportError::Structure {
+@@ -515,7 +515,7 @@ pub(super) fn occurrences(
+         let mut left = vec![rep];
+         while let Some(rep) = left.pop() {
+             if reps.insert(rep) {
+-                left.extend(equated.get(&rep).into_iter().flatten());
++                if !crate::m(12) { left.extend(equated.get(&rep).into_iter().flatten()); }
+             }
+         }
+     }
+@@ -533,7 +533,7 @@ pub(super) fn occurrences(
+         *unlinked.entry(edge.rep).or_default() += 1;
+     }
+     for (&part, uses) in &uses {
+-        if !has_content(part, &parts_of, &reps_of, roots) {
++        if !crate::m(10) && !has_content(part, &parts_of, &reps_of, roots) {
+             continue;
+         }
+         // The spare placements answer for the first uses in the file.
+@@ -546,10 +546,10 @@ pub(super) fn occurrences(
+         let (mut total, mut unplaced, mut first) = (0_usize, 0_usize, None);
+         for &(occurrence, stated) in uses {
+             let many = stated.map_or(Ok(1), |q| quantity(r, occurrence, q))?;
+-            total = total.saturating_add(many);
++            total = if crate::m(16) { many } else { total.saturating_add(many) };
+             let left = many.saturating_sub(placed.get(&occurrence).copied().unwrap_or(0));
+             let missing = left.saturating_sub(spare);
+-            spare = spare.saturating_sub(left);
++            if !crate::m(9) { spare = spare.saturating_sub(left); }
+             if missing > 0 {
+                 unplaced = unplaced.saturating_add(missing);
+                 first.get_or_insert(occurrence);
+@@ -568,7 +568,7 @@ pub(super) fn occurrences(
+         }
+         // A relationship with no transform says that the part stands in its
+         // holder where it stands in its own representation.
+-        if unmoved.contains(&occurrence) {
++        if !crate::m(13) && unmoved.contains(&occurrence) {
+             continue;
+         }
+         r.pass_over(PassedOver {
+@@ -637,7 +637,7 @@ fn has_content(
+         if reps.is_some_and(|reps| reps.iter().any(|rep| roots.reps.contains_key(rep))) {
+             return true;
+         }
+-        left.extend(parts_of.get(&part).into_iter().flatten());
++        if !crate::m(11) { left.extend(parts_of.get(&part).into_iter().flatten()); }
+     }
+     false
+ }
+diff --git a/crates/step-import/src/lib.rs b/crates/step-import/src/lib.rs
+index 0e1ac2b900e..daf189111c6 100644
+--- a/crates/step-import/src/lib.rs
++++ b/crates/step-import/src/lib.rs
+@@ -1618,3 +1618,8 @@ mod promotion_ledger_rows {
+         );
+     }
+ }
++
++pub(crate) fn m(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == k
++}
