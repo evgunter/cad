@@ -74,6 +74,7 @@ fn prism(doc: ProfileDoc, cx: f64, distance: Formula) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     )
 }
@@ -177,7 +178,7 @@ fn p_round_trip<T: OwnRecord>(doc: ProfileDoc, what: &str) {
 
 /// `reads` as a list's entries: a plain read of a yield spliced in
 /// whole, `…xs`, any other read one body.
-fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<BodyRead<Formula>> {
+fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<Formula> {
     let spliced = |read: &BodyRead<Formula>| {
         read.at.is_empty()
             && matches!(&read.read, Operand::Node(node)
@@ -187,7 +188,7 @@ fn entries(doc: &ProfileDoc, reads: Vec<BodyRead<Formula>>) -> Bodies<BodyRead<F
         reads
             .into_iter()
             .map(|read| match spliced(&read) {
-                true => editor_core::Spell::All(read),
+                true => editor_core::Spell::all(read),
                 false => editor_core::Spell::One(read),
             })
             .collect(),

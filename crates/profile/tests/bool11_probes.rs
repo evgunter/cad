@@ -271,10 +271,10 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     }
 }
 
-/// The refusal's message names the declared intent and the measured
+/// The refusal's message names the leg, its line and the measured
 /// miss — a build cannot see a message, so a row does.
 #[test]
-fn the_off_ray_message_names_the_intent_and_the_miss() {
+fn the_off_ray_message_names_the_line_and_the_miss() {
     let t = Tol::witness();
     let (_, eps_input) = band();
     let err = Open
@@ -286,10 +286,10 @@ fn the_off_ray_message_names_the_intent_and_the_miss() {
         .continue_to(Point2::new(2.0, 1000.0 * eps_input), t)
         .expect_err("definitely off the ray");
     let msg = err.to_string();
-    assert!(msg.contains("declared straight continuation"), "{msg}");
+    assert!(msg.contains("this straight leg's target"), "{msg}");
     assert!(msg.contains("not on its run's line"), "{msg}");
     assert!(msg.contains("across the line"), "{msg}");
-    assert!(msg.contains("line_to"), "{msg}");
+    assert!(msg.contains("\"line to\""), "{msg}");
     // A definite arm names no tolerance lever (D4 ¶1 (i)).
     assert!(!msg.contains("tolerance"), "{msg}");
 }
@@ -537,7 +537,7 @@ fn run_through(
 }
 
 /// **The band's guarantee is PER RUN: a run's misses never sum.**
-/// (PATHS-DESIGN §4, as ruled on #5498.)
+/// (PATHS-DESIGN §2, "The state", as ruled on #5498.)
 ///
 /// Every `continue_to` of a run asks its departing point `lands_on_ray`,
 /// which reads the line bound at the run's first vertex, never one
@@ -553,20 +553,27 @@ fn run_through(
 ///   `K = 10`, is read definitely off the run's line
 ///   (`ContinuationTargetOffRay`) from the run's own tip.
 ///
+/// A chain biased `0.4·ε` refuses at its third leg, `1.2·ε` off.
+///
 /// Before the ruling, each leg was read against its own vertex, every
 /// leg passed, and forty of them put the run's end `20·ε` off its line.
 #[test]
 fn a_runs_misses_are_read_against_its_own_line_and_never_sum() {
     let t = Tol::witness();
     let eps = t.eps();
-    let bias = 0.5 * eps;
-    let ys: Vec<f64> = (1..=40).map(|k| k as f64 * bias).collect();
-    match run_through(&ys, t) {
-        Err((leg, PathError::Escalated { gate, .. }))
-            if (1..=2).contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
-        Err((leg, e)) => panic!("leg {leg} refused, but not as the in-band run: {e:?}"),
-        Ok(_) => panic!("a run biased past its band was accepted"),
+    let biased = |bias: f64| -> Vec<f64> { (1..=40).map(|k| k as f64 * bias).collect() };
+    // Under half ε a leg passes read against the line of the leg before
+    // it too, so a run re-anchored one leg late shows only there.
+    for (share, legs) in [(0.5, 1..=2), (0.4, 2..=2)] {
+        match run_through(&biased(share * eps), t) {
+            Err((leg, PathError::Escalated { gate, .. }))
+                if legs.contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
+            Err((leg, e)) => panic!("{share}: leg {leg} refused, not as the in-band run: {e:?}"),
+            Ok(_) => panic!("{share}: a run biased past its band was accepted"),
+        }
     }
+    let bias = 0.5 * eps;
+    let ys = biased(bias);
     let first = run_through(&ys[..1], t).expect("the first leg's 0.5·ε passes");
     let off = (2.0 * t.k()).ceil() + 1.0;
     match first.continue_to(Point2::new(1.0 + off, off * bias), t) {

@@ -358,6 +358,9 @@ pub struct WithEdge<T: geom_core::Real> {
     pub settled: bool,
     /// Whether the two read as one curve ([`BoundaryReading::shared`]).
     pub one_curve: bool,
+    /// Whether they share a run of positive length
+    /// ([`BoundaryReading::shared`]).
+    pub shares_a_run: bool,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -443,6 +446,7 @@ impl<T: Decide> Located<T> {
             kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
             settled: !self.unsettled.contains(&edge),
             one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
+            shares_a_run: self.reading.shared.contains(&(edge, true)),
         }
     }
 
@@ -632,6 +636,7 @@ fn held_to<T: Decide>((t0, t1): (T, T), (lo, hi): (T, T), reach: T) -> (T, T) {
 
 /// The most copies of a window [`on_span`] reads along a span of many
 /// turns: a span longer than this many periods is one window whole.
+// work-bound: cap — the whole span is one undecided window, and the refusal states that one
 const MAX_TURNS_READ: u32 = 64;
 
 /// A member of the boundary as the pass reads it.

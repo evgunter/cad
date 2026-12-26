@@ -7,7 +7,7 @@
 //! and the shared [`crate::sector_face`] walk names the constructor
 //! itself for its curved arms.
 //!
-//! Nine doors, one flip. By key: [`face_outward_normal`] answers for
+//! Ten doors, one flip. By key: [`face_outward_normal`] answers for
 //! a PLANE, where the normal does not depend on where you stand
 //! ([`face_plane`] answers it with the plane's origin beside it, and
 //! [`face_carrier_desc`] with every carrier the `Rest` ladder compares,
@@ -15,9 +15,11 @@
 //! [`face_outward_normal_at`] answers at a POINT, which is what a
 //! curved carrier requires and what the plane arm returns unchanged,
 //! [`face_outward_normal_at_foot`] answers at the FOOT of a point on
-//! the face's carrier, the point on or off it, and
+//! the face's carrier, the point on or off it,
 //! [`spline_outward_normal_at`] answers on a spline face at the CHART
-//! POINT its caller placed a point at, on the value channel.
+//! POINT its caller placed a point at, on the value channel, and
+//! [`spline_outward_normal_on_image`] at the chart point an EDGE'S IMAGE
+//! gives, at the caller's scalar.
 //! By value, for a caller that has already resolved the face and must
 //! not discard a failed lookup: [`plane_outward_normal`] takes the
 //! [`Face`] and its plane's chart normal, [`chart_outward_normal`]
@@ -25,9 +27,9 @@
 //! [`surface_outward_normal`] takes a carrier, a point on it and the
 //! bit, for a reader that holds no face. The planar and by-value doors
 //! spell the fold through [`OutwardNormal::from_chart`], the type's only
-//! constructor; the spline door hands the bit to `geom_brep`'s chart
-//! point reading, which folds it there
-//! ([`geom_brep::chart_point_normal_at`]). What the guard row below
+//! constructor; the two spline doors hand the bit to `geom_brep`'s chart
+//! point readings, which fold it there
+//! ([`geom_brep::chart_point_normal_at`], [`geom_brep::chart_point_normal`]). What the guard row below
 //! reads is narrower than either: this file is the only one under
 //! `topo/src` that names the constructor in a file that ALSO
 //! destructures a plane pattern — that conjunction, not the
@@ -47,6 +49,9 @@
 //! neither substitutes for the other: a caller that wants the gate
 //! takes [`face_outward_normal_at`]; a caller that reads a side at a
 //! point near the face takes the foot.
+//!
+//! The spline doors are gates too: each decides the chart point onto `p`
+//! by the band, and neither looks for a foot.
 //!
 //! # Why one door, and why here
 //!
@@ -750,6 +755,44 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
         geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, FaceNormalRead::OnSpline, band)
+    })
+}
+
+/// **[`spline_outward_normal_at`] at a chart point the model determines**:
+/// `uv` is read off the image, on `face`'s own chart, of an edge of `face`,
+/// at the parameter of `p` on that edge. It moves with the edge, so the
+/// normal carries its tangent, as the dihedral of a seam's does
+/// ([`geom_brep::SeamFace`]).
+///
+/// **Why not the value channel**, which [`spline_outward_normal_at`]
+/// argues for: there `uv` is a place, found by a search that no tangent
+/// runs through. Here it is a function of the parameter, and a normal
+/// stripped of its tangent would report a face that turns with the model
+/// as one that does not.
+///
+/// **An `Approx` face is read on its fit**, which is right here: the edge's
+/// image lies on the fit's chart, and the band holds the fit's point to the
+/// edge's own.
+///
+/// # Errors
+///
+/// [`spline_outward_normal_at`]'s; a fitted image that lies further than
+/// the band from the edge is off the surface.
+///
+/// # Panics
+///
+/// As [`spline_outward_normal_at`].
+pub(crate) fn spline_outward_normal_on_image<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    uv: (T, T),
+    p: Point3<T>,
+    band: Band,
+) -> Result<OutwardNormal<T>, SplineNormalError> {
+    let (surface, sense) = charted(body, face)?;
+    let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
+    placed_normal(chart, p, band, |reach| {
+        geom_brep::chart_point_normal(chart, sense, uv, p, reach, FaceNormalRead::OnSpline, band)
     })
 }
 

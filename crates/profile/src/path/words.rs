@@ -8,9 +8,64 @@
 use core::fmt;
 
 use super::program::{
-    ArcMode, ReplayError, ReplayErrorKind, TargetKind, TipState, Verb, Vocabulary, arc_specs_at,
+    ArcMode, ReplayError, ReplayErrorKind, TargetKind, TipState, Verb, arc_specs_at,
 };
 use geom_core::Real;
+
+/// **What a program's steps are read as**: a profile's closed loops, or
+/// a path's one open chain. The two are written in the same steps, and
+/// differ in where a chain may end. The one home of the words for each:
+/// a path is not said to have loops, or to be a profile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadAs {
+    /// A profile's loops, any number, each closed.
+    #[default]
+    Loops,
+    /// A path's chain: one, ending open at a leg end.
+    Path,
+}
+
+impl ReadAs {
+    /// Both, in declaration order.
+    pub const ALL: [Self; 2] = [Self::Loops, Self::Path];
+
+    /// What the whole program is called.
+    #[must_use]
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Loops => "profile",
+            Self::Path => "path",
+        }
+    }
+
+    /// What one of its chains is called.
+    #[must_use]
+    pub fn chain(self) -> &'static str {
+        match self {
+            Self::Loops => "loop",
+            Self::Path => "path",
+        }
+    }
+
+    /// **Its chain numbered `loop_`**: by the number, or, a path being
+    /// one, by none.
+    #[must_use]
+    pub fn chain_at(self, loop_: impl fmt::Display) -> String {
+        match self {
+            Self::Loops => format!("loop {loop_}"),
+            Self::Path => "the path".to_owned(),
+        }
+    }
+
+    /// **Step `step` of its chain numbered `loop_`**, as an address.
+    #[must_use]
+    pub fn step_at(self, loop_: impl fmt::Display, step: impl fmt::Display) -> String {
+        match self {
+            Self::Loops => format!("loop {loop_} step {step}"),
+            Self::Path => format!("step {step}"),
+        }
+    }
+}
 
 impl Verb {
     /// **The phrase a person reads for the verb.** Exhaustive, so a verb
@@ -30,7 +85,6 @@ impl Verb {
             Self::ContinueTo => "continue straight to",
             Self::ArcTo => "arc",
             Self::EllipseTo => "ellipse arc to",
-            Self::TangentArcTo => "tangent arc to",
             Self::ArcOnto => "arc onto",
             Self::Fillet => "fillet corner",
             Self::FilletArc => "fillet corner onto arc",
@@ -72,6 +126,7 @@ impl ArcMode {
             Self::Center => "centre",
             Self::Sweep => "sweep",
             Self::ArcLen => "arc length",
+            Self::End => "end",
         }
     }
 }
@@ -105,8 +160,8 @@ pub struct Order {
     /// The verb of the step before it, `None` at the first, or where it
     /// is not known.
     pub after: Option<Verb>,
-    /// Whether the chain is read as a path, which ends open.
-    pub path: bool,
+    /// What the chain is read as.
+    pub read: ReadAs,
 }
 
 impl Order {
@@ -120,7 +175,7 @@ impl Order {
                 state,
                 verb,
                 after: error.after(),
-                path: error.vocabulary() == Vocabulary::Path,
+                read: error.vocabulary().read_as(),
             }),
             ReplayErrorKind::Path(_) => None,
         }
@@ -153,7 +208,7 @@ impl fmt::Display for Quoted {
 impl fmt::Display for Order {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
-            step, state, path, ..
+            step, state, read, ..
         } = *self;
         let Some(verb) = self.verb else {
             if state == TipState::Closed {
@@ -162,10 +217,9 @@ impl fmt::Display for Order {
             let Some(last) = step.checked_sub(1) else {
                 return f.write_str(" has no steps yet");
             };
-            f.write_str(if path {
-                " does not end yet"
-            } else {
-                " is not closed yet"
+            f.write_str(match read {
+                ReadAs::Path => " does not end yet",
+                ReadAs::Loops => " is not closed yet",
             })?;
             write!(f, ": it stops after step {last}")?;
             return match self.before() {
@@ -176,7 +230,7 @@ impl fmt::Display for Order {
         let said = Quoted(verb.phrase_at(Some(state)));
         write!(f, " refused at step {step}: {said} ")?;
         if state == TipState::Closed {
-            return f.write_str("comes after the step that closes the loop");
+            return write!(f, "comes after the step that closes the {}", read.chain());
         }
         if !arc_specs_at(verb, state).is_empty() {
             f.write_str("cannot have an arc of this form")?;
@@ -214,11 +268,9 @@ impl Close {
             return None;
         }
         match verb {
-            Verb::LineTo
-            | Verb::ContinueTo
-            | Verb::EllipseTo
-            | Verb::TangentArcTo
-            | Verb::ArcOnto => Some(Self::EndsAtStart),
+            Verb::LineTo | Verb::ContinueTo | Verb::EllipseTo | Verb::ArcOnto => {
+                Some(Self::EndsAtStart)
+            }
             Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::ArcFilletArc => {
                 (arc_specs_at(verb, state).iter())
                     .flat_map(|specs| specs.forms())
@@ -284,9 +336,10 @@ impl fmt::Display for Instead {
             step,
             state,
             verb,
-            path,
+            read,
             ..
         } = self.0;
+        let path = read == ReadAs::Path;
         let specs = verb.map_or(&[][..], |verb| arc_specs_at(verb, state));
         if !specs.is_empty() {
             f.write_str("give it an arc by ")?;
@@ -339,7 +392,7 @@ impl fmt::Display for Instead {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::Order;
+    use super::{Order, ReadAs};
     use crate::path::program::{TipState, Verb};
     use crate::test_support::every_state;
 
@@ -355,13 +408,13 @@ mod tests {
         for state in every_state() {
             for verb in verbs().map(Some).chain([None]) {
                 for after in [None, Some(Verb::Fillet)] {
-                    for path in [false, true] {
+                    for read in ReadAs::ALL {
                         let order = Order {
                             step: usize::from(state != TipState::Entry) * 3,
                             state,
                             verb,
                             after,
-                            path,
+                            read,
                         };
                         let said = format!("{order}. {}", order.recourse());
                         let names = (every_state().into_iter().map(TipState::identifier))
@@ -376,6 +429,20 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// **A path's writer is told of no loop by a verb a path takes**, and
+    /// each verb means one sentence to either reader.
+    #[test]
+    fn a_verb_a_path_takes_means_nothing_of_a_loop() {
+        for &verb in Verb::ALL {
+            assert_eq!(verb.meaning_as(ReadAs::Loops), verb.meaning());
+            let said = verb.meaning_as(ReadAs::Path);
+            assert!(said.ends_with('.') && !said.ends_with(".."), "{said}");
+            if !verb.is_loop_form() && verb != Verb::CloseTo {
+                assert!(!said.contains("loop"), "{verb:?}: {said}");
             }
         }
     }

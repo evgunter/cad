@@ -86,7 +86,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
+    CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
     Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName, fragment_tail_start,
 };
 use crate::node::RecipeNodeId;
@@ -961,7 +961,7 @@ fn meridian(e: MeridianEnd) -> &'static str {
 
 /// A profile piece's role as a noun phrase: an indexed piece by its
 /// index (`piece 1`), any other by its article (`the leg`).
-fn role_np(role: PieceRole) -> String {
+pub(crate) fn role_np(role: PieceRole) -> String {
     match role {
         PieceRole::Piece(_) => role.to_string(),
         PieceRole::Leg | PieceRole::RunIn | PieceRole::Arc | PieceRole::RunOut => {
@@ -1066,17 +1066,15 @@ fn head<'n, 's>(
     let (lead, segs) = match path {
         [] => return vec![text(format!("the {}", leaf.kind.noun()))],
         [seg] => return role(seg, leaf, by, cites),
-        // A sub-arc piece or joint of a loft entity, or a leg's piece
-        // or joint of a path sweep's, said before the whole it cuts.
-        [
-            whole,
-            part @ (RoleSeg::SubArc(_)
-            | RoleSeg::SubArcJoint(_)
-            | RoleSeg::Leg(_)
-            | RoleSeg::LegJoint(_)),
-        ] => {
-            let mut items = role(part, leaf, by, cites);
-            items.push(text(" "));
+        // A strut's part, a sub-arc piece or a joint of a loft entity, or
+        // a leg's piece or joint of a path sweep's, each said before the
+        // whole it cuts.
+        [whole, parts @ ..] if parts.iter().all(cuts) => {
+            let mut items = Vec::new();
+            for part in parts.iter().rev() {
+                items.extend(role(part, leaf, by, cites));
+                items.push(text(" "));
+            }
             items.extend(role(whole, leaf, by, cites));
             return items;
         }
@@ -1093,6 +1091,20 @@ fn head<'n, 's>(
         items.extend(role(seg, leaf, by, cites));
     }
     items
+}
+
+/// Whether a segment names a part of the whole the segment before it
+/// names.
+fn cuts(seg: &RoleSeg) -> bool {
+    matches!(
+        seg,
+        RoleSeg::SubArc(_)
+            | RoleSeg::SubArcJoint(_)
+            | RoleSeg::PastStrut(_)
+            | RoleSeg::AtStrut(_)
+            | RoleSeg::Leg(_)
+            | RoleSeg::LegJoint(_)
+    )
 }
 
 /// A crossing's sense as the verb its line takes before what it is
@@ -1172,7 +1184,10 @@ fn role<'n, 's>(
                 "the loft wall {}over ",
                 between(at.iter().map(|&(s, _)| s), f, by)
             ),
-            pieces(at.iter().map(|(_, e)| piece(e, f, by)))
+            pieces(at.iter().map(|(_, rim)| match rim {
+                LoftRim::Side(e) | LoftRim::Within(e) => piece(e, f, by),
+                LoftRim::Corner(v) => vertex(v, f, by),
+            }))
         )),
         RoleSeg::LoftSeam(at) => one(sentence!(
             format_args!(
@@ -1197,6 +1212,14 @@ fn role<'n, 's>(
             "the joint of sub-arcs {} and {} of",
             q,
             u64::from(*q) + 1
+        ))),
+        RoleSeg::PastStrut(s) => one(Sentence::from(format!(
+            "the part past strut {} of",
+            by.strut_numeral(f, *s)
+        ))),
+        RoleSeg::AtStrut(s) => one(Sentence::from(format!(
+            "the {kind} at strut {} of",
+            by.strut_numeral(f, *s)
         ))),
         RoleSeg::Leg(k) => one(Sentence::from(format!(
             "the sweep's leg {} of",

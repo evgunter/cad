@@ -13,7 +13,7 @@ use geom_core::{Band, Point3, Sign, Vec3};
 
 use super::pose::{Pose, PoseRefusal, PoseRung};
 use super::{CrossRefusal, CrossWhy, Crossings, cross, pose};
-use crate::curve_pair::Span;
+use crate::curve_pair::{Span, SpanEnd};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -1078,7 +1078,13 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
             panic!("{far}: {windows:?}");
         };
         assert!(
-            matches!(window.why, CrossWhy::Method { .. }) && window.window.1 < 0.5,
+            matches!(
+                window.why,
+                CrossWhy::End {
+                    end: SpanEnd::Start,
+                    ..
+                }
+            ) && window.window.1 < 0.5,
             "{far}: {window:?}"
         );
     }

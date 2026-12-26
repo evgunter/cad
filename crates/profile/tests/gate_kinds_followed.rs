@@ -613,6 +613,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCornerReachArc, NO_FIXTURE),
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
+    (Gate::PathFilletRunFull, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathLineReach, READ_BACK),
     (Gate::PathEllipseSemiAxis, NO_FIXTURE),
@@ -632,11 +633,6 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
         "read only at a symbolic scalar, where a chord's component is proved zero as an \
          expression: no f64 door reads it (audit row F43; its refusal is \
          `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
-    ),
-    (
-        Gate::SegmentDirectionSign,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
     ),
     (Gate::SegmentGap, NO_FIXTURE),
 ];

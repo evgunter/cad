@@ -59,6 +59,7 @@ from pncad import (
     Doc,
     Formula,
     Frame,
+    LoftMatch,
     Node,
     Open,
     Settle,
@@ -587,7 +588,7 @@ def stacked_loft(doc, sections, length, radius):
                 [StationMove.slide("z", Formula.length_in(length * t, m))],
             )
         )
-    node = doc.insert(Node.loft(first, then, Formula.count(1)))
+    node = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
     run = evaluate(doc)
     assert run.succeeded(node), "the loft fixture evaluates"
     return run.value(node).body()
@@ -627,7 +628,7 @@ def oversized_round_loft_refusal():
             [StationMove.slide("z", Formula.length_in(64000.0, m))],
         )
     ]
-    node = doc.insert(Node.loft(first, then, Formula.count(1)))
+    node = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
     run = evaluate(doc)
     assert not run.succeeded(node), "the 64 km loft is refused at its door"
     try:

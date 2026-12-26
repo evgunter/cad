@@ -342,8 +342,8 @@ impl BooleanTool {
     }
 
     /// **The member pick `i` reads**, by its index values
-    /// ([`crate::world::members_of`]), where it reads a family nothing
-    /// copies, whole or one member: member `i` of a union or an
+    /// ([`crate::world::members_of`]), where it reads a family, whole or
+    /// one member: member `i` of a union or an
     /// intersect, pick `i` of a subtraction. A no-op on any other pick.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
         self.choose_members(i, Some(at));
@@ -3849,11 +3849,7 @@ pub(crate) fn in_spaces(
         said.append(" and ".into());
         said.append(last);
     }
-    let count = match spaces {
-        2 => "two".to_owned(),
-        3 => "three".to_owned(),
-        more => more.to_string(),
-    };
+    let count = crate::nodes::number_word(spaces);
     said.append(format!(" are in {count} spaces").into());
     said
 }
@@ -4090,6 +4086,61 @@ pub fn loft_op(
     })
 }
 
+/// **The sweep tool**: a profile and the path it is carried along,
+/// committing one [`SessionOp::AddSweep`].
+///
+/// Its two seats want nodes of two kinds, so [`Seats::pick`] routes each
+/// pick to the one it can fill, and neither order is asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SweepTool {
+    seats: Seats,
+}
+
+impl Default for SweepTool {
+    fn default() -> Self {
+        Self {
+            seats: Seats::new([Seat::Profile, Seat::Path]),
+        }
+    }
+}
+
+impl SweepTool {
+    /// Feed one node pick, to the seat whose kind it is.
+    pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
+        self.seats.pick(doc, node);
+    }
+
+    /// The seats, roles and picks together.
+    pub fn seats(&self) -> &Seats {
+        &self.seats
+    }
+
+    /// The survival step ([`crate::seats`]).
+    pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        self.seats.reconcile(doc)
+    }
+
+    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
+    pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        self.seats.respeak(doc);
+    }
+
+    /// **The one committed edit**, its path's left along `heading` in the
+    /// profile's plane.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::Empty`] naming the seat still open, the profile's
+    /// first.
+    pub fn op(&self, heading: Formula) -> Result<SessionOp, SeatError> {
+        Ok(SessionOp::AddSweep {
+            profile: self.seats.require(0)?,
+            path: self.seats.require(1)?,
+            heading,
+        })
+    }
+}
+
 #[cfg(test)]
 mod look_away_tests {
     #![allow(clippy::expect_used)]
@@ -4109,6 +4160,7 @@ mod look_away_tests {
         let extrude = Node::Extrude {
             profile: profile.into(),
             distance: len_mm(0.01),
+            slide: pncad::document::straight(),
         };
         let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
         let read = doc.read_of_body(body, 0).expect("one body");

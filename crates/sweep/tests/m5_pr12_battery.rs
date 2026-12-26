@@ -49,10 +49,7 @@ fn notched() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -462,17 +459,10 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
         let profile = Profile::new(SketchPlane::xy(), vec![lp])
             .validate(t)
             .expect("a disc");
-        let body = extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: 4.0,
-                side: ExtrudeSide::Along,
-            },
-            t,
-        )
-        .expect("the rod extrudes")
-        .body
-        .into_body();
+        let body = extrude(&profile, Extrusion::straight(4.0, ExtrudeSide::Along), t)
+            .expect("the rod extrudes")
+            .body
+            .into_body();
         sweep::test_support::finished("the rod", body, t)
     };
     let top = |body: &Body<f64>| -> Vec<EdgeKey> {

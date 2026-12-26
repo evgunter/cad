@@ -19,10 +19,12 @@ test_utils::gated_to![
 ];
 
 use geom_core::{Point2, Tol};
-use profile::path::program::{Carrier, FilletConstruction, FilletFit, replay_drawn};
+use profile::path::program::{
+    Carrier, FilletConstruction, FilletFit, replay_drawn, replay_open_drawn_recording,
+};
 use profile::{
     ArcData, ArcSide, ArcSweep, CornerReason, PathError, ReplayErrorKind, Segment, Step, Target,
-    TipState, replay,
+    TipState, replay, replay_open_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -579,6 +581,26 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
         on_loop(&lp, centre, radius, 1e-9),
         "and it is the loop's: {c:?}"
     );
+}
+
+/// **A path's fillet draws the construction a loop's does**, whole and
+/// refused, and the drawing changes nothing of the replay.
+///
+/// Red if the open replay records no construction, or another.
+#[test]
+fn a_paths_fillet_draws_what_the_loops_does() {
+    let tol = Tol::witness();
+    for r in [0.5, 2.5] {
+        let closed = bare_fillet(r);
+        let open = &closed[..closed.len() - 1];
+        let (replayed, built) = replay_open_drawn_recording(open, tol);
+        assert_eq!(built.len(), 1, "one fillet step, one construction");
+        let (_, of_the_loop) = replay_drawn(&closed, tol);
+        assert_eq!(format!("{built:?}"), format!("{of_the_loop:?}"), "r = {r}");
+        let plain = replay_open_recording(open, tol);
+        assert_eq!(plain.is_ok(), r == 0.5, "the premise");
+        assert_eq!(format!("{replayed:?}"), format!("{plain:?}"), "r = {r}");
+    }
 }
 
 /// **An anchor-fit refusal draws the candidate that overran**, filed

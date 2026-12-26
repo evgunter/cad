@@ -11,19 +11,22 @@
 
 use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
-use topo::{FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, VertexKey};
 
 use super::trihedron::Trihedron;
 
 /// **What a band's plane end face cuts from it**: a chord from a plane
-/// band, and from a cylinder band the kind [`cap_transverse`] picked —
-/// one kind per configuration (D3).
+/// band, from a cylinder band the kind [`cap_transverse`] picked, and
+/// from a band about a circular rim, whose end face holds the rim's
+/// axis, the ball's circle or a frustum's generator — one kind per
+/// configuration (D3).
 ///
 /// [`cap_transverse`]: super::battery::cap_transverse
 #[derive(Clone, Debug)]
 pub enum EndSection<T: Real> {
-    /// A plane band's (the chamfer's) section, at any angle: the
-    /// straight chord between the feet.
+    /// A chamfer's section, the straight chord between the feet: a
+    /// strip's by a plane at any angle, a frustum's by a plane through
+    /// its axis.
     Chord,
     /// The end face is perpendicular to the spine: the section is the
     /// circle of the band's radius about the spine's crossing, a circle
@@ -37,6 +40,37 @@ pub enum EndSection<T: Real> {
     /// cosine of the tilt, along the tilt's trace. The plan carries it
     /// to the spine's crossing.
     Ellipse(Curve3<T>),
+}
+
+/// **The ends predicate 6 cut off**, each the end at one vertex of one
+/// link. A vertex may end several links and cut off only some of them (a
+/// ruled link meets its cap at a corner whose rims are requested too), so
+/// an end is read by its link and its vertex together.
+#[derive(Clone, Debug)]
+pub struct CutOffs<T: Real>(Vec<(EdgeKey, VertexKey, EndSection<T>)>);
+
+impl<T: Real> CutOffs<T> {
+    pub(super) fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(super) fn push(&mut self, link: EdgeKey, vertex: VertexKey, section: EndSection<T>) {
+        self.0.push((link, vertex, section));
+    }
+
+    /// The section the end of `link` at `vertex` is cut off in, `None`
+    /// where that end is no cut-off.
+    pub fn at(&self, link: EdgeKey, vertex: VertexKey) -> Option<&EndSection<T>> {
+        self.0
+            .iter()
+            .find(|(e, v, _)| (*e, *v) == (link, vertex))
+            .map(|(_, _, section)| section)
+    }
+
+    /// Every cut-off end, its link's edge first.
+    pub fn iter(&self) -> impl Iterator<Item = &(EdgeKey, VertexKey, EndSection<T>)> {
+        self.0.iter()
+    }
 }
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three

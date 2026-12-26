@@ -36,7 +36,8 @@ pub struct EntityRef {
 /// N4; they never leave editor-core, G1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EntityKey {
-    /// The whole body.
+    /// The whole body. First, so that a body's entities are ordered from
+    /// it ([`NameTable::of_body`]).
     Body,
     /// A face.
     Face(FaceKey),
@@ -545,6 +546,18 @@ impl NameTable {
     /// `defer::CarriedRows`), since it keeps each entity's candidate.
     pub(super) fn rows(&self) -> impl Iterator<Item = (&NameRef, &Row)> {
         self.forward.iter()
+    }
+
+    /// Every entity of the output body `body` that the table names, and
+    /// its name: those rows alone, however many bodies the table names.
+    pub(super) fn of_body(&self, body: u32) -> impl Iterator<Item = (&EntityRef, &NameRef)> {
+        let first = EntityRef {
+            body,
+            key: EntityKey::Body,
+        };
+        self.reverse
+            .range(first..)
+            .take_while(move |(ent, _)| ent.body == body)
     }
 
     /// The shared handle naming `ent` — [`NameTable::name_of`]'s hot

@@ -2,10 +2,11 @@
 id: cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159
 kind: issue
 title: cut_cylinder's apart move parts at a period mark read exactly zero at the nominal since PR 9159 anchored the arc-held ellipse
-status: open
+status: closed
 opened: 2026-12-14
 priority: P3
 cost: M
+closed: 2026-12-25
 ---
 
 
@@ -103,3 +104,17 @@ The cause is the same: an angle on a mark of `Period::near` at the nominal, whic
 The two are `PeriodRow::RunBehind`, +π in one build and −π in the other. The splitter asks them of one chord's arc (`topo/src/chord_join.rs`, `chord_arc` and `oriented_arc`, by `Period::run_from`). The arc is half a turn long, so its end's copy nearest its start is as near ahead as behind, and rounding picks. The sign picks which of two sums is the run, `n − from` or `n + τ − from`, and both are half a turn, so it steers nothing: the two builds' node records are the same, verdict by verdict (measured).
 
  The pin at the default ε stops on that now, and not on the fallback to the in-step move. What is owed above stands.
+
+## Closed 2026-12-25: PR 10682 cured it
+
+Measured, all three rows of ε: on main at `2208de464f2` the pin above holds, and
+on `a6d8a9c36aa`, PR 10682's merge, nothing re-values away at the default ε, so
+the row runs as written at every ε and has no pin. That PR takes a chord's end
+from its section's own reading, where it was the start plus a rounded span, and
+starts the section's parameter at another vertex. Which of the two did it is not
+measured.
+
+Marks still turn there, inside a question: each ε leaves 8 to 13 of the row's
+5,912 steps unread, pinned by question. Each follows a `PeriodRow::NearMark` that
+is 0 at the nominal and off by a rounding when moved. What is left over is
+another copy of an angle, or a margin one last place away, and no constant.

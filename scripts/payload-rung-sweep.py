@@ -288,8 +288,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "Minted": ("argued", "interior to editor-core (off its root), the mint family: a "
                          "consumer holds ids, never the mint log, and a snapshot refusal "
                          "crosses as its tag word"),
-    "ParamValue": ("argued", "interior to editor-core (off its root), a curated face "
-                             "of a different shape"),
     "Qualifier": ("argued", "interior to editor-core (off its root), the naming interior"),
     "RecipeEditRef": ("argued", "the telemetry half, deliberately interior, "
                                 "crates/pncad/src/select.rs"),
@@ -312,6 +310,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
                     "in crates/topo/src/loop_winding/turn.rs; the carry is "
                     "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "SplineSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+                      "in crates/topo/src/spline_trim.rs; the carry is "
+                      "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                           "in crates/topo/src/loop_crossing.rs; the carry is "
                           "work/bind/payload-rungs-behind-struct-payloads.md"),

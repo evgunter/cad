@@ -16,10 +16,10 @@
 use std::sync::Arc;
 
 pub(super) use super::role::{
-    CapEnd, EntityKind, MeridianEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef,
-    RimSupport, SectionCircle,
+    CapEnd, EntityKind, LoftRim, MeridianEnd, PieceRole, PieceRun, ProfileEdgeRef,
+    ProfileVertexRef, RimSupport, SectionCircle,
 };
-pub(super) use crate::node::{RecipeNodeId, SectionId, StepId};
+pub(super) use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
 #[derive(
     Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -130,12 +130,14 @@ pub(super) enum RoleSeg {
     LateralEdge(ProfileVertexRef),
     CapVertex(CapEnd, ProfileVertexRef),
 
-    LoftWall(Vec<(SectionId, ProfileEdgeRef)>),
+    LoftWall(Vec<(SectionId, LoftRim)>),
     LoftSeam(Vec<(SectionId, ProfileVertexRef)>),
     LoftSectionEdge(SectionId, ProfileEdgeRef),
     LoftSectionVertex(SectionId, ProfileVertexRef),
     SubArc(u32),
     SubArcJoint(u32),
+    PastStrut(StrutId),
+    AtStrut(StrutId),
     Leg(u32),
     LegJoint(u32),
 

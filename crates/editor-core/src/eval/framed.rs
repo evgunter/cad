@@ -670,7 +670,7 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> Framed<T> {
     /// [`GraftIn::Graft`]: the graft's; [`GraftIn::Carry`]: the carry's.
     pub(crate) fn graft_into(
         frame: &Frame<T>,
-        dst: &mut topo::Assembled<T>,
+        dst: &mut topo::Assembling<T>,
         other: &Self,
         tol: Tol,
     ) -> Result<topo::GraftKeys, GraftIn> {

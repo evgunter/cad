@@ -59,6 +59,7 @@ fn slab(doc: ProfileDoc, loops: Vec<Vec<(f64, f64)>>, h: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -485,7 +486,10 @@ fn the_draft_door_drops_repeats_and_says_its_slots() {
         .collect();
     assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.own_slots(), vec![SlotId::DraftAngle]);
-    assert_eq!(SlotId::DraftAngle.label(), "draft angle");
+    assert_eq!(
+        SlotId::DraftAngle.label(profile::ReadAs::Loops),
+        "draft angle"
+    );
     assert_eq!(
         SlotId::DraftAngle.dimension(),
         Some(editor_core::Dimension::Angle)
@@ -779,6 +783,7 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::add(len(2.0), taller).expect("a length"),
+            slide: editor_core::straight(),
         },
     )
 }

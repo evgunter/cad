@@ -154,10 +154,16 @@ fn elbow(tilt: f64, tol: Tol) -> Body<f64> {
     );
     let places = [Affine3::identity(), turned]
         .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
-    loft_body::<f64>(&vec![circle; 2], &places, 1, tol)
-        .expect("the elbow builds")
-        .body
-        .into_body()
+    loft_body::<f64>(
+        &vec![circle; 2],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the elbow builds")
+    .body
+    .into_body()
 }
 
 /// **A wall as long and as thin is not halved across where its shared edges

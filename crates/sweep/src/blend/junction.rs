@@ -84,7 +84,7 @@ pub(super) const JUNCTION_UNSECTIONED: &str =
     "a chain's junction joins a link that is no plane–plane band, torus or frustum";
 /// Two consecutive links on the same two faces: a pinch.
 pub(super) const JUNCTION_PINCH: &str =
-    "two consecutive links of a chain lie on the same two faces, and no carve fuses them";
+    "two consecutive chain links lie on the same two faces, and no carve fuses them";
 /// The two links share no one face.
 pub(super) const JUNCTION_NO_HOST: &str =
     "a chain's links meet at a junction on supports that share no one face";
@@ -862,7 +862,7 @@ fn record<T: Real>(
 /// band's face, the mitre's end, which at a mixed corner's odd edge
 /// with one other stands `s(1 + tan(φ/2))` along the pair edge, past
 /// the trimlines' crossing on the shared face. So they are read the same
-/// way. A torus or frustum link's chords run between two junctions' feet, its own
+/// way. A torus or frustum link's chords run between its two ends' feet, its own
 /// trim's window ends, so it is not read here. Nor is a turn's `Mitre`
 /// station, the trimlines' crossing on the shared face: a link too short
 /// for it lands that foot past its far end, which the cut-off's foot
@@ -1182,7 +1182,8 @@ mod tests {
         let [chain] = &verdict.chains[..] else {
             panic!("one chain, got {}", verdict.chains.len());
         };
-        let open = OpenBand::admit(&body, chain).expect("the open door admits the run");
+        let open = OpenBand::admit(&body, chain, &verdict.end_faces)
+            .expect("the open door admits the run");
         let opens: Vec<AdmittedOpen<'_, f64>> = open.links().collect();
         let plans: Vec<_> = open
             .junctions()
@@ -1192,11 +1193,8 @@ mod tests {
         let cuts: Vec<_> = verdict
             .end_faces
             .iter()
-            .map(|(v, section)| {
-                let o = *opens
-                    .iter()
-                    .find(|o| o.link().start() == *v || o.link().end() == *v)
-                    .unwrap();
+            .map(|(e, v, section)| {
+                let o = *opens.iter().find(|o| o.edge() == *e).unwrap();
                 let c = cut_off_plan(
                     &body,
                     o,

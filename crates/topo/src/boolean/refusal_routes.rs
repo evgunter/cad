@@ -133,6 +133,13 @@ pub enum BooleanDecision {
     },
     /// Where a crossing lands along its edge.
     Crossing(CrossingDecision),
+    /// Whether an end of an edge of one solid lies on a face of the other,
+    /// read on the edge's own curve there
+    /// ([`geom_brep::curve_face::CrossWhy::End`]): the question the sweep
+    /// asks of the vertex there ([`EndAtFace::question`]), whose words and
+    /// ending it takes, and which is asked again of the curve because a
+    /// vertex stands within the tolerance of its edges and not on them.
+    EdgeEnd(EndAtFace),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
     /// the census's own decision. Asked of the result, after every
@@ -197,7 +204,9 @@ pub enum BooleanDecision {
     ArcCylinderRoots,
     /// Where an edge ends on a rim its face and a face of the other
     /// operand both end on (a smooth junction): the order of its touch
-    /// with the other face's carrier there, or the window past it
+    /// with the other face's carrier there, the window past it, or whether
+    /// anything of the edge is left past that window, which is in band where
+    /// an arc runs a few zeros past a quarter turn
     /// (`geom_brep::curve_face::end_root`).
     JunctionEndOrder,
     /// Whether an edge's end lies on a junction's rim, inside the stretch
@@ -254,9 +263,14 @@ pub enum BooleanDecision {
     /// Whether two straight edges lie on one line along a length
     /// (`census::collinear_overlaps`): the turn between them, the gap
     /// between their lines, and the order and overlap of their ends
-    /// along it. Asked of the result at the result gate of every op, and
-    /// of the part ∖ reverts with nothing joined afterwards (the solid
-    /// whole, or a cavity). Every definite verdict passes the reading, on
+    /// along it; or, of two edges on different plane records, how far one
+    /// stands off the other's line where their overlap ends. Asked of the
+    /// result at the result gate of every op, of the part ∖ reverts
+    /// with nothing joined afterwards (the solid whole, or a cavity), of a
+    /// sliver's line before its two edges are merged
+    /// (`slit::merge_slivers`), and of two edges of one operand that bound
+    /// the kept part over a dropped face (`fate::border_fates`).
+    /// Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
     /// two edges clearly on one line go on to have their wedges read
@@ -334,6 +348,29 @@ pub enum BooleanDecision {
     /// negative. Its definite refusals are the kernel's, and so is its
     /// escalation.
     SelfCheck(SelfCheck),
+}
+
+/// **An edge's end, by the vertex it stands at, against a face**
+/// ([`BooleanDecision::EdgeEnd`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndAtFace {
+    /// The solid the edge is of.
+    pub operand: super::Operand,
+    /// The vertex at that end of the edge.
+    pub vertex: crate::entity::VertexKey,
+    /// The face, of the other solid.
+    pub face: crate::entity::FaceKey,
+    /// The reading the sweep takes of the vertex against that face, which
+    /// the face chooses.
+    pub read: super::VertexFaceRead,
+}
+
+impl EndAtFace {
+    /// The coincidence asked of the vertex, and so of the end.
+    #[must_use]
+    pub const fn question(self) -> Coincide {
+        self.read.question()
+    }
 }
 
 /// **What a coincidence's door read of the face pair's declaration
@@ -1389,6 +1426,7 @@ impl BooleanDecision {
                 "whether a point lies inside a face, on its boundary, or outside it"
             }
             Self::Crossing(decision) => decision.subject(),
+            Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
             Self::LoopTurn(why) => why.subject(),
@@ -1410,8 +1448,8 @@ impl BooleanDecision {
                 "whether an arc crosses a cylinder wall, grazes it or misses it"
             }
             Self::JunctionEndOrder => {
-                "how closely an edge ending on a smooth seam's rim follows the other face's \
-                 surface there"
+                "how an edge ending on a smooth seam's rim parts from the other face's surface \
+                 past that end"
             }
             Self::JunctionEndOnRim => {
                 "whether an edge ends on the rim where its face joins the other smoothly"
@@ -1538,6 +1576,7 @@ impl BooleanDecision {
                 Ending::Lever(crate::boolean::placement_lever(None))
             }
             Self::Crossing(decision) => Ending::Sized(decision.sized()),
+            Self::EdgeEnd(end) => end.question().ending(),
             // Both definite verdicts pass (the vertices meet, or lie
             // apart); a negative distance is not a verdict.
             Self::VertexOnVertex => sized(
@@ -1627,11 +1666,12 @@ impl BooleanDecision {
             Self::ArcCylinderRoots => Ending::Lever(
                 "move the parts so the arc clearly crosses the cylinder or clearly misses it",
             ),
-            // The order's coefficients and the window's far end pass on
-            // different sets, and the escalation does not say which refused.
+            // The order's coefficients, the window's far end and what is left
+            // of the edge past it pass on different sets, and the escalation
+            // does not say which refused.
             Self::JunctionEndOrder => Ending::Lever(
-                "turn the parts so the edge does not end where the two faces curve alike \
-                 across the rim",
+                "make the edge a little longer or shorter, or turn the parts so it does not end \
+                 where the two faces curve alike across the rim",
             ),
             // The end's distance from the rim and its place along the
             // touch pass on different sets.
@@ -1964,6 +2004,19 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::Crossing => CrossingDecision::iter()
                     .map(BooleanDecision::Crossing)
                     .collect(),
+                BooleanDecisionKind::EdgeEnd => {
+                    <crate::VertexFaceRead as geom_core::decision::Decision>::ALL
+                        .iter()
+                        .map(|&read| {
+                            BooleanDecision::EdgeEnd(super::EndAtFace {
+                                operand: Operand::A,
+                                vertex: VertexKey::default(),
+                                face: crate::entity::FaceKey::default(),
+                                read,
+                            })
+                        })
+                        .collect()
+                }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
                 BooleanDecisionKind::SplitPointOnCircle => {
                     vec![BooleanDecision::SplitPointOnCircle]
@@ -2369,11 +2422,11 @@ pub(in crate::boolean) mod tests {
                 ),
             ),
             BooleanDecision::JunctionEndOrder => (
-                "how closely an edge ending on a smooth seam's rim follows the other face's \
-                 surface there",
+                "how an edge ending on a smooth seam's rim parts from the other face's surface \
+                 past that end",
                 Ending::Lever(
-                    "Recourse: turn the parts so the edge does not end where the two faces curve \
-                     alike across the rim",
+                    "Recourse: make the edge a little longer or shorter, or turn the parts so it \
+                     does not end where the two faces curve alike across the rim",
                 ),
             ),
             BooleanDecision::JunctionEndOnRim => (
@@ -2565,6 +2618,18 @@ pub(in crate::boolean) mod tests {
                      apart",
                     SizedPass::NonNegative,
                 ),
+            ),
+            // Its vertex's own question, as the face chooses it.
+            BooleanDecision::EdgeEnd(end) => want(
+                BooleanDecision::Coincidence(
+                    match end.read {
+                        crate::VertexFaceRead::Plane => Coincide::VertexOnFace,
+                        crate::VertexFaceRead::Curved => Coincide::VertexOnCurvedFace,
+                        crate::VertexFaceRead::Covered => Coincide::VertexOnCoveredFace,
+                    },
+                    DeclarationRead::Moot,
+                ),
+                readable,
             ),
             BooleanDecision::SplitPointOnCircle => (
                 "whether a split point lies on the circle it was placed on",
@@ -3056,6 +3121,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
+                crate::boolean::reduce::EdgeEnds::unnamed(),
                 |diag| BooleanError::Escalated {
                     decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,

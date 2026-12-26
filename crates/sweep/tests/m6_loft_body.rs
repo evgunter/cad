@@ -34,8 +34,14 @@ fn shape_iii_sections() -> (Vec<Section>, Vec<SketchPlane<f64>>) {
 #[test]
 fn shape_iii_loft_body_is_tier3_valid_at_rest() {
     let (sections, places) = shape_iii_sections();
-    let lofted =
-        loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("shape (iii) loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("shape (iii) loft builds");
     let body = &lofted.body;
     assert_eq!(topo::validate(body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(body), Ok(()), "tier 2 (watertight)");
@@ -46,7 +52,14 @@ fn shape_iii_loft_body_is_tier3_valid_at_rest() {
 #[test]
 fn loft_walls_store_exact_iso_pcurves() {
     let (sections, places) = shape_iii_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("loft builds");
     let body = &lofted.body;
     // Every wall-face half-edge carries a stored cache; caps (planar)
     // store nothing.
@@ -107,7 +120,14 @@ fn face_outer_cycle(body: &topo::Body<f64>, face: &topo::Face) -> Option<Vec<top
 #[test]
 fn shape_iii_volume_matches_the_derived_closed_form() {
     let (sections, places) = shape_iii_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("loft builds");
     let m = topo::mass_properties(
         &lofted.body,
         Tol::witness(),
@@ -182,7 +202,7 @@ fn shape_iii_volume_matches_the_derived_closed_form() {
 fn the_cut_loft_builds_and_takes_the_cutters_part() {
     let t = Tol::witness();
     let (sections, places) = shape_iii_sections();
-    let loft = loft_body::<f64>(&sections, &places, 2, t)
+    let loft = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, t)
         .expect("loft builds")
         .body;
     let cutter = {
@@ -197,16 +217,9 @@ fn the_cut_loft_builds_and_takes_the_cutters_part() {
         let vp = Profile::new(SketchPlane::xy(), vec![lp])
             .validate(t)
             .unwrap();
-        sweep::extrude(
-            &vp,
-            sweep::Extrusion::Distance {
-                depth: 3.0,
-                side: ExtrudeSide::Along,
-            },
-            t,
-        )
-        .unwrap()
-        .body
+        sweep::extrude(&vp, sweep::Extrusion::straight(3.0, ExtrudeSide::Along), t)
+            .unwrap()
+            .body
     };
     let loft = finished("the loft", loft, t);
     let cutter = finished("the cutter", cutter, t);
@@ -258,6 +271,7 @@ mod certified {
         let lofted = loft_body::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )
@@ -277,11 +291,10 @@ mod certified {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .expect("mass properties");
+        let held = m.enclosure.volume_bracket();
         let (lo, hi) = (
-            geom_core::test_support::RawEnds::lo(m.enclosure.volume)
-                - geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
-            geom_core::test_support::RawEnds::hi(m.enclosure.volume)
-                + geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::interval::certified_lo(held),
+            geom_core::interval::certified_hi(held),
         );
         assert!(lo <= 9.0 && 9.0 <= hi, "9 ∈ [{lo}, {hi}]");
         // The same two ceilings the f64 row carries, against the same

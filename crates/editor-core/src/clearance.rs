@@ -139,7 +139,7 @@ use crate::var::VarId;
 /// carry: the funnel sites, the budgets and the depth dial, the bound,
 /// the receipt, the widths and the engine's refusals.
 pub use topo::clearance::{
-    Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
+    BracketBudget, Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
     DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart,
     SharedCell, StrangerPart, TangentReading, Which,
 };

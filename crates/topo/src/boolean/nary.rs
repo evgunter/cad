@@ -19,7 +19,7 @@
 //! discarded face lost (`lift`). The lineage only routes the verdicts,
 //! where a superset is harmless; what a face holds is read from the
 //! records and, where a piece's source face holds several member faces,
-//! from the piece's own region ([`super::overlap`](fn@super::overlap)).
+//! from the piece's own region ([`super::region_meeting`]).
 //!
 //! **What depends on member order** (`[operations.operators]`): the
 //! holdings do not, since each reading is the geometric truth of a
@@ -42,7 +42,7 @@ use geom_core::{Band, Bounds, Decide, Real, Tol};
 
 use super::holdings::{Held, HeldRefusal, Holdings};
 use super::ops::boolean_op_given;
-use super::overlap::overlap_as;
+use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult,
     GivenDecision, GlueVerdict, GluedPair, Operand, OperandRecords, SweepStrategy,
@@ -330,7 +330,8 @@ pub struct NaryJudgement<T: crate::props::AtRestPolicy> {
     /// does (DM5: a meeting one operand already decided is that
     /// operand's record, carried); its coincidence rows are the touches
     /// it decided between the two members, which are the union's
-    /// judged rows.
+    /// judged rows. It is read for its verdicts and records alone, so it
+    /// keeps no region it lost ([`BooleanBody::lost`]).
     pub body: BooleanBody<T>,
 }
 
@@ -801,7 +802,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 members[a].body,
                 members[b].body,
                 &BooleanInputs::of(members[a].body, members[b].body),
-                (None, None),
+                None,
                 sweep,
                 tol,
             )
@@ -812,9 +813,10 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     error: Box::new(error),
                 })
             })?;
-            let BooleanResult::Body(body) = judgement else {
+            let BooleanResult::Body(mut body) = judgement else {
                 return empty("pairwise judgement");
             };
+            body.lost = super::LostRegions::none();
             let place = judgements.len();
             judged.extend(body.verdicts.iter().map(|verdict| PairVerdict {
                 a,
@@ -863,13 +865,12 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             .as_ref()
             .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
         let inputs = BooleanInputs::of(acc, members[member].body);
-        let clones = super::CloneSlot::default();
         let stepped = boolean_op_given(
             op.op(),
             acc,
             members[member].body,
             &inputs,
-            (given.as_deref(), Some(clones.clone())),
+            given.as_deref(),
             sweep,
             tol,
         )
@@ -889,24 +890,12 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             None => Vec::new(),
         };
         lineage = lineage.step(member, &body.naming, &body.body);
-        let clone_a = clones
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)[0]
-            .take();
         let band = Band::linear(tol).unwrap_or_else(|e| {
             unreachable!(
                 "the fold step joining member {member} built at a band it cannot read: {e}"
             )
         });
-        holdings = lift(
-            op,
-            &holdings,
-            member,
-            &body,
-            clone_a.as_ref(),
-            members,
-            band,
-        );
+        holdings = lift(op, &holdings, member, &body, members, band);
         steps.push(NaryStep {
             member,
             body,
@@ -1092,8 +1081,9 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// through `prev`, the accumulation's. A face of the joining member holds
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
-/// question meets in area ([`overlap_as`]): the finished face's own, or a
-/// discarded face's in `clone_a`, the step's A clone before its discards.
+/// question meets in area ([`region_meeting`]): the finished face's own, or a
+/// discarded face's ([`super::LostRegion`]). A line a face was divided
+/// along holds no area, and is held by every one of them it touches.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
 ///
@@ -1101,17 +1091,14 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 ///
 /// Where an accumulation face the step's holdings name has no holdings
 /// (the pair door checks each is a face of the accumulation where its
-/// result leaves the door), a discard of A's names a face `clone_a` does
-/// not hold, or a
-/// finished face holds no member face: the step's holdings are read from
-/// its final records, the pair door keeps its A clone wherever it
-/// discards A's faces, and every finished face is a piece of a member's.
+/// result leaves the door), or a finished face holds no member face: the
+/// step's holdings are read from its final records, and every finished
+/// face is a piece of a member's.
 fn lift<T: Decide + crate::AtRestPolicy>(
     op: NaryOp,
     prev: &Holdings,
     member: usize,
     step: &BooleanBody<T>,
-    clone_a: Option<&Body<T>>,
     members: &[NaryMember<'_, T>],
     band: Band,
 ) -> Holdings {
@@ -1140,16 +1127,17 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     };
     // What `region` holds of `maybe`, besides `exact`.
     let read = |(mut exact, maybe): (BTreeSet<MemberFace>, BTreeSet<MemberFace>),
-                region: (&Body<T>, FaceKey)| {
+                (region, how): (CarrierRegion<'_, T>, RegionMeets)| {
         for m in maybe {
             if exact.contains(&m) {
                 continue;
             }
-            match overlap_as(
-                region,
-                ((members[m.0].body, m.1), op.holds_turned(m.0)),
-                band,
-            ) {
+            let member_face = CarrierRegion::new(
+                members[m.0].body,
+                RegionCell::Face(m.1),
+                op.holds_turned(m.0),
+            );
+            match region_meeting(region, member_face, band).and_then(|met| met.at_least(how)) {
                 Ok(true) => {
                     exact.insert(m);
                 }
@@ -1216,7 +1204,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
             let held = match held {
                 Held::Refused(r) => Held::Refused(restate(r)),
                 Held::Faces(s) => match candidates(s) {
-                    Ok(c) => read(c, (result, f)),
+                    Ok(c) => read(c, (CarrierRegion::face(result, f), RegionMeets::Area)),
                     Err(refused) => refused,
                 },
             };
@@ -1242,16 +1230,11 @@ fn lift<T: Decide + crate::AtRestPolicy>(
                 Err(refused) => refused,
                 Ok((exact, maybe)) if maybe.is_empty() => Held::Faces(exact),
                 Ok(c) => {
-                    let region = clone_a.filter(|a| a.get_face(row.face).is_some());
-                    let Some(region) = region else {
-                        unreachable!(
-                            "the fold step joining member {member} discards A's face {:?}, which \
-                             the A clone it kept does not hold, though the pair door keeps its A \
-                             clone wherever it discards A's faces",
-                            row.face
-                        );
+                    let how = match row.region {
+                        RegionCell::Face(_) => RegionMeets::Area,
+                        RegionCell::Line(_) => RegionMeets::Points,
                     };
-                    read(c, (region, row.face))
+                    read(c, (step.lost.of(row).region(), how))
                 }
             }
         })
@@ -1806,7 +1789,7 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
             records_a: inputs.records_a.clone(),
             records_b,
         },
-        (None, None),
+        None,
         sweep,
         tol,
     )

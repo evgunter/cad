@@ -118,6 +118,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -1203,6 +1204,7 @@ fn resolution_status_tags_are_stable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
 
@@ -1628,13 +1630,14 @@ fn expression_evaluation_tags_are_stable() {
     );
     let count = counts
         .var_env::<f64>()
-        .bindings
-        .into_values()
+        .values()
+        .map(|(_, &value)| value)
         .next()
         .expect("counts binds its variable");
     let mut wrong = lengths.var_env::<f64>();
-    for value in wrong.bindings.values_mut() {
-        *value = count;
+    let held: Vec<_> = wrong.values().map(|(var, _)| var).collect();
+    for var in held {
+        wrong.bind(var, count);
     }
     assert_eq!(
         tag(&eval(&read, &wrong).expect_err("the kinds disagree")),
@@ -2274,6 +2277,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2284,6 +2288,7 @@ fn node_error_tags_are_the_published_words() {
         PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         UnfinishedLeaf => "unfinished_leaf",
         MemberOutOfRange => "member_out_of_range",
+        MemberLeftOut => "member_left_out",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
         YieldsNothing => "yields_nothing",
@@ -2751,18 +2756,21 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             slot: SlotId::Distance,
             expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
             found: Dimension::Angle,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot", "expected", "found"],
     );
     carries(
         &E::StructuralSlotNeedsStructuralEdit {
             slot: SlotId::VDegree,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
     carries(
         &E::NotStructuralSlot {
             slot: SlotId::Radius,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
@@ -2781,6 +2789,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
+        read: pncad::profile::ReadAs::Loops,
     };
     let payload = edit_payload(&mismatch);
     assert_eq!(payload.slot, Some("axis_slide_y"));
@@ -3345,7 +3354,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
@@ -3369,7 +3378,7 @@ fn path_error_tags_are_stable() {
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .expect_err("no arc spans a chord behind the departure");
     assert_eq!(path_error_tag(&degenerate), "degenerate_arc_chord");
 
@@ -3439,6 +3448,18 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
         "not a document id: \"nope\" — an id is 32 hex digits"
     ));
     assert!(reads_as_prose("Tessellate refused"));
+    // A call spelled with a braced argument is prose; a struct that
+    // hides its fields is not.
+    assert!(reads_as_prose(
+        "declare it: .tangent().arc_to(End { p }) for an arc"
+    ));
+    assert!(reads_as_prose(
+        "trim it by fillet_arc(r, Center { c, winding, p: Start })"
+    ));
+    // The rule's limit: a call whose first field has a value is what
+    // `Debug` writes, so no recourse may spell one.
+    assert!(!reads_as_prose("close it by .arc_to(End { p: Start })"));
+    assert!(!reads_as_prose("Session { .. }"));
 }
 
 /// A blend escalation reads as prose for every decision.
@@ -3841,6 +3862,17 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             "the validator's own sentence for {word}"
         );
     }
+    let capped = at_rest(A::CapReached {
+        node: box_doc("capped").2,
+        refusal: pncad::document::NodeErrorKind::RecordRefused.into(),
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            pncad::geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+            1,
+            1,
+        ),
+    });
+    carries(&capped, &["reason", "at_rest_variant"]);
+    assert_eq!(check_payload(&capped).at_rest_variant, Some("cap_reached"));
     let not_gathered = at_rest(A::NotGathered(
         pncad::document::ProductError::EmptyProduct.into(),
     ));
@@ -3910,12 +3942,6 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
             "a tier-3′ census finding must read as prose: it is raised \
              through `typed_err`, whose assertion is live in every \
              profile. Message: {message}"
-        );
-        assert!(
-            !message.contains(" { "),
-            "the struct-brace fingerprint is exactly what \
-             `reads_as_prose` rejects, and a payload that regained a \
-             `Debug` rendering is how it comes back: {message}"
         );
     }
 
@@ -4306,7 +4332,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // value's number by its constraint, a list's entry by its
             // position, a constraint's side by its constraint and which
             // side, a value's direction or axis by its constraint, an
-            // indexed read's index by its seat, and a drawn
+            // indexed read's index by its seat, a left-out member's by
+            // its entry and its key, and a drawn
             // profile's traced face by its place among the faces it
             // reads, none of which the word carries.
             None => assert!(
@@ -4314,6 +4341,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                     word,
                     "program"
                         | "station_slide"
+                        | "strut_fraction"
                         | "station_spin"
                         | "value_slide"
                         | "value_spin"
@@ -4321,6 +4349,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "member"
                         | "cut"
                         | "index"
+                        | "left_out"
                         | "measured"
                         | "cleared"
                         | "side"
@@ -5890,6 +5919,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         ],
     },
     MintingItem {
+        owner: "has_debug_fields",
+        literals: 4,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "is_bare_camel_token",
         literals: 1,
         held_by: &[Holder::Test {
@@ -5917,7 +5954,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "reads_as_prose",
-        literals: 1,
+        literals: 0,
         held_by: &[Holder::Test {
             name: "the_prose_rule_separates_a_display_from_a_debug_dump",
             holds: "the predicate over both fingerprints",

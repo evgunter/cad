@@ -32,7 +32,7 @@ use pncad::sweep::ExtrudeSide;
 use pncad::authoring::{p2, p3, polygon, v3, validated};
 use pncad::geom_core::{RigidMotion, Tol};
 use pncad::prelude::{Open, Start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, ValidatedProfile};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, End, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
 use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeDescription};
@@ -125,7 +125,7 @@ fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
         .line_to(p2(-0.2, -0.05), tol)
         .expect("the U's outer left flank")
         .tangent()
-        .tangent_arc_to(p2(0.2, -0.05), tol)
+        .arc_to(End { p: p2(0.2, -0.05) }, tol)
         .expect("the outer bowl")
         .continue_to(p2(0.2, 0.25), tol)
         .expect("the outer right flank")
@@ -134,7 +134,7 @@ fn glyph_u<S: Scalar>(tol: Tol) -> Glyph<S> {
         .line_to(p2(0.1, -0.05), tol)
         .expect("the inner right flank")
         .tangent()
-        .tangent_arc_to(p2(-0.1, -0.05), tol)
+        .arc_to(End { p: p2(-0.1, -0.05) }, tol)
         .expect("the inner bowl")
         .continue_to(p2(-0.1, 0.25), tol)
         .expect("the inner left flank")
@@ -178,10 +178,7 @@ fn tool<S: Scalar>(plane: SketchPlane<S>, outline: ConstructedLoop<S>, tol: Tol)
     let profile = validated(plane, vec![outline], tol).expect("a glyph validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: S::from_f64(2.0 * DEPTH),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(2.0 * DEPTH), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude a glyph")
@@ -222,10 +219,7 @@ fn tilted_cut<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> (Body<S>, Body<S>) {
 pub fn build<S: Scalar>(tol: Tol) -> Cut<S> {
     let cylinder = extrude(
         &disc::<S>(tol),
-        Extrusion::Distance {
-            depth: S::from_f64(H),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(H), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude cylinder")

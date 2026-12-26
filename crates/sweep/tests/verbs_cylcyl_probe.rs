@@ -46,10 +46,7 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -376,17 +373,10 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let prof = Profile::new(plane, vec![outline.into()])
         .validate(tol)
         .unwrap();
-    extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: thick,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&prof, Extrusion::straight(thick, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 // ---------------------------------------------------------------- D3 --
@@ -607,10 +597,7 @@ fn a_radial_edge_starting_just_outside_a_wall_clears_it() {
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.9));
     let brick = extrude(
         &Profile::new(plane, vec![lp]).validate(tol).unwrap(),
-        Extrusion::Distance {
-            depth: 0.2,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.2, ExtrudeSide::Along),
         tol,
     )
     .unwrap()

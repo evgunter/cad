@@ -172,6 +172,25 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     z: f64,
     tol: Tol,
 ) -> (Body<T>, FaceKey) {
+    let mut body = Body::<T>::new();
+    let face = cone_cap_into(&mut body, alpha, z, tol);
+    (body, face)
+}
+
+/// [`cone_cap_in`]'s cap as another solid of `body`; its wall.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+// pcurve-posture: Maintains — a fixture builder: grows the cap, then runs the pass over the body
+// tier1: survives — a test-support fixture builder: grows a cone's cap through `mvfs`, `mev` and
+// `mef` (asserting), as `cyl_wall_sheet_tilted` grows its sheet
+pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    alpha: f64,
+    z: f64,
+    tol: Tol,
+) -> FaceKey {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let f = geom_core::test_support::fixture::<T>;
@@ -186,7 +205,6 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
-    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: geom::Frame::new(p(0.0, 0.0, z), unit_z, unit_x),
@@ -241,8 +259,8 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         })
         .unwrap()
         .face;
-    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    (body, face)
+    crate::pcurves::mint_pcurves(body, tol).unwrap();
+    face
 }
 
 /// The full rim at height `z` of the cone about `z` whose apex stands at
@@ -3310,6 +3328,18 @@ pub(crate) fn cube_topped_at(
     top: geom::NurbsSurface<f64>,
     tol: geom_core::Tol,
 ) -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_on(top, geom_brep::FaceSense::ALONG, tol)
+}
+
+/// [`cube_topped_at`] with the top's outward normal running as `sense` says
+/// against `top`'s own.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn cube_topped_on(
+    top: geom::NurbsSurface<f64>,
+    sense: geom_brep::FaceSense,
+    tol: geom_core::Tol,
+) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -3351,7 +3381,7 @@ pub(crate) fn cube_topped_at(
             vec![crate::construction::Rechart::new(
                 geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
-                geom_brep::FaceSense::ALONG,
+                sense,
             )],
             &redescriptions,
             tol,

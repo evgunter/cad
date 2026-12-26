@@ -87,10 +87,9 @@ geom_core::decisions! {
 /// fine ε. So what flips, and where two builds part, is the same at every
 /// ε, but where a margin stands on a mark to its last place: whether the
 /// moved lengths round off the mark is a matter of the step's own bits.
-/// Such a margin turns steps off the record alone ([`Found::unread`]), and
-/// leaves `cut_cylinder`'s margins off by a rounding at the default ε
-/// ([`revalue_cut_cylinder`]). How many margins change their bits under
-/// the move is not the same either ([`holds_until_parting`]'s floors).
+/// Such a margin turns a question's steps alone ([`Found::turned_steps`]).
+/// How many margins change their bits under the move is not the same either
+/// ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
     1.0e-7 * (Tol::witness().eps() / geom_core::tolerance::DEFAULT_EPS)
 }
@@ -1002,12 +1001,14 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`).
+/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
+/// whether the plate, whose holes are arcs, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3985, 7298, 2522, 2648],
+        [3986, 7298, 2522, 2477],
         (
             PerRow {
                 at_1e6: 2796,
@@ -1044,12 +1045,14 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
-/// asks for a chart incidence and the other does not.
+/// asks for a chart incidence and the other does not. One of the decisions
+/// in step is whether the boss, whose profile is a circle, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2523, 3926, 2970, 4696],
+        [2524, 3926, 2970, 3915],
         (
             PerRow {
                 at_1e6: 1699,
@@ -1114,114 +1117,45 @@ rows! {
 /// its map and decide its transform and unit norms alike (were `p0` to
 /// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
-/// Pinned red at the default ε. The arc-held ellipse's parameter is
-/// anchored at zero, so a `geom_core::PeriodRow::NearMark` reads a
-/// margin of exactly 0 at the nominal, and the apart move reads it one
-/// rounding positive (4.4e-16). It is a question's step, so the builds take
-/// the same decisions past it. But they walk another copy of the period, and
-/// some 340 margins differ, which the row cannot tell from a laundering. All
-/// but two differ in their last bits, by 8.9e-16 at most. The two are one
-/// chord's arc in the splitter, half a turn long (`topo`'s `chord_join`, by
-/// `Period::run_from`): its end is as near its start one way as the other, so
-/// the margin is half a turn ahead in one build and half a turn behind in the
-/// other, and the run is half a turn in both. At 1e-6 and the least ε the
-/// nominal's zero is kept and the row holds
-/// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
+/// Its steps turn on the period's marks as `boss_union`'s do
+/// ([`revalue_boss_union`]), and at each ε a few are left unread. The
+/// opaque ones are the same at every ε.
 #[test]
 fn revalue_cut_cylinder() {
-    // Every predicate whose margin differs, as the row prints them.
-    let differ = format!("left: {:?}", BTreeSet::from(CUT_CYLINDER_DIFFERS));
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[geom_core::tolerance::DEFAULT_EPS],
-        "revalue_cut_cylinder",
-        &[
-            "cut_cylinder: the predicates whose margin re-values away from the p1 build",
-            "compared: 2498,",
-            "flips: [], mode: Some(Apart)",
-            "\"F54\": Left { unread: 98, opaque: 308 }",
-            "\"topo::SideAtInfinityRead::Side\": Left { unread: 136, opaque: 46 }",
-            "records: [],",
-            &differ,
-            "right: {}",
-        ],
-        || {
-            holds(
-                "cut_cylinder",
-                Move::Apart,
-                1302,
-                Owes {
-                    left: &[
-                        (
-                            "F54",
-                            PerRow {
-                                at_1e6: 0,
-                                at_1e9: 98,
-                                at_least: 16,
-                            },
-                            PerRow {
-                                at_1e6: 308,
-                                at_1e9: 308,
-                                at_least: 308,
-                            },
-                        ),
-                        (
-                            "topo::SideAtInfinityRead::Side",
-                            PerRow {
-                                at_1e6: 5,
-                                at_1e9: 136,
-                                at_least: 11,
-                            },
-                            PerRow {
-                                at_1e6: 46,
-                                at_1e9: 46,
-                                at_least: 46,
-                            },
-                        ),
-                    ],
-                    ..Owes::default()
-                },
-            );
+    let opaque = |count| PerRow {
+        at_1e6: count,
+        at_1e9: count,
+        at_least: count,
+    };
+    holds(
+        "cut_cylinder",
+        Move::Apart,
+        1302,
+        Owes {
+            left: &[
+                (
+                    "F54",
+                    PerRow {
+                        at_1e6: 8,
+                        at_1e9: 0,
+                        at_least: 0,
+                    },
+                    opaque(308),
+                ),
+                (
+                    "topo::SideAtInfinityRead::Side",
+                    PerRow {
+                        at_1e6: 0,
+                        at_1e9: 10,
+                        at_least: 13,
+                    },
+                    opaque(46),
+                ),
+            ],
+            ..Owes::default()
         },
     );
 }
-
-/// The predicates of [`revalue_cut_cylinder`]'s pin.
-const CUT_CYLINDER_DIFFERS: [&str; 33] = [
-    "geom::CarrierRead::Gap",
-    "geom_brep::CertifyRead::EndpointEnd",
-    "geom_brep::CertifyRead::EndpointStart",
-    "geom_brep::CertifyRead::OnSurface1",
-    "geom_brep::CertifyRead::OnSurface2",
-    "geom_brep::CertifyRead::WitnessOnSurface1",
-    "geom_brep::CertifyRead::WitnessOnSurface2",
-    "geom_brep::ContactRead::Crossing",
-    "geom_brep::ContactRead::Touch",
-    "geom_brep::EndRunRead::At",
-    "geom_brep::EnvelopeRead::MapResidual",
-    "geom_brep::IntervalSpan::Forward",
-    "geom_brep::IntervalSpan::Winding",
-    "geom_brep::PcurveInterval::Forward",
-    "geom_brep::PlacementRead::ChartPlacement",
-    "geom_brep::SpanRead::EndChord",
-    "geom_brep::SpanRead::EndSide",
-    "geom_brep::WedgeRead::Sign",
-    "geom_brep::WedgeRead::Wedge",
-    "geom_core::PeriodRow::NearMark",
-    "geom_core::PeriodRow::RunBehind",
-    "geom_core::PeriodRow::WindowEnd",
-    "topo::AttachRead::RechartBoundary",
-    "topo::CensusSpeedRead::Floor",
-    "topo::CensusSpeedRead::Highest",
-    "topo::LoopRead::ArcArm",
-    "topo::LoopRead::ConicSpan",
-    "topo::LoopTurnRead::Area",
-    "topo::PcurveJointRead::Branch",
-    "topo::PcurveMintRead::RowInterval",
-    "topo::RuledRegionRead::ArcSpan",
-    "topo::SplitFinishRead::EdgeSide",
-    "topo::TiedVertexRead::Ray",
-];
 
 /// In step: moved apart, the builds part
 /// (`revalue_boss_union_apart_to_its_parting`).
@@ -1272,22 +1206,38 @@ fn revalue_loft_prism() {
     );
 }
 
-/// Apart, a pinned red: a point-in-solid plane test the union of the
-/// family decides reads a margin of exactly 0 at the nominal, so the
-/// builds part there and the row compares in step at every ε
-/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
+/// Apart: a point asked of a fin stands exactly on the plane of one of its
+/// faces at the nominal, and no choice rests on it, since a boolean asks a
+/// point only of the faces near it and records its side alone.
+///
+/// What is left unread stands past a tie, an exact zero at the nominal that
+/// the move turns: two stored points of one coordinate, whose order then
+/// falls to the next (F73), and a point that three questions ask of a
+/// polygon, whose first ray runs exactly along an edge. The build that
+/// moved answers on another ray, and the same readings off it stand a
+/// rounding apart at the default ε.
 #[test]
 fn revalue_heat_sink_fins() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "heat_sink_fins under the apart move",
-        &[
-            "heat_sink_fins: the row compared under another move than its pin",
-            "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
-            "left: Some(InStep)\n right: Some(Apart)",
-        ],
-        || holds("heat_sink_fins", Move::Apart, 1353, Owes::default()),
+    let left = |at_1e6, at_1e9, at_least| PerRow {
+        at_1e6,
+        at_1e9,
+        at_least,
+    };
+    holds(
+        "heat_sink_fins",
+        Move::Apart,
+        1000,
+        Owes {
+            left: &[
+                ("F73", left(19, 19, 19), PerRow::default()),
+                (
+                    "topo::SolidPointRead::Read",
+                    left(3, 21, 3),
+                    PerRow::default(),
+                ),
+            ],
+            ..Owes::default()
+        },
     );
 }
 
@@ -1997,6 +1947,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, disc) = fixture::insert(
@@ -2015,6 +1966,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = fixture::space(&doc, block);
@@ -2074,6 +2026,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.3),
+            slide: editor_core::straight(),
         },
     );
     let found = compare("a chart on a cap tilted at zero", &doc);

@@ -67,6 +67,7 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod shared_map;
 mod space_index;
 pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
@@ -143,16 +144,18 @@ pub use edit::{
     draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 pub use eval::measure::ObservedRefusal;
+pub use eval::slots::extrude_translation;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
-    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunWatch, Site, SiteEntry, SiteName, SiteOn,
-    SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
-    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_seen, failure_notation,
+    Framed, Halted, Held, LeftOutFault, NaryAt, NodeError, NodeErrorClass, NodeErrorKind,
+    NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace,
+    PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunWatch, Site, SiteEntry,
+    SiteName, SiteOn, SiteOperand, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped,
+    StrutFault, Underway, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
+    evaluate, evaluate_seen, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -202,9 +205,9 @@ pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, Lean, LeanSet, LeanUnread, Level, MemberAt, MeridianEnd, NameOrigin, NamePat,
-    NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
+    LeafRole, Lean, LeanSet, LeanUnread, Level, LoftRim, MemberAt, MeridianEnd, NameOrigin,
+    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
+    PieceRun, ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
     SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
     SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet,
     TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices,
@@ -215,13 +218,16 @@ pub use names::{
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
-    LoftSection, Node, OutputPort, PortKind, RecipeNodeId, SectionId, SectionIdFault, SitedFace,
-    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow,
+    LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
+    SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
+    StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
-pub use persist::{NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError};
+pub use persist::{
+    NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError, StrutIdBreak,
+};
 pub use persist::{
     PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
     load_refusal_said, save,
@@ -248,7 +254,7 @@ pub use range::{
 };
 pub use refactor::{
     FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, SectionMap,
-    SplitError, SplitOutcome, StepMap, Uncarried, flatten, inline, split,
+    SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
 };
 pub use report::{
     HistogramRow, LeafHistogram, MassBasis, MassBudget, ReportCache, leaf_histogram, report_key,

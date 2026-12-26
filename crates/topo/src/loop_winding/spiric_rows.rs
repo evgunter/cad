@@ -365,12 +365,12 @@ fn a_small_loop_near_the_pinch_winds_decided() {
 /// **A count with no term reads nothing; a finer one decides**: an arc
 /// of the torus `(1, 0.4)` cut through its hole at `0.8`, over its own
 /// arc `|t| < acos(−1/2)` to within `10⁻³` and `10⁻²` of that arc's ends,
-/// closed by its chord. At 16 pieces the end piece's `f` is not certified
+/// closed by its chord. Up to 16 pieces the end piece's `f` is not certified
 /// positive, so the arc has no term there; at 128 it has one, and the
 /// loop winds with the sign of its area over its perimeter, `+0.229` by a
 /// 40-digit oracle.
 #[test]
-fn a_spiric_with_no_term_at_the_first_count_winds_at_a_finer_one() {
+fn a_spiric_with_no_term_at_a_coarse_count_winds_at_a_finer_one() {
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let arc = (-0.5_f64).acos();
     let (t0, t1) = (-arc * (1.0 - 1e-3), arc * (1.0 - 1e-2));
@@ -383,9 +383,11 @@ fn a_spiric_with_no_term_at_the_first_count_winds_at_a_finer_one() {
     );
     let (lifted_carrier, span) = lifted(&carrier, (t0, t1));
     assert!(
-        spiric_segment_term((&lifted_carrier, span), true, ENCLOSURE_PIECES[0]).is_none()
-            && spiric_segment_term((&lifted_carrier, span), true, ENCLOSURE_PIECES[1]).is_some(),
-        "the fixture's premise: no term at the first count, one at the next"
+        ENCLOSURE_PIECES.into_iter().all(|pieces| {
+            let term = spiric_segment_term((&lifted_carrier, span), true, pieces);
+            term.is_some() == (pieces >= 128)
+        }),
+        "the fixture's premise: no term up to 16 pieces, one from 128"
     );
     let wound = wind_steps(
         &[(carrier.eval(t0), Some(((&carrier, (t0, t1)), true)))],
@@ -398,4 +400,29 @@ fn a_spiric_with_no_term_at_the_first_count_winds_at_a_finer_one() {
         matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Positive))),
         "{wound:?}"
     );
+}
+
+/// **A coarse count is held to the same bar as a fine one, and a loop that
+/// plainly turns is read at one piece**: an arc of two radians of an oval
+/// 0.1 m in radius, closed by its chord, whose area over its length is
+/// 15 mm. At `ε = 1 mm` one piece settles it. At `ε = 50 mm` a movement
+/// within the tolerance undoes it: its area is certainly above zero, and
+/// no count reads a turn.
+#[test]
+fn a_coarse_count_is_held_to_the_same_bar() {
+    let carrier = oval(
+        Point3::origin(),
+        Vec3::unit_y(),
+        Vec3::unit_x(),
+        (1.0, 0.1),
+        0.1,
+    );
+    let band = |eps| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+    let steps = [(carrier.eval(-1.0), Some(((&carrier, (-1.0, 1.0)), true)))];
+    let sides = step_sides(&steps, carrier.eval(1.0), true);
+    let region = || Region::of(sides.clone(), 0, Vec3::unit_x()).unwrap();
+    let plain = region();
+    assert_eq!(plain.turn(band(1e-3)), Ok(NonzeroSign::Positive));
+    assert_eq!(plain.pieces_read(), [1]);
+    assert!(region().turn(band(0.05)).is_err());
 }

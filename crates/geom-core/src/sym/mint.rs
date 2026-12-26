@@ -79,9 +79,11 @@ use super::{Hash128, NodeRecord, SESSION};
 /// The scope [`MintScope::current`] answers where none is open: the
 /// empty child slot's bits, which [`Hash128::finish`] never answers, so
 /// no child scope has it. Nothing is minted under it.
+// work-bound: unspendable — no loop: a name
 const NONE: u128 = 0;
 
 /// A session's root scope: a fixed name, the same in every session.
+// work-bound: unspendable — no loop: a name
 const SESSION_ROOT: u128 = 0x5345_5353_494f_4e5f_524f_4f54_5f5f_5f5f;
 
 /// The next thread token: a thread takes one at its first mint outside

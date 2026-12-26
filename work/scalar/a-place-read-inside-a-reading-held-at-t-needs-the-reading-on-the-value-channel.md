@@ -13,10 +13,15 @@ Found by `a-place-is-an-f64-argument-answered-on-the-value-channel`. Each site b
 
 - `topo/src/pcurves_rings.rs`, `Outer::side`: the window `v ± rv` the chart's arms are read over; the arms go to `ray_parity_as` with the chain's `T` pieces. Classified by `a-value-view-door-may-return-a-number-and-spline-walls-feet-do`: a place held as a `T`, and nothing built on it is stored or returned (`rv`, the window's ends and the arms are locals; `side` returns `Side`, and its one caller keeps `shift.deck`, integer counts). Moving it means moving `arms` and `ray_parity_as` to the value view together, since the arms are read beside the chain's pieces.
 - `topo/src/chart_region.rs`, `interior_witness`'s stage 2 (two calls): the candidate `(x, y)` is a plane point handed to `contain::contfp` on the bodies at `T`. The bound is `Decide + Bounds`, which admits a dual, so `eval_at` (bounded `Value = T`) is not available. A bound that excludes a dual and states `Value = T` would make it so; `Certifies` as PR 7190 declares it (`Decide + Sealed`) does not state the equation.
-- `sweep/src/blend/reach.rs`, `Cell::new` and the two `corner` closures in `band_reach` (three calls): box-arithmetic cell corners, read into margins `face_bound` and `metered` return as `T` and the band reach subtracts at `T`.
-- `geom-brep/src/pair_section/ruling.rs`, `Cell::new` (two calls): a cell's end angles, at `T: Real`, where the cell's cosine and sine are read. Traced: every use of a cell is a decision (`Ruling::reads`, `escalate` and `past` over `discriminant` and `meeting`, `ruling.rs` about lines 771 to 1004), so the angles are places, read by a ruled reading held at `T`.
+- `sweep/src/blend/reach.rs`, `Cell::new` and the two `corner` closures: **done, 2026-12-24** (`scalar/a-place-enters-as-a-place-2`). `band_reach` builds the reaches at `T`, then reads them over cells on the value channel (`read_cells`), where a corner enters by `from_place` at one step (`box_corner`). Those readings read brackets, and `geom_core::Bounds::on_value` runs them for a caller that holds the scalar's own.
+- `geom-brep/src/pair_section/ruling.rs`, `Cell::new` (two calls): a cell's end angles, at `T: Real`, where the cell's cosine and sine are read. Not every use of a cell is a decision. Three groups leave the sweep:
+  1. `Swept::witness` and the cut ends, which `SectionComponent` holds as points at `T`. Every reader traced decides on them or starts an `f64` march from them.
+  2. `RuledCone::crossing`, a cone pair's crossing at the angle the sweep *found*, which `SectionNode` holds and `topo` stores as a vertex's point.
+  3. `Nodes::end` (`pair_section/cones.rs`), a node's index, line and sense: a selection.
 
-Whether any of these readings keeps what it evaluates was traced by reading only (consumers named above); none was found stored in a body.
+  The first and third are `the-ruling-sweep-reads-its-cells-at-t-and-hands-out-selections-as-t-points`'s, the second `a-cone-pairs-crossing-is-stored-at-its-found-angle-as-if-the-angle-stood-still`'s.
+
+Whether any of these readings keeps what it evaluates was traced by reading only (consumers named above); the one found stored in a body is `RuledCone::crossing`'s.
 
 `topo/src/ring_path/spline_wall.rs` was on this list (`SplineWall::outward`, `SplineWall::piece`) and is done: the wall, its pieces and its paths are declared over a scalar with no tangent (`V: Real<Value = V>`), a build reaches them as `SplineWall<T::Value>`, and its readers are handed a lean's `Sign` and a parity (`ring_path::CarrierPath`). That is the shape the sites above are owed: the reading that holds the place moves to the value view whole, and what leaves it is a selection.
 
@@ -30,3 +35,16 @@ cell corner), `chart_region.rs` `interior_witness` (a place read at
 `T`), `pcurves_rings.rs` `Ring::side` (a chart window's half-width).
 Each reader still answers for the place condition: the decision's
 sign must not depend on which place was chosen.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Done in `topo`:
+
+- `pcurves_rings.rs`: the ring reader (`Outer`, its pieces, the arms and
+  the reference point) reads at `T::Value` over the lift's images, and
+  whole periods leave it. The window's half height is a place
+  (`window_half`).
+- `chart_region.rs` `interior_witness` is bounded as its one caller is
+  (`CertifiedBounds`, which no dual meets), and stage 2's points are
+  places (`witness_place`).
+
+`sweep`'s `blend/reach.rs` (3) followed in PR 10894. What is left is
+`pair_section/ruling.rs` `Cell::new` (2), in the two rows named above.

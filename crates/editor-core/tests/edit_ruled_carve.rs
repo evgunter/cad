@@ -179,6 +179,7 @@ fn carve(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     // A selection is stored in name order, which for one rod's edges
@@ -781,6 +782,7 @@ fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(ROD_L),
+            slide: editor_core::straight(),
         },
     );
     let mut selection = vec![lateral_edge(&doc, rod, 0), lateral_edge(&doc, rod, 1)];

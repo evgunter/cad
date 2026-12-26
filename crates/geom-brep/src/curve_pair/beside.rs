@@ -134,7 +134,7 @@ fn stand_apart<T: geom::StoresFoot>(
 ) -> bool {
     match least_way(a, b, normal, band) {
         Ok(least) => {
-            let nets = || attempt(BesideRead::Nets, Margin::<T>::bound(least), band);
+            let nets = || attempt(BesideRead::Nets, Margin::<T>::at_least(least), band);
             matches!(
                 read_in_turn(BesideRead::Clear, [nets], |ask| Ok::<_, Infallible>(ask())),
                 Ok(Ok(_))

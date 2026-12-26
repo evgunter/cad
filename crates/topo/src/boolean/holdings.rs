@@ -19,7 +19,7 @@
 //! an [`UncutFace`](super::UncutFace) row, says it holds. That last read
 //! is checked against the geometry: the dropped face must lie on the
 //! kept face's carrier, and meet its region in area
-//! ([`super::overlap`](fn@super::overlap)). Where the kept face is the only face the result
+//! ([`super::region_meeting`]). Where the kept face is the only face the result
 //! holds of its operand face, a row whose dropped face fails either
 //! check contradicts the geometry it records, and the face refuses
 //! ([`HeldRefusal::NotUnder`]) rather than name a face lying elsewhere;
@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::Band;
 
 use super::nary::{FaceDescent, MemberFace};
-use super::overlap::{OverlapRefusal, overlap_as};
+use super::overlap::{CarrierRegion, OverlapRefusal, RegionCell, RegionMeets, region_meeting};
 use super::{BooleanNaming, BooleanOp, Operand};
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -371,7 +371,11 @@ impl Holdings {
                         held = Held::Refused(refusal);
                         break;
                     }
-                    match overlap_as((body, f), ((operands[m.0], m.1), turned(m.0)), band) {
+                    let member_face =
+                        CarrierRegion::new(operands[m.0], RegionCell::Face(m.1), turned(m.0));
+                    match region_meeting(CarrierRegion::face(body, f), member_face, band)
+                        .and_then(|met| met.at_least(RegionMeets::Area))
+                    {
                         Ok(true) => {
                             set.insert(*m);
                         }

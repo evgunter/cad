@@ -581,6 +581,7 @@ fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let (doc, tool) = crate::fixture::slid(doc, a, tool, [0.0, 0.0, -0.25]);
@@ -746,6 +747,7 @@ fn two_equal_features(tol: Tol) -> (ProfileDoc, [editor_core::RecipeNodeId; 4]) 
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::fixture::len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -1023,6 +1025,7 @@ fn a_traced_boss_over_its_depth() -> (
         Node::Extrude {
             profile: footprint.into(),
             distance: Formula::named(VarName::new("h").expect("a name"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     (doc, footprint, boss)

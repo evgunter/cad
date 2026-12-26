@@ -204,7 +204,7 @@
 //! chose ([`delta_badge`]), the product fault ([`product_badge`]) and
 //! the standing product it stands in for ([`product_entry`]), the
 //! store that keeps no preferences ([`prefs_badge`]), the profiles
-//! the view draws nothing of ([`profiles_badge`]), the held edges the index cannot
+//! the view draws nothing of ([`outlines_badge`]), the held edges the index cannot
 //! name ([`held_edges_badge`]), and the three display seams that
 //! hold a refusal — the scene ([`scene_badge`]), the pick index
 //! ([`index_badge`]) and the projection ([`projection_badge`]).
@@ -880,15 +880,17 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -1753,7 +1755,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. }
+        | Maintenance::StrandedAxis { .. }
+        | Maintenance::StrandedStrut { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -2654,9 +2658,9 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// and it is [`Tone::Advisory`] whatever it counts: red is for a node
 /// that failed to evaluate, and an overlap between copies that evaluated
 /// is a finding about a document that works. A loud overlap, or a
-/// finding the census could not look at, leads the badge, because only
+/// finding the check could not look at, leads the badge, because only
 /// the reader can answer it. The badge says "clear" only
-/// where the census could look at everything, and counts what it could
+/// where the check could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
 pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
@@ -2666,10 +2670,10 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         could_not_look,
     } = *at_rest?;
     // A loud overlap leads: it is what the reader acts on. "Clear" is
-    // said only where nothing is open: never beside what the census
+    // said only where nothing is open: never beside what the check
     // could not look at.
     let interference = format!("interference: {loud} loud, {quiet} quiet");
-    let blind = format!("{could_not_look} finding(s) the census could not look at");
+    let blind = format!("{could_not_look} finding(s) the check could not look at");
     let text = match (loud, quiet, could_not_look) {
         (0, 0, 0) => "at rest: clear".to_owned(),
         (0, _, 0) => format!("at rest: clear ({interference})"),
@@ -4056,11 +4060,11 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
     })
 }
 
-/// **What the chrome badges about committed profiles the viewport draws
+/// **What the chrome badges about committed outlines the viewport draws
 /// nothing of**, and `None` when it drew every one.
 ///
-/// A profile is drawn from its validated value at the display
-/// tolerance, or where it failed from the loops its evaluation kept,
+/// A profile or a path is drawn from its value at the display
+/// tolerance, or where it failed from what its evaluation kept,
 /// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
@@ -4079,12 +4083,12 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// viewport stops drawing this badge paints the count the previous
 /// frame made, and the zero written after that frame's panes takes it
 /// on the next.
-pub fn profiles_badge(undrawn: usize) -> Option<Badge> {
+pub fn outlines_badge(undrawn: usize) -> Option<Badge> {
     (undrawn > 0).then(|| {
-        let noun = if undrawn == 1 { "profile" } else { "profiles" };
+        let noun = if undrawn == 1 { "outline" } else { "outlines" };
         Badge::read(
             Subject::Document,
-            format!("profiles: {undrawn} {noun} with a point the viewport cannot draw"),
+            format!("outlines: {undrawn} {noun} with a point the viewport cannot draw"),
             Tone::Advisory,
         )
     })
@@ -4136,7 +4140,7 @@ impl<T> Spelled<T> {
 /// The held mark lights the drawn edges whose names a tool holds
 /// ([`crate::marks::HeldEdges::mark`]), and a drawn edge with no name
 /// cannot be told held or not, so the mark may be short by it. This is
-/// what says so. Per-frame and unlatched, for [`profiles_badge`]'s
+/// what says so. Per-frame and unlatched, for [`outlines_badge`]'s
 /// reasons: the viewport writes it from the marks it composes. The
 /// refusal is the naming layer's bug report, which no reader can act
 /// on, so [`Tone::Advisory`]; its subject is the document's

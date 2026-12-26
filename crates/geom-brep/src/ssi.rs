@@ -180,6 +180,7 @@ pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// The degree of a fitted rung-3 carrier (C1 rung 3 / C11): cubic, the
 /// standard choice for a curve that must carry curvature and torsion.
+// work-bound: unspendable — no loop: a degree
 pub const SSI_FIT_DEGREE: usize = 3;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -188,7 +189,8 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
 /// - a seed of a closed loop, or of an arc between nodes, whose march or
 ///   refinement spends it gives way to a later seed on the same arc
 ///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
@@ -205,6 +207,7 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
+// work-bound: construction — a later seed on the same arc gives the carrier, or the last refused triple is returned; everywhere else it refuses
 pub const SSI_MAX_STEPS: usize = 20_000;
 
 /// An operand of a rung-3 intersection, tagged by which certificate
@@ -266,9 +269,9 @@ impl PointLever {
 /// reach `κ·E`, which names the lever ([`PointLever::of`]). Every SSI
 /// point decision reads its arm here: the march's states, the Hermite's
 /// ends, refinement's chord midpoint ([`march::decide_transversality`])
-/// and the at-rest spline lanes' samples ([`crate::plane_nurbs_limbs`],
-/// [`crate::curved_nurbs_limbs`], [`crate::nurbs_pair_limbs`]), as
-/// does [`crate::dihedral_side()`]'s spline face. A seam's spline face
+/// and an edge's crossing angle on a spline wall
+/// (`edge_nurbs::spline_crossing`), as does
+/// [`crate::dihedral_side()`]'s spline face. A seam's spline face
 /// ([`crate::classify_seam`]) brackets its arm instead, between a
 /// certified lower bound read off curvature bounds near the point
 /// ([`crate::NurbsLane::chart_arm`]) and the reach.

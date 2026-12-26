@@ -707,9 +707,8 @@ impl<T: Real> SweptSeg<T> {
     }
 
     /// Segment `j` of the FORWARD traversal of `lp` — canonical segment
-    /// `j` as itself, which is what the loft's stacking door reads
-    /// outside a swept loop, and what
-    /// [`swept_segments`] builds for every `j` when it does not reverse.
+    /// `j` as itself, which is what [`swept_segments`] builds for every
+    /// `j` when it does not reverse.
     ///
     /// # Errors
     ///
@@ -727,6 +726,61 @@ impl<T: Real> SweptSeg<T> {
             canonical_segment: j,
         })
     }
+}
+
+/// **A segment cut at `parts` of its length**, ascending and each
+/// strictly inside it: one traversal per stretch, the first from the
+/// segment's own start and the last to its own end, every stretch between
+/// on the points and radials the two beside it hold. With no cut it is
+/// the segment itself.
+///
+/// A line's point is its stride's part, and an arc's its start turned by
+/// the part of its sweep (`Arc2::point_from`), its radial there the start
+/// radial turned the same way, so nothing divides.
+pub(crate) fn cut_at<T: Real>(seg: SweptSeg<T>, parts: &[T]) -> Vec<SweptSeg<T>> {
+    if parts.is_empty() {
+        return vec![seg];
+    }
+    let bounds: Vec<T> = core::iter::once(T::zero())
+        .chain(parts.iter().copied())
+        .chain(core::iter::once(T::one()))
+        .collect();
+    let last = bounds.len() - 2;
+    bounds
+        .windows(2)
+        .enumerate()
+        .map(|(i, f)| {
+            let part = f[1] - f[0];
+            let (a, b, kind) = match seg.kind.get() {
+                SweptKind::Line { stride } => {
+                    let at = |u: T| stride.part(u).end_from(seg.a);
+                    (at(f[0]), at(f[1]), seg.kind.line_part(part))
+                }
+                SweptKind::Arc {
+                    arc,
+                    radials: [start, end],
+                    ..
+                } => {
+                    let radial = |u: T| arc.radial_from(start, u);
+                    let radials = [
+                        if i == 0 { start } else { radial(f[0]) },
+                        if i == last { end } else { radial(f[1]) },
+                    ];
+                    (
+                        arc.point_from(seg.a, f[0]),
+                        arc.point_from(seg.a, f[1]),
+                        seg.kind.part(arc.sweep * part, radials),
+                    )
+                }
+            };
+            SweptSeg {
+                a: if i == 0 { seg.a } else { a },
+                b: if i == last { seg.b } else { b },
+                kind,
+                ..seg
+            }
+        })
+        .collect()
 }
 
 /// Builds the swept traversal of one canonical loop: forward, or

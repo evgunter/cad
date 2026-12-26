@@ -834,6 +834,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             slot: SlotId::Radius,
             expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
             found: Dimension::Angle,
+            read: profile::ReadAs::Loops,
         },
         &["needs a length expression", "got an angle"],
         &dumps,
@@ -1056,6 +1057,7 @@ test_utils::f6_variants! {
         MetadataUnversioned,
         StepIds,
         SectionIds,
+        StrutIds,
         MintLogOrder,
         NameReadNotMinted,
         AppearanceReadNotABody,
@@ -1605,6 +1607,18 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            SnapshotError::StrutIds {
+                node: held(5, "Loft"),
+                fault: editor_core::StrutIdBreak::Repeated {
+                    strut: editor_core::StrutId::new(0, tagged(3)),
+                },
+            },
+            vec![
+                "Loft 000000000005 holds the loft strut 000000000003",
+                "as a second strut in the document",
+            ],
+        ),
+        (
             SnapshotError::MintLogOrder {
                 entry: editor_core::mint::Minted::Step(StepId::new(0, tagged(6))),
             },
@@ -2098,7 +2112,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::VDegree.label();
+    let count = SlotId::VDegree.label(profile::ReadAs::Loops);
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2414,6 +2428,7 @@ test_utils::f6_variants! {
         UnsupportedJoin,
         UnsupportedUnionName,
         HoldingsUnread,
+        LostRegionsUnread,
         WayInZeroBand,
         JoinedPieceOffRoot,
         BandVerdictsDisagree,
@@ -2773,6 +2788,14 @@ fn naming_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+            vec![
+                "whether two regions the boolean discarded from one face touch",
+                "could not be read",
+                "the two faces face opposite ways",
+            ],
+        ),
+        (
             NamingError::Band(BandError::Empty {
                 zero: 5e-324,
                 escalate: 5e-324,
@@ -2855,6 +2878,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
                 slot,
                 expected: editor_core::SlotKind::Is(editor_core::VarKind::Length),
                 found,
+                read: profile::ReadAs::Loops,
             },
             words,
             &also_banned,
@@ -2917,6 +2941,7 @@ test_utils::f6_variants! {
         StrandedAppearance,
         StrandedRead,
         StrandedAxis,
+        StrandedStrut,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -3026,9 +3051,27 @@ fn maintenance_display_says_what_the_edit_did() {
                 },
             },
             vec![
-                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                "Revolve 000000000005's axis runs along the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its axis is another line",
+            ],
+        ),
+        (
+            Maintenance::StrandedStrut {
+                node: held(5, "Loft"),
+                strut: 1,
+                section: 0,
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Loft 000000000005's strut 2 ends on section 1 at the leg, which this edit took from \
+                 Profile 000000000007",
+                "refuses until its match is written again",
             ],
         ),
         (

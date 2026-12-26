@@ -12,13 +12,28 @@ use geom_core::k_stats::{
     AttemptEnd, Detached, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
 };
 use geom_core::predicate::Band;
+use geom_core::work::{Allowed, Cap, Counted, RanOut};
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
 use crate::validate::decide;
 
 /// How many times a piece of a chain is halved before a point it
-/// is not clear of reads near it: a work bound, read as `Near`.
+/// is not clear of reads near it. **A cap**, asked after the floor
+/// ([`never_clear`]): a piece halved so often is shorter than the band
+/// unless its whole is some `2⁵²` bands long.
 pub(crate) const PIECE_DEPTH: usize = 52;
+
+/// What [`PIECE_DEPTH`] counts.
+const HALVED: Counted = Counted {
+    name: "chain_piece_halvings",
+    unit: "halvings of a piece",
+};
+
+/// What a walk's `visits` count ([`ray_parity_as`]).
+const VISITED: Counted = Counted {
+    name: "chain_piece_visits",
+    unit: "pieces of a loop",
+};
 
 /// The query a closed chain is read against ([`ray_parity_as`]): the
 /// point its ray leaves from, and the rectangle it stands for (a point's
@@ -93,6 +108,8 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
     fn ends(&self) -> ([f64; 2], [f64; 2]);
     /// The two halves of its span.
     fn halves(&self) -> (Self, Self);
+    /// Its start alone and its end alone, each a piece of no length.
+    fn tips(&self) -> [Self; 2];
 }
 
 /// Where a query lies against a closed chain in the chart's cover: an
@@ -133,11 +150,13 @@ impl ChainSideUnread {
 /// ([`ChainSideUnread::Stopped`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChainSideStop {
-    /// A piece of the chain reaches the point, or its box over the
-    /// parameter box does, and no halving parted them.
+    /// **The floor**: a piece of the chain comes within the band of the
+    /// point, or its box over the parameter box does, and no halving parts
+    /// them.
     Within,
-    /// A work bound: the pieces, halvings or copies a reading may ask.
-    Work,
+    /// **A cap**: the pieces, halvings or copies a reading may ask ran out,
+    /// and nothing it had read showed that more would be in vain.
+    Work(RanOut),
     /// No window round the point has lever arms and a way out past the
     /// band (a sphere ring stored on the twin sheet, past the pole rows).
     NoWindow,
@@ -279,6 +298,52 @@ pub(crate) fn read_side(question: impl geom_core::Names, read: impl FnOnce() -> 
     }
 }
 
+/// The least extent of each channel's line that holds a piece: its box and
+/// where its ends are placed, and the whole line where its box has none.
+fn extents<T: Real, P: ChainPiece<T>>(piece: &P, b: &PieceBox<T>) -> [(f64, f64); 2] {
+    let (s, e) = piece.ends();
+    [0, 1].map(|k| {
+        let (lo, hi) = b.extent[k].unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+        (lo.min(s[k]).min(e[k]), hi.max(s[k]).max(e[k]))
+    })
+}
+
+/// **Whether no halving clears every part of `piece` of the query**: the
+/// floor of [`ray_parity_as`].
+///
+/// Every halving leaves a part that holds the piece's start, and that part's
+/// box holds the start's own. So where the start's box alone comes within the
+/// band of the query, along each channel at its arm, that part is never clear;
+/// and so with the end. A width the end's own value has (a wide carrier's)
+/// counts with it.
+///
+/// **It can miss a floor, and then the bound is said to have run out.** Its
+/// two ends are asked and no other point of it, so a piece that comes within
+/// the band of the query between them is not known to be at its floor; nor is
+/// one whose box holds a width that its ends' values do not.
+fn never_clear<T: Decide, P: ChainPiece<T>>(
+    piece: &P,
+    q: P::Query,
+    arms: [InfSpeed<T>; 2],
+    band: Band,
+) -> bool {
+    let ends = |x: T| {
+        x.structure_ends()
+            .map_or((f64::NAN, f64::NAN), geom_core::Ends::pair)
+    };
+    piece.tips().iter().any(|tip| {
+        tip.boxed(q).is_some_and(|b| {
+            b.gap.into_iter().zip(arms).all(|(gap, arm)| {
+                let gap = match gap {
+                    Gap::Read(gap) => ends(gap).0,
+                    Gap::Bound(gap) => gap,
+                };
+                gap * ends(arm.get()).1 <= band.escalate()
+            })
+        })
+    })
+}
+
 /// The gap between two closed intervals, zero where they meet.
 pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
     (b0 - a1).max(a0 - b1).max(0.0)
@@ -301,6 +366,13 @@ pub(crate) fn gap((a0, a1): (f64, f64), (b0, b1): (f64, f64)) -> f64 {
 /// bounds the pieces read. A walk that stops with a step in band that its
 /// halves have not both decided past is undecided on that step
 /// ([`stopped`]).
+///
+/// **Which stop is said.** The query has a side only where every piece is
+/// clear of it, so one that no halving parts from it ends the reading
+/// whatever the rest would say: at either bound the piece in hand is asked
+/// that first ([`never_clear`], [`ChainSideStop::Within`]), and the bound
+/// ran out where it is not so ([`ChainSideStop::Work`]). The pieces still to
+/// read are not asked.
 ///
 /// **Why no end's side of the ray is a decision.** A piece's extent `E`
 /// is its box widened to hold where its ends are placed, and the whole
@@ -345,9 +417,16 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
                 continue;
             }
         };
+        let stop = |counted, cap| {
+            if never_clear(&piece, q, [au, av], band) {
+                ChainSideStop::Within
+            } else {
+                ChainSideStop::Work(Allowed::fixed(Cap::new(counted, cap)).ran_out(cap))
+            }
+        };
         visited += 1;
         if visited > visits {
-            return stopped(Pending::default(), stack, ChainSideStop::Work);
+            return stopped(Pending::default(), stack, stop(&VISITED, visits));
         }
         let Some(b) = piece.boxed(q) else {
             return stopped(Pending::default(), stack, ChainSideStop::NoBracket);
@@ -366,11 +445,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
             core::mem::take(&mut pending).past();
         }
         let (s, e) = piece.ends();
-        let held = |k: usize| {
-            let (lo, hi) = b.extent[k].unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
-            (lo.min(s[k]).min(e[k]), hi.max(s[k]).max(e[k]))
-        };
-        let extent @ [(u0, u1), (v0, v1)] = [held(0), held(1)];
+        let extent @ [(u0, u1), (v0, v1)] = extents(&piece, &b);
         // An end with no place is no piece to count.
         if s.iter().chain(&e).any(|x| x.is_nan()) {
             return stopped(pending, stack, ChainSideStop::NoBracket);
@@ -385,15 +460,11 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
             }
         }
         let meets = gap(at.rect[0], extent[0]) == 0.0 && gap(at.rect[1], extent[1]) == 0.0;
-        if depth == PIECE_DEPTH
-            || (meets && (su > 0.0 || sv > 0.0) && u1 - u0 <= su && v1 - v0 <= sv)
-        {
-            let stop = if meets {
-                ChainSideStop::Within
-            } else {
-                ChainSideStop::Work
-            };
-            return stopped(pending, stack, stop);
+        if meets && (su > 0.0 || sv > 0.0) && u1 - u0 <= su && v1 - v0 <= sv {
+            return stopped(pending, stack, ChainSideStop::Within);
+        }
+        if depth == PIECE_DEPTH {
+            return stopped(pending, stack, stop(&HALVED, PIECE_DEPTH));
         }
         // The whole's step is decided past once both halves are settled.
         stack.push(Left::Settled(pending));
@@ -405,7 +476,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use geom_core::Tol;
@@ -439,6 +510,9 @@ mod tests {
         fn halves(&self) -> (Self, Self) {
             let m = [0, 1].map(|k| (self.0[0][k] + self.1[0][k]) / 2.0);
             (Self(self.0, [m, m]), Self([m, m], self.1))
+        }
+        fn tips(&self) -> [Self; 2] {
+            [Self(self.0, self.0), Self(self.1, self.1)]
         }
     }
 
@@ -523,7 +597,7 @@ mod tests {
                 Side::In => "in",
                 Side::Out => "out",
                 Side::Near(ChainSideUnread::InBand(_)) => "in band",
-                Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work)) => "work",
+                Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_))) => "work",
                 Side::Near(ChainSideUnread::Stopped(_)) => "stopped",
             };
             (word, raised)
@@ -533,6 +607,110 @@ mod tests {
         assert_eq!(read(2), ("in band", 1), "one half read");
         assert_eq!(read(3), ("work", 0), "both halves settled");
         assert_eq!(read(1 << 10), ("out", 0), "the whole chain read");
+    }
+
+    /// **A walk says its floor before a bound that ran out.** At an arm of
+    /// one, a query within ε of a piece's end and not touching it is
+    /// within the band of it however often it is halved, so the halvings end
+    /// at the floor; so does a query whose loop is all within the band of it,
+    /// with no piece left to visit, or one whose first piece ends there.
+    /// Where the arm is so long that the last piece about the query still has
+    /// both its ends past the band, or no visit is left for a piece that runs
+    /// far past it, the bound ran out, and the word names which.
+    ///
+    /// Red where a bound is asked first, where the floor is a piece that
+    /// touches the query alone, or where one end of a piece is not asked.
+    #[test]
+    fn a_walk_says_its_floor_before_a_bound_that_ran_out() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |p: [[f64; 2]; 3], arm: f64, visits: usize| {
+            let chain: Vec<PlacedPiece> = (0..3)
+                .map(|i| PlacedPiece([p[i], p[i]], [p[(i + 1) % 3], p[(i + 1) % 3]]))
+                .collect();
+            let arm = InfSpeed::new(arm);
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &chain,
+                [0.0, 0.0],
+                (arm, arm),
+                visits,
+                band,
+            );
+            match side {
+                Side::Near(ChainSideUnread::Stopped(stop)) => stop,
+                other => panic!("the walk stops: {other:?}"),
+            }
+        };
+        let h = 0.5 * band.zero();
+        let beside = [[0.0, h], [2.0, h], [1.0, 9.0]];
+        assert_eq!(read(beside, 1.0, 1 << 10), ChainSideStop::Within);
+        let small = [[1.0, 0.0], [0.0, 1.0], [-1.0, -1.0]].map(|p| p.map(|x| x * band.zero()));
+        assert_eq!(read(small, 1.0, 0), ChainSideStop::Within);
+        let ending = [beside[1], beside[0], beside[2]];
+        for first in [beside, ending] {
+            assert_eq!(read(first, 1.0, 0), ChainSideStop::Within);
+        }
+
+        let spent = |stop| match stop {
+            ChainSideStop::Work(ran_out) => (ran_out.cap().name(), ran_out.allowed()),
+            other => panic!("a bound ran out: {other:?}"),
+        };
+        let through = [[-1.0, 0.0], [2.0, 0.0], [1.0, 9.0]];
+        let long = 1e17 * band.zero();
+        assert_eq!(
+            spent(read(through, long, 1 << 10)),
+            (HALVED.name, PIECE_DEPTH)
+        );
+        assert_eq!(spent(read(through, 1.0, 0)), (VISITED.name, 0));
+    }
+
+    /// **A box halving does not narrow holds its floor at any width.** A
+    /// piece whose box is a metre wide however short it is, over the query:
+    /// the last visit is spent on it, and the floor is what is said.
+    #[test]
+    fn a_box_that_does_not_narrow_is_at_its_floor() {
+        #[derive(Clone)]
+        struct Wide;
+        impl ChainPiece<f64> for Wide {
+            type Query = [f64; 2];
+            fn ray(q: [f64; 2]) -> RayQuery {
+                PlacedPiece::ray(q)
+            }
+            fn boxed(&self, _: [f64; 2]) -> Option<PieceBox<f64>> {
+                Some(PieceBox {
+                    gap: [Gap::Bound(0.0); 2],
+                    extent: [Some((-0.5, 0.5)); 2],
+                })
+            }
+            fn ends(&self) -> ([f64; 2], [f64; 2]) {
+                ([0.0; 2], [0.0; 2])
+            }
+            fn halves(&self) -> (Self, Self) {
+                (Self, Self)
+            }
+            fn tips(&self) -> [Self; 2] {
+                [Self, Self]
+            }
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arm = InfSpeed::new(1.0);
+        for visits in [0, 1 << 10] {
+            let side = ray_parity_as(
+                geom_core::test_support::StandIn::Reading,
+                &[Wide],
+                [0.0, 0.0],
+                (arm, arm),
+                visits,
+                band,
+            );
+            assert!(
+                matches!(
+                    side,
+                    Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+                ),
+                "{visits} visits: {side:?}"
+            );
+        }
     }
 
     /// **A step dropped with nothing said of it stays on the frame**

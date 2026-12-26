@@ -406,20 +406,14 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
         Verb::Line => Bound(&["PathDirected.line"]),
-        Verb::LineTo => Bound(&["PathPoint.line_to", "PathDirectedPoint.line_to"]),
-        // The declared point-target continuation reaches the Rust
-        // authoring algebra and, since the seam's declared arrival
-        // landed, the DOCUMENT and PERSISTED vocabularies too. What it
-        // still does not reach is Python: binding a verb there is its
-        // own surface work (the stub, its typing, and the binding
-        // suite), which no unit so far has owned. Recorded here as
-        // ABSENT rather than left to be discovered — which is what this
-        // arm is for, and `the_not_bound_roster_decays` is what stops
-        // the reason outliving the fact.
+        Verb::LineTo => Bound(&[
+            "PathPoint.line_to",
+            "PathDirectedPoint.line_to",
+            "PathDirected.line_to",
+        ]),
         Verb::ContinueTo => Spelling::NotBound {
             would_be: &["PathDirectedPoint.continue_to"],
-            reason: "the Rust algebra and the document vocabulary both spell it; the Python \
-                     surface is bound by its own units and has not caught up",
+            reason: "Python writes the same leg as `.tangent().line_to(target)`",
         },
         Verb::ArcTo => Bound(&[
             "PathPoint.arc_to",
@@ -431,7 +425,6 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.ellipse_to",
             "PathDirected.ellipse_to",
         ]),
-        Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
         Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
         Verb::FilletArc => Bound(&["PathDirected.fillet_arc", "PathDirectedPoint.fillet_arc"]),
@@ -478,6 +471,7 @@ fn mode_class(mode: ArcMode) -> &'static str {
         ArcMode::Center => "Center",
         ArcMode::Sweep => "Sweep",
         ArcMode::ArcLen => "ArcLen",
+        ArcMode::End => "End",
     }
 }
 

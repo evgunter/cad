@@ -54,7 +54,8 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
 }
 
 /// `face`'s boundary as the pass reads it: its edges in walk order and
-/// its lone vertices.
+/// its lone vertices. Of an edge read as a boundary of its own
+/// ([`edge_boundary`]), the edge, and the vertex it ends at.
 pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
     pub(crate) edges: Vec<BoundaryEdge<'a, T>>,
     pub(crate) lone: Vec<(VertexKey, Point3<T>)>,
@@ -137,19 +138,48 @@ pub(crate) fn face_boundary<T: Decide>(
                 let CurveGeom::Certified(curve) = edge.curve() else {
                     return Ok(None);
                 };
-                // A span runs forward from its `he_plus`'s start.
-                let (from, to) = crate::query::edge_ends(y, ek);
-                boundary.edges.push(BoundaryEdge {
-                    key: ek,
-                    start: (half.start, start),
-                    curve,
-                    course: crate::straight_edge::carrier_read(y, ek, curve),
-                    ends: [from, to],
-                });
+                boundary
+                    .edges
+                    .push(boundary_edge(y, ek, (half.start, start), curve));
             }
         }
     }
     Ok(Some(boundary))
+}
+
+/// Edge `key` of `y`, walked from `start`, on `curve`.
+fn boundary_edge<'a, T: Decide>(
+    y: &'a Body<T>,
+    key: EdgeKey,
+    start: (VertexKey, Point3<T>),
+    curve: &'a geom_brep::EdgeCurve<T>,
+) -> BoundaryEdge<'a, T> {
+    // A span runs forward from its `he_plus`'s start.
+    let (from, to) = crate::query::edge_ends(y, key);
+    BoundaryEdge {
+        key,
+        start,
+        curve,
+        course: crate::straight_edge::carrier_read(y, key, curve),
+        ends: [from, to],
+    }
+}
+
+/// Live edge `key` of `y` read as a boundary of its own; `None` where it has
+/// no certified curve. The pass reads the vertex each edge starts at, and no
+/// next edge starts at the one this ends at, so that one is lone, unless the
+/// edge closes on its start.
+pub(crate) fn edge_boundary<T: Decide>(y: &Body<T>, key: EdgeKey) -> Option<FaceBoundary<'_, T>> {
+    let CurveGeom::Certified(curve) = y.edge(key)?.curve() else {
+        return None;
+    };
+    let (from, to) = crate::query::edge_ends(y, key);
+    let start = y.linked_vertex_point(from, EntityId::Edge(key), "start");
+    let end = y.linked_vertex_point(to, EntityId::Edge(key), "end");
+    Some(FaceBoundary {
+        edges: vec![boundary_edge(y, key, (from, start), curve)],
+        lone: (to != from).then_some((to, end)).into_iter().collect(),
+    })
 }
 
 #[cfg(test)]

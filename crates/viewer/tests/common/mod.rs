@@ -232,6 +232,7 @@ pub fn parametric_plate(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeN
                 scl(2.0),
             )
             .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -255,6 +256,7 @@ pub fn broken_document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNo
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::div(len(0.008), scl(0.0)).expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -376,6 +378,29 @@ pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> Sessio
         .combine_offer(&spec)
         .op
         .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
+}
+
+/// **The nodes the `⊔` `list` reads, one per entry**, a family that leaves
+/// some members out once for each it shows.
+pub fn nodes_listed(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    list: pncad::document::RecipeNodeId,
+) -> Vec<pncad::document::RecipeNodeId> {
+    let entries = viewer::lists::entries(doc, list).into_iter();
+    entries
+        .flat_map(|entry| {
+            let shown = viewer::lists::shows(doc, list, &entry.reads).expect("a body");
+            let times = match entry.reads.left_out() {
+                [] => 1,
+                _ => viewer::world::members_of(doc, shown.node)
+                    .map(|members| (0u32..).zip(members))
+                    .expect("a family")
+                    .filter(|&(body, _)| shown.covers.covers(body))
+                    .count(),
+            };
+            std::iter::repeat_n(shown.node, times)
+        })
+        .collect()
 }
 
 /// **Perform one authoring op and answer the node it made**

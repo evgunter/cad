@@ -1,0 +1,39 @@
+---
+id: main-red-the-seat-7-and-8-digests-and-the-corpuss-finish-count-at-45ca89f5
+kind: issue
+title: Main red at 45ca89f5: the seat 7 and 8 digests of cut_cylinder, part_select and kitchen_sink moved, and the corpus runs 355 finishes against its pin of 417
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+Three slow-set rows of `editor-core` are red on main at `45ca89f55d`, at
+the default ε, local, at CI's opt-level. No open row held these readings.
+PR 10389 merged just after that commit, and at `c208f5646f`, with it in,
+every value below is the same, so it moved none of them.
+
+- `seat8_split_lowering::the_split_documents_evaluate_to_their_committed_digests`
+  (`crates/editor-core/tests/seat8_split_lowering.rs`) and
+  `seat7_sweep_lowering::the_sweep_documents_evaluate_to_their_committed_digests`
+  (`crates/editor-core/tests/seat7_sweep_lowering.rs`, which holds the
+  first and the third):
+
+  | document | pinned | read |
+  |---|---|---|
+  | `cut_cylinder` | `0xc719d5fab17fe4a7` | `0xfc485fece19b6611` |
+  | `part_select` | `0x8606960edf7564be` | `0xa8433aeaea96de44` |
+  | `kitchen_sink` | `0xa19a725f8f6c5499` | `0x5e9b4e1d75188b98` |
+
+  They are the three corpus documents that hold a split. The digest reads
+  bodies and name tables, so one of those moved.
+- `corpus_finish_count::the_corpus_runs_its_pinned_count_of_finishes`
+  (`crates/editor-core/tests/corpus_finish_count.rs`): 355 finishes,
+  pinned 417. The pin's doc gives `kitchen_sink` 20, `die` 114 and
+  `revolves_on_one_axis` 8, and those three still read so, so the fall is
+  in other documents.
+
+## Owed
+
+Find the merges that moved them, judge the three documents' bodies, and
+re-pin with the reasons. Not bisected.

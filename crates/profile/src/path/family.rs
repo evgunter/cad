@@ -1,6 +1,6 @@
 //! **The §2c fused fillet family** — the surface half of the sealed
 //! kernel (`verbs.rs`): `fillet_arc`, `arc_fillet`, `arc_fillet_arc`,
-//! the arc-arrival builders, and the endpoint-free `arc_to(spec)` legs.
+//! the arc-arrival builders, and the `arc_to(spec)` legs.
 //!
 //! Every verb here consumes only its incoming state's binding bits plus
 //! its own authored arguments (the §2c axiom); the `Decide + Bounds`
@@ -18,9 +18,10 @@
 //! | `Bulge{p,b}` | Point | Point (both flavors) | — (no chord) |
 //! | `Via{q,p}` | Point | Point (both flavors) | Directed anchor (director pending) |
 //! | `Center{c,w,p}` | Point | Entry, Point (both flavors) | complete (resolves at the verb; interior `p` lands on a directed point; `p: Start` closes) |
-//! | `Radius{r,side}` | — | directed point — ARC EXTENSION (centre DERIVED from the tip's two binding bits; a plain point has no tangent to derive from, so the pair is a missing impl) | Directed anchor (binders pending) |
+//! | `Radius{r,side}` | — | Directed, and directed point — ARC EXTENSION (centre DERIVED from the tip's two binding bits; a plain point has no tangent to derive from, so the pair is a missing impl) | Directed anchor (binders pending) |
 //! | `Sweep{r,side,angle}` | Directed | Directed | — |
 //! | `ArcLen{r,side,len}` | Directed | Directed | — |
+//! | `End{p}` | Directed | Directed (interior `p`) | — |
 //!
 //! # Examples (the §2c design conversation's own chains)
 //!
@@ -125,11 +126,11 @@
 //! ```
 //!
 //! Every row is spelled by ONE verb name per site: `arc_to(spec)` is
-//! the sharp arc leg from both the Point tip (`Bulge`/`Via`/`Center`,
-//! [`PointLeg`]) and the Directed tip (`Sweep`/`ArcLen`,
-//! [`TangentIncoming`]); the fused verbs take their incoming mode the
-//! same way.
+//! the arc leg from both the Point tip (`Bulge`/`Via`/`Center`) and
+//! the Directed tip (every mode but `Radius`), each pair an impl of
+//! [`ArcLeg`]; the fused verbs take their incoming mode the same way.
 
+use geom_core::scalar_map::resting_on;
 use geom_core::{Point2, Real, Sign, Tol};
 
 use crate::gate::Gate;
@@ -137,7 +138,10 @@ use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
-use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
+use super::verbs::{
+    self, ArcLen, ArcSideRun, Center, DirectedPoint, End, PendingArc, PendingRay, Radius, RaySide,
+    SideStart, Sweep, Via,
+};
 use super::{
     Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
@@ -149,47 +153,50 @@ use super::{
 // chain doors in `path.rs` drive the ONE construction.
 // ------------------------------------------------------------------
 
-/// Opens a fillet with a RAY incoming from a directed pose (no step
-/// recorded — callers record their own verb).
+/// Opens a fillet of `radius` off a straight side (no step recorded:
+/// callers record their own verb).
 pub(super) fn open_ray<T: geom_core::Decide>(
     core: &mut Core<T>,
-    at: Point2<T>,
-    dir: UnitVec2<T>,
+    side: RaySide<T>,
     radius: T,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
-    let band = linear_band(tol)?;
-    verbs::gate_positive(Gate::PathFilletRadius, radius, band, |r| {
-        PathError::NonpositiveFilletRadius {
-            radius: super::authored_length(r),
-        }
-    })?;
-    let bound_at = core.current_step()?;
-    core.open_pending(
-        verbs::Pending::Ray(verbs::PendingRay {
-            origin: at,
-            dir,
-            radius,
-        }),
-        bound_at,
-    );
-    Ok(())
+    open(core, verbs::Pending::Ray(PendingRay { side, radius }), tol)
 }
 
-/// Opens a fillet with an AUTHORED-ARC incoming (no step recorded).
-pub(super) fn open_arc<T: ArcCarrierScalar>(
+/// Opens a fillet of `radius` off an AUTHORED-ARC side (no step
+/// recorded).
+fn open_arc<T: ArcCarrierScalar>(
     core: &mut Core<T>,
-    arc: PendingArc<T>,
+    side: ArcSideRun<T>,
+    radius: T,
+    tol: Tol,
+) -> Result<(), PathError<T>> {
+    open(
+        core,
+        verbs::Pending::Arc(PendingArc {
+            side,
+            radius,
+            resolver: arc_fillet::resolve::<T>,
+        }),
+        tol,
+    )
+}
+
+/// Opens `pending`, its radius gated.
+fn open<T: geom_core::Decide>(
+    core: &mut Core<T>,
+    pending: verbs::Pending<T>,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
     let band = linear_band(tol)?;
-    verbs::gate_positive(Gate::PathFilletRadius, arc.radius, band, |r| {
+    verbs::gate_positive(Gate::PathFilletRadius, pending.radius(), band, |r| {
         PathError::NonpositiveFilletRadius {
             radius: super::authored_length(r),
         }
     })?;
     let bound_at = core.current_step()?;
-    core.open_pending(verbs::Pending::Arc(arc), bound_at);
+    core.open_pending(pending, bound_at);
     Ok(())
 }
 
@@ -237,17 +244,17 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         let trims = core.fit_arc_fillet(
             resolver,
             bound_at,
-            [
+            (
                 pending.side(),
                 arc_fillet::FilletSide {
                     anchor,
                     carrier: arc_fillet::SideCarrier::Circle { centre, winding },
                 },
-            ],
+            ),
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
+        core.emit_fillet_in(&trims, &pending)?;
         // The carrier run to the anchor follows the fillet arc
         // tangentially by construction, so the arc's outgoing joint is
         // declared exactly when that run exists; on an exact fit the
@@ -333,17 +340,17 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         let trims = core.fit_arc_fillet(
             resolver,
             bound_at,
-            [
+            (
                 pending.side(),
                 arc_fillet::FilletSide {
                     anchor: start_pos,
                     carrier: arc_fillet::SideCarrier::Circle { centre, winding },
                 },
-            ],
+            ),
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, pending.run(), pending.side())?;
+        core.emit_fillet_in(&trims, &pending)?;
         Ok(trims)
     })?;
     let radius = (start_pos - centre).norm_squared().sqrt();
@@ -1033,9 +1040,10 @@ fn via_close<T: geom_core::Decide>(
 // The incoming matrix: fused specs keyed by the consumed state.
 // ------------------------------------------------------------------
 
-/// A fused verb's INCOMING spec from a DIRECTED tip: tangent-departing,
+/// An arc spec leaving a DIRECTED tip along its bound heading, its
 /// endpoint DERIVED (the endpoint-free pair — the arc analogs of
-/// `line(len)`).
+/// `line(len)`): a sharp leg, and a fused verb's incoming side
+/// ([`DirectedIncoming`]).
 pub trait TangentIncoming<T: ArcCarrierScalar> {
     #[doc(hidden)]
     fn leg(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<verbs::TangentArcLeg<T>, PathError<T>>;
@@ -1084,50 +1092,185 @@ impl<T: ArcCarrierScalar> TangentIncoming<T> for ArcLen<T> {
     }
 }
 
-/// A fused verb's INCOMING spec from a POINT tip (bare anchor): the
-/// endpoint-full modes, whose authored `p` is the incoming side's
-/// anchor; the derived start tangent is junction-checked on a leg-end
-/// tip exactly as the sharp arc legs check theirs.
-pub trait PointIncoming<T: ArcCarrierScalar> {
+/// **A fused verb's incoming side off a bound heading.**
+#[doc(hidden)]
+pub enum BoundSide<T: Real> {
+    /// The mode's circle.
+    Arc(ArcSideRun<T>),
+    /// The heading's own ray.
+    Ray(RaySide<T>),
+}
+
+/// Opens a fillet of `radius` off `side`.
+fn open_bound_side<T: ArcCarrierScalar>(
+    core: &mut Core<T>,
+    side: BoundSide<T>,
+    radius: T,
+    tol: Tol,
+) -> Result<(), PathError<T>> {
+    match side {
+        BoundSide::Arc(arc) => open_arc(core, arc, radius, tol),
+        BoundSide::Ray(ray) => open_ray(core, ray, radius, tol),
+    }
+}
+
+/// The circle of `radius` about `centre` that leaves a tip along its
+/// heading: its centre is the radius off the tip along the heading's
+/// normal, so the tip is on it by construction.
+fn heading_circle<T: Real>(
+    start: SideStart<T>,
+    centre: Point2<T>,
+    winding: crate::sugar::ArcSweep,
+    radius: T,
+) -> ArcSideRun<T> {
+    ArcSideRun {
+        start,
+        centre,
+        winding,
+        radius,
+        head_on_circle: crate::Held::ByConstruction,
+        through: None,
+    }
+}
+
+/// **A fused verb's INCOMING spec from a DIRECTED tip**: the modes that
+/// leave along the bound heading, each deriving its side from the tip
+/// and that heading alone.
+///
+/// - `Sweep` and `ArcLen` anchor the side at the endpoint they derive.
+/// - [`End`] anchors it at its authored `p`, on the carrier `arc_to` of
+///   the same spec draws: the arc, or the straight segment where `p` is
+///   ahead on the heading's line.
+/// - [`Radius`] fixes the carrier alone, so the side is anchored at the
+///   tip. After `.tangent()` it extends the last leg along an arc.
+///
+/// Sealed, as [`ArcLeg`] is.
+pub trait DirectedIncoming<T: ArcCarrierScalar>: super::sealed::Sealed {
     #[doc(hidden)]
-    fn carrier(&self, at: Point2<T>, tol: Tol) -> Result<PointCarrier<T>, PathError<T>>;
+    fn side(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<BoundSide<T>, PathError<T>>;
     #[doc(hidden)]
     fn to_wire(&self) -> ArcData<T>;
 }
 
-/// Whether an incoming's carrier passes through the tip by its mode's
-/// algebra: a `Bulge` or `Via` carrier is derived from the chord, so
-/// both ends are on it, and a `Radius`, `Sweep` or `ArcLen` carrier is
-/// centred the radius off the tip along its normal; a `Center` carrier
-/// is the authored centre, on which the tip lies only to the door's
-/// `Gate::PathArcCenterEquidistant` decision.
-fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
-    match wire {
-        ArcData::Bulge { .. }
-        | ArcData::Via { .. }
-        | ArcData::Radius { .. }
-        | ArcData::Sweep { .. }
-        | ArcData::ArcLen { .. } => crate::Held::ByConstruction,
-        ArcData::Center { .. } => crate::Held::ByDecision,
+/// An endpoint-free leg as a fused side, anchored at its derived end.
+fn derived_leg_side<T: ArcCarrierScalar, S: TangentIncoming<T>>(
+    spec: &S,
+    dp: DirectedPoint<T>,
+    tol: Tol,
+) -> Result<BoundSide<T>, PathError<T>> {
+    let leg = spec.leg(dp, tol)?;
+    Ok(BoundSide::Arc(heading_circle(
+        SideStart::passing(dp.at, leg.end),
+        leg.arc.centre,
+        leg.winding,
+        leg.arc.radius,
+    )))
+}
+
+impl<T: ArcCarrierScalar> DirectedIncoming<T> for Sweep<T> {
+    fn side(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<BoundSide<T>, PathError<T>> {
+        derived_leg_side(self, dp, tol)
+    }
+    fn to_wire(&self) -> ArcData<T> {
+        TangentIncoming::to_wire(self)
     }
 }
 
-/// The authored point an incoming's carrier passes through that its
-/// stored run does not keep: a `Via` mode's `q`.
-fn through_point<T: Real>(wire: &ArcData<T>) -> Option<Point2<T>> {
-    match wire {
-        ArcData::Via { q, .. } => Some(*q),
-        ArcData::Bulge { .. }
-        | ArcData::Radius { .. }
-        | ArcData::Sweep { .. }
-        | ArcData::ArcLen { .. }
-        | ArcData::Center { .. } => None,
+impl<T: ArcCarrierScalar> DirectedIncoming<T> for ArcLen<T> {
+    fn side(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<BoundSide<T>, PathError<T>> {
+        derived_leg_side(self, dp, tol)
+    }
+    fn to_wire(&self) -> ArcData<T> {
+        TangentIncoming::to_wire(self)
     }
 }
 
-/// A point-mode incoming's derived pieces: (centre, winding, start
-/// tangent, anchor).
-type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>, Point2<T>);
+impl<T: ArcCarrierScalar> DirectedIncoming<T> for End<Point2<T>> {
+    fn side(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<BoundSide<T>, PathError<T>> {
+        let g = super::tangent_arc_geom(dp.at, dp.dir, self.p, tol)?;
+        Ok(match g.leg {
+            Ok(built) => BoundSide::Arc(heading_circle(
+                SideStart::passing(dp.at, self.p),
+                built.arc.centre,
+                built.sense.ok_or(PathError::UnderdeterminedLeg {
+                    site: "a tangent arc that states no turn sense",
+                })?,
+                built.arc.radius,
+            )),
+            // `p` is on the heading's line to tolerance, and the side is
+            // straight only while it is, so the ray rests on that Zero.
+            Err(on_line) => BoundSide::Ray(RaySide {
+                start: SideStart::passing(dp.at, resting_on(&self.p, on_line)),
+                dir: resting_on(&dp.dir, on_line),
+            }),
+        })
+    }
+    fn to_wire(&self) -> ArcData<T> {
+        ArcData::End {
+            target: Target::Point(self.p),
+        }
+    }
+}
+
+/// [`Radius`]'s side: the circle tangent to the heading at the tip,
+/// with no point of its own.
+fn tip_circle<T: ArcCarrierScalar>(
+    dp: DirectedPoint<T>,
+    spec: Radius<T>,
+    tol: Tol,
+) -> Result<ArcSideRun<T>, PathError<T>> {
+    let (centre, winding) = verbs::radius_carrier(dp, spec, linear_band(tol)?)?;
+    Ok(heading_circle(
+        SideStart::at_tip(dp.at),
+        centre,
+        winding,
+        spec.r,
+    ))
+}
+
+impl<T: ArcCarrierScalar> DirectedIncoming<T> for Radius<T> {
+    fn side(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<BoundSide<T>, PathError<T>> {
+        tip_circle(dp, *self, tol).map(BoundSide::Arc)
+    }
+    fn to_wire(&self) -> ArcData<T> {
+        ArcData::Radius {
+            r: self.r,
+            side: self.side,
+        }
+    }
+}
+
+/// A fused verb's INCOMING spec from a POINT tip (bare anchor): the
+/// self-aiming modes, whose authored `p` is the incoming side's
+/// anchor; the derived start tangent is junction-checked on a leg-end
+/// tip exactly as the sharp arc legs check theirs.
+pub trait PointIncoming<T: ArcCarrierScalar> {
+    /// The side, and the direction it leaves the tip along.
+    #[doc(hidden)]
+    fn side(&self, at: Point2<T>, tol: Tol) -> Result<(ArcSideRun<T>, UnitVec2<T>), PathError<T>>;
+    #[doc(hidden)]
+    fn to_wire(&self) -> ArcData<T>;
+}
+
+/// The side from `at` about `centre` through the authored `p`.
+/// `head_on_circle` says how the mode puts `at` on that circle.
+fn point_side<T: Real>(
+    at: Point2<T>,
+    p: Point2<T>,
+    centre: Point2<T>,
+    winding: crate::sugar::ArcSweep,
+    head_on_circle: crate::Held,
+    through: Option<Point2<T>>,
+) -> ArcSideRun<T> {
+    ArcSideRun {
+        start: SideStart::passing(at, p),
+        centre,
+        winding,
+        radius: (p - centre).norm(),
+        head_on_circle,
+        through,
+    }
+}
 
 /// The shared Bulge-shaped derivation: carrier from chord + bulge (the
 /// existing closed form), winding from the bulge's sign, start tangent
@@ -1158,7 +1301,7 @@ fn bulge_carrier<T: geom_core::Decide>(
 }
 
 impl<T: ArcCarrierScalar> PointIncoming<T> for verbs::Bulge<T, Point2<T>> {
-    fn carrier(&self, at: Point2<T>, tol: Tol) -> Result<PointCarrier<T>, PathError<T>> {
+    fn side(&self, at: Point2<T>, tol: Tol) -> Result<(ArcSideRun<T>, UnitVec2<T>), PathError<T>> {
         let band = linear_band(tol)?;
         let chord = (self.p - at).norm_squared().sqrt();
         verbs::gate_positive(Gate::PathArcChord, chord, band, |c| {
@@ -1167,7 +1310,9 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for verbs::Bulge<T, Point2<T>> {
             }
         })?;
         let (c, w, start) = bulge_carrier(at, self.p, self.b, super::authored_ratio, tol)?;
-        Ok((c, w, start, self.p))
+        // The circle is derived from the chord, so both ends are on it.
+        let on = crate::Held::ByConstruction;
+        Ok((point_side(at, self.p, c, w, on, None), start))
     }
     fn to_wire(&self) -> ArcData<T> {
         ArcData::Bulge {
@@ -1178,7 +1323,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for verbs::Bulge<T, Point2<T>> {
 }
 
 impl<T: ArcCarrierScalar> PointIncoming<T> for Via<T, Point2<T>> {
-    fn carrier(&self, at: Point2<T>, tol: Tol) -> Result<PointCarrier<T>, PathError<T>> {
+    fn side(&self, at: Point2<T>, tol: Tol) -> Result<(ArcSideRun<T>, UnitVec2<T>), PathError<T>> {
         let band = linear_band(tol)?;
         let chord_v = self.p - at;
         let chord = chord_v.norm_squared().sqrt();
@@ -1213,7 +1358,9 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Via<T, Point2<T>> {
         };
         let b = crate::bulge_from_via(at, self.q, self.p);
         let (c, _, start) = bulge_carrier(at, self.p, b, super::ratio, tol)?;
-        Ok((c, winding, start, self.p))
+        // Derived from the chord, as a `Bulge`'s.
+        let on = crate::Held::ByConstruction;
+        Ok((point_side(at, self.p, c, winding, on, Some(self.q)), start))
     }
     fn to_wire(&self) -> ArcData<T> {
         ArcData::Via {
@@ -1224,7 +1371,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Via<T, Point2<T>> {
 }
 
 impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
-    fn carrier(&self, at: Point2<T>, tol: Tol) -> Result<PointCarrier<T>, PathError<T>> {
+    fn side(&self, at: Point2<T>, tol: Tol) -> Result<(ArcSideRun<T>, UnitVec2<T>), PathError<T>> {
         let band = linear_band(tol)?;
         // The sharp `Center` leg mode's gates: both radii definitely
         // positive, equidistance definitely zero, chord non-degenerate.
@@ -1259,8 +1406,13 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
         })?;
         let theta = super::center_sweep(at, self.p, self.c, r_tip, self.winding);
         let (start, _) = super::chord_tangents(self.p - at, theta);
-        // The AUTHORED centre is the carrier (never the re-derived one).
-        Ok((self.c, self.winding, start, self.p))
+        // The AUTHORED centre is the carrier (never the re-derived one),
+        // on whose circle the tip lies only to the decision above.
+        let on = crate::Held::ByDecision;
+        Ok((
+            point_side(at, self.p, self.c, self.winding, on, None),
+            start,
+        ))
     }
     fn to_wire(&self) -> ArcData<T> {
         ArcData::Center {
@@ -1272,7 +1424,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
 }
 
 /// A fused verb's INCOMING spec from a DIRECTED POINT (leg end): the
-/// endpoint-full modes exactly as from any point tip, PLUS
+/// self-aiming modes exactly as from any point tip, PLUS
 /// `Radius { r, side }` — **arc extension**, the arc analog of ray
 /// extension: the carrier is DERIVED from the tip's two binding bits
 /// (centre = at + side·r·n̂(tangent)), so tangency at the tip holds by
@@ -1298,19 +1450,17 @@ pub trait LegEndIncoming<T: ArcCarrierScalar> {
 /// [`LegEndIncoming`]).
 #[doc(hidden)]
 pub enum FusedIncoming<T: Real> {
-    /// An endpoint-full mode's authored side: carrier + derived start
-    /// tangent + authored anchor (junction-checked at the tip).
-    Anchored(PointCarrier<T>),
-    /// Arc extension: the carrier derived at the tip (centre, winding,
-    /// and the authored radius); the anchor is the tip itself.
-    FromTip(Point2<T>, crate::sugar::ArcSweep, T),
+    /// A self-aiming mode's authored side, and the direction it
+    /// leaves along (junction-checked at the tip).
+    Anchored(ArcSideRun<T>, UnitVec2<T>),
+    /// Arc extension: the side derived from the tip and its tangent.
+    FromTip(ArcSideRun<T>),
 }
 
 impl<T: ArcCarrierScalar> LegEndIncoming<T> for verbs::Bulge<T, Point2<T>> {
     fn incoming(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<FusedIncoming<T>, PathError<T>> {
-        Ok(FusedIncoming::Anchored(PointIncoming::carrier(
-            self, dp.at, tol,
-        )?))
+        let (side, start) = PointIncoming::side(self, dp.at, tol)?;
+        Ok(FusedIncoming::Anchored(side, start))
     }
     fn to_wire(&self, _tol: Tol) -> ArcData<T> {
         PointIncoming::to_wire(self)
@@ -1319,9 +1469,8 @@ impl<T: ArcCarrierScalar> LegEndIncoming<T> for verbs::Bulge<T, Point2<T>> {
 
 impl<T: ArcCarrierScalar> LegEndIncoming<T> for Via<T, Point2<T>> {
     fn incoming(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<FusedIncoming<T>, PathError<T>> {
-        Ok(FusedIncoming::Anchored(PointIncoming::carrier(
-            self, dp.at, tol,
-        )?))
+        let (side, start) = PointIncoming::side(self, dp.at, tol)?;
+        Ok(FusedIncoming::Anchored(side, start))
     }
     fn to_wire(&self, _tol: Tol) -> ArcData<T> {
         PointIncoming::to_wire(self)
@@ -1330,9 +1479,8 @@ impl<T: ArcCarrierScalar> LegEndIncoming<T> for Via<T, Point2<T>> {
 
 impl<T: ArcCarrierScalar> LegEndIncoming<T> for Center<T, Point2<T>> {
     fn incoming(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<FusedIncoming<T>, PathError<T>> {
-        Ok(FusedIncoming::Anchored(PointIncoming::carrier(
-            self, dp.at, tol,
-        )?))
+        let (side, start) = PointIncoming::side(self, dp.at, tol)?;
+        Ok(FusedIncoming::Anchored(side, start))
     }
     fn to_wire(&self, _tol: Tol) -> ArcData<T> {
         PointIncoming::to_wire(self)
@@ -1341,14 +1489,10 @@ impl<T: ArcCarrierScalar> LegEndIncoming<T> for Center<T, Point2<T>> {
 
 impl<T: ArcCarrierScalar> LegEndIncoming<T> for Radius<T> {
     fn incoming(&self, dp: DirectedPoint<T>, tol: Tol) -> Result<FusedIncoming<T>, PathError<T>> {
-        let (centre, winding) = verbs::radius_carrier(dp, *self, linear_band(tol)?)?;
-        Ok(FusedIncoming::FromTip(centre, winding, self.r))
+        tip_circle(dp, *self, tol).map(FusedIncoming::FromTip)
     }
     fn to_wire(&self, _tol: Tol) -> ArcData<T> {
-        ArcData::Radius {
-            r: self.r,
-            side: self.side,
-        }
+        DirectedIncoming::to_wire(self)
     }
 }
 
@@ -1412,17 +1556,16 @@ fn entry_arc_open<T: ArcCarrierScalar>(
     core.start_ang = Some(dir);
     open_arc(
         core,
-        PendingArc {
-            anchor: spec.p,
+        ArcSideRun {
+            // The chain is seeded at `p`, which is the tip.
+            start: SideStart::at_tip(spec.p),
             centre: spec.c,
             winding: spec.winding,
-            radius,
-            resolver: arc_fillet::resolve::<T>,
-            circle_radius: (spec.p - spec.c).norm(),
-            // The chain is seeded at the anchor itself.
+            radius: (spec.p - spec.c).norm(),
             head_on_circle: crate::Held::ByConstruction,
             through: None,
         },
+        radius,
         tol,
     )
 }
@@ -1440,7 +1583,11 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             Ok(v) => v,
             Err(e) => return S::fail(e),
         };
-        if let Err(e) = open_ray(&mut self.core, at, ang, radius, tol) {
+        let side = RaySide {
+            start: SideStart::at_tip(at),
+            dir: ang,
+        };
+        if let Err(e) = open_ray(&mut self.core, side, radius, tol) {
             return S::fail(e);
         }
         S::apply(self.core, spec, tol)
@@ -1448,7 +1595,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
 
     /// The kernel behind the table's tangent-departing fused row
     /// (recording is the row's, not the kernel's).
-    pub(super) fn arc_fillet_kernel<S: TangentIncoming<T>>(
+    pub(super) fn arc_fillet_kernel<S: DirectedIncoming<T>>(
         mut self,
         spec: S,
         radius: T,
@@ -1466,7 +1613,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
 
     /// The kernel behind the table's tangent-departing fused/arrival
     /// row (recording is the row's, not the kernel's).
-    pub(super) fn arc_fillet_arc_kernel<Si: TangentIncoming<T>, S2: ArrivalSpec<T>>(
+    pub(super) fn arc_fillet_arc_kernel<Si: DirectedIncoming<T>, S2: ArrivalSpec<T>>(
         mut self,
         spec: Si,
         radius: T,
@@ -1479,10 +1626,12 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         S2::apply(self.core, spec2, tol)
     }
 
-    /// The tangent-departing fused incoming: derive the leg and open the
-    /// arc-incoming fillet. Nothing is emitted here — the
+    /// The tangent-departing fused incoming: derive the side and open its
+    /// fillet. The director that bound the heading read the junction at
+    /// the tip, or constructed it, so nothing is checked there again.
+    /// Nothing is emitted here — the
     /// trimmed run is the resolution's emission, from the chain's head.
-    fn tangent_arc_open<S: TangentIncoming<T>>(
+    fn tangent_arc_open<S: DirectedIncoming<T>>(
         &mut self,
         spec: &S,
         radius: T,
@@ -1490,22 +1639,8 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     ) -> Result<(), PathError<T>> {
         self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
-        let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
-        open_arc(
-            &mut self.core,
-            PendingArc {
-                anchor: leg.end,
-                centre: leg.arc.centre,
-                winding: leg.winding,
-                radius,
-                resolver: arc_fillet::resolve::<T>,
-                circle_radius: leg.arc.radius,
-                // The leg's end is its start rotated about the centre.
-                head_on_circle: crate::Held::ByConstruction,
-                through: None,
-            },
-            tol,
-        )
+        let side = spec.side(DirectedPoint { at, dir: ang }, tol)?;
+        open_bound_side(&mut self.core, side, radius, tol)
     }
 
     /// The kernel behind the table's endpoint-free sharp-leg row
@@ -1592,7 +1727,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
             site: "fused arc incoming on a tip without a position",
         })?;
         let at = pos.at;
-        let (centre, winding, start, anchor) = spec.carrier(at, tol)?;
+        let (side, start) = spec.side(at, tol)?;
         // A Plain point carries no incoming tangent, so there is no
         // junction to check here — the directed-point flavor runs it in
         // `leg_end_arc_open`. What a Plain tip CAN be is the entry
@@ -1600,20 +1735,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
         if self.core.start_ang.is_none() {
             self.core.start_ang = Some(start);
         }
-        open_arc(
-            &mut self.core,
-            PendingArc {
-                anchor,
-                centre,
-                winding,
-                radius,
-                resolver: arc_fillet::resolve::<T>,
-                circle_radius: (anchor - centre).norm(),
-                head_on_circle: head_on_circle(&spec.to_wire()),
-                through: through_point(&spec.to_wire()),
-            },
-            tol,
-        )
+        open_arc(&mut self.core, side, radius, tol)
     }
 }
 
@@ -1662,7 +1784,11 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
             site: "ray extension on a tip without incoming data",
         })?;
         self.core.construct_last();
-        open_ray(&mut self.core, at, inc.ang, radius, tol)
+        let side = RaySide {
+            start: SideStart::at_tip(at),
+            dir: inc.ang,
+        };
+        open_ray(&mut self.core, side, radius, tol)
     }
 
     /// The kernel behind the table's leg-end fused row (recording is
@@ -1721,222 +1847,236 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // its entry direction before emitting — the Plain entry path
         // (`point_arc_open`) is where seeding lives.
         match spec.incoming(DirectedPoint { at, dir: inc.ang }, tol)? {
-            FusedIncoming::Anchored((centre, winding, start, anchor)) => {
+            FusedIncoming::Anchored(side, start) => {
                 self.core.pend_junction(&inc, start, tol)?;
-                open_arc(
-                    &mut self.core,
-                    PendingArc {
-                        anchor,
-                        centre,
-                        winding,
-                        radius,
-                        resolver: arc_fillet::resolve::<T>,
-                        circle_radius: (anchor - centre).norm(),
-                        head_on_circle: head_on_circle(&spec.to_wire(tol)),
-                        through: through_point(&spec.to_wire(tol)),
-                    },
-                    tol,
-                )
+                open_arc(&mut self.core, side, radius, tol)
             }
-            FusedIncoming::FromTip(centre, winding, circle_radius) => {
+            FusedIncoming::FromTip(side) => {
                 // The run is a segment of its own on a carrier derived
                 // from the tip's two bits, so the joint at the tip is
                 // a tangency by construction, whatever `r` is.
                 self.core.construct_last();
-                open_arc(
-                    &mut self.core,
-                    PendingArc {
-                        anchor: at,
-                        centre,
-                        winding,
-                        radius,
-                        resolver: arc_fillet::resolve::<T>,
-                        circle_radius,
-                        // The anchor is the chain head itself.
-                        head_on_circle: crate::Held::ByConstruction,
-                        through: None,
-                    },
-                    tol,
-                )
+                open_arc(&mut self.core, side, radius, tol)
             }
         }
     }
 }
 
 // ------------------------------------------------------------------
-// The SHARP arc leg from a POINT tip: `arc_to(spec)` over the
-// endpoint-full modes (§2c rounds 5–9; PATHS-DESIGN §2 "Legs").
+// The arc leg, `arc_to(spec)`, from a Point tip and from a Directed one
+// (PATHS-DESIGN §2 "Legs").
 // ------------------------------------------------------------------
 
-/// The sharp arc leg's spec from a POINT tip — the endpoint-full modes
-/// (`Bulge{p, b}`, `Via{q, p}`, `Center{c, winding, p}`), each carrying
-/// its own target because the endpoint-free modes made `p` non-uniform
-/// (§2c round 8). `Out` is the mode's own completion: a directed point
-/// for an interior target, the closed loop for [`Start`].
+/// **An [`arc_to`](PartialPath::arc_to) spec, at the tips it is admitted
+/// at.** `A` is what the tip says of the departure:
 ///
-/// Admissibility is the state-keyed matrix: the endpoint-FREE pair
-/// (`Sweep`/`ArcLen`) has no impl here — from a bare point there is no
-/// departure tangent to sweep about, so that pair is unrepresentable
-/// rather than refused. It reaches `arc_to` from the Directed tip
-/// instead ([`TangentIncoming`]).
+/// - the self-aiming modes (`Bulge { p, b }`, `Via { q, p }`,
+///   `Center { c, winding, p }`) fix their own departure, and are admitted
+///   at any `A`. From a point ([`NoAng`]) they bind it, and from a
+///   directed tip ([`HasAng`]) it is checked against the one bound;
+/// - the bearing-taking ones (`Sweep`, `ArcLen`, [`End`]) are admitted
+///   from a directed tip alone, since a point has no heading to leave
+///   along.
+///
+/// `Out` is the mode's own completion: a leg end for a point target,
+/// the closed loop for [`Start`].
+///
 /// SEALED, on the same rule as the lattice markers: the admissible
-/// (state, mode) pairs ARE the matrix, so a foreign impl would mint a
-/// row the doctrine does not have. The impls below are the whole
-/// implementor set.
-pub trait PointLeg<T: geom_core::Decide, F: Flavor>: super::sealed::Sealed {
+/// (state, mode) pairs are the impls below, and a foreign one would mint
+/// a row the table does not have.
+pub trait ArcLeg<T: geom_core::Decide, F: Flavor, A>: super::sealed::Sealed {
     /// The state the leg leaves the chain in.
     type Out;
     #[doc(hidden)]
-    fn leg_from(path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out;
+    fn leg_from(path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out;
 }
 
 impl<T, Tgt> super::sealed::Sealed for verbs::Bulge<T, Tgt> {}
 impl<T: Real, Tgt> super::sealed::Sealed for Via<T, Tgt> {}
 impl<T: Real, Tgt> super::sealed::Sealed for Center<T, Tgt> {}
+impl<T> super::sealed::Sealed for Sweep<T> {}
+impl<T> super::sealed::Sealed for ArcLen<T> {}
+impl<Tgt> super::sealed::Sealed for End<Tgt> {}
+impl<T> super::sealed::Sealed for Radius<T> {}
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Point2<T>> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for verbs::Bulge<T, Point2<T>> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Bulge {
             target: Target::Point(spec.p),
             b: spec.b,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO)?;
-        let leg = path.arc_bulge(spec.p, spec.b)?;
-        path.arc_to_point(spec.p, leg, tol)
+        path.arc_to_point(spec.p, |path, end| path.arc_bulge(end, spec.b, tol), tol)
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Start> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for verbs::Bulge<T, Start> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Bulge {
             target: Target::Start,
             b: spec.b,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.core.start_target(super::order::Closer::Arc)?, spec.b)?;
-        path.arc_to_start(leg, SeamArrival::Undeclared, tol)
+        path.arc_to_start(
+            SeamArrival::Undeclared,
+            |path, end| path.arc_bulge(end, spec.b, tol),
+            tol,
+        )
     }
 }
 
-/// The SHARP arc seam with its arrival DECLARED. The bulge fixes the
-/// arc's end tangent, so nothing is overdetermined: the spec constructs
-/// and the target checks, exactly as on `tangent_arc_to`.
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, super::ArrivesTangent> {
+/// The seam with its arrival DECLARED, here and in the two modes below:
+/// the spec fixes the arc's end tangent, and the target checks it.
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A>
+    for verbs::Bulge<T, super::ArrivesTangent>
+{
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Bulge {
             target: Target::StartArriving,
             b: spec.b,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.core.start_target(super::order::Closer::Arc)?, spec.b)?;
-        path.arc_to_start(leg, SeamArrival::Checked, tol)
+        path.arc_to_start(
+            SeamArrival::Checked,
+            |path, end| path.arc_bulge(end, spec.b, tol),
+            tol,
+        )
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Via<T, Point2<T>> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Via<T, Point2<T>> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Via {
             q: spec.q,
             target: Target::Point(spec.p),
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO)?;
-        let leg = path.arc_via(spec.q, spec.p, tol)?;
-        path.arc_to_point(spec.p, leg, tol)
+        path.arc_to_point(spec.p, |path, end| path.arc_via(spec.q, end, tol), tol)
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Via<T, Start> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Via<T, Start> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Via {
             q: spec.q,
             target: Target::Start,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_via(
-            spec.q,
-            path.core.start_target(super::order::Closer::Arc)?,
+        path.arc_to_start(
+            SeamArrival::Undeclared,
+            |path, end| path.arc_via(spec.q, end, tol),
             tol,
-        )?;
-        path.arc_to_start(leg, SeamArrival::Undeclared, tol)
+        )
     }
 }
 
-/// The `Via` arc seam with its arrival DECLARED: the through-point
-/// fixes the end tangent, and the target checks it.
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Via<T, super::ArrivesTangent> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Via<T, super::ArrivesTangent> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Via {
             q: spec.q,
             target: Target::StartArriving,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_via(
-            spec.q,
-            path.core.start_target(super::order::Closer::Arc)?,
+        path.arc_to_start(
+            SeamArrival::Checked,
+            |path, end| path.arc_via(spec.q, end, tol),
             tol,
-        )?;
-        path.arc_to_start(leg, SeamArrival::Checked, tol)
+        )
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, Point2<T>> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Center<T, Point2<T>> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Center {
             c: spec.c,
             winding: spec.winding,
             target: Target::Point(spec.p),
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO)?;
-        let leg = path.arc_center(spec.c, spec.p, spec.winding, tol)?;
-        path.arc_to_point(spec.p, leg, tol)
+        path.arc_to_point(
+            spec.p,
+            |path, end| path.arc_center(spec.c, end, spec.winding, tol),
+            tol,
+        )
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, Start> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Center<T, Start> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Center {
             c: spec.c,
             winding: spec.winding,
             target: Target::Start,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_center(
-            spec.c,
-            path.core.start_target(super::order::Closer::Arc)?,
-            spec.winding,
+        path.arc_to_start(
+            SeamArrival::Undeclared,
+            |path, end| path.arc_center(spec.c, end, spec.winding, tol),
             tol,
-        )?;
-        path.arc_to_start(leg, SeamArrival::Undeclared, tol)
+        )
     }
 }
 
-/// The `Center` arc seam with its arrival DECLARED: the centre fixes
-/// the end tangent, and the target checks it.
-impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, super::ArrivesTangent> {
+impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for Center<T, super::ArrivesTangent> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn leg_from(mut path: PartialPath<T, HasPos<F>, NoAng>, spec: Self, tol: Tol) -> Self::Out {
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::ArcTo(ArcData::Center {
             c: spec.c,
             winding: spec.winding,
             target: Target::StartArriving,
         }));
-        path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_center(
-            spec.c,
-            path.core.start_target(super::order::Closer::Arc)?,
-            spec.winding,
+        path.arc_to_start(
+            SeamArrival::Checked,
+            |path, end| path.arc_center(spec.c, end, spec.winding, tol),
             tol,
-        )?;
-        path.arc_to_start(leg, SeamArrival::Checked, tol)
+        )
     }
 }
 
-impl<T: geom_core::Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {}
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for Sweep<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        path.core
+            .record(Step::ArcTo(TangentIncoming::to_wire(&spec)));
+        path.arc_to_kernel(spec, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for ArcLen<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        path.core
+            .record(Step::ArcTo(TangentIncoming::to_wire(&spec)));
+        path.arc_to_kernel(spec, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<Point2<T>> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(Step::ArcTo(ArcData::End {
+            target: Target::Point(spec.p),
+        }));
+        path.arc_end_at_point(spec.p, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<Start> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(Step::ArcTo(ArcData::End {
+            target: Target::Start,
+        }));
+        path.arc_end_at_start(SeamArrival::Undeclared, tol)
+    }
+}
+
+impl<T: ArcCarrierScalar, F: Flavor> ArcLeg<T, F, HasAng> for End<super::ArrivesTangent> {
+    type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn leg_from(mut path: PartialPath<T, HasPos<F>, HasAng>, _spec: Self, tol: Tol) -> Self::Out {
+        path.core.record(Step::ArcTo(ArcData::End {
+            target: Target::StartArriving,
+        }));
+        path.arc_end_at_start(SeamArrival::Checked, tol)
+    }
+}

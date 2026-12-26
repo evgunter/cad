@@ -2,12 +2,13 @@
 id: no-fused-verb-takes-a-departure-tangent-arc-toward-a-point
 kind: issue
 title: paths: tangent_arc_to is a verb outside ArcData, so no fused verb takes a departure-tangent arc toward an authored point (sharp→filleted is not an edit at the same call site)
-status: parked
+status: closed
 opened: 2026-10-19
 priority: P2
 cost: M
-blocked_on: [the-fused-verbs-take-end-and-radius-at-every-directed-tip]
 parent: the-fused-verbs-take-end-and-radius-at-every-directed-tip
+closed: 2026-12-25
+pr: 10802
 ---
 
 
@@ -38,3 +39,8 @@ Moved from `work/profile/` to SMOOTH by `git mv` on 2026-11-22. It is
 closed by `the-fused-verbs-take-end-and-radius-at-every-directed-tip`,
 and parked on it until then. The `arc_onto` half stays as the ruled page
 says it: an `arc_onto` arc filleted at its own end has no spelling.
+
+## Closed
+
+PR 10802: `arc_fillet(End { p }, r)` and `arc_fillet_arc` with an `End`
+first side are that arc.

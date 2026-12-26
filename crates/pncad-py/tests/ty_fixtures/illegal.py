@@ -29,6 +29,7 @@ from pncad import (
     DocEdit,
     DocRef,
     EditError,
+    End,
     PersistError,
     StlError,
     EntityKind,
@@ -42,6 +43,7 @@ from pncad import (
     GeomPred,
     NamePat,
     CapEnd,
+    LoftMatch,
     Node,
     NodeId,
     NodePick,
@@ -52,6 +54,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    Radius,
     Start,
     Stretched,
     Piece,
@@ -132,12 +135,15 @@ Node.extrude(solid, 1.0)  # ty: error
 
 # `v_degree` is a Count: a count slot takes an `int` (Q9), and a float
 # is not one.
-Node.loft(solid, [], 2.5)  # ty: error
+Node.loft(solid, [], LoftMatch.in_order(), 2.5)  # ty: error
+
+# A loft's match is written, and no call assumes one.
+Node.loft(solid, [], v_degree=2)  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's
 # own three, named.
-Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], 2)  # ty: error
+Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], LoftMatch.in_order(), 2)  # ty: error
 StationMove.slide("w", 1 * m)  # ty: error
 StationMove.spin("z", 1 * m)  # ty: error
 
@@ -227,6 +233,17 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# `End` takes the bound direction, so a bare point does not admit it,
+# and it is no arrival mode; a leg end carries on with `.tangent()`.
+Open.at((0 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm)).arc_to(End((5 * mm, 5 * mm)))  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).fillet_arc(1 * mm, End((5 * mm, 5 * mm)))  # ty: error
+
+# A fused verb's incoming side ends at a point of its own, so its `End`
+# has no closing target; and `Radius` names no end for a sharp leg.
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_fillet(End(Start), 1 * mm)  # ty: error
+Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left))  # ty: error
 
 # An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
 # and no fillet takes one.

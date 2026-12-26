@@ -577,10 +577,12 @@ The fourth has one question and one answer, for every reader:
 - **An end in the band's gap owns no meeting.** An end the band reads in
   its gap, neither on the other object nor decided off it, owns no
   meeting: it is owed a meeting that holds it or lies within the band's
-  escalation width of it, and otherwise escalates on its own reading. A
+  escalation width of it, and otherwise escalates on its own reading,
+  and the refusal names the end (`CrossWhy::End`). A
   run with a point in the gap, an end included, or whose certificate did
   not finish, joins neither way, and a root whose place turns on such a
-  run escalates over it.
+  run escalates over it, naming the end where the reading it quotes is
+  the end's own point (`RootGap::End`).
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
   and the bracket that it is proved to lie in. Where it stands on its
@@ -1319,12 +1321,10 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: a section edge does not read the proof its curve was found
-  with where one of the surfaces is a cone
-  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
-  spline wall
-  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
-  It is proved again.
+- *Not yet*: an edge between a cone and another analytic surface does not
+  read the proof its curve was found with
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
+  is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

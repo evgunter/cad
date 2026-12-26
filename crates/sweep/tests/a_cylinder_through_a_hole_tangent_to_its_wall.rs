@@ -100,10 +100,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64, turn: &Affine3<f64>) 
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let placed = *turn * Affine3::translation(Vec3::new(0.0, 0.0, z0));
     let body =

@@ -12,8 +12,8 @@ not built:
 | Rule | What the code does today | Tracker row |
 |---|---|---|
 | the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
-| a self-aiming leg from a `Directed` tip, checked | `ellipse_to` is. A straight one is `continue_to`, and `arc_to`'s modes and `arc_onto` have none | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` (the straight leg), `work/smooth/arc-tos-self-aiming-modes-are-checked-from-a-directed-tip.md`, `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` (`arc_onto`) |
+| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| one spelling for each act (§3) | `continue_to(t)` is a second spelling of `.tangent().line_to(t)`, and a bearing-taking verb from a leg end is one of the same verb after `.tangent()` | `work/smooth/continue-to-and-the-bare-leg-end-rows-retire.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |

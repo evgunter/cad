@@ -1,0 +1,44 @@
+---
+id: which-conic-is-read-across-the-other-parts-a-box-from-its-members
+kind: issue
+title: Which of two conics is read across the other is picked off the record, so a box parts from its members with nothing open
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+
+**Found by the review of PR 10942**, which did not bring it.
+
+`conic_conic` (`crates/geom-brep/src/curve_pair/pose.rs`) reads one of two conics across
+the other's plane, and picks which by how steeply each crosses
+(`EdgePairPose::Across`, ledger row F33). The pick is `k_stats::choose`, which leaves
+nothing on the record. A tie or an undecided difference reads the first.
+
+Where the two cross alike, `f64` picks by rounding and a box reads the first. The two
+readings leave different records. So the box parts from its member with nothing open, and
+a leaf that parts is refused and never split.
+
+**Measured by the reviewer** (`rv_rotated_symbolic` on `review/ball-cull`,
+`crates/geom-brep/tests/ball_cull_review.rs`): a unit ball's rim and a quarter of its
+meridian that ends on it, over `Sym<Interval>`, a box of ±1e-10. In 24 of 60 random frames
+the records part with nothing open. In the world frame the two tie exactly, so an
+upright rod with a half ball on it does not show it.
+
+**Not measured:** a document. The first step is to drive the half ball on a rod in one
+turned frame, on the tree where the upright one certifies
+(`boxfinish/a-half-ball-on-a-rod-certifies`).
+
+**The orchestrator's lean:** the pick becomes a recorded answer, with a tie within the
+band going to the first. Not designed.
+
+**A second reading beside an answer, in the same function:** `EdgePairPose::PlaneApart`
+stays open beside an answer in 227 of 20,000 drawn pairs. A found meeting shows that no
+member's planes are apart, which is the argument that lets the ball cull's reading go
+(`Cull::settle`, `crates/geom-brep/src/curve_face/pose.rs`).
+
+`docs/predicate-dimension-audit.md` says under F33 what the two readings leave.
+
+**Closes when** a turned rod with a half ball on its cap certifies as the upright one
+does.

@@ -2178,6 +2178,17 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
+
+    /// **Runs a reading on the value channel**, whose bracket is this
+    /// scalar's own: the same numbers, so whoever may read `Self`'s may
+    /// read [`Real::Value`]'s, and nobody else reaches it by this door.
+    /// It is a method and not a bound on `Value` because `Bounds` cannot
+    /// name its own `Value`'s `Bounds` as a supertrait (a cycle).
+    ///
+    /// Whoever calls this holds `T: Bounds`. A half that decides beside its
+    /// `where T::Value: Bounds` is on the scope rule's terms like any other
+    /// code that does both.
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out;
 }
 
 /// `f64` brackets itself exactly: both ends are the value, and NaN has
@@ -2185,6 +2196,10 @@ pub trait Bounds: crate::spline::SpanLocate {
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
@@ -2393,8 +2408,9 @@ pub mod bounds_allowlist {
     //! a move with no design implication needs no ask): the two open bands'
     //! carves left `surgery.rs` for `blend/open/planar.rs` and
     //! `blend/open/ruled.rs` unchanged, and the cut-off both open bands
-    //! end in later left `ruled.rs` for `blend/open/end_face.rs`, so this
-    //! one seam is now spelled over six files — the file list is the
+    //! end in later left `ruled.rs` for `blend/open/end_face.rs`; the reach
+    //! meter is in `blend/reach.rs`. So this
+    //! one seam is now spelled over seven files — the file list is the
     //! entry's spelling, the seam is the ratified thing, and nothing about
     //! its scope was extended.
     //!
@@ -2540,13 +2556,17 @@ pub mod bounds_allowlist {
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
     //! certificate for a sphere, cylinder or torus beside a spline chart,
-    //! and `residual_nurbs_limbs`, the body it shares with
-    //! `plane_nurbs_limbs`, ride at
+    //! and the parts every spline lane is made of ride at
     //! `Decide + `[`Bounds`](super::Bounds)` + `[`CertifiedEnclosure`](super::CertifiedEnclosure),
-    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity: the shared
-    //! body is the plane lane's own, which calls `chart_image` and the
-    //! rung-3 door at that bound, and the twin is a second door onto it;
-    //! drop either term and neither call compiles.
+    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity, part by
+    //! part: `spline_door` derives the images, which calls `chart_image`
+    //! at that bound, and runs the limbs on them; `spline_limbs` runs the
+    //! limbs on images in hand; `limbs_on`, the body those two share, and
+    //! `pair_limbs`, its arm for two charts, call the rung-3 door, which
+    //! asks it; and `spline_crossing` reads an edge's angle at the images'
+    //! feet, whose `schedule_feet` asks it. `residual_nurbs_limbs` and
+    //! `spline_edge_limbs` compose them for the lane's test-facing doors.
+    //! Drop either term and none of those calls compiles.
     //!
     //! **M9-2 PR-1 (under the PR 11 precedent; retroactive Ev review) —
     //! `topo::chart_region`**, the chart-region overlap predicate: it decides
@@ -2810,13 +2830,14 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn bracket_read(self) -> crate::Interval;
 
     /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
+    /// has a door and the value moves over the box it speaks for: its
+    /// expression's enclosure (`sym::read`), met with the value's
+    /// certified bracket where it has one. `None` where the door does not
+    /// read it, and [`Self::certified_bracket`] is the read: a point
+    /// scalar, an interval, a value whose expression holds no parameter
+    /// of real width, and one whose expression gives no enclosure.
+    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
+    /// says whether it has a door.
     fn door_bracket(self) -> Option<(f64, f64)>;
 
     /// Whether this scalar has a read door at all: `false` where
@@ -3291,6 +3312,7 @@ pub const LESS_SIN_SERIES_BELOW: f64 = 2.0;
 
 /// The last `k` of the series' kept terms `x^(2k+3)/(2k+3)!`, so the
 /// last power kept is `x²³`.
+// work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const LESS_SIN_LAST_TERM: u16 = 10;
 
 /// The series of `x − sin x` through `x²³`, for `|x| ≤`

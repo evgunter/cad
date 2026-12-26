@@ -2,11 +2,10 @@
 id: the-loft-tool-has-no-row-for-the-match
 kind: issue
 title: the viewer's Loft tool has nowhere to state or show which point of one section joins which of the next
-status: parked
+status: open
 opened: 2026-12-22
 priority: P1
 cost: M
-blocked_on: [a-loft-between-a-rectangle-and-a-circle-refuses]
 ---
 
 

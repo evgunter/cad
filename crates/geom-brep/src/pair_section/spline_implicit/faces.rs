@@ -170,8 +170,7 @@ pub enum FacesDeclined {
 
 /// **The most control points the stage reads** (module docs).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a stage that spends it hands the pair to the reading of the whole
+/// A stage that spends it hands the pair to the reading of the whole
 /// surfaces, so the count picks which of the two answers.
 ///
 /// Measured on 2026-12-24, and re-taken by no row: the
@@ -179,6 +178,7 @@ pub enum FacesDeclined {
 /// costliest wall of `faces/cases.txt` with no loop that clears reads
 /// 85 992. The loops there that no width of cell settles run on past a
 /// million.
+// work-bound: construction — the reading of the whole surfaces answers in the stage's place
 const WORK: usize = 100_000;
 
 /// The widest a cell is taken at an end, as a fraction of the rectangle, on

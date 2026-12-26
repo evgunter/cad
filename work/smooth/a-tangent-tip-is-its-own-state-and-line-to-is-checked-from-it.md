@@ -2,11 +2,14 @@
 id: a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it
 kind: unit
 title: line_to is checked from every Directed tip, against the bound direction (continue_to's kernel), at every door
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
+pr: 10810
+branch: smooth/line-to-checked
+closed: 2026-12-25
 ---
 
 **Re-cut 2026-12-24 to `docs/PATHS-DESIGN.md` as PR 8631 leaves it** (Ev,
@@ -108,3 +111,11 @@ to` that leaves an arc along its tangent is refused with "declare it:
 refused with "the LineTo verb is not a legal continuation of tip state
 DirectedIncoming, at loop 0 step 5. Recourse: continue with Line, ArcTo,
 TangentArcTo, …". The script is in `path-recourses-spell-the-builders-methods`.
+
+## Closed
+
+PR 10810. `line_to` from any bound direction is one checked row, and a
+target off the ray refuses. A leg aimed at written data lies along its
+direction by today's values alone, so its wall reads `Unproven` in the
+document's coincidence proofs, and one drawn along the heading is
+structural (`departs_along_its_heading`).

@@ -41,9 +41,9 @@
 //! Where it is a ring, one piece holds the outer loop, and the join reads
 //! which ([`ChordJoiner::reading_sides`]). No order of the pairs spares
 //! that reading on every wall: a band with no seam may be crossed at a hole
-//! alone. *Not yet* where the join mints one chord, an edge in the plane
-//! standing in for the other
-//! (`work/boxfinish/a-cut-level-with-a-pockets-floor-takes-the-mouths-arc-for-the-section-the-other-way-round.md`).
+//! alone. Where the join mints one chord, an edge of the ring stands in for
+//! the other and the chord walls off the sliver between the two, so nothing
+//! is read.
 //!
 //! A sphere is cut nowhere here: the reduction refuses a sphere face the
 //! plane may meet.
@@ -236,7 +236,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             joiner, section, ..
         } = &mut st;
         joiner.place_pending(&mut red.body, (end, half), tol)?;
-        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
+        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section, leave))?;
         let curve = match red.wall_runs.between(end, half) {
             // An arc of a spline wall's section, stated on the wall and
             // this body's one copy of the split plane.

@@ -1032,6 +1032,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: crate::straight(),
         },
     );
     let tool = plane_on_frame(&doc, ext, [0.0, 0.2, 0.0], [0.0, 1.0, -1.0], tol);
@@ -1608,7 +1609,7 @@ pub fn assemble_world_copies_edits(
             copies
                 .iter()
                 .map(|&copy| match entry(&doc, copy) {
-                    crate::Spell::All(_) => crate::Spell::All(crate::BodyRead::plain(copy)),
+                    crate::Spell::All { .. } => crate::Spell::all(copy),
                     crate::Spell::One(_) => crate::Spell::One(crate::BodyRead::plain(copy)),
                 })
                 .collect(),
@@ -1959,6 +1960,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
                     crate::VarName::from_static("depth"),
                     crate::Dimension::Length,
                 ),
+                slide: crate::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -2143,8 +2145,8 @@ pub fn lanes_at_the_nominal(
 }
 
 /// **How many times `ask` derives something of a whole document**, on
-/// this thread: builds one of the tables a document keeps, or binds an
-/// environment of its variables, whole or at one member of a family. A
+/// this thread: builds one of the tables a document keeps, orders its
+/// definitions, or binds an environment of its variables whole. A
 /// question of one node that does either makes a reader of every node
 /// cost the square of the document. A plain loop over the nodes or the
 /// variables is not counted.

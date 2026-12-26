@@ -57,3 +57,8 @@ at their shared vertex); it is latent until mixed line–arc or open arc
 chains are admitted, and that item should pick it up then.
 
 Moved from BANDREACH to BAND on 2026-11-20, by `git mv`, when BANDREACH merged into BAND: BANDREACH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+**2026-12-24.** Open arc chains now build, cut off in end faces that hold
+the arc's axis. A single arc under a whole turn cannot close on itself, so
+the witness wanted here is a line–arc chain whose arms close in, which has
+built since the open mixed chains landed.

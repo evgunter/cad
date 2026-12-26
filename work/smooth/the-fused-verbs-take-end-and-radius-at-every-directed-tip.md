@@ -2,12 +2,14 @@
 id: the-fused-verbs-take-end-and-radius-at-every-directed-tip
 kind: unit
 title: arc_fillet and arc_fillet_arc take End and Radius at every Directed tip, authored or inherited
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
-blocked_on: [arc-to-gains-the-end-mode]
+pr: 10802
+branch: smooth/fused-end-and-radius
+closed: 2026-12-25
 ---
 
 
@@ -111,3 +113,14 @@ Ruled on PR 7251 (Ev, 2026-11-21). The text this implements is
 Tier **single (FULL)**: two new fused acts with an anchor and trim
 semantics. Geometry, but closed-form and on existing machinery.
 Difficulty **M**.
+
+## Closed
+
+PR 10802. Both fused verbs take `End` and `Radius` at every `Directed`
+tip. The review found that a fused arc side, in every mode, could end
+before its own written point and still validate. The picked fillet's run
+is now held to that point (`Gate::PathFilletRunFull`), and refuses
+`CornerReason::PointOffTrimmedRun`. Left behind, on PROFILE's slate:
+`a-fillet-whose-near-corner-overruns-is-built-at-the-carriers-far-crossing`
+and
+`an-arc-side-anchored-on-the-negative-x-bearing-escalates-at-interval`.

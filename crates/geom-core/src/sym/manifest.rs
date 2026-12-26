@@ -238,6 +238,7 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 /// constant per node; what the cap buys is a bound on that sub-tree's
 /// depth, so a pathological chain cannot make one node's test walk the
 /// whole session. Declining past it is the conservative direction.
+// work-bound: construction — an atom nested deeper is not shown positive, and a fold that needs it is not made; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const ATOM_DEPTH: usize = 4;
 
 /// Every indeterminate of `m` is non-negative wherever it has a value:

@@ -1,7 +1,7 @@
 //! **The profile editor's edit door, headlessly**: a committed
 //! profile held as it is written (`sketch::held_loops`), edited
 //! through each step's view at plain numbers, and committed through
-//! `SessionOp::EditProfile`.
+//! `SessionOp::EditSteps`.
 //!
 //! The rows claim four things the one-editor design rests on:
 //! every loop the editor's templates and step list write loads back and
@@ -113,7 +113,9 @@ fn authored() -> Vec<(&'static str, Vec<Vec<Step<f64>>>)> {
             vec![vec![
                 Step::At(Point2::new(0.0, 0.0)),
                 Step::Angle(0.0),
-                Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.01))),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(0.0, 0.01)),
+                }),
                 Step::LineTo(Target::Start),
             ]],
         ),
@@ -233,7 +235,7 @@ fn edit_of(
     loops: Vec<LoopProgram<Formula>>,
 ) -> SessionOp {
     let base = sketch::written_program(session.committed_doc(), program(session, node));
-    SessionOp::EditProfile {
+    SessionOp::EditSteps {
         node,
         ids: base.kept_in_place(),
         base,
@@ -321,8 +323,14 @@ fn every_verb_the_editor_offers_loads_back_as_itself() {
                 on: None,
             },
         );
-        sketch::held_program(pncad::document::SpokenNode::absent(node).into(), &program)
-            .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
+        sketch::held_program(
+            (
+                pncad::document::SpokenNode::absent(node).into(),
+                sketch::ReadAs::Loops,
+            ),
+            &program,
+        )
+        .unwrap_or_else(|refusal| panic!("{verb}: {refusal}"));
         let held = sketch::held_rows(&sketch::written_program(&doc, &program));
         let back = written_back(&held, MM);
         assert_eq!(back, held, "{verb}: came back as {back:?}");
@@ -344,7 +352,12 @@ fn committed_expr(
     session
         .committed_doc()
         .slot_expansion(node, slot)
-        .unwrap_or_else(|| panic!("node {node} has no {}", slot.label()))
+        .unwrap_or_else(|| {
+            panic!(
+                "node {node} has no {}",
+                slot.label(viewer::sketch::ReadAs::Loops)
+            )
+        })
 }
 
 /// **A moved number is one undoable edit, written in the unit its
@@ -465,7 +478,7 @@ fn a_reshaped_program_lands_as_one_edit_and_its_names_follow() {
         ("a hole added", two),
     ] {
         let state = session.history().current();
-        let out = session.perform(SessionOp::EditProfile {
+        let out = session.perform(SessionOp::EditSteps {
             node: profile,
             base: base.clone(),
             loops: lowered(&loops),
@@ -642,7 +655,7 @@ fn a_driven_argument_loads_as_its_expression() {
     assert!(driven(&back), "written back, still driven");
     assert!(matches!(
         sketch::held_loops(session.committed_doc(), RecipeNodeId::new(0, 0)),
-        Err(HeldRefusal::NotAProfile { .. })
+        Err(HeldRefusal::NoSteps { .. })
     ));
 }
 
@@ -874,7 +887,7 @@ fn a_move_whose_first_argument_alone_crosses_still_lands() {
 fn editing_a_non_profile_refuses_wrong_kind() {
     let mut session = session(Tol::witness());
     let block = common::xy_box_in(&mut session, [0.01, 0.01, 0.01]);
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: block,
         base: ProfileProgram {
             loops: Vec::new(),
@@ -885,7 +898,7 @@ fn editing_a_non_profile_refuses_wrong_kind() {
         ids: Vec::new(),
     });
     assert!(
-        matches!(&out.refusal, Some(Refusal::WrongNodeKind { node, .. }) if node.id() == block),
+        matches!(&out.refusal, Some(Refusal::NoSteps { node }) if node.id() == block),
         "{:?}",
         out.refusal
     );
@@ -894,7 +907,7 @@ fn editing_a_non_profile_refuses_wrong_kind() {
 /// **Numbers loaded from a program the document no longer holds are
 /// not written over it.** The editor loads, an undo-like change lands
 /// underneath (here, the same edit from elsewhere), and the stale
-/// numbers refuse `ProfileEditStale` rather than landing on top.
+/// numbers refuse `StepsEditStale` rather than landing on top.
 #[test]
 fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     let (mut session, profile) = with_profile(&[square(0.0, 0.01)], Notation::CANONICAL);
@@ -919,14 +932,14 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     let between = session.committed_doc().clone();
     let moved_to = Step::LineTo(Target::Point(Point2::new(0.015, 0.0)));
     set(&mut held, (0, 1), moved_to, Notation::CANONICAL);
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: profile,
         ids: loaded.kept_in_place(),
         base: loaded,
         loops: lowered(&held),
     });
     assert!(
-        matches!(&out.refusal, Some(Refusal::ProfileEditStale { node }) if node.id() == profile
+        matches!(&out.refusal, Some(Refusal::StepsEditStale { node }) if node.id() == profile
             && editor_core::test_support::node_text(node).starts_with("\"outline\" (")),
         "{:?}",
         out.refusal

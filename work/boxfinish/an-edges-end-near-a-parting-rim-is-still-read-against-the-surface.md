@@ -1,0 +1,34 @@
+---
+id: an-edges-end-near-a-parting-rim-is-still-read-against-the-surface
+kind: issue
+title: At a rim that parts two faces, an edge's end near it is still read against the other surface, and a line or a spline is read against it whole
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+**Found by the review of PR 10971**, which reads a curved edge against the rim where the
+rim parts the two faces (`off_the_rim`, `crates/topo/src/boolean/reduce.rs`). The rule
+holds of every edge of either face. The code applies it to less.
+
+1. **An edge's end is still read by its side of the other surface** (`covered_ends`). An
+   end a little off the rim is within the band of that surface, or in its gap, though no
+   point of the face but the rim's is on the other face. A rod or a ball cut 5e-5 to 1e-4
+   off the rim refuses `Escalated` in all six operations, with the change and before it.
+   With the ends not read, 28 of the 36 refused operations on a ball cut 1e-4 off answer
+   rightly and 8 still refuse. All 24 on a cut rod, one cut on a slant from below among
+   them, refuse either way: something else stops those. An end on the rim still has to be recorded against the other face
+   (`an_edge_that_leaves_a_parting_rim_has_its_foot_recorded`). So the question to ask of
+   an end is whether it is on the rim, which the reading against the rim already says.
+2. **Only the arm for a circle or an ellipse asks it.** A straight edge and a spline are
+   read against the surface whole. A rod drilled just under its rim leaves 248 readings
+   open.
+3. **A ball with a dimple 1e-4 off the rim** refuses `CurvedPierceUnsupported`. Not
+   traced.
+
+The poses are `win`, `drill` and `dimple` in `probes/review-half-ball/half_ball_probe.rs`
+on `review/half-ball` (f32cb91c781).
+
+**Closes when** those poses build at `f64` with their closed form's volume, or refuse for
+a reason that is not this one, and the drilled rod leaves none of these readings open.

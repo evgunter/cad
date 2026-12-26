@@ -18,7 +18,7 @@ on:
           about a commit, and without this the only way to ask it is to wait
           for that commit to be main's tip again, which never happens. A
           dispatch with a ref RUNS THE ROWS AND WRITES NOTHING — no history
-          commit, no tag — so a bisection cannot corrupt either record with
+          commit — so a bisection cannot corrupt the record with
           measurements of an old tree.
         required: false
         default: ''
@@ -41,6 +41,9 @@ jobs:
   gate:
     name: has main moved
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       run: ${{ steps.decide.outputs.run }}
       base: ${{ steps.decide.outputs.base }}
@@ -58,6 +61,8 @@ jobs:
           RUSTUP_TOOLCHAIN: stable
           DISPATCH_REF: ${{ inputs.ref }}
           FORCE: ${{ inputs.force }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           say() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "why=$2" >> "$GITHUB_OUTPUT"; echo "$2"; }
@@ -70,14 +75,26 @@ jobs:
             say true "dispatched with force: running without asking whether main moved"
             exit 0
           fi
-          prev="$(git tag --list 'nightly/*' | sort | tail -1)"
-          if [ -z "$prev" ]; then
-            say true "no nightly/* tag: this workflow has never recorded a run"
+          # The last scheduled run that was not cancelled, if its own copy of
+          # this job answered. One that stood still counts: what changed
+          # between its base and its sha was docs. Whatever cannot be read
+          # here means that the night runs.
+          runs="repos/$REPO/actions/workflows/nightly.yml/runs?event=schedule&branch=main&status=completed&per_page=30"
+          if ! last="$(gh api "$runs" --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0] | select(. != null) | "\(.id) \(.head_sha)"')"; then
+            say true "the list of earlier nightlies could not be read"
             exit 0
           fi
-          base="${prev#nightly/}"
-          base="${base#*-}"
-          echo "last nightly: $prev (sha $base)"
+          if [ -z "$last" ]; then
+            say true "no earlier scheduled nightly was found"
+            exit 0
+          fi
+          read -r id base <<< "$last"
+          echo "last nightly: run $id at $base"
+          answered="$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | select(.name == "has main moved") | .conclusion')" || answered=
+          if [ "$answered" != success ]; then
+            say true "the last nightly (run $id) never got to its tests"
+            exit 0
+          fi
           if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
             say true "the last nightly's sha ($base) is not in this checkout: cannot prove main held still"
             exit 0
@@ -1315,51 +1332,15 @@ jobs:
     name: PR CI latency (alarm)
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       actions: read
-    env:
-      # The alarm: the median wall-clock of the last day's completed PR runs
-      # of ci.yml, queue included, from creation to completion. Raise it
-      # deliberately, with the reason, if the gate has to grow.
-      MAX_MEDIAN_MIN: "20"
     steps:
-      - name: median PR CI wall-clock over the last 24 h
+      - uses: actions/checkout@v4
+      # Raise the limit deliberately, with the reason, if the gate has to grow.
+      - name: red if the day's PR runs that did work took more than 20 minutes at the median
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          python3 - <<'PY'
-          import datetime as dt, json, os, statistics, sys, urllib.request
-          now = dt.datetime.now(dt.timezone.utc)
-          since = (now - dt.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
-          def get(page):
-              url = (f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/ci.yml/runs"
-                     f"?event=pull_request&status=completed&created=%3E%3D{since}&per_page=100&page={page}")
-              req = urllib.request.Request(url, headers={
-                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
-                  "Accept": "application/vnd.github+json"})
-              return json.load(urllib.request.urlopen(req))["workflow_runs"]
-          runs, page = [], 1
-          while batch := get(page):
-              runs += batch
-              page += 1
-          t = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
-          mins = sorted((t(r["updated_at"]) - t(r["created_at"])).total_seconds() / 60
-                        for r in runs if r["conclusion"] in ("success", "failure"))
-          limit = float(os.environ["MAX_MEDIAN_MIN"])
-          if not mins:
-              print("no completed PR runs in the last 24 h; nothing to judge")
-              sys.exit(0)
-          med = statistics.median(mins)
-          p90 = mins[min(len(mins) - 1, int(0.9 * len(mins)))]
-          line = f"PR CI wall-clock, last 24 h: n={len(mins)} median={med:.1f} min p90={p90:.1f} min (alarm at median > {limit:g})"
-          print(line)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(line + "\n")
-          if med > limit:
-              print(f"::error::median PR CI wall-clock {med:.1f} min exceeds {limit:g} min: "
-                    "look at what the gate runs and at the queue (work/ciw/latency-cut.md)")
-              sys.exit(1)
-          PY
+        run: python3 scripts/ci-busy.py latency --limit 20
   busy-mode:
     name: CI mode left on (alarm)
     runs-on: ubuntu-latest
@@ -1372,37 +1353,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci-busy.py nightly
-  record:
-    name: record that the nightly ran
-    runs-on: ubuntu-latest
-    # Every test row, so the tag is written once each has finished; ci-latency
-    # is the per-PR gate's latency alarm, not a row of the nightly's own.
-    needs: [gate, watertight, viewer-toolkit, rebuild-latency, criterion, rustdoc-roots, gate-selftests, any-first-mutant, full-suite-build, topo-scalpel, full-suite, full-suite-coverage, all-features, k-lint, python, topo-release, step-import, font-readers, interval, renders]
-    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' && inputs.ref == '' && github.ref == 'refs/heads/main' }}
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-      - name: prune local-only tooling (hosted CI may not depend on it)
-        run: rm -rf local-scripts .claude
-      - name: push the nightly/<epoch>-<sha> tag
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          tag="nightly/$(date -u +%s)-${SHA:0:7}"
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag "$tag" "$SHA"
-          # GitHub can refuse a push on a timeout of its own (2026-12-23).
-          for wait in 20 60 0; do
-            if git push origin "refs/tags/$tag"; then break; fi
-            [ "$wait" != 0 ] || exit 1
-            sleep "$wait"
-          done
-          echo "recorded $tag" >> "$GITHUB_STEP_SUMMARY"
   interaction-limit:
     name: re-arm the collaborators-only interaction limit
     runs-on: ubuntu-latest

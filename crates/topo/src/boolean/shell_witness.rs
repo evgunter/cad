@@ -90,8 +90,9 @@ use super::CarrierUse;
 use super::{BooleanError, BooleanOp, Operand, ReductionContacts, SettledPair, SideCode};
 use crate::body::Body;
 use crate::entity::{FaceKey, ShellKey, VertexKey};
+use crate::face_boxes::Indexed;
 use crate::solid_contain::{
-    PointInSolidError, SolidContainment, operand_faces, point_in_solid, point_in_solid_faces,
+    PointInSolidError, SolidContainment, point_in_solid, point_in_solid_faces,
 };
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
@@ -112,8 +113,9 @@ impl From<LadderRefusal> for BooleanError {
 /// The side of `other` the cell complex `faces` of `body` lies on,
 /// read off its first decisive witness ([`crate::stands::ladder`]).
 /// `other` is the operand `other_operand` as its caller handed it in,
-/// read as given ([`crate::solid_contain::operand_faces`]), selected
-/// once for every witness.
+/// read as given ([`crate::solid_contain::operand_faces`]) and selected
+/// once an operation ([`Indexed::faces`]), whose every witness reads the
+/// faces near it.
 ///
 /// # Errors
 ///
@@ -125,15 +127,13 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
-    (other, other_operand): (&Body<T>, Operand),
+    (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
 ) -> Result<Reading, BooleanError> {
-    let sel = operand_faces(other);
     ladder(body, faces, band, |q| {
-        let read = sel
-            .as_ref()
-            .map_err(Clone::clone)
+        let read = other
+            .faces()
             .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
         Ok(
             match Witness::of(read).map_err(|e| match e {
@@ -243,7 +243,7 @@ pub enum ShellOrientation {
 /// does not walk.
 pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     (body, shell, operand): (&Body<T>, ShellKey, Operand),
-    other: &Body<T>,
+    other: &Indexed<'_, T>,
     coincident: &[SettledPair],
     band: Band,
     tol: Tol,

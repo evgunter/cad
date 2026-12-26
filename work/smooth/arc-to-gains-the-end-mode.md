@@ -2,13 +2,14 @@
 id: arc-to-gains-the-end-mode
 kind: unit
 title: arc_to gains the End{p} mode at every Directed tip, on tangent_arc_to's kernel, with ProgramArcData::End and the Python End spec
-status: review
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 pr: 10846
 branch: smooth/arc-to-end
+closed: 2026-12-25
 ---
 
 
@@ -124,3 +125,12 @@ this implements is `docs/PATHS-DESIGN.md` as PR 7251 leaves it (read at
 Tier **single (FULL)**: a new mode at four doors and a schema growth.
 The kernel is reused, so the risk is in the plumbing and the bound,
 not in geometry. Difficulty **M**.
+
+## Closed
+
+PR 10846. `End { p }` is built at every door, on `tangent_arc_to`'s
+kernel. Two refusals follow the tree and not the text above: a target
+straight behind the tip is `DegenerateArcChord`, and a tangent arrival on
+plain `Start` is `SeamTurnWithinTolerance`. After
+`.fillet(r).angle(θ).at(m)` it refuses `ArcLegOnBoundArrival`, as `Sweep`
+does.

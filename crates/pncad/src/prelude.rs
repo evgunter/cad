@@ -195,7 +195,7 @@ pub use ::profile::{
 // program form) and the
 // §2c spec modes the one `arc_to(spec)` leg and the fused fillet
 // family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen` + the `ArcSide` bit), with the states an arc arrival can
+// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
@@ -207,8 +207,8 @@ pub use ::profile::{
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
+    CornerRefusal, CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath,
+    PathError, PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse,
     rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
@@ -625,7 +625,9 @@ pub use topo::{
 // the vocabulary its variants carry, `Budget` what it may spend, a
 // `Question` the two stated together (`Settle::within`), and `Stop` why
 // it stopped.
-// `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
+// `Mass` is a volume and an area: `MassProperties` holds one of its
+// closed-form faces and one of its quadrature's. `VolumeEnclosure` is a
+// certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
@@ -637,7 +639,7 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    Budget, HoldsAt, Mass, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
     SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 

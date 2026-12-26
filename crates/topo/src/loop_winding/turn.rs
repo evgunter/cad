@@ -67,18 +67,21 @@
 //! *Not yet*: a search that misses none
 //! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
+use core::cell::OnceCell;
+
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_brep::recourse::{End, LeverOnly, ReadAt, RefusedArm, RefusedSide, SizedDecision};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, read_in_turn, steer};
 use geom_core::{
-    Band, Certifies, Decide, Indeterminate, Interval, Lit, Margin, NonzeroSign, Point3, Real, Sign,
+    Band, Certifies, Decide, Indeterminate, Interval, Margin, NonzeroSign, Point3, Real, Sign,
     SizedPass, SpanLocate, Vec3, lit,
 };
 
 use super::wall::Wave;
 use super::{ENCLOSURE_PIECES, Traversed, Unwound};
+use crate::edge_pieces::{FINEST_PIECE, MOST_PIECES, off_piece, piece_length};
 use crate::entity::EdgeKey;
 use crate::props::{AtRestPolicy, QuadLaneOf};
 use crate::validate::decide;
@@ -107,24 +110,15 @@ geom_core::decisions! {
         Nearer,
         /// Whether a coarser enclosure of the area settles it.
         EnclosureRefine,
-        /// Which of two places comes first along an edge of a slit.
+        /// Whether a run beside an edge of a slit is longer than the band.
+        RunLength,
+        /// Whether a place where a run stops on an edge of a slit is carried on
+        /// by another run.
+        Carried,
+        /// Whether a run beside an edge of a slit goes the edge's way.
         Along,
     }
 }
-
-/// The ledger row of the reader's choices, on which no answer rests
-/// (`docs/predicate-dimension-audit.md`).
-pub(crate) const CHOICES: &str = "F65";
-
-/// How far, in shares of ε, the pieces of a curved edge are cut before
-/// a point beside it is given up: a piece this short that does not stand
-/// ε off the point puts the edge within a share of ε of that. A means: it
-/// sets how much of the last of the 2ε a curved strip needs is lost.
-const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
-
-/// The most pieces a curved edge's span is halved into: past it the count
-/// is no longer its `f64`, and a parameter has no more bits to cut.
-const MOST_PIECES: u64 = 1 << 52;
 
 /// From how many edges a point is looked for, and a refusal's two edges
 /// are, spread evenly over a loop of more. Each look measures every edge,
@@ -438,12 +432,26 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
     }
 
-    /// The same where one is read by its enclosure, at the first count.
+    /// The same where one is read by its enclosure, at `pieces`.
     #[cfg(test)]
-    pub(crate) fn enclosure(&self) -> Option<(Interval, Interval)> {
+    pub(crate) fn enclosure(&self, pieces: usize) -> Option<(Interval, Interval)> {
         match &self.measured {
             Measured::Closed(..) => None,
-            Measured::Enclosed(_, sum) => sum.at(ENCLOSURE_PIECES[sum.first]),
+            Measured::Enclosed(_, sum) => sum.enclosed(pieces),
+        }
+    }
+
+    /// The piece counts that the area has been enclosed at so far.
+    #[cfg(test)]
+    pub(crate) fn pieces_read(&self) -> Vec<usize> {
+        match &self.measured {
+            Measured::Closed(..) => Vec::new(),
+            Measured::Enclosed(_, sum) => sum
+                .rungs
+                .iter()
+                .filter(|rung| rung.read.get().is_some())
+                .map(|rung| rung.pieces)
+                .collect(),
         }
     }
 
@@ -745,11 +753,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// stand ε off it or the loop does not wind round it.
     ///
     /// The winding is the sum of the angles the edges are seen under. A
-    /// chord is seen under less than half a turn. A piece of a curve no
-    /// longer than `L` lies in the ellipse of the points whose distances
-    /// to its ends add up to `L` at most, so from a `q` outside that it is
-    /// seen under its chord's angle, and stands off `q` by at least half
-    /// of what `q`'s two distances have over `L`.
+    /// chord is seen under less than half a turn. A piece of a curve lies in
+    /// an ellipse about its ends ([`off_piece`]), so from a `q` outside that
+    /// it is seen under its chord's angle.
     ///
     /// A side runs from vertex to vertex, and its carrier's ends stand off
     /// those by what it was certified within. The chords that join them are
@@ -784,10 +790,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             };
             for (a, b) in [(enters, first), (last, leaves)] {
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
-                nearer(
-                    &mut clear,
-                    (ends - self.flat(b, a).norm()) * T::lit(lit!(0.5)),
-                );
+                nearer(&mut clear, off_piece(ends, self.flat(b, a).norm()));
                 swept = swept + self.seen(q, a, b);
             }
             // Piece `i` of `n` equal ones. A cut stands at an exact share of
@@ -796,14 +799,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             let at = |i: u64, n: u64| T::station(t0, t1, i, n);
             let mut pieces = vec![((0, 1), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
-                let length = piece_length(&carrier, (at(i, n), at(i + 1, n)));
+                let length = carried_length(&carrier, (at(i, n), at(i + 1, n)));
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
-                let off = (ends - length) * T::lit(lit!(0.5));
+                let off = off_piece(ends, length);
                 // How finely an edge is cut is a choice: every piece kept
                 // is held to ε below, one kept short of it among them.
-                let positive = |x: T| {
-                    choose(LoopTurnRead::Piece, Margin::sign_of(x), CHOICES) == Pick::Positive
-                };
+                let positive =
+                    |x: T| steer(LoopTurnRead::Piece, Margin::sign_of(x), "F65") == Pick::Positive;
                 if positive(off - eps) {
                     nearer(&mut clear, off);
                     swept = swept + self.seen(q, a, b);
@@ -888,7 +890,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// edges that share a corner always come together.
     fn nearest(&self, outlines: &[Outline<'_, T>], band: Band) -> Option<LoopTurnUnread> {
         let before = |a: T, b: T| {
-            choose(LoopTurnRead::Nearer, Margin::sign_of(b - a), CHOICES) == Pick::Positive
+            steer(LoopTurnRead::Nearer, Margin::sign_of(b - a), "F65") == Pick::Positive
         };
         let n = self.sides.len();
         let mut apart: Option<(usize, usize, T)> = None;
@@ -937,7 +939,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
 /// Whether `a` is more than `b`, for a choice that no answer rests on.
 fn more<T: Decide>(a: T, b: T) -> bool {
-    choose(LoopTurnRead::Search, Margin::sign_of(a - b), CHOICES) == Pick::Positive
+    steer(LoopTurnRead::Search, Margin::sign_of(a - b), "F65") == Pick::Positive
 }
 
 /// Adds `item` to the `most` that weigh most, the first of them first.
@@ -951,15 +953,10 @@ fn keep_most<T: Decide, I>(kept: &mut Vec<(T, I)>, most: usize, item: (T, I)) {
 }
 
 /// An upper bound on the length of `carrier` over `span`.
-fn piece_length<T: AtRestPolicy>(carrier: &Carried<'_, T>, (a, b): (T, T)) -> T {
+fn carried_length<T: AtRestPolicy>(carrier: &Carried<'_, T>, span: (T, T)) -> T {
     match *carrier {
-        Carried::Wave(wave) => wave.length_hi((a, b)),
-        Carried::Curve(curve @ (Curve3::Nurbs(_) | Curve3::Periodic(_))) => {
-            geom::carrier_speed::length_hi(curve, a, b)
-        }
-        Carried::Curve(curve) => {
-            geom::carrier_speed::speed_sup_between(curve, a, b).to_meters((b - a).abs())
-        }
+        Carried::Wave(wave) => wave.length_hi(span),
+        Carried::Curve(curve) => piece_length(curve, span),
     }
 }
 
@@ -1068,13 +1065,21 @@ fn turn_past<S: Decide>(
 /// alone** ([`SegmentKind::Enclosed`]), at the interval scalar: every
 /// point and carrier lifted by the scalar's certified lane, each edge
 /// built once, and a spiric's or a spline's bulge its enclosure at each of
-/// [`ENCLOSURE_PIECES`]' counts in turn.
+/// [`ENCLOSURE_PIECES`]' counts in turn, as far as a question climbs. Each
+/// count is enclosed once, and kept.
 pub(crate) struct EnclosedSum {
     /// Each side in its pieces ([`joined`]).
     sides: Vec<(Point3<Interval>, Point3<Interval>, Option<SegmentQ>)>,
     normal: Vec3<Interval>,
-    /// The first count at which every edge has a term.
-    first: usize,
+    /// One for each of [`ENCLOSURE_PIECES`], coarse to fine.
+    rungs: Vec<Rung>,
+}
+
+/// A piece count, and what [`EnclosedSum::enclosed`] reads at it, once
+/// that is asked for.
+struct Rung {
+    pieces: usize,
+    read: OnceCell<Option<(Interval, Interval)>>,
 }
 
 impl EnclosedSum {
@@ -1105,24 +1110,38 @@ impl EnclosedSum {
             let (ends, term) = curve.unzip();
             joined(&mut pieces, (point(s.from), point(s.to)), ends, term);
         }
-        let mut sum = Self {
+        let sum = Self {
             sides: pieces,
             normal: Vec3::new(
                 lane.lift(normal.x),
                 lane.lift(normal.y),
                 lane.lift(normal.z),
             ),
-            first: 0,
+            rungs: ENCLOSURE_PIECES
+                .into_iter()
+                .map(|pieces| Rung {
+                    pieces,
+                    read: OnceCell::new(),
+                })
+                .collect(),
         };
-        sum.first = (0..ENCLOSURE_PIECES.len())
-            .find(|&k| sum.at(ENCLOSURE_PIECES[k]).is_some())
-            .ok_or(Unwound::Uncertified)?;
+        if sum.readings().next().is_none() {
+            return Err(Unwound::Uncertified);
+        }
         Ok(sum)
+    }
+
+    /// The area and length at each count where every edge has a term,
+    /// coarse to fine, a count enclosed only once the climb comes to it.
+    fn readings(&self) -> impl Iterator<Item = (Interval, Interval)> + '_ {
+        self.rungs
+            .iter()
+            .filter_map(|rung| *rung.read.get_or_init(|| self.enclosed(rung.pieces)))
     }
 
     /// The area and length at `pieces`, `None` where an edge has no term
     /// there.
-    fn at(&self, pieces: usize) -> Option<(Interval, Interval)> {
+    fn enclosed(&self, pieces: usize) -> Option<(Interval, Interval)> {
         let terms = self
             .sides
             .iter()
@@ -1146,21 +1165,18 @@ impl EnclosedSum {
         turns: &[NonzeroSign],
     ) -> Result<Option<NonzeroSign>, Indeterminate> {
         let mut finest = None;
-        for &pieces in &ENCLOSURE_PIECES[self.first..] {
-            let Some((area, length)) = self.at(pieces) else {
-                continue;
-            };
+        for (area, length) in self.readings() {
             let past = past(length);
             for &turn in turns {
                 let margin = excess(area, turn, past);
-                if choose(LoopTurnRead::EnclosureRefine, margin, CHOICES) == Pick::Positive {
+                if steer(LoopTurnRead::EnclosureRefine, margin, "F65") == Pick::Positive {
                     return turn_past(area, past, &[turn]);
                 }
             }
             finest = Some((area, past));
         }
         let Some((area, past)) = finest else {
-            unreachable!("every edge has a term at the first count kept")
+            unreachable!("every edge has a term at some count, or the sum is not built")
         };
         turn_past(area, past, turns)
     }

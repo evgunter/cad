@@ -205,7 +205,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some(SpanRead::EndChord.erased())),
+            if d.diag().predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -738,7 +738,7 @@ fn two_open_ends_escalate_once() {
         assert!(
             matches!(
                 read,
-                super::carrier_distance::RunReading::Uncertified(Some(diag))
+                super::carrier_distance::RunReading::EndInGap(diag)
                     if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
             ),
             "root {root}: {read:?}"

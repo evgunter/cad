@@ -48,3 +48,12 @@ is the one met most: a corner written in line with the two before it.
 `PathLever` already carries the cusp's lever as data, and
 `editor-core/src/eval/failure.rs` spells it for each door. The others need
 the same.
+
+## A path sweep's recourse too (2026-12-24, `doors/author-a-sweep`)
+
+Done in PR 10516: the corner of a sweep (`PathSweepRefusal::Corner`), and a
+`continue straight to` that misses its line, whose recourse named
+`line_to` after a turn, where no surface takes it. Both say the menu's
+phrases now. Not done: the sentences of the list above. The undeclared
+cusp's also spoke to a path of "the loop's authoring origin"; it is now
+said of a loop's closing leg alone.

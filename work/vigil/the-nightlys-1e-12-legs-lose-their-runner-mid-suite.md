@@ -130,3 +130,10 @@ ran on to its end:
 
 Three more legs paged 15 to 20 GB and finished with no kill (default 1of3, 1e-6
 2of2, 1e-12 2of5). The other four used only the image's own 2 GB of swap.
+
+## Night 2 of 3: 2026-12-24 (run 51517239357, main `b5f71c32d3`)
+
+Confirms, and no longer tests the cap much. All ten legs reported all 27,068
+tests, none was killed, and none used swap. Two legs met the 12 GB cap and gave
+back page cache (default 3of3, 1e-6 2of2). The rows that grew past it on night 1
+are fixed or gone.

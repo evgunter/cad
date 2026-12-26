@@ -324,6 +324,23 @@ the *one-sided cover*:
   own side of the rim, over a window that holds no other root
   (`geom_brep::curve_face::end_root`). Where that cannot be shown it
   refuses `JunctionEndUnread`, and says why.
+- **At a junction that runs all the way round its circle**, between a
+  sphere and a cylinder, the circle parts the two faces: each lies on its
+  own side of the circle's plane, and they share nothing else. So a curved
+  edge of one is read against the circle, and not against the other
+  surface: near the circle the edge is within the band of that surface, so
+  a reading against it decides nothing. The edge touches where it meets the
+  circle, which is at its own ends.
+  *Not yet*: an edge's end is still read by its side of the other surface,
+  so a cut a little off the circle refuses, and a straight edge or a spline
+  is read against that surface whole
+  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
+  so is any edge at a junction on part of a circle, or with a torus
+  (`work/boxfinish/a-junction-with-a-torus-or-on-part-of-a-rim-is-read-off-the-surface.md`).
+- **How an edge leaves a junction's circle** is by the side its own
+  surface is on, at any junction whose glue holds that side: an edge whose
+  end at the vertex is on the circle, and which does not run along it,
+  leaves to that side, and nothing measures how far off it gets.
 - **A touch inside the edge** is read as two curves that meet, the edge
   and the curve its parent was glued tangent along. That holds whether or
   not an end of the edge touches too.
@@ -662,6 +679,14 @@ promises. Here is how each is checked.
   loops say, because a shell that disagrees with itself has no side to
   read. A lamina fails here, and not at tier 2: its *topology* is that
   of a ball made of two halves.
+
+  A volume is a sum beside an enclosure (`MassProperties`). The faces
+  that have a closed form sum at the scalar, with their tangent and their
+  expression, and the faces that a quadrature measures sum as an
+  enclosure. The enclosure is a bound (`crates/geom-core/README.md`,
+  DL5.2), so it never becomes a value of the scalar, and the two meet
+  only in a decision or in a report. The sign is one decision, over both
+  ends of the enclosure at once.
 
 **A finished body** (`AtRestBody`) is a body and its contact records,
 together. So an operation has its operand's records by having the

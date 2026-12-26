@@ -395,7 +395,7 @@ impl Clicked {
             Hovered::Edge(edge) => edge.clone().into(),
             Hovered::Vertex(vertex) => vertex.clone().into(),
             Hovered::Datum(node) => return Some(Self::Datum(*node)),
-            Hovered::Profile(_) => return None,
+            Hovered::Outline(_) => return None,
         };
         Some(Self::entity(pick, landed))
     }

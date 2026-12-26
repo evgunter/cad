@@ -981,8 +981,9 @@ impl<T: Decide> Sym<T> {
 /// with its expression's, after the identity test and never in place of
 /// a definite sign or an in-band `Zero` of the value.
 ///
-/// **A bound over a stretch is asked less, and in its own order**, to
-/// the same verdict ([`Decide::hull_bound_within`]).
+/// **A bound over a stretch is asked less**: its number, then its
+/// expression's first-order enclosure, and no proof
+/// ([`Decide::hull_bound_within`]).
 ///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity
@@ -997,6 +998,11 @@ impl<T: Decide> Decide for Sym<T> {
 
     fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         self.decide_noted(super::Asks::HullBound, against.into())
+    }
+
+    fn undecided_between(ends: (f64, f64), against: Against) -> Indeterminate {
+        let undecided = T::undecided_between(ends, against);
+        super::note_undecided_between(ends, T::WITNESS, undecided)
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

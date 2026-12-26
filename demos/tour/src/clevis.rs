@@ -42,7 +42,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{AuthoredNode, Open, Start, p2};
-use pncad::profile::ClosedLoop;
+use pncad::profile::{ClosedLoop, End};
 use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
 use pncad::topo::{Body, mass_properties};
 
@@ -124,6 +124,7 @@ fn extrude(
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -138,7 +139,12 @@ fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
         .line_to(p2(EAR_R, PIN_Y), tol)
         .expect("the ear's side")
         .tangent()
-        .tangent_arc_to(p2(-EAR_R, PIN_Y), tol)
+        .arc_to(
+            End {
+                p: p2(-EAR_R, PIN_Y),
+            },
+            tol,
+        )
         .expect("the ear's top, a half-circle about the pin")
         .continue_to(Start, tol)
         .expect("the ear's other side")

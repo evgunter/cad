@@ -380,7 +380,7 @@ fn measured<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + 
     // The resolution is read over the whole surface, caps included: a
     // mean displacement of `1024·ε` is a volume half-width of `512·ε` per
     // unit of the measured area.
-    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.surface_area);
+    let area = geom_core::test_support::RawEnds::hi(mp.enclosure.area_bracket());
     let (vpad, apad) = (
         512.0 * eps * area * (1.0 + 1e-6),
         1536.0 * eps * area / pose.r * (1.0 + 1e-6),
@@ -451,13 +451,13 @@ fn a_seamless_pipe_cut_by_an_oblique_plane_encloses_its_closed_form_at_interval(
             let volume = Interval::pi() * r * r * h;
             let cap = Interval::pi() * r * r;
             let area = Interval::tau() * r * h + cap + cap / Interval::from_f64(pose.theta).cos();
-            for (what, got, pad, exact) in [
-                ("volume", mp.volume, mp.volume_pad, volume),
-                ("area", mp.surface_area, mp.area_pad, area),
+            for (what, got, exact) in [
+                ("volume", mp.volume_bracket(), volume),
+                ("area", mp.area_bracket(), area),
             ] {
                 assert!(
-                    got.lo() - pad <= exact.hi() && exact.lo() <= got.hi() + pad,
-                    "{at}: {what} {got:?} ± {pad:e} must meet the analytic {exact:?}"
+                    got.lo() <= exact.hi() && exact.lo() <= got.hi(),
+                    "{at}: {what} {got:?} must meet the analytic {exact:?}"
                 );
             }
         }

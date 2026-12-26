@@ -15,8 +15,8 @@ use std::sync::Arc;
 
 use pncad::document::{
     Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
-    Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
+    NodeErrorKind, Operand, OperandSlot, PathSweepRefusal, ProductErrorKind, ProfileProgram,
+    RecipeNodeId, Recorded, Recording, SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -30,7 +30,10 @@ use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
 use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
 use crate::lists::{self, Entry};
-use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
+use crate::recourse::{
+    Answered, Answers, Bend, BendAsked, BendLeaves, BodyAsked, Found, ProductAct, Question,
+    bend_label,
+};
 use crate::world::{self, RunStanding};
 
 /// **An act staged on a scratch document**, not yet recorded.
@@ -38,6 +41,16 @@ pub(super) struct Staged {
     pub(super) recorded: Recorded<ProfileProgram>,
     moved: Moved,
     seed: Option<crate::evalseam::Seed>,
+}
+
+/// Where along its path a sweep is refused, as the drawn leg: the arc that
+/// bends too tightly, or the leg that a corner leads into.
+fn refused_leg(kind: &NodeErrorKind) -> Option<usize> {
+    match kind {
+        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => Some(after + 1),
+        NodeErrorKind::PathSweep(PathSweepRefusal::Bend { leg, .. }) => Some(*leg),
+        _ => None,
+    }
 }
 
 /// **The failures a person sees in a document and its run**: each node's
@@ -364,6 +377,15 @@ pub(super) struct Press<'a> {
     cancel: &'a CancelToken,
 }
 
+/// **What an act tried on a [`Bench`] left** ([`Bench::tried`]).
+struct Tried {
+    doc: Doc<ProfileProgram>,
+    after: Evaluation<f64>,
+    now: Faults,
+    /// The failures the act raised.
+    raised: crate::placement::Raised,
+}
+
 impl Bench {
     /// **An act a failure offers, staged** on a scratch copy of the
     /// committed document and recorded nowhere: `None` where it writes
@@ -385,10 +407,11 @@ impl Bench {
                         node: doc.spoken(*node),
                     });
                 }
-                let mut read = Some(read_of(doc, *node, *body)?);
-                self.staged_doors(press, |_, _| read.take())
+                let read = read_of(doc, *node, *body)?;
+                let mut next = Some(read);
+                self.staged_doors(press, Some((read, *body)), |_, _| next.take())
             }
-            SessionOp::ProductIntoWorld => self.staged_doors(press, |doc, product| {
+            SessionOp::ProductIntoWorld => self.staged_doors(press, None, |doc, product| {
                 world::strays_of(doc, product).first().copied()
             }),
             SessionOp::TakeFromProduct { node, body } => {
@@ -401,7 +424,7 @@ impl Bench {
                     retarget(run, *placement, &PlaceTarget::NewSpace).map_err(refused)
                 })
             }
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
@@ -425,10 +448,12 @@ impl Bench {
     /// The product door on each body `next` names, given the document and
     /// what the product reads as each act leaves them, one action. The
     /// slot is written once, after the last: a `⊔` over bodies in two
-    /// spaces is never written on the way.
+    /// spaces is never written on the way. `asked` is the one body an add is
+    /// of, whose member comes in though its group leaves it out.
     fn staged_doors(
         &self,
         press: Press<'_>,
+        asked: Option<(VarId, Option<u32>)>,
         mut next: impl FnMut(&Doc<ProfileProgram>, &[VarId]) -> Option<VarId>,
     ) -> Result<Option<Staged>, Refusal> {
         let mut moved = Moved::default();
@@ -449,10 +474,17 @@ impl Bench {
                     return Err(Refusal::NotBroughtIn { body: read });
                 }
             }
-            if product == was {
-                return Ok(());
+            if product != was {
+                product_written(run, product)?;
             }
-            product_written(run, product)
+            // A group that came in with others of the member's family.
+            let back = asked
+                .filter(|(_, body)| body.is_some())
+                .and_then(|(read, body)| absent(run.doc(), &self.standing, read, body));
+            match (asked, back) {
+                (Some((read, _)), Some(back)) => put_back(run, read, &back),
+                _ => Ok(()),
+            }
         })?;
         Ok(staged.map(|staged| Staged {
             moved,
@@ -519,12 +551,18 @@ impl Bench {
         let mut product: Vec<Entry> = Vec::new();
         for entry in was {
             if replaced.contains(&entry.var()) || entry.is_whole(copy) {
-                product.extend(brought.take());
+                product.extend(brought.take().map(|copy| copy.leaving_out_as(&entry)));
             } else {
                 product.push(entry);
             }
         }
-        product.extend(brought);
+        // One the product did not hold leaves out what features took of it
+        // before it came.
+        product.extend(brought.map(|mut entry| {
+            let taken = group::taken_alone(run.doc(), &self.standing, copy);
+            entry.written = entry.written.leaving_out(&taken);
+            entry
+        }));
         Ok(product)
     }
 
@@ -582,7 +620,7 @@ impl Bench {
                 });
             }
         }
-        let joining = group.joining.iter().flat_map(|member| member.entries(doc));
+        let joining = group.joining.iter().map(|member| member.entry(doc));
         let mut rewrites = group.rewrites.clone();
         let list = match group.list {
             Some(node) => {
@@ -655,6 +693,7 @@ impl Bench {
                 let does = self.does(&asked.0, asked.1, press);
                 Answered::Act(asked, does)
             }
+            Question::Bend(asked) => Answered::Bend(asked, self.bend(asked, press)),
         }
     }
 
@@ -715,31 +754,51 @@ impl Bench {
         Ok(staged)
     }
 
-    /// `op` staged, evaluated from the landed run, and the failures of
-    /// the two compared: each node's own, the product's, and the bodies
-    /// nothing uses.
+    /// `op` staged and evaluated from the landed run: the document, its run,
+    /// and the failures there and before it, each node's own, the product's,
+    /// and the bodies nothing uses. `None` where it does not land.
     ///
     /// # Errors
     ///
     /// Why it could not be tried, so that nothing is known of what it
     /// leaves: the history cannot hold the document, or its run left a
     /// node owed.
+    fn tried(&self, op: &SessionOp, press: Press<'_>) -> Result<Option<Tried>, Refusal> {
+        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
+            return Ok(None);
+        };
+        let doc = staged.recorded.doc;
+        let judged = (&self.options, press.cancel);
+        let after =
+            super::run_as_committed(&doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
+        let was = Faults::landed(&self.doc, ran, self.gather);
+        let now = Faults::of(&doc, &after, self.tol);
+        let raised = now.raised_since(&was);
+        Ok(Some(Tried {
+            doc,
+            after,
+            now,
+            raised,
+        }))
+    }
+
+    /// Whether `op` answers `answers` and raises no other failure.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::tried`]'s.
     fn leaves_clear(
         &self,
         answers: Answers,
         op: &SessionOp,
         press: Press<'_>,
     ) -> Result<bool, Refusal> {
-        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
+        let Some(tried) = self.tried(op, press)? else {
             return Ok(false);
         };
-        let doc = &staged.recorded.doc;
-        let judged = (&self.options, press.cancel);
-        let after =
-            super::run_as_committed(doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
-        let was = Faults::landed(&self.doc, ran, self.gather);
-        let now = Faults::of(doc, &after, self.tol);
-        let raised = now.raised_since(&was);
+        let Tried {
+            doc, now, raised, ..
+        } = &tried;
         Ok(match answers {
             Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
             Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
@@ -755,6 +814,71 @@ impl Bench {
                         || (now.product_reads_a_failure() && world::strays(doc).is_empty() && !own))
             }
         })
+    }
+
+    /// **What a press bends at a swept path's refused corner**: every arc
+    /// from it on that leaves a leg at a corner ([`crate::sketch::corner_arcs`]),
+    /// as drawn. Where the sweep then finds one too tight, that one is
+    /// widened, and where it is wide already, it and those after it keep the
+    /// steps they are written in. Where the press raises another failure, or
+    /// one that names no place on the path, the last arc does. So each try
+    /// widens one or drops one, and a later arc that nothing helps takes no
+    /// bend from those before it. An arc that keeps its step keeps the point
+    /// it ends at, and its shape changes where its start has moved. `None`
+    /// where the first cannot be bent.
+    fn bend(&self, (sweep, after, notation): BendAsked, press: Press<'_>) -> Option<Bend> {
+        let ran = self.evaluation.as_deref()?;
+        let corner = (sweep, after);
+        let arcs = crate::sketch::corner_arcs(&self.doc, ran, corner, notation, self.tol)?;
+        // One for each arc that the try bends: the first of them, by its length.
+        let mut wide = vec![false; arcs.arcs.len()];
+        while !wide.is_empty() {
+            let op = arcs.bent(&wide)?;
+            let tried = self.tried(&op, press).ok()??;
+            if !tried.raised.is_empty() {
+                wide.pop();
+                continue;
+            }
+            // failure-read: admitted — judges what a trial leaves refused by its place, and draws no
+            // words of it
+            let left = tried.after.node_error(sweep);
+            let leaves = match left.map(|error| refused_leg(&error.kind)) {
+                None => None,
+                Some(None) => {
+                    wide.pop();
+                    continue;
+                }
+                Some(Some(leg)) => {
+                    let ours = (arcs.arcs.iter().take(wide.len())).position(|arc| arc.leg == leg);
+                    match ours {
+                        Some(at) if arcs.arcs[at].widens() && !wide[at] => {
+                            wide[at] = true;
+                            continue;
+                        }
+                        Some(at) => {
+                            wide.truncate(at);
+                            continue;
+                        }
+                        None => {
+                            let was = (leg.checked_sub(1)).is_some_and(|after| {
+                                crate::sketch::refused_at_corner(&self.doc, ran, (sweep, after))
+                            });
+                            Some(if was {
+                                BendLeaves::Corner
+                            } else {
+                                BendLeaves::Leg(leg)
+                            })
+                        }
+                    }
+                }
+            };
+            let wider = wide.iter().filter(|wide| **wide).count();
+            return Some(Bend {
+                label: bend_label(wide.len(), (wider, &arcs.wide()), leaves),
+                op,
+            });
+        }
+        None
     }
 
     /// Why `placement`'s copy has no space of its own to go to, and the
@@ -1040,6 +1164,7 @@ impl DocSession {
                     Answered::OwnSpace(copy, held) => self.own_spaces.keep(moment, copy, held),
                     Answered::IntoWorld(said) => self.into_world.keep(moment, (), said),
                     Answered::Act(asked, does) => self.asked.keep(moment, asked, does),
+                    Answered::Bend(asked, bend) => self.bends.keep(moment, asked, bend),
                 }
             }
             self.unanswered().since(moment).out.clear();
@@ -1208,6 +1333,26 @@ impl Current<'_> {
         self.session.door_said((node, None), false)
     }
 
+    /// **What a press bends at `corner`**, a sweep and the drawn leg before
+    /// its refused corner ([`Bench::bend`]); no answer until its trial has
+    /// given one.
+    pub(crate) fn bend(
+        self,
+        (sweep, after): (RecipeNodeId, usize),
+    ) -> Settled<Option<Option<Bend>>> {
+        let asked = (sweep, after, self.session.notation());
+        let memo = &self.session.bends;
+        (self.session).trial_of(memo, &asked, || Question::Bend(asked), false)
+    }
+
+    /// Whether the arc at `corner` is one that a bend can take the place of
+    /// ([`crate::sketch::corner_arcs`]).
+    pub(crate) fn bends_there(self, corner: (RecipeNodeId, usize)) -> bool {
+        let (notation, tol) = (self.session.notation(), self.session.tol());
+        crate::sketch::corner_arcs(self.doc(), &self.run.evaluation, corner, notation, tol)
+            .is_some()
+    }
+
     /// The control that brings the product into the world, or the steps in
     /// words where a body has no way there; no answer until its trial has
     /// given one.
@@ -1300,6 +1445,73 @@ fn read_of(
         .ok_or_else(|| Refusal::NotABodyRead {
             read: Box::new(Operand::Node(node)),
         })
+}
+
+/// Members to bring back, and the list they come back to: the world for the
+/// product's own.
+type Back = (RecipeNodeId, BTreeSet<u32>);
+
+/// **The members of the family `read` that an add asked of body `body`
+/// brings back**, and the list they come back to, the world for the
+/// product's own: where the product, or a group it holds, lists some of
+/// them and not others. The one named, or every one no feature has
+/// taken alone. `None` for anything else, which is the door's
+/// ([`Door::of`]).
+fn absent(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    read: VarId,
+    body: Option<u32>,
+) -> Option<Back> {
+    let (list, shown) = if doc.space_of(read) == Some(VarId::WORLD) {
+        let product = lists::of_the_product(doc);
+        let is_it = |held| world::same_body(doc, held, read);
+        if !product.iter().any(|entry| is_it(entry.var())) {
+            return None;
+        }
+        let of = (RecipeNodeId::WORLD, &product[..]);
+        (of.0, lists::members_shown(doc, of, read, &is_it)?)
+    } else {
+        let (list, _) = group::listed_in_product(doc, read)?;
+        let entries = lists::entries(doc, list);
+        let drawn = group::drawn_as(doc, read);
+        let is_it = |held| group::drawn_as(doc, held) == drawn;
+        (
+            list,
+            lists::members_shown(doc, (list, &entries), read, &is_it)?,
+        )
+    };
+    let (count, shown) = shown;
+    let every: BTreeSet<u32> = (0..count).collect();
+    let asked = match body {
+        Some(body) => lists::member_at(doc, read, body).into_iter().collect(),
+        None => &every - &group::members_taken(doc, standing, read),
+    };
+    let absent = &asked - &shown;
+    (!absent.is_empty()).then_some((list, absent))
+}
+
+/// The members `back` of the family `read` written into their list again
+/// ([`absent`]).
+fn put_back(
+    run: &mut Recording<'_, ProfileProgram>,
+    read: VarId,
+    (list, members): &Back,
+) -> Result<(), Refusal> {
+    let doc = run.doc();
+    let of = (read, members);
+    if *list == RecipeNodeId::WORLD {
+        let is_it = |held| world::same_body(doc, held, read);
+        let was = (*list, lists::of_the_product(doc));
+        let product = lists::with_members(doc, was, of, &is_it);
+        return lists::write_product(run, product).map_err(refused);
+    }
+    let drawn = group::drawn_as(doc, read);
+    let is_it = |held| group::drawn_as(doc, held) == drawn;
+    let was = (*list, lists::entries(doc, *list));
+    let entries = lists::with_members(doc, was, of, &is_it);
+    let entries = entries.into_iter().map(|entry| entry.kept).collect();
+    lists::set_list(run, *list, entries).map_err(refused)
 }
 
 /// What the `⊔` `list` lists, as it takes it back.

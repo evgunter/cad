@@ -1681,14 +1681,17 @@ impl GraftInverse {
     }
 }
 
-/// Names a boolean result (spec D2's boolean vocabulary; N2/N3).
+/// Names a boolean result (spec D2's boolean vocabulary; N2/N3), read off
+/// the kernel's record of it: its `naming`, its `holdings`, and the region
+/// each discard row `lost` (`topo::BooleanBody`).
 #[allow(clippy::too_many_arguments)] // the pair emitter's signature (`PairEmitter`)
-pub(crate) fn name_boolean<T: Decide>(
+pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     node: RecipeNodeId,
     op: topo::BooleanOp,
     body: &Body<T>,
     naming: &topo::BooleanNaming,
     holdings: &topo::Holdings,
+    lost: &topo::LostRegions<T>,
     a: &OperandCtx<'_, T>,
     b: &OperandCtx<'_, T>,
     tol: Tol,
@@ -1764,7 +1767,7 @@ pub(crate) fn name_boolean<T: Decide>(
         held_faces.insert(f, HeldFace { base, tied, holds });
     }
     let mut obstacles = Obstacles::new();
-    obstacles.record(naming, body, |row| {
+    obstacles.record(naming, lost, body, |row| {
         let Some(fs) = read_held(holdings.lost(row), None)? else {
             unreachable!(
                 "discard row {row} has no holdings: the pair door reads one for every row of its \
@@ -1801,7 +1804,7 @@ pub(crate) fn name_boolean<T: Decide>(
             Parent::Elsewhere,
         );
     }
-    name_held_faces(&mut t, &mut tie, body, &held_faces, &obstacles)?;
+    name_held_faces(&mut t, &mut tie, body, &held_faces, &obstacles, bnd)?;
     tie.flush(&mut t)?;
     // An operand corner the result holds as several vertices: each
     // copy's divider walls (N2), read through the faces' obstacles. The
@@ -1935,12 +1938,13 @@ pub(super) fn held_base(node: RecipeNodeId, cited: Vec<StableName>) -> StableNam
 /// region they lost, which the kernel did not record. So do two faces
 /// one name does not tell apart where one met no divider; otherwise
 /// such faces are the tie.
-pub(super) fn name_held_faces<T: geom_core::Real, K: Ord + Clone>(
+pub(super) fn name_held_faces<T: geom_brep::ScalarLanes, K: Ord + Clone>(
     t: &mut NameTable,
     tie: &mut TieRows,
     body: &Body<T>,
     faces: &BTreeMap<FaceKey, HeldFace<K>>,
-    obstacles: &Obstacles<K>,
+    obstacles: &Obstacles<K, T>,
+    bnd: geom_core::Band,
 ) -> Result<(), NamingError> {
     // Member face → its place, and each place's holders.
     let mut place: BTreeMap<&K, usize> = BTreeMap::new();
@@ -1989,7 +1993,7 @@ pub(super) fn name_held_faces<T: geom_core::Real, K: Ord + Clone>(
             continue;
         }
         let pieces: Vec<FaceKey> = pieces.iter().copied().collect();
-        let read = obstacles.held_walls(body, held, &pieces, &wall)?;
+        let read = obstacles.held_walls(body, held, &pieces, bnd, &wall)?;
         for (ws, &f) in read.into_iter().zip(&pieces) {
             if !ws.is_empty() {
                 walls.insert(f, ws);
@@ -3960,6 +3964,24 @@ impl<T: Decide> Segment<T> {
             .map_err(NamingError::escalated)
     }
 
+    /// Whether `stretch` overlaps this segment over a length, both read as
+    /// offsets along it: how far off its line the stretch stands is not
+    /// asked.
+    pub(super) fn runs_beside_as(
+        &self,
+        stretch: &CarrierArc<T>,
+        read: NameRead,
+        bnd: geom_core::Band,
+    ) -> Result<bool, NamingError> {
+        let ahead = |p, q| Ok::<_, NamingError>(self.ahead_as(p, q, read, bnd)? == Sign::Positive);
+        let (lo, hi) = if ahead(stretch.p0, stretch.p1)? {
+            (stretch.p1, stretch.p0)
+        } else {
+            (stretch.p0, stretch.p1)
+        };
+        Ok(ahead(hi, self.q0)? && ahead(self.q1, lo)?)
+    }
+
     /// **How this segment lies along `candidates`**, each a key and its
     /// two end points: the candidates on its line that overlap it over
     /// a length, those of them it lies within, and whether together
@@ -4241,19 +4263,73 @@ impl<T: Decide> Track<T> {
         ) else {
             return Ok(None);
         };
+        self.span_of([a0, am, a1], read, bnd).map(Some)
+    }
+
+    /// [`Track::span_as`] of an arc whose first end, middle and last end
+    /// are at the offsets `at`.
+    fn span_of(
+        &self,
+        [a0, am, a1]: [T; 3],
+        read: NameRead,
+        bnd: geom_core::Band,
+    ) -> Result<(T, T, bool), NamingError> {
         let Some(per) = self.period else {
-            return Ok(Some(match self.sign_as(a1 - a0, read, bnd)? {
+            return Ok(match self.sign_as(a1 - a0, read, bnd)? {
                 Sign::Negative => (a1, a0, true),
                 _ => (a0, a1, false),
-            }));
+            });
         };
         let (d1, dm) = (self.forward(a1 - a0), self.forward(am - a0));
         // The middle is half the arc from either end, so this verdict
         // is never near its band.
-        Ok(Some(match self.sign_as(d1 - dm, read, bnd)? {
+        Ok(match self.sign_as(d1 - dm, read, bnd)? {
             Sign::Positive => (a0, a0 + d1, false),
             _ => (a1, a1 + per - d1, true),
-        }))
+        })
+    }
+
+    /// Whether `stretch` overlaps this edge over a length, both read as
+    /// offsets along its carrier: how far off the carrier the stretch
+    /// stands is not asked.
+    pub(super) fn runs_beside_as(
+        &self,
+        stretch: &CarrierArc<T>,
+        read: NameRead,
+        bnd: geom_core::Band,
+    ) -> Result<bool, NamingError> {
+        // A closed edge or stretch is the whole carrier.
+        if self.closed || stretch.closed {
+            return Ok(true);
+        }
+        let anchor = match self.period {
+            Some(per) => self.t0 + per * T::from_f64(0.5),
+            None => self.mid,
+        };
+        let at = |p| Ok::<_, NamingError>(self.forward(self.place(p, anchor)? - self.t0));
+        let (lo, hi, _) = self.span_of(
+            [at(stretch.p0)?, at(stretch.mid)?, at(stretch.p1)?],
+            read,
+            bnd,
+        )?;
+        for (lo, hi) in self.each_turn((lo, hi)) {
+            if self.sign_as(hi, read, bnd)? == Sign::Positive
+                && self.sign_as(self.len - lo, read, bnd)? == Sign::Positive
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The stretch `(lo, hi)` of offsets, and on a periodic carrier that
+    /// stretch a period back too, so one through the start reads whole in
+    /// one of them.
+    fn each_turn(&self, (lo, hi): (T, T)) -> Vec<(T, T)> {
+        match self.period {
+            None => vec![(lo, hi)],
+            Some(per) => vec![(lo, hi), (lo - per, hi - per)],
+        }
     }
 
     /// The stretches of offsets `arc` holds ([`Track::span_as`]): one on
@@ -4271,9 +4347,8 @@ impl<T: Decide> Track<T> {
             return Ok(None);
         };
         Ok(Some(match self.period {
-            None => vec![(lo, hi)],
-            Some(per) if arc.closed => vec![(T::zero(), per), (T::zero() - per, T::zero())],
-            Some(per) => vec![(lo, hi), (lo - per, hi - per)],
+            Some(per) if arc.closed => self.each_turn((T::zero(), per)),
+            _ => self.each_turn((lo, hi)),
         }))
     }
 
@@ -5545,10 +5620,7 @@ mod tests {
             .unwrap();
         sweep::extrude(
             &profile,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -5641,6 +5713,7 @@ mod tests {
             &result,
             &naming,
             &records(&naming, &result, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -5791,6 +5864,7 @@ mod tests {
             &built.body,
             &naming,
             &holdings,
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -5854,12 +5928,14 @@ mod tests {
             body.edge_provenance_of(e1).is_none() && body.get_edge(e2).is_some(),
             "the kill takes e1's record and leaves e2"
         );
+        let face = body.faces().next().map(|(f, _)| f).unwrap();
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
             discards: vec![topo::DiscardRow {
                 operand: topo::Operand::A,
-                face: body.faces().next().map(|(f, _)| f).unwrap(),
+                face,
+                region: topo::RegionCell::Face(face),
                 bordered: Vec::new(),
                 bordered_through: Vec::new(),
                 boundary_chains: vec![vec![e1, e0]],
@@ -5977,6 +6053,7 @@ mod tests {
             &body,
             &naming,
             &records(&naming, &body, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -6058,6 +6135,7 @@ mod tests {
             &built.body,
             &naming,
             &records(&naming, &built.body, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -6136,6 +6214,7 @@ mod tests {
             &built.body,
             &naming,
             &records(&naming, &built.body, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -6241,6 +6320,7 @@ mod tests {
             &result,
             &naming,
             &records(&naming, &result, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -6365,6 +6445,7 @@ mod tests {
             &built.body,
             &naming,
             &records(&naming, &built.body, &a, &b),
+            &topo::LostRegions::none(),
             &a,
             &b,
             Tol::witness(),
@@ -6614,6 +6695,7 @@ mod split_carries_candidates {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }
@@ -6944,6 +7026,7 @@ mod wavy_loft {
             Node::Loft {
                 first: first.into(),
                 then,
+                matching: crate::LoftMatch::InOrder,
                 v_degree: Formula::count(2),
                 first_id: None,
             },
@@ -7061,6 +7144,7 @@ mod wavy_loft {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(4.0),
+                slide: crate::straight(),
             },
         );
         let (doc, copy) = crate::test_support::against(
@@ -7308,6 +7392,7 @@ mod edge_pieces_of_one_line_tie {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(dz),
+                slide: crate::straight(),
             },
         )
     }
@@ -7735,6 +7820,7 @@ mod touch_reread_rows {
                 &r.body,
                 &r.naming,
                 &r.holdings,
+                &r.lost,
                 &a,
                 &b,
                 t(),
@@ -7804,6 +7890,7 @@ mod touch_reread_rows {
             &r.body,
             &r.naming,
             &r.holdings,
+            &r.lost,
             &a,
             &b,
             t(),
@@ -7915,6 +8002,7 @@ mod touch_reread_rows {
             &r.body,
             &r.naming,
             &r.holdings,
+            &r.lost,
             &a,
             &b,
             t(),
@@ -8922,6 +9010,7 @@ mod a_pairs_flush_line {
                 &r.body,
                 &r.naming,
                 &r.holdings,
+                &r.lost,
                 &a,
                 &b,
                 t(),

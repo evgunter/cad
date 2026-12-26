@@ -87,3 +87,15 @@ cargo nextest run --profile ci --ignore-default-filter -p topo \
 
 about 123 s locally at the default ε, with no slow-job environment.
 No row in `work/` names it.
+
+## 2026-12-25: `every_door_s_slit_reads_crossing_its_floor` refuses otherwise
+
+On `4a79bda83b` (merged to main as `51bf6355a1`), at the default ε, the
+`slab ∖ trench` door at the first pose now panics at the same assertion with
+
+```
+closed at both ends, at rest, slab ∖ trench: Refused(Sliver { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(2v1), b: FaceKey(7v5), near: Some(NearPart { shared: Edge(EdgeKey(21v3)), of: First, stranger: WholeEdge(EdgeKey(16v7)), length: (0.0, 1.1000000000000001e-8) }) })
+```
+
+`the_slit_reads_crossing_its_floor_at_interval` still stops at the cell-pair
+budget there. When the refusal changed is not bisected.

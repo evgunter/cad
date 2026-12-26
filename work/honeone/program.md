@@ -2,7 +2,7 @@
 id: honeone
 kind: program
 title: HONEONE — one reading per question: the D3 pair-table audit, the duplicate readers on boolean ground, and one numeric fact decided in several places
-status: ready
+status: active
 opened: 2026-10-26
 group: kernel/boolean/one-home
 prefix: honeone/

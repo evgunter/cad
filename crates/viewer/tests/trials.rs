@@ -65,6 +65,7 @@ fn blocks() -> (DocSession, [RecipeNodeId; 2], Arc<Mutex<Log>>) {
             Node::Extrude {
                 profile: pncad::document::Operand::Node(profile),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );

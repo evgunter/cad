@@ -120,10 +120,7 @@ fn seamed_walls_keep_their_seams_and_read_pappus() {
     let vp = Profile::new(SketchPlane::<f64>::xy(), vec![circle(ox, -0.25, r)])
         .validate(tol())
         .unwrap();
-    let side = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let side = Extrusion::straight(h, ExtrudeSide::Along);
     let cylinder = extrude(&vp, side, tol()).unwrap().body;
     let (cx, r_tube) = (3.0, 0.5);
     let vp = Profile::new(SketchPlane::<f64>::xy(), vec![circle(cx, 0.25, r_tube)])

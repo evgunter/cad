@@ -146,15 +146,22 @@ impl Chain {
         self.then(ProgramStep::Toward { dx, dy })
     }
 
+    /// `.tangent()`: the departure along the previous piece's end
+    /// tangent.
+    #[must_use]
+    pub fn tangent(self) -> Self {
+        self.then(ProgramStep::Tangent)
+    }
+
     /// `line(len)`: a straight leg along the heading.
     #[must_use]
     pub fn line(self, len: Formula) -> Self {
         self.then(ProgramStep::Line(len))
     }
 
-    /// `line_to(target)`: a straight leg to a point, to the start, or,
-    /// along a director, to a crossing of a trace or a written
-    /// coordinate.
+    /// `line_to(target)`: a straight leg to a point or the start, which
+    /// after a director the replay checks to lie along it, or, along a
+    /// director, to a crossing of a trace or a written coordinate.
     #[must_use]
     pub fn line_to(self, target: ProgramTarget<Formula>) -> Self {
         self.then(ProgramStep::LineTo(target))
@@ -280,6 +287,7 @@ pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopProgram<Formula>>, EditE
         if !formula.is_zero() {
             return Err(EditError::SlotDimensionMismatch {
                 slot,
+                read: profile::ReadAs::Loops,
                 expected: slot.kind(),
                 found,
             });

@@ -438,6 +438,7 @@ fn pinched(id: &str, normal: [f64; 3]) -> (ProfileDoc, RecipeNodeId, RecipeNodeI
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = crate::fixture::plane_on_frame(&doc, prism, [4.0, 1.0, 0.0], normal);
@@ -819,6 +820,7 @@ fn rod(
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1280,6 +1282,7 @@ fn r1_probe_a_split_by_a_face_plane_is_quiet_under_its_tool_gap() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev0 = run(&doc);
@@ -1359,6 +1362,7 @@ fn r2_probe_a_split_by_a_faces_plane_is_quiet_under_its_tool_gap() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = run(&doc);

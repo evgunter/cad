@@ -86,6 +86,20 @@ pub enum AtRestEvidence {
     InsideArrival(ValidationError),
     /// A `⊔` the product does not read whose operands did not gather.
     NotGathered(crate::product::ProductRefusal),
+    /// A node of a part refused at a cap, so what the part would report
+    /// off it, or off what reads it, is not known. Only an instance holds
+    /// it, as [`Self::Carried`]: in the part itself the refusal stands on
+    /// the node.
+    CapReached {
+        /// The refused node.
+        node: RecipeNodeId,
+        /// Its refusal. Where the node is an instance, the work that ran
+        /// out is a node's further down, the last that this carries
+        /// ([`crate::NodeErrorKind::carried_chain`]).
+        refusal: crate::NodeRefusal,
+        /// The cap that it reached ([`crate::NodeErrorKind::capped`]).
+        capped: geom_core::descent::Capped,
+    },
     /// A part's could-not-look finding, crossed with its route.
     Carried(Box<CarriedAtRestFinding>),
 }
@@ -105,6 +119,28 @@ impl crate::spoken::Say for AtRestEvidence {
                 "its operands do not gather: ",
                 crate::spoken::Said(refusal, by)
             ),
+            Self::CapReached {
+                node,
+                refusal,
+                capped,
+            } => {
+                f.node(by.node(*node))?;
+                f.write_str(" is refused")?;
+                if let Some(level) = refusal.kind().carried_chain().last() {
+                    f.write_str(", because ")?;
+                    f.node(level.speaker(by).node(level.node))?;
+                    if let Some(part) = level.document.doc_ref() {
+                        write!(f, " of document {}", part.id)?;
+                    }
+                    f.write_str(" is")?;
+                }
+                write!(
+                    f,
+                    ": {}. {}",
+                    capped.ran_out(),
+                    crate::sentence::Recourse(capped.lever())
+                )
+            }
             Self::Carried(row) => say!(f, crate::spoken::Said(&**row, by)),
         }
     }
@@ -119,6 +155,7 @@ impl AtRestEvidence {
             Self::Malformed(_) => "the body it puts together does not pass validation",
             Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
             Self::NotGathered(_) => "its operands do not gather",
+            Self::CapReached { .. } => "a node ran out of its allowed work",
             Self::Carried(row) => row.finding.unread(),
         }
     }
@@ -138,11 +175,11 @@ pub(crate) struct Reading {
     pub(crate) could_not_look: Vec<AtRestEvidence>,
 }
 
-/// **One finding of a census that could not look, and the census it is
-/// of**: the read of the body the census was taken over, as the check
-/// reports it ([`super::FindingSubject::Census`]). What a part's
-/// could-not-look finding crosses its instance's seam as, where the
-/// evidence alone names no `⊔`.
+/// **One could-not-look finding, and what it is of**: the read of the
+/// body the census was taken over, as the check reports it
+/// ([`super::FindingSubject::Census`]), or the refused node's output, for
+/// [`AtRestEvidence::CapReached`]. What a part's could-not-look finding
+/// crosses its instance's seam as, where the evidence alone names no `⊔`.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CouldNotLook {
     pub(crate) read: VarId,
@@ -195,6 +232,46 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             };
             Some((read, reading))
         })
+}
+
+/// **The nodes of `evaluation` that a cap refused**: one finding for each
+/// node whose refusal is a reached cap ([`crate::NodeErrorKind::capped`]),
+/// as [`AtRestEvidence::CapReached`], in evaluation order. Every report
+/// that a part makes is read off the nodes that have a value, so without it
+/// a cap would turn a finding into silence.
+///
+/// *Not yet:* a refusal that names no cap is not said, and a larger factor
+/// can answer one of those (`geom_brep::OffsetFitError::IdleAtWall`):
+/// `work/atrest/a-host-says-nothing-of-what-a-part-refuses-outside-its-product.md`.
+///
+/// A node that a refused one poisoned adds nothing, as the refusal is the
+/// one to answer.
+pub(crate) fn cap_readings<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+) -> Vec<CouldNotLook> {
+    let refused = evaluation.order.iter().filter_map(|&node| {
+        // A poisoned node answers with the error of the one that failed.
+        let error = evaluation.node_error(node).filter(|e| e.node == node)?;
+        let capped = error.kind.capped()?;
+        let read = doc.first_output(node).unwrap_or_else(|| {
+            // A host is told nothing of an assertion that a part refuses,
+            // so passing this one over would lose it.
+            unreachable!(
+                "{node:?} reached a cap and defines no output: an assertion alone defines \
+                 none, and it asks nothing that is allowed work"
+            )
+        });
+        Some(CouldNotLook {
+            read,
+            evidence: AtRestEvidence::CapReached {
+                node,
+                refusal: error.kind.clone().into(),
+                capped,
+            },
+        })
+    });
+    refused.collect()
 }
 
 /// **The at-rest check's reading of one gather**: the census's verdicts
@@ -1105,7 +1182,7 @@ pub(crate) fn asserted<P: crate::program::ProfilePayload>(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
             ),
             MeasureReads::Solids { .. } => {
-                crate::expr::eval_var_count(held.bound, &doc.var_env::<f64>())
+                crate::expr::eval_var_count(held.bound, doc.nominal_env())
                     == Ok(i64::from(claim.bound()))
             }
         };
@@ -1142,14 +1219,14 @@ pub(crate) fn counted_since<P: crate::program::ProfilePayload>(
     };
     let of = copied(doc, of.counted()?.clone());
     let found = i64::from(claim.bound());
-    let env = doc.var_env::<f64>();
+    let env = doc.nominal_env();
     related(doc)
         .find(|held| {
             let MeasurePrimitive::Solids { of: var } = held.primitive else {
                 return false;
             };
             let fails = |fails: fn(i64, i64) -> bool| {
-                crate::expr::eval_var_count(held.bound, &env).is_ok_and(|bound| fails(found, bound))
+                crate::expr::eval_var_count(held.bound, env).is_ok_and(|bound| fails(found, bound))
             };
             bodies(doc, *var).is_some_and(|held| held.covers(&of) || of.covers(&held))
                 && match held.relation {
@@ -1414,7 +1491,8 @@ pub struct InterferenceFinding {
     pub quiet_at: crate::names::MemberAt,
     /// The two faces a `Gap` that would quiet it is written over
     /// ([`OpposedPair`]), asked of the rule itself ([`localize`]): the
-    /// overlap is bounded; every verdict it carries lies on it
+    /// overlap is bounded; every verdict it carries lies on it, a touch
+    /// on it or on another overlap of the two copies
     /// (`covered`, which no assertion changes); and the pair is the
     /// quieting assertion's own, or the first two of its bounding
     /// faces, one of each copy, in some role order, that are faces a
@@ -1810,7 +1888,8 @@ pub(crate) fn partition<T: LocalizeLane>(
     // slipped into another), so a quiet finding requires each such
     // verdict to lie on its own overlap (`covered`). So does a touch
     // between them, which the census records for no interfering pair
-    // (`topo::record_at_rest`), and which keeps the finding loud. A pair
+    // (`topo::record_at_rest`), and which keeps the finding loud where it
+    // lies on none of the pair's overlaps. A pair
     // the census decided nothing about is a could-not-look finding.
     // A pair read in band hides no overlap thicker than the band
     // (`topo::Undecidable::ThinInBand`): it is no evidence of one, and
@@ -2079,6 +2158,20 @@ struct Component {
     solid: SolidKey,
     /// The aggregate faces it descends from, each with its copy's index.
     sources: BTreeSet<(usize, FaceKey)>,
+    /// The aggregate faces each of its own faces descends from.
+    descent: BTreeMap<FaceKey, Vec<FaceKey>>,
+}
+
+/// **What an assertion over an overlap says of one verdict the pair's
+/// findings carry** ([`localize`]).
+enum SpokenFor {
+    /// The verdict is the overlap decided, or a touch that is part of it.
+    Always,
+    /// Two faces the census left undecided: spoken for where both bound
+    /// the overlap, whose containment check covered them.
+    Over([FaceKey; 2]),
+    /// Anything else.
+    Never,
 }
 
 /// **The findings of one interfering pair**: one per connected solid of
@@ -2114,23 +2207,58 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
-    // A quiet finding must not carry a verdict nothing checked: every
-    // undecided verdict on the pair names faces of the component it
-    // rides, which its containment check covered.
-    let covered = |component: &Component| {
-        evidence.iter().all(|error| match error {
+    // **A touch between the two copies is part of their overlap where its
+    // cells bound the overlap and it lies in the overlap's closure** (D10
+    // `[assertions]`): at each of its places, a face of each cell bounds
+    // one component there. Which cells meet at a point turns on where a
+    // chart is cut, and whether the fit can be quieted does not. The touch
+    // is then part of the component it lies on, whose own finding is quiet
+    // or loud for it. Any other touch, and one the kernel cannot place, no
+    // assertion over an overlap speaks for.
+    let band = Band::linear(tol).ok();
+    let places = band.map(|band| topo::ContactPlaces::new(&product.body, band));
+    let on_overlap = |touch: &ValidationError| {
+        let (Some(band), Some(places)) = (band, &places) else {
+            return false;
+        };
+        places.of(touch).is_some_and(|places| {
+            places.iter().all(|place| {
+                components.iter().any(|c| {
+                    topo::faces_bounded_at(&result.body, c.solid, place.point, band).is_some_and(
+                        |bounding| {
+                            let bounds = |face: &FaceKey| {
+                                bounding.iter().any(|f| c.descent[f].contains(face))
+                            };
+                            place.faces.iter().all(|cell| cell.iter().any(bounds))
+                        },
+                    )
+                })
+            })
+        })
+    };
+    let spoken: Vec<SpokenFor> = evidence
+        .iter()
+        .map(|error| match error {
+            decided if topo::census_interference_solids(&product.body, decided).is_some() => {
+                SpokenFor::Always
+            }
             ValidationError::CensusUndecidable {
                 a: topo::EntityId::Face(x),
                 b: topo::EntityId::Face(y),
                 ..
-            } => [x, y]
-                .into_iter()
+            } => SpokenFor::Over([*x, *y]),
+            ValidationError::UnrecordedContact { .. } if on_overlap(error) => SpokenFor::Always,
+            _ => SpokenFor::Never,
+        })
+        .collect();
+    // A quiet finding must not carry a verdict nothing checked.
+    let covered = |component: &Component| {
+        spoken.iter().all(|verdict| match verdict {
+            SpokenFor::Always => true,
+            SpokenFor::Over(faces) => faces
+                .iter()
                 .all(|f| component.sources.iter().any(|(_, s)| s == f)),
-            ValidationError::CensusUndecidable { .. } => false,
-            // A touch between the two copies is no part of the overlap
-            // an assertion bounds, and no assertion speaks for it here.
-            ValidationError::UnrecordedContact { .. } => topo::census_contact_row(error).is_none(),
-            _ => true,
+            SpokenFor::Never => false,
         })
     };
     // The faces' crossings, each built once however many candidate pairs
@@ -2296,7 +2424,9 @@ fn components<T: topo::AtRestPolicy + Decide>(
     for (solid, _) in result.body.solids() {
         let faces = result.body.faces_of_solid(solid)?;
         let mut sources = BTreeSet::new();
+        let mut faces_of = BTreeMap::new();
         for &face in &faces {
+            let mut from = Vec::new();
             let alone = [face];
             let held = merged.get(&face).map_or(&alone[..], Vec::as_slice);
             for &piece in held {
@@ -2305,10 +2435,17 @@ fn components<T: topo::AtRestPolicy + Decide>(
                     topo::Operand::A => a,
                     topo::Operand::B => b,
                 };
-                sources.insert((copy, product.copies[copy].keys.face(source.root)?));
+                let root = product.copies[copy].keys.face(source.root)?;
+                sources.insert((copy, root));
+                from.push(root);
             }
+            faces_of.insert(face, from);
         }
-        out.push(Component { solid, sources });
+        out.push(Component {
+            solid,
+            sources,
+            descent: faces_of,
+        });
     }
     Some(out)
 }
@@ -2591,10 +2728,7 @@ fn beyond(
     match sketch.sweep {
         Region::Extrude(depth) => sweep::extrude(
             &validated,
-            sweep::Extrusion::Distance {
-                depth,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(depth, sweep::ExtrudeSide::Along),
             tol,
         )
         .map(|swept| swept.body)

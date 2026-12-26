@@ -27,5 +27,12 @@ On main's `772898a893` merged into it the three failed, and `boss_union` read
 that validation reads clear leaves no record) merged after that commit, so it
 is not the cause of the three; it may be what moved the last two again.
 
-Done when the five are green on main, or pinned to a row that says why they are
+**The two moved again, and a third with them.** On main at `15dcfae8ff8` (the
+lane of PR 10875, from that commit's own tree) `boss_union` reads
+`(3032, 2205)`, `plate_param` `(4493, 5425)`, and `revalue_cut_cylinder`
+compares 3118 where 3114 are pinned. The last passed on main at `f5fdd8adbf5`
+(21:30Z), so what moved it is one of the seven merges with kernel code after
+that: PRs 10779, 10861, 10830, 10862, 10738, 10791, 10458. Not bisected.
+
+Done when they are green on main, or pinned to a row that says why they are
 right.

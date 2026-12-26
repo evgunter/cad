@@ -52,7 +52,7 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{Pick, choose, decide, decide_positive};
+use geom_core::k_stats::{Pick, decide, decide_positive, steer};
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
@@ -1231,7 +1231,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
         // sphere holds.
         let most = rise.abs() * T::lit(LEVEL);
-        if choose(
+        if steer(
             OnSurfaceRead::SquareArm,
             Margin::sign_of(run.abs() - most),
             "F60",
@@ -1510,6 +1510,17 @@ pub enum MeetSide {
     Unread(Unreached),
 }
 
+/// **A touch of an edge and a curve on one surface, not decided off
+/// either** ([`Met::Touch`]).
+#[derive(Clone, Copy, Debug)]
+pub struct CoTouch<V: Real> {
+    /// The touch's point, and how far along the read curve from it the
+    /// curve is within the band's escalation of what it is read across.
+    pub at: Reached<V>,
+    /// Whether it is known to be on both curves' own sections.
+    pub side: MeetSide,
+}
+
 /// **Where an edge on a surface meets a curve on it, read by the direction
 /// table** ([`OnSurface::meet`]).
 #[derive(Debug)]
@@ -1519,8 +1530,12 @@ pub enum Met<T: Real> {
     /// the curve's own of this section ([`SurfaceCurve::section_side_as`]).
     InPlane(Section<T>),
     /// The read curve touches the plane or surface it is read across: a
-    /// double root, no crossing.
-    Touch,
+    /// double root, no crossing. A touch decided off the other curve's own
+    /// section of it is no meeting of the two, and is none of
+    /// [`Self::Meets`]. It is the read curve's one root there: each lane
+    /// that answers a touch has one double root in all, so no second
+    /// meeting is lost with it.
+    Touch(CoTouch<T::Value>),
     /// The meetings, in the read curve's order.
     Meets(Vec<CoMeeting<T>>),
 }
@@ -1581,7 +1596,7 @@ pub enum CoSurface<T: Real> {
     /// ([`SurfaceCurve::section_of`]) where it needs to.
     InPlane,
     /// The edge touches the curve's plane: a double root, no crossing.
-    Touch,
+    Touch(crate::curve_face::Touch<T>),
     /// The edge's meetings with the curve's plane, ascending along the
     /// edge: one is a meeting of the pair where it lies on the curve's own
     /// section of the plane ([`SurfaceCurve::section_of`]), which the
@@ -1938,6 +1953,36 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         }
     }
 
+    /// **Whether a touch of `curve` with the edge's plane is the edge's**:
+    /// `at` its point, and how far along the curve from it the curve is
+    /// within the band's escalation of the plane. `Negative` where the edge
+    /// is decided off it, `Zero` where nothing is told.
+    ///
+    /// An edge that stands `m` off its surface can meet the curve only
+    /// where the curve is within `m` of the edge's plane. So the reach holds
+    /// every such point where `m` is decided within the band's zero, and
+    /// only then is a side read. It is read of a spiric alone: an edge's
+    /// circle is told from its mirror at a crossing the curve makes clear
+    /// of its extreme over the plane ([`Section::Circle`]), which is where
+    /// a touch is.
+    fn touch_side<N: geom_core::decision::Names>(
+        &self,
+        curve: &SurfaceCurve<T>,
+        (point, reach): (Point3<T>, T),
+        row: N,
+        band: Band,
+    ) -> Result<Sign, Unreached> {
+        let own = self.own_section(curve);
+        let (Section::Oval { .. }, Some(off)) = (own, self.off_surface(curve)) else {
+            return Ok(Sign::Zero);
+        };
+        match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
+            Ok(Sign::Zero) => own.of_its_own(point, Some(reach + off), row, band),
+            Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
+            Err(why) => Err(Unreached::InBand(why.erased())),
+        }
+    }
+
     /// **Where the edge meets `curve`**, read in the direction the table
     /// fixes for the pair ([`direction`]): one curve across the other's
     /// plane, or the edge across the surface square to the face along the
@@ -2130,7 +2175,35 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Ok(CoSurface::InPlane) => Ok(Met::InPlane(
                 square.map_or(curve.section, |square| square.section),
             )),
-            Ok(CoSurface::Touch) => Ok(Met::Touch),
+            Ok(CoSurface::Touch(touch)) => {
+                let reach =
+                    geom::carrier_speed::length_hi(read_carrier, touch.reach.0, touch.reach.1);
+                let side = match &square {
+                    Some(square) => {
+                        curve.section_side_as(square.section, touch.point, Some(reach), row, band)
+                    }
+                    None => self.touch_side(curve, (touch.point, reach), row, band),
+                };
+                let side = match side {
+                    Ok(Sign::Negative) => return Ok(Met::Meets(Vec::new())),
+                    Ok(Sign::Positive) => MeetSide::Own,
+                    Ok(Sign::Zero) => MeetSide::Shared,
+                    Err(why) => MeetSide::Unread(why),
+                };
+                let point = touch.point.map(T::without_tangent);
+                let reach = reach.without_tangent();
+                let reach = square.as_ref().map_or(reach, |square| {
+                    let run = read_carrier.value_view().deriv(touch.at.without_tangent());
+                    square.reach(point, run, reach)
+                });
+                Ok(Met::Touch(CoTouch {
+                    at: Reached {
+                        point,
+                        reach: Some(MeetingReach::Space(reach)),
+                    },
+                    side,
+                }))
+            }
             Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
             Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
                 found: match square {
@@ -2228,7 +2301,7 @@ fn co_surface<T: crate::ScalarLanes>(
     let read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
-        Pose::Tangent(_) => CoSurface::Touch,
+        Pose::Tangent(touch) => CoSurface::Touch(touch),
         Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => CoSurface::Roots(read.meetings),
     })
 }
@@ -3454,7 +3527,7 @@ mod tests {
         let touch = OnSurface::edge(key(), &tangent, (-PI, PI))
             .across(&line, b())
             .unwrap();
-        assert!(matches!(touch, CoSurface::Touch), "{touch:?}");
+        assert!(matches!(touch, CoSurface::Touch(_)), "{touch:?}");
     }
 
     /// **An edge's plane is its carrier's as stored** ([`OnSurface::plane`]):

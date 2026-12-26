@@ -21,7 +21,7 @@ use crate::names::RoleSeg;
 use crate::node::{Node, RecipeNodeId};
 
 /// **A pose's construction, of one kind**: two keys of one kind in one
-/// class ([`Stated::sense`]) are one pose read twice.
+/// class ([`Mates::sense`]) are one pose read twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Key {
     /// The pose kind.
@@ -49,17 +49,71 @@ impl Key {
             at: axis_of(doc, at),
         }
     }
+
+    /// The pose this is a role of, with the role: a frame's `z`, say, is
+    /// one with another's where the two frames are.
+    fn framed(&self) -> Option<(crate::pose::PoseRole, Self)> {
+        let Origin::Pose(read, Some(role)) = &self.at.origin else {
+            return None;
+        };
+        let of = Self {
+            kind: role.of(),
+            at: Construction {
+                origin: Origin::Pose(*read, None),
+                maps: self.at.maps.clone(),
+            },
+        };
+        Some((*role, of))
+    }
+}
+
+/// **What one mate states of two poses**: that they are one, or
+/// opposite.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Statement {
+    /// The placement that holds the mate.
+    maker: RecipeNodeId,
+    poses: [Key; 2],
+    opposite: bool,
+    /// For each pose read in a copy only since its bundle is the identity
+    /// ([`crate::mate::reads_in`]), that copy: moved, it holds the pose no
+    /// more.
+    stood: [Option<RecipeNodeId>; 2],
 }
 
 /// **The equivalence the mates generate** over pose constructions:
 /// each key's parent and its sense against that parent (`true` where
 /// the two are opposite), the root its own parent.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Stated {
     /// Every key a mate side reaches.
     keys: Vec<Key>,
     /// Each key's parent, and whether it is opposite that parent.
     parent: Vec<(usize, bool)>,
+    /// What each mate states.
+    statements: Vec<Statement>,
+}
+
+/// **What is asked of the mates**: a document's own statements
+/// ([`Stated`]), or the whole document's, each question recorded
+/// ([`super::whole::Asking`]).
+pub(crate) trait Mates {
+    /// **Whether `a` and `b` are one pose read twice**, and their sense
+    /// (`Some(true)` where opposite): one key, or two in one class, or
+    /// two reads through one role of two frames (or planes, or axes) in
+    /// one class with no flip between them. `None` where the mates
+    /// state no such thing.
+    fn sense(&self, a: &Key, b: &Key) -> Option<bool>;
+
+    /// **Every key in `key`'s class**, with its sense against `key`:
+    /// `key` alone where no mate reaches it.
+    fn class(&self, key: &Key) -> Vec<(Construction, bool)>;
+
+    /// **The pose `key`'s class reaches**: a pose variable read plainly
+    /// where it stands (a revolve's `axis` output, say) in it, else one
+    /// read in a copy. `None` where no mate reaches the key, or its
+    /// class holds no pose: the key is read off its cell alone.
+    fn reached(&self, key: &Key) -> Option<crate::VarId>;
 }
 
 impl Stated {
@@ -94,19 +148,18 @@ impl Stated {
                 let (on, to, flipped) = crate::mate::poses_equated(doc, mate);
                 let on = side(doc, placement, MateSide::On, on, tol);
                 let to = side(doc, placement, MateSide::To, to, tol);
-                for a in &on {
-                    for b in &to {
-                        stated.union(
-                            Key {
-                                kind,
-                                at: a.clone(),
-                            },
-                            Key {
-                                kind,
-                                at: b.clone(),
-                            },
-                            flipped,
-                        );
+                let key = |at: &Construction| Key {
+                    kind,
+                    at: at.clone(),
+                };
+                for (a, a_stood) in &on {
+                    for (b, b_stood) in &to {
+                        stated.state(Statement {
+                            maker: placement,
+                            poses: [key(a), key(b)],
+                            opposite: flipped,
+                            stood: [*a_stood, *b_stood],
+                        });
                     }
                 }
             }
@@ -114,75 +167,24 @@ impl Stated {
         stated
     }
 
-    /// **Whether `a` and `b` are one pose read twice**, and their sense
-    /// (`Some(true)` where opposite): one key, or two in one class, or
-    /// two reads through one role of two frames (or planes, or axes) in
-    /// one class with no flip between them. `None` where the mates
-    /// state no such thing.
-    pub(crate) fn sense(&self, a: &Key, b: &Key) -> Option<bool> {
-        if a == b {
-            return Some(false);
-        }
-        if let (Some((ra, pa)), Some((rb, pb))) = (self.find(a), self.find(b))
-            && ra == rb
-        {
-            return Some(pa != pb);
-        }
-        // A role read of two poses one class equates, unflipped.
-        let base = |k: &Key| match &k.at.origin {
-            Origin::Pose(read, Some(role)) => Some((
-                *role,
-                Key {
-                    kind: role.of(),
-                    at: Construction {
-                        origin: Origin::Pose(*read, None),
-                        maps: k.at.maps.clone(),
-                    },
-                },
-            )),
-            _ => None,
-        };
-        match (base(a), base(b)) {
-            (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
-                (self.sense(&ba, &bb) == Some(false)).then_some(false)
-            }
-            _ => None,
-        }
+    /// Takes `statement` in.
+    fn state(&mut self, statement: Statement) {
+        let [a, b] = statement.poses.clone();
+        self.union(a, b, statement.opposite);
+        self.statements.push(statement);
     }
 
-    /// **Every key in `key`'s class**, with its sense against `key`:
-    /// `key` alone where no mate reaches it.
-    pub(crate) fn class<'s>(&'s self, key: &'s Key) -> Vec<(&'s Construction, bool)> {
-        let Some((root, parity)) = self.find(key) else {
-            return vec![(&key.at, false)];
+    /// **Every statement that makes `key`'s class** what it is: none where
+    /// no mate reaches it.
+    pub(crate) fn stating(&self, key: &Key) -> Vec<Statement> {
+        let Some((root, _)) = self.find(key) else {
+            return Vec::new();
         };
-        (0..self.keys.len())
-            .filter_map(|i| {
-                let (r, p) = self.root(i);
-                (r == root).then(|| (&self.keys[i].at, p != parity))
-            })
-            .collect()
-    }
-
-    /// **The pose `key`'s class reaches**: a pose variable read plainly
-    /// where it stands (a revolve's `axis` output, say) in it, else one
-    /// read in a copy. `None` where no mate reaches the key, or its
-    /// class holds no pose: the key is read off its cell alone.
-    pub(crate) fn reached(&self, key: &Key) -> Option<crate::VarId> {
-        self.find(key)?;
-        let poses: Vec<(crate::VarId, bool)> = self
-            .class(key)
-            .into_iter()
-            .filter_map(|(at, _)| match at.origin {
-                Origin::Pose(read, None) => Some((read, at.maps.is_empty())),
-                _ => None,
-            })
-            .collect();
-        poses
-            .iter()
-            .find(|(_, here)| *here)
-            .or(poses.first())
-            .map(|(read, _)| *read)
+        let of = |statement: &&Statement| {
+            let held = self.find(&statement.poses[0]);
+            held.is_some_and(|(at, _)| at == root)
+        };
+        self.statements.iter().filter(of).cloned().collect()
     }
 
     /// The index of `key`, where a mate reaches it.
@@ -237,6 +239,55 @@ impl Stated {
                 self.keys[ia], self.keys[ib]
             );
         }
+    }
+}
+
+impl Mates for Stated {
+    fn sense(&self, a: &Key, b: &Key) -> Option<bool> {
+        if a == b {
+            return Some(false);
+        }
+        if let (Some((ra, pa)), Some((rb, pb))) = (self.find(a), self.find(b))
+            && ra == rb
+        {
+            return Some(pa != pb);
+        }
+        // A role read of two poses one class equates, unflipped.
+        match (a.framed(), b.framed()) {
+            (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
+                (self.sense(&ba, &bb) == Some(false)).then_some(false)
+            }
+            _ => None,
+        }
+    }
+
+    fn class(&self, key: &Key) -> Vec<(Construction, bool)> {
+        let Some((root, parity)) = self.find(key) else {
+            return vec![(key.at.clone(), false)];
+        };
+        (0..self.keys.len())
+            .filter_map(|i| {
+                let (r, p) = self.root(i);
+                (r == root).then(|| (self.keys[i].at.clone(), p != parity))
+            })
+            .collect()
+    }
+
+    fn reached(&self, key: &Key) -> Option<crate::VarId> {
+        self.find(key)?;
+        let poses: Vec<(crate::VarId, bool)> = self
+            .class(key)
+            .into_iter()
+            .filter_map(|(at, _)| match at.origin {
+                Origin::Pose(read, None) => Some((read, at.maps.is_empty())),
+                _ => None,
+            })
+            .collect();
+        poses
+            .iter()
+            .find(|(_, here)| *here)
+            .or(poses.first())
+            .map(|(read, _)| *read)
     }
 }
 
@@ -411,6 +462,83 @@ fn pose_at<P: crate::program::ProfilePayload>(
     }
 }
 
+/// **What the mates of an edited document state** ([`Mates`]), where the
+/// document is a cut: its own ([`Stated::of`]), completed by what mates
+/// outside it state of the same poses, asked of the whole document.
+///
+/// Such a mate can make two poses of the cut one: its `to` side is read
+/// in every copy of its body that the identity bundle stands
+/// ([`crate::mate::reads_in`]), and the cut may hold two. The edit writes
+/// none of those mates, so each states what it stated, but of a copy that
+/// the edit moved off the identity.
+pub(super) struct Completed<'e> {
+    pub(super) doc: &'e crate::ProfileDoc,
+    pub(super) stated: &'e Stated,
+    pub(super) whole: &'e super::whole::Asking<'e>,
+}
+
+impl Completed<'_> {
+    /// Its own statements, with every other that says something of
+    /// `keys`.
+    fn of(&self, keys: &[&Key]) -> Stated {
+        let mut all = self.stated.clone();
+        let framed = keys.iter().filter_map(|key| Some(key.framed()?.1));
+        let mut next: Vec<Key> = framed.collect();
+        next.extend(keys.iter().copied().cloned());
+        let (mut met, mut said) = (Vec::new(), Vec::new());
+        while let Some(key) = next.pop() {
+            if met.contains(&key) {
+                continue;
+            }
+            if !said.contains(&key) {
+                for statement in self.whole.stating(&key) {
+                    said.extend(statement.poses.iter().cloned());
+                    if self.stands(&statement) {
+                        all.state(statement);
+                    }
+                }
+            }
+            let class = all.class(&key).into_iter();
+            next.extend(class.map(|(at, _)| Key { kind: key.kind, at }));
+            met.push(key);
+        }
+        all
+    }
+
+    /// Whether `statement`, the whole document's, is one that the edited
+    /// document makes and [`Self::stated`] lacks: its mate is outside the
+    /// cut, and each copy it is read in for standing by the identity does
+    /// so still.
+    ///
+    /// The bundle that holds the mate is admitted still
+    /// ([`crate::mate::solve::admits`]). That is read off the bundle and
+    /// the definitions its sides read, and an edit tried writes a mate on
+    /// another placement or the variable of one slot, which is neither.
+    fn stands(&self, statement: &Statement) -> bool {
+        let moved = |copy: RecipeNodeId| {
+            let bundle = self.doc.node(copy).and_then(crate::mate::solve::bundle_of);
+            bundle.is_some_and(|bundle| !crate::mate::solve::identity_bundle(self.doc, bundle))
+        };
+        self.doc.node(statement.maker).is_none()
+            && !statement.stood.iter().copied().flatten().any(moved)
+    }
+}
+
+impl Mates for Completed<'_> {
+    fn sense(&self, a: &Key, b: &Key) -> Option<bool> {
+        // What is stated already no statement more takes back.
+        (self.stated.sense(a, b)).or_else(|| self.of(&[a, b]).sense(a, b))
+    }
+
+    fn class(&self, key: &Key) -> Vec<(Construction, bool)> {
+        self.of(&[key]).class(key)
+    }
+
+    fn reached(&self, key: &Key) -> Option<crate::VarId> {
+        self.of(&[key]).reached(key)
+    }
+}
+
 /// **The constructions of the copies a mate side is read in**: the
 /// side's pose where it stands ([`pose_at`]), in each copy of its body
 /// that holds it where a mate of `placement` reads it
@@ -419,14 +547,16 @@ fn pose_at<P: crate::program::ProfilePayload>(
 /// `Place` that copies it. A body no placement outputs stands where it
 /// was built, which is where its `to` side reads it too; a pose read
 /// off no body is read in `placement`'s copy on its `on` side and where
-/// it stands on its `to` side. Empty where the walk stops.
+/// it stands on its `to` side. Empty where the walk stops. Beside each,
+/// the copy that holds it for standing by the identity bundle
+/// ([`Statement::stood`]).
 fn side<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     placement: RecipeNodeId,
     side: crate::mate::MateSide,
     read: crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
-) -> Vec<Construction> {
+) -> Vec<(Construction, Option<RecipeNodeId>)> {
     use crate::mate::MateSide;
     let Some((at, body)) = pose_at(doc, read, tol) else {
         return Vec::new();
@@ -441,25 +571,29 @@ fn side<P: crate::program::ProfilePayload>(
         // A datum's own side is its frame where the frame stands: a datum
         // copies nothing, so no copy carries it.
         let own = crate::mate::solve::datum_frame(doc, placement).is_some();
-        return vec![match side {
+        let at = match side {
             MateSide::On if !own => copied(placement),
             MateSide::On | MateSide::To => at,
-        }];
+        };
+        return vec![(at, None)];
     };
     let copies = crate::mate::copies_of(doc, body);
     let built = !copies
         .iter()
         .any(|&(_, how)| how == crate::mate::Copying::Own);
-    let mut read: Vec<Construction> = copies
+    let mut read: Vec<(Construction, Option<RecipeNodeId>)> = copies
         .into_iter()
         .filter(|&copy| crate::mate::reads_in(doc, placement, side, body, copy))
         .map(|(p, how)| match how {
-            crate::mate::Copying::Own => at.clone(),
-            crate::mate::Copying::Whole | crate::mate::Copying::Member => copied(p),
+            crate::mate::Copying::Own => (at.clone(), None),
+            // Its own copy it moves; any other holds the pose standing.
+            crate::mate::Copying::Whole | crate::mate::Copying::Member => {
+                (copied(p), (p != placement).then_some(p))
+            }
         })
         .collect();
     if side == MateSide::To && built {
-        read.push(at);
+        read.push((at, None));
     }
     read
 }
@@ -472,7 +606,7 @@ fn side<P: crate::program::ProfilePayload>(
 /// the frame is read any other way, or a spin turns its `z`.
 pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &Stated,
+    stated: &dyn Mates,
     frame: crate::VarId,
     tol: geom_core::Tol,
 ) -> Option<Key> {

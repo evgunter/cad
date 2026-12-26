@@ -44,7 +44,7 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::Point2;
 use profile::path::{CornerReason, CornerWindow, HasAng, HasPos, WithIncoming};
-use profile::{Open, PartialPath, PathError, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{End, Open, PartialPath, PathError, Profile, ProfileLoop, SketchPlane, Start};
 use proptest::prelude::*;
 
 /// One home for "this lowered loop passes the data gate" — the suite
@@ -347,7 +347,12 @@ fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .cusp()
-        .tangent_arc_to(Point2::new(1.0, 1.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(1.0, 1.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -392,7 +397,12 @@ fn cocircular_tangent_arc_is_same_carrier() {
     // constructed tangent joint, not a refusal.
     assert!(
         arc_end
-            .tangent_arc_to(Point2::new(0.0, 1.0), Tol::witness())
+            .arc_to(
+                End {
+                    p: Point2::new(0.0, 1.0)
+                },
+                Tol::witness()
+            )
             .is_ok(),
         "a declared cocircular joint is a tangent joint"
     );
@@ -575,7 +585,7 @@ fn the_seam_tangent_close_refuses_always() {
 
 #[test]
 fn tangent_seam_closes_via_tangent_arc() {
-    // The tangent seam (`.tangent().tangent_arc_to(Start)`): the
+    // The tangent seam (`.tangent().arc_to(End { p: Start })`): the
     // closing arc inherits the tip direction (declared) and meets the
     // entry SHARPLY at Start — one-sided tangency, exactly the doc's
     // seam. (A loop tangent on BOTH sides of its closer — the stadium
@@ -586,12 +596,17 @@ fn tangent_seam_closes_via_tangent_arc() {
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(4.0, 1.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(4.0, 1.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .line_to(Point2::new(0.5, 2.0), Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .unwrap();
     let loop_ = pinned_constructed(loop_);
     validate_ok(&loop_.clone().into_loop());
@@ -712,7 +727,7 @@ fn circle_primitive_leaves_pq4_refusing_for_chains() {
         )
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start, Tol::witness());
+        .arc_to(End { p: Start }, Tol::witness());
     // The seam's own junction is UNDECLARED here, and that is what
     // still refuses: `Start` alone declares nothing, so a zero-turn
     // seam is `SeamTurnWithinTolerance`. Carrier identity is no longer a reason for
@@ -1652,7 +1667,7 @@ fn sweep_and_arclen_legs_agree_bitwise() {
 }
 
 /// FUSED-INCOMING rows `Bulge@Point`, `Via@Point`, `Center@Point`: the
-/// endpoint-full modes author the incoming side and its anchor in one
+/// self-aiming modes author the incoming side and its anchor in one
 /// act; the anchor is a real on-path point INSIDE the emitted run (the
 /// trim extends past it into the corner), never a vertex.
 #[test]
@@ -2447,7 +2462,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // seam at `right` is a corner, so nothing else objects. The probe's
     // subject was the seam WALL, which BOOL-11 and BOOL-12 removed; this
     // is one more spelling that now crosses it.
-    let spelling_a = at_m3().tangent().tangent_arc_to(Start, t);
+    let spelling_a = at_m3().tangent().arc_to(End { p: Start }, t);
     assert!(
         spelling_a.is_ok(),
         "the degenerate tangent arc is the straight continuation: {spelling_a:?}"

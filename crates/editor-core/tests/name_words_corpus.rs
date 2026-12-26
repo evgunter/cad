@@ -567,6 +567,7 @@ fn extrude(r: &mut Recorder, profile: RecipeNodeId, distance: f64) -> RecipeNode
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(distance),
+        slide: editor_core::straight(),
     })
 }
 
@@ -831,6 +832,7 @@ fn respoken_after_a_dropped_step() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let crease = lateral_edge(&doc, rod, CREASE);

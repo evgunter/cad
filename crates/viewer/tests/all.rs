@@ -163,6 +163,8 @@ mod keyboard_menu;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaning_extrude.rs"]
+mod leaning_extrude;
 #[path = "leaving.rs"]
 mod leaving;
 #[path = "leaving_review.rs"]
@@ -236,6 +238,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "open_steps.rs"]
+mod open_steps;
 #[path = "outline_held.rs"]
 mod outline_held;
 #[path = "panel_display.rs"]
@@ -362,6 +366,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

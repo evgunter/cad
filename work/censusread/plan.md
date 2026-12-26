@@ -12,7 +12,22 @@ needing re-measurement, its body has a dated note saying so.
 
 ## Order
 
-Dispatch by cluster: the rows in a cluster read the same functions.
+The P0 and P1 rows come first, as units, each with its tier and reason in
+`log.md` (2026-12-25). The machine's one cargo slot sets how many run at
+once.
+
+| unit (branch `censusread/…`) | row | waits on |
+|---|---|---|
+| `edge-direction-error` | `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing` (P0) | |
+| `thorn-in-the-gap` | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | the P0, whose readings it shares (`rest::lensed`) |
+| `ruled-edge-sides` | `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` | |
+| `small-sine` | `a-crossing-read-of-two-edges-answers-wrongly-where-their-vertices-rounding-is-divided-by-a-small-sine` | |
+| `a-finding-names-its-pair` | `an-escalated-census-finding-names-no-pair`, then `census-point-touch-re-places-a-joined-touch-by-its-chord` as a PR of its own | |
+| `record-sides` | `the-edge-edge-and-point-record-confirms-read-no-material-sides`, with `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` | a free lane |
+| `touch-ends` | `a-two-carrier-curve-touch-has-no-bounded-locus` | a free lane |
+
+The rest is dispatched by cluster: the rows in a cluster read the same
+functions.
 
 1. **The edge lying in a face** (P2, design):
    `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`

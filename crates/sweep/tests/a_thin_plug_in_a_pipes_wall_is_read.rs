@@ -24,10 +24,7 @@ fn pipe(tol: Tol) -> AtRestBody<f64> {
     let section = Profile::new(SketchPlane::yz(), vec![circle.into()])
         .validate(tol)
         .unwrap();
-    let along = Extrusion::Distance {
-        depth: 4.0,
-        side: ExtrudeSide::Along,
-    };
+    let along = Extrusion::straight(4.0, ExtrudeSide::Along);
     finished("the pipe", extrude(&section, along, tol).unwrap().body, tol)
 }
 
