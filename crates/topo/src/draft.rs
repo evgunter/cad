@@ -615,6 +615,7 @@ impl<T: Real> DraftError<T> {
                     NeighbourLimit::Section(crate::SectionVerdict::OpenConic { .. }) => {
                         Q::Crosses.lever()
                     }
+                    NeighbourLimit::Scalar(_) => "draft the body at f64",
                     _ => WALL_FIRST,
                 };
                 write!(f, ". Recourse: {recourse}")
@@ -1043,16 +1044,14 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
         crate::replace_face::drop_rows_at(&mut work, |v| plan.moved.iter().any(|&(w, _)| w == v));
         crate::replace_face::reanchor(&mut work, plan.held.clone(), tol).map_err(restate)?;
         work.close_gated("draft_faces")
-            .map_err(|errors| DraftError::NotValid {
-                findings: crate::NotFinished::new(errors),
-            })?;
+            .map_err(|errors| not_finished(body, &plan, crate::NotFinished::new(errors)))?;
         // The questions below read the stored rows of curved faces, so the
         // clone is completed first. It holds no record yet.
         crate::finish::fed(&mut staged, None, tol, |_| {
             Ok::<(), core::convert::Infallible>(())
         })
         .map_err(|fed| match fed {
-            crate::finish::Fed::NotFinished(findings) => DraftError::NotValid { findings },
+            crate::finish::Fed::NotFinished(findings) => not_finished(body, &plan, findings),
             crate::finish::Fed::Read(never) => match never {},
         })?;
 
@@ -1069,8 +1068,40 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
         .carried_through(0, &lineage, &staged, band, T::region_lane())
         .map_err(|refusal| DraftError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(staged).recording(carried), tol)
-        .map_err(|findings| DraftError::NotValid { findings })?;
+        .map_err(|findings| not_finished(body, &plan, findings))?;
     Ok(Drafted { body, source })
+}
+
+/// The gate's refusal of the drafted body, `body` the operand or the
+/// drafted clone, which have the same cells: the wall and the curved face beside it where the wall uncovered a pole or an apex
+/// of that face, which no other reading asks, and otherwise as the gate
+/// made it.
+fn not_finished<T: Real>(
+    body: &Body<T>,
+    plan: &Plan<T>,
+    findings: crate::NotFinished,
+) -> DraftError<T> {
+    let uncovered = findings.as_slice().iter().find_map(|finding| {
+        let &crate::ValidationError::ChartSingularityNotAVertex { face, .. } = finding else {
+            return None;
+        };
+        let wall = body
+            .proven_face(face)
+            .loops()
+            .flat_map(|(lp, ..)| loop_vertices(body, lp))
+            .flat_map(|v| body.faces_of_vertex_linked(v))
+            .find(|&f| plan.wall_of(f).is_some())?;
+        Some((wall, face))
+    });
+    match uncovered {
+        Some((wall, neighbour)) => DraftError::NeighbourUnserved {
+            wall,
+            neighbour,
+            kind: body.proven_face(neighbour).expect_described().kind(),
+            why: NeighbourLimit::Method("a pole or an apex of it comes out from behind the wall"),
+        },
+        None => DraftError::NotValid { findings },
+    }
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
@@ -2216,9 +2247,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             }
             if geometric.is_none() {
                 geometric = Some(crate::geometric(staged, tol).map_err(|findings| {
-                    DraftError::NotValid {
-                        findings: crate::NotFinished::new(findings),
-                    }
+                    not_finished(staged, plan, crate::NotFinished::new(findings))
                 })?);
             }
             let Some(facts) = &geometric else {

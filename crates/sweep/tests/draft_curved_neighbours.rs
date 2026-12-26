@@ -19,7 +19,7 @@ use geom_core::{Interval, Point2, Point3, Vec3};
 use sweep::test_support::{
     ball_poled_y, extruded, finished, lofted_cylinder, revolved_about_y_at, sketch_from_axes,
 };
-use topo::{Body, DraftError, FaceKey, draft_faces};
+use topo::{Body, DraftError, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
 
 use super::draft_plane_walls::{
     DEG, Done, Lane, TWO, at_rest, block, block_volume, facing, from_level, keys, less, normal_of,
@@ -292,7 +292,7 @@ fn a_conical_pocket_matches_its_closed_form_at_interval() {
 
 /// A ring let half into the wall, its axis square to the wall or along
 /// it: its centre is on the pivot line, so the turned wall halves it.
-fn a_ring_shaped_groove<T: Lane>() {
+fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
     let (big, small) = (0.6, 0.15);
     let circle = vec![
         (Point2::new(T::from_f64(big - small), T::zero()), T::one()),
@@ -307,23 +307,33 @@ fn a_ring_shaped_groove<T: Lane>() {
         .filter(|&f| normal_of(&body, f).is_some_and(|n| n[0] > 0.5))
         .collect();
     assert_eq!(wall.len(), 2);
-    drafts_to(
-        body,
-        &wall,
-        1.0,
-        3.0 * DEG,
-        24.0 - PI * PI * big * small * small,
-    );
+    let cut = PI * PI * big * small * small;
+    (body, wall, 24.0 - cut)
 }
 
 #[test]
 fn a_ring_shaped_groove_matches_its_closed_form() {
-    a_ring_shaped_groove::<f64>();
+    let (body, wall, want) = ring_grooved::<f64>();
+    drafts_to(body, &wall, 1.0, 3.0 * DEG, want);
 }
 
+/// A tilted plane's section of a torus is traced, which only `f64` does.
 #[test]
-fn a_ring_shaped_groove_matches_its_closed_form_at_interval() {
-    a_ring_shaped_groove::<Interval>();
+fn a_ring_shaped_groove_refuses_at_interval_by_the_scalar() {
+    let (body, wall, _) = ring_grooved::<Interval>();
+    let error = draft_faces(&at_rest(body), &wall, from_level(1.0, 3.0 * DEG), tol()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            DraftError::NeighbourUnserved {
+                kind: geom::SurfaceKind::Torus,
+                why: NeighbourLimit::Scalar(_),
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("at f64"), "{error}");
 }
 
 /// A round hole whose walls are splines, through a 4 cube.
@@ -347,74 +357,262 @@ fn a_spline_walled_hole_matches_its_closed_form() {
     drafts_to(body, &[wall], 0.0, angle, want);
 }
 
-// ---- What the draft refuses, before it writes anything. ----
-
-/// The refusal of a draft of the block with a hole of radius `r` at
-/// height `h` through its ends.
-fn refused(h: f64, r: f64, z0: f64, angle: f64) -> (DraftError<f64>, FaceKey) {
-    let body = less(block::<f64>(), bar([-1.0, 1.5, h], [5.0, 1.5, h], r));
+/// A straight-sided slot with round ends, through the wall: its flat
+/// sides run smoothly into its round ends, and none of them turns.
+fn a_round_ended_slot<T: Lane>() {
+    let (r, half) = (0.3, 0.5);
+    let pt = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+    // In y and z, about the slot's middle.
+    let stadium = vec![
+        (pt(-half, -r), T::zero()),
+        (pt(half, -r), T::one()),
+        (pt(half, r), T::zero()),
+        (pt(-half, r), T::one()),
+    ];
+    let slot = extruded(
+        sketch_from_axes(
+            Point3::new(-1.0, 1.5, 1.2).map(T::from_f64),
+            Vec3::unit_y(),
+            Vec3::unit_z(),
+            tol(),
+        ),
+        vec![profile::test_support::bulge_loop(stadium)],
+        T::from_f64(6.0),
+        tol(),
+    );
+    let body = less(block::<T>(), slot);
     let wall = ends(&body)[0];
-    let operand = at_rest(body);
-    match draft_faces(&operand, &[wall], from_level(z0, angle), tol()) {
-        Err(error) => (error, wall),
-        Ok(_) => panic!("h = {h}, r = {r}, z0 = {z0}, {angle} drafts"),
+    let angle = 5.0 * DEG;
+    let hole = (PI * r * r + 4.0 * r * half) * (4.0 - 1.2 * angle.tan());
+    let want = 24.0 - off_the_ends(1.0, 0.0, angle) - hole;
+    drafts_to(body, &[wall], 0.0, angle, want);
+}
+
+#[test]
+fn a_round_ended_slot_matches_its_closed_form() {
+    a_round_ended_slot::<f64>();
+}
+
+#[test]
+fn a_round_ended_slot_matches_its_closed_form_at_interval() {
+    a_round_ended_slot::<Interval>();
+}
+
+/// A half-round channel along the top, which cuts the edge that the wall
+/// and the top meet in: the wall's corners are on the channel's own edges.
+fn a_channel_in_the_top<T: Lane>() {
+    let r = 0.6;
+    let body = less(block::<T>(), bar([-1.0, 1.5, 2.0], [5.0, 1.5, 2.0], r));
+    let walls = ends(&body);
+    let angle = 4.0 * DEG;
+    // The half disc's centroid is 4r/3π under the top.
+    let deep = 2.0 - 4.0 * r / (3.0 * PI);
+    for n in [1, 2] {
+        let lean = n as f64;
+        let cut = 0.5 * PI * r * r * (4.0 - lean * deep * angle.tan());
+        let want = 24.0 - off_the_ends(lean, 0.0, angle) - cut;
+        drafts_to(body.clone(), &walls[..n], 0.0, angle, want);
     }
 }
 
-/// **A hole near the wall's edge**: the turned wall's end comes in to the
-/// hole's own, and past it.
 #[test]
-fn a_blind_pocket_the_wall_passes_refuses() {
-    // 0.2 deep, its floor at x = 3.8.
+fn a_channel_in_the_top_matches_its_closed_form() {
+    a_channel_in_the_top::<f64>();
+}
+
+#[test]
+fn a_channel_in_the_top_matches_its_closed_form_at_interval() {
+    a_channel_in_the_top::<Interval>();
+}
+
+/// A blind hole into an upright edge, square to it and halving its angle:
+/// at each corner on it, two drafted walls meet the bore.
+fn a_hole_into_an_edge<T: Lane>() {
+    let (r, deep, h) = (0.3, 1.0, 0.9);
+    let side = core::f64::consts::FRAC_1_SQRT_2;
+    let at = |d: f64| [4.0 + d * side, 3.0 + d * side, h];
+    let body = less(block::<T>(), bar(at(-deep), at(1.0), r));
+    // The bore's floor is upright too, and stays.
+    let walls: Vec<FaceKey> = upright(&body)
+        .into_iter()
+        .filter(|&f| normal_of(&body, f).is_some_and(|n| n[0].abs() > 0.9 || n[1].abs() > 0.9))
+        .collect();
+    assert_eq!(walls.len(), 4);
+    let angle = 5.0 * DEG;
+    // At a level where the bore is `2w` across, it runs from its floor to
+    // the edge less what the two walls take off its corners, `w²`.
+    let edge_in = 2.0_f64.sqrt() * h * angle.tan();
+    let hole = PI * r * r * (deep - edge_in) - 4.0 * r.powi(3) / 3.0;
+    drafts_to(body, &walls, 0.0, angle, block_volume(0.0, angle) - hole);
+}
+
+#[test]
+fn a_hole_into_an_upright_edge_matches_its_closed_form() {
+    a_hole_into_an_edge::<f64>();
+}
+
+#[test]
+fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
+    a_hole_into_an_edge::<Interval>();
+}
+
+// ---- What the draft refuses, before it writes anything. ----
+
+/// `body` with `wall` drafted by `degrees` from the level plane at `z0`.
+fn draft(body: &Done<f64>, wall: FaceKey, z0: f64, degrees: f64) -> Result<(), DraftError<f64>> {
+    draft_faces(body, &[wall], from_level(z0, degrees * DEG), tol()).map(|_| ())
+}
+
+/// The refusal says what can be done, and names the drafted wall.
+#[track_caller]
+fn names(error: &DraftError<f64>, wall: FaceKey, recourse: &str) {
+    let named = match error {
+        DraftError::Interfere { wall, .. }
+        | DraftError::SweptPast { wall, .. }
+        | DraftError::LeavesNeighbour { wall, .. }
+        | DraftError::NeighbourUnserved { wall, .. } => *wall,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(named, wall, "{error:?}");
+    let said = error.to_string();
+    assert!(said.contains(recourse), "{said}");
+}
+
+/// **A blind pocket whose floor the wall comes in to**: it drafts short of
+/// the floor, and refuses where the wall cuts the floor or is past it.
+#[test]
+fn a_wall_that_reaches_a_pockets_floor_refuses() {
+    // The floor is at x = 3.8, and the pocket is from z = 1.2 to 1.8.
     let body = less(block::<f64>(), bar([3.8, 1.5, 1.5], [5.0, 1.5, 1.5], 0.3));
     let wall = ends(&body)[0];
     let operand = at_rest(body);
-    for (angle, serves) in [(5.0, true), (6.5, false), (8.0, false), (12.0, false)] {
-        let out = draft_faces(&operand, &[wall], from_level(0.0, angle * DEG), tol());
-        eprintln!(
-            "PROBE pocket {angle}: {:?}",
-            out.as_ref()
-                .map(|_| ())
-                .map_err(|e| format!("{e} || {e:?}"))
-        );
-        assert_eq!(out.is_ok(), serves);
+    draft(&operand, wall, 0.0, 5.0).unwrap();
+    for degrees in [6.5, 8.0, 12.0] {
+        let error = draft(&operand, wall, 0.0, degrees).unwrap_err();
+        names(&error, wall, "use an angle nearer to zero");
     }
 }
 
+/// **A hole near the wall's edge**: it climbs outward, so a wall that leans
+/// out meets it higher. The rim stays in the wall at 10°, and at 20° it
+/// would run across the wall's top edge.
 #[test]
-fn probe_refusals() {
-    // The top edge of the wall slides in the top; the rim stays in the wall.
-    let (e, _) = refused(1.0, 0.5, 0.0, 70.0 * DEG);
-    eprintln!("PROBE steep hole: {e} || {e:?}");
-    // A cone whose far side the turned wall runs along.
-    for (slope, angle) in [
-        (0.9, 48.0),
-        (0.9, 50.0),
-        (0.5, 20.0),
-        (0.5, 30.0),
-        (0.5, 64.0),
-    ] {
-        let body = less(block::<f64>(), cone(slope));
-        let wall = ends(&body)[0];
-        let operand = at_rest(body);
-        let out = draft_faces(&operand, &[wall], from_level(1.0, angle * DEG), tol());
-        eprintln!(
-            "PROBE cone {slope} {angle}: {:?}",
-            out.map(|_| ()).map_err(|e| format!("{e} || {e:?}"))
-        );
+fn a_rim_that_would_leave_its_wall_refuses() {
+    let (r, angle) = (0.3, 10.0 * DEG);
+    let at = |x: f64| [x, 1.5, 1.4 + 0.5 * (x - 4.0)];
+    let body = less(block::<f64>(), bar(at(3.0), at(5.2), r));
+    let wall = ends(&body)[0];
+    let operand = at_rest(body.clone());
+    for degrees in [-20.0, -35.0] {
+        let error = draft(&operand, wall, 0.0, degrees).unwrap_err();
+        names(&error, wall, "use an angle nearer to zero");
     }
-    // Two holes, one across the other inside the wall.
-    let cross = less(
-        less(block::<f64>(), bar([-1.0, 1.5, 0.6], [5.0, 1.5, 0.6], 0.3)),
-        bar([3.5, 1.5, 0.3], [3.5, 1.5, 3.0], 0.25),
+    // The axis is 1 along x from the pocket's floor to the old wall, and
+    // meets x = 4 + z·t where z = 1.4 + (x − 4)/2.
+    let t = angle.tan();
+    let x = 1.4 * t / (1.0 - 0.5 * t);
+    let hole = PI * r * r * (1.0 + x) * 1.25_f64.sqrt();
+    let want = 24.0 + 6.0 * t - hole;
+    drafts_to(body, &[wall], 0.0, -angle, want);
+}
+
+/// **Two rims that would run into each other**: one hole level, and one
+/// that comes down to it outside the old wall.
+#[test]
+fn a_rim_that_would_reach_another_refuses() {
+    let at = |x: f64| [x, 1.5, 1.5 - 0.6 * (x - 4.0)];
+    let body = less(
+        less(block::<f64>(), bar([3.0, 1.5, 0.8], [5.2, 1.5, 0.8], 0.2)),
+        bar(at(3.4), at(4.4), 0.2),
     );
-    let wall = ends(&cross)[0];
-    let operand = at_rest(cross);
-    for angle in [5.0, 20.0, 30.0] {
-        let out = draft_faces(&operand, &[wall], from_level(0.0, angle * DEG), tol());
-        eprintln!(
-            "PROBE cross {angle}: {:?}",
-            out.map(|_| ()).map_err(|e| format!("{e} || {e:?}"))
-        );
+    let wall = ends(&body)[0];
+    let operand = at_rest(body);
+    draft(&operand, wall, 0.0, -5.0).unwrap();
+    for degrees in [-26.0, -30.0] {
+        let error = draft(&operand, wall, 0.0, degrees).unwrap_err();
+        names(&error, wall, "use an angle nearer to zero");
     }
+}
+
+/// **A hole that would vanish**: the wall comes in past a dimple 0.1 deep,
+/// and no longer meets the ball at all.
+#[test]
+fn a_wall_that_leaves_a_dimple_behind_refuses() {
+    let ball = ball_poled_y(0.5, Vec3::zero(), tol());
+    let body = less(block::<f64>(), along_x(&ball, [4.4, 1.5, 1.4]));
+    let wall = ends(&body)[0];
+    let operand = at_rest(body);
+    draft(&operand, wall, 0.0, 2.0).unwrap();
+    let error = draft(&operand, wall, 0.0, 8.0).unwrap_err();
+    assert!(
+        matches!(error, DraftError::LeavesNeighbour { .. }),
+        "{error:?}"
+    );
+    names(&error, wall, "use an angle nearer to zero");
+}
+
+/// **A cone the turned wall would cut in an open curve**: past the angle
+/// of the cone's own side the section is a hyperbola, which no edge is
+/// made of. Drafting first is no way through, since the cut would meet the
+/// same curve, and the refusal does not offer it.
+#[test]
+fn a_cone_cut_in_a_hyperbola_refuses() {
+    let body = less(block::<f64>(), cone(0.9));
+    let wall = ends(&body)[0];
+    let operand = at_rest(body);
+    draft(&operand, wall, 1.0, 3.0).unwrap();
+    let error = draft(&operand, wall, 1.0, 50.0).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            DraftError::NeighbourUnserved {
+                kind: geom::SurfaceKind::Cone,
+                why: NeighbourLimit::Section(SectionVerdict::OpenConic { .. }),
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    names(&error, wall, "use an angle nearer to zero");
+}
+
+/// A ball whose poles are on the old wall: the wall uncovers one.
+#[test]
+fn a_ball_whose_pole_the_wall_uncovers_refuses() {
+    let ball = || sweep::test_support::ball_poled_z(0.5, Vec3::new(4.0, 1.5, 1.0), tol());
+    let body = less(block::<f64>(), ball());
+    let wall = ends(&body)[0];
+    let error = draft(&at_rest(body), wall, 1.0, 5.0).unwrap_err();
+    names(&error, wall, "draft the wall first");
+    let plain = at_rest(block::<f64>());
+    let first = draft_faces(
+        &plain,
+        &ends(&plain)[..1],
+        from_level(1.0, 5.0 * DEG),
+        tol(),
+    )
+    .unwrap();
+    let first: &Body<f64> = &first.body;
+    less(first.clone(), ball());
+}
+
+/// Two holes that cross inside the block, the wall short of the crossing.
+#[test]
+fn a_hole_with_another_across_it_drafts() {
+    let body = less(
+        less(block::<f64>(), bar([-1.0, 1.5, 0.6], [5.0, 1.5, 0.6], 0.3)),
+        bar([2.5, 1.5, 0.6], [2.5, 1.5, 3.0], 0.25),
+    );
+    let wall = ends(&body)[0];
+    let was = topo::mass_properties(
+        &at_rest(body.clone()),
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .unwrap()
+    .enclosure
+    .volume_bracket();
+    let angle = 3.0 * DEG;
+    let off = off_the_ends(1.0, 0.0, angle) - PI * 0.09 * 0.6 * angle.tan();
+    drafts_to(body, &[wall], 0.0, angle, 0.5 * (was.lo() + was.hi()) - off);
 }

@@ -1914,7 +1914,8 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     };
     let closed = || match read(sine_at(p, d), p).0 {
         Ok(Sign::Zero) | Err(_) => None,
-        Ok(way) => plane_conic_root(surface, carrier, (t, way)),
+        Ok(way) => plane_conic_root(surface, carrier, (t, way))
+            .or_else(|| round_line_root(surface, carrier, way)),
     };
     let landed = on_surface(p);
     // An enclosure widens at every step of the Newton, and the closed form
@@ -1927,6 +1928,34 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// **A cylinder's or a sphere's root along a line, in closed form**: where
+/// the line leaves it if the `way` it crosses the outward normal is
+/// positive, and where it enters otherwise. `None` for any other pair. A
+/// line that misses gives a root that is no number, as at
+/// [`plane_conic_root`].
+fn round_line_root<T: Decide>(surface: &Surface<T>, carrier: &Curve3<T>, way: Sign) -> Option<T> {
+    let Curve3::Line(line) = carrier else {
+        return None;
+    };
+    let (centre, axis, radius) = match surface {
+        Surface::Cylinder { frame, radius } => (frame.origin(), Some(frame.axis()), radius.get()),
+        Surface::Sphere { frame, radius } => (frame.origin(), None, radius.get()),
+        _ => return None,
+    };
+    let across = |v: Vec3<T>| axis.map_or(v, |axis| v - axis * v.dot(axis));
+    let (from, run) = (across(line.origin - centre), across(line.dir.get()));
+    // Its middle inside the surface, and half of what it runs there.
+    let speed = run.norm_squared();
+    let middle = T::zero() - from.dot(run) / speed;
+    let miss = (from + run * middle).norm_squared();
+    let half = ((radius.powi(2) - miss) / speed).sqrt();
+    Some(if way == Sign::Positive {
+        middle + half
+    } else {
+        middle - half
+    })
 }
 
 /// **A plane's root along a circle or an ellipse, in closed form**: of the
