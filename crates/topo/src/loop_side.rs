@@ -40,6 +40,11 @@ use geom_core::{Indeterminate, Sign};
 
 use crate::entity::VertexKey;
 
+/// REVIEW switch.
+pub(crate) fn mutant(m: &str) -> bool {
+    std::env::var("REVIEW_M").is_ok_and(|v| v.split(',').any(|x| x == m))
+}
+
 /// **Where one vertex placed against a region**: inside, outside, or on
 /// its boundary, `B` what the instrument says of the boundary there
 /// (the edge it lies on, or nothing).

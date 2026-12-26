@@ -6977,12 +6977,74 @@ impl ChordJoiner {
             face: newf,
             what: RING_CROSSED,
         };
+        if crate::loop_side::mutant("audit") {
+            // Every point of each ring, and every middle of a segment to come,
+            // against what is said of it.
+            for &ring in &rings {
+                let mut points = loop_points(body, ring)?;
+                points.extend(ring_middles(body, ring)?);
+                let mut sides = std::collections::BTreeSet::new();
+                for &p in &points {
+                    let said = match plane {
+                        Some(plane) => match side_of_run(body, run, plane, self.band)(p) {
+                            Rung::Answers(Ok(side)) => Some(side),
+                            _ => None,
+                        },
+                        None => match side_by_paths(body, newf, &[p], self.band) {
+                            Ok(Ok(Some(side))) => Some(side == Sign::Negative),
+                            _ => None,
+                        },
+                    };
+                    sides.extend(said);
+                }
+                let home = homes.get(ring).copied().flatten().map(|h| h == newf);
+                let kind = if plane.is_some() { "plane" } else { "curved" };
+                if sides.len() > 1 || home.is_some_and(|h| sides.iter().any(|&s| s != h)) {
+                    eprintln!("AUDITBAD ring {kind} {sides:?} home {home:?}");
+                } else {
+                    eprintln!("AUDIT ring {kind} said {}", !sides.is_empty());
+                }
+            }
+            if let Some(plane) = plane {
+                for l in later {
+                    let Some(m) = l.middle else { continue };
+                    let ends = [he_loop(body, l.halves[0])?, he_loop(body, l.halves[1])?];
+                    if !ends.iter().any(|(_, f)| *f == oldf || *f == newf) { continue; }
+                    let Rung::Answers(Ok(side)) = side_of_run(body, run, plane, self.band)(m) else { continue };
+                    for (ring, face) in ends {
+                        let home = match homes.get(ring) { Some(h) => *h, None => Some(face) };
+                        let Some(home) = home else { continue };
+                        if home != oldf && home != newf {
+                            eprintln!("AUDIT end on a third face");
+                        } else if (home == newf) != side {
+                            eprintln!("AUDITBAD middle {side} end {}", home == newf);
+                        } else {
+                            eprintln!("AUDIT middle agrees");
+                        }
+                    }
+                }
+            }
+        }
         let waits = |ring| self.pending.contains_key(ring);
         for together in Together::of(body, &rings, (oldf, newf), &homes, waits, later)? {
             let ambiguous = JoinError::RingHomingAmbiguous {
                 ring: together.rings[0],
             };
+            if crate::loop_side::mutant("audit") {
+                let said = plane.map(|plane| {
+                    let place = side_of_run(body, run, plane, self.band);
+                    together.middles.iter().filter_map(|&m| match place(m) { Rung::Answers(Ok(s)) => Some(s), _ => None }).collect::<std::collections::BTreeSet<_>>()
+                });
+                let bad = said.as_ref().is_some_and(|s| s.len() > 1 || (together.reaches == [true, false] && s.contains(&true)) || (together.reaches == [false, true] && s.contains(&false)));
+                eprintln!("AUDIT{} group reaches {:?} middles {said:?} plane {}", if bad { "BAD" } else { "" }, together.reaches, plane.is_some());
+            }
+            if crate::loop_side::mutant("flipreach") && together.reaches[0] != together.reaches[1] {
+                let home = if together.reaches[0] { newf } else { oldf };
+                for ring in together.rings { homes.insert(ring, Some(home)); }
+                continue;
+            }
             let home = match (together.reaches, plane) {
+                ([true, true], _) if crate::loop_side::mutant("bothold") => oldf,
                 ([true, true], _) => return Err(crossed()),
                 ([true, false], _) => oldf,
                 ([false, true], _) => newf,
@@ -7001,6 +7063,7 @@ impl ChordJoiner {
                     let asked = ChordJoinRead::RingSide;
                     let said = loop_side::side_of_what_is_to_come::<T, _, _>;
                     match said(asked, middles, place, margin) {
+                        ToCome::Side(side) if crate::loop_side::mutant("flipgroup") => if side { oldf } else { newf },
                         ToCome::Side(true) => newf,
                         ToCome::Side(false) => oldf,
                         ToCome::OnDivision => return Err(ambiguous),
@@ -7399,6 +7462,10 @@ impl<T: Decide> Together<T> {
                             let home = homes.get(ring).copied().flatten().unwrap_or(face);
                             together.reaches[0] |= home == oldf;
                             together.reaches[1] |= home == newf;
+                            if home != oldf && home != newf {
+                                if crate::loop_side::mutant("audit") { eprintln!("AUDIT group end on a third face"); }
+                                if crate::loop_side::mutant("third") { together.reaches[0] = true; }
+                            }
                         }
                     }
                 }
