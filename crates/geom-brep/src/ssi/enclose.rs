@@ -362,29 +362,11 @@ pub(super) fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 /// refused off [`Elevation`]'s gate (a box reaching the axis or the
 /// apex's plane). [`Surface::Nurbs`] has no implicit form at all.
 pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Interval {
-    let two = Interval::point(2.0);
-    match *surface {
-        Surface::Plane { frame, .. } => {
-            let (origin, normal) = (frame.origin(), frame.axis());
-            dot(&subp(b, origin), &constv(normal))
-        }
-        Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            // `sqr`, never `r * r`: the radius enclosure is one
-            // operand, and squaring it as two independent ones widens
-            // it (the interval-square rule). One crossing, bound once,
-            // for the same reason.
-            let r = Interval::from_certified(radius.get());
-            (norm_sq(&subp(b, center)) - r.sqr()) / (two * r)
-        }
-        Surface::Cylinder { .. } | Surface::Torus { .. } | Surface::Cone { .. } => {
-            FormOver::of(surface, b)
-                .met
-                .map_or_else(Interval::refused, |met| met.value)
-        }
-        // `Approx` with the no-enclosure group: the implicit forms this
-        // module encloses do not exist for a spline stand-in.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Interval::refused(),
+    let over = FormOver::of(surface, b);
+    match (surface, &over.met) {
+        // Off the elevation's gate the sign is the quadric's.
+        (Surface::Cone { .. }, None) => Interval::refused(),
+        _ => over.sign,
     }
 }
 
@@ -419,29 +401,53 @@ pub(crate) struct FormOver<'s, T: CertifiedBounds> {
 
 impl<'s, T: CertifiedBounds> FormOver<'s, T> {
     pub(crate) fn of(surface: &'s Surface<T>, b: Box3) -> Self {
+        let direct = |sign| Self {
+            surface,
+            b,
+            sign,
+            met: None,
+        };
         let met = match *surface {
+            Surface::Plane { frame, .. } => {
+                let (origin, normal) = (frame.origin(), frame.axis());
+                return direct(dot(&subp(b, origin), &constv(normal)));
+            }
+            Surface::Sphere { frame, radius, .. } => {
+                let center = frame.origin();
+                // `sqr`, never `r * r`: the radius enclosure is one
+                // operand, and squaring it as two independent ones widens
+                // it (the interval-square rule). One crossing, bound once,
+                // for the same reason.
+                let r = Interval::from_certified(radius.get());
+                let two = Interval::point(2.0);
+                return direct((norm_sq(&subp(b, center)) - r.sqr()) / (two * r));
+            }
             Surface::Cylinder { frame, radius, .. } => {
                 let at = |b: Box3| Radial::over(b, frame.origin(), frame.axis(), radius.get());
-                Ok(mean_value_met(b, &at(b), |mid| Some(at(mid))))
+                mean_value_met(b, &at(b), |mid| Some(at(mid)))
             }
             Surface::Torus { frame, ring, .. } => {
                 let (major, minor) = (ring.major_radius(), ring.minor_radius());
                 let at = |b: Box3| Quartic::over(b, frame.origin(), frame.axis(), major, minor);
-                Ok(mean_value_met(b, &at(b), |mid| Some(at(mid))))
+                mean_value_met(b, &at(b), |mid| Some(at(mid)))
             }
             Surface::Cone { frame, slope, .. } => {
                 match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
-                    ConeReading::Gated(met) => Ok(met),
-                    ConeReading::Off(parts) => Err(parts.quadric()),
+                    ConeReading::Gated(met) => met,
+                    ConeReading::Off(parts) => return direct(parts.quadric()),
                 }
             }
-            _ => Err(implicit_enclosure(surface, b)),
+            // `Approx` with the no-enclosure group: the implicit forms this
+            // module encloses do not exist for a spline stand-in.
+            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                return direct(Interval::refused());
+            }
         };
         Self {
             surface,
             b,
-            sign: met.as_ref().map_or_else(|sign| *sign, |met| met.value),
-            met: met.ok(),
+            sign: met.value,
+            met: Some(met),
         }
     }
 
@@ -451,12 +457,15 @@ impl<'s, T: CertifiedBounds> FormOver<'s, T> {
             .unwrap_or_else(|| implicit_gradient_enclosure(self.surface, self.b))
     }
 
-    /// [`implicit_enclosure`] at the box's centre.
-    pub(crate) fn at_centre(&self) -> Interval {
-        self.met.as_ref().map_or_else(
-            || implicit_enclosure(self.surface, Centred::of(self.b).mid),
-            |met| met.centre,
-        )
+    /// [`implicit_enclosure`] over `m`: held where `m` is the point box at
+    /// the box's centre.
+    pub(crate) fn value_at(&self, m: Box3) -> Interval {
+        let c = self.b.center();
+        let is = |i: Interval, c: f64| i.ends().and_then(Ends::point) == Some(c);
+        match &self.met {
+            Some(met) if is(m.x, c.x) && is(m.y, c.y) && is(m.z, c.z) => met.centre,
+            _ => implicit_enclosure(self.surface, m),
+        }
     }
 }
 
@@ -3483,7 +3492,7 @@ pub(super) mod tests {
     /// **A form read once over a box gives what its own functions give**:
     /// the gradient over the box and the value at the box's centre, on every kind with a form, a cone box off its gate among
     /// them, and on a face piece and a point as on a box. Red under the
-    /// centre's value taken over the box.
+    /// centre's value taken over the box, or answered at another point.
     #[test]
     fn a_form_read_once_gives_what_its_functions_give() {
         let up = |at| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
@@ -3511,6 +3520,8 @@ pub(super) mod tests {
                 .map(|i| i.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits())))
                 .collect::<Vec<_>>()
         };
+        // Off every centre but one box's own.
+        let aside = Box3::point_of(Point3::new(0.6, 0.3, 0.7));
         for surface in [plane, sphere(), cylinder(), torus, cone] {
             for b in [
                 boxed((0.5, 0.7), (0.25, 0.5), (0.75, 1.0)),
@@ -3525,10 +3536,13 @@ pub(super) mod tests {
                 };
                 let c = Box3::point_of(Point3::new(at(b.x), at(b.y), at(b.z)));
                 assert_eq!(
-                    [text(&once.gradient()), text(&[once.at_centre()])],
+                    [
+                        text(&once.gradient()),
+                        text(&[once.value_at(c), once.value_at(aside)]),
+                    ],
                     [
                         text(&implicit_gradient_enclosure(&surface, b)),
-                        text(&[implicit_enclosure(&surface, c)]),
+                        text(&[c, aside].map(|m| implicit_enclosure(&surface, m))),
                     ],
                     "{surface:?} over {b:?}"
                 );

@@ -245,8 +245,7 @@ pub(crate) fn bernstein_restriction_as_retired(
 /// coefficients, by at most 1.6× (3 ulp); at the trim bisection's
 /// halves all three agree to the bit. The other two are kept for what
 /// this one is not: `split_restrict` is the cut's fast form, `O(p²)`
-/// against `O(p³)`, sound beside it because its reader meets every cut
-/// with the whole cell's; `Grid::halved` is `super::derivative`'s
+/// against `O(p³)`, for a reader that absorbs its width; `Grid::halved` is `super::derivative`'s
 /// halving, generic over `T: Real` with exact `2⁻ʳ` steps, where this
 /// reads certification scalars only. The numbers are a dated
 /// measurement nothing computes with, so no row guards them; the table
@@ -338,9 +337,9 @@ fn step(x: Interval, y: Interval, (t, s): (Interval, Interval)) -> Interval {
 /// width.** Every reader of `derivative`'s cut pieces meets them with a
 /// second enclosure: SSI's cut box with the whole
 /// cell's, and `geom`'s `NurbsSurface::rect_jet` with the quotient rule
-/// over its pyramid-restricted net. SSI's box chain pads each piece's hull
-/// by its tube's rung, many times ε, where this widens it by some
-/// roundings. Unmet it is up to 417× wider per
+/// over its pyramid-restricted net. SSI's box chain pads each piece's
+/// hull, by its rung or, beside a node, by a share of its distance from the
+/// node, where this widens it by some roundings. Unmet it is up to 417× wider per
 /// coefficient than the pyramid on the same inputs (measured at
 /// `cut_pieces`), so a row read as it comes restricts at
 /// [`restrict_segment`].
