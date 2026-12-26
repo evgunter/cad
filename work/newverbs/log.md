@@ -550,3 +550,10 @@ Nothing dispatched.
   be made in the kernel, a document, Python and the viewer. Left of the
   draft: walls beside curved faces, and the checker that a part releases
   from its mould (`docs/DRAFT-DESIGN.md` DR6).
+- 2026-12-26 — **Three lanes started.** `newverbs/screw-coaxial` (a shank
+  of the thread's own radius, then a crest turned down, then a chamfer),
+  stacked on the square cut's frozen head rather than after its review: a
+  finding may move `screw_stand`, and that is cheaper than the wait.
+  `newverbs/draft-curved-neighbour` (a wall with a hole or a rounded edge),
+  and `newverbs/release-check` (DR6), which writes what is to be decided
+  first and builds after.
