@@ -39,7 +39,7 @@
 use crate::common;
 
 use common::asm;
-use pncad::document::Frame;
+
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::face_frame;
 use viewer::display::AdmissionFault;
@@ -128,7 +128,7 @@ fn the_exit_demo_walk() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: asm::where_b_stood(Frame::translation([0.03, 0.0, 0.0])),
+        frame: asm::where_b_stood(editor_core::test_support::shift([0.03, 0.0, 0.0])).into(),
     });
     let outcome = session.perform(SessionOp::CommitFreeMove { node: bench.post_b });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
