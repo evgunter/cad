@@ -62,9 +62,9 @@
 //! ([`crate::IntoCorner`]). A face of the edge that leaves it, at first
 //! order, to the other side of the face's tangent plane than the edge
 //! bends to passes through the face: a finding
-//! ([`IntoCornerRefused::Cross`]). A bend inside the band, or reading
-//! Zero, refuses naming the edge and the face
-//! ([`IntoCornerRefused::Narrow`]). No arm and no run is kept.
+//! ([`IntoCornerRefused::Cross`]). A bend inside the band refuses naming
+//! the edge and the face ([`IntoCornerRefused::InBand`]). No arm and no
+//! run is kept.
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! an edge into the corner of a face whose normal at the vertex does not
@@ -72,7 +72,11 @@
 //! read here: such an edge keeps no fact and refuses nothing, and the
 //! embedding question refuses its pair naming the vertex, as before; and
 //! an edge whose leaving, or whose lying inside the corner, the band
-//! leaves undecided at first order, which keeps no fact either.
+//! leaves undecided at first order, which keeps no fact either; and an
+//! edge whose bend reads Zero at both bounds: it stays within the band of
+//! the face along its arm, so it lies along the face rather than leaving
+//! into its corner (a line on a plane, a ruling on a cylinder), and it
+//! keeps no fact and refuses nothing, as before.
 
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
@@ -837,19 +841,17 @@ pub enum IntoCornerRefused {
     /// the corner's face than the edge bends to one order down: that face
     /// passes through the corner's face beside the vertex.
     Cross(FaceKey),
-    /// The edge's bend off the face reads Zero at both bounds of its arm
-    /// ([`TieGap::Zero`]), or in band, or differently at the two
-    /// ([`TieGap::InBand`]): whether it bends off the face, and to which
-    /// side, is not jet-determinate at this tolerance.
-    Narrow(TieGap),
+    /// The edge's bend off the face is in band at a bound of its arm, or
+    /// reads differently at the two: whether it bends off the face, and
+    /// to which side, is not jet-determinate at this tolerance.
+    InBand(Indeterminate),
 }
 
 impl IntoCornerRefused {
     /// **What this refusal is to a caller of the door whose result it
     /// refuses**: the class of its one ending at rest
     /// ([`Self::end`](crate::IntoCornerRefused::end)): a crossing a
-    /// defect, a bend in band ranked by its margin, and one that reads
-    /// Zero unbuilt (row 2).
+    /// defect, a bend in band ranked by its margin.
     ///
     /// # Errors
     ///
@@ -976,12 +978,13 @@ impl<T: Decide> CornerFace<T> {
     /// **The side `d` bends to off the face, where it leaves into this
     /// corner**: `None` where it does not (it leaves off the tangent
     /// plane, along a side of the corner, or outside it, or any of these
-    /// is undecided), or the face's normal section does not read.
+    /// is undecided), where it lies along the face (its bend reads Zero),
+    /// or where the face's normal section does not read.
     ///
     /// # Errors
     ///
-    /// [`IntoCornerRefused`]: a bend in band, at the two bounds apart, or
-    /// Zero; a face of `d`'s edge that leaves it to the other side.
+    /// [`IntoCornerRefused`]: a bend in band, or at the two bounds apart;
+    /// a face of `d`'s edge that leaves it to the other side.
     fn side_of(
         &self,
         body: &Body<T>,
@@ -1054,11 +1057,13 @@ impl<T: Decide> CornerFace<T> {
 /// `bounds`' extents from below and their reaches from above, acted on
 /// only where the two agree ([`geom_brep::decide_at_lever`]). `Positive`
 /// away from the face's material, `Negative` into it. `None` where the
-/// face's normal section does not read (a spline face).
+/// face's normal section does not read (a spline face), and where the
+/// bend reads Zero at both bounds: the edge stays within the band of the
+/// face along its arm, lying along it, and no side is read.
 ///
 /// # Errors
 ///
-/// [`IntoCornerRefused::Narrow`]: Zero at both bounds, in band, or apart.
+/// [`IntoCornerRefused::InBand`]: in band, or the two bounds apart.
 fn bend_off<T: Decide>(
     n: Vec3<T>,
     bend: crate::bound_side::FaceBend<T>,
@@ -1070,23 +1075,21 @@ fn bend_off<T: Decide>(
     let (below, above) = bounds.iter().fold((d.extent, d.reach), |(lo, hi), b| {
         (lo.min(b.extent), hi.min(b.reach))
     });
-    Some(
-        match geom_brep::decide_at_lever(
-            (
-                TiedVertexRead::IntoCornerBend,
-                TiedVertexRead::IntoCornerBendStraddle,
-            ),
-            geom_brep::LeverBounds::Between { below, above },
-            |lever| Margin::sagitta(k, lever),
-            band,
-        )
-        .map(|decided| decided.sign)
-        {
-            Ok(Sign::Zero) => Err(IntoCornerRefused::Narrow(TieGap::Zero)),
-            Ok(side) => Ok(side),
-            Err(raised) => Err(IntoCornerRefused::Narrow(TieGap::InBand(raised.erased()))),
-        },
+    match geom_brep::decide_at_lever(
+        (
+            TiedVertexRead::IntoCornerBend,
+            TiedVertexRead::IntoCornerBendStraddle,
+        ),
+        geom_brep::LeverBounds::Between { below, above },
+        |lever| Margin::sagitta(k, lever),
+        band,
     )
+    .map(|decided| decided.sign)
+    {
+        Ok(Sign::Zero) => None,
+        Ok(side) => Some(Ok(side)),
+        Err(raised) => Some(Err(IntoCornerRefused::InBand(raised.erased()))),
+    }
 }
 
 /// **The first of `faces` that leaves the edge to the other side of the
@@ -1715,7 +1718,7 @@ mod rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod into_corner_rows {
-    use super::{IntoCornerRefused, Leaving, TieGap, bend_off, crossed_by};
+    use super::{IntoCornerRefused, Leaving, bend_off, crossed_by};
     use crate::bound_side::FaceBend;
     use crate::entity::FaceKey;
     use geom_core::interval::Interval;
@@ -1865,11 +1868,12 @@ mod into_corner_rows {
     }
 
     /// **A bend inside the band refuses, naming the contact; none at all
-    /// reads Zero.** A line along a plane face's corner reads Zero
-    /// (`Narrow(Zero)`); an arc whose sagitta over the corner's `0.83` is
-    /// at the band's midpoint is refused in band; an arc that hugs a
-    /// hollow, its curvature the hollow's to within the band, likewise.
-    /// Red if an in-band bend is read as a side.
+    /// is no side.** A line along a plane face's corner reads Zero, lies
+    /// along the face, and keeps no fact and refuses nothing (`None`); an
+    /// arc whose sagitta over the corner's `0.83` is at the band's
+    /// midpoint is refused in band; an arc that hugs a hollow, its
+    /// curvature the hollow's to within the band, likewise. Red if an
+    /// in-band bend is read as a side, or a line on a plane is refused.
     #[test]
     fn a_bend_inside_the_band_refuses() {
         fn at<T: Decide>(what: &str) {
@@ -1879,25 +1883,15 @@ mod into_corner_rows {
             for (pose, map) in poses() {
                 let (_, n) = frame();
                 let flat = read::<T>(map, |_| FaceBend::Plane, Vec3::zero());
-                assert_eq!(
-                    flat,
-                    Some(Err(IntoCornerRefused::Narrow(TieGap::Zero))),
-                    "{what}, {pose}: a line on a plane"
-                );
+                assert_eq!(flat, None, "{what}, {pose}: a line on a plane");
                 let faint = read::<T>(map, |_| FaceBend::Plane, n * k);
                 assert!(
-                    matches!(
-                        faint,
-                        Some(Err(IntoCornerRefused::Narrow(TieGap::InBand(_))))
-                    ),
+                    matches!(faint, Some(Err(IntoCornerRefused::InBand(_)))),
                     "{what}, {pose}: {faint:?}"
                 );
                 let hugging = read::<T>(map, |p| sphere(p(-n), 0.37), n * (1.0 / 0.37 + k));
                 assert!(
-                    matches!(
-                        hugging,
-                        Some(Err(IntoCornerRefused::Narrow(TieGap::InBand(_))))
-                    ),
+                    matches!(hugging, Some(Err(IntoCornerRefused::InBand(_)))),
                     "{what}, {pose}: {hugging:?}"
                 );
             }

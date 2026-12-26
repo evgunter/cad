@@ -82,4 +82,4 @@ Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one
 ## `SplineSideWhy`, under `SplineSideUnread` (2026-12-25)
 
 `topo::SplineSideWhy` under `ValidationError::SplineSideUnread { why }`: `NotFound`, `NoOneRegion`, `RanOut`, `Unlifted` or `Chain`, of which `NoOneRegion` is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/spline_trim.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
-`topo::IntoCornerRefused` under `ValidationError::EdgeIntoCornerUnparted { cause }` is another of the same kind, argued beside its declaration (`crates/topo/src/tied_vertex.rs`): `Cross` (a face of an edge into another face's corner passes through that face) or `Narrow` (the edge's bend off the face is not decided past the band).
+`topo::IntoCornerRefused` under `ValidationError::EdgeIntoCornerUnparted { cause }` is another of the same kind, argued beside its declaration (`crates/topo/src/tied_vertex.rs`): `Cross` (a face of an edge into another face's corner passes through that face) or `InBand` (the edge's bend off the face is not decided past the band).

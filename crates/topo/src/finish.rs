@@ -3642,10 +3642,6 @@ pub(crate) mod standing_tests {
             "two sides within the zero of each other: no act reads a lune that narrow yet",
         ),
         (
-            "EdgeIntoCornerUnparted/Narrow(Zero)",
-            "an edge within the zero of a face it leaves into: no act reads a gap that narrow yet",
-        ),
-        (
             "LoopSelfMeetingUndecided/Tied/CurveAlike",
             "two parts of a boundary that curve alike, as the tie's",
         ),

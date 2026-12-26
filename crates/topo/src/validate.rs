@@ -3660,7 +3660,7 @@ impl crate::TieRefused {
 }
 
 /// The move an edge into a corner whose bend is not decided names
-/// ([`crate::IntoCornerRefused::Narrow`]).
+/// ([`crate::IntoCornerRefused::InBand`]).
 macro_rules! into_corner_move {
     () => {
         "so the edge either clearly leaves the face's tangent plane at the vertex or clearly \
@@ -3683,20 +3683,12 @@ impl crate::IntoCornerRefused {
     /// **The ending of an edge into a corner's refusal**: a face that
     /// passes through another is a defect, as every boundary that crosses
     /// itself is; a bend in band ends as [`INTO_CORNER_BEND`] gives it,
-    /// ranked by its margin; one that reads Zero ends in its move and
-    /// stands unbuilt (row 2), as two edges so near do
-    /// ([`crate::TieGap::Zero`]).
+    /// ranked by its margin.
     pub(crate) fn end(&self) -> geom_brep::recourse::End<'_> {
         use geom_brep::recourse::End;
         match self {
             Self::Cross(_) => End::Defect,
-            Self::Narrow(crate::TieGap::InBand(source)) => {
-                End::Sized(INTO_CORNER_BEND, RefusedArm::Undecided(source))
-            }
-            Self::Narrow(crate::TieGap::Zero) => End::Text(
-                geom_core::move_recourse!(into_corner_move!()).into(),
-                Ok(Refusal::Limit),
-            ),
+            Self::InBand(source) => End::Sized(INTO_CORNER_BEND, RefusedArm::Undecided(source)),
         }
     }
 }
@@ -6387,14 +6379,7 @@ impl ValidationError {
                      edge passes through that face beside the vertex{}",
                     tail(&cause.end().render(door))
                 ),
-                crate::IntoCornerRefused::Narrow(crate::TieGap::Zero) => write!(
-                    f,
-                    "an edge leaves a vertex along a face it touches there and stays within the \
-                     tolerance of the face beside it, so what lies between them is too thin to \
-                     build{}",
-                    tail(&cause.end().render(door))
-                ),
-                crate::IntoCornerRefused::Narrow(crate::TieGap::InBand(_)) => write!(
+                crate::IntoCornerRefused::InBand(_) => write!(
                     f,
                     concat!(
                         geom_core::undecided!(
