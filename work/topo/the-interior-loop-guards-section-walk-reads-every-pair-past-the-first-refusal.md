@@ -23,6 +23,9 @@ about 60 s where it ran about 11. The refusal it pins (`NotTransverse`
 at the rim, an exact zero) is unchanged. The pin is 100 on PR 7414,
 with this row cited.
 
+Since PR 10503 the walk leaves no record of a pair it reads clear, and
+that row counts no reading of the walk's, so it does not see this cost.
+
 ## Cause, measured
 
 `crates/topo/src/boolean/ops.rs` `crossings_section_pairs`, the

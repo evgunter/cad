@@ -301,11 +301,11 @@ impl Ends {
             },
             // Along a ruling, away from the apex or toward it, a face ends
             // at an edge unless it ends at the apex.
-            (Surface::Cone { frame, half_angle }, FaceEnds::Axial(z)) => Self {
+            (Surface::Cone { frame, slope }, FaceEnds::Axial(z)) => Self {
                 origin: frame.origin(),
                 dirs: [frame.axis(), zero, zero],
                 ends: both(0, z, 0.0, &|h| {
-                    Ok(positive(h.abs())?.then(|| 1.0 / half_angle.cos()))
+                    Ok(positive(h.abs())?.then(|| 1.0 / slope.cos()))
                 })?
                 .into(),
             },

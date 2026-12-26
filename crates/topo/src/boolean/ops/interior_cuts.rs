@@ -32,6 +32,7 @@
 use std::collections::BTreeSet;
 
 use geom_core::decision::Escalation;
+use geom_core::k_stats::asked_bare;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::super::section_cert::Refusal as SectionRefusal;
@@ -65,6 +66,8 @@ geom_core::decisions! {
         LoopSide,
         /// A loop stands off the tube in height.
         LoopHeight,
+        /// A loop crosses the meridian, asked of both sides together.
+        LoopCrosses,
     }
 }
 
@@ -79,7 +82,8 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::Half
             | Self::LoopHalf
             | Self::LoopSide
-            | Self::LoopHeight => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopHeight
+            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -656,6 +660,11 @@ pub(super) enum LoopTubeRefusal {
 /// by their extents from the sphere's centre
 /// ([`geom_brep::SsiLaneOf::extents_along`]), `along_h` and `along_k`.
 ///
+/// Whether the loop crosses is one question
+/// ([`InteriorCutRead::LoopCrosses`]): which pieces show it, and which
+/// were read in band ahead of them, are on no record, and nothing here
+/// goes on from them.
+///
 /// # Errors
 ///
 /// A piece whose extent takes no one side of the half-plane's edge; the
@@ -676,15 +685,15 @@ pub(super) fn read_loop_tube<T: Decide>(
         }
     }
     let side = extent(InteriorCutRead::LoopSide);
-    Ok(
-        if some_piece_wholly(along_k, Sign::Positive, side)?
-            && some_piece_wholly(along_k, Sign::Negative, side)?
-        {
-            Ok(())
-        } else {
-            Err(LoopTubeRefusal::NoCrossing)
-        },
-    )
+    let crosses = asked_bare(InteriorCutRead::LoopCrosses, || {
+        Ok(some_piece_wholly(along_k, Sign::Positive, side)?
+            && some_piece_wholly(along_k, Sign::Negative, side)?)
+    })?;
+    Ok(if crosses {
+        Ok(())
+    } else {
+        Err(LoopTubeRefusal::NoCrossing)
+    })
 }
 
 /// **A height on the half-meridian against a loop's tube**, by the
@@ -704,9 +713,8 @@ pub(super) fn height_against_tube<T: Decide>(
     common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            // A position, and no bound that shrinks with the box
-            // (`geom_core::Allowance`).
-            Margin::of(height).less(end),
+            // A position, which a smaller box may move either way.
+            Margin::of(height).less_unsettled(end),
             band,
         )
     })
@@ -767,6 +775,19 @@ mod loop_tube_rows {
     fn place(tube: &Tube, height: f64) -> Sign {
         let band = Band::linear(Tol::witness()).unwrap();
         height_against_tube(&extents(tube, Vec3::new(0.0, 0.0, 1.0)), height, band).unwrap()
+    }
+
+    /// **A height in band of a tube piece's end is no final refusal**: over
+    /// a box the end is a position, which a smaller box may move either way,
+    /// so a height 5 nm over it may be decided there. Red where the end is
+    /// read as a bound that only shrinks.
+    #[test]
+    fn a_height_in_band_of_a_tubes_end_is_not_final() {
+        use geom_core::{Interval, Real as _};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let got = height_against_tube(&[(-1.0, 0.0)], Interval::from_f64(5e-9), band);
+        let why = got.unwrap_err().erased();
+        assert!(why.in_band() && !why.terminal_sliver, "{why:?}");
     }
 
     /// **An extent's two ends are its box's least and greatest corners**
@@ -888,3 +909,7 @@ mod loop_tube_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "loop_crosses_question_rows.rs"]
+mod loop_crosses_question_rows;

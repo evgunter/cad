@@ -1,0 +1,40 @@
+---
+id: a-cut-of-an-l-whose-walls-draw-equal-flips-the-order-of-the-joins-pairs
+kind: issue
+title: A cut of an L whose walls draw equal certifies on no leaf. The join orders two germ pairs by the difference of their chords, and the order turns though the body does not
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+Found driving PR 11024's sketches past the extrusion, read on its branch at
+`1dd80bc37b`.
+
+**The document.** The L `(0,0) (2,0) (2,1) (x,1) (x,2) (0,2)`, `x = 1 + s`,
+extruded 1 m, its lower half cut off by a slab, `s = 0 ± 1e-3`. It builds at
+`f64` at both ends, the quarters and the middle. Over the box no leaf of 12
+certifies: 10 are refused as a flip of `topo::GermJoinRead::Nearest` and 2 on
+budget. With the wall at `x = 1.2` it certifies in one leaf.
+
+**The reading.** `boolean::join::first_pair` commits one of a round's germ
+pairs, the nearest by its chord (`nearest_sign`), through `argmin_decided`. At
+`x = 1` the shelf and the wall are the same length, so which of their two pairs
+is the nearer turns inside the box, and the cut body does not change.
+
+Where the round is all mutual, `first_pair`'s doc proves that the matching is
+the same whichever pair goes first, and passes `FreeOf::Band`. The order is
+still decided, and its verdict stands on the node. **Not checked**: that these
+rounds are all mutual.
+
+**Also stopped by it**, at the same box: the L by its shelf, by both, and
+turned by the 3-4-5 angle; the T by its stem's width and by its place; the U by
+its slot's width and depth; a two-tread step; a cross by its arm's width; and
+a plate with a square hole, by one side of the hole.
+
+**Done** when the L certifies after the cut wherever nothing else stops it,
+with a row that is red without the cure; when each round that is not all mutual
+still refuses what it refuses now; and when the two other callers that tell
+`argmin_decided` their order is free (`link.rs`, `FreeOf::Ties`; `shell.rs`,
+`FreeOf::Band`) have each a verdict on whether they record an order that their
+own argument calls free.

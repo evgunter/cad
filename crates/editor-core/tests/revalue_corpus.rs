@@ -147,8 +147,8 @@ struct Tally {
     drifted: usize,
     /// Those whose DAG reached an opaque value.
     opaque: usize,
-    /// Those the `p0` build's numeric channel left indeterminate over a real
-    /// margin: where a session that discharges as it decides could prove
+    /// Those of a decision that the `p0` build's numeric channel left
+    /// indeterminate over a real margin ([`Decision::answered`]): where a session that discharges as it decides could prove
     /// `Zero` ([`session`]).
     escalated: usize,
     /// Predicates whose re-valued margin is not the `p1` build's.
@@ -650,7 +650,7 @@ fn tally<'a>(
         found.compared += 1;
         // A NaN margin is a domain violation, which no session
         // discharges.
-        if a.sign.is_none() && !a.value.is_some_and(f64::is_nan) {
+        if !a.answered && !a.value.is_some_and(f64::is_nan) {
             found.escalated += 1;
         }
         *found.seen.entry(a.predicate).or_default() += 1;
@@ -1003,27 +1003,42 @@ fn holds_until_parting(
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
 /// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
 /// whether the plate, whose holes are arcs, leans
-/// (`sweep::ExtrusionRead::Obliquity`).
+/// (`sweep::ExtrusionRead::Obliquity`). What settles a pair of the
+/// profile's segments is among the steps, and the pair's answer among the
+/// choices (`profile::Gate::SegmentsMeet`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3986, 7298, 2522, 2477],
+        [3898, 7298, 2610, 2477],
         (
             PerRow {
-                at_1e6: 2796,
-                at_1e9: 2814,
-                at_least: 2803,
+                at_1e6: 2727,
+                at_1e9: 2743,
+                at_least: 2734,
             },
-            &[(
-                "F73",
-                PerRow {
-                    at_1e6: 1,
-                    at_1e9: 1,
-                    at_least: 1,
-                },
-                PerRow::default(),
-            )],
+            &[
+                (
+                    "F73",
+                    PerRow {
+                        at_1e6: 1,
+                        at_1e9: 1,
+                        at_least: 1,
+                    },
+                    PerRow::default(),
+                ),
+                // A pair settled by one reading at the nominal and by another
+                // where it moved.
+                (
+                    "profile::Gate::SegmentsMeet",
+                    PerRow {
+                        at_1e6: 10,
+                        at_1e9: 10,
+                        at_least: 10,
+                    },
+                    PerRow::default(),
+                ),
+            ],
         ),
         &[],
         (
@@ -1052,12 +1067,12 @@ fn revalue_plate_param_apart_to_its_parting() {
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2524, 3926, 2970, 3915],
+        [2480, 3926, 3014, 3915],
         (
             PerRow {
-                at_1e6: 1699,
-                at_1e9: 1694,
-                at_least: 1726,
+                at_1e6: 1668,
+                at_1e9: 1663,
+                at_least: 1695,
             },
             &[(
                 "F54",
@@ -1296,7 +1311,7 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
         [
             x - Sym::from_f64(x.value()),
             x - at(d) * at(d),
-            x - Sym::from_computed(x.value()),
+            x - Sym::<f64>::from_computed(x.value()),
         ]
     };
     let p1: Vec<Decision> = session(|| {
@@ -1563,7 +1578,7 @@ fn a_laundering_past_a_turned_step_is_counted_unread() {
                 let _ = decide(Asked::ReaderTie, Sym::param(w, d) - Sym::from_f64(0.25));
                 let _ = decide(Asked::Step, x);
                 let _ = decide(Asked::StepLaundered, xx - Sym::from_f64(xx.value()));
-                let _ = decide(Asked::OffLast, Sym::from_computed(xx.value()));
+                let _ = decide(Asked::OffLast, Sym::<f64>::from_computed(xx.value()));
             });
         })
         .1

@@ -2,10 +2,13 @@
 id: an-escalated-census-finding-names-no-pair
 kind: issue
 title: An escalated at-rest census finding names no pair, so it cannot be carried or matched to the pair it is about
-status: open
+status: closed
 opened: 2026-10-16
 priority: P1
 cost: M
+closed: 2026-12-25
+branch: censusread/a-finding-names-its-pair
+pr: 11042
 ---
 
 An at-rest face pair the census reads in the sliver band escalates as
@@ -58,3 +61,24 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the reader is not told which two cells are meant, and a host reports
   the finding again beside its part's.
+
+## Closed (2026-12-25)
+
+`CensusEscalated` carries the two cells `a` and `b`, and a cell that did not
+read on the way to deciding a pair is `CensusSubject::CellOfPair`, with that
+pair. The census builds both from the pair it is reading
+(`crates/topo/src/census/pair_findings.rs`). `census_finding_solids` places
+them by the pair, so the in-arrival discard takes a re-found escalation, and
+the double report ends: `intent_part_census_seam`'s
+`an_escalation_in_a_part_is_reported_once_as_the_parts` pins it on a cube
+standing on a corner in the band of a block's top.
+
+The host discards by arrival, which is `crates/editor-core/ASSEMBLY.md`'s
+rule, and compares nothing with what the part reported. So an escalation
+that only the placed copy has (the turn rounds a margin into the band) is
+discarded too, as every other finding inside one arrival is: the part's own
+census decided its insides.
+
+The finding's sentence says the two cells by kind. Which two they are, in
+the document's names, is
+`work/atrest/a-could-not-look-finding-says-the-kinds-of-its-cells-and-not-which.md`.

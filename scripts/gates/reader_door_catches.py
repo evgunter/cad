@@ -30,7 +30,7 @@ read, and what none of them can see):
   propagate an `Err`; or an `Unanswered`'s attempts read
   (`.into_attempts()`).
 
-`check_unlogged`, `unlogged`, `detached` and `map_detached` (and
+`check_unlogged`, `unlogged`, `detached`, `map_detached` and `sealed` (and
 `profile`'s `gate::check_unlogged`) are named items, so clippy holds
 them (`clippy.toml`'s `disallowed-methods`), whatever form the call's
 outcome is caught in. One `NAMED <file> <line> <item>` line per call,
@@ -38,7 +38,10 @@ homes included, is printed for the gate's check that the call's `fn`
 carries its `#[expect(clippy::disallowed_methods, reason = "reader door,
 …")]` (CI's clippy force-warns the lint for the conic census, so clippy
 alone does not hold a new call there). Ladders answering past a kept
-rung are `any-climb-pins`'.
+rung are `any-climb-pins`'. One `LETGO <file> <line> detached` line is
+printed beside it where the run's recording is let go in the same statement,
+bound to a `_` name or left behind by `.0`: `k_stats::Sealed::dropped_under` is
+the door for that, and names the ledger row that argues it.
 """
 import re
 import sys
@@ -48,12 +51,15 @@ LOGGED_DOORS = (
     "decide_positive", "decide_negative", "decide_nonzero", "decide_nonzero_reported",
     "decide_magnitude", "decide_magnitude_reported", "decide_across",
     "decide_across_reported", "decide_across_served", "decide_passing", "decide_bound",
-    "decide_bound_flagged", "prove", "param_order",
+    "decide_bound_flagged", "decide_past", "decide_past_between", "prove", "param_order",
     "gate_measured", "check_residual", "require_zero", "require_extent",
     "gap_is_zero", "signed_is_zero",
 )
 # The items clippy holds by name.
-NAMED_ITEMS = ("check_unlogged", "unlogged_but_escalations", "unlogged", "detached", "map_detached")
+NAMED_ITEMS = ("check_unlogged", "unlogged_but_escalations", "unlogged", "detached", "map_detached", "sealed")
+# A held run whose recording is let go where it is taken: the pair's first
+# half alone bound, or read off the call.
+LET_GO = re.compile(r"let\s*\(\s*(?:mut\s+)?\w+\s*,\s*_\w*\s*\)\s*(?::[^=;]*)?=\s*$")
 # The carriers of an unanswered question: the path a pattern goes through,
 # and the variants it names there.
 UNANSWERED = (("Unanswered::", r"\w+"), ("SideUnread::", r"(?:InBand|Fallback)\b"))
@@ -279,6 +285,11 @@ def main(argv):
             if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
                 continue
             print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
+            if m.group(1) == "detached" and path not in HOMES and (
+                LET_GO.search(text[: m.start()][-200:])
+                or re.match(r"\s*\.\s*0\b", text[close(text, m.end() - 1) + 1 :][:80])
+            ):
+                print(f"LETGO {path} {line_at(starts, m.start())} detached")
         # An alias of a named item (`use … detached as held_run`) is a
         # call clippy resolves and this gate would not: red where it is
         # written (it stands in no fn, so it carries no reason). A named
