@@ -6,7 +6,7 @@ status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
-closed: 2026-12-24
+closed: 2026-12-26
 pr: 10328
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/spheroid-kind
@@ -173,7 +173,7 @@ orchestrator's call.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 
-## Closed (2026-12-24)
+## Closed (2026-12-26)
 
 PR 10328, which says where it departs from this row. The kind's facts
 are in the code's own docs: its chart and inverse in
@@ -192,7 +192,9 @@ leaves, each on its own row:
   `a-spheroid-writes-exact-step-as-a-surface-of-revolution`,
   `a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`;
 - offsets, blends and sections with a curved face:
-  `a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face`.
+  `a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face`;
+- the residual's form at `Sym`:
+  `a-spheroids-residual-at-sym-is-a-max-no-form-sees-through`.
 
 Two readings of the kind are not what a sphere's are, for whoever builds
 on it. The chart's inverse of a point off the surface names no foot, and
