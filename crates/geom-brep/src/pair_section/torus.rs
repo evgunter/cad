@@ -1380,7 +1380,8 @@ fn tori_tangent_parallel<T: Decide>(rings: [Ring<T>; 2]) -> Result<Curve3<T>, Se
 /// **The parallel two coaxial tori are tangent along**, with the margins
 /// that decided it, the coaxiality's and the tube row's jointly; `None`
 /// for tori in any other pose, for two records of one torus, and for a
-/// pair that is not two tori. Off a common axis it reads no gap between
+/// pair that is not two tori. Beside it, whether they are decided on one
+/// axis. Off a common axis it reads no gap between
 /// the tubes, so an undecided one refuses nothing here.
 ///
 /// # Errors
@@ -1390,24 +1391,22 @@ pub(super) fn coaxial_tori_tangent<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
+) -> Result<(Option<(Curve3<T>, MarginDiag)>, bool), SectionError> {
     let read = match ToriAxes::read(a, b, band) {
-        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok(None),
+        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok((None, false)),
         Some(read) => read?,
     };
     match read.axes {
         AxisPose::Coaxial { slack, margin } => {
             let (_, (sign, tube)) = coaxial_tube_rows(read.rings, slack, band)?;
             if sign != Sign::Zero {
-                return Ok(None);
+                return Ok((None, true));
             }
-            Ok(Some((
-                tori_tangent_parallel(read.rings)?,
-                margin.jointly(tube),
-            )))
+            let circle = tori_tangent_parallel(read.rings)?;
+            Ok((Some((circle, margin.jointly(tube))), true))
         }
         AxisPose::Undecided(diag) => Err(SectionError::Escalated(crate::SectionMargin::pose(diag))),
-        AxisPose::Parallel { .. } | AxisPose::Other => Ok(None),
+        AxisPose::Parallel { .. } | AxisPose::Other => Ok((None, false)),
     }
 }
 

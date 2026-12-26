@@ -219,6 +219,8 @@ mod m7_8_plane_nurbs_edge;
 mod m8_f67_r1_probes;
 #[path = "marched_windings.rs"]
 mod marched_windings;
+#[path = "no_tangent_curve_is_an_answer_only_where_a_pose_is_decided.rs"]
+mod no_tangent_curve_is_an_answer_only_where_a_pose_is_decided;
 #[path = "off_coaxial_drift_oracle.rs"]
 mod off_coaxial_drift_oracle;
 #[path = "offa_r1_probes.rs"]

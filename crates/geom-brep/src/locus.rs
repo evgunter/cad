@@ -98,6 +98,9 @@ pub enum TangentLocusError {
     Unsupported {
         /// Why the configuration has no closed-form locus.
         what: &'static str,
+        /// The definite reading that says so, where one does; `None` where
+        /// no reading of the pair is built.
+        crossed: Option<Crossed>,
     },
 }
 
@@ -350,7 +353,6 @@ fn closed_form_locus<T: Decide>(
             let pending = Pending::Cylinders {
                 radii: (r1, r2),
                 dirs: (a1, a2),
-                lines: (line1, line2),
                 axes,
             };
             (Some(pending), read)
@@ -360,13 +362,16 @@ fn closed_form_locus<T: Decide>(
             Err(TangentLocusError::Unsupported {
                 what: "the closed-form tangent-locus lane holds plane×cylinder and parallel \
                        cylinder pairs only (the DEV-1 certified set)",
+                crossed: None,
             }),
         ),
     }
 }
 
 /// **Why the closed-form lane holds no line for two carriers it reads**,
-/// where the reason is a definite reading ([`carriers_crossed`]).
+/// where the reason is a definite reading
+/// ([`TangentLocusError::Unsupported`]). It holds at every member of a box
+/// that decides it, so the two touch along no curve at any.
 #[derive(Clone, Copy, Debug)]
 pub enum Crossed {
     /// A plane and a cylinder whose axis definitely leaves the plane's
@@ -381,40 +386,6 @@ pub enum Crossed {
     /// anywhere, at one point of it, the axes `r1 + r2` apart there;
     /// at `|r1 − r2|` they are tangent at that point and cross beside it.
     Skew,
-}
-
-/// **The reading behind [`TangentLocusError::Unsupported`] for a plane
-/// and a cylinder or two cylinders**, at `reach`: the lane's own tilt
-/// or axes row, decided nonzero. `None` for any other kinds, and where
-/// the row reads Zero or in the band: only a definite reading says the
-/// pair is crossed.
-#[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the closed form is read here only for whether its carriers cross; its decisions are the locus reader's, recorded where it reads"
-)]
-pub fn carriers_crossed<T: Decide>(
-    a: &geom::Surface<T>,
-    b: &geom::Surface<T>,
-    reach: ExtentBall<T>,
-    band: Band,
-) -> Option<Crossed> {
-    let reach = &Reach::Ball(reach);
-    // The lane's own readings, re-read here for what they decided: their
-    // log stands with the reading that consumed it.
-    let (pending, _) =
-        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
-    let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
-    match pending? {
-        Pending::PlaneCylinder { frame, .. } => {
-            nonzero(ruled_parallel(&frame, band)).map(Crossed::Tilted)
-        }
-        Pending::Cylinders {
-            lines: (line1, line2),
-            ..
-        } => nonzero(cylinder_axes_parallel_reported(reach, line1, line2, band))
-            .map(|_| Crossed::Skew),
-    }
 }
 
 /// The plane×cylinder arm on `frame`: the tilt row, then the gap row.
@@ -468,6 +439,7 @@ fn plane_cylinder_locus<T: Decide>(
         None => Err(TangentLocusError::Unsupported {
             what: "plane×cylinder tangency is closed-form only along a ruling — \
                    the axis must lie in the plane's direction space",
+            crossed: Some(Crossed::Tilted(parallel)),
         }),
     }
 }
@@ -508,6 +480,7 @@ fn cylinders_locus<T: Decide>(
                 what: "cylinder×cylinder tangency is closed-form only for PARALLEL \
                        axes (the generator line); skew/crossing axes are outside \
                        the lane",
+                crossed: Some(Crossed::Skew),
             });
         }
         Err(diag) => {
@@ -561,6 +534,7 @@ fn cylinders_locus<T: Decide>(
                     return Err(TangentLocusError::Unsupported {
                         what: "coaxial equal-radius cylinders have no isolated tangent \
                                generator (conformal contact is Rest, not Tangent)",
+                        crossed: None,
                     });
                 }
             }
@@ -577,6 +551,7 @@ fn cylinders_locus<T: Decide>(
                 return Err(TangentLocusError::Unsupported {
                     what: "equal-radius internal tangency contradicts the definite axis offset \
                            — no closed-form generator",
+                    crossed: None,
                 });
             };
             let sign: T = side.unit();
@@ -604,7 +579,6 @@ enum Pending<T: Real> {
     Cylinders {
         radii: (T, T),
         dirs: (Vec3<T>, Vec3<T>),
-        lines: (geom::Line<T>, geom::Line<T>),
         axes: ParallelAxes<T>,
     },
 }

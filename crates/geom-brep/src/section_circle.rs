@@ -599,7 +599,7 @@ mod tests {
 
     fn coaxial(a: &Surface<f64>, b: &Surface<f64>) -> bool {
         crate::coaxial_tangent(a, b, fixture_lever(10.0), band())
-            .is_ok_and(|circle| circle.is_some())
+            .is_ok_and(|read| read.along().is_some())
     }
 
     /// **The circle is the pipe's own section at the joint**, in either
