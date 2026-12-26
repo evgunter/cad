@@ -1969,3 +1969,6 @@ mod what_a_band_adds_is_read_whole;
 
 #[path = "ops_beside_a_blocks_own_seat.rs"]
 mod ops_beside_a_blocks_own_seat;
+
+#[path = "a_table_of_wedges_on_one_line.rs"]
+mod a_table_of_wedges_on_one_line;

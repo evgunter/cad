@@ -2,8 +2,9 @@
 id: recl-reads-one-wedge-pair-at-a-time-on-a-contact-line
 kind: issue
 title: recl_edges reads each wedge pair on a contact line apart, where one line cone of each solid would hold every wedge
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -41,3 +42,17 @@ Does the code say why the wedges are read apart? Yes, in `recl_edges`' many-ment
 What the arm does with the pairs also depends on the pairing. Each germ keeps its wedge indices, and `crossed` counts the germs per wedge to choose the flanker (`onto_inside`) where one wedge crosses two of the other's. More than one germ on the ray is allowed only on a slit's line (`slit_line`), and otherwise refuses `CrossingsAlongAContactLine`. So a line cone built once per solid would still have to answer per wedge for that placing.
 
 A touch is the case the comments leave out: the closure's comment ("blind to its other edges' wedges") and the two notes further down ("blind to the other touch") concern touches, not crossings. The next step is likely narrower than the row states: only the touch reading would gain from one cone.
+
+## Closed, 2026-12-26 (PR 11429)
+
+The touch reading takes one line cone of each solid now, of every sector that holds
+the line at any of its vertices at the point (`recl::line_sheets`,
+`EdgeEdge::touch`): every wedge on the ray, and each plane face that holds it. So a
+meet of two solids that each stand on the line in two wedges records the touch that
+it leaves, which it did not
+(`crates/sweep/tests/ops_beside_a_blocks_own_seat.rs`).
+
+The crossings are read apart, and that is the right construction: a germ cuts one
+vertex's own boundary, and a wedge that crosses two of the other solid's has a germ
+with each. One cone for both would read two crossings along the line and refuse.
+`resolve_edge_edge`'s doc says so.

@@ -158,15 +158,16 @@ fn a_post_on_a_slabs_wall_unites_in_either_order() {
             (0.47, 1.63),
         ),
     ];
-    let united = |order: [usize; 5]| {
+    // Counted apart from the kernel, a layer of `z` at a time, from the
+    // outlines' areas with each arc cut into chords, to its limit.
+    let whole = 6.540_465_532_5;
+    for order in [[4, 2, 3, 0, 1], [0, 3, 4, 2, 1]] {
         order[1..]
             .iter()
             .fold(pieces[order[0]].clone(), |body, &i| {
                 let tag = format!("{order:?} at {i}");
-                built(&tag, topo::union(&body, &pieces[i], tol), None)
-            })
-    };
-    let volume = |order| topo::test_support::pinned_volume("united", &united(order), tol).volume;
-    let (met, other) = (volume([4, 2, 3, 0, 1]), volume([0, 3, 4, 2, 1]));
-    assert!((met - other).abs() <= 1e-9, "{met} against {other}");
+                let want = (i == order[4]).then_some(whole);
+                built(&tag, topo::union(&body, &pieces[i], tol), want)
+            });
+    }
 }

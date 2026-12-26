@@ -3461,8 +3461,8 @@ pub(super) fn every_holds<const N: usize>(
 /// **Whether any one of a disjunction's readings holds**, as a ladder
 /// over them ([`climb`], [`Answering::Any`]): [`every_holds`]'s dual,
 /// a reading that holds answering `true`.
-fn any_holds<const N: usize>(
-    readings: [&dyn Fn() -> Result<bool, BooleanError>; N],
+pub(super) fn any_holds<R: Fn() -> Result<bool, BooleanError>>(
+    readings: impl IntoIterator<Item = R>,
 ) -> Result<bool, BooleanError> {
     // any-climb: pin — a_conjunction_answers_past_a_margin_and_never_past_a_fault
     let climbed = climb(Answering::Any, readings, |read| {
