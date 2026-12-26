@@ -38,6 +38,17 @@ In `plate.rs`, its own `insert` and `declare` are the two helpers that go; the m
 each. The insert and declare helpers go, `declare` and `measure` answer the
 ids that they mint, and a door that reads the document mid-way
 (`Placed::of`, `corner_frame`, `evaluate`) takes `rec.doc()`. Two small
-helpers stay, for a copy in the world and for the product. `assembly` is
-not done: its documents pass between a store, edits and refusals that the
+helpers stay: one for a copy in the world, and `slab`, which is `prism`
+answering the profile too, by whose pieces the scene names walls. The product
+of several bodies is `product_of` in `world.rs`. `assembly` is not done: its documents pass between a store, edits and refusals that the
 scene shows, and its authoring half was changed in place.
+
+## Done in the first part (2026-12-26)
+
+`impeller`, `heatsink` and `diefillet` are written through `Recording`, and so are the helpers they share in `demos/tour/src/world.rs`, each of which takes a `&mut Recording`: `prism` (an outline and its holes, swept), `seat` (a body placed on another), `on_axis` and `product_in_world` (the copy in the world, set as the product). `with_product` is `product_in_world` for a document already finished, which is what a gallery document has. `soapdish` uses the same helpers. The result reads better, and what is still awkward is on the pydoor row.
+
+A document scene has a `build_doc` that answers a `Result`, and one function beside it that panics with the refusal's own words.
+
+What the reading above had wrong or left out: a scene can hand its own part-way evaluation the one before it as a prior, so `served_from` is not missed. `against` does need a `Recording` form, which is `seat`: three scenes wrote its three statements out, and `plate`, `checks`, `clevis` and `teapot` would. It answers the space beside the copy, for a scene that repeats the copy in it.
+
+Left: `bracket`, `checks`, `ring`, `tubewall`, `assembly`, `plate` (with its assertion read-back), `teapot` and `clevis`; and `adapter` and `skinned`, which insert through `Recording` and still write the gallery's `place_in_world` and `set_product` pair, for which they have `with_product`. The helpers of `world.rs` that answer a new document (`place_in_world`, `in_world_by`, `against`, `set_product`) go when their last caller has moved. `teapot` and `checks` set a product of several bodies, for which there is `product_of`.

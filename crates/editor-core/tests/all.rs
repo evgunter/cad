@@ -127,6 +127,8 @@ mod a_readers_log_follows_from_what_it_reads;
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
 mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
+#[path = "a_round_ellipses_circle_answers_for_its_zero.rs"]
+mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]

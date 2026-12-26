@@ -106,11 +106,10 @@ use pncad::analysis::{
 };
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    AssertionRelation, Bodies, BodyRead, CancelToken, ClearanceBounds, Coord, Dimension,
-    Distribution, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FrameMove, FreeVar,
-    LoopProgram, Mate, MeasurePrimitive, Node, Operand, Placed, ProfileDoc, ProfileProgram,
-    RecipeNodeId, Recording, SitedRef, TargetAxis, VarDecl, VarId, VarName, apply, corner_frame,
-    evaluate, moved_frame,
+    AssertionRelation, BodyRead, CancelToken, ClearanceBounds, Coord, Dimension, Distribution,
+    DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FrameMove, FreeVar, LoopProgram, Mate,
+    MeasurePrimitive, Node, Operand, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SitedRef, TargetAxis, VarDecl, VarId, VarName, apply, corner_frame, evaluate, moved_frame,
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
@@ -372,7 +371,8 @@ fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")
 }
 
-/// A profile of `loops` on its own `xy`, and its extrude.
+/// A profile of `loops` on its own `xy`, and its extrude. Both are
+/// answered, since [`joint`] names walls by the profile's pieces.
 fn slab(
     rec: &mut Recording<ProfileProgram>,
     loops: Vec<LoopProgram<Formula>>,
@@ -403,23 +403,6 @@ fn copy(rec: &mut Recording<ProfileProgram>, body: RecipeNodeId, placed: Placed)
         placed.bundle(),
     ))
     .expect("the copy is placed")
-}
-
-/// **`product` side by side, as what the document makes.**
-fn deliver(rec: &mut Recording<ProfileProgram>, product: impl IntoIterator<Item = RecipeNodeId>) {
-    let members = product
-        .into_iter()
-        .map(|copy| BodyRead::plain(Operand::Node(copy)))
-        .collect();
-    let all = rec
-        .insert(Node::Assemble {
-            members: Bodies::spelled(members),
-        })
-        .expect("the copies assemble");
-    rec.apply(DocEdit::SetProduct {
-        product: Some(Operand::Node(all)),
-    })
-    .expect("the product is set");
 }
 
 /// **A joint frame on `body`**: `z` along its edge from `corner` to `up`
@@ -603,7 +586,8 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     let nominal = crate::world::slides([links as f64 * LINK_LENGTH, 0.0, 0.0]);
     let target = copy(&mut rec, pin, Placed::unmated(nominal));
     // What the document makes: the links, their pins and the target.
-    deliver(&mut rec, bars.iter().chain(&pins).copied().chain([target]));
+    let made = bars.iter().chain(&pins).copied().chain([target]);
+    crate::world::product_of(&mut rec, made).expect("the product is set");
 
     // The wall names come from the SELECTION door, the way a user gets
     // them: evaluate what is built so far, then ask each pin for its
@@ -731,7 +715,7 @@ pub fn joint(least: f64, tol: Tol) -> Joint {
     let proud = crate::world::slides([0.0, 0.0, (LINK_THICKNESS - PIN_LENGTH) / 2.0]);
     let link = copy(&mut rec, link.1, pncad::document::stand());
     let pin = copy(&mut rec, pin.1, Placed::unmated(proud));
-    deliver(&mut rec, [link, pin]);
+    crate::world::product_of(&mut rec, [link, pin]).expect("the product is set");
 
     let assertion = rec
         .insert(Node::clearance(
