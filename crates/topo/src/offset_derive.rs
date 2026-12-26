@@ -80,6 +80,9 @@ geom_core::decisions! {
         WallDirection,
         /// A section runs the way its edge ran.
         SectionSense,
+        /// Each surface faces, where a section passes nearest an old edge,
+        /// the way it did there.
+        SectionSide,
         /// How much nearer one branch is known to come than another.
         SectionBranch,
         /// Which way a curve runs about the two surfaces of its section.
@@ -1466,12 +1469,15 @@ const SPAN_STEPS: u32 = 8;
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
 /// ([`SectionVerdict::BranchesPart`]). At each, a component is a
-/// candidate where it runs **with** the old edge once the two are turned
-/// alike about the surfaces: the section is oriented by the cross product
-/// of the two surfaces' normals, which an offset keeps, and the crossings
-/// either side of one run the other way. Of the candidates the one shown
-/// nearest over its whole run is taken ([`shown_nearest`]). None running
-/// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
+/// candidate where both surfaces **face as they did**: their normals at
+/// its foot stand within a quarter turn of those at the old point. A
+/// crossing beside the edge, as the one on a wall's far side, has one of
+/// them turned about. The tangents are not compared: by the tip of a long
+/// thin loop the foot falls on the loop's flank, which runs across the tip
+/// or back along it. A component is run the way the old edge turns about
+/// the surfaces, the cross product of their normals. Of the candidates the
+/// one shown nearest over its whole run is taken ([`shown_nearest`]). None
+/// is [`SectionVerdict::NoBranch`]. How far one may stand is
 /// the bound of the edge's own ball: it is the old edge's, inflated by how
 /// far the section may slide (`replace_face`'s `moved_region`), and the
 /// moved edge is held inside it (`replace_face`'s `inside_its_reading`).
@@ -1588,7 +1594,7 @@ fn continuing<T: geom::StoresFoot>(
 /// the point and the tangent there, and whether it is run back to turn
 /// about the surfaces as the old edge does: the sign of its tangent on the
 /// cross product of the surfaces' normals, against the old edge's own
-/// ([`section_marched`] states the rule). The turn and the sense are read
+/// ([`section_marched`] states the rule). The turn and the sides are read
 /// at the least of its knot spans' feet ([`passes_nearest`]).
 pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
@@ -1629,10 +1635,17 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
             return Ok(Err(SectionVerdict::Tangent));
         };
         let back = its_back != old_back;
-        let cosine = along(if back { -tangent } else { tangent }, d);
-        // Not decided with the old edge, it is a crossing beside it.
-        // question-mark: not-a-search — every component's sense is needed.
-        if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+        // Where either surface is not decided to face as it did, it is a
+        // crossing beside the old edge.
+        let faces = |s| {
+            along(
+                geom_brep::implicit_gradient(s, p),
+                geom_brep::implicit_gradient(s, q),
+            )
+        };
+        let least = faces(a).min(faces(b));
+        // question-mark: not-a-search — every component's side is needed.
+        if decide(OffsetDeriveRead::SectionSide, Margin::of(least), band)
             .map_err(Escalation::erased)?
             != Sign::Positive
         {
