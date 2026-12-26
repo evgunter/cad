@@ -21,7 +21,7 @@ fn diag() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: band(),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }
@@ -34,7 +34,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 22] = [
         (
             "an escalation",
             BooleanError::escalated_on(
@@ -130,6 +130,11 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::InBand),
         ),
         (
+            "an edge too near the line for its tangent",
+            line(LineUnread::EdgeByLine),
+            Ok(Refusal::InBand),
+        ),
+        (
             "a line's faces giving no reference",
             line(LineUnread::NoReference),
             Ok(Refusal::Limit),
@@ -149,10 +154,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "an edge undescribed, its faces' angle in band",
             uncertified(geom_brep::CertCheck::Transversality),
-            Ok(Refusal::Margin(Indeterminate {
-                predicate: None,
-                ..diag()
-            })),
+            Ok(Refusal::Margin(diag())),
         ),
         (
             "an edge undescribed, a bound on its faces' angle not clearing",

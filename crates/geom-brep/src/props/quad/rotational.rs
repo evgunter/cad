@@ -3394,7 +3394,7 @@ mod tests {
                 matches!(
                     &at0,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some(FaceRead::RingWinding.erased())
+                        if cause.predicate == FaceRead::RingWinding.erased()
                             && !cause.terminal_sliver
                 ),
                 "ring {r} at {level}: round 0's enclosure must straddle the band: {at0:?}"
@@ -3477,8 +3477,7 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(FaceRead::RingWinding.erased())
-                    && cause.terminal_sliver =>
+                if cause.predicate == FaceRead::RingWinding.erased() && cause.terminal_sliver =>
             {
                 cause.margin
             }
