@@ -1,0 +1,135 @@
+//! Review probes of `topo::releases_along` and `topo::least_draft`.
+//! They print what they find; what is asserted is what should hold.
+#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+
+use core::f64::consts::PI;
+use geom_core::{Angle, Band, Point2, Tol, UnitVec3, Vec2, Vec3};
+use profile::test_support::bulge_loop;
+use profile::{Profile, SketchPlane};
+use sweep::test_support::{ball_poled_y, corners, extruded, finished, sketch_at};
+use topo::{Body, FaceKey, FinishedBody as _, LeastDraft, Release, least_draft, releases_along};
+
+type P = [f64; 3];
+type Done = <f64 as topo::AtRestPolicy>::Finished;
+
+fn tol() -> Tol { Tol::witness() }
+fn band() -> Band { Band::linear(tol()).unwrap() }
+fn eps() -> f64 { band().zero() }
+fn dot(a: P, b: P) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+fn plus(a: P, b: P, t: f64) -> P { [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t] }
+fn unit(a: P) -> P { let n = dot(a, a).sqrt(); [a[0] / n, a[1] / n, a[2] / n] }
+fn square_to(p: P) -> [P; 2] {
+    let o = if p[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let u = unit(plus(o, p, -dot(o, p)));
+    [u, [p[1] * u[2] - p[2] * u[1], p[2] * u[0] - p[0] * u[2], p[0] * u[1] - p[1] * u[0]]]
+}
+fn dir(p: P) -> UnitVec3<f64> { UnitVec3::squared(Vec3::new(p[0], p[1], p[2])) }
+
+fn turned(pts: &[(f64, f64, f64)]) -> Option<Body<f64>> {
+    let l = bulge_loop(pts.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect());
+    let profile = Profile::new(SketchPlane::<f64>::xy(), vec![l]).validate(tol()).ok()?;
+    let axis = sweep::RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+    let made = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol()).ok()?;
+    Some(topo::LeafBody::into_body(made.body))
+}
+fn lathe(pts: &[(f64, f64)]) -> Body<f64> {
+    turned(&pts.iter().map(|&(x, y)| (x, y, 0.0)).collect::<Vec<_>>()).expect("turns")
+}
+fn prism(pts: &[(f64, f64)], z: (f64, f64)) -> Body<f64> {
+    extruded(sketch_at(z.0), vec![bulge_loop(corners(pts))], z.1 - z.0, tol())
+}
+fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+    sweep::test_support::brick(x, y, z, tol())
+}
+fn done(b: Body<f64>) -> Done { finished("a part", b, tol()) }
+fn all(b: &Body<f64>) -> Vec<FaceKey> { b.face_views().map(|f| f.key()).collect() }
+fn say(r: &Release<f64>) -> &'static str {
+    match r { Release::Proven => "PROVEN", Release::Refuted(_) => "REFUTED", _ => "OPEN" }
+}
+fn boxed(op: &str, a: &Done, b: &Done) -> Option<Done> {
+    let r = match op {
+        "+" => topo::union(a, b, tol()),
+        "-" => topo::subtract(a, b, tol()),
+        _ => topo::intersect(a, b, tol()),
+    };
+    Some(r.ok()?.body()?.body.clone())
+}
+
+// ---- Drawn solids by booleans, held to the material as a formula. ----
+
+type Holds = std::rc::Rc<dyn Fn(P) -> bool>;
+
+fn primitive(rng: &mut test_utils::fuzz::Rng) -> Option<(Done, Holds)> {
+    let mut r = |a: f64, b: f64| rng.range(a, b);
+    let pick = (r(0.0, 5.0)) as u32;
+    Some(match pick {
+        0 => {
+            let lo = [r(-1.0, 0.2), r(-1.0, 0.2), r(-1.0, 0.2)];
+            let hi = [lo[0] + r(0.3, 1.2), lo[1] + r(0.3, 1.2), lo[2] + r(0.3, 1.2)];
+            (done(brick((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]))), std::rc::Rc::new(move |p| (0..3).all(|i| lo[i] < p[i] && p[i] < hi[i])))
+        }
+        1 => {
+            let (c, rad) = ([r(-0.5, 0.5), r(-0.5, 0.5), r(-0.5, 0.5)], r(0.3, 0.8));
+            (done(ball_poled_y(rad, Vec3::new(c[0], c[1], c[2]), tol())), std::rc::Rc::new(move |p| { let d = plus(p, c, -1.0); dot(d, d) < rad * rad }))
+        }
+        2 => {
+            let (c, rad, z0, z1) = ((r(-0.5, 0.5), r(-0.5, 0.5)), r(0.2, 0.6), r(-1.0, -0.2), r(0.2, 1.0));
+            let circle = profile::circle(Point2::new(c.0, c.1), rad, tol()).ok()?;
+            (done(extruded(sketch_at(z0), vec![circle.into()], z1 - z0, tol())), std::rc::Rc::new(move |p| (p[0] - c.0).powi(2) + (p[1] - c.1).powi(2) < rad * rad && z0 < p[2] && p[2] < z1))
+        }
+        3 => {
+            let (a, b, y0, y1) = (r(0.1, 1.0), r(0.1, 1.0), r(-1.0, -0.2), r(0.2, 1.0));
+            let body = turned(&[(0.0, y0, 0.0), (a, y0, 0.0), (b, y1, 0.0), (0.0, y1, 0.0)])?;
+            (done(body), std::rc::Rc::new(move |p| y0 < p[1] && p[1] < y1 && p[0].hypot(p[2]) < a + (b - a) * (p[1] - y0) / (y1 - y0)))
+        }
+        _ => {
+            let (big, small) = (r(0.5, 0.9), r(0.1, 0.4));
+            let circle = profile::circle(Point2::new(big, 0.0), small, tol()).ok()?;
+            let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle.into()]).validate(tol()).ok()?;
+            let axis = sweep::RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) };
+            let made = sweep::revolve(&profile, axis, sweep::Revolution::Full, tol()).ok()?;
+            (done(topo::LeafBody::into_body(made.body)), std::rc::Rc::new(move |p| (p[0].hypot(p[2]) - big).powi(2) + p[1] * p[1] < small * small))
+        }
+    })
+}
+
+
+#[test]
+fn lean_is_as_it_was() {
+    let mut rng = test_utils::fuzz::start("review_lean_diff");
+    let (mut n, mut same, mut near, mut flips) = (0u32, 0u32, 0u32, 0u32);
+    let mut worst = 0.0_f64;
+    for _ in 0..400 {
+        let Some((mut body, _)) = primitive(&mut rng) else { continue };
+        for _ in 0..rng.below(3) {
+            let Some((next, _)) = primitive(&mut rng) else { continue };
+            let op = ["+", "-", "*"][rng.below(3)];
+            if let Ok(Some(b)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| boxed(op, &body, &next))) { body = b; }
+        }
+        for k in 0..12 {
+            let a = rng.range(0.0, 6.28);
+            let tiny = rng.log_uniform(1e-12, 1e-2);
+            let p = match k { 0 => [1.0, 0.0, 0.0], 1 => [0.0, 1.0, 0.0], 2 => [0.0, 0.0, 1.0], 3 | 4 => unit([a.cos() * tiny, 1.0, a.sin() * tiny]), 5 | 6 => unit([a.cos() * tiny, a.sin() * tiny, 1.0]), _ => unit([a.cos(), a.sin(), rng.range(-2.0, 2.0)]) };
+            for f in all(&body) {
+                let new = topo::query::face_lean(&body, f, dir(p), band());
+                let old = topo::lean_old::face_lean(&body, f, dir(p), band());
+                match (new, old) {
+                    (Ok(new), Ok(old)) => for (x, y) in [(new.with, old.with), (new.against, old.against)] {
+                        n += 1;
+                        let (e, k) = (band().zero(), band().escalate());
+                        let read = |b: f64, a: f64| (a < e, b > k, a == 0.0);
+                        if read(x.below, x.above) != read(y.below, y.above) { flips += 1; println!("FLIP {x:?} {y:?}"); }
+                        if x.below == y.below && x.above == y.above { same += 1 } else {
+                            near += 1;
+                            let d = ((x.below - y.below).abs() / y.below.abs().max(1e-300)).max((x.above - y.above).abs() / y.above.abs().max(1e-300));
+                            if d > worst { worst = d; println!("differs {d:e}: {x:?} {y:?}"); }
+                        }
+                    },
+                    (Err(_), Err(_)) => {}
+                    (a, b) => { flips += 1; println!("FLIP {a:?} {b:?}"); }
+                }
+            }
+        }
+    }
+    println!("{n} runs, {same} to the bit, {near} not, worst {worst:e}, {flips} flips");
+}

@@ -55,6 +55,30 @@ fn boxed(op: &str, a: &Done, b: &Done) -> Option<Done> {
     Some(r.ok()?.body()?.body.clone())
 }
 
+/// The faces of one kind put on one surface record, each side kept, which a
+/// body may hold ("one chart, opposed senses").
+fn on_one_record(name: &str, part: &Done, kind: geom::SurfaceKind) -> Option<Done> {
+    use topo::construction::{Construct as _, Rechart, Redescription};
+    let faces: Vec<_> = part.face_views().filter(|f| f.surface().unwrap().kind() == kind).map(|f| (f.key(), f.sense())).collect();
+    let key = part.get_face(faces[0].0).unwrap().surface;
+    println!("{name}: {} faces on {kind:?}, records {:?}", faces.len(), faces.iter().map(|f| part.get_face(f.0).unwrap().surface).collect::<Vec<_>>());
+    let moved: Vec<_> = faces.iter().filter(|f| part.get_face(f.0).unwrap().surface != key).collect();
+    if moved.is_empty() { return Some(part.clone()); }
+    for flip in [false, true] {
+        let mut body: Body<f64> = (**part).clone();
+        let mut fine = true;
+        for (face, sense) in &moved {
+            let chart = Rechart::shared(key, *face, geom_brep::FaceSense::of_same_sense(sense.same_sense() != flip));
+            let charts = vec![chart];
+            let Ok(specs) = body.carried_redescriptions(&charts) else { fine = false; println!("{name}: no specs"); break };
+            if let Err(e) = body.set_face_surfaces_describing(charts, &Redescription::keeping_curves(specs), tol()) { println!("{name} flip {flip}: {e:?}"); fine = false; break }
+        }
+        if !fine { continue }
+        match std::panic::catch_unwind(|| done(body)) { Ok(b) => return Some(b), Err(_) => println!("{name} flip {flip}: does not finish") }
+    }
+    None
+}
+
 /// Two sides of one cylinder: a half rod under a block grooved by the same
 /// rod, joined at one end only.
 #[test]
@@ -66,8 +90,9 @@ fn two_sides_of_one_cylinder() {
     let top = boxed("-", &top, &rod).expect("grooved");
     let bridge = done(brick((-0.4, 0.4), (-0.5, 1.5), (1.3, 1.8)));
     let part = boxed("+", &half, &bridge).and_then(|b| boxed("+", &b, &top)).expect("joined");
-    let keys: Vec<_> = part.face_views().map(|f| (f.surface().unwrap().kind(), f.record().surface, f.sense())).collect();
+    let keys: Vec<_> = part.face_views().map(|f| (f.surface().unwrap().kind(), part.get_face(f.key()).unwrap().surface, f.sense())).collect();
     println!("{keys:?}");
+    let part = on_one_record("two sides", &part, geom::SurfaceKind::Cylinder).expect("one record");
     for p in [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] {
         let r = releases_along(&part, dir(p), band(), tol());
         println!("two sides: {} {r:?}", say(&r));
@@ -84,7 +109,7 @@ fn two_nappes_of_one_cone() {
     // One double cone for both: the shapes drawn apart, on one apex.
     let post = done(brick((0.65, 0.75), (-0.5, 0.9), (-0.05, 0.05)));
     let part = boxed("+", &ring, &post).and_then(|b| boxed("+", &b, &funnel)).expect("joined");
-    let keys: Vec<_> = part.face_views().map(|f| (f.surface().unwrap().kind(), f.record().surface, f.sense())).collect();
+    let keys: Vec<_> = part.face_views().map(|f| (f.surface().unwrap().kind(), part.get_face(f.key()).unwrap().surface, f.sense())).collect();
     println!("{keys:?}");
     for p in [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] {
         let r = releases_along(&part, dir(p), band(), tol());
@@ -114,6 +139,30 @@ fn a_reach_past_another_solid() {
         match &r {
             Release::Refuted(u) => println!("slit half {h}: REFUTED reach {} gap {} at {:?}", u.reach, u.gap, u.from),
             _ => println!("slit half {h}: {}", say(&r)),
+        }
+    }
+}
+
+/// Two nappes of one cone, and two sides of one ball, by one turning: a post
+/// joins what is under the surface's lower part to what is over its upper.
+#[test]
+fn two_sides_by_one_turning() {
+    let nappes = turned(&[(0.0, 0.0, 0.0), (1.0, -1.0, 0.0), (1.0, -0.1, 0.0), (0.2, -0.1, 0.0), (0.2, 0.2, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]);
+    let arc = |a: (f64, f64), b: (f64, f64)| { let t = b.1.atan2(b.0) - a.1.atan2(a.0); (t / 4.0).tan() };
+    let (foot, up, rim) = ((0.8, -0.6), (0.2, 0.96_f64.sqrt()), (0.8, 0.6));
+    let ball = turned(&[(0.0, -1.0, arc((0.0, -1.0), foot)), (foot.0, foot.1, 0.0), (0.8, -0.5, 0.0), (0.2, -0.5, 0.0), (up.0, up.1, arc(up, rim)), (rim.0, rim.1, 0.0), (0.8, 1.5, 0.0), (0.0, 1.5, 0.0)]);
+    for (name, body) in [("nappes", nappes), ("ball", ball)] {
+        let Some(body) = body else { println!("{name}: not built"); continue };
+        let Ok(part) = std::panic::catch_unwind(|| done(body)) else { println!("{name}: not finished"); continue };
+        for f in part.face_views() { println!("{name}: {:?} {:?} {:?}", f.surface().unwrap().kind(), part.get_face(f.key()).unwrap().surface, f.sense()); }
+        let r = releases_along(&part, dir([0.0, 1.0, 0.0]), band(), tol());
+        println!("{name}: {} {r:?}", say(&r));
+        let kind = if name == "ball" { geom::SurfaceKind::Sphere } else { geom::SurfaceKind::Cone };
+        let part = on_one_record(name, &part, kind).expect("one record");
+        for p in [[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]] {
+            let r = releases_along(&part, dir(p), band(), tol());
+            println!("{name}, one record: {} {r:?}", say(&r));
+            assert!(!matches!(r, Release::Proven), "{name}: a false proof");
         }
     }
 }
@@ -196,6 +245,7 @@ fn drawn_booleans() {
             if say(&r) != say(&back) { wrong += 1; println!("WRONG back: {} {} p {p:?}", say(&r), say(&back)); }
             if far_off && let Ok(moved) = body.moved(&turn, tol()).and_then(|b| b.moved(&geom_core::RigidMotion::translation(shift).unwrap(), tol())) {
                 let m = releases_along(&moved, turn.turn(dir(p)), band(), tol());
+                *kinds.entry("moves".into()).or_default() += 1;
                 if say(&m) != say(&r) { println!("MOVED: {} becomes {} p {p:?} {r:?} {m:?}", say(&r), say(&m)); *kinds.entry(format!("moved {} {}", say(&r), say(&m))).or_default() += 1; }
             }
             let [u, v] = square_to(p);
@@ -213,9 +263,10 @@ fn drawn_booleans() {
                     if !holds(plus(from, p, -near)) || holds(plus(from, p, near)) || holds(plus(to, p, -near)) || !holds(plus(to, p, near)) { if f.reach > 1e-5 { bad("ends"); } }
                     for k in 0..36 { let t = k as f64 * PI / 18.0; for part in [0.995, 0.6, 0.25] {
                         let q = plus(plus(plus(from, p, f.gap * 0.5), u, f.reach * part * t.cos()), v, f.reach * part * t.sin());
-                        // it leaves before and enters after, near the two
-                        let solid_before = (0..400).any(|i| holds(plus(q, p, -f.gap * 1.02 * i as f64 / 400.0)) );
-                        let solid_after = (0..400).any(|i| holds(plus(q, p, f.gap * 1.02 * i as f64 / 400.0)));
+                        // Out from either end by steps of a fiftieth of the way come,
+                        // since the material there can be as thin as it likes.
+                        let solid = |way: f64| { let end = plus(q, p, way * f.gap / 2.0); (0..1100).any(|k| { let off = 2.0 * f.gap * 0.98_f64.powi(k); holds(plus(end, p, way * off)) || off < f.gap / 2.0 && holds(plus(end, p, -way * off)) }) };
+                        let (solid_before, solid_after) = (solid(-1.0), solid(1.0));
                         let air = (0..400).any(|i| !holds(plus(q, p, f.gap * (i as f64 / 400.0 - 0.5))));
                         if !(solid_before && solid_after && air) { bad(&format!("reach {k} {part} {solid_before} {solid_after} {air}")); }
                     } }
@@ -245,7 +296,7 @@ fn boss(th: f64, r: f64, h: f64, f: f64) -> Vec<(f64, f64, f64)> {
 
 #[test]
 fn a_boss_asked_its_own_draft() {
-    let mut open = 0;
+    let mut open = 0; let mut asked = std::collections::BTreeMap::<String, usize>::new();
     for deg in [0.5, 1.0, 2.0, 3.0, 5.0, 10.0] { for (r, h, f) in [(0.02, 0.03, 0.002), (0.5, 0.4, 0.05), (5.0, 3.0, 0.4)] {
         let th = f64::to_radians(deg);
         let pts = boss(th, r, h, f);
@@ -258,6 +309,7 @@ fn a_boss_asked_its_own_draft() {
                     let kind = face.surface().unwrap().kind();
                     let n = |q: f64| match least_draft(b, &[face.key()], p, angle(q), band()).unwrap() { LeastDraft::Held => "held".to_owned(), LeastDraft::Short(s) => format!("SHORT by {}..{}", s.short.below, s.short.above), LeastDraft::NotDecided { why, .. } => format!("OPEN {why:?}") };
                     let none = n(0.01 * th);
+                    *asked.entry(format!("{kind:?} {none}").chars().take(16).collect::<String>()).or_default() += 1;
                     if none != "held" { continue; } // an upright side, or an end
                     for (q, at) in [(1.0, "its own"), (0.99, "0.99"), (0.9, "0.9"), (0.5, "half")] {
                         let said = n(q * th);
@@ -267,7 +319,7 @@ fn a_boss_asked_its_own_draft() {
             }
         }
     } }
-    println!("{open} not held");
+    println!("{open} not held; faces {asked:?}");
 }
 
 /// Traces steepest lines over a surface given by its normal and its foot,
@@ -323,7 +375,7 @@ fn least_drafts_traced() {
                 LeastDraft::Held => { tally[0] += 1; if most > 2.0 * eps() { bad += 1; println!("WRONG held: {most} th {th} least {least} p {p:?} {a} {b} {h}"); } }
                 LeastDraft::Short(s) => { tally[1] += 1;
                     if s.short.below > most * 1.02 + 1e-5 || s.short.above < most * 0.98 || (hi > lo && (s.tall.above < (hi - lo) * 0.99 - 4e-3 || s.tall.below > (hi - lo) * 1.02 + 4e-3)) { bad += 1; println!("WRONG short: {s:?} traced {most} tall {} th {th} p {p:?} {a} {b} {h}", hi - lo); } }
-                LeastDraft::NotDecided { why, .. } => { tally[2] += 1; if most > 1e-3 || most == 0.0 { println!("open: traced {most} th {th} least {least} p {p:?} {a} {b} {h}: {why:?}"); } }
+                LeastDraft::NotDecided { why, .. } => { tally[2] += 1; if most > 1e-3 || most < eps() { println!("open: traced {most} th {th} least {least} p {p:?} {a} {b} {h}: {why:?}"); } }
             }
         }
     }
@@ -364,3 +416,60 @@ fn times() {
         for p in [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], unit([0.1, 0.2, 1.0])] { say_time("holes", &b, p); }
     }
 }
+
+/// A drafted round boss, cut by a slanted plane or bored across, asked for
+/// its own angle and for less: every point of its wall leans by its own.
+#[test]
+fn a_cut_boss_asked_its_own_draft() {
+    for deg in [1.0, 3.0, 10.0] { for (r, h) in [(0.02, 0.03), (0.5, 0.4)] {
+        let th = f64::to_radians(deg);
+        let raw = done(lathe(&[(0.0, 0.0), (r, 0.0), (r - h * th.tan(), h), (0.0, h)]));
+        let slant = done(prism(&[(-3.0 * r, 0.9 * h), (3.0 * r, 0.6 * h), (3.0 * r, 3.0 * h), (-3.0 * r, 3.0 * h)], (-3.0 * r, 3.0 * r)));
+        let bore = done(extruded(sketch_at(-3.0 * r), vec![profile::circle(Point2::new(0.0, 0.5 * h), 0.2 * h, tol()).unwrap().into()], 6.0 * r, tol()));
+        for (name, body) in [("level", Some(raw.clone())), ("slanted top", boxed("-", &raw, &slant)), ("cross bore", boxed("-", &raw, &bore))] {
+            let Some(body) = body else { println!("{name}: not built"); continue };
+            let wall: Vec<_> = body.face_views().filter(|f| f.surface().unwrap().kind() == geom::SurfaceKind::Cone).map(|f| f.key()).collect();
+            let said: Vec<String> = [1.0, 0.999, 0.99, 0.95, 0.9, 1.001, 1.01].iter().map(|q| format!("{q}: {}", match least_draft(&body, &wall, dir([0.0, 1.0, 0.0]), angle(q * th), band()).unwrap() { LeastDraft::Held => "held".to_owned(), LeastDraft::Short(_) => "short".to_owned(), LeastDraft::NotDecided { why: topo::DraftUndecided::Unsettled(w), .. } => format!("OPEN {:.1e}..{:.1e}", w.below, w.above), _ => "unread".to_owned() })).collect();
+            println!("{name} {deg} deg r {r}: {}", said.join(", "));
+        }
+    } }
+}
+
+/// How often a refutation is lost as the body and its pull move together.
+#[test]
+fn moved_bodies() {
+    let mut rng = test_utils::fuzz::start("review_release_moved");
+    let mut lost = std::collections::BTreeMap::<String, usize>::new();
+    for _ in 0..120 {
+        let Some((mut body, _)) = primitive(&mut rng) else { continue };
+        for _ in 0..rng.below(3) {
+            let Some((next, _)) = primitive(&mut rng) else { continue };
+            let op = ["+", "-", "-"][rng.below(3)];
+            if let Ok(Some(b)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| boxed(op, &body, &next))) { body = b; }
+        }
+        let turn = geom_core::RigidMotion::rotation(dir([rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(0.1, 1.0)]), rng.range(0.1, 3.0)).unwrap();
+        let ways: Vec<P> = (0..6).map(|k| { let a = rng.range(0.0, 6.28); match k { 0 => [1.0, 0.0, 0.0], 1 => [0.0, 1.0, 0.0], 2 => [0.0, 0.0, 1.0], _ => unit([a.cos(), a.sin(), rng.range(-1.0, 1.0)]) } }).collect();
+        let by = |x: f64| geom_core::RigidMotion::translation(Vec3::new(x, 0.7 * x, -0.4 * x)).unwrap();
+        let moved = [("turned", body.moved(&turn, tol()).ok(), Some(turn)), ("1 m", body.moved(&by(1.0), tol()).ok(), None), ("100 m", body.moved(&by(100.0), tol()).ok(), None), ("5 km", body.moved(&by(5000.0), tol()).ok(), None)];
+        for p in ways {
+            let was = releases_along(&body, dir(p), band(), tol());
+            *lost.entry(format!("as drawn: {}", say(&was))).or_default() += 1;
+            for (name, b, turn) in &moved {
+                let Some(b) = b else { *lost.entry(format!("{name}: not moved")).or_default() += 1; continue };
+                let q = turn.map_or(dir(p), |t| t.turn(dir(p)));
+                let is = releases_along(b, q, band(), tol());
+                if say(&is) != say(&was) {
+                    *lost.entry(format!("{name}: {} to {}", say(&was), say(&is))).or_default() += 1;
+                    if *name == "turned" || *name == "1 m" { println!("{name}: {} to {} {p:?} {was:?} {is:?}", say(&was), say(&is)); }
+                }
+            }
+        }
+    }
+    println!("{lost:#?}");
+}
+
+/// The author's rows, for the mutants.
+#[path = "a_body_releases_along_a_pull.rs"]
+mod a_body_releases_along_a_pull;
+#[path = "faces_have_a_least_draft.rs"]
+mod faces_have_a_least_draft;

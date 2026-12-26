@@ -1,0 +1,223 @@
+diff --git a/crates/topo/src/lean.rs b/crates/topo/src/lean.rs
+index 631a9b187c4..557239f7bc8 100644
+--- a/crates/topo/src/lean.rs
++++ b/crates/topo/src/lean.rs
+@@ -715,7 +715,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
+                 [arms.map(|long| (long, T::zero())); 2]
+             }
+             (Shape::Ruled(ruled), Some(ruling)) => {
+-                self.ruled_arms(ruled, &ruled.slant(e), (spot, clear), ruling)
++                self.ruled_arms(ruled, &if crate::mutant(27) { ruled.slant_leaning(e, spot, ruling.0) } else { ruled.slant(e) }, (spot, clear), ruling)
+             }
+             _ => [[(clear, spot.bends); 2]; 2],
+         }
+@@ -866,7 +866,7 @@ fn longest<T: geom_brep::ScalarLanes>(
+             let (_, off) = ruled.off_between((lo, hi));
+             // A steepest line turns back along the rulings at most once,
+             // and goes round the axis toward `e` alone.
+-            let always = two * rulings + T::pi() * off;
++            let always = if crate::mutant(28) { rulings } else { two * rulings + T::pi() * off };
+             // Where it never turns back it is `1/√(1 − turning)` as long
+             // as the rulings it passes.
+             let climbed = (T::one() - turning).max(T::zero()).sqrt();
+@@ -1023,7 +1023,7 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
+             // than the farthest's.
+             let (near, far) = ruled.off_between(piece.range_along(ruled.base, ruled.axis));
+             let most = piece.support_from(ruled.base, scaled);
+-            if !holds(quotient(most, near)?.max(quotient(most, far)?)) {
++            if !holds(if crate::mutant(26) { quotient(most, near)? } else { quotient(most, near)?.max(quotient(most, far)?) }) {
+                 return None;
+             }
+         }
+diff --git a/crates/topo/src/least_draft.rs b/crates/topo/src/least_draft.rs
+index 75e6ff9c40c..6508dc0ef97 100644
+--- a/crates/topo/src/least_draft.rs
++++ b/crates/topo/src/least_draft.rs
+@@ -167,7 +167,7 @@ pub fn least_draft<T: geom_brep::ScalarLanes>(
+                 let more = |worst: &ShortFace<T>| {
+                     (found.short.below - worst.short.below).structure_positive()
+                 };
+-                if worst.as_ref().is_none_or(more) {
++                if worst.as_ref().is_none_or(|w| !crate::mutant(29) && more(w)) {
+                     worst = Some(found);
+                 }
+                 continue;
+@@ -178,6 +178,7 @@ pub fn least_draft<T: geom_brep::ScalarLanes>(
+         open.get_or_insert((face, why));
+     }
+     let shown = worst.filter(|found| {
++        if crate::mutant(23) { return false; }
+         matches!(
+             decide(LeastDraftRead::Short, Margin::of(found.short.below), band),
+             Ok(Sign::Positive)
+@@ -223,7 +224,7 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
+         // The sine of the normal along the pull is between these.
+         let most = greatest(body, view, &shape, self.pull, band);
+         let lowest = -greatest(body, view, &shape, -self.pull, band);
+-        let least = lowest.max(-most).max(T::zero()).min(T::one());
++        let least = if crate::mutant(21) { lowest.abs().min(most.abs()) } else { lowest.max(-most).max(T::zero()) }.min(T::one());
+         let one_way = lowest.structure_positive() || (-most).structure_positive();
+ 
+         let behind = self.behind(least).max(T::zero());
+@@ -232,7 +233,7 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
+                 let level = (T::one() - least.powi(2)).max(T::zero()).sqrt();
+                 let ahead = self.cos * level + self.sin * least;
+                 let side = *radius * behind.powi(2) / ((T::one() + ahead) * self.cos);
+-                if one_way { side } else { side + side }
++                if one_way || crate::mutant(20) { side } else { side + side }
+             }
+             _ => behind * inside.longest(&cover, self.pull) / self.cos,
+         };
+@@ -275,11 +276,11 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
+                     face,
+                     at,
+                     sine,
+-                    least: least.min(sine),
++                    least: if crate::mutant(30) { sine } else { least.min(sine) },
+                     short,
+                     tall: WithinEnds {
+                         below: tall,
+-                        above: self.tallest(&shape, &cover).max(tall),
++                        above: if crate::mutant(31) { tall } else { self.tallest(&shape, &cover).max(tall) },
+                     },
+                 })
+             }
+@@ -398,7 +399,7 @@ impl<T: geom_brep::ScalarLanes> Seen<'_, T> {
+                     claimed(behind * m - T::from_f64(0.5) * bends * m.powi(2))
+                 })
+             });
+-            self.below = self.below.max((runs[0] + runs[1]) / self.asked.cos);
++            self.below = self.below.max((runs[0] + runs[1]) / if crate::mutant(24) { T::one() } else { self.asked.cos });
+         }
+     }
+ }
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 6c8f6f12cb1..d02178c26e7 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -282,6 +282,11 @@ pub(crate) mod iso;
+ pub mod joint;
+ pub(crate) mod kept_reading;
+ mod lean;
++#[allow(dead_code, missing_docs, unused, clippy::all)]
++pub mod lean_old;
++/// review switch
++#[allow(missing_docs, clippy::all)]
++pub fn mutant(n: u32) -> bool { static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *M.get_or_init(|| std::env::var("MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n }
+ mod least_draft;
+ pub(crate) mod line_runs;
+ pub(crate) mod lineage;
+diff --git a/crates/topo/src/release.rs b/crates/topo/src/release.rs
+index e4759a19c39..1b47bee4dea 100644
+--- a/crates/topo/src/release.rs
++++ b/crates/topo/src/release.rs
+@@ -255,8 +255,8 @@ fn leanings<T: crate::props::AtRestPolicy>(
+                 Some(Shape::Flat { .. }) => Crossed::Once(surface, None),
+                 Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
+                     match crate::offset_nappe::face_nappe_reading(body, face, band) {
+-                        Ok(nappe) => Crossed::Once(surface, Some((sense, nappe))),
+-                        Err(_) => Crossed::More,
++                        Ok(nappe) => if crate::mutant(1) { Crossed::Once(surface, None) } else { Crossed::Once(surface, Some((sense, nappe))) },
++                        Err(_) => if crate::mutant(3) { Crossed::Once(surface, None) } else { Crossed::More },
+                     }
+                 }
+                 Some(Shape::Ring {
+@@ -265,7 +265,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
+                     minor,
+                 }) => {
+                     let askew = off_axis(frame.axis(), pull.get()).norm() * (*major + *minor);
+-                    if within(askew, band) {
++                    if within(askew, band) || crate::mutant(4) {
+                         Crossed::Coaxial
+                     } else {
+                         Crossed::More
+@@ -355,12 +355,12 @@ fn proven<T: crate::props::AtRestPolicy>(
+     };
+     // A bound of exactly zero is a face that leans nowhere that way.
+     let uncounted = rest()
+-        .find(|(at, run)| at.crossed == Crossed::More && run.above.point_value() != Some(0.0));
++        .find(|(at, run)| !crate::mutant(5) && at.crossed == Crossed::More && run.above.point_value() != Some(0.0));
+     if let Some((at, _)) = uncounted {
+         return Err(Unproven::NotConvex { face: at.face });
+     }
+     let together = rest().fold(T::zero(), |sum, (_, run)| sum + run.above);
+-    match decide(ReleaseRead::Upright, Margin::of(together + together), band) {
++    match decide(ReleaseRead::Upright, Margin::of(if crate::mutant(2) { together } else { together + together }), band) {
+         Ok(Sign::Zero) => Ok(()),
+         _ => Err(Unproven::Together),
+     }
+@@ -397,6 +397,7 @@ fn undercut<T: crate::props::AtRestPolicy>(
+     };
+     let found = up.beside_folds(body).or_else(|| up.across_hollows());
+     let found = found.or_else(|| {
++        if crate::mutant(13) { return None; }
+         let found = down.beside_folds(body).or_else(|| down.across_hollows())?;
+         // Read back along the pull, it leaves where it entered.
+         Some(Undercut {
+@@ -621,20 +622,20 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
+         let (faces, band) = (self.scene.faces, self.scene.band);
+         let landed = faces[to].shape.as_ref()?.under(end)?;
+         // The root is the surface's, to well under ε.
+-        if !within((landed.at - end).norm(), band) {
++        if !crate::mutant(12) && !within((landed.at - end).norm(), band) {
+             return None;
+         }
+         let leaving = self.outward(from, start).dot(self.pull.get());
+         let entering = -self.outward(to, &landed).dot(self.pull.get());
+-        if !entering.structure_positive() {
++        if !crate::mutant(15) && !entering.structure_positive() {
+             return None;
+         }
+         let (start, room) = self.scene.inside(from)?.site(start.at)?;
+         let (landed, beyond) = self.scene.inside(to)?.site(end)?;
+-        let half = gap * T::from_f64(0.5);
++        let half = gap * T::from_f64(if crate::mutant(11) { 1e9 } else { 0.5 });
+         let reach =
+             aside(&start, leaving, room.min(half)).min(aside(&landed, entering, beyond.min(half)));
+-        if !past(gap.min(reach), band) || !self.clear(start.at, gap, [from, to]) {
++        if !past(gap.min(reach), band) || !(crate::mutant(16) || self.clear(start.at, gap, [from, to])) {
+             return None;
+         }
+         Some(Undercut {
+@@ -684,14 +685,14 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
+             // A surface's crossing within K·ε of the start or the end that
+             // is on it is that one: it leans there by more than it can turn
+             // back in so little.
+-            let on = |end: usize| faces[i].surface == faces[ends[end]].surface;
++            let on = |end: usize| crate::mutant(7) || faces[i].surface == faces[ends[end]].surface;
+             let near = |x: T| (band.escalate_width().at::<T>() - x.abs()).structure_positive();
+             let off = |root: T| {
+                 let x = start + self.pull.get() * root;
+                 // cover-reader: refuses — a crossing of the surface is off
+                 // the face only where it is decided out of it.
+                 placement_in_face(faces[i].body, faces[i].face, x, band)
+-                    == Some(crate::contain::FaceContainment::Out)
++                    == Some(crate::contain::FaceContainment::Out) || crate::mutant(8)
+             };
+             !roots.into_iter().all(|root| {
+                 (-root).structure_positive()
+@@ -706,7 +707,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
+         }
+         // Nothing between, so the middle stands for all of it.
+         let body = faces[ends[0]].body;
+-        body.solids().count() < 2 || {
++        body.solids().count() < 2 || crate::mutant(6) || {
+             let middle = start + self.pull.get() * (gap * T::from_f64(0.5));
+             let read = settled(|| crate::point_in_solid(body, middle, band, self.scene.tol));
+             read == Some(crate::SolidContainment::Out)
+@@ -720,13 +721,14 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
+ fn aside<T: geom_brep::ScalarLanes>(spot: &Spot<T>, sine: T, room: T) -> T {
+     // Half way to a cone's axis the surface bends up to twice as much.
+     let (room, bends) = match spot.ruling {
++        Some(_) if crate::mutant(9) => (room, spot.bends),
+         Some((_, off)) => (room.min(off * T::from_f64(0.5)), spot.bends + spot.bends),
+         None => (room, spot.bends),
+     };
+     let Some(long) = quotient(room * sine, sine + bends * room) else {
+         return T::zero();
+     };
+-    claimed(sine * long - T::from_f64(0.5) * bends * long.powi(2))
++    claimed(sine * long - if crate::mutant(10) { T::zero() } else { T::from_f64(0.5) * bends * long.powi(2) })
+ }
+ 
+ /// **The surface's equation along the line from `x`**: `c + b·t + a·t²` is
