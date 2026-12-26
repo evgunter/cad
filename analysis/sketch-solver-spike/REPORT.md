@@ -1,7 +1,7 @@
 # Sketch solver spike: measurements
 Evidence for DESIGN `[open.sketch-solver]`, and no recommendation. Each claim is marked
 **M** (measured here), **S** (read in the source) or **N** (not checked). Raw output is in
-`results/`. **own** is the hand-written solver of this crate (`src/own.rs`, about 400 lines with its diagnosis):
+`results/`. **own** is the hand-written solver of this crate (`src/own.rs`, about 340 lines with its diagnosis):
 damped Gauss-Newton, whose step is the minimum-norm step at the rank a pivoted QR decides.
 
 **Versions.** ezpz 0.2.29 (crates.io, 2026-08-05, MIT, publisher `adamchalmers`, owners include
