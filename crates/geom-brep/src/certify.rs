@@ -5611,6 +5611,42 @@ pub fn side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> Option<crate::
     crate::description::domain_side(wall.spline_chart()?, image)
 }
 
+/// A curve over its span with its image on a chart
+/// ([`chart_side_curve`]).
+pub type SideCurve<T> = (Curve3<T>, (T, T), Pcurve<T>);
+
+/// **The whole of `wall`'s chart side `side`**: the wall's own curve along
+/// it, a row of the net, over its domain, with the image of that curve on
+/// the chart, which is the side's own line. `None` where `wall` is no
+/// spline chart, or the row does not build.
+pub fn chart_side_curve<T: SpanLocate>(
+    wall: &Surface<T>,
+    side: crate::ssi::ChartSide,
+) -> Option<SideCurve<T>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let chart = wall.spline_chart()?;
+    let high = side.end == ChartEnd::High;
+    let at = |(lo, hi): (T, T)| if high { hi } else { lo };
+    let (u, v) = (
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    );
+    let (row, span, image) = match side.fixed {
+        ChartAxis::U => (
+            crate::nurbs_iso::boundary_iso_u(chart, high),
+            v,
+            Pcurve::iso_column(at(u), v, v),
+        ),
+        ChartAxis::V => (
+            crate::nurbs_iso::boundary_iso_v(chart, high),
+            u,
+            Pcurve::iso_row(at(v), u, u),
+        ),
+    };
+    let row = Curve3::Nurbs(std::sync::Arc::new(row.ok()?));
+    Some((row, span, image))
+}
+
 /// **A picked side row's check**: `image` certified on `wall` as the
 /// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
 ///
