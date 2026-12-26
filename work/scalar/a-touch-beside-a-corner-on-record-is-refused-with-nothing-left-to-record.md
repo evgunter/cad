@@ -1,0 +1,39 @@
+---
+id: a-touch-beside-a-corner-on-record-is-refused-with-nothing-left-to-record
+kind: issue
+title: A disc on its rim, or a ball, whose lowest point is a little past a corner on record is refused, and the census asks for no other record
+status: closed
+opened: 2026-12-26
+closed: 2026-12-26
+priority: P1
+cost: E
+---
+
+
+Found by the count that followed PR 11219, over the four fast sets on
+`1659bda4d4d`. The rows that hold the first body drop every
+`CensusUndecidable`, so they stayed green.
+
+## What is refused
+
+A body that touches a slab at one point, where a corner stands within ε of the
+slab and the touch is a little further along, by up to about `√(Rε)`:
+
+- a half-unit disc on its leaning rim, its corner 1e-10 over the slab and its
+  lowest point 11 µm further along the rim (`crates/sweep/tests/point_touch_records.rs`,
+  `disc_on_its_rim`, ε 1e-9);
+- a half-unit ball whose pole is 5 ε or more from its lowest point.
+
+With nothing on record the census asks for the corner on the slab. With that on
+record it asks for nothing more, and leaves the faces at the touch and the two
+solids undecided. A record of the disc's edge is stale. One of the ball's face
+is stale or in band in most poses, and is never asked for. Before PR 11219 each
+was sound with its corner on record.
+
+## Why
+
+Whose a touch near an end is, is the end rule's to say
+(`crates/geom-brep/README.md` C5): the end's, where the way to it stays within
+the band. `crates/topo/src/census/stands_on.rs` asked a question of its own,
+whether the lowest point is *at* the corner, and asked nothing of a lowest
+point inside a face.

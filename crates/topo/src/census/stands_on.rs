@@ -26,10 +26,13 @@
 //! - **An edge of `W`** ([`edge_held`]). One that lies in `P` is a touch
 //!   along its length, and has to be on record as an edge ([`Held::edges`]).
 //!   Elsewhere its least height is at an end, or at the one trough of a
-//!   conic; a spline's inside has none where [`rises`] proves it.
+//!   conic, which is an end's touch where the edge runs from it to that end
+//!   within the band ([`touch_end`]); a spline's inside has none where
+//!   [`rises`] proves it.
 //! - **The carrier's crests** toward `P` ([`crate::cover::crests_toward`]),
-//!   for a kind that has them, each off `W`, above `P`, or on `W`'s
-//!   boundary, which the edges answer for.
+//!   for a kind that has them, each off `W`, above `P`, on `W`'s boundary,
+//!   which the edges answer for, or joined to a touch of that boundary
+//!   ([`crests_held`]).
 //! - **A spline's inside**, by [`rises`].
 //!
 //! A planar `W` has neither: its height is least on its boundary, and it
@@ -58,6 +61,7 @@ use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::point::touch_end;
 use crate::body::Body;
 use crate::contain::FaceContainment;
 use crate::cover::{Trough, conic_trough, edge_cover, edge_end_point, trough_of};
@@ -84,7 +88,8 @@ geom_core::decisions! {
         EdgeLeast,
         /// The greatest height of an edge.
         EdgeMost,
-        /// How far a conic's trough is from a touch.
+        /// How far a conic's trough is off its edge, or two touches from
+        /// opposite each other.
         Trough,
         /// How far a chord's middle is from the carrier.
         Ruling,
@@ -184,7 +189,8 @@ impl<T: Decide> Over<T> {
 
 /// `W`'s boundary where it is on the plane: its vertices there, the edges
 /// lying in the plane, and the troughs on record that are no vertex.
-struct OnPlane<T: Real> {
+struct OnPlane<'a, T: Real> {
+    plane: &'a Surface<T>,
     vertices: BTreeMap<VertexKey, Point3<T>>,
     edges: BTreeSet<EdgeKey>,
     troughs: Vec<Point3<T>>,
@@ -192,7 +198,7 @@ struct OnPlane<T: Real> {
     least: Option<T::Value>,
 }
 
-impl<T: Decide> OnPlane<T> {
+impl<T: Decide> OnPlane<'_, T> {
     /// Takes in a part of the boundary that is nowhere below `height`.
     fn lowers_to(&mut self, height: T::Value) {
         self.least = Some(self.least.map_or(height, |least| least.min(height)));
@@ -232,7 +238,7 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
     held: &Held,
     band: Band,
 ) -> Shown {
-    let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
+    let Ok(plane @ &Surface::Plane { frame }) = y.proven_face(f).surface() else {
         return Err(Unshown::No);
     };
     let up = planar_axis(y, f, band).ok_or(Unshown::No)?.get();
@@ -240,20 +246,21 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         origin: frame.origin(),
         up,
     };
-    let (on, rises) = boundary(x, w, over, held, band)?;
+    let (on, rises) = boundary(x, w, (plane, over), held, band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
     };
+    let joined = low_in_one_piece(surface) && !on.points().is_empty();
     match surface {
         // Its height is least on its boundary, and level where that is.
         Surface::Plane { .. } => show(rises),
-        Surface::Sphere { .. } => crests_held(x, w, over, band),
+        Surface::Sphere { .. } => crests_held(x, w, over, joined, band),
         Surface::Cylinder { .. } | Surface::Cone { .. } => {
-            crests_held(x, w, over, band)?;
+            crests_held(x, w, over, joined, band)?;
             ruling_between(x, w, surface, &on, band)
         }
         Surface::Torus { .. } | Surface::Spindle { .. } => {
-            crests_held(x, w, over, band)?;
+            crests_held(x, w, over, joined, band)?;
             circle_between(x, w, surface, over, &on, band)
         }
         Surface::Nurbs(chart) => {
@@ -267,14 +274,15 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
 /// `face`'s boundary read against the plane, refused where a part of it that
 /// is not on record is on the plane or below it, or does not read; and whether
 /// any of it is above.
-fn boundary<T: geom_brep::ScalarLanes>(
+fn boundary<'a, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    over: Over<T>,
+    (plane, over): (&'a Surface<T>, Over<T>),
     held: &Held,
     band: Band,
-) -> Shown<(OnPlane<T>, bool)> {
+) -> Shown<(OnPlane<'a, T>, bool)> {
     let mut on = OnPlane {
+        plane,
         vertices: BTreeMap::new(),
         edges: BTreeSet::new(),
         troughs: Vec::new(),
@@ -341,7 +349,7 @@ fn vertex_held<T: Decide>(
     (v, p): (VertexKey, Point3<T>),
     over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<T>,
+    on: &mut OnPlane<'_, T>,
     band: Band,
 ) -> Shown<bool> {
     on.lowers_to(over.height(p).without_tangent());
@@ -390,7 +398,7 @@ fn edge_held<T: geom_brep::ScalarLanes>(
     e: EdgeKey,
     over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<T>,
+    on: &mut OnPlane<'_, T>,
     band: Band,
 ) -> Shown {
     // cover-reader: namesake — the critical points of an edge's height, and no cover
@@ -435,27 +443,24 @@ fn edge_held<T: geom_brep::ScalarLanes>(
 
 /// That the trough of a conic edge, the one inner point its height can be
 /// least at, is no touch off the record: below the plane, where the edge's
-/// own least height puts it off the edge; at an end, whose vertex answers for
-/// it; off the edge; or a touch of an edge on record.
+/// own least height puts it off the edge; the touch of an end on record
+/// ([`touch_end`]: a record of the edge would be stale); a touch of an edge on
+/// record; or off the edge. Where whose touch it is does not read, no end
+/// holds it, and it is refused unless one of the others does.
 fn trough_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: EdgeKey,
     trough: Point3<T>,
     over: Over<T>,
     held: &Held,
-    on: &mut OnPlane<T>,
+    on: &mut OnPlane<'_, T>,
     band: Band,
 ) -> Shown {
     if over.sign(trough, band)? != Sign::Zero {
         return Ok(());
     }
-    for (v, p) in ends(body, e) {
-        let from = Margin::norm3(trough - p);
-        // question-mark: which — an end in band of the trough may be the one that holds it
-        let at_end = decide(StandsOnRead::Trough, from, band)? == Sign::Zero;
-        if at_end && on.vertices.contains_key(&v) {
-            return Ok(());
-        }
+    if touch_end((body, e), on.plane, band).is_some_and(|v| on.vertices.contains_key(&v)) {
+        return Ok(());
     }
     if held.edges.contains(&e) {
         on.troughs.push(trough);
@@ -467,12 +472,43 @@ fn trough_held<T: geom_brep::ScalarLanes>(
     show(decide(StandsOnRead::Trough, Margin::of(off), band)? == Sign::Positive)
 }
 
+/// Whether a carrier of `surface`'s kind has the points at or below any height
+/// in one piece, whichever way is up: a property of the whole carrier, and of
+/// no face on it.
+fn low_in_one_piece<T: Real>(surface: &Surface<T>) -> bool {
+    match surface {
+        // A cap.
+        Surface::Sphere { .. } => true,
+        // A plane, a cylinder and a cone have no crest that is one point; a
+        // torus that is nearly level is low along nearly a circle, whose touch
+        // is a line's; and nothing is said of a spindle or a spline.
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => false,
+    }
+}
+
 /// That every crest of `face`'s carrier toward the plane is above it, off
-/// the face, or on its boundary, which the edges answer for.
+/// the face, or on its boundary, which the edges answer for; or on the plane
+/// and `joined` to a touch on record.
+///
+/// `joined` is told where the carrier is [`low_in_one_piece`] and the face's
+/// own boundary, read by now over every loop and refused nowhere, has a touch
+/// of the same plane on record. The crest is the carrier's least height, so a
+/// way on the carrier goes from it to that touch between their two heights,
+/// both in the band. Where the way stays on the face the touch at the crest is
+/// the recorded one's, as an edge's is its end's (C5's end rule). Where it
+/// leaves the face it crosses the boundary at a height in the band, and there
+/// [`boundary`] has asked for a record already.
 fn crests_held<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     over: Over<T>,
+    joined: bool,
     band: Band,
 ) -> Shown {
     // cover-reader: namesake — the carrier's critical points, and no cover
@@ -491,7 +527,13 @@ fn crests_held<T: geom_brep::ScalarLanes>(
             Some(FaceContainment::In) | None => true,
             Some(_) => false,
         };
-        show(!inside || over.sign(crest, band)? == Sign::Positive)?;
+        if inside {
+            show(match over.sign(crest, band)? {
+                Sign::Positive => true,
+                Sign::Zero => joined,
+                Sign::Negative => false,
+            })?;
+        }
     }
     Ok(())
 }
@@ -504,7 +546,7 @@ fn ruling_between<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     surface: &Surface<T>,
-    on: &OnPlane<T>,
+    on: &OnPlane<'_, T>,
     band: Band,
 ) -> Shown {
     let points = on.points();
@@ -528,7 +570,7 @@ fn circle_between<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     surface: &Surface<T>,
     over: Over<T>,
-    on: &OnPlane<T>,
+    on: &OnPlane<'_, T>,
     band: Band,
 ) -> Shown {
     let (Surface::Torus { frame, .. } | Surface::Spindle { frame, .. }) = surface else {

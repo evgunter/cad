@@ -520,22 +520,20 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     )
 }
 
-/// **The end vertex that owns the touch of `edge` and `face`'s carrier**
+/// **The end vertex that owns the touch of `edge` and `surface`**
 /// (C5's end rule): the end the crossing reading puts the pose's one touch
 /// at, by its chord or by a run on the surface. `None` where the touch is
 /// strictly inside the edge, or the two do not touch, or the reading
-/// refuses. The run is read on the carrier, with no reading of the face's
-/// trim: which cell of `face` holds the end is the caller's to ask.
+/// refuses. `surface` is a face's carrier, read with no trim: which cell of
+/// the face holds the end is the caller's to ask.
 pub(super) fn touch_end<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    face: FaceKey,
+    (body, edge): (&Body<T>, EdgeKey),
+    surface: &geom::Surface<T>,
     band: Band,
 ) -> Option<VertexKey> {
     use geom_brep::curve_face::{Pose, cross};
     use geom_brep::curve_pair::SpanEnd;
     let span = curved::edge_span(body, edge, band)?;
-    let surface = body.face(face)?.surface().ok()?;
     let found = cross(&span.span(), surface, band).ok()?;
     let Pose::Tangent(_) = found.pose else {
         return None;

@@ -17533,7 +17533,9 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             [Cell::Edge(edge), Cell::Face(face)] | [Cell::Face(face), Cell::Edge(edge)]
                 if stale() =>
             {
-                let Some(end) = point::touch_end(self.body, edge, face, self.band) else {
+                let carrier = self.body.face(face).and_then(|f| f.surface().ok());
+                let end = carrier.and_then(|c| point::touch_end((self.body, edge), c, self.band));
+                let Some(end) = end else {
                     return Ok(Restated::Stands);
                 };
                 let boundary = self.body.proven_face(face).edges();
