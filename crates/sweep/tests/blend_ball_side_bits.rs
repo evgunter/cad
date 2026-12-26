@@ -20,9 +20,9 @@
 // The pinned literals are the reduction's own bits. The ruled plane's
 // normal is `(1, 1, 0).normalize()`, one ulp below `1/√2`; the band's
 // `u_ref` is that normal squared into the band's frame (`geom::Frame::new`
-// over the ruling and the foot direction), which renormalizes it to the
-// `f64` nearest `1/√2` and writes its zeros `+0`. It is pinned as the bits
-// the arm answered, not as the constant. The fixtures' own frames are
+// over the ruling and the foot direction), which keeps a unit direction's
+// bits and writes its zeros `+0`. It is pinned as the bits the arm
+// answered, not as the constant. The fixtures' own frames are
 // admitted as stated (`geom::Frame::admitted`), so only the arm's frame
 // moves a bit.
 #![allow(clippy::approx_constant)]
@@ -332,7 +332,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Inner,
             Inner,
             [0.7436715123302204, -0.09722490292349413, 0.0],
-            [0.7071067811865476, 0.7071067811865476, 0.0],
+            [0.7071067811865475, 0.7071067811865475, 0.0],
             [0.11250322368518698, 0.12990753295868673],
         ),
         (
@@ -340,7 +340,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Inner,
             Outer,
             [1.1458876927113995, -0.49944108330467313, 0.0],
-            [0.7071067811865476, 0.7071067811865476, 0.0],
+            [0.7071067811865475, 0.7071067811865475, 0.0],
             [0.45631635361577966, 0.408141754371886],
         ),
         (
@@ -348,7 +348,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
             Outer,
             Outer,
             [1.2453040074843305, 0.1082493831089434, 0.0],
-            [-0.7071067811865476, -0.7071067811865476, 0.0],
+            [-0.7071067811865475, -0.7071067811865475, 0.0],
             [0.0969122542888112, 0.08668095537701102],
         ),
     ];
@@ -393,14 +393,13 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
 }
 
 /// **The plane–plane band's seam reference is its first support's foot
-/// direction, `±n_a`, to the bit of its own renormalization** (a zero
-/// written `+0`): `n_a` on a
-/// convex chain, its exact negation on a concave one, squared into the
-/// band's frame about the edge (`geom::Frame::new`, whose residual here
+/// direction, `±n_a`, bit for bit** (a zero written `+0`): `n_a` as a
+/// stored direction ([`geom_core::UnitVec3::along`]) on a convex chain,
+/// its exact negation on a concave one, squared into the band's frame about the edge (`geom::Frame::new`, whose residual here
 /// is the foot direction itself, the edge being square to it), never the
 /// foot point less the centre (a radius-scale offset read off body-scale
-/// points). At `Interval` it is no wider than that renormalization of
-/// `n_a` itself.
+/// points). At `Interval` it is no wider than the plain quotient of `n_a`
+/// by its length.
 #[test]
 fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
     let n = Vec3::new(0.0, 1.0, -0.6).normalize();
@@ -426,7 +425,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             panic!("{convexity}: the plane–plane arm mints a cylinder");
         };
         let u_ref = carrier_frame.u_ref();
-        let want = (n * sign).normalize();
+        let want = geom_core::UnitVec3::along(n * sign).get();
         for (got, want, c) in [
             (u_ref.x, want.x, "x"),
             (u_ref.y, want.y, "y"),

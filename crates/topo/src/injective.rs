@@ -59108,16 +59108,26 @@ mod presentation_rows {
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
-        let e = generic_arc_held();
-        let q = e.quarter_turned_where(1.0);
+        // Of generic seams, one whose turned second direction rounds.
+        let (e, q) = [0.1, 0.2, 0.3, 0.4, 0.5]
+            .into_iter()
+            .map(|z| {
+                let e = geom::Ellipse::anchored(
+                    Point3::new(0.3, -1.1, 2.9),
+                    Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                    Vec3::new(0.6, -0.8, z),
+                    geom_core::Size::fixture(0.75),
+                    geom_core::Size::fixture(0.4),
+                )
+                .quarter_turned_where(1.0);
+                (e, e.quarter_turned_where(1.0))
+            })
+            .find(|(e, q)| !q.frame().v_ref().equals_exactly(-e.frame().u_ref()))
+            .expect("a turned second direction is a rounding off");
         let (f, g) = (e.frame(), q.frame());
         assert!(
             g.motion().linear().c1.equals_exactly(-f.u_ref()),
             "the stored axes are permuted: {f:?} {g:?}"
-        );
-        assert!(
-            !g.v_ref().equals_exactly(-f.u_ref()),
-            "the turned second direction is a rounding off: {f:?} {g:?}"
         );
         assert!(!stated(e, q), "a quarter turn, rounded, as stated");
         assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");

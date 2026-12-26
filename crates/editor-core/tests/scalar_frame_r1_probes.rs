@@ -34,7 +34,7 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 // The aiming door against the arithmetic it replaced
 // ---------------------------------------------------------------
 
-/// The aiming frame's arithmetic, spelled out: `x₀ = perp / |perp|`
+/// The aiming frame's arithmetic, spelled out: `x₀` along `perp`
 /// (`perp = reference × aim`), then its part square to the aim,
 /// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
 /// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
@@ -44,7 +44,7 @@ fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<
     let unit = |v: Vec3<f64>| geom_core::UnitVec3::along(v).get();
     let w = unit(aim);
     let perp = reference.cross(w);
-    let x0 = perp / perp.norm();
+    let x0 = unit(perp);
     let x = unit(w.cross(x0.cross(w)) + Vec3::zero());
     let y = unit(w.cross(x));
     Affine3::from_parts(Mat3::from_cols(x, y, w), origin - Point3::origin())

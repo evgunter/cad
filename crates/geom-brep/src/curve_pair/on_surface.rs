@@ -3591,8 +3591,8 @@ mod tests {
 
     /// **An edge's plane is its carrier's as stored** ([`OnSurface::plane`]):
     /// a circle edge a megametre out, on frames whose axes are unit as
-    /// stored, hands its plane over bit for bit. Re-squaring a unit axis
-    /// changes its bits about a third of the time, and an ulp of tilt moves
+    /// stored, hands its plane over bit for bit. Dividing a unit axis by
+    /// its length changes its bits about a third of the time, and an ulp of tilt moves
     /// the plane by `1e-10` across a megametre, past the zero band at
     /// ε `1e-12`.
     #[test]
@@ -3621,12 +3621,11 @@ mod tests {
                 bits(frame.origin() - Point3::origin()),
                 "frame {i}: the origin"
             );
-            let squared = Frame::new(frame.origin(), frame.axis(), frame.u_ref());
-            if bits(squared.axis()) != bits(frame.axis()) {
+            if bits(frame.axis() / frame.axis().norm()) != bits(frame.axis()) {
                 moved += 1;
             }
         }
-        // The witness the row guards against: re-squaring moves some axes.
-        assert!(moved > 0, "no stored axis moves when squared again");
+        // The witness the row guards against: a division moves some axes.
+        assert!(moved > 0, "no stored axis moves when divided by its length");
     }
 }

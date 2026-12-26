@@ -524,8 +524,8 @@ fn restriction_is_no_wider_than_composing_into_the_placement() {
 
 /// **On an axis through the origin a whole range evaluates as the
 /// composite map's `R·p`, bit for bit**: equal at `f64` and endpoint
-/// for endpoint at `Interval` to
-/// `rotation_about_axis(..).transform_point(p)`, whose translation
+/// for endpoint at `Interval` to the composite map about the axis as
+/// stored, applied to `p`, whose translation
 /// `(I − R)·0` vanishes, at every sample and placement. There the
 /// turned offset changes no stored or built value. The point-anchored
 /// `p − (I − R)·(p − q)` differs here; off the origin every spelling
@@ -553,10 +553,10 @@ fn on_an_origin_axis_a_whole_range_is_the_composite_maps_point_bit_for_bit() {
             for i in 0..=16 {
                 let s = iv(f64::from(i) / 16.0);
                 let got = c.eval(s);
-                let want = Affine3::rotation_about_axis(
+                let want = Affine3::rotation_about_unit_axis_by(
                     Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-                    n_i.get(),
-                    s * iv(angle),
+                    n_i,
+                    geom_core::Angle::radians(s * iv(angle)),
                 )
                 .transform_point(p);
                 for (a, b) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {

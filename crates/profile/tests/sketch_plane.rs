@@ -255,8 +255,8 @@ fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
 
 #[test]
 fn point_value_refuses_a_plane_wider_than_a_point() {
-    // A frame minted at `Interval` from a WIDE first axis has no single
-    // `f64` frame to read: `point_value` answers `None` rather than a
+    // A frame minted at `Interval` from a first axis of a WIDE direction
+    // has no single `f64` frame to read: `point_value` answers `None` rather than a
     // midpoint, which would invent a frame the enclosure does not name.
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let wide = RigidMotion::gram_schmidt(
@@ -266,8 +266,8 @@ fn point_value_refuses_a_plane_wider_than_a_point() {
             Interval::from_f64(0.0),
         ),
         Vec3::new(
-            Interval::from_bounds(0.9, 1.1),
-            Interval::from_f64(0.0),
+            Interval::from_f64(1.0),
+            Interval::from_bounds(-0.1, 0.1),
             Interval::from_f64(0.0),
         ),
         Vec3::new(
