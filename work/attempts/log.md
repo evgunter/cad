@@ -786,3 +786,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-26, 05:09Z
 
 - **PR 10991's lasting names: the second reviewer's MAJOR is cured by their own draws.** 0 of 4,006 pairs named wrongly at the three ε, where main has 193 of 954 on the seeds run on both. Approved with fixes: one paragraph of the body, and an arc's ends read before its square. I read that delta and merge, which closes the program's P0 row.
+
+2026-12-26, 05:14Z
+
+- **PR 11328, a cut loft's `Span`, is frozen at d4a87abc53**: one verdict for each span. It was open on 11 of 54 documents at `f64` and is on none. Its one full review is asked for.
+- A tilted cut's certificate with the door shut takes 16 leaves on main where 18 are pinned; the same lane bisects it and pins it anew.
