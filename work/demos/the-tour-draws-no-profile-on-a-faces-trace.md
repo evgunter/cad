@@ -2,10 +2,12 @@
 id: the-tour-draws-no-profile-on-a-faces-trace
 kind: issue
 title: The tour draws no profile on a face's trace: pncad::trace is used by no demo
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11496
 ---
 
 
@@ -38,3 +40,15 @@ Rows already here say where the door refuses (tangent, bulge and via
 arcs; spline faces; indexed families). A scene that meets one of them
 gap-comments the site and cites the row; that is a finding, not a
 reason to pick a different scene.
+
+## Closed
+
+Option 1. The `clevis` (`demos/tour/src/clevis.rs`, `ear_outline`) sketches
+its ear on a plane of the foot's space, with its sides drawn down to the
+trace of the foot's top, where the ear was typed at the foot's height and
+slid there. The foot's height is a variable, and the stop thins it in one
+edit: the ears still stand on the foot, at the closed form for that
+height. The hub is drawn on the ear's outer face with `draw_on_face`.
+
+Two findings: `work/pydoor/a-traced-chain-has-no-tangent-arc.md` and
+`work/refs/an-extrudes-side-wall-has-no-name-door.md`.
