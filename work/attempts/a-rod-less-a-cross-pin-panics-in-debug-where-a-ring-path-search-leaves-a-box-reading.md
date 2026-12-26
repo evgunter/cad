@@ -93,7 +93,7 @@ a row (about a second a pose): `IslandReading::read_paths_from` at the rod's own
 loop, a radius of 1 through a wall of 1.5, a path ending at the loop's extreme,
 the loop slid along the wall and turned about it. At a point the ladder keeps a
 reference in 282 of 500 poses, which is the reading that panicked. Of 500 boxes
-102 answered, 32 of them past a kept reference, and none could certify: each
+106 answered, 32 of them past a kept reference, and none could certify: each
 leaves an escalation of the pair walk's (`PairWalkRead::FootClear`,
-`PairWalkRead::FootPiece`). In 50 of them the members were read too: 48 answered
+`PairWalkRead::FootPiece`). In 52 of them the members were read too: 50 answered
 as the box did, and 2 said "no path says" where every member has a side.
