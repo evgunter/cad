@@ -162,8 +162,9 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             // Not the head yet: no name-carrying edge
             // ([`crate::names::verbatim_edge`]) projects this body. A
             // split's intact pass-through or a mirror's image is a
-            // different body, not this one placed. A drafted body is a
-            // construction, read below at its own identity. (A union is
+            // different body, not this one placed. A drafted body, or
+            // one that an operation continued, is a construction, read
+            // below at its own identity. (A union is
             // the head of every name it carries, so the walk meets it
             // below, at the head.)
             match doc
@@ -178,7 +179,7 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 | None => {
                     return Err(at);
                 }
-                Some(VerbatimEdge::Drafted { .. }) => {}
+                Some(VerbatimEdge::Drafted { .. } | VerbatimEdge::Continued { .. }) => {}
             }
         }
         match doc.node(at) {

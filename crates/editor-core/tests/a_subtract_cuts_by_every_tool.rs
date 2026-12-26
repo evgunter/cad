@@ -74,7 +74,6 @@ fn a_plate_cut_by_a_row_read_whole_is_one_plate_with_every_hole() {
     let (doc, whole) = cut(doc, Bodies::Family(BodyRead::plain(Operand::Node(row))));
     let (doc, written) = cut(doc, Bodies::spelled(vec![member(0), member(1)]));
     let ev = run(&doc);
-    let plate_read = doc.read_of_node(plate).unwrap();
     let row_read = doc.read_of_node(row).unwrap();
     for (what, id) in [
         ("spelled as one read", spelled),
@@ -93,11 +92,13 @@ fn a_plate_cut_by_a_row_read_whole_is_one_plate_with_every_hole() {
                 continue;
             }
             assert!(
-                matches!(
-                    name.path.first(),
-                    Some(RoleSeg::From { read, .. }) if *read == plate_read || *read == row_read
-                ),
-                "the row {what}: a face named by the read it came through, got {name:?}"
+                name.node == plate
+                    || matches!(
+                        name.path.first(),
+                        Some(RoleSeg::From { read, .. }) if name.node == id && *read == row_read
+                    ),
+                "the row {what}: a face of the plate, or a tool's by the read it came through, \
+                 got {name:?}"
             );
         }
     }

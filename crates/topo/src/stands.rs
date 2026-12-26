@@ -77,6 +77,8 @@ geom_core::decisions! {
     pub enum StandsRead {
         /// A face stands across the meeting.
         AcrossMeeting,
+        /// The line in from one edge runs along another.
+        AcrossParallel,
     }
 }
 
@@ -498,17 +500,20 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
     // disagreement within it, and a crossing it cannot — a face poking
     // across between vertices all on one side — is a higher cell's,
     // whose own check reads it (the census's, as a loop's edge crossing
-    // between agreeing vertices is in [`crate::one_region`]). Reading the
-    // next rung only where this one placed nothing is what keeps a valid
-    // body from probing every edge midpoint and face interior once its
-    // vertices agree.
+    // between agreeing vertices is in [`crate::one_region`]). At a point the
+    // next rung is read only where this one placed nothing, which keeps a
+    // valid body from probing every edge midpoint and face interior once its
+    // vertices agree. Over a box it is read too where one witness left this
+    // rung open, which is on the record. *Not yet* where the box's own witness
+    // leaves the same one open: the leaf then certifies on the next rung's
+    // answer (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
     let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for cell in cells {
         by_rung[cell.rung()].push(cell);
     }
     for rung in by_rung {
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let climbed = geom_core::ladder::climb_agreeing(
+        let climbed = geom_core::ladder::climb_agreeing::<T, _, _, _>(
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
             |a, b| match (a, b) {
@@ -649,15 +654,17 @@ struct Across<T: geom_core::Real> {
 /// may refuse. A meeting decided not beyond the band proposes nothing, and
 /// one undecided leaves the search open.
 ///
-/// **A meeting that is no number proposes nothing**: the sine it divides by
-/// is exactly zero, and the line runs along the other edge. Over a box that
-/// is so only where the sine is that zero throughout. A box whose sine
-/// reaches zero, at some members or, as in a face that slides or turns, at
-/// each of them by an identity its enclosure does not show, reads unbounded
-/// and is left undecided. An edge with no direction at its midpoint offers
-/// no line by the same rule: a direction is poison where its length is
-/// exactly zero, and one whose length reaches zero over a box is unbounded,
-/// and so are its meetings.
+/// **A line that runs along the other edge proposes nothing**, which is
+/// decided of the sine between them (`StandsRead::AcrossParallel`, over the
+/// other edge's length) before the meeting that divides by it is read. It is
+/// asked at every scalar, so that every member of a box passes the lines that
+/// the box does. In a face that slides or turns the sine of two square sides
+/// is an identity's zero: the decision hears it, and the quotient does not. A
+/// sine left undecided leaves the search open.
+///
+/// An edge with no direction at its midpoint offers no line: a direction is
+/// poison where its length is exactly zero, and one whose length reaches zero
+/// over a box is unbounded, and so is left undecided.
 ///
 /// Spiric and spline carriers yield no meetings, so a face whose nearest
 /// boundary along every such line is one of them offers none; so does an
@@ -668,7 +675,8 @@ fn across_edges<T: Decide>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<Across<T>, LadderRefusal> {
-    let mut carriers: Vec<&geom::Curve3<T>> = Vec::new();
+    // Each carrier, and how far its edge's ends stand apart.
+    let mut carriers: Vec<(&geom::Curve3<T>, geom_core::Lever<T>)> = Vec::new();
     let mut inward_lines: Vec<geom::Line<T>> = Vec::new();
     for he in face_loops(body, face)?.into_iter().flatten() {
         let e = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
@@ -676,8 +684,12 @@ fn across_edges<T: Decide>(
             continue;
         };
         let plus = proven(&body.edges, e, EntityId::Edge).he_plus == he;
-        carriers.push(curve.carrier());
         let (t0, t1) = curve.params();
+        let ends = [t0, t1].map(|t| curve.carrier().eval(t));
+        // cover-reader: examines — a longer reach reads fewer lines as parallel,
+        // and a line not so read is read by its meeting.
+        let reach = crate::cover::point_reach(ends[0], ends[1]);
+        carriers.push((curve.carrier(), reach));
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
         let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
         if [w.get().x, w.get().y, w.get().z]
@@ -695,20 +707,38 @@ fn across_edges<T: Decide>(
         points: Vec::new(),
         open: false,
     };
+    // Each reading stays on the record, undecided or not: what is proposed
+    // rests on it.
+    let shown = |test: k_stats::OneSided| {
+        let sign = test.shows();
+        let _on_record = test.rests();
+        sign
+    };
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
-        for c in &carriers {
+        for &(c, reach) in &carriers {
+            if let Some(sine) = line_sine(c, normal, w) {
+                let sine = Margin::levered(sine, reach);
+                let why = "a line not shown to cross the edge's proposes no point";
+                match shown(k_stats::one_sided(
+                    StandsRead::AcrossParallel,
+                    sine,
+                    band,
+                    why,
+                )) {
+                    Some(Sign::Zero) => continue,
+                    Some(_) => {}
+                    None => out.open = true,
+                }
+            }
             for s in line_meetings(c, normal, line) {
                 if !geom_core::is_finite_length(s) {
                     continue;
                 }
-                let past = past_the_edge(s, band);
-                match past.shows() {
+                match shown(past_the_edge(s, band)) {
                     Some(Sign::Positive) => out.points.push(m + w.get() * (s * half)),
                     Some(Sign::Zero | Sign::Negative) => {}
                     None => out.open = true,
                 }
-                // What is proposed rests on it.
-                let _on_record = past.rests();
             }
         }
     }
@@ -724,8 +754,18 @@ fn past_the_edge<T: Decide>(s: T, band: Band) -> k_stats::OneSided {
         StandsRead::AcrossMeeting,
         Margin::of(s).zero_as_read(),
         band,
-        "a meeting not shown past the band proposes no point",
+        "a line not shown to meet the edge past the band proposes no point",
     )
+}
+
+/// The sine between the unit `w`, in the plane normal to `normal`, and the
+/// carrier `c` where it is a line, which [`line_meetings`] divides by; `None`
+/// for any other, whose meetings divide by no sine.
+fn line_sine<T: Decide>(c: &geom::Curve3<T>, normal: Vec3<T>, w: UnitVec3<T>) -> Option<T> {
+    let geom::Curve3::Line(line) = c else {
+        return None;
+    };
+    Some(w.get().cross(line.dir.get()).dot(normal))
 }
 
 /// The parameters `s` at which the line `m + s·w` (unit `w`, in the
@@ -1347,17 +1387,25 @@ mod rung_three_rows {
     }
 
     /// **A line that runs along another edge at some members alone leaves the
-    /// search open**, and one that does so with no parameter in it proposes
-    /// nothing. In the quadrilateral `(0,0) (1,0) (1+p,1) (0,1)` the line in
-    /// from the first side runs along the second at `p = 0`; at the unit
-    /// square's corners each such line runs along its neighbour. A direction whose length
-    /// reaches zero over a box is no poison, so its lines are read too.
+    /// search open, and one that does so at each does not.** In the
+    /// quadrilateral `(0,0) (1,0) (1+p,1) (0,1)` the line in from the first
+    /// side runs along the second at `p = 0`; in the square that slides by `p`,
+    /// or turns by it, each such line does at every `p`. A direction whose
+    /// length reaches zero over a box is no poison, so its lines are read too.
     #[test]
     fn a_line_parallel_at_some_members_alone_leaves_the_search_open() {
         use geom_core::{Interval, Real, Sym};
         let f = Sym::<Interval>::from_f64;
-        assert!(open_over(|p, [x, y]| [f(x) + p * f(x * y), f(y)]));
-        assert!(!open_over(|_, at| at.map(f)));
+        assert!(open_over(|p, [x, y]| [f(x) + p * f(x * y), f(y)]), "leans");
+        assert!(!open_over(|_, at| at.map(f)), "still");
+        assert!(!open_over(|p, [x, y]| [f(x) + p, f(y)]), "slides");
+        assert!(
+            !open_over(|p, [x, y]| [
+                p.cos() * f(x) - p.sin() * f(y),
+                p.sin() * f(x) + p.cos() * f(y),
+            ]),
+            "turns"
+        );
         let reaches_zero = Vec3::new(
             Interval::from_bounds(-1.0, 1.0),
             Interval::zero(),

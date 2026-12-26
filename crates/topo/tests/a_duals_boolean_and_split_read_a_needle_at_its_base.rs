@@ -2,7 +2,7 @@
 //! aimed ray reads a needle (thin in two directions), so its role is the
 //! sign of its volume, which a dual's lane does not certify; the dual
 //! reads it at its base on the body copied out
-//! (`topo::AtRestPolicy::roles_at_base`). Each row is a build at `Dual64`
+//! (`topo::AtRestPolicy::at_base`). Each row is a build at `Dual64`
 //! or `Dual<Interval>` held against the same at its base, pieces and
 //! copies compared.
 //!
