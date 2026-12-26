@@ -715,7 +715,7 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     });
     shape.or_else(|| {
-        let (id, fault) = snapshot.first_line_fault()?;
+        let (id, _, fault) = snapshot.first_line_fault()?;
         Some(SnapshotError::AxisLine {
             node: snapshot.spoken(id),
             fault,
@@ -1514,10 +1514,10 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// A revolve or a screw whose line can be no axis of its section — the edit
     /// doors' [`crate::EditError::AxisLine`].
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
         /// Why.
         fault: crate::LineFault,
