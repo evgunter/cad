@@ -2,10 +2,12 @@
 id: ssi-closure-pair-reads-both-charts-as-metres
 kind: issue
 title: ssi: the march's closure pair reads the ℝ⁴ state, both charts, where its margins claim the carrier in metres
-status: open
+status: closed
 opened: 2026-10-03
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11476
 ---
 
 Found by the sweep of `ssi-step-rungs-mix-state-and-carrier-units`
@@ -46,3 +48,10 @@ between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
 velocity `tangent_speed` measures). On the ℝ³ lane the state is the
 point and the scales are 1, so both are the same numbers there. Pin a
 loop whose closure distance falls between `h/√2` and `h`.
+
+## Closed (PR 11476, 2026-12-26)
+
+Both margins read the carrier, with the row
+`a_loop_closes_on_the_carriers_distance_to_its_seed`. The closure pop is
+deleted: a state near enough to the seed to be popped would itself have
+closed.
