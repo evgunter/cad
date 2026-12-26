@@ -248,14 +248,12 @@ pub struct Joint<T: Real> {
 
 impl<T: Decide> PlanarChain<T> {
     /// The chain from the core's lowering: its entry `heading` and the
-    /// direction its last leg `arrives` along, its
-    /// stored `links` (each the vertex a leg leaves, with the leg), the
-    /// vertex the last leg ends at, the constructed `joints` and
-    /// `cusps` as vertex indices, and the `junctions`, the directions
-    /// each joint was made with or read at. Every joint that is not
-    /// constructed is a corner. `turns_checked` says of each vertex
-    /// whether the arc leaving it had its tangents checked
-    /// ([`Leg::course`]).
+    /// direction its last leg `arrives` along, its stored `links` (each the
+    /// vertex a leg leaves, with the leg), each with whether it is an arc
+    /// whose tangents were checked ([`Leg::course`]), the vertex the last
+    /// leg ends at, the constructed `joints` and `cusps` as vertex indices,
+    /// and the `junctions`, the directions each joint was made with or read
+    /// at. Every joint that is not constructed is a corner.
     ///
     /// A path's two ends join nothing, so a construction recorded at
     /// either is a door that claimed a joint it did not make; that, a
@@ -263,12 +261,11 @@ impl<T: Decide> PlanarChain<T> {
     /// the lowering's own defects.
     pub(in crate::path) fn of(
         [heading, arrives]: [UnitVec2<T>; 2],
-        links: Vec<Link<T, ConstructedSegment<T>>>,
+        links: Vec<(Link<T, ConstructedSegment<T>>, bool)>,
         end: Point2<T>,
         joints: &[usize],
         cusps: &[usize],
         junctions: &[(usize, UnitVec2<T>, UnitVec2<T>)],
-        turns_checked: &[bool],
         tol: Tol,
     ) -> Result<Self, PathError<T>> {
         let apart = super::linear_band(tol)?.escalate_width();
@@ -309,30 +306,23 @@ impl<T: Decide> PlanarChain<T> {
             .iter()
             .map(|(_, [arriving, _])| *arriving)
             .chain([arrives]);
-        let ends = links.iter().skip(1).map(|link| link.0).chain([end]);
-        let mut legs = links
-            .iter()
-            .enumerate()
-            .zip(ends)
-            .zip(departing.zip(arriving))
-            .map(|(((k, &(from, segment)), to), (departs, arrives))| Stored {
+        let ends = links.iter().skip(1).map(|(link, _)| link.0).chain([end]);
+        let mut legs = links.iter().zip(ends).zip(departing.zip(arriving)).map(
+            |((&((from, segment), checked), to), (departs, arrives))| Stored {
                 to,
                 segment,
                 departs,
                 arrives,
-                course: Course::of(
-                    &segment,
-                    [from, to],
-                    [departs, arrives],
-                    turns_checked.get(k).copied().unwrap_or(false),
-                    apart,
-                ),
-            });
-        let (start, first) = links.first().map(|link| link.0).zip(legs.next()).ok_or(
-            PathError::UnderdeterminedLeg {
-                site: "an open chain with no leg",
+                course: Course::of(&segment, [from, to], [departs, arrives], checked, apart),
             },
-        )?;
+        );
+        let (start, first) = links
+            .first()
+            .map(|(link, _)| link.0)
+            .zip(legs.next())
+            .ok_or(PathError::UnderdeterminedLeg {
+                site: "an open chain with no leg",
+            })?;
         let rest = met.iter().map(|(how, _)| *how).zip(legs).collect();
         Ok(Self { start, first, rest })
     }

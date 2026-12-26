@@ -5746,10 +5746,14 @@ impl<T: Decide> Core<T> {
             site: "a chain ended open before any leg bound its entry direction",
         })?;
         let end = self.head()?;
-        let turns_checked: Vec<bool> = (self.verts.iter())
-            .map(|v| matches!(v.leaving, Leaving::Curve(Curve::Arc(built)) if built.turn_checked))
-            .collect();
         let (links, joints, structure) = self.lower(Ends::Open, tol)?;
+        let turn_checked = |v: &Vertex<T>| match v.leaving {
+            Leaving::Curve(Curve::Arc(built)) => built.turn_checked,
+            Leaving::Curve(Curve::Ellipse(_)) | Leaving::Line(_) | Leaving::Unset => false,
+        };
+        let links = (links.into_iter())
+            .zip(self.verts.iter().map(turn_checked))
+            .collect();
         let chain = PlanarChain::of(
             [heading, arriving],
             links,
@@ -5757,7 +5761,6 @@ impl<T: Decide> Core<T> {
             &joints,
             &self.cusps,
             &self.junctions,
-            &turns_checked,
             tol,
         )?;
         Ok(OpenPath {
