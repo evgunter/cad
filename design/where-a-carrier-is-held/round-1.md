@@ -1,6 +1,7 @@
 # Where a carrier is held: round 1
 
-Tree `63552a2142`. Probe: `probes/slender_cone.py` beside this file (needs `mpmath`).
+Read at `63552a2142`; every citation re-checked at main `2fbbdaef7a`, where a cone stores its slope `tan α` (`ConeSlope`), its frame
+still at the apex. The probe (`probes/slender_cone.py`, needs `mpmath`) reads no tree: its numbers are arithmetic on the two forms.
 
 ## Recommendation
 
@@ -14,8 +15,7 @@ afterwards. Three things follow, and they are one design.
    restates the carrier, before it mints anything in the chart, about a point that the carrier alone fixes (its point nearest the
    world's origin, of those the box holds). That is `anchored_by_its_surfaces`, which lines have today, extended to a plane's origin
    and to an axis point.
-2. **A cone is given the same freedom as a cylinder.** It stores an axis point, the signed radius there and the half-angle, which is
-   STEP's own form, and its `v` is slant length from that circle. The apex is derived, where a reader wants it and its lever is
+2. **A cone is given the same freedom as a cylinder.** It stores an axis point, the signed radius there and its slope, which is STEP's own form (a point, a radius, an angle), and its `v` is slant length from that circle. The apex is derived, where a reader wants it and its lever is
    inside the reach. A cone minted at its apex is the case radius zero.
 3. **No constructor re-anchors, and no move does.** The filed anchor unit's state (every plane, line and axis held at its point
    nearest the box's centre, by the constructor) is withdrawn. "A stored direction" stands as it is.
@@ -31,7 +31,7 @@ partial read, not a full survey).
   pcurves.
 - **Only one of the two is ratified text.** "Moving a line changes no parameter on it" is in the README (`b5a93c525`, PR 9965), and
   it restates the contract that `topo::transform`'s module doc already holds: every certificate is carried, never re-derived, and an
-  isometry "keeps every parameter too". The canonical anchor is a parked row. "Stored lengths" says nothing of it. So no ratified
+  isometry "keeps every parameter too". The canonical anchor is a row, not ratified text. "Stored lengths" says nothing of it. So no ratified
   clause has to be retired to settle the conflict: a plan changes. (Both README sentences are agent-drafted text that Ev approved in
   a PR. I did not read those PRs' comments for Ev's own words.)
 - **The questions are one question.** What the issue is evidence of: the kernel has no statement of what the stored point *is*. Read
@@ -60,8 +60,7 @@ partial read, not a full survey).
   and does not on spheres and tori.
 - **What the user wrote.** A sketch's plane keeps the origin its author gave. A file's point is adopted where it can be, so a second
   import changes nothing, by identity and not by an idempotence argument.
-- **Import and export of a cone convert nothing.** Today `step-import`'s `entities` derives `apex = location − axis·(radius / tan
-  α)` and `step-export`'s writer prints the apex with radius 0. Both go: the file's three numbers are the stored three.
+- **Import and export of a cone convert nothing.** Today `step-import`'s `entities` derives `apex = location − axis·(radius / slope)` and `step-export`'s writer prints the apex with radius 0. Both go: the file's point and radius are stored as given, and its angle as the slope.
 
 ## The design, as a final state
 
@@ -70,8 +69,7 @@ axis point outside the box (a line's exists). The restatement happens before the
 chart is ever shifted. A restated cylinder keeps its radius. The reach rule (Stored lengths) is unchanged, and is what holds a
 caller's far plane out, as a limit of the kernel with its recourse.
 
-**Cone.** `S(u, v) = p₀ + axis·(v cos α) + radial(u)·(r₀ + v sin α)`, with `p₀` on the axis, `r₀` finite and signed, α in (0, π/2)
-as `HalfAngle` holds it today.
+**Cone.** `S(u, v) = p₀ + axis·(v cos α) + radial(u)·(r₀ + v sin α)`, with `p₀` on the axis, `r₀` finite and signed, the slope `tan α` as `ConeSlope` holds it today.
 - Its stored extent is asked as a cylinder's is: the axis point, with `|r₀|`. The exception leaves "Stored lengths".
 - A motion maps `p₀` and keeps `r₀`, α and every `v`. An offset by `d` changes `r₀` by `d / cos α` and moves nothing along the axis.
 - The mint chooses `p₀`: the revolve takes the foot of a profile point (the apex itself where the profile touches the axis, so `r₀ =
@@ -87,8 +85,7 @@ as `HalfAngle` holds it today.
   point of the wall evaluates to 2.9e-10 m against 2.0e-16 m. So `ConeCharge` and the cone slack have nothing left to charge. *Those
   that decide a relation with the apex* (does the plane hold it) are re-posed at the piece: a plane that holds the axis holds `p₀`
   and the axis direction, which is the slender tank and column of the cone row, decided with no apex.
-- Cylinder and cone stay two kinds. Whether a slender cone reads as a cylinder at a tolerance is a reader's question, as
-  `half_angle`'s doc says of a line and a plane.
+- Cylinder and cone stay two kinds. Whether a slender cone reads as a cylinder at a tolerance is a reader's question, as the slope's mint leaves it today.
 
 **What it leaves possible that should not be.**
 - *A move can carry a stored point out of the scaled box.* The point keeps its distance from its piece, so a point that began in the
