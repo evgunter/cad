@@ -143,6 +143,21 @@ pub(crate) fn split_half_tan<T: Real>(across: T, along: T, len: T) -> T {
     )
 }
 
+/// [`split_half_tan`] of a split whose `across` lies on a decided side:
+/// `sense` is that decision's sign, and `held`, `sense·across`, is positive
+/// by it. The three lengths are read over `held`, so `across` is the
+/// literal `sense`, and the chord's length is the root of `len_sq/held²`,
+/// `len_sq` its square.
+///
+/// The value is [`split_half_tan`]'s over the reals. The spelling states
+/// the decision: a root of `len_sq` alone is a magnitude in the split's own
+/// components, and nothing in the form then says that it is `held` times a
+/// length without them. At `f64` the two err alike.
+pub(crate) fn split_half_tan_held<T: Real>(sense: ArcSweep, held: T, along: T, len_sq: T) -> T {
+    let len = (len_sq / held.powi(2)).sqrt();
+    split_half_tan(sense.sign(), along / held, len)
+}
+
 /// [`split_half_tan`]'s first arm alone, for a construction whose split
 /// stays clear of `along = −len`, where it cancels: an arc fillet's
 /// centre split, whose arc sweeps under a half turn. A select is one
@@ -1946,8 +1961,10 @@ pub(crate) fn centre_split<T: Real>(
 /// **The quarter-tangent of an arc about a known centre**: X =
 /// tan(Δθ/4) of the arc from `a` to `b` about `centre` on the carrier
 /// of `radius`, turning in the sense `sgn` (±1) — [`split_half_tan`] of
-/// [`centre_split`], read accurately from a short arc to a near full
-/// turn. Ends off the carrier give the quarter-tangent the same
+/// [`centre_split`] read over `radius`, which its caller holds positive,
+/// accurate from a short arc to a near full turn. The chord's length is
+/// rooted over the radius's square, so a chord whose length is a multiple of
+/// the radius leaves no magnitude ([`split_half_tan_held`] says why). Ends off the carrier give the quarter-tangent the same
 /// expression reads off them; what that proves is the caller's to say.
 pub(crate) fn quarter_tan_about<T: Real>(
     a: Point2<T>,
@@ -1956,8 +1973,10 @@ pub(crate) fn quarter_tan_about<T: Real>(
     radius: T,
     sgn: T,
 ) -> T {
-    let (across, along) = centre_split(a, b, centre, sgn);
-    split_half_tan(across, along, radius)
+    let (chord, r_sq) = (b - a, radius.powi(2));
+    let len = (chord.norm_squared() / r_sq).sqrt();
+    let offset = (centre - a.mid(b)).dot(Vec2::new(-chord.y, chord.x)) / r_sq / len;
+    split_half_tan(sgn * (len * T::from_f64(0.5)), sgn * offset, T::one())
 }
 
 #[cfg(test)]
@@ -1988,6 +2007,39 @@ mod tests {
         assert!((past(FilletLeg::Incoming, 1e-9) + 1e-9).abs() < 1e-18);
         assert!((past(FilletLeg::Outgoing, -1e-9) + 1e-9).abs() < 1e-18);
         assert!((past(FilletLeg::Outgoing, 0.3) - 0.3).abs() < 1e-15);
+    }
+
+    /// **A split read over its held length errs no more than the split read
+    /// as it stands** ([`split_half_tan_held`]), at `f64`: the held length
+    /// from the chord's own size down to `10⁻¹⁴` of it, on either side, the
+    /// target ahead (a short arc) and behind (an arc near a full turn, where
+    /// `len + along` cancels), chords from a millimetre to a kilometre. Each
+    /// is within 4 units of the enclosure of the split's exact value. Red with
+    /// [`split_half_tan_near`] in the place of the choice of arms.
+    #[test]
+    fn a_split_over_its_held_length_is_read_as_well_as_the_split() {
+        use geom_core::Interval;
+        for ratio in (0..=140).map(|k| 10f64.powf(-0.1 * f64::from(k))) {
+            for (size, ahead) in [1e-3, 0.7, 1.0, 37.0, 1e3]
+                .into_iter()
+                .flat_map(|size| [(size, 1.0), (size, -1.0)])
+            {
+                let held = size * ratio;
+                let along = ahead * size * (1.0 - ratio * ratio).max(0.0).sqrt();
+                let len_sq = along * along + held * held;
+                for sense in [ArcSweep::Ccw, ArcSweep::Cw] {
+                    let sgn: f64 = sense.sign();
+                    let x = split_half_tan_held(sense, held, along, len_sq);
+                    let k = Interval::from_f64;
+                    let truth = split_half_tan(k(sgn * held), k(along), k(len_sq).sqrt());
+                    let slack = 4.0 * f64::EPSILON * x.abs();
+                    assert!(
+                        truth.lo() - slack <= x && x <= truth.hi() + slack,
+                        "ratio {ratio:e}, size {size}, ahead {ahead}: {x:e} against {truth:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
