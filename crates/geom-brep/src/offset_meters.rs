@@ -1600,7 +1600,9 @@ pub struct BesideLine<T> {
 /// the chart. A path at unit speed crosses the line's coordinate at
 /// `‖S_y‖·|sin|/‖S_x × S_y‖` at most, for `x` the coordinate the line holds and
 /// `y` the other, so it covers at most `sup‖S_y‖/inf‖S_x × S_y‖` per metre over
-/// the cells it stays in. The strip is widened by that until it meets no
+/// the cells it stays in. (`1/‖S_x‖` is that rate only where the two directions are
+/// square to each other: on a skew chart its lines stand nearer than that.) The
+/// strip is widened by that until it meets no
 /// further cell: a path from the line no longer than `within` then never
 /// leaves the cells read.
 ///

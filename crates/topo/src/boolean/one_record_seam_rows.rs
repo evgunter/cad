@@ -1,8 +1,8 @@
 //! Rows on an edge between two faces of one spline record
 //! (`inside_one_record`, through [`describe_edges`]): the generator that
 //! parts a closed wall's two faces rests in the wall's chart where both sides
-//! hold it as one line of the chart and a bound on the normal's turn across that
-//! line shows one tangent plane there, and refuses everywhere else.
+//! hold it as one line of the chart and the wall bends beside it at a radius past
+//! the band, and refuses everywhere else.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -132,6 +132,7 @@ fn refused_unread(got: &Result<(), DescribeRefusal>) -> bool {
         got,
         Err(DescribeRefusal::Undecided { escalation, .. })
             if escalation.rung() == geom_brep::MustCarryRung::Arm
+                && escalation.diag().margin.is_invalid()
     )
 }
 
@@ -235,7 +236,7 @@ fn turn_across(wall: &NurbsSurface<f64>, v: f64) -> f64 {
 /// **A wall that folds along the generator with no knot of full multiplicity
 /// refuses**: two neighbouring columns of control coincide, over all of the line
 /// but its ends or a stretch between two of the must-carry rule's stations, so the
-/// wall turns a corner where its knots allow none.
+/// wall turns a corner that no knot marks.
 #[test]
 fn a_generator_where_columns_of_control_coincide_refuses() {
     for (name, rows) in [
@@ -324,6 +325,29 @@ fn a_line_over_the_charts_seam_is_not_shown_smooth() {
     }
 }
 
+/// **A line is read as far beside it as the band goes**: a crease 2 ε to
+/// either side is one the line may lie on, and one 12 ε away, past the band, is
+/// not. The knot of full multiplicity is what refuses, a corner or not.
+#[test]
+fn a_crease_within_the_band_beside_a_line_refuses() {
+    for out in [0.1, 0.0] {
+        let wall = cornered(out);
+        for side in [-1.0, 1.0] {
+            let speed = wall.ders(0.25 + side * 1e-9, 0.5).du.norm();
+            for (far, smooth) in [(0.1, false), (2.0, false), (12.0, true)] {
+                let u = 0.25 + side * far * band().zero() / speed;
+                let got = on_line(&wall, u, (0.0, 1.0));
+                assert_eq!(
+                    got,
+                    Ok(smooth),
+                    "a corner {out} out, {} eps off",
+                    side * far
+                );
+            }
+        }
+    }
+}
+
 /// `wall` with `u`-knots, control and weights replaced.
 fn renetted(
     wall: &NurbsSurface<f64>,
@@ -342,129 +366,116 @@ fn renetted(
 
 /// **A bend tighter than the tolerance is a fold, however its net draws it**:
 /// two columns of control a hair apart, a double knot parted by a hair, a
-/// column of next to no weight. The net beside each is exactly sharp, and
-/// these are smooth on paper.
+/// column of next to no weight. The net at zero is exactly sharp, and the
+/// others are smooth on paper. Each is taken or refused by the radius it bends
+/// at, read point by point.
 #[test]
 fn a_bend_tighter_than_the_tolerance_is_a_fold_however_it_is_drawn() {
     let straight = straight_barrel();
+    let sharp = cornered(0.1);
     let apart = (straight.control()[5 * 3] - straight.control()[4 * 3]).norm();
     let mut walls = Vec::new();
-    for gap in [0.0, 1e-15, 1e-12, 1e-6, 1e-3] {
-        let half = 0.5 * gap / apart;
-        let wall = drawn(&[(4, 0.5 - half), (5, 0.5 + half)], 0..=9);
-        walls.push((format!("columns {gap:e} apart"), wall));
-    }
-    for gap in [0.0, 1e-15, 1e-12, 1e-6, 1e-3] {
-        let sharp = cornered(0.1);
+    for hair in [0.0, 1e-15, 1e-12, 1e-6, 1e-3] {
+        let half = 0.5 * hair / apart;
+        let columns = drawn(&[(4, 0.5 - half), (5, 0.5 + half)], 0..=9);
+        walls.push((format!("columns {hair:e} apart"), hair, columns));
         let mut knots = sharp.knot_values_u().values().to_vec();
         let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
-        knots[at] += gap;
-        let wall = renetted(
-            &sharp,
-            knots,
-            sharp.control().to_vec(),
-            sharp.weights().to_vec(),
-        );
-        walls.push((format!("knots {gap:e} apart"), wall));
+        knots[at] += hair;
+        let control = sharp.control().to_vec();
+        let split = renetted(&sharp, knots, control, sharp.weights().to_vec());
+        walls.push((format!("knots {hair:e} apart"), hair, split));
+        if hair > 0.0 {
+            let mut weights = straight.weights().to_vec();
+            weights[4 * 3..5 * 3].fill(hair);
+            let knots = straight.knot_values_u().values().to_vec();
+            let light = renetted(&straight, knots, straight.control().to_vec(), weights);
+            walls.push((format!("a column of weight {hair:e}"), hair, light));
+        }
     }
-    for (name, wall) in &walls {
+    for (name, hair, wall) in &walls {
         let least = least_radius(wall, 0.25);
         let got = on_line(wall, 0.25, (0.0, 1.0));
-        println!("ROW {name}: least {least:e} got {got:?}");
+        let name = format!("{name}, radius {least:e}: {got:?}");
+        if *hair <= 1e-12 || least < band().escalate() {
+            assert_ne!(got, Ok(true), "{name}");
+        } else if least > 10.0 * band().escalate() {
+            assert_eq!(got, Ok(true), "{name}");
+        }
     }
 }
+
+/// **A wall is taken by the radius it bends at against the band**: half of ε
+/// and 3 ε refuse with a margin, and 100 ε is a smooth wall.
 #[test]
-fn explore_looseness() {
-    use geom_brep::{BesideLine, CellResolution, ChartAxis, ChartLine, LineSides, NurbsLaneOf};
-    let bend = <f64 as crate::props::AtRestPolicy>::nurbs_lane()
-        .unwrap()
-        .bend_reader();
-    let uneven = {
-        let mut at = 0.0;
-        let mut knots = vec![0.0; 3];
-        for w in [1.0, 100.0, 1.0, 10.0, 100.0, 1.0] {
-            at += w;
-            knots.push(at);
-        }
-        knots.extend([at; 2]);
-        let n = knots.len() - 3;
-        let control: Vec<_> = (0..n)
-            .flat_map(|i| {
-                let g: f64 = 0.5 * (knots[i + 1] + knots[i + 2]) / at * 3.0;
-                [0.0, 0.5, 1.0].map(|z| Point3::new(g.cos(), g.sin(), z))
-            })
-            .collect();
-        let w = vec![1.0; control.len()];
-        renetted(&straight_barrel(), knots, control, w)
-    };
-    let walls = [
-        ("straight", straight_barrel(), vec![0.2, 0.25]),
-        ("bulging", barrel(1.0, 0.0), vec![0.2, 0.25]),
-        (
-            "uneven",
-            uneven,
-            vec![
-                0.5, 1.0, 50.0, 101.0, 101.5, 102.0, 107.0, 112.0, 150.0, 212.0,
-            ],
-        ),
-    ];
-    for (name, wall, at) in &walls {
-        for &u in at {
-            let r: Vec<_> = CellResolution::LADDER
-                .iter()
-                .map(|&cut| {
-                    bend(
-                        wall,
-                        &BesideLine {
-                            line: ChartLine {
-                                axis: ChartAxis::U,
-                                value: u,
-                            },
-                            run: (0.0, 1.0),
-                            sides: LineSides::Both,
-                            within: band().escalate(),
-                        },
-                        cut,
-                    )
-                })
-                .collect();
-            println!(
-                "LOOSE {name} at {u}: true {:.4} bounds {r:?} got {:?}",
-                least_radius(wall, u),
-                on_line(wall, u, (0.0, 1.0))
-            );
+fn a_wall_is_taken_by_its_radius_against_the_band() {
+    let eps = band().zero();
+    for (radius, smooth) in [(0.5, false), (3.0, false), (100.0, true)] {
+        let got = on_line(&rolled(radius * eps), 0.5, (0.0, 1.0));
+        if smooth {
+            assert_eq!(got, Ok(true), "{radius} eps");
+        } else {
+            let short = got.expect_err("a radius within the band");
+            assert_eq!(short.predicate, geom_brep::WedgeChartRead::Bend.erased());
+            assert!(!short.margin.is_invalid(), "{radius} eps: {short:?}");
         }
     }
-    let e = band().zero();
-    for r in [
-        0.5, 1.0, 3.0, 9.0, 11.0, 12.0, 14.0, 17.0, 20.0, 25.0, 30.0, 50.0, 100.0, 1000.0,
-    ] {
-        let wall = rolled(r * e);
-        let b: Vec<_> = CellResolution::LADDER
+}
+
+/// **A wall that the bound reads loosely whole is read finer before it is
+/// refused**: the bulging wall at forty ε across bends at fifty, and reads
+/// within the band off whole cells.
+#[test]
+fn a_wall_bounded_loosely_whole_answers_at_a_finer_cut() {
+    let wall = barrel(1.0, 0.0);
+    let scale = 40.0 * band().zero();
+    let small = NurbsSurface::new(
+        wall.knot_values_u().clone(),
+        wall.knot_values_v().clone(),
+        wall.control()
             .iter()
-            .map(|&cut| {
-                bend(
-                    &wall,
-                    &BesideLine {
-                        line: ChartLine {
-                            axis: ChartAxis::U,
-                            value: 0.5,
-                        },
-                        run: (0.0, 1.0),
-                        sides: LineSides::Both,
-                        within: band().escalate(),
-                    },
-                    cut,
-                )
-                .map(|x| x / e)
-            })
-            .collect();
-        println!(
-            "ROLL {r}: least {:e} bounds {b:?} got {:?}",
-            least_radius(&wall, 0.5) / e,
-            on_line(&wall, 0.5, (0.0, 1.0))
-        );
-    }
+            .map(|p| Point3::new(scale * p.x, scale * p.y, scale * p.z))
+            .collect(),
+        wall.weights().to_vec(),
+    )
+    .unwrap();
+    let strip = geom_brep::BesideLine {
+        line: geom_brep::ChartLine::column(0.25),
+        run: (0.0, 1.0),
+        sides: geom_brep::LineSides::Both,
+        within: band().escalate(),
+    };
+    let bend = <f64 as crate::props::AtRestPolicy>::nurbs_lane().unwrap();
+    let whole = bend.bend_radius_beside(&small, &strip, geom_brep::CellResolution::Span);
+    assert!(whole.unwrap() < band().escalate(), "whole cells: {whole:?}");
+    assert_eq!(on_line(&small, 0.25, (0.0, 1.0)), Ok(true));
+}
+
+/// **A body's edge on such a bend refuses with the radius it was read at**,
+/// and not as an edge that nothing is read of.
+#[test]
+fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
+    let sharp = cornered(0.1);
+    let mut knots = sharp.knot_values_u().values().to_vec();
+    let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
+    knots[at] += 1e-13;
+    let wall = renetted(
+        &sharp,
+        knots,
+        sharp.control().to_vec(),
+        sharp.weights().to_vec(),
+    );
+    let (mut body, edge, _) = cut_at(&wall, 0.25);
+    let got = describe(&mut body, edge);
+    assert!(
+        matches!(
+            &got,
+            Err(DescribeRefusal::Undecided { escalation, .. })
+                if escalation.rung() == geom_brep::MustCarryRung::Arm
+                    && escalation.diag().predicate == geom_brep::WedgeChartRead::Bend.erased()
+        ),
+        "{got:?}"
+    );
 }
 
 /// A wall bent to a parabola of `radius` at its tip, the line at `u = 0.5`,

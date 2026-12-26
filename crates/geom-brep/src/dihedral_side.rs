@@ -734,7 +734,9 @@ pub fn interior_crease_at<T: Decide>(
 ///   bound, over the chart's cells cut finer until one cut shows it
 ///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
 ///   no normal, or where a knot line of full multiplicity lies in the strip or
-///   meets the line, its ends included.
+///   meets the line, its ends included. The strip is as wide as the band, so a
+///   crease this line may lie on is one that [`interior_crease_at`] refuses at
+///   a point of it.
 ///
 /// `Ok(false)` says only that this does not show it, and so does a scalar with
 /// no reader.
