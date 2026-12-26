@@ -585,7 +585,7 @@ impl<T: Real> EdgeGeo<T> {
 }
 
 /// A straight span: the points `p0 + dir·s` for `s` from 0 to its far end,
-/// `dir` a unit direction — what [`collinear_overlap`] reads of an edge.
+/// `dir` a unit direction — what [`collinear_run`] reads of an edge.
 /// Every end's coordinate along it is read by one formula from its
 /// start, `t(p) = (p − p0)·dir`, so one stored point reads one
 /// coordinate whichever span's ends it is compared among.
@@ -3794,10 +3794,9 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// other leaves a meeting undecided and no overlap.
 ///
 /// Of a pair on two plane records the curve-pair table answers
-/// ([`curved::segments_share_a_run`]). Where it refuses, the chain's overlap
-/// ([`collinear_overlap`]) can still say that there is none, as it does for
-/// its own parallel screen ([`no_run`]); it never says that there is
-/// one. Of a pair on one record the chain alone answers, so the same two lines
+/// ([`curved::segments_share_a_run`]). Where it refuses, the chain can still
+/// say that there is none ([`no_run`]), as it does beside its own parallel
+/// screen; it never says that there is one. Of a pair on one record the chain alone answers, so the same two lines
 /// can read differently on one record and on two: within the zero of each
 /// other over their whole overlap, the shorter as a whole tilted past the
 /// band, they are a run to the table and none to the chain.
@@ -3828,7 +3827,7 @@ fn edges_overlap<T: geom::StoresFoot>(
             Ok(run) => return Ok(run.then(|| ee_overlap_span(ea, eb))),
             Err(fault) => fault,
         };
-        if let Some(None) = collinear_overlap(ea, eb, band, &mut Vec::<Indeterminate>::new()) {
+        if no_run(ea, eb, band).is_some() {
             return Ok(None);
         }
         let named = format_args!("line edges {:?} and {:?}", ea.key, eb.key);
@@ -8171,36 +8170,17 @@ impl Answer for InteriorsMeet {
 /// **It is one question of the reader door** (`CensusRead::EdgesMeet`),
 /// recorded as its answer ([`InteriorsMeet`]), whichever readings gave it.
 ///
-/// **What is passed over in silence**, beside "nowhere" alone. Over a box a
-/// reading left open can come out either way at a member, however far from the
-/// band. So each line names what is open, and what says "nowhere" of a member
-/// at which it comes out this way or that. The member reaches that answer by
-/// its own readings, so its record is the box's.
+/// **What is left open is passed over beside "nowhere" alone**, and only where
+/// every member is nowhere too, whichever way the open reading comes out
+/// there. Each arm that says so says why, here and in [`no_crossing`],
+/// [`collinear_run`] and [`crossing_run`]. A member reaches the answer by its
+/// own readings, so its record is the box's.
 ///
-/// - **Whether the two are parallel, beside no run and no crossing**
-///   ([`no_run`], [`no_crossing`]). A member whose two are parallel has no
-///   run, by the first. One whose two are not has no crossing, by the second.
-///   One whose own tilt is in the band is read as the box is, no run first,
-///   and has no crossing because its tilt is in the band.
-/// - **The order of the ends, or the shared length, beside a gap over the
-///   run**, of two that are parallel. A member that has a length to share has
-///   it across the gap, and one that has none is nowhere without it.
-/// - **The gap, beside projections that part or meet at a point**, of two that
-///   are parallel. A member on one line shares an end's touch at most, which
-///   is pass 2's, and one off it shares nothing.
-/// - **An end's distance, an edge's least distance or how far one lies beyond
-///   the other, beside another reading of [`crossing_run`] that says no**, of
-///   two that are not parallel. Each such no is of the whole pair: an end on
-///   the other's line takes the meeting as its touch, wherever the other ends
-///   stand; an edge clear of the other's line, or beyond its end, has no point
-///   on it, whichever end is near.
-///
-/// **What is never passed over.** A meeting stands on every reading of its
-/// road decided: a crossing on all six distances, a run on its order, its
-/// length and its gap. Where nothing answers, all that was open is one
-/// escalation of the question, final only where each of them is
-/// ([`k_stats::read_in_turn_with`]): a split that decides any one of them may
-/// answer.
+/// **A meeting stands on every reading of its road decided**: a crossing on
+/// all six distances, a run on its order, its length and its gap. Where nothing
+/// answers, all that was open is one escalation of the question, final only
+/// where each of them is ([`k_stats::ask_of_several`]): a split that decides
+/// any one of them may answer.
 fn ee_meeting<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
@@ -8211,7 +8191,7 @@ fn ee_meeting<T: Decide>(
     let readings = || {
         let mut screen = Vec::new();
         match parallel_reading(ea, eb, band, &mut screen) {
-            Some(false) => Ok(crossing_or(ea, eb, band)?.map_or_else(
+            Some(false) => Ok(crossing_unless_joined(ea, eb, band)?.map_or_else(
                 nowhere,
                 |(along, margin)| {
                     let at = ea.p0 + ea.dir.get() * along;
@@ -8219,52 +8199,74 @@ fn ee_meeting<T: Decide>(
                 },
             )),
             Some(true) => Ok(match collinear_run(&ea.span(), &eb.span(), band)? {
-                Answered {
-                    answer: SharedRun::Between { start, stop },
-                    value: Some((span, margin)),
+                RunRead::Between {
+                    start,
+                    stop,
+                    at: (span, margin),
                 } => Answered::with(
                     InteriorsMeet::Along { start, stop },
                     Meeting::Overlap(span, margin),
                 ),
-                _ => nowhere(),
+                RunRead::None(_) => nowhere(),
             }),
+            // A member whose two are parallel has no run, by the first. One
+            // whose two are not has no crossing, by the second. One whose own
+            // tilt is in the band comes here too, and its tilt says that it
+            // has no crossing.
             None => match no_run(ea, eb, band) {
                 Some(none) if no_crossing((ea, eb), none, &screen, band) => Ok(nowhere()),
                 _ => Err(screen),
             },
         }
     };
-    ask_past_a_definite_no(CensusRead::EdgesMeet, readings, errors)
+    ask_past_a_definite_no(
+        CensusRead::EdgesMeet,
+        InteriorsMeet::Nowhere,
+        readings,
+        errors,
+    )
 }
 
 /// **A question of two straight edges asked through the reader door**,
-/// whose answer "nowhere", the one that carries no value, stands at every
-/// member whichever way the readings beside it come out there, and leaves
-/// nothing of them. The value of any other answer, `Some(None)` for
-/// "nowhere", or `None` with what escalated pushed.
+/// whose answer `no` stands at every member whichever way the readings beside
+/// it come out there, and leaves nothing of them. The value of any other
+/// answer, `Some(None)` for one that has none, or `None` with what escalated
+/// pushed: final only where the question's own escalation is.
 fn ask_past_a_definite_no<A: Answer, V: k_stats::Value>(
     name: CensusRead,
+    no: A,
     readings: impl FnOnce() -> Result<Answered<A, V>, Vec<Indeterminate>>,
     errors: &mut impl TakesUndecided,
 ) -> Option<Option<V>> {
-    let read = k_stats::ask(
+    let split = |cause: Indeterminate| {
+        if cause.terminal_sliver {
+            cause.a_split_may_decide()
+        } else {
+            cause
+        }
+    };
+    let read = k_stats::ask_of_several(
         name,
         || {
             k_stats::step(
                 "a definite no settles the pair whichever way the other readings come out",
                 readings,
-                |read| matches!(read, Ok(Answered { answer, .. }) if !answer.carries()),
+                |read| matches!(read, Ok(answered) if answered.answer == no),
             )
         },
         |held| {
             held.first()
                 .map_or(AttemptEnd::Unsettled, |&cause| AttemptEnd::Undecided(cause))
         },
+        |held| held.into_iter().map(split).collect(),
     );
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            unread.into_iter().for_each(|cause| errors.undecided(cause));
+            let last = unread.iter().all(|cause| cause.terminal_sliver);
+            for cause in unread {
+                errors.undecided(if last { cause } else { split(cause) });
+            }
             None
         }
     }
@@ -8509,67 +8511,79 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     CandidateRead::Stands
 }
 
-/// Two straight spans' collinear overlap behind the parallel screen:
-/// [`collinear_overlap`] where [`parallel_reading`] reads them
-/// parallel; `Some(None)` where it reads them not (a crossing's
-/// question, never an overlap); `None` where a decision escalated
-/// (pushed). Beside an open screen, no run is read as if the two were
-/// parallel ([`no_run`]). One question, the
-/// screen's reading a part of it (`CensusRead::EdgesShareRun`,
-/// [`ask_past_a_definite_no`]).
+/// **The length two straight spans share, where they are parallel**: its
+/// bounds `[lo, hi]` on `a`'s axis, `Some(None)` where they share none (not
+/// parallel, not on one line, or a point or nothing between their ends, which
+/// is pass 1's territory), and `None` where a decision escalated (pushed).
+///
+/// **It is one question of the reader door** (`CensusRead::EdgesShareRun`),
+/// recorded as its answer ([`SharedRun`]), the parallel screen's reading a part
+/// of it like the others. An answer "none" stands over what is left open
+/// ([`ask_past_a_definite_no`]), and a run stands on every reading decided.
 fn parallel_overlap<T: Decide>(
     a: &impl Spans<T>,
     b: &impl Spans<T>,
     band: Band,
     errors: &mut impl TakesUndecided,
-) -> Option<Option<((T, T), MarginDiag)>> {
+) -> Option<Option<RunAt<T>>> {
     let readings = || {
         let mut screen = Vec::new();
         match parallel_reading(a, b, band, &mut screen) {
-            Some(true) => collinear_run(&a.span(), &b.span(), band),
-            Some(false) => Ok(Answered::bare(SharedRun::NoLength)),
+            Some(true) => collinear_run(&a.span(), &b.span(), band).map(RunRead::answered),
+            Some(false) => Ok(Answered::bare(SharedRun::None)),
             // A member whose two are parallel has no run by this reading, and
             // one whose two are not has none.
-            None => no_run(a, b, band).map(Answered::bare).ok_or(screen),
+            None => match no_run(a, b, band) {
+                Some(_) => Ok(Answered::bare(SharedRun::None)),
+                None => Err(screen),
+            },
         }
     };
-    ask_past_a_definite_no(CensusRead::EdgesShareRun, readings, errors)
+    ask_past_a_definite_no(CensusRead::EdgesShareRun, SharedRun::None, readings, errors)
 }
 
 /// How two spans share no run, read as if they were parallel, and `None`
 /// where they may share one. Asked beside an open parallel screen, inside a
 /// question of the reader door, which keeps what is open here beside it.
-fn no_run<T: Decide>(a: &impl Spans<T>, b: &impl Spans<T>, band: Band) -> Option<SharedRun> {
-    let read = collinear_run(&a.span(), &b.span(), band).ok()?;
-    read.value.is_none().then_some(read.answer)
+fn no_run<T: Decide>(a: &impl Spans<T>, b: &impl Spans<T>, band: Band) -> Option<NoRun> {
+    match collinear_run(&a.span(), &b.span(), band).ok()? {
+        RunRead::None(none) => Some(none),
+        RunRead::Between { .. } => None,
+    }
 }
 
-/// Whether two edges are shown not to cross, beside a parallel screen left
-/// open (`screen`), where they have no run by `none`
-/// ([`ee_meeting`]'s docs say what covers which member):
-///
-/// - **they are apart**, so no point of the one is on the other;
-/// - **the tilt is in the band at every member**: the screen's margin is a
-///   point, or an enclosure that lies wholly in the band. A crossing holds
-///   each edge's two ends past `Kε` from the other's line, on opposite sides
-///   of it ([`crossing_run`]), so the shorter edge's ends would stand past
-///   `Kε` apart across that line, which a tilt in the band does not reach. A
-///   screen left open by a wide box says nothing of the kind;
-/// - **the crossing's own reading says no** ([`crossing_or`]).
+/// Whether two edges that have no run by `none` are shown not to cross either,
+/// at any member, beside a parallel screen left open (`screen`).
 fn no_crossing<T: Decide>(
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
-    none: SharedRun,
+    none: NoRun,
     screen: &[Indeterminate],
     band: Band,
 ) -> bool {
-    none == SharedRun::Apart
-        || screen.iter().all(Indeterminate::in_band)
-        || matches!(crossing_or(ea, eb, band), Ok(None))
+    let apart = match none {
+        // The point of a crossing projects into both spans, so the run holds
+        // it, and a gap past `Kε` over the run or projections that part
+        // leave it no place.
+        NoRun::Apart => true,
+        // Two edges that cross square share a length of zero.
+        NoRun::NoLength => false,
+    };
+    // The tilt is in the band at every member: the margin is a point, or an
+    // enclosure that lies wholly in the band. (A wide box can leave the screen
+    // open where no member's tilt is near the band.) At a crossing the two
+    // lines pass within `ε`, and each edge has its ends past `Kε` from the
+    // other's line, on opposite sides of it. Square to the gap that is past
+    // `√(K²−1)·ε` for each end, so the shorter edge's ends stand past
+    // `2√(K²−1)·ε` apart across the other's line. A tilt in the band moves
+    // them less than `Kε` apart, which is the less of the two for `K > 2/√3`
+    // (K is 10).
+    let in_band = || screen.iter().all(Indeterminate::in_band);
+    apart || in_band() || matches!(crossing_unless_joined(ea, eb, band), Ok(None))
 }
 
-/// [`crossing_run`] of two edges that may end on one point key: they meet
-/// there, at an end of both.
-fn crossing_or<T: Decide>(
+/// [`crossing_run`] of two edges, and no crossing where they are joined: two
+/// that end on one point key meet there, at an end of both.
+fn crossing_unless_joined<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
     band: Band,
@@ -8951,6 +8965,8 @@ fn crossing_run<T: Decide>(
         for end in x.ends {
             let off = Margin::norm3(off_axis(end - y.p0, y));
             if let Some(Some(_)) = gap_zero_reading(CensusRead::EdgesSpan, off, band, &mut held) {
+                // Wherever an end left open stands, the meeting is this one's
+                // touch.
                 return Ok(None);
             }
         }
@@ -8960,6 +8976,7 @@ fn crossing_run<T: Decide>(
         let (along, off) = nearest_to_line(x, y, (T::zero(), x.far));
         match gap_zero_reading(CensusRead::EdgesGap, Margin::norm3(off), band, &mut held) {
             Some(Some(margin)) => meets.push((along, margin)),
+            // Whichever other distance is open, no point of `x` is on `y`.
             Some(None) => return Ok(None),
             None => {}
         }
@@ -8977,6 +8994,7 @@ fn crossing_run<T: Decide>(
         if sign_reading(CensusRead::EdgesBeside, Margin::of(past), band, &mut held)
             == Some(Sign::Positive)
         {
+            // The same, whatever is open of how far off the line they are.
             return Ok(None);
         }
     }
@@ -9082,18 +9100,52 @@ fn span_cmp<T: Decide>(
     tri_cmp(x.at, y.at, band, errors)
 }
 
-/// **How two straight edges lie along each other** ([`collinear_overlap`]),
-/// as its record states it.
+/// **Whether two straight edges lie along each other over a length**
+/// ([`parallel_overlap`]), as its record states it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SharedRun {
-    /// Over none, and no point of the one is on the other: they are apart
-    /// beside each other, or along each other.
-    Apart,
-    /// Over none: what they share is a point at most. Two edges that cross
-    /// square say this of a run too.
-    NoLength,
+    /// Over none.
+    None,
     /// Over a length, from one end to another.
     Between { start: RunBound, stop: RunBound },
+}
+
+/// **What [`collinear_run`] reads of two spans**, for the question that asks
+/// it: [`RunRead::answered`] is what a record states of it.
+#[derive(Clone, Copy, Debug)]
+enum RunRead<V> {
+    /// They share no length.
+    None(NoRun),
+    /// They share the length from one end to another, `at` its place.
+    Between {
+        start: RunBound,
+        stop: RunBound,
+        at: V,
+    },
+}
+
+/// Which way two spans share no length. It says whether they may cross
+/// ([`no_crossing`]), and goes on no record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoRun {
+    /// No point of the one is on the other: they are apart beside each other,
+    /// or along each other.
+    Apart,
+    /// What they share is a point at most. Two edges that cross square read
+    /// this too.
+    NoLength,
+}
+
+impl<V: k_stats::Value> RunRead<V> {
+    /// The answer to whether the two share a run, with its place.
+    fn answered(self) -> Answered<SharedRun, V> {
+        match self {
+            Self::None(_) => Answered::bare(SharedRun::None),
+            Self::Between { start, stop, at } => {
+                Answered::with(SharedRun::Between { start, stop }, at)
+            }
+        }
+    }
 }
 
 /// **Whose end a shared run starts or stops at**: which of several values
@@ -9128,10 +9180,10 @@ fn run_ends_say(start: RunBound, stop: RunBound) -> [Option<(geom_core::Predicat
 
 impl Answer for SharedRun {
     /// Positive along a length and Zero along none, and whose ends the
-    /// length runs between. Which way there is none is the road's.
+    /// length runs between.
     fn says(self) -> Says {
         match self {
-            Self::Apart | Self::NoLength => Says {
+            Self::None => Says {
                 sign: Sign::Zero,
                 beside: [None, None],
             },
@@ -9148,45 +9200,20 @@ impl Answer for SharedRun {
     }
 }
 
-/// The positive-length overlap `[lo, hi]` of two parallel edges on
-/// `ea`'s axis, where they are collinear: `Some(Some(_))` an overlap;
-/// `Some(None)` where they are not collinear, or the overlap is a point
-/// or empty (pass 1's territory); `None` where a decision escalated
-/// (pushed). The span is read before the gap, and the gap
-/// where the two run side by side ([`overlap_gap`]); either one's
-/// definite no settles the pair whatever the other reads, and an
-/// escalation is pushed only where neither did. The chain's half that
-/// answers an overlap ([`parallel_overlap`], [`ee_meeting`]).
-///
-/// **It is one question of the reader door** (`CensusRead::EdgesShareRun`),
-/// recorded as its answer ([`SharedRun`]). The spans' comparisons and the
-/// gap leave nothing. Only the answer "no
-/// length" stands over a reading left undecided; a run found over one
-/// keeps its escalation, by the door.
-fn collinear_overlap<T: Decide>(
-    ea: &impl Spans<T>,
-    eb: &impl Spans<T>,
-    band: Band,
-    errors: &mut impl TakesUndecided,
-) -> Option<Option<((T, T), MarginDiag)>> {
-    ask_past_a_definite_no(
-        CensusRead::EdgesShareRun,
-        || collinear_run(&ea.span(), &eb.span(), band),
-        errors,
-    )
-}
-
 /// A shared run's bounds along the first edge, and the margin of the gap
 /// between the two lines.
 type RunAt<T> = ((T, T), MarginDiag);
 
-/// The readings of [`collinear_overlap`]'s question, or what escalated in
-/// them.
+/// **The length two parallel spans share**, on `ea`'s axis, or which way they
+/// share none, or what escalated. The span is read before the gap, and the gap
+/// where the two run side by side ([`overlap_gap`]); either one's definite no
+/// settles the pair whatever the other reads. It is a part of its caller's
+/// question, which keeps its readings or drops them.
 fn collinear_run<T: Decide>(
     ea: &Span<T>,
     eb: &Span<T>,
     band: Band,
-) -> Result<Answered<SharedRun, RunAt<T>>, Vec<Indeterminate>> {
+) -> Result<RunRead<RunAt<T>>, Vec<Indeterminate>> {
     // `b`'s projections are the one reading's ([`geom_core::one_line`]),
     // read by arc length from `a`'s stored start, the origin of `a`'s own
     // interval `at`.
@@ -9199,22 +9226,24 @@ fn collinear_run<T: Decide>(
         band,
         &mut held,
     );
-    if let Some(none) = &span
-        && none.value.is_none()
-    {
-        return Ok(Answered::bare(none.answer));
+    if let Some(RunRead::None(none)) = span {
+        // The gap is not read. A member whose two are on one line shares an
+        // end's touch at most, which is pass 2's, and one off it shares
+        // nothing.
+        return Ok(RunRead::None(none));
     }
     let gap = overlap_gap(ea, eb, (t0, t1));
     let on_line = gap_zero_reading(CensusRead::EdgesLineGap, gap, band, &mut held);
     match (span, on_line) {
-        (_, Some(None)) => Ok(Answered::bare(SharedRun::Apart)),
-        (
-            Some(Answered {
-                answer,
-                value: Some(bounds),
-            }),
-            Some(Some(margin)),
-        ) => Ok(Answered::with(answer, (bounds, margin))),
+        // The ends' order or the shared length may be open. A member that has
+        // a length to share has it across this gap, and one that has none is
+        // nowhere without it.
+        (_, Some(None)) => Ok(RunRead::None(NoRun::Apart)),
+        (Some(RunRead::Between { start, stop, at }), Some(Some(margin))) => Ok(RunRead::Between {
+            start,
+            stop,
+            at: (at, margin),
+        }),
         _ => Err(held),
     }
 }
@@ -9238,13 +9267,13 @@ fn overlap_gap<T: Real>(ea: &Span<T>, eb: &Span<T>, (t0, t1): (T, T)) -> Margin<
 /// it, and `None` escalated (pushed). Every
 /// comparison is of two of the ends ([`span_cmp`]); an overlap whose two
 /// ends are one point key is a point, read without a coordinate. Beside
-/// the bounds `(lo, hi)`, whose ends they are ([`SharedRun::Between`]).
+/// the bounds `(lo, hi)`, whose ends they are ([`RunRead::Between`]).
 fn projected_overlap<T: Decide>(
     (a0, a1): (End<T>, End<T>),
     (b0, b1): (End<T>, End<T>),
     band: Band,
     errors: &mut impl TakesUndecided,
-) -> Option<Answered<SharedRun, (T, T)>> {
+) -> Option<RunRead<(T, T)>> {
     let ((blo, lo_is), (bhi, hi_is)) = match span_cmp(b0, b1, band, errors)? {
         core::cmp::Ordering::Greater => ((b1, RunBound::OtherStop), (b0, RunBound::OtherStart)),
         _ => ((b0, RunBound::OtherStart), (b1, RunBound::OtherStop)),
@@ -9258,13 +9287,17 @@ fn projected_overlap<T: Decide>(
         _ => (a1, RunBound::Own),
     };
     if on_one_point_key(lo.key, hi.key) {
-        return Some(Answered::bare(SharedRun::NoLength));
+        return Some(RunRead::None(NoRun::NoLength));
     }
     let length = Margin::of(hi.at - lo.at);
     sign_reading(CensusRead::EdgesOverlap, length, band, errors).map(|sign| match sign {
-        Sign::Positive => Answered::with(SharedRun::Between { start, stop }, (lo.at, hi.at)),
-        Sign::Zero => Answered::bare(SharedRun::NoLength),
-        Sign::Negative => Answered::bare(SharedRun::Apart),
+        Sign::Positive => RunRead::Between {
+            start,
+            stop,
+            at: (lo.at, hi.at),
+        },
+        Sign::Zero => RunRead::None(NoRun::NoLength),
+        Sign::Negative => RunRead::None(NoRun::Apart),
     })
 }
 
@@ -12571,6 +12604,8 @@ mod self_touch_curved;
 mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
+#[cfg(test)]
+mod two_edges_fuzz;
 #[cfg(test)]
 mod undecided_pair_rows;
 
@@ -18081,8 +18116,7 @@ fn read_of(errors: Vec<ValidationError>) -> Result<bool, ValidationError> {
 
 /// **Whether two straight segments overlap along their lines**, by the chain
 /// the census reads two line edges on one plane record by
-/// ([`edges_overlap`]): the parallel screen settled in band, then
-/// the overlap. `Ok(true)` where they share a run of positive length;
+/// ([`edges_overlap`]), as one question ([`parallel_overlap`]). `Ok(true)` where they share a run of positive length;
 /// two segments that only touch at a point, or are not parallel, read
 /// `Ok(false)`.
 ///
@@ -30282,7 +30316,7 @@ mod edge_pairs_as_segments {
         let eb = seg([-2.5e2, 0.0, 0.0], [1e3, 0.0, 0.0]);
         for at in [AT_1E12, AT_1E9] {
             let mut errors = Vec::new();
-            let read = collinear_overlap(&ea, &eb, band(at), &mut errors);
+            let read = overlap_along(&ea, &eb, band(at), &mut errors);
             assert!(
                 matches!(read, Some(Some(_))) && errors.is_empty(),
                 "kilometre spans overlapping by half at {at:?}: {read:?} {errors:?}"
@@ -30290,14 +30324,14 @@ mod edge_pairs_as_segments {
         }
         let eb = seg([5e2 - 1.2e-11, 0.0, 0.0], [1e3, 0.0, 0.0]);
         let mut errors = Vec::new();
-        let read = collinear_overlap(&ea, &eb, band(AT_1E12), &mut errors);
+        let read = overlap_along(&ea, &eb, band(AT_1E12), &mut errors);
         assert!(
             matches!(read, Some(Some(_))) && errors.is_empty(),
             "an overlap of 1.2e-11 m: {read:?} {errors:?}"
         );
         let eb = seg([-1e3 + 1.2e-11, 0.0, 0.0], [1e3, 0.0, 0.0]);
         let mut errors = Vec::new();
-        let read = collinear_overlap(&ea, &eb, band(AT_1E12), &mut errors);
+        let read = overlap_along(&ea, &eb, band(AT_1E12), &mut errors);
         assert!(
             matches!(read, Some(Some(((lo, _), _))) if lo > 0.0) && errors.is_empty(),
             "a start 1.2e-11 m inside the other's: {read:?} {errors:?}"
@@ -30342,7 +30376,7 @@ mod edge_pairs_as_segments {
             ("no keys", none),
         ] {
             let mut errors = Vec::new();
-            let read = collinear_overlap(&ea, &eb, band(AT_1E12), &mut errors);
+            let read = overlap_along(&ea, &eb, band(AT_1E12), &mut errors);
             assert!(
                 matches!(read, Some(None)) && errors.is_empty(),
                 "{what}: {read:?} {errors:?}"
@@ -30389,7 +30423,7 @@ mod edge_pairs_as_segments {
         ]);
         let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
         let mut errors = Vec::new();
-        let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors);
+        let read = overlap_along(&sa, &sb, band(AT_1E12), &mut errors);
         assert!(
             matches!(read, Some(None)) && errors.is_empty(),
             "{read:?} {errors:?}"
@@ -30400,7 +30434,7 @@ mod edge_pairs_as_segments {
     /// and `b` overlapping `a`'s end by `0` … `60·ε` (scaled with the span
     /// past 2 km) and running on `b_len`, all stored, non-exact `f64`
     /// points. `None` where `b`'s start is not within `ε` of `a`'s line in
-    /// ℝ (`Interval`) or [`collinear_overlap`] escalates; else the points,
+    /// ℝ (`Interval`) or [`collinear_run`] escalates; else the points,
     /// and the misread, if any: a real overlap past `Kε` read as none, or
     /// one of at most `ε` read as an overlap.
     fn overlap_misread(
@@ -30427,7 +30461,7 @@ mod edge_pairs_as_segments {
         let over = chord.norm() - w.dot(unit);
         let (sa, sb) = (segment((a0, a1)), segment((b0, b1)));
         let mut errors = Vec::new();
-        let read = collinear_overlap(&sa, &sb, band(AT_1E12), &mut errors)?;
+        let read = overlap_along(&sa, &sb, band(AT_1E12), &mut errors)?;
         let misread = match read {
             None if over.lo() > k => Some(format!("a real overlap past Kε read as none: {over:?}")),
             Some(_) if over.hi() <= z => Some(format!(
@@ -30461,7 +30495,7 @@ mod edge_pairs_as_segments {
     /// point in the box: half with `a` 1.5 km to 3.1 km long and `b` up to
     /// a tenth of that, the pair placed anywhere it fits; half with `a`
     /// from a decimetre to a kilometre and `b` up to as long. Wherever
-    /// [`collinear_overlap`] reads, a real overlap past `Kε` is never read
+    /// [`collinear_run`] reads, a real overlap past `Kε` is never read
     /// as none, and an overlap read is never one whose real length is at
     /// most `ε`: the projections' rounding is under the admission floor,
     /// so no more is owed. An in-band real may read Zero or escalate
@@ -30692,7 +30726,7 @@ mod edge_pairs_as_segments {
     fn overlaps(ea: &EdgeGeo<f64>, eb: &EdgeGeo<f64>) -> [(bool, usize); 2] {
         [(ea, eb), (eb, ea)].map(|(a, b)| {
             let mut errors = Vec::new();
-            let on = collinear_overlap(a, b, band(AT_1E9), &mut errors)
+            let on = overlap_along(a, b, band(AT_1E9), &mut errors)
                 .flatten()
                 .is_some();
             (on, errors.len())
@@ -30819,7 +30853,7 @@ mod edge_pairs_as_segments {
             for s in [1e-3, 0.37, 10.0] {
                 let (b0, b1) = (a0 + unit * s, a0 + unit * (3.0 * s));
                 let mut errors = Vec::new();
-                let read = collinear_overlap(&ea, &segment((b0, b1)), band(AT_1E9), &mut errors);
+                let read = overlap_along(&ea, &segment((b0, b1)), band(AT_1E9), &mut errors);
                 assert!(
                     matches!(read, Some(Some(_))),
                     "{out} m out, {s} m along: {read:?} {errors:?}"
@@ -30834,7 +30868,24 @@ mod edge_pairs_as_segments {
         }
     }
 
-    /// What [`collinear_overlap`] reads of a pair.
+    /// The length two spans share, as [`collinear_run`] reads it, with what
+    /// escalated pushed.
+    fn overlap_along(
+        a: &impl Spans<f64>,
+        b: &impl Spans<f64>,
+        band: Band,
+        errors: &mut Vec<Indeterminate>,
+    ) -> Overlap {
+        match collinear_run(&a.span(), &b.span(), band) {
+            Ok(read) => Some(read.answered().value),
+            Err(held) => {
+                errors.extend(held);
+                None
+            }
+        }
+    }
+
+    /// What [`collinear_run`] reads of a pair.
     type Overlap = Option<Option<((f64, f64), MarginDiag)>>;
 
     /// Two collinear spans meeting at one stored coordinate, `a` running
@@ -30868,7 +30919,7 @@ mod edge_pairs_as_segments {
         }
         let (ea, eb) = (segment((a0, a1)), segment((a1, b1)));
         let mut errors = Vec::new();
-        let read = collinear_overlap(&ea, &eb, band, &mut errors);
+        let read = overlap_along(&ea, &eb, band, &mut errors);
         let (sa, sb) = (ea.span(), eb.span());
         let t0 = on_one_line(sa.dir.get(), (sa.p0, sa.ends[1]), (sb.ends[0], sb.ends[1]))
             .b
@@ -33638,41 +33689,53 @@ mod parallel_reading_rows {
 mod two_edges_asked_once_rows {
     use geom_core::k_stats::Recorded;
     use geom_core::{Band, Decide, Interval, Point3, Real, Sign, k_stats};
-    use test_utils::fuzz;
 
-    use super::{Meeting, Spans as _, ee_meeting, parallel_overlap, segment};
+    use super::{EdgeGeo, Meeting, Spans as _, ee_meeting, parallel_overlap, segment};
 
     type Said = Vec<(geom_core::Predicate, Sign)>;
     /// Two segments, each coordinate `c + k·p` for a variable `p`.
-    type Pair = [[[(f64, f64); 3]; 2]; 2];
+    pub(super) type Pair = [[[(f64, f64); 3]; 2]; 2];
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    /// What the two questions say of the pair, `None` where one refuses,
-    /// and each one's record: its verdicts, and how many are left open.
-    fn read<T: Decide>(pair: &Pair, p: T) -> [(Option<&'static str>, Said, usize); 2] {
+    /// The pair's two segments at `p`.
+    fn placed<T: Decide>(pair: &Pair, p: T) -> [EdgeGeo<T>; 2] {
         let f = T::from_f64;
         let at = |c: [(f64, f64); 3]| {
             let [x, y, z] = c.map(|(c, k)| f(c) + f(k) * p);
             Point3::new(x, y, z)
         };
-        let [a, b] = pair.map(|[from, to]| segment((at(from), at(to))));
+        pair.map(|[from, to]| segment((at(from), at(to))))
+    }
+
+    /// What the two questions say of the pair, `None` where one refuses,
+    /// and each one's record: its verdicts, and how many are left open.
+    fn read<T: Decide>(pair: &Pair, p: T) -> [(Option<&'static str>, Said, usize); 2] {
+        read_at(band(), pair, p)
+    }
+
+    fn read_at<T: Decide>(
+        band: Band,
+        pair: &Pair,
+        p: T,
+    ) -> [(Option<&'static str>, Said, usize); 2] {
+        let [a, b] = placed(pair, p);
         let left = |log: Recorded| {
             let said = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
             (said, log.escalations.len())
         };
         let ((met, run), logs) = {
             let (met, meets) = k_stats::detached(|| {
-                ee_meeting(&a, &b, band(), &mut Vec::new()).map(|met| match met {
+                ee_meeting(&a, &b, band, &mut Vec::new()).map(|met| match met {
                     None => "nowhere",
                     Some(Meeting::Cross(..)) => "crossing",
                     Some(Meeting::Overlap(..)) => "along",
                 })
             });
             let (run, runs) = k_stats::detached(|| {
-                parallel_overlap(&a, &b, band(), &mut Vec::new())
+                parallel_overlap(&a, &b, band, &mut Vec::new())
                     .map(|run| run.map_or("nowhere", |_| "along"))
             });
             ((met, run), [meets, runs])
@@ -33684,11 +33747,21 @@ mod two_edges_asked_once_rows {
     /// The pair over `at ± half`: what each question says there, asserted
     /// said by each member alike and with nothing left open where it is
     /// `nowhere`.
-    fn over(pair: &Pair, (at, half): (f64, f64), label: &str) -> [Option<&'static str>; 2] {
-        let boxed = read(pair, Interval::from_bounds(at - half, at + half));
+    fn over(pair: &Pair, at: (f64, f64), label: &str) -> [Option<&'static str>; 2] {
+        over_at(band(), pair, at, label)
+    }
+
+    /// [`over`], in `band`.
+    pub(super) fn over_at(
+        band: Band,
+        pair: &Pair,
+        (at, half): (f64, f64),
+        label: &str,
+    ) -> [Option<&'static str>; 2] {
+        let boxed = read_at(band, pair, Interval::from_bounds(at - half, at + half));
         for i in -20..=20 {
             let p = at + half * f64::from(i) / 20.0;
-            for (over, member) in boxed.iter().zip(&read(pair, p)) {
+            for (over, member) in boxed.iter().zip(&read_at(band, pair, p)) {
                 if over.0.is_some() {
                     assert_eq!(
                         (&over.0, &over.1),
@@ -33708,7 +33781,7 @@ mod two_edges_asked_once_rows {
         boxed.map(|(said, ..)| said)
     }
 
-    const fn still(c: [f64; 3]) -> [(f64, f64); 3] {
+    pub(super) const fn still(c: [f64; 3]) -> [(f64, f64); 3] {
         [(c[0], 0.0), (c[1], 0.0), (c[2], 0.0)]
     }
 
@@ -33812,14 +33885,7 @@ mod two_edges_asked_once_rows {
         let half = 1.5e-8;
         let roads = {
             fn reads<T: Decide>(pair: &Pair, p: T) -> (bool, usize) {
-                let f = T::from_f64;
-                let [a, b] = pair.map(|ends| {
-                    let [p0, p1] = ends.map(|c| {
-                        let [x, y, z] = c.map(|(c, k)| f(c) + f(k) * p);
-                        Point3::new(x, y, z)
-                    });
-                    segment((p0, p1))
-                });
+                let [a, b] = placed(pair, p);
                 let (met, log) =
                     k_stats::detached(|| super::crossing_run(&a.span(), &b.span(), band()));
                 (matches!(met, Ok(None)), log.recorded().escalations.len())
@@ -33889,8 +33955,8 @@ mod two_edges_asked_once_rows {
     /// One edge square to the other shortens from a crossing to a tenth of a
     /// millimetre beside it. Over so wide a box whether the two are parallel is
     /// open, though no member's are near it, and a length of zero that they
-    /// share says that they have no run and nothing of a crossing. Found by
-    /// reading. Red where that length answers for both.
+    /// share says that they have no run and nothing of a crossing. Red where
+    /// that length answers for both.
     #[test]
     fn a_box_that_holds_a_crossing_and_none_is_left_open() {
         let a = [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])];
@@ -33957,19 +34023,24 @@ mod two_edges_asked_once_rows {
     }
 
     /// **A box whose every member has its tilt in the band reads a shared
-    /// length of zero as each does.** Two edges end to end, five zeros off each
-    /// other's line and tilted by as much, so nothing but the tilt says that
-    /// they do not cross. Tilted by a box that reaches past the band, they are
-    /// left open. Red where the tilt is not asked, and where it is asked of the
-    /// box's middle.
+    /// length of zero as each does.** Two edges end to end and tilted by five
+    /// zeros, their ends from three to thirteen zeros off each other's line, so
+    /// no end is on it and neither edge is clear of it: at the point as over
+    /// the box, nothing but the tilt says that they do not cross. Tilted by a
+    /// box that reaches past the band, they are left open. Red where the tilt
+    /// is not asked, where it is asked of the box's middle, and where it is
+    /// asked to be final, which no point's is.
     #[test]
     fn a_tilt_in_the_band_at_every_member_leaves_no_room_for_a_crossing() {
         let a = [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])];
         let next = [
-            still([1.0, 5e-9, 0.0]),
-            [(2.0, 0.0), (5e-9, 1.0), (0.0, 0.0)],
+            still([1.0, 8e-9, 0.0]),
+            [(2.0, 0.0), (8e-9, 1.0), (0.0, 0.0)],
         ];
         for pair in [[a, next], [next, a]] {
+            let [x, y] = placed(&pair, 5e-9);
+            let crossing = super::crossing_run(&x.span(), &y.span(), band());
+            assert!(crossing.is_err(), "no distance says that they do not cross");
             let [at, _] = read(&pair, 5e-9);
             assert_eq!((at.0, at.2), (Some("nowhere"), 0), "at a point");
             let [within, _] = read(&pair, Interval::from_bounds(4e-9, 6e-9));
@@ -33977,92 +34048,6 @@ mod two_edges_asked_once_rows {
             let [past, _] = read(&pair, Interval::from_bounds(-5e-9, 1.5e-8));
             assert_eq!((past.0, past.2), (None, 1), "and past it");
         }
-    }
-
-    /// The least length of an edge of the pair over `±half`.
-    fn shortest([from, to]: &[[(f64, f64); 3]; 2], half: f64) -> f64 {
-        let chord = [0, 1, 2].map(|i| (to[i].0 - from[i].0, to[i].1 - from[i].1));
-        let dot = |f: fn(&(f64, f64)) -> f64, g: fn(&(f64, f64)) -> f64| -> f64 {
-            chord.iter().map(|c| f(c) * g(c)).sum()
-        };
-        let turn = dot(|c| c.1, |c| c.1);
-        let at = if turn > 0.0 {
-            (-dot(|c| c.0, |c| c.1) / turn).clamp(-half, half)
-        } else {
-            0.0
-        };
-        let square: f64 = chord.iter().map(|c| (c.0 + c.1 * at).powi(2)).sum();
-        square.sqrt()
-    }
-
-    /// **Over a box each question is answered as at its members**: pairs
-    /// drawn crossing, beside each other, on one line and apart, any of their
-    /// coordinates moving, over boxes from a hundredth of the zero to the
-    /// edges' own lengths. In one draw of two an edge shortens over the box to
-    /// a length drawn over decades, so what is read off its direction is open
-    /// while no member's direction is in doubt.
-    #[test]
-    fn two_drawn_edges_are_read_over_a_box_as_at_its_members() {
-        let mut rng = fuzz::start("census::two_edges_asked_once_rows");
-        let mut answered = 0;
-        for k in 0..fuzz::scaled(4000) {
-            let flat = rng.below(2) == 0;
-            let mut pair = [[[(0.0, 0.0); 3]; 2]; 2];
-            for c in pair.as_flattened_mut().as_flattened_mut() {
-                c.0 = f64::from(u8::try_from(rng.below(5)).unwrap()) / 4.0;
-                if rng.below(6) == 0 {
-                    c.1 = [1.0, -1.0, 0.5][rng.below(3)];
-                }
-            }
-            if flat {
-                for end in pair.as_flattened_mut() {
-                    end[2] = (0.0, 0.0);
-                }
-            }
-            if rng.below(3) == 0 {
-                // The second square to the first, or nearly on its line, its
-                // two ends moving along it.
-                let place = |k: usize| f64::from(u8::try_from(k).unwrap()) / 4.0 - 0.5;
-                let (x, side) = (place(rng.below(8)), place(rng.below(5)));
-                let end = |rng: &mut fuzz::Rng| {
-                    let speed = [1.0, -1.0, 0.0][rng.below(3)];
-                    let along = (place(rng.below(9)), speed);
-                    let up = (if flat { 0.0 } else { side }, 0.0);
-                    [(x, 0.0), along, up]
-                };
-                pair = [
-                    [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])],
-                    [end(&mut rng), end(&mut rng)],
-                ];
-            }
-            let mut half = 10f64.powf(rng.range(-11.0, 0.3));
-            if rng.below(2) == 0 {
-                // The box in which an edge comes down to a drawn length.
-                let left = 10f64.powf(rng.range(-7.0, -0.5));
-                let shrinks = |h: f64| pair.iter().any(|edge| shortest(edge, h) < left);
-                if shrinks(2.0) {
-                    let (mut lo, mut hi) = (0.0, 2.0);
-                    for _ in 0..60 {
-                        let mid = 0.5 * (lo + hi);
-                        if shrinks(mid) {
-                            hi = mid;
-                        } else {
-                            lo = mid;
-                        }
-                    }
-                    half = lo;
-                }
-            }
-            if pair.iter().any(|edge| shortest(edge, half) < 5e-8) {
-                continue;
-            }
-            let label = format!("draw {k}: {pair:?} over ±{half:e}");
-            for pair in [pair, [pair[1], pair[0]]] {
-                let said = over(&pair, (0.0, half), &label);
-                answered += usize::from(said[0].is_some());
-            }
-        }
-        assert!(answered > 1000, "the boxes answer: {answered}");
     }
 }
 
