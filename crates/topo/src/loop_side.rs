@@ -30,6 +30,8 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
+use geom_core::Sign;
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, ask};
 use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
 
 use crate::entity::VertexKey;
@@ -166,10 +168,34 @@ pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
     }
 }
 
+/// Which side of a division a loop that it does not cross lies on
+/// ([`side_of_a_loop_the_division_does_not_cross`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DivisionSide {
+    Inside,
+    Outside,
+    /// Every vertex passes. What that means (a loop on the division, a loop
+    /// nothing placed) is the caller's.
+    Unsaid,
+}
+
+impl Answer for DivisionSide {
+    /// Positive inside, Negative outside, Zero where no vertex says.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Unsaid => Sign::Zero,
+        }
+        .says()
+    }
+}
+
 /// **The side of a loop the operation's division does not cross**, read
 /// at the first vertex that places: `read` gives one vertex's rung
 /// (a vertex's placement through [`of_reading`] and [`sided`], answering
-/// `Ok(true)` inside).
+/// `Ok(true)` inside). One question, `name`, each caller's own, whose answer
+/// is the side ([`DivisionSide`]).
 ///
 /// The premise is the caller's: its own division (the cut that made the
 /// region, the chord run it joined) did not cross the loop, so the loop
@@ -177,15 +203,41 @@ pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
 /// vertex that places reads that one side ([`Answering::Any`]). It may
 /// touch the division at a vertex (a pinch), so a vertex on the boundary
 /// passes and the next is read; a kept refusal refuses only where no
-/// vertex places ([`ladder::climb`]). Where every vertex passes the
-/// ladder is [`Climb::Passed`], whose meaning (a loop on the division, a
-/// loop nothing placed) is the caller's.
-pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
+/// vertex places ([`ladder::climb`]).
+///
+/// **A second premise, the caller's too: each vertex lies on the face it is read
+/// against**, within the band's zero, as a finished body's vertices do. A
+/// vertex definitely off it aborts `read`. One left undecided over a box may be
+/// off it at a member, and the box would answer past that member's refusal.
+/// Each caller holds its vertices to this where debug assertions are on
+/// ([`crate::held::Held::check`]).
+///
+/// Over a box both premises are every member's, so a side read at one vertex is
+/// the loop's at each of them, whatever another vertex left undecided: that one
+/// reads there the same side, or the boundary, or nothing.
+///
+/// # Errors
+///
+/// No vertex places and one was kept: the refusal ranked first. Or a refusal
+/// `read` aborts on.
+pub(crate) fn side_of_a_loop_the_division_does_not_cross<E>(
+    name: impl geom_core::decision::Names,
     vertices: impl IntoIterator<Item = VertexKey>,
-    read: impl FnMut(VertexKey) -> Rung<A, E>,
-) -> Climb<A, E> {
-    // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
-    ladder::climb(Answering::Any, vertices, read)
+    read: impl FnMut(VertexKey) -> Rung<Result<bool, E>, E>,
+) -> Result<DivisionSide, E> {
+    let read = || {
+        // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
+        match ladder::climb(Answering::Any, vertices, read) {
+            Climb::Answered { answer, .. } => answer.map(|inside| match inside {
+                true => DivisionSide::Inside,
+                false => DivisionSide::Outside,
+            }),
+            Climb::Passed => Ok(DivisionSide::Unsaid),
+            Climb::Undecided(e) => Err(e),
+        }
+        .map(Answered::<DivisionSide, ()>::bare)
+    };
+    ask(name, read, |_| AttemptEnd::Unread).map(|side| side.answer)
 }
 
 /// What a climb whose answers have to agree ends as: its outcome, or two
