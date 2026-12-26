@@ -42,3 +42,14 @@ is read as the touch it is, and valid spline-profile bodies still finish.
 
 A curved face's loops are
 `a-curved-faces-loop-that-crosses-itself-passes-tier-3`.
+
+## Read 2026-12-26 (nothing run)
+
+Of the two cost bounds named above, the box test is in place already:
+`loop_self_meetings` (`crates/topo/src/loop_crossing.rs`) puts the edges'
+padded boxes (`boxes::edge_box`) in a `bvh::Bvh` and hands `Arm::pair` only
+pairs whose boxes meet. The skip by `validate::reads_carrier` comes before
+that, where `reads` is filled. So what is left to add is a bound on the walk
+for a pair whose boxes do meet: neighbours on the loop, which share a vertex,
+always do, and the two long sides of a thin spline skin likely do. The one
+exemption for neighbours is for two lines.

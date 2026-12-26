@@ -35,3 +35,14 @@ the open reading on.
 Boxes whose far meeting stands where `SpanGap` and `WallBack` turn are drawn
 against their members (`geom_core::test_support::members`), and a reading that
 parts them is on the record.
+
+## Read 2026-12-26 (nothing run)
+
+Whether this still holds: yes. `wall_comes_back` (`crates/topo/src/census.rs`)
+ends in `k_stats::sealed(..).splice_where(|&through| through)`, so its record
+goes on only for a yes. Its `positive` turns an undecided `SpanGap` or
+`WallBack` into `false`, and `runs` turns an unread run into no run.
+It has one caller, the `(Positive, Positive)` arm of `wall_beside`'s curved
+reading, which answers `Beside::Clear` for `false` and has `Err(BesideUnread::Touch)`
+for its own undecided signs. So a refusal is already in that signature, and
+`wall_comes_back` has none to give it: it returns a bare `bool`.

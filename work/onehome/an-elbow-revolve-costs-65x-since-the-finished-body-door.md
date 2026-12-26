@@ -46,3 +46,20 @@ the door has already done.
 Profile the row at `80a5227c5` against `40e3f0f7f`, and either cut the
 repeated work or record the cost as the finish's (and move the row to the
 slow set, which it now passes the 0.5 s bar for).
+
+## Read 2026-12-26 (nothing run)
+
+The row is a loft, not a revolve. `an_elbow_reads_alike_from_every_spelling`
+calls `sweep::loft_body` on two placed circles, and no revolve door. So the
+suspect in "Where to look" is the wrong door.
+- `loft_body` (`crates/sweep/src/loft.rs`) is `loft_body_construction(..)`
+  then `.leaf(tol)`, which is `T::leaf(topo::Built::of(body), tol)`: one
+  finish a loft, by reading.
+- The row's loops make 2 × 4 × 3 × 8 × 2 = 384 lofts. 15 s over them is
+  about 39 ms each, against about 0.5 ms before. So this is likely the
+  price of the at-rest gate on one lofted elbow, not one finish repeated.
+- `work/boxfinish/tier-3-at-every-box-replay-leaf-multiplies-the-decisions.md`
+  already lists this row among those that "the loft door finishes" at `f64`,
+  in the slow set, and takes the cost as the finish's.
+Next: profile one lofted elbow's finish, not the revolve door. What tier 3
+costs at a door is that other row's question too.

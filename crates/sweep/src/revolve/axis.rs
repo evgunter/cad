@@ -5,19 +5,21 @@
 //! [`decide`] funnel: per-vertex radial classes (on-axis /
 //! off-axis / crossing / sliver), per-segment surface classes
 //! (parallel / perpendicular / oblique lines; on-axis-centered /
-//! off-axis-centered arcs, the circle's reach of the axis), and the
-//! arc-interior half-plane check (whether the arc reaches its circle's
+//! off-axis-centered arcs, the circle's reach of the axis; an ellipse
+//! arc's centre and which of its principal directions lies along the
+//! axis), and the
+//! arc-interior half-plane check (whether the arc reaches its carrier's
 //! point of least radius — a vertex check alone cannot see an arc
 //! bulging across the axis).
 
 use geom_core::scalar_map::resting_on;
 use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Decided, Ellipse2, InfSpeed, Margin, MarginDiag, Point2,
-    Point3, Real, RigidMotion, Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
+    Point3, Real, RigidMotion, Sign, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
 use profile::{SketchPlane, ValidatedProfile};
 
-use super::{ClearanceDecision, EllipseOff, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
+use super::{ClearanceDecision, EllipseOffAxis, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
 use crate::swept::{Placing, SweptEllipse, SweptKind, decide, decide_reported};
 use profile::SegmentKind;
 
@@ -238,26 +240,22 @@ fn radial_of<T: Real>(dir_sk: Vec2<T>) -> Vec2<T> {
     Vec2::new(dir_sk.y, T::zero() - dir_sk.x)
 }
 
-/// **Whether an arc holds a point of its circle**, as a turn: the turn
-/// from the arc's start to the carrier point `centre + radius·toward`
-/// (`toward` a unit vector), taken in the arc's own sense, less the
-/// arc's span. Positive: the arc stops short of the point. Negative:
-/// its interior passes the point. Zero: the point is its end (or its
-/// start, on a full turn).
+/// **Whether an arc holds a point of its carrier**, as a turn: the turn
+/// from the arc's start `from` to the point `toward`, taken in the sense
+/// `turn`, less the arc's `span`. `from` and `toward` are vectors about
+/// the carrier's centre, of any length: a circle's in the sketch, an
+/// ellipse's as phases, where the turn is the eccentric anomaly's.
+/// Positive: the arc stops short of the point. Negative: its interior
+/// passes the point. Zero: the point is its end (or its start, on a full
+/// turn).
 ///
 /// The turn is `δ = π + atan2(−y, −x)` in `(0, 2π]`, comparison-free:
 /// `−y` is `0 − y`, never `−0`, so `atan2` stays in `(−π, π]` and a
 /// start AT the point reads a whole turn. A full turn's span is `2π`,
-/// so it holds every point of its circle. The revolve's one reading of
+/// so it holds every point of its carrier. The revolve's one reading of
 /// arc membership: the interior check ([`classify_segment`]) and the
 /// radial reach's interior extrema ([`RadialReach`]) both read it.
-pub(super) fn turn_past<T: geom_core::SpanLocate>(
-    start: Point2<T>,
-    arc: Arc2<T>,
-    turn: ArcSweep,
-    toward: Vec2<T>,
-) -> T {
-    let from = start - arc.centre;
+fn turn_past<T: Real>(from: Vec2<T>, toward: Vec2<T>, turn: ArcSweep, span: T) -> T {
     let along = match turn {
         ArcSweep::Cw => T::zero() - T::one(),
         ArcSweep::Ccw => T::one(),
@@ -267,7 +265,26 @@ pub(super) fn turn_past<T: geom_core::SpanLocate>(
     // atan2: past-at-real — arc_past's (0, τ] read at T: Real, where Azimuth::near (Decide) does
     // not apply
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
-    to_point - arc.angle_swept(turn)
+    to_point - span
+}
+
+/// **An ellipse's reach from its centre along the unit `along`**, as a
+/// vector of phases: its point at phase `φ` stands `φ · reach` from the
+/// centre along `along`, so the farthest is at the phase the vector
+/// points to, by its length. A principal direction square to `along`
+/// contributes nothing.
+fn phase_reach<T: Real>(ellipse: Ellipse2<T>, along: Vec2<T>) -> Vec2<T> {
+    let principal = ellipse.principal;
+    Vec2::new(
+        ellipse.semi_u * principal.get().dot(along),
+        ellipse.semi_v * principal.quarter_turn().get().dot(along),
+    )
+}
+
+/// How far an ellipse reaches from its centre along the unit `along`,
+/// either way ([`phase_reach`]).
+pub(super) fn ellipse_reach<T: Real>(ellipse: Ellipse2<T>, along: Vec2<T>) -> T {
+    phase_reach(ellipse, along).norm()
 }
 
 impl<T: Real> AxisFrame<T> {
@@ -334,15 +351,12 @@ impl<T: Real> AxisFrame<T> {
 /// **arc-interior radial extremum**. Read once, against the authored
 /// axis; [`Self::extent`] and [`Self::lies_left`] are its two readings.
 ///
-/// An ellipse arc's is the same reading of its unit circle's arc: `r`
-/// is extremal at the image of the phase that the stretch carries
-/// farthest that way ([`SweptEllipse::reach_along`]).
-///
 /// On an arc's carrier, `r` is extremal at `c ± R·ê_r` (carrier angles
-/// 0 and π of the radial direction), so the arc's own extremes are its
+/// 0 and π of the radial direction), and on an ellipse's at two opposite
+/// phases ([`phase_reach`]), so the arc's own extremes are its
 /// ends or whichever of those two points lies on it. Membership is
 /// [`turn_past`], the revolve's one reading of whether an arc holds a
-/// point of its circle (a full turn holds both), folded
+/// point of its carrier (a full turn holds both), folded
 /// **comparison-free**: the candidate enters as the arc's start value
 /// moved by its distance from it, signed by the membership margin, so
 /// an off-arc candidate moves the wrong way and never wins. A zero
@@ -365,38 +379,37 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
                     hi: r.hi.max(at),
                     lo: r.lo.min(at),
                 });
+                // The candidate at radial coordinate `r`, met `past` the
+                // arc's end, as its distance from the start's.
+                let reached = |r: T, past: T| {
+                    // copysign-mint: asked — the radial extent takes the held side's sign
+                    (r - at).abs().copysign(T::zero() - past)
+                };
                 match s.kind {
                     SegmentKind::Line { .. } => {}
-                    SegmentKind::Ellipse {
-                        ellipse,
-                        turn,
-                        phases,
-                    } => {
-                        let arc = SweptEllipse {
-                            ellipse,
-                            turn,
-                            phases,
-                        };
-                        let (most, phase) = arc.reach_along(e_r);
-                        let (start, unit) = arc.unit();
-                        let rc = frame.r(ellipse.centre);
-                        let toward = |r: T, phase: Vec2<T>| {
-                            let held = T::zero() - turn_past(start, unit, turn, phase);
-                            // copysign-mint: asked — the radial extent takes the held side's sign
-                            (r - at).abs().copysign(held)
-                        };
-                        hi = hi.max(at + toward(rc + most, phase));
-                        lo = lo.min(at - toward(rc - most, Vec2::zero() - phase));
-                    }
                     SegmentKind::Arc { arc, turn, .. } => {
                         let toward = |toward: Vec2<T>| {
-                            let p = arc.centre + toward * arc.radius;
-                            let held = T::zero() - turn_past(s.start, arc, turn, toward);
-                            // copysign-mint: asked — the radial extent takes the held side's sign
-                            (frame.r(p) - at).abs().copysign(held)
+                            let from = s.start - arc.centre;
+                            reached(
+                                frame.r(arc.centre + toward * arc.radius),
+                                turn_past(from, toward, turn, arc.angle_swept(turn)),
+                            )
                         };
                         hi = hi.max(at + toward(e_r));
                         lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                    }
+                    SegmentKind::Ellipse {
+                        ellipse,
+                        turn,
+                        phases: [start, _],
+                    } => {
+                        let out = phase_reach(ellipse, e_r);
+                        let (rc, by) = (frame.r(ellipse.centre), out.norm());
+                        let past = |toward| {
+                            turn_past(start.get(), toward, turn, ellipse.angle_swept(turn))
+                        };
+                        hi = hi.max(at + reached(rc + by, past(out)));
+                        lo = lo.min(at - reached(rc - by, past(Vec2::zero() - out)));
                     }
                 }
                 reach = Some(Self { hi, lo });
@@ -542,8 +555,8 @@ impl<T: Real> WallClass<T> {
 /// The classified surface-of-revolution catalog (ratified in M2-PLAN
 /// PR 5): line ∥ axis ⇒ cylinder, line ⊥ axis ⇒ plane annulus,
 /// oblique line ⇒ cone, arc centered on axis ⇒ sphere, ellipse arc
-/// centred on it with an axis along it ⇒ spheroid, arc centered
-/// off axis ⇒ ring torus where its circle clears the axis and one
+/// centered on axis with a principal direction along it ⇒ spheroid, arc
+/// centered off axis ⇒ ring torus where its circle clears the axis and one
 /// spindle sheet where it reaches it (`crates/topo/README.md`'s
 /// structural conventions).
 #[derive(Clone, Copy, Debug)]
@@ -584,13 +597,16 @@ pub(super) enum WallKind<T: Real> {
         /// classified.
         radius: geom::Radius<T>,
     },
-    /// Ellipse arc centred on the axis with a principal direction along
-    /// it: a spheroid (endpoints on the axis are poles), resting on the two
-    /// readings decided zero ([`Decide::resting_on`]).
+    /// Ellipse arc centered on the axis with a principal direction along
+    /// it: a spheroid (endpoints on the axis are poles). A form, whatever
+    /// the radii's difference is.
     Spheroid {
-        /// The carrier centre (on the axis), sketch coordinates.
+        /// The carrier center (on the axis), sketch coordinates, resting
+        /// on its radial coordinate decided zero ([`Decide::resting_on`]).
         center_sk: Point2<T>,
-        /// The semi-axis across the axis, and the one along it.
+        /// The semi-axis across the axis and the one along it, resting on
+        /// the principal direction's tilt off the axis decided zero, which
+        /// is what makes them these two.
         radii: geom::SpheroidRadii<T>,
     },
     /// Arc centered off the axis on a circle clear of it: a ring torus.
@@ -613,11 +629,6 @@ pub(super) enum WallKind<T: Real> {
         sheet: geom::SpindleSheet<T>,
     },
 }
-
-/// [`RevolveError::WallInvariant`]'s premise for a spheroid's radii.
-const ELLIPSE_RADII_PAST_THE_BAND: &str = "a validated ellipse arc's semi-axes, which the \
-     profile's gates decided past the band, were not decided a spheroid's radii where its wall is \
-     minted";
 
 /// One loop's classification, parallel to its swept segments.
 #[derive(Debug)]
@@ -737,8 +748,8 @@ pub(super) fn classify_loop<T: Decide>(
 ///   wall charts take the authored axis `−a₃` ([`AxisFrame::chart`]);
 ///   every other wall's chart normal points away from the axis in
 ///   either chart.
-/// - **Sphere & torus** (chart normal away from the on-meridian
-///   carrier center): the sense is
+/// - **Sphere, spheroid & torus** (chart normal away from the
+///   on-meridian carrier center): the sense is
 ///   [`crate::swept::centre_on_material_side`] of the canonical turn —
 ///   one body, shared with extrude's cylinder walls, which carries the
 ///   derivation and the `Zero` totality posture.
@@ -872,7 +883,12 @@ pub(super) fn classify_segment<T: Decide>(
             // r ≥ 0. Zero is `m` at an end of the arc.
             let interior = || {
                 let margin = Margin::metered(
-                    turn_past(s.a, arc, turn, Vec2::zero() - frame.e_r()),
+                    turn_past(
+                        s.a - centre,
+                        Vec2::zero() - frame.e_r(),
+                        turn,
+                        arc.angle_swept(turn),
+                    ),
                     InfSpeed::new(radius),
                 );
                 classify(ClearanceDecision::ArcInterior, margin).map(|d| d.sign)
@@ -969,58 +985,59 @@ pub(super) fn classify_segment<T: Decide>(
                 sense,
             })
         }
-        SweptKind::Ellipse(arc) => {
-            let Ellipse2 {
-                centre,
-                principal,
-                semi_u,
-                semi_v,
-                ..
-            } = arc.ellipse;
-            let off = |off| RevolveError::EllipseUnbuilt {
+        SweptKind::Ellipse(SweptEllipse {
+            ellipse,
+            turn,
+            phases: [start, _],
+        }) => {
+            let off = |off: EllipseOffAxis| RevolveError::EllipseUnbuilt {
                 loop_index,
                 segment_index: s.canonical_segment,
                 off,
             };
-            let centred = classify(
-                ClearanceDecision::EllipseCenter,
-                Margin::of(frame.r(centre)),
+            let on_axis = classify(
+                ClearanceDecision::ArcCenter,
+                Margin::of(frame.r(ellipse.centre)),
             )?;
-            if !matches!(centred.sign, Sign::Zero) {
-                return Err(off(EllipseOff::Centre));
+            if !matches!(on_axis.sign, Sign::Zero) {
+                return Err(off(EllipseOffAxis::Centre));
             }
-            // The sine between the axis and each principal direction, at
-            // the semi-axis that swings farther. The two are square, so one
-            // at most reads zero, and it says which semi-axis runs along
-            // the axis: a quarter turn of the stored frame is a spelling of
-            // the same ellipse.
-            let swing = semi_u.max(semi_v);
-            let along = |d: Vec2<T>| {
+            // Which semi-axis lies along the axis: the one whose
+            // direction's sine off it is zero. Turned by φ about its
+            // centre, an ellipse moves by up to φ times the semi-axes'
+            // difference. The GREATER semi-axis bounds that whichever
+            // lies along the axis (a flat one's short polar semi-axis does
+            // not) and asks nothing of the difference. It is an upper
+            // bound: a nearly round arc whose tilt moves nothing past the
+            // band is refused all the same.
+            let lever = ellipse.semi_max();
+            let along = |direction: UnitVec2<T>| {
                 classify(
                     ClearanceDecision::EllipsePrincipal,
-                    Margin::of(frame.dir_sk.perp_dot(d) * swing),
+                    Margin::of(direction.get().perp_dot(frame.dir_sk).abs() * lever),
                 )
+                .map(Decided::at_zero)
             };
-            let u = along(principal.get())?;
-            let (aligned, equatorial, polar) = if matches!(u.sign, Sign::Zero) {
-                (u, semi_v, semi_u)
+            let (tilt, equatorial, polar) = if let Some(tilt) = along(ellipse.principal)? {
+                (tilt, ellipse.semi_v, ellipse.semi_u)
+            } else if let Some(tilt) = along(ellipse.principal.quarter_turn())? {
+                (tilt, ellipse.semi_u, ellipse.semi_v)
             } else {
-                let v = along(principal.quarter_turn().get())?;
-                if !matches!(v.sign, Sign::Zero) {
-                    return Err(off(EllipseOff::Principal));
-                }
-                (v, semi_u, semi_v)
+                return Err(off(EllipseOffAxis::Principal));
             };
-            // The arc's interior against the axis: whether it reaches the
-            // ellipse's point of least radius, at `r = −equatorial` and so
-            // never an end.
-            let (_, outward) = arc.reach_along(frame.e_r());
-            let (start, unit) = arc.unit();
+            // The interior, as a sphere's: the point of least radius is at
+            // r = −equatorial, never an end. The anomaly is metered at the
+            // lesser semi-axis, its least speed.
             let interior = classify(
-                ClearanceDecision::EllipseInterior,
+                ClearanceDecision::ArcInterior,
                 Margin::metered(
-                    turn_past(start, unit, arc.turn, Vec2::zero() - outward),
-                    InfSpeed::new(equatorial.min(polar)),
+                    turn_past(
+                        start.get(),
+                        Vec2::zero() - phase_reach(ellipse, frame.e_r()),
+                        turn,
+                        ellipse.angle_swept(turn),
+                    ),
+                    InfSpeed::new(ellipse.semi_min()),
                 ),
             )?;
             if !matches!(interior.sign, Sign::Positive) {
@@ -1033,21 +1050,16 @@ pub(super) fn classify_segment<T: Decide>(
                 RevolveError::WallInvariant {
                     loop_index,
                     segment_index: s.canonical_segment,
-                    detail: ELLIPSE_RADII_PAST_THE_BAND,
+                    detail: crate::swept::ELLIPSE_RADII_PAST_THE_BAND,
                 }
             })?;
-            let on_axis = centred.margin.jointly(aligned.margin);
             Ok(WallClass::Wall {
                 kind: WallKind::Spheroid {
-                    center_sk: resting_on(&centre, on_axis),
-                    radii: resting_on(&radii, aligned.margin),
+                    center_sk: resting_on(&ellipse.centre, on_axis.margin),
+                    radii: resting_on(&radii, tilt),
                 },
                 sense: geom_brep::FaceSense::of_same_sense(crate::swept::centre_on_material_side(
-                    if reverse {
-                        arc.turn.reversed()
-                    } else {
-                        arc.turn
-                    },
+                    if reverse { turn.reversed() } else { turn },
                 )),
             })
         }

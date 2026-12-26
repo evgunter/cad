@@ -585,7 +585,7 @@ fn lune(r: f64, turn: f64) -> Body<f64> {
 /// parallel to it, and cuts the moved torus in a SPIRIC — sampled
 /// below as the oval's own half-width against its half-height, which
 /// a circle would make equal — so the rim mints as `Curve3::Spiric`,
-/// its window read forward of its start (`topo::OffsetAxialRead::EdgeWindow`).
+/// its window read forward of its start (`topo::ReplaceFaceRead::MovedEdgeRun`).
 /// The disc's two profile vertices revolve into `RevolvedPoint`-declared
 /// equator seams whose ends the moved caps turn about the axis, and the
 /// declarations follow the corners. The hollow assembles and passes

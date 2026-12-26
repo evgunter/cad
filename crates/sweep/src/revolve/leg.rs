@@ -14,11 +14,11 @@ use geom_core::{
 use profile::ValidatedProfile;
 use topo::Body;
 
-use super::axis::{AxisFrame, RadialReach, WallClass, WallKind, classify_loop};
+use super::axis::{AxisFrame, RadialReach, WallClass, WallKind, classify_loop, ellipse_reach};
 pub(crate) use super::partial::join_refused;
 use super::partial::{Minted, mint_loop};
 use super::runs::{Collapsed, collapse_runs};
-use super::{RevolveAxis, RevolveError, held_segments, partial_angle_reverses};
+use super::{RevolveAxis, RevolveError, partial_angle_reverses, swept_segments};
 use crate::swept::Placing;
 
 /// A turn leg, classified and ready to sweep (module docs).
@@ -103,7 +103,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         let reverse = partial_angle_reverses(theta, r_max, band)?;
         let mut cols = Vec::with_capacity(profile.loops().len());
         for (li, lp) in profile.loops().iter().enumerate() {
-            let segs = held_segments(lp, false);
+            let segs = swept_segments(lp, false);
             let cls = classify_loop(&segs, &frame, li, false, band)?;
             cols.push(collapse_runs(&segs, &cls, li, band)?);
         }
@@ -276,37 +276,27 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
 }
 
 /// **The section's least and greatest axial coordinates** along
-/// `frame`'s axis: every segment's start, and an arc's whole circle
-/// (its centre's coordinate, widened by its radius) or whole ellipse,
-/// which bounds the arc whichever way it turns.
+/// `frame`'s axis: every segment's start, and an arc's whole circle or
+/// ellipse (its centre's coordinate, widened by its radius, or by the
+/// ellipse's reach along the axis), which bounds the arc whichever way it
+/// turns.
 fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> (T, T) {
     let mut reach: Option<(T, T)> = None;
     for lp in profile.loops() {
         for s in lp.segments() {
             let at = frame.axial(s.start);
             let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
-            match s.kind {
-                profile::SegmentKind::Line { .. } => {}
-                profile::SegmentKind::Arc { arc, .. } => {
-                    let c = frame.axial(arc.centre);
-                    lo = lo.min(c - arc.radius);
-                    hi = hi.max(c + arc.radius);
+            let carrier = match s.kind {
+                profile::SegmentKind::Line { .. } => None,
+                profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
+                profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    Some((ellipse.centre, ellipse_reach(ellipse, frame.dir_sk)))
                 }
-                profile::SegmentKind::Ellipse {
-                    ellipse,
-                    turn,
-                    phases,
-                } => {
-                    let c = frame.axial(ellipse.centre);
-                    let arc = crate::swept::SweptEllipse {
-                        ellipse,
-                        turn,
-                        phases,
-                    };
-                    let (most, _) = arc.reach_along(frame.dir_sk);
-                    lo = lo.min(c - most);
-                    hi = hi.max(c + most);
-                }
+            };
+            if let Some((centre, by)) = carrier {
+                let c = frame.axial(centre);
+                lo = lo.min(c - by);
+                hi = hi.max(c + by);
             }
             reach = Some((lo, hi));
         }

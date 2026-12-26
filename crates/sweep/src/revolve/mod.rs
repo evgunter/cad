@@ -173,7 +173,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 
 /// The predicate names a revolve's cosurface decision reports under
 /// (the revolution walls: planes, cylinders and cones from lines,
-/// spheres and tori from arcs).
+/// spheres, spheroids and tori from arcs).
 pub(super) const WALL_COSURFACE: crate::swept::CosurfaceRows = crate::swept::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
@@ -590,18 +590,19 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
-    /// A segment is an ellipse arc that stands off the axis, by its
-    /// centre or by its principal directions. It sweeps no spheroid, and
-    /// the NURBS wall it does sweep is not built yet
+    /// An ellipse arc sweeps no spheroid, since its centre is off the axis
+    /// or neither principal direction lies along it, and the NURBS wall it
+    /// sweeps instead is not built yet
     /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
-    /// The profile may be valid.
+    /// The profile may be valid, and whether the arc's interior crosses
+    /// the axis is not asked.
     EllipseUnbuilt {
         /// Canonical index of the loop.
         loop_index: usize,
         /// Canonical index of the segment.
         segment_index: usize,
-        /// What of the ellipse stands off the axis.
-        off: EllipseOff,
+        /// What puts it off the axis.
+        off: EllipseOffAxis,
     },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
@@ -667,7 +668,8 @@ pub enum RevolveError {
     /// profile's own gate decided that radius positive on
     /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
-    /// that is no finite length. Carries no recourse.
+    /// that is no finite length, and a spheroid's radii, which are its
+    /// arc's semi-axes. Carries no recourse.
     WallInvariant {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -709,8 +711,8 @@ pub enum RevolveError {
         refusal: geom::ConeSlopeRefusal,
     },
     /// An arc segment's interior definitely dips into `r < 0`: it
-    /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
-    /// a sphere's or a sheet's circle (`ClearanceDecision::ArcInterior`, the
+    /// reaches `m = c − r·ê_r`, its carrier's point of least radius, on
+    /// a sphere's or a sheet's circle or a spheroid's ellipse (`ClearanceDecision::ArcInterior`, the
     /// half-plane check for arc interiors).
     ArcCrossesAxis {
         /// Canonical index of the loop.
@@ -908,11 +910,19 @@ geom_core::decisions! {
         LineRadial,
         /// A line's axial run: zero makes its wall a plane annulus.
         LineAxial,
-        /// An arc centre's distance from the axis: zero makes a sphere.
+        /// An arc centre's distance from the axis: zero makes a sphere, or
+        /// an ellipse arc's spheroid.
         ArcCenter,
+        /// A principal direction of an ellipse arc centred on the axis
+        /// against it: the sine between them at the greater semi-axis, zero
+        /// for the direction that makes the arc's wall a spheroid. That
+        /// is at least what the tilt moves the arc by, and well over it
+        /// where the ellipse is nearly round.
+        EllipsePrincipal,
         /// Whether an arc whose circle reaches the axis stops short of the
         /// circle's point of least radius: the turn from its start to that
-        /// point less its span, at its radius.
+        /// point less its span, at its radius. An ellipse arc's turn is
+        /// its eccentric anomaly's, at the lesser semi-axis.
         ArcInterior,
         /// An off-axis arc's circle's reach of the axis: its centre's
         /// distance less its radius, positive a ring torus and otherwise a
@@ -922,27 +932,26 @@ geom_core::decisions! {
         /// circle sweeps: its distance along the axis from the nearest,
         /// zero where the reading holds it.
         ApexEnd,
-        /// An ellipse centre's distance from the axis: zero is what a
-        /// spheroid needs.
-        EllipseCenter,
-        /// A principal direction of an ellipse against the axis: the sine
-        /// between the two, at the greater semi-axis. Zero of either makes
-        /// a spheroid.
-        EllipsePrincipal,
-        /// Whether an ellipse arc centred on the axis keeps off its
-        /// ellipse's far side: the turn, in the eccentric anomaly, from its
-        /// start to the point farthest across the axis less its span, at the
-        /// lesser semi-axis.
-        EllipseInterior,
     }
 }
 
+/// **What keeps an ellipse arc's wall from being a spheroid**
+/// ([`RevolveError::EllipseUnbuilt`]), decided past the band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EllipseOffAxis {
+    /// The centre is off the axis ([`ClearanceDecision::ArcCenter`]).
+    Centre,
+    /// The centre is on it, and neither principal direction lies along it
+    /// ([`ClearanceDecision::EllipsePrincipal`]).
+    Principal,
+}
+
 impl ClearanceDecision {
-    /// Whether the margin is a size the user chose. The interior's is
-    /// a turn. The line runs select the wall's form (zero a cylinder or
+    /// Whether the margin is a size the user chose. The interior's and
+    /// the principal direction's are turns. The line runs select the wall's form (zero a cylinder or
     /// a plane annulus, either sign a cone), and the centre's distance
     /// selects a sphere (zero) or not, each passing on any definite
-    /// sign, as an ellipse's two selects a spheroid. The reach is the distance the circle keeps from the axis,
+    /// sign. The reach is the distance the circle keeps from the axis,
     /// whose sign picks ring or sheet.
     #[must_use]
     pub const fn sized(self) -> bool {
@@ -956,15 +965,13 @@ impl ClearanceDecision {
             Self::LineRadial => ("the line", "runs parallel to the revolve axis"),
             Self::LineAxial => ("the line", "runs square to the revolve axis"),
             Self::ArcCenter => ("the centre of the arc", "lies on the revolve axis"),
+            Self::EllipsePrincipal => ("an axis of the ellipse arc", "lies along the revolve axis"),
             Self::ArcInterior => ("the arc", "keeps its interior off the revolve axis"),
             Self::ArcReach => ("the circle of the arc", "stays clear of the revolve axis"),
             Self::ApexEnd => (
                 "the end of the arc on the revolve axis",
                 "lies at an apex of the sheet the arc sweeps",
             ),
-            Self::EllipseCenter => ("the centre of the ellipse", "lies on the revolve axis"),
-            Self::EllipsePrincipal => ("an axis of the ellipse", "runs along the revolve axis"),
-            Self::EllipseInterior => ("the ellipse arc", "keeps its interior off the revolve axis"),
         }
     }
 
@@ -1004,10 +1011,13 @@ impl RevolveError {
             } => write!(
                 f,
                 "profile loop {loop_index} segment {segment_index} is an ellipse arc {}, whose \
-                 wall the kernel does not build yet, so a valid profile refuses here too. \
-                 Recourse: centre the ellipse on the revolve axis with one of its own axes along \
-                 it, or draw that side with lines and circular arcs",
-                off.clause()
+                 wall the kernel does not build yet. Recourse: centre the ellipse on the revolve \
+                 axis with one of its axes along it, or draw the segment with lines and circular \
+                 arcs",
+                match off {
+                    EllipseOffAxis::Centre => "centred off the revolve axis",
+                    EllipseOffAxis::Principal => "with neither of its axes along the revolve axis",
+                }
             ),
             Self::NonFiniteAxis => write!(
                 f,
@@ -1238,26 +1248,6 @@ impl RevolveError {
 
 geom_brep::ended_by_write!(RevolveError);
 
-/// **What of an ellipse arc's carrier stands off the revolve axis**, so
-/// that the arc sweeps no spheroid ([`RevolveError::EllipseUnbuilt`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EllipseOff {
-    /// Its centre.
-    Centre,
-    /// Both its principal directions: neither runs along the axis.
-    Principal,
-}
-
-impl EllipseOff {
-    /// The clause after "is an ellipse arc".
-    const fn clause(self) -> &'static str {
-        match self {
-            Self::Centre => "whose centre is off the revolve axis",
-            Self::Principal => "neither of whose own axes runs along the revolve axis",
-        }
-    }
-}
-
 impl std::error::Error for RevolveError {}
 
 impl From<EulerOpError> for RevolveError {
@@ -1275,18 +1265,18 @@ impl From<EulerOpError> for RevolveError {
 /// decided per wall class (`axis::WallKind`, `axis::classify_segment`)
 /// and not per segment, so this verb needs nothing beyond the shared
 /// record — unlike `extrude`, which wraps it to add an orientation bit.
-pub(super) use crate::swept::swept_segments;
-/// A revolve's segment: the shared record, an ellipse arc held.
+///
+/// An ellipse arc is one of its kinds: whether the revolve builds its wall
+/// is the axis's to say ([`axis::classify_segment`]).
 pub(super) type SweptSeg<T> = crate::swept::SweptSeg<T, crate::swept::SweptEllipse<T>>;
 
-/// [`swept_segments`], every ellipse arc held.
-pub(super) fn held_segments<T: Real>(
+/// [`crate::swept::swept_segments`], every kind taken.
+pub(super) fn swept_segments<T: Real>(
     lp: &profile::ValidatedLoop<T>,
     reverse: bool,
 ) -> Vec<SweptSeg<T>> {
-    swept_segments(lp, reverse).unwrap_or_else(|crate::swept::EllipseUnbuilt { .. }| {
-        unreachable!("a revolve holds every ellipse arc")
-    })
+    let Ok(segs) = crate::swept::swept_segments(lp, reverse);
+    segs
 }
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
@@ -1493,7 +1483,7 @@ impl<T: Decide> Classified<T> {
             .loops()
             .iter()
             .enumerate()
-            .map(|(li, lp)| held_segments(lp, if full && li > 0 { false } else { reverse }))
+            .map(|(li, lp)| swept_segments(lp, if full && li > 0 { false } else { reverse }))
             .collect();
         let mut classes = Vec::with_capacity(loops.len());
         for (li, segs) in loops.iter().enumerate() {
@@ -1510,6 +1500,10 @@ impl<T: Decide> Classified<T> {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
+mod spheroid_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -1545,6 +1539,11 @@ mod tests {
                 LEVER,
             ),
             (
+                ClearanceDecision::EllipsePrincipal,
+                "whether an axis of the ellipse arc at loop 0 segment 2 lies along the revolve axis",
+                LEVER,
+            ),
+            (
                 ClearanceDecision::ArcInterior,
                 "whether the arc at loop 0 segment 2 keeps its interior off the revolve axis",
                 LEVER,
@@ -1559,22 +1558,6 @@ mod tests {
                 "whether the end of the arc on the revolve axis at loop 0 segment 2 lies at an \
                  apex of the sheet the arc sweeps",
                 SIZED,
-            ),
-            (
-                ClearanceDecision::EllipseCenter,
-                "whether the centre of the ellipse at loop 0 segment 2 lies on the revolve axis",
-                LEVER,
-            ),
-            (
-                ClearanceDecision::EllipsePrincipal,
-                "whether an axis of the ellipse at loop 0 segment 2 runs along the revolve axis",
-                LEVER,
-            ),
-            (
-                ClearanceDecision::EllipseInterior,
-                "whether the ellipse arc at loop 0 segment 2 keeps its interior off the revolve \
-                 axis",
-                LEVER,
             ),
         ];
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);

@@ -57,7 +57,7 @@ use geom_brep::{
 use geom_core::decision::{Escalation, Names};
 use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Indeterminate, Margin, MarginDiag, Point2,
-    Point3, Real, RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec2, Vec3,
+    Point3, Real, RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec3,
     scalar_map::resting_on,
 };
 use profile::SegmentKind;
@@ -266,7 +266,8 @@ geom_core::decisions! {
         SideCylinders,
         /// A revolve's two line walls: the chords are collinear.
         WallLines,
-        /// A revolve's two arc walls: the arcs' carriers are one circle.
+        /// A revolve's two arc walls: the arcs' carriers are one circle, or
+        /// one ellipse.
         WallArcs,
     }
 }
@@ -277,7 +278,8 @@ geom_core::decisions! {
 pub(crate) struct CosurfaceRows {
     /// Line against line (chord collinearity).
     lines: CosurfaceRead,
-    /// Arc against arc (carrier identity).
+    /// Arc against arc, both of circles or both of ellipses (carrier
+    /// identity).
     arcs: CosurfaceRead,
 }
 
@@ -366,10 +368,66 @@ pub(crate) fn sliver_text(
     )
 }
 
-/// **The kinds a sweep builds a wall of**: a validated segment's
-/// [`SegmentKind`] that is a line or a circular arc, held as it holds
-/// them. A type of its own, so no body below a traversal can meet an
-/// ellipse arc: [`Self::of`] is the one crossing, and it refuses one.
+/// **What a verb's traversal holds of an ellipse arc**, said by a type: the
+/// arc itself ([`SweptEllipse`]) where the verb builds its wall, and
+/// nothing ([`Infallible`]) where it refuses, so no body below a refusing
+/// verb's traversal can meet one. [`Self::admit`] is the one crossing.
+pub(crate) trait EllipseArm<T: Real>: Copy + core::fmt::Debug {
+    /// What the verb answers of an ellipse arc in place of a traversal.
+    type Refused;
+    /// Canonical segment `segment_index`'s ellipse arc, where the verb
+    /// takes it.
+    ///
+    /// # Errors
+    ///
+    /// The verb's refusal of it.
+    fn admit(arc: SweptEllipse<T>, segment_index: usize) -> Result<Self, Self::Refused>;
+    /// The arc.
+    fn get(self) -> SweptEllipse<T>;
+    /// This arc rewritten.
+    fn map(self, f: impl FnOnce(SweptEllipse<T>) -> SweptEllipse<T>) -> Self;
+}
+
+impl<T: Real> EllipseArm<T> for Infallible {
+    type Refused = EllipseUnbuilt;
+    fn admit(_: SweptEllipse<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
+        Err(EllipseUnbuilt { segment_index })
+    }
+    fn get(self) -> SweptEllipse<T> {
+        match self {}
+    }
+    fn map(self, _: impl FnOnce(SweptEllipse<T>) -> SweptEllipse<T>) -> Self {
+        self
+    }
+}
+
+impl<T: Real> EllipseArm<T> for SweptEllipse<T> {
+    type Refused = Infallible;
+    fn admit(arc: SweptEllipse<T>, _: usize) -> Result<Self, Infallible> {
+        Ok(arc)
+    }
+    fn get(self) -> SweptEllipse<T> {
+        self
+    }
+    fn map(self, f: impl FnOnce(SweptEllipse<T>) -> SweptEllipse<T>) -> Self {
+        f(self)
+    }
+}
+
+/// An ellipse arc, as [`SegmentKind::Ellipse`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SweptEllipse<T: Real> {
+    /// The carrier and the signed sweep of the anomaly.
+    pub(crate) ellipse: Ellipse2<T>,
+    /// Which way the arc winds.
+    pub(crate) turn: ArcSweep,
+    /// The phases at the start and at the end.
+    pub(crate) phases: [UnitVec2<T>; 2],
+}
+
+/// **The kinds a sweep builds a wall of**, held as a validated segment's
+/// [`SegmentKind`] holds them. `E` says whether an ellipse arc is one
+/// ([`EllipseArm`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SweptKind<T: Real, E = Infallible> {
     /// A line, as [`SegmentKind::Line`].
@@ -386,95 +444,11 @@ pub(crate) enum SweptKind<T: Real, E = Infallible> {
         /// The unit radials at the start and at the end.
         radials: [UnitVec2<T>; 2],
     },
-    /// An ellipse arc, in a sweep that builds its wall ([`EllipseArm`]).
+    /// An ellipse arc, where the verb builds its wall.
     Ellipse(E),
 }
 
-/// An ellipse arc in swept order, as [`SegmentKind::Ellipse`].
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SweptEllipse<T: Real> {
-    /// The carrier and the signed sweep in the eccentric anomaly.
-    pub(crate) ellipse: Ellipse2<T>,
-    /// Which way the arc winds.
-    pub(crate) turn: ArcSweep,
-    /// The phases at the start and at the end.
-    pub(crate) phases: [UnitVec2<T>; 2],
-}
-
-impl<T: Real> SweptEllipse<T> {
-    /// The arc of the unit circle this one is the stretch of, with its
-    /// start: whether the arc holds a point of its ellipse is whether
-    /// that one holds the point's phase.
-    pub(crate) fn unit(self) -> (Point2<T>, Arc2<T>) {
-        let centre = Point2::new(T::zero(), T::zero());
-        let arc = Arc2 {
-            centre,
-            radius: T::one(),
-            sweep: self.ellipse.sweep,
-        };
-        (centre + self.phases[0].get(), arc)
-    }
-
-    /// How far the ellipse reaches from its centre along the unit `d`,
-    /// and the phase of the point that reaches it: the image of `d` by
-    /// the stretch, its length and its direction.
-    pub(crate) fn reach_along(self, d: Vec2<T>) -> (T, Vec2<T>) {
-        let Ellipse2 {
-            principal,
-            semi_u,
-            semi_v,
-            ..
-        } = self.ellipse;
-        let w = Vec2::new(
-            principal.get().dot(d) * semi_u,
-            principal.quarter_turn().get().dot(d) * semi_v,
-        );
-        (w.norm(), UnitVec2::normalized(w).get())
-    }
-}
-
-/// **What a sweep holds of an ellipse arc**: the arc, where it builds the
-/// arc's wall (the revolve), and nothing where it builds none. The second
-/// has no value, so past its own door such a sweep meets a line or an arc
-/// and no more.
-pub(crate) trait EllipseArm<T: Real>: Copy + core::fmt::Debug {
-    /// The arm of canonical segment `segment_index`, `arc`.
-    ///
-    /// # Errors
-    ///
-    /// [`EllipseUnbuilt`], where the sweep builds no such wall.
-    fn of(arc: SweptEllipse<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt>;
-    /// The arc.
-    fn arc(self) -> SweptEllipse<T>;
-    /// The arm with its arc rewritten by `f`.
-    fn map(self, f: impl FnOnce(SweptEllipse<T>) -> SweptEllipse<T>) -> Self;
-}
-
-impl<T: Real> EllipseArm<T> for Infallible {
-    fn of(_: SweptEllipse<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
-        Err(EllipseUnbuilt { segment_index })
-    }
-    fn arc(self) -> SweptEllipse<T> {
-        match self {}
-    }
-    fn map(self, _: impl FnOnce(SweptEllipse<T>) -> SweptEllipse<T>) -> Self {
-        self
-    }
-}
-
-impl<T: Real> EllipseArm<T> for SweptEllipse<T> {
-    fn of(arc: Self, _: usize) -> Result<Self, EllipseUnbuilt> {
-        Ok(arc)
-    }
-    fn arc(self) -> Self {
-        self
-    }
-    fn map(self, f: impl FnOnce(Self) -> Self) -> Self {
-        f(self)
-    }
-}
-
-/// A canonical segment is an ellipse arc, whose wall this sweep does not
+/// A canonical segment is an ellipse arc, whose wall the verb does not
 /// build yet: each door names the loop and refuses in its own error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct EllipseUnbuilt {
@@ -482,7 +456,8 @@ pub(crate) struct EllipseUnbuilt {
     pub(crate) segment_index: usize,
 }
 
-/// What each sweep says of an ellipse arc, after naming the segment.
+/// What a sweep that builds no ellipse arc's wall says of one, after naming
+/// the segment.
 pub(crate) const ELLIPSE_UNBUILT: &str = "is an ellipse arc, whose wall the kernel does not build yet, so a valid profile refuses \
      here too. Recourse: draw that side with lines and circular arcs";
 
@@ -491,25 +466,24 @@ impl<T: Real, E: EllipseArm<T>> SweptKind<T, E> {
     ///
     /// # Errors
     ///
-    /// [`EllipseUnbuilt`], of an ellipse arc.
-    fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
-        match kind {
-            SegmentKind::Line { stride } => Ok(Self::Line { stride }),
-            SegmentKind::Arc { arc, turn, radials } => Ok(Self::Arc { arc, turn, radials }),
+    /// The verb's refusal of an ellipse arc ([`EllipseArm::admit`]).
+    fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, E::Refused> {
+        Ok(match kind {
+            SegmentKind::Line { stride } => Self::Line { stride },
+            SegmentKind::Arc { arc, turn, radials } => Self::Arc { arc, turn, radials },
             SegmentKind::Ellipse {
                 ellipse,
                 turn,
                 phases,
-            } => E::of(
+            } => Self::Ellipse(E::admit(
                 SweptEllipse {
                     ellipse,
                     turn,
                     phases,
                 },
                 segment_index,
-            )
-            .map(Self::Ellipse),
-        }
+            )?),
+        })
     }
 }
 
@@ -536,8 +510,9 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
 
     /// A canonical kind traversed backward: a line's director negated;
     /// an arc's carrier kept, its sweep reversed ([`Arc2::reversed`]),
-    /// its turn flipped and its two radials swapped. Nothing turns, so
-    /// the directions stay the ones the profile recorded.
+    /// its turn flipped and its two radials swapped, and an ellipse arc's
+    /// phases likewise. Nothing turns, so the directions stay the ones the
+    /// profile recorded.
     ///
     /// Every variant answered by name, so a new sweep-bearing kind
     /// stops this compiling until its reversal is written here.
@@ -555,11 +530,17 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
             SweptKind::Line { stride } => SweptKind::Line {
                 stride: stride.reversed(),
             },
-            SweptKind::Ellipse(arm) => SweptKind::Ellipse(arm.map(|arc| SweptEllipse {
-                ellipse: arc.ellipse.reversed(),
-                turn: arc.turn.reversed(),
-                phases: [arc.phases[1], arc.phases[0]],
-            })),
+            SweptKind::Ellipse(arc) => SweptKind::Ellipse(arc.map(
+                |SweptEllipse {
+                     ellipse,
+                     turn,
+                     phases: [start, end],
+                 }| SweptEllipse {
+                    ellipse: ellipse.reversed(),
+                    turn: turn.reversed(),
+                    phases: [end, start],
+                },
+            )),
         })
     }
 
@@ -637,7 +618,10 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
     /// A door takes the stored endpoint for the run's vertex and the
     /// stride for its carrier and wall (the certifier meters the one
     /// against the other); the revolve's line wall, which must pass
-    /// through both vertices, reads the endpoints.
+    /// through both vertices, reads the endpoints. An ellipse arc is
+    /// continued as a circle's is, its end phase the one of `next`'s end
+    /// on ITS carrier: the two may measure their anomalies from different
+    /// principal directions.
     pub(crate) fn continued(self, next: Self) -> Self {
         Self(match (self.0, next.0) {
             (SweptKind::Line { stride }, SweptKind::Line { stride: more }) => SweptKind::Line {
@@ -662,21 +646,56 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
                 turn,
                 radials: [start, end],
             },
-            (SweptKind::Ellipse(arm), SweptKind::Ellipse(more)) => {
-                let more = more.arc();
-                SweptKind::Ellipse(arm.map(|arc| SweptEllipse {
+            (SweptKind::Ellipse(arc), SweptKind::Ellipse(more)) => {
+                let SweptEllipse {
+                    ellipse: next,
+                    phases: [_, end],
+                    ..
+                } = more.get();
+                SweptKind::Ellipse(arc.map(|arc| SweptEllipse {
                     ellipse: Ellipse2 {
-                        sweep: arc.ellipse.sweep + more.ellipse.sweep,
+                        sweep: arc.ellipse.sweep + next.sweep,
                         ..arc.ellipse
                     },
-                    turn: arc.turn,
-                    phases: [arc.phases[0], more.phases[1]],
+                    phases: [arc.phases[0], arc.ellipse.phase_at(next.on_phase(end))],
+                    ..arc
                 }))
             }
             _ => unreachable!("a run never joins two kinds"),
         })
     }
 
+    /// This traversal, its carrier one only where `zero` holds
+    /// ([`Decide::resting_on`]): a line's director and length, an arc's
+    /// circle and sweep, an ellipse arc's ellipse and sweep. The radials
+    /// and phases are the vertices' own.
+    fn resting_on(self, zero: MarginDiag) -> Self
+    where
+        T: Decide,
+    {
+        Self(match self.0 {
+            SweptKind::Line { stride } => SweptKind::Line {
+                stride: stride.resting_on(zero),
+            },
+            SweptKind::Arc { arc, turn, radials } => SweptKind::Arc {
+                arc: resting_on(&arc, zero),
+                turn,
+                radials,
+            },
+            SweptKind::Ellipse(arc) => SweptKind::Ellipse(arc.map(|arc| SweptEllipse {
+                ellipse: resting_on(&arc.ellipse, zero),
+                ..arc
+            })),
+        })
+    }
+
+    /// The carrier class, in this traversal's orientation.
+    pub(crate) fn get(self) -> SweptKind<T, E> {
+        self.0
+    }
+}
+
+impl<T: Real> Traversed<T> {
     /// Part of this arc, from a point on it onward: it keeps its
     /// centre, radius and turn, sweeps `sweep` and takes `radials`, its
     /// unit radials at the part's two ends (a loft's sub-arc piece,
@@ -691,7 +710,6 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
                 turn,
                 radials,
             },
-            SweptKind::Ellipse(_) => unreachable!("no sweep that takes an ellipse arc cuts one"),
         })
     }
 
@@ -702,38 +720,8 @@ impl<T: Real, E: EllipseArm<T>> Traversed<T, E> {
             SweptKind::Line { stride } => SweptKind::Line {
                 stride: stride.part(fraction),
             },
-            SweptKind::Arc { .. } | SweptKind::Ellipse(_) => {
-                unreachable!("an arc's part is `part`")
-            }
+            SweptKind::Arc { .. } => unreachable!("an arc's part is `part`"),
         })
-    }
-
-    /// This traversal, its carrier one only where `zero` holds
-    /// ([`Decide::resting_on`]): a line's director and length, an arc's
-    /// circle and sweep. The radials are the vertices' own.
-    fn resting_on(self, zero: MarginDiag) -> Self
-    where
-        T: Decide,
-    {
-        Self(match self.0 {
-            SweptKind::Line { stride } => SweptKind::Line {
-                stride: stride.resting_on(zero),
-            },
-            SweptKind::Arc { arc, turn, radials } => SweptKind::Arc {
-                arc: resting_on(&arc, zero),
-                turn,
-                radials,
-            },
-            SweptKind::Ellipse(arm) => SweptKind::Ellipse(arm.map(|arc| SweptEllipse {
-                ellipse: resting_on(&arc.ellipse, zero),
-                ..arc
-            })),
-        })
-    }
-
-    /// The carrier class, in this traversal's orientation.
-    pub(crate) fn get(self) -> SweptKind<T, E> {
-        self.0
     }
 }
 
@@ -847,11 +835,8 @@ impl<T: Real, E: EllipseArm<T>> SweptSeg<T, E> {
     ///
     /// # Errors
     ///
-    /// [`EllipseUnbuilt`], where it is an ellipse arc.
-    pub(crate) fn forward(
-        lp: &profile::ValidatedLoop<T>,
-        j: usize,
-    ) -> Result<Self, EllipseUnbuilt> {
+    /// The verb's refusal of an ellipse arc ([`EllipseArm::admit`]).
+    pub(crate) fn forward(lp: &profile::ValidatedLoop<T>, j: usize) -> Result<Self, E::Refused> {
         let s = &lp.segments()[j];
         Ok(Self {
             a: s.start,
@@ -941,11 +926,11 @@ pub(crate) fn cut_at<T: Real>(seg: SweptSeg<T>, parts: &[T]) -> Vec<SweptSeg<T>>
 ///
 /// # Errors
 ///
-/// [`EllipseUnbuilt`], of an ellipse arc of the loop.
+/// The verb's refusal of an ellipse arc of the loop ([`EllipseArm::admit`]).
 pub(crate) fn swept_segments<T: Real, E: EllipseArm<T>>(
     lp: &profile::ValidatedLoop<T>,
     reverse: bool,
-) -> Result<Vec<SweptSeg<T, E>>, EllipseUnbuilt> {
+) -> Result<Vec<SweptSeg<T, E>>, E::Refused> {
     let segs = lp.segments();
     let n = segs.len();
     (0..n)
@@ -967,9 +952,9 @@ pub(crate) fn swept_segments<T: Real, E: EllipseArm<T>>(
 
 /// The segment as a `geom-brep` sketch segment (the description's
 /// authoritative source data): a line's start and stride, an arc's
-/// endpoints verbatim and its carrier and sweep, as the traversal
-/// carries them. A
-/// line's description and its carrier ([`placed_segment_spec_about`])
+/// or an ellipse arc's endpoints verbatim and its carrier and sweep, as
+/// the traversal carries them. A
+/// line's description and its carrier ([`placed_segment_spec`])
 /// read the one stride.
 ///
 /// A free function over the accessors rather than a provided method:
@@ -985,10 +970,10 @@ pub(crate) fn sketch_segment<T: Real, S: SweptChord<T>>(seg: &S) -> SketchSegmen
             stride.length(),
         )),
         SweptKind::Arc { arc, .. } => SketchSegment::Arc { a, b: seg.b(), arc },
-        SweptKind::Ellipse(arm) => SketchSegment::Ellipse {
+        SweptKind::Ellipse(arc) => SketchSegment::Ellipse {
             a,
             b: seg.b(),
-            ellipse: arm.arc().ellipse,
+            ellipse: arc.get().ellipse,
         },
     }
 }
@@ -1037,8 +1022,8 @@ impl<T: Real> Unit3<T> {
 }
 
 /// **The sketch direction a placed copy of the segment carries**, in
-/// swept order: a line's director, an arc's radial at its swept start,
-/// each as the profile recorded it, and an ellipse arc's heading there, carried through the
+/// swept order: a line's director, an arc's radial at its swept start and
+/// an ellipse arc's principal direction, each as the profile recorded it, carried through the
 /// traversal's relabelling ([`Traversed`]). Every placed copy is the
 /// station's frame turning it ([`Placing::direction`]), so no door
 /// divides a difference of points by its own length.
@@ -1049,14 +1034,7 @@ pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> UnitVec2<T
             radials: [start, _],
             ..
         } => start,
-        SweptKind::Ellipse(arm) => {
-            let SweptEllipse {
-                ellipse,
-                turn,
-                phases,
-            } = arm.arc();
-            ellipse.heading(phases[0], turn)
-        }
+        SweptKind::Ellipse(arc) => arc.get().ellipse.principal,
     }
 }
 
@@ -1093,12 +1071,6 @@ pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVe
 /// span that is no half turn does not meet the placed sketch point as a
 /// form.
 ///
-/// `radial` is carried by `place` everywhere but one site: a full
-/// revolve's sphere meridian whose start is pinned on the axis takes
-/// its frame from the unturned placement (`revolve::full`). That radial
-/// lies along the axis, which the half turn fixes, so both placings
-/// carry it to the same direction.
-///
 /// **What it touches: nothing.** `Conic::point_at` over the spec's
 /// own carrier and span is the node the certifier evaluates; the
 /// placed carrier end is built here and thrown away.
@@ -1134,10 +1106,13 @@ fn register_placed_carrier_ends<T: Real>(
 }
 
 /// The edge spec of a profile segment carried into 3-space by one
-/// placement: `PlacedSegment` description, line or circle carrier per
-/// the crate docs' carrier conventions (arc axis = turn-signed plane
-/// normal, span |Δθ| from the segment's sweep and turn — see
-/// [`Arc2::angle_swept`]).
+/// placement: `PlacedSegment` description, line, circle or ellipse
+/// carrier per the crate docs' carrier conventions (arc axis =
+/// turn-signed plane normal, span |Δθ| from the segment's sweep and turn
+/// — see [`Arc2::angle_swept`]). An arc's carrier is `place`'s frame
+/// turned onto a direction the arc records ([`sketch_direction`],
+/// [`Placing::frame_onto`]) and run back where the turn negates the
+/// axis: rigid by construction, nothing re-squared.
 ///
 /// `place` and `normal` are the placement the segment is lowered
 /// through and its plane normal — the sketch placement for a base
@@ -1149,39 +1124,13 @@ fn register_placed_carrier_ends<T: Real>(
 /// carried through to the rigidity the arc arm states at its carrier's
 /// two ends ([`register_placed_carrier_ends`]) and used for nothing
 /// else here.
-pub(crate) fn placed_segment_spec<T: Decide, S: SweptChord<T>>(
+pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
     seg: &S,
     place: impl Into<Placing<T>>,
     q_from: Point3<T>,
     tol: Tol,
 ) -> EdgeCurveSpec<T> {
     let place = place.into();
-    placed_segment_spec_about(seg, place, |c| place.point(c), None, q_from, tol)
-}
-
-/// [`placed_segment_spec`] with an arc's 3-space centre given by
-/// `centre` from its sketch centre, in place of `place`'s image of it,
-/// and, where `radial` is given, its start radial carried by it in
-/// place of `place`: for a copy whose placement fixes the centre (and,
-/// where its start lies on the turn's axis, the radial along that axis),
-/// which then takes the values the fixed copy has.
-///
-/// An arc's carrier is `place`'s frame turned onto the arc's recorded
-/// start radial ([`Placing::frame_onto`]) and run back where the turn
-/// negates the axis: rigid by construction, nothing re-squared. Where
-/// `radial` is given the copy is the fixed one turned a half turn about
-/// an axis through its centre and its start radial, which turns its
-/// plane's normal over and keeps the radial: its carrier is the fixed
-/// copy's frame, read off `radial` the same way, with its axis run back
-/// (`0 − w`, so the two axes are each other's negation bit for bit).
-pub(crate) fn placed_segment_spec_about<T: Decide, S: SweptChord<T>>(
-    seg: &S,
-    place: Placing<T>,
-    centre: impl FnOnce(Point2<T>) -> Point3<T>,
-    radial: Option<Placing<T>>,
-    q_from: Point3<T>,
-    tol: Tol,
-) -> EdgeCurveSpec<T> {
     let description =
         EdgeDescriptionSpec::Scaffold(MappedCurve::whole(MappedSource::PlacedSegment {
             segment: sketch_segment(seg),
@@ -1204,34 +1153,16 @@ pub(crate) fn placed_segment_spec_about<T: Decide, S: SweptChord<T>>(
             param_end: stride.length(),
         },
         SweptKind::Arc { arc, turn, .. } => {
-            let c_world = centre(arc.centre);
             let radius = validated_arc_radius(arc.radius);
-            let carrier = match radial {
-                None => {
-                    let turned = place.frame_onto(sketch_direction(seg));
-                    let signed = match turn {
-                        ArcSweep::Cw => turned.reversed_as_difference(),
-                        ArcSweep::Ccw => turned,
-                    };
-                    Curve3::Circle(geom::Circle::new(
-                        geom::Frame::of_motion(&signed.with_origin(c_world)),
-                        radius,
-                    ))
-                }
-                Some(radial) => {
-                    let turned = radial.frame_onto(sketch_direction(seg));
-                    let fixed = match turn {
-                        ArcSweep::Cw => turned.reversed_as_difference(),
-                        ArcSweep::Ccw => turned,
-                    };
-                    Curve3::Circle(geom::Circle::new(
-                        geom::Frame::of_motion(
-                            &fixed.reversed_as_difference().with_origin(c_world),
-                        ),
-                        radius,
-                    ))
-                }
+            let turned = place.frame_onto(sketch_direction(seg));
+            let signed = match turn {
+                ArcSweep::Cw => turned.reversed_as_difference(),
+                ArcSweep::Ccw => turned,
             };
+            let carrier = Curve3::Circle(geom::Circle::new(
+                geom::Frame::of_motion(&signed.with_origin(place.point(arc.centre))),
+                radius,
+            ));
             let param_end = arc.angle_swept(turn);
             // The carrier end, stated where it is guaranteed
             // (`register_placed_carrier_ends` carries the proof), about the
@@ -1251,25 +1182,34 @@ pub(crate) fn placed_segment_spec_about<T: Decide, S: SweptChord<T>>(
                 param_end,
             }
         }
-        SweptKind::Ellipse(arm) => {
+        // Held on its arc at the start ([`geom::Ellipse::anchored_at`]),
+        // at the start's own phase, whose sine turns with the axis: the
+        // frame is `place`'s turned onto the principal direction, rigid as
+        // the arc's is.
+        SweptKind::Ellipse(arc) => {
             let SweptEllipse {
                 ellipse,
                 turn,
-                phases,
-            } = arm.arc();
-            // Its frame is a rigid placement's of a unit and its quarter
-            // turn, and its semi-axes the profile's gates decided.
-            #[allow(clippy::panic)]
-            let (carrier, param_end) =
-                geom_brep::placed_ellipse(seg.a(), ellipse, turn, phases[0], place.map())
-                    .unwrap_or_else(|refusal| {
-                        panic!("a validated ellipse arc's placed carrier: {refusal}")
-                    });
+                phases: [start, _],
+            } = arc.get();
+            let turned = place.frame_onto(ellipse.principal);
+            let phase = start.get();
+            let (signed, sin) = match turn {
+                ArcSweep::Cw => (turned.reversed_as_difference(), -phase.y),
+                ArcSweep::Ccw => (turned, phase.y),
+            };
             EdgeCurveSpec {
                 description,
-                carrier: geom_brep::StatedCurve::new(carrier),
+                carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::anchored_at(
+                    geom::Frame::of_motion(&signed.with_origin(q_from)),
+                    (
+                        validated_semi_axis(ellipse.semi_u),
+                        validated_semi_axis(ellipse.semi_v),
+                    ),
+                    (phase.x, sin),
+                ))),
                 param_start: T::zero(),
-                param_end,
+                param_end: ellipse.angle_swept(turn),
             }
         }
     }
@@ -1600,8 +1540,8 @@ pub(crate) enum OneCarrier {
 
 /// **The Zero two consecutive segments sweep one surface on** (crate
 /// docs, cosurface sharing), `None` where they sweep two: collinear
-/// lines share one surface, same-carrier same-turn arcs share one, of a
-/// circle or of an ellipse. The
+/// lines share one surface, same-carrier same-turn arcs of circles or of
+/// ellipses share one. The
 /// two surfaces are one while that margin is zero and not by
 /// construction, two arcs of radii typed apart being two cylinders at
 /// other values; so the answer is the Zero, which the run's carrier
@@ -1639,18 +1579,20 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
             a1.centre.distance(a2.centre) + (a1.radius - a2.radius).abs(),
         ),
         // Margin: how far a point of either ellipse can lie from the
-        // other, as the profile's own carrier identity reads it.
-        (SweptKind::Ellipse(e1), SweptKind::Ellipse(e2)) if e1.arc().turn == e2.arc().turn => {
-            let span = |seg: &S, arm: S::Ellipse| {
-                geom_brep::curve_pair::SketchSpan::ellipse(seg.a(), seg.b(), arm.arc().ellipse).ok()
+        // other (meters, direct — the profile crate's carrier-identity
+        // reading, by the same reader). Two with no decided frame are not
+        // compared, as there.
+        (SweptKind::Ellipse(e1), SweptKind::Ellipse(e2)) if e1.get().turn == e2.get().turn => {
+            let span = |seg: &S, arc: SweptEllipse<T>| {
+                geom_brep::curve_pair::SketchSpan::ellipse(seg.a(), seg.b(), arc.ellipse).ok()
             };
-            let gap = span(prev, e1)
-                .zip(span(next, e2))
-                .and_then(|(one, two)| one.carriers_gap(&two));
-            let Some(gap) = gap else {
-                return Ok(None);
-            };
-            (rows.arcs, gap)
+            let gap = span(prev, e1.get())
+                .zip(span(next, e2.get()))
+                .and_then(|(e1, e2)| e1.carriers_gap(&e2));
+            match gap {
+                Some(gap) => (rows.arcs, gap),
+                None => return Ok(None),
+            }
         }
         _ => return Ok(None),
     };
@@ -2400,6 +2342,29 @@ pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
     }
 }
 
+/// **A validated ellipse arc's semi-axis as the size it is**: the
+/// profile's gate decided it positive on the run's band, and a validated
+/// profile's coordinates square within the format.
+///
+/// # Panics
+///
+/// Where it is no size, as [`validated_arc_radius`] does.
+fn validated_semi_axis<T: Real>(semi: T) -> geom_core::Size<T> {
+    match geom_core::Size::new(semi) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("{ELLIPSE_RADII_PAST_THE_BAND}: {refusal}"),
+    }
+}
+
+/// **The premise an ellipse arc's edge and its spheroid stand on**, where
+/// a size or the spheroid's witness refuses: the profile's gate decided
+/// both semi-axes positive on the run's band, so the same two read on the
+/// same band are positive.
+pub(crate) const ELLIPSE_RADII_PAST_THE_BAND: &str = "a validated ellipse arc's semi-axes, which \
+     the profile's semi-axis gate decided past the band, were not decided positive where its \
+     edge or its wall is minted";
+
 /// **The premise a swept arc's wall stands on**, as a sweep names it
 /// where the wall's radius witness refuses: the profile's
 /// `Gate::ArcRadius` decided the arc's radius positive on the run's band,
@@ -2666,7 +2631,7 @@ mod tests {
                         panic!("the first segment is the authored arc, recording its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
-                    let kind = SweptKind::Arc {
+                    let kind = SweptKind::<_, Infallible>::Arc {
                         arc,
                         turn: ArcSweep::Cw,
                         radials,
@@ -2703,7 +2668,7 @@ mod tests {
                         UnitVec2::normalized(a - arc.centre),
                         UnitVec2::normalized(e - arc.centre),
                     ];
-                    let kind = SweptKind::Arc {
+                    let kind = SweptKind::<_, Infallible>::Arc {
                         arc,
                         turn: ArcSweep::Ccw,
                         radials,
@@ -3060,7 +3025,9 @@ mod tests {
                 let before = session_counts().expect("a session").numeric;
                 let signs = [false, true]
                     .into_iter()
-                    .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse).expect("lines"))
+                    .flat_map(|reverse| {
+                        swept_segments::<_, Infallible>(&vp.loops()[0], reverse).expect("lines")
+                    })
                     .map(|seg| {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
