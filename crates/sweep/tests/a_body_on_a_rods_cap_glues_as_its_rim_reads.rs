@@ -793,9 +793,9 @@ fn two_tubes_about_one_axis_meet_at_their_rim_alone() {
 }
 
 /// **A tube that runs round and back to the rim makes no wrong body**: a ring of
-/// tube radius 0.35 that leaves the rim upward and comes round to a slit just
-/// under it, inside what it stands on, so its last stretch runs within `ε` of the
-/// lower wall where the slit is thin. How far a face runs is not asked where the
+/// tube radius 0.35 that leaves the rim upward and comes round to a thin wedge cut
+/// just under it, inside what it stands on, so its last stretch runs within `ε` of
+/// the lower wall. How far a face runs is not asked where the
 /// two carriers are said to meet at the rim alone. On a barrel, whose tube is
 /// 0.4, and on a rod. Each union is the lower body and the ring's upper half, or
 /// refuses.
@@ -803,13 +803,13 @@ fn two_tubes_about_one_axis_meet_at_their_rim_alone() {
 fn a_tube_that_comes_round_to_the_rim_makes_no_wrong_body() {
     let tol = Tol::witness();
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
-    let turn = (0.3_f64 / 0.4).asin();
+    let turn = (0.38_f64 / 0.4).asin();
     let foot = 1.0 - 0.4 * (1.0 - turn.cos());
     let barrel = body(
         "the barrel",
         vec![
-            p(0.0, -0.3, 0.0),
-            p(foot, -0.3, (turn / 4.0).tan()),
+            p(0.0, -0.38, 0.0),
+            p(foot, -0.38, (turn / 4.0).tan()),
             p(1.0, 0.0, 0.0),
             p(0.0, 0.0, 0.0),
         ],
@@ -826,6 +826,7 @@ fn a_tube_that_comes_round_to_the_rim_makes_no_wrong_body() {
                 p(1.0, 0.0, (PI / 4.0).tan()),
                 p(centre - r, 0.0, rest.tan()),
                 p(end.0, end.1, 0.0),
+                p(0.9, 0.0, 0.0),
             ],
             Revolution::Full,
         );
