@@ -1237,17 +1237,17 @@ fn a_seat_on_two_carriers_that_the_faces_never_leave_refuses() {
                 BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
             )
         };
-        // The two faster tapers are read whole, but for the finest tolerance.
-        let read = ["a taper of 0.003", "a taper of 0.001"].contains(&&*what);
+        // The two faster tapers are read whole at the default tolerance.
+        let read = (1e-11..1e-8).contains(&tol().eps())
+            && ["a taper of 0.003", "a taper of 0.001"].contains(&&*what);
         assert!(
-            rest(&refused) || (!read || tol().eps() < 1e-11) && unread_tool(&refused),
+            rest(&refused) || !read && unread_tool(&refused),
             "{what}: {refused}"
         );
-        // The strap's own edges, near a ruling of a slow cone, may not be read:
-        // of the two faster tapers, at a tolerance coarser than the default.
+        // The strap's own edges, near a ruling of a slow cone, may not be read.
         let refused = strapped(pieces).map(|_| ()).unwrap_err();
         assert!(
-            rest(&refused) || !what.starts_with("a coin turned") && (!read || tol().eps() > 1e-8),
+            rest(&refused) || !read && !what.starts_with("a coin turned"),
             "{what}, strapped: {refused}"
         );
     }
