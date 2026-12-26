@@ -72,7 +72,7 @@ use crate::doc::Doc;
 use crate::label::Label;
 use crate::names::words::Detail;
 use crate::names::{NameTable, StableName, Whose};
-use crate::node::{MintId, Node, RecipeNodeId, SectionId, SlotId, StepId};
+use crate::node::{MintId, Node, RecipeNodeId, SectionId, SlotId, StepId, StrutId};
 use crate::program::ProfilePayload;
 
 /// How many hex digits a tag shows (`test_utils::refusal::NODE_TAG_DIGITS`
@@ -114,6 +114,13 @@ impl fmt::Display for StepId {
 
 /// The bare tag, spelled as a node's is.
 impl fmt::Display for SectionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_tag(f, self.0)
+    }
+}
+
+/// The bare tag, spelled as a node's is.
+impl fmt::Display for StrutId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_tag(f, self.0)
     }
@@ -162,6 +169,14 @@ impl StepId {
 }
 
 impl SectionId {
+    /// The id shown whole ([`FullId`]).
+    #[must_use]
+    pub fn full(self) -> FullId {
+        FullId(self.0)
+    }
+}
+
+impl StrutId {
     /// The id shown whole ([`FullId`]).
     #[must_use]
     pub fn full(self) -> FullId {
@@ -487,6 +502,10 @@ impl HoldsNodes for SpokenNameParts {
 
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
         self.held.section_at(loft, id)
+    }
+
+    fn strut_at(&self, loft: RecipeNodeId, id: StrutId) -> Option<usize> {
+        self.held.strut_at(loft, id)
     }
 
     fn sole_profile(&self, feature: RecipeNodeId) -> Option<RecipeNodeId> {
@@ -881,6 +900,11 @@ trait HoldsNodes {
     fn section_at(&self, _loft: RecipeNodeId, _id: SectionId) -> Option<(usize, usize)> {
         None
     }
+    /// The 1-based position of the strut `id` in the list of `loft`'s
+    /// match, where the document holds it there.
+    fn strut_at(&self, _loft: RecipeNodeId, _id: StrutId) -> Option<usize> {
+        None
+    }
     /// A reader of `id` at `dim` as written ([`Doc::written`]), where
     /// the document holds what `id` holds.
     fn written(
@@ -934,6 +958,11 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
         ids.iter()
             .position(|&s| s == Some(id))
             .map(|k| (k + 1, ids.len()))
+    }
+
+    fn strut_at(&self, loft: RecipeNodeId, id: StrutId) -> Option<usize> {
+        let ids = self.node(loft)?.loft_strut_ids()?;
+        ids.iter().position(|&s| s == Some(id)).map(|k| k + 1)
     }
 
     fn written(
@@ -991,6 +1020,10 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                         profile: *node,
                         loop_,
                         row,
+                        whole_circle: payload
+                            .loops()
+                            .and_then(|loops| loops.get(loop_))
+                            .is_some_and(crate::LoopProgram::draws_a_circle),
                     })
                 })
         })
@@ -1012,8 +1045,7 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
         Some(match self.node(id)? {
             Node::Union { .. } => Carry::Union,
             Node::Intersect { .. } => Carry::Intersect,
-            Node::Subtract { from, .. } => Carry::Subtract { from: from.read },
-            Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => Carry::Continued,
+            Node::Subtract { .. } => Carry::Subtract,
             _ => return None,
         })
     }
@@ -1085,12 +1117,26 @@ pub(crate) struct StepAt {
     profile: RecipeNodeId,
     loop_: usize,
     row: usize,
+    /// Whether the loop is written as a circle
+    /// ([`crate::LoopProgram::draws_a_circle`]).
+    whole_circle: bool,
 }
 
 impl StepAt {
     /// The profile node whose program draws the step.
     pub(crate) fn profile(self) -> RecipeNodeId {
         self.profile
+    }
+
+    /// The loop it is a step of, as the profile numbers it.
+    pub(crate) fn loop_(self) -> usize {
+        self.loop_
+    }
+
+    /// Whether that loop is written as one circle, which no vertex of it
+    /// shows, and not as a circle its author split.
+    pub(crate) fn whole_circle(self) -> bool {
+        self.whole_circle
     }
 }
 
@@ -1163,17 +1209,12 @@ impl Eq for HeldPart {}
 /// as a name's words say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Carry {
-    /// The body's own continuation: a blend's or a shell's target.
-    Continued,
     /// Joined into a union.
     Union,
     /// Intersected.
     Intersect,
-    /// Cut: the entity of `from` continues, the tool's is cut in.
-    Subtract {
-        /// The subtract's `from` read.
-        from: crate::var::VarId,
-    },
+    /// A tool's, cut in.
+    Subtract,
 }
 
 /// **The operation and port defining a variable**, the port named where
@@ -1206,6 +1247,9 @@ enum NodeFact {
     /// A loft section, with its loft, its 1-based position there and
     /// the loft's section count.
     Section(RecipeNodeId, SectionId, (usize, usize)),
+    /// A strut of a loft's match, with its loft and its 1-based position
+    /// in the match's list.
+    Strut(RecipeNodeId, StrutId, usize),
     /// A node's slot, with what the node calls it.
     Slot(RecipeNodeId, SlotId, Box<str>),
 }
@@ -1231,6 +1275,7 @@ impl NodeFact {
             Self::Section(_, id, _) => (5, id.0, None),
             Self::Placed(minter, read, _) => (6, minter.0, read.map(FactOf::Site)),
             Self::Site(var, _) => (7, var.0, None),
+            Self::Strut(_, id, _) => (9, id.0, None),
             Self::Slot(node, slot, _) => (8, node.0, Some(FactOf::Slot(*slot))),
         }
     }
@@ -1264,6 +1309,9 @@ impl NodeFact {
             }
             Self::Section(loft, id, _) if doc.node(loft).is_some() => {
                 Some(Self::Section(loft, id, doc.section_at(loft, id)?))
+            }
+            Self::Strut(loft, id, _) if doc.node(loft).is_some() => {
+                Some(Self::Strut(loft, id, doc.strut_at(loft, id)?))
             }
             Self::Slot(node, slot, _) if doc.node(node).is_some() => {
                 let label = doc.slot_label(node, slot)?.into_boxed_str();
@@ -1383,6 +1431,13 @@ impl HoldsNodes for HeldNodes {
         })
     }
 
+    fn strut_at(&self, loft: RecipeNodeId, id: StrutId) -> Option<usize> {
+        self.facts.iter().find_map(|fact| match *fact {
+            NodeFact::Strut(of, held, at) if of == loft && held == id => Some(at),
+            _ => None,
+        })
+    }
+
     fn document(&self) -> Option<DocumentId> {
         HeldNodes::document(self)
     }
@@ -1485,6 +1540,11 @@ impl<P: ProfilePayload> HoldsNodes for Recording<'_, P> {
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
         let at = self.doc.section_at(loft, id)?;
         self.said.borrow_mut().keep(NodeFact::Section(loft, id, at));
+        Some(at)
+    }
+    fn strut_at(&self, loft: RecipeNodeId, id: StrutId) -> Option<usize> {
+        let at = self.doc.strut_at(loft, id)?;
+        self.said.borrow_mut().keep(NodeFact::Strut(loft, id, at));
         Some(at)
     }
     fn speak(&self, id: RecipeNodeId) -> SpokenNode {
@@ -1828,11 +1888,12 @@ impl<'a> Speaker<'a> {
 
     /// **The slot `slot` of the node `node`, called what its row is**
     /// ([`Node::slot_label`]), where this speaker holds the node; by its
-    /// address alone ([`SlotId::label`]) where it does not.
+    /// address alone ([`SlotId::label`]), as a profile's, where it does
+    /// not.
     pub(crate) fn slot(self, node: RecipeNodeId, slot: SlotId) -> String {
         (self.doc.and_then(|doc| doc.slot_label(node, slot)))
             .or_else(|| self.kept?.slot_label(node, slot))
-            .unwrap_or_else(|| slot.label())
+            .unwrap_or_else(|| slot.label(profile::ReadAs::Loops))
     }
 
     /// [`Self::slot`] of the node the enclosing sentence is about
@@ -1840,7 +1901,7 @@ impl<'a> Speaker<'a> {
     pub(crate) fn slot_here(self, slot: SlotId) -> String {
         match self.subject {
             Some(node) => self.slot(node, slot),
-            None => slot.label(),
+            None => slot.label(profile::ReadAs::Loops),
         }
     }
 
@@ -2267,6 +2328,15 @@ impl<'a> Speaker<'a> {
     pub(crate) fn section_numeral(self, loft: RecipeNodeId, id: SectionId) -> String {
         match self.doc.and_then(|doc| doc.section_at(loft, id)) {
             Some((at, _)) => at.to_string(),
+            None => id.to_string(),
+        }
+    }
+
+    /// **A loft's strut's numeral**, as [`Self::section_numeral`] is a
+    /// section's.
+    pub(crate) fn strut_numeral(self, loft: RecipeNodeId, id: StrutId) -> String {
+        match self.doc.and_then(|doc| doc.strut_at(loft, id)) {
+            Some(at) => at.to_string(),
             None => id.to_string(),
         }
     }

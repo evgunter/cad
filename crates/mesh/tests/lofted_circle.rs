@@ -149,6 +149,7 @@ fn lofted_round(r0: f64, r1: f64, arcs: usize) -> topo::AtRestBody<f64> {
     sweep::loft_body::<f64>(
         &[section(r0), section(r1)],
         &sweep::test_support::stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -255,6 +256,7 @@ fn uneven_station_round(r: [f64; 5], e: f64) -> topo::AtRestBody<f64> {
     sweep::loft_body::<f64>(
         &r.map(section),
         &sweep::test_support::stacked_at(&[0.0, e, 2.0 * e, 0.5, 1.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

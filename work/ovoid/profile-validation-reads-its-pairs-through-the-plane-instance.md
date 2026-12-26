@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance, two-halves-of-one-boxed-circle-refuse-as-one-curve, a-meeting-does-not-say-how-far-its-stretch-runs]
+blocked_on: [the-seg-differential-agrees-with-the-plane-instance, two-halves-of-one-boxed-circle-refuse-as-one-curve]
 ---
 
 
@@ -28,10 +28,10 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
-  of both adjacent spans is excused only where it is a point, or a run in
-  which the two do not change sides, and where the spans do not run on along
-  each other (a folded leg)
-  (`a-meeting-does-not-say-how-far-its-stretch-runs`); a shared run is
+  of both adjacent spans is excused only where it took in no other meeting
+  (`Meetings::joined` is empty for it), so neither a crossing beside the joint
+  nor a folded leg passes. What such a meeting still leaves unsaid is
+  `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
   Touch }` or `TangentialContact` by the meeting's kind; a refusal is
   the escalation at `SegmentPair`.

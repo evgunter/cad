@@ -2,11 +2,12 @@
 id: one-run-per-pair-is-levered-at-the-least-sine-in-a-cell
 kind: issue
 title: one run per pair is levered at the least sine in a cell, so a part near the shared edge where the angle is wide can refuse a valid body
-status: parked
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
+pr: 8537
 priority: P2
 cost: M
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 design: true
 ---
 
@@ -33,3 +34,8 @@ subdivision", so this is a design question before it is a unit.
 ## Parked (2026-12-24, tracker clean-up)
 
 On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it takes out the lever that this row is about. Read this row again when that lands, and close it if nothing is left of it.
+
+## Closed (2026-12-24)
+
+No sine is multiplied by a run, so a near part and a shallow angle at two
+places make no product.

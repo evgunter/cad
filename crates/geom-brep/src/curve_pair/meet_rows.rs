@@ -66,9 +66,7 @@ pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) 
 
 /// Whether an answer has a meeting on both spans' interiors.
 pub(super) fn interiors_meet(m: &Meetings<f64>) -> bool {
-    m.points
-        .iter()
-        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+    m.points.iter().any(|p| p.inside_both())
 }
 
 /// The distance from `q` to a line or circle carrier, independently of
@@ -496,9 +494,7 @@ fn two_coplanar_ellipses_cross_where_the_level_changes_sign() {
             let m = got.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
             assert_eq!(m.points.len(), 4, "{what}, {order}: four crossings: {m:?}");
             assert!(
-                m.points
-                    .iter()
-                    .all(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. }))),
+                m.points.iter().all(|p| p.inside_both()),
                 "{what}, {order}: each on both interiors: {m:?}"
             );
             for p in &m.points {
@@ -1648,7 +1644,7 @@ fn two_meetings_in_one_stretch_escalate() {
             );
             let second = points
                 .iter()
-                .find(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+                .find(|p| p.inside_both())
                 .unwrap_or_else(|| panic!("{label}: the second meeting: {got:?}"));
             assert!(
                 (second.point - again).norm() <= ZERO,

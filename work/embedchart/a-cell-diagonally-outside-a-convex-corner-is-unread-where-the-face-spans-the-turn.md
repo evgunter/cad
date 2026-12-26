@@ -2,11 +2,12 @@
 id: a-cell-diagonally-outside-a-convex-corner-is-unread-where-the-face-spans-the-turn
 kind: issue
 title: A cell diagonally outside a torus face's convex corner is read at no depth where the face spans the whole turn and a spline's box runs past its parallel
-status: review
+status: closed
 branch: embedgate/a-rows-box-at-its-ends
 pr: 10383
 opened: 2026-12-23
 priority: P1
+closed: 2026-12-24
 ---
 
 

@@ -165,10 +165,7 @@ fn arc_restriction_formula_derived_independently() {
 fn split_circle_carrier_intersection_edge() {
     let out = extrude(
         &d_profile(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -271,10 +268,7 @@ fn split_circle_carrier_intersection_edge() {
 fn revert_extruded_prism_posture() {
     let out = extrude(
         &l_profile(),
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -330,10 +324,7 @@ fn revert_extruded_prism_posture() {
 fn revert_curved_body_reverts_via_the_sense_bit() {
     let out = extrude(
         &d_profile(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -397,10 +388,7 @@ fn revert_curved_body_reverts_via_the_sense_bit() {
 fn split_then_null_lifecycle_on_prism() {
     let out = extrude(
         &l_profile(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();

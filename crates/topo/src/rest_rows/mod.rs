@@ -40,8 +40,8 @@ fn time_the_asks_beside_what_faces_share_on_two_rows() {
             crate::clearance::vertex_alone_rows::two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified,
         ),
         (
-            "tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds",
-            crate::tongue_rows::at_interval::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds,
+            "tongue_rows::at_interval::rows::the_control_tongue_is_embedded_in_each_pose_that_builds",
+            crate::tongue_rows::at_interval::rows::the_control_tongue_is_embedded_in_each_pose_that_builds,
         ),
     ];
     for (name, row) in rows {

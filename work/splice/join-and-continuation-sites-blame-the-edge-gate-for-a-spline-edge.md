@@ -91,5 +91,5 @@ Witnesses, each red with its fix reverted (measured by mutation):
 
 - `boolean::join::join_carrier_site_rows::a_germ_along_a_curved_edge_refuses_at_the_germ_frame`;
 - `…::a_ring_run_along_a_spline_edge_refuses_at_the_ring_run`;
-- `chord_join::run_edge_carrier_rows::a_curved_run_edge_refuses_naming_itself`;
+- `chord_join::run_edge_carrier_rows::a_curved_run_edge_is_read_by_its_middle_and_its_reach`;
 - the crossing arms' existing `boolean::reduce::planar_lane_carrier_rows`, which now pin the site too.

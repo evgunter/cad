@@ -5,7 +5,7 @@ title: A meeting does not say how far it runs where no end of either span is in 
 status: open
 opened: 2026-12-24
 priority: P2
-cost: M
+cost: H
 ---
 
 Found by the seg differential (`crates/profile/tests/common/plane_differential.rs`), `seg` being `profile::seg`'s pair reader.
@@ -40,28 +40,32 @@ excuses a shared vertex only where its meeting took in nothing.
 
 ## Who is wrong because of what is left
 
-**No caller, as measured.** The pose: two legs leave a shared vertex, lie within ε
-of each other for a decided length, and part on the same side. There is a sliver
-and no crossing. A pass that excuses the vertex where `joined` is empty (PR 10614
-for an ellipse arc's pairs) accepts that pair, and the later passes read the
-corner. **`profile::seg` accepts it as well**, on lines and circles.
+The pose: two legs leave a shared vertex, lie within ε of each other for a decided
+length, and part on the same side. There is a sliver and no crossing. **A pass that
+excuses the vertex where `joined` is empty accepts that pair** (PR 10614, for an
+ellipse arc's pairs), and nothing in the meeting tells it that there was a run.
 
-Over 80,000 drawn joints of lines and circles (half the reach fuzz's `joint`, half
-legs within 0.1 rad of tangent), each read by `validate::judge_pair` and by the
-instance, and judged by neither (the leg's height over its neighbour at 4,000
-places):
+**`profile::seg` accepts most of them as well, on lines and circles, and not all.**
+Over 80,000 drawn joints (half the reach fuzz's `joint`, half legs within 0.1 rad
+of tangent), each read by `validate::judge_pair` and by the instance, and judged
+by neither (the leg's height over its neighbour at 4,000 places):
 
-- of the joints that the instance excuses, none crosses but at the joint itself.
-  Before `joined` some 3,100 did;
-- the instance excuses about 3,300 that `seg` refuses, and none of those crosses
-  either: a touch beside the joint, or a reading of `seg`'s in the band's gap;
-- it names more than the vertex, or refuses, on 2 that `seg` excuses and it
-  excused before, where the leg does not lie wholly along its neighbour: a
-  crossing 2e-6 m from the joint, that `seg` takes for a touch, and none other
-  that is sound.
+| the joint, of those that the instance excuses | `seg` excuses | `seg` refuses |
+|---|---|---|
+| the two within ε for more than 1e-5 m from the joint | 20,087 | 2,200 |
+| for less | 16,429 | 1,089 |
 
-`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
-(`crates/profile/src/plane_differential.rs`) holds the first.
+- So the instance is laxer than `seg` on 3,289. **None of them crosses but at the
+  joint itself**, nor does any other that the instance excuses. Before `joined`
+  some 3,100 did. `seg` reads 1,494 of them as a tangent contact beside the joint,
+  149 as not simple, and the rest in the band's gap.
+- The other way, 20 that `seg` excuses, and that the instance did before `joined`,
+  name more now: 19 legs that lie within ε of the neighbour's carrier all along,
+  and one leg with a crossing 2e-6 m from the joint.
+
+Whether a sliver should pass is not this row's question: it passes today, at 20,087
+of these joints. `a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`
+(`crates/profile/src/plane_differential.rs`) holds that nothing excused crosses.
 
 ## Owed
 

@@ -16,6 +16,7 @@ priority: P2
 |---|---|---|
 | A plane through a vertex (`sign_on`, at a corner) | Each face's corner, as presented, off the plane | Yes, at the vertex. The module doc also lists up to three residuals beside one corner (`work/embed/the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim.md`) |
 | A plane that holds a shared edge only to the band (`Banded`) | Each face's side on that edge, off the plane | Yes, and the module doc says so: "up to `2·zero` over the sum of the sines" |
+| The tie's plane (`sides_parted`), along the parting | Each tied side's own gap from the shared vertex, along the parting: `Presented::place` and `Trig::place` admit each within ε of the vertex, and nothing reads how far the two lie past each other | Yes. Both faces on one side of the plane, their sides at +0.95 ε and −0.95 ε along the parting and none off the plane, leaning 0 and 0.01, are read apart at three ε and cross 1.85 ε deep (found by the review of PR 10578, by an oracle) |
 
 What limits it is that the two faces' readings are mostly images of one stored point or edge, so they repeat one error and do not oppose each other. What lets the faces overlap is only the distance between the two images.
 

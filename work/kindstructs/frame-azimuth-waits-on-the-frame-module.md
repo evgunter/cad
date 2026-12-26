@@ -11,7 +11,7 @@ cost: E
 
 Trimmed 2026-12-24. `Frame::azimuth(p)` (`crates/geom/src/frame.rs`), which this row first waited on, landed. What remains is the sites that read a point's or a vector's direction in a frame by hand, `Azimuth::of(w·v_ref, w·u_ref)` or `atan2`, each to be read through a `Frame`, a circle's `param_in`, or a vector door if one is wanted.
 
-- `crates/topo/src/rim_wedge.rs`: three `atan2` sites (`locus_param` and two more), marked `atan2: awaits-6443`. PR 6443 merged on 2026-11-03, so they can move now that `Rim` holds a `geom::Circle`. The `awaits-6443` class in `scripts/gates/atan2-sites.sh` then goes too.
+- ~~`crates/topo/src/rim_wedge.rs`~~ done (`boxfinish/a-rims-cuts-have-an-order`): a rim's angles are the circle's `azimuth`, its frame turned onto one of the rim's cuts. The `awaits-6443` class is gone from `scripts/gates/atan2-sites.sh`.
 - `crates/geom-brep/src/curve_face/circle_torus.rs`, `theta0` (a vector's direction).
 - `crates/geom-brep/src/curve_pair/pose.rs`, the `toward` read.
 - `crates/geom-brep/src/edge_nurbs.rs`, the seam read.
@@ -22,4 +22,4 @@ Sweep `Azimuth::of(` with `.dot(` on both arguments, over multi-line calls too; 
 
 ## Merged from circle-frame-structs-re-spell-geom-circle
 
-That row found four structs re-spelling `geom::Circle`. All four are done or gone; `rim_wedge.rs`'s hand-read angle, above, is its remainder.
+That row found four structs re-spelling `geom::Circle`. All four are done or gone; `rim_wedge.rs`'s hand-read angle, its remainder, is done too.

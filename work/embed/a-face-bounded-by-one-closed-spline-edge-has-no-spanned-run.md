@@ -2,8 +2,10 @@
 id: a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run
 kind: issue
 title: A face bounded by one closed spline edge reads no run from it
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
+pr: 8634
 priority: P2
 cost: M
 ---
@@ -99,6 +101,35 @@ prices the walk once no run gates a cell (PR 8537), every one but one is
 So five of the six slow tests the gate's landing census could not finish
 need this reading. The times hold the edge's readings once a question.
 
+## The cone's bodies need the cone's spline region too (2026-12-23)
+
+Asked with PRs 8537 and 8634 brought up to main `e0bf0052da` (`f64`,
+default ε, opt-level 1). The turned chart, wider wall, tube and ringed
+wall bodies of the table read as it says without a lever of one metre,
+but for the ringed wall's refused solid of `B ∖ A`, which refuses
+`Departure` after 602 splits and not at the root.
+
+`germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs`
+waits on `embedgate/cone-spline-region` as well, the reading its line of
+the table names. Its ∩ and ball ∖ cone hold a cone face bounded by a
+spline, which has no region on main
+(`the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds`),
+so the wholeness ask finds no point on it:
+
+| tree | ∩ and ball ∖ cone |
+|---|---|
+| main `e0bf0052da` | no answer on the first, ∩, in 1,197 s |
+| with 8537 and 8634 | no answer on the first, ∩, in about 1,190 s, at 5.3 GB |
+| and with `embedgate/cone-spline-region` at `778d145947` | `Embedded`, both orders, 763 and 169 splits, 7 s and 2 s |
+
+With all three, all eight bodies of that test are `Embedded`. They gate
+neither PR.
+
+Later the same day: `embed/contact-depth` with `embed/rest-ask-wired`
+(`116d3e4184`) and main `06a35bbd0a` merged in reads all eight `Embedded`
+with no other branch: ∩ in 797 splits and 11 to 13 s, ∪ in 1,054 and 12 to
+14 s, cone ∖ ball in 355 and 4 s, ball ∖ cone in 185 and 3 s.
+
 ## Measured (EMBEDGATE, 2026-12-23)
 
 Two more bodies whose kept run is nothing or a rounding, traced on
@@ -121,3 +152,8 @@ with the switch.
 last column stands in for: a switch on `embedgate/budget-runs-measure`
 (`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
 rod's test pins today's refusal of that pose, and turns with them.
+
+## Closed (2026-12-24)
+
+The certificate reads no run, so a face with none loses nothing. The bodies
+tabled above read `Embedded` with PRs 8537 and 8634 in.
