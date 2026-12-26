@@ -311,3 +311,5 @@ the filed row about a crossing of two degrees names a wrong cause. The
 author measures again after the cure. Slow hosted probes wait hours, since
 all programs share five places; the runners are past their number at the
 peak, so the places stay as they are, and a lane names its rows narrowly.
+
+- 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)

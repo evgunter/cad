@@ -2,12 +2,13 @@
 id: a-spline-window-restriction-has-four-spellings
 kind: issue
 title: The spline-window restriction is spelled four times: SpanLocate::restrict_window, spline::pieces::span_row, NurbsCurve3::restricted and (until PR 6399's fix pass) NurbsCurve3::restricted_nets
-status: open
+status: dispatched
 opened: 2026-11-03
 priority: P1
 cost: M
 design: true
 refs: [binomial-bernstein-product-and-blossom-have-two-homes-each]
+branch: curve/window-restriction
 ---
 
 

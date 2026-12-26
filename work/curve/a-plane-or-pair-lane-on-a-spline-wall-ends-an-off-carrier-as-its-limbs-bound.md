@@ -2,10 +2,11 @@
 id: a-plane-or-pair-lane-on-a-spline-wall-ends-an-off-carrier-as-its-limbs-bound
 kind: issue
 title: A plane or pair lane on a spline wall ends an off carrier as its limbs' bound or an unsettled foot
-status: open
+status: dispatched
 opened: 2026-11-04
 priority: P1
 cost: M
+branch: curve/off-carrier-ends-off
 ---
 
 

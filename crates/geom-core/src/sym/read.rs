@@ -88,7 +88,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, OpenSign, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
@@ -252,7 +252,7 @@ pub(super) fn read(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<Decided, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -269,7 +269,7 @@ pub(super) fn read_first_order(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<Decided, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -370,7 +370,7 @@ fn read_in(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<Decided, OpenSign>> {
     if !opens(sess, node) {
         return None;
     }
@@ -418,7 +418,7 @@ fn unsettled(
     sess: &mut Session,
     x: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<Decided, OpenSign>> {
     // read-door: door — the intersection's own reading, unsettled
     match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
@@ -1083,7 +1083,7 @@ mod tests {
     }
 
     /// The margin decided at its own scalar, as a decision site asks it.
-    fn decided(m: S) -> Result<Decided, Indeterminate> {
+    fn decided(m: S) -> Result<Decided, OpenSign> {
         m.sign_within(band())
     }
 
@@ -1460,10 +1460,7 @@ mod tests {
     fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
         use crate::k_stats::{Pick, steer};
         use crate::predicate::Margin;
-        fn row<T: crate::Decide>(
-            x: Sym<T>,
-            y: Sym<T>,
-        ) -> (Result<Sign, Indeterminate>, Pick, [u64; 2]) {
+        fn row<T: crate::Decide>(x: Sym<T>, y: Sym<T>) -> (Result<Sign, OpenSign>, Pick, [u64; 2]) {
             let m = x * y - y * x;
             let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
             let picked = session_counts().expect("a session").symbolic;

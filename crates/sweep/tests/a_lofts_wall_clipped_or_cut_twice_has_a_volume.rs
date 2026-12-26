@@ -510,7 +510,7 @@ fn a_clipped_belly_thins_to_nothing() {
                     "{width:e} wide is no touch, and builds: {e:?}"
                 );
                 assert!(
-                    matches!(e, BooleanError::Escalated { .. }),
+                    matches!(e, BooleanError::Escalated(..)),
                     "{width:e} wide refuses as a near touch: {e:?}"
                 );
             }

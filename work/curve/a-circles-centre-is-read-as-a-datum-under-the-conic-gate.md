@@ -18,7 +18,7 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 
 ## The functions (every `°` not placed in another family)
 
-- geom-brep: `curve_face/circle_torus.rs` `axes`°, `meridian`°; `edge_nurbs.rs` `arc_rim_measured`°; `pair_section/gap.rs` `read`°, `critical_gap`°; `pair_section/winds.rs` `azimuth`°, `clear`°; `tangent.rs` `tangent_span_bounds`°; `props/curved.rs` `require_one_chart_branch`°, `cylinder_windings`°, `cylinder_boundary`°, `require_on_cone`°, `cone_boundary`°, `sphere_loop`°, `sphere_boundary`°, `torus_chart_loop`°, `torus_classify`°
+- geom-brep: `curve_face/circle_torus.rs` `axes`°; `edge_nurbs.rs` `arc_rim_measured`°; `pair_section/gap.rs` `read`°, `critical_gap`°; `pair_section/winds.rs` `azimuth`°, `clear`°; `tangent.rs` `tangent_span_bounds`°; `props/curved.rs` `require_one_chart_branch`°, `cylinder_windings`°, `cylinder_boundary`°, `require_on_cone`°, `cone_boundary`°, `sphere_loop`°, `sphere_boundary`°, `torus_chart_loop`°, `torus_classify`°
 - geom-brep: `implicit.rs` `circle_sphere_harmonic` (the circle × sphere zero lane's factored extremes, `(D∓ − r)(D∓ + r)/2r`, read off the stored centre's offset along and across the circle's axis: whether and where a circle meets a sphere)
 - geom: `curves/on_carrier.rs` `clearance` (its circle arm: a point's distance from the whole circle, from the stored centre's height and distance along its axis, which the carrier's clear/near decisions read) and `distance_within` (its circle arm: whether a point's foot lies in the arc, and its distance from the arc)
 - mesh: `sizing.rs` `sphere_face_widest_cos`° (one designer reads this as a linear height harmonic, so an extent read, not a datum)
