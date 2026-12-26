@@ -2,9 +2,11 @@
 id: main-red-the-torus-less-a-full-turns-keel-is-refused-by-the-cover-census
 kind: issue
 title: Main red: the torus less a full turn's keel is refused, its cover unresolved (sweep slow set)
-status: open
+status: closed
 opened: 2026-12-25
-priority: P2
+closed: 2026-12-26
+pr: 11325
+priority: P1
 cost: M
 ---
 
@@ -29,3 +31,19 @@ rest of a torus is no chart region) change that reading.
 
 Seen by the sphere lane of NEARPOINT, whose fix is not in it: the row fails
 alike on main's commit alone.
+
+## Cause and mend
+
+PR 11092's cover count, run and not only read. The keel is a V whose apex only
+touches the torus, so the three torus faces still cover all of it (118.435 of
+118.435 m²). Their shared rim leads off to the keel's cones, so the region was
+counted as bounded, and asked which side of that boundary it lies on. The rim
+runs both ways over one curve, so there is nothing between its sides: the
+remainder reads zero, which the count took for unresolved, as it takes one in
+band.
+
+A remainder that reads zero now says that the region is the whole torus, and the
+sum over the torus is the count. One in band stays unresolved. The vertex on the
+wrap edge has no part in it. Rows:
+`a_torus_is_claimed_once::a_torus_that_a_keel_touches_from_within_is_claimed_once`
+and its two neighbours.

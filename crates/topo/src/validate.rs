@@ -1878,7 +1878,8 @@ pub enum ValidationError {
     /// On a sphere it lies within the band of a half-sphere threshold, which
     /// no region whose loops read reaches, by the slack
     /// `geom_brep::props::sphere_region_cover` states. On a torus the faces
-    /// or the gap that would tell the side are too thin to have one
+    /// or the gap that would tell the side are too thin to have one, though the
+    /// gap has some width
     /// (`geom_brep::props::quad::torus_region_cover`): a sound body whose region
     /// is one large face beside one sliver is refused so. Nothing else reads
     /// whether the region's faces overlap, so it refuses rather than pass a cover it
