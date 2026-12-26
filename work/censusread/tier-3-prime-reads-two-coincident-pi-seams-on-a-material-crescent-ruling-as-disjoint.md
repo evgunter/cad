@@ -43,9 +43,9 @@ refusing a ruled line site between two solids for this reason
 
 ## Closed
 
-`census::beside` orders two sheets that leave a line along one ray by the
-two surfaces' relative curvature across it, a sagitta over the lesser of
-the two edges' reaches and the surfaces' radii, and `strictly_inside`
+`census::beside` orders two sheets that leave a line along one ray by
+their lean over the two faces' reach, and where that is Zero by the two
+surfaces' relative curvature across the line over it, and `strictly_inside`
 hands that order to `validate::wedge_holds_tied`. Two π seams' half
 planes are read `CoincidentWedgesOverlap` where the thin wedges are
 material and disjoint where they are void, and a cusp's and a slit's own
