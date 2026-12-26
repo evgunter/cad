@@ -293,11 +293,19 @@ impl<T: Decide> CylinderCylinderPose<T> {
             let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
                 decide_across_reported([decision, decision.floor()], value, swing, band)
-                    .map(|(sign, margin)| Decided { sign, margin })
+                    .map(|(sign, margin)| Decided {
+                        sign,
+                        margin,
+                        predicate: decision.erased(),
+                    })
                     .map_err(SectionError::undecided)
             };
             let gap = parallel_cylinder_gap_reported((r1, r2), at.d, swing, band)
-                .map(|(sign, margin)| Decided { sign, margin })
+                .map(|(sign, margin)| Decided {
+                    sign,
+                    margin,
+                    predicate: CcDecision::ParallelGap.erased(),
+                })
                 .map_err(SectionError::undecided_on)?;
             // The inner level. Walls of one radius read it as their
             // axes' distance against zero, whose `Zero` is one surface;

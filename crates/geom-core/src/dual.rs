@@ -225,7 +225,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::predicate::{Against, Decide, Decided, OpenSign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign};
 use crate::real::{Bounds, Real};
 use crate::tolerance::Tol;
 
@@ -1511,7 +1511,7 @@ where
         self.value.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.value.sign_within(against)
     }
 

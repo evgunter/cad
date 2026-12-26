@@ -424,6 +424,7 @@ fn apex_on_torus<T: Decide>(
         geom_core::Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => Err(ConeTorusRefusal::ApexRuling { margin }),
     }
 }

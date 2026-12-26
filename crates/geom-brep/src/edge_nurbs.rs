@@ -2953,6 +2953,7 @@ fn limb2_enclosure_as<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
