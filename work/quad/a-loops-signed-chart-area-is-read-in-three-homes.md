@@ -23,11 +23,17 @@ is the face's orientation question. It has three spellings:
   piece, metered to a length and decided through
   `topo::loop_winding::winding_refined`, the planar winding's ladder
   and predicate (`bool_ring_run_winding`). Certified.
-- `geom_brep::props::quad::trimmed`'s `polygon_winding` with
-  `lune_area`: the trimmed flux lane's chord-polygon shoelace, read at
-  `f64` and uncertified, its sign the S10 orientation of the lane's flux.
+- `geom_brep::props::quad::trimmed`'s `Winding` with `lune_area`: the
+  trimmed flux lane's images, their chord polygon's signed area widened
+  by the lunes, in brackets. Proved or not claimed; it turns the lane's
+  area, and the flux is Green's own signed answer.
 - `topo::props::quad_lane`'s `Turn`: the rectangle lane's way round its
   trim rectangle, read off the sides' held lines.
+
+None of the three takes its sign off a chord polygon alone (read
+2026-12-23). `chart_side` pays each curved piece's lune, and `Winding` pays
+the lunes, the vertex pads and the closing gap. `Turn` reads exact sides:
+each image is held to one chart line, so it is its own chord.
 
 One pair is still spelled twice inside `topo`, below the shared
 decision: `loop_winding`'s `SegmentQ::term` (a planar spline edge's
@@ -47,3 +53,16 @@ One reader of a spline loop's chart side, certified, that both flux
 lanes take their orientation from, so the gate falsifies the sign the
 flux used, as the planar arm and the merge's role assigner share
 `loop_winding`.
+
+## What is left (2026-12-24)
+
+Two homes, both flux lanes': `geom_brep::props::quad::trimmed`'s `Winding`
+with `lune_area`, and `topo::props::quad_lane`'s `Turn`.
+`topo::spline_trim::chart_side` reads no area now: it is the sign of the
+loops' winding round a point clear of their edges (`topo::spline_trim::side`).
+`area_terms` is gone, and with it the pair that `topo` spelled twice.
+
+So the gate and the lanes still take the orientation by different
+arithmetic. `chart_side` reads a face with rings and one whose loops wind a
+closed channel, so it can now be the one reader that this row asks for; what
+is missing is that the lanes ask it.

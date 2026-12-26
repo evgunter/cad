@@ -75,7 +75,10 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             .expect("two tori")
         {
             Err(geom_brep::TorusPoseRefusal::Coincident) => Some(true),
-            Err(geom_brep::TorusPoseRefusal::Undecided { .. }) => None,
+            Err(
+                geom_brep::TorusPoseRefusal::Undecided { .. }
+                | geom_brep::TorusPoseRefusal::Spent(_),
+            ) => None,
             Ok(_) => Some(false),
         };
         assert_eq!(pose, one, "{what}: the pose");
@@ -131,7 +134,7 @@ fn the_curved_ladder_reads_a_reverted_face_as_opposed() {
                 carrier_pair_relation(x, face, y, face, band())
                     .unwrap()
                     .unwrap(),
-                rung,
+                Some(rung),
                 "the curved ladder, a face against {name}"
             );
         }

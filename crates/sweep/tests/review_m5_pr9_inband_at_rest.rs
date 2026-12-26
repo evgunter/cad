@@ -47,10 +47,7 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
     };
     match extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     ) {
         Err(e) => {
@@ -73,9 +70,9 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
                 Err(errs) => {
                     eprintln!("IN-BAND-AT-REST: tier-3 walk escalated: {errs:?}");
                     assert!(
-                        errs.iter()
-                            .any(|e| format!("{e:?}").contains("tangent_second_order")
-                                || format!("{e:?}").contains("SliverDihedral")),
+                        errs.iter().any(|e| format!("{e:?}")
+                            .contains(geom_brep::WedgeRead::SecondOrder.key())
+                            || format!("{e:?}").contains("SliverDihedral")),
                         "the escalation must be the F6 second-order one: {errs:?}"
                     );
                 }

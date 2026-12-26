@@ -3,8 +3,8 @@
 //! test-local code to certification substrate. Given a NURBS curve's
 //! structure and ring-lifted control data, build the ring-coefficient
 //! Bernstein form of polynomial composites — products of coordinate
-//! splines, linear functionals, and the quadric-family implicit
-//! composites (plane, sphere, cylinder, cone, torus — the torus is
+//! splines, linear functionals, and the implicit composites (plane,
+//! sphere, cylinder, cone, torus — the torus is
 //! degree 4 in the point, still polynomial) — and read **certified
 //! sup-norm bounds** off their coefficient hulls. Data in, bounds out:
 //! nothing here evaluates or samples anything (C2.2, OQ2: hull bounds
@@ -19,11 +19,12 @@
 //!    reports that cancellation as width rather than hiding it), plus
 //!    the weight channel `W_i = w_i`.
 //! 2. Bézier-decompose each channel: each span's window restricted to
-//!    each of its pieces ([`super::CoeffWindow::restrict`]), the
-//!    **structure** (breaks, spans) read from the `f64` knot vector and
-//!    the **coefficients** blossomed in certification arithmetic with
-//!    every ratio a ring quotient of knot enclosures (an `f64`-rounded
-//!    ratio would silently drop its rounding error).
+//!    each of its pieces ([`super::SpanRow::restrict`]'s arithmetic, the
+//!    ratios formed once for the channels), the **structure** (breaks,
+//!    spans) read from the `f64` knot vector and the **coefficients**
+//!    blossomed in certification arithmetic with every ratio a ring
+//!    quotient of knot enclosures (an `f64`-rounded ratio would silently
+//!    drop its rounding error).
 //! 3. Per span, exact Bernstein products: degree `da × db → da + db`
 //!    with the binomial weights `C(da,i)·C(db,j)/C(da+db,k)` computed
 //!    as ring quotients (several are not `f64`-representable).
@@ -34,8 +35,9 @@
 //! # Scaling conventions (what the bound means)
 //!
 //! With unit `normal`/`axis` data the composites are the standard
-//! signed residuals: meters for [`ImplicitSurface::Plane`], meters² for
-//! sphere/cylinder/cone, meters⁴ for the torus. Axis normalization for
+//! signed residuals: meters for the plane, meters² for
+//! sphere/cylinder/cone, meters⁴ for the torus. In world coordinates
+//! ([`ImplicitSurface`]) axis normalization for
 //! the quadratic terms is **exact in certification arithmetic** — `(Q·a)²` enters as
 //! `T²/|a|²` with `|a|²` a certification enclosure — so a non-unit axis changes
 //! nothing for those terms; the plane's linear normalization would need
@@ -53,10 +55,12 @@
 
 use super::hull::SplineCoeffs;
 use super::knots::{KnotVector, SplineError};
+use crate::canonical_form::{CanonicalSurface, FormTerm, Over, round};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
+use crate::linalg::Vec3;
 use crate::readable::Readable;
-use std::borrow::Cow;
+use std::sync::Arc;
 
 pub mod patch;
 pub mod tensor;
@@ -180,7 +184,7 @@ impl<'a> CurveCertData<'a> {
     /// The same data with `extra` break parameters: every channel is
     /// Bézier-decomposed with each `extra` value strictly inside the
     /// domain cut in as a break, each piece's row its span window
-    /// restricted to it ([`super::CoeffWindow::restrict`]), so every
+    /// restricted to it (module docs step 2), so every
     /// composite built from it has a break there and its span bounds
     /// read the finer pieces. The represented curve is the same
     /// one: no control point or weight is re-rounded, as a refinement
@@ -227,10 +231,34 @@ impl<'a> CurveCertData<'a> {
         (num.breaks().to_vec(), hulls)
     }
 
+    /// `W_i = w_i`.
+    fn weight(&self, i: usize) -> Interval {
+        Interval::point(self.weights[i])
+    }
+
+    /// The unshifted `w_i·x_d,i`. Caller guarantees `d < dims()`.
+    fn weighted(&self, d: usize, i: usize) -> Interval {
+        self.weight(i) * self.coords[d][i]
+    }
+
+    /// The homogeneous channels `(w·x, w·y, w·z, w)` of a 3-D curve.
+    fn homogeneous(&self) -> Result<[Vec<Interval>; 4], ComposeError> {
+        if self.dims() != 3 {
+            return Err(ComposeError::DimensionMismatch {
+                dims: self.dims(),
+                expected: 3,
+            });
+        }
+        let n = 0..self.weights.len();
+        let weighted = |d| n.clone().map(|i| self.weighted(d, i)).collect();
+        let w = n.clone().map(|i| self.weight(i)).collect();
+        Ok([weighted(0), weighted(1), weighted(2), w])
+    }
+
     /// The weight channel `W_i = w_i`, Bézier-decomposed.
     fn weight_channel(&self) -> BernsteinSpans {
         self.kv.with_coeffs_from_fn(
-            |i| Interval::point(self.weights[i]),
+            |i| self.weight(i),
             |pair| to_bezier_spans_extra(pair, self.extra),
         )
     }
@@ -239,7 +267,7 @@ impl<'a> CurveCertData<'a> {
     /// Caller guarantees `d < dims()`.
     fn weighted_channel(&self, d: usize) -> BernsteinSpans {
         self.kv.with_coeffs_from_fn(
-            |i| Interval::point(self.weights[i]) * self.coords[d][i],
+            |i| self.weighted(d, i),
             |pair| to_bezier_spans_extra(pair, self.extra),
         )
     }
@@ -250,7 +278,7 @@ impl<'a> CurveCertData<'a> {
     fn shifted_channel(&self, d: usize, shift: f64) -> BernsteinSpans {
         let s = Interval::point(shift);
         self.kv.with_coeffs_from_fn(
-            |i| Interval::point(self.weights[i]) * (self.coords[d][i] - s),
+            |i| self.weight(i) * (self.coords[d][i] - s),
             |pair| to_bezier_spans_extra(pair, self.extra),
         )
     }
@@ -305,17 +333,35 @@ impl BernsteinSpans {
 
 impl SplineCoeffs<'_, Interval> {
     /// This channel's Bernstein form over its own knots and every
-    /// `extra` break strictly inside the domain — the decomposition every
-    /// composite here is built on ([`to_bezier_spans_extra`]'s docs).
+    /// `extra` break strictly inside the domain
+    /// ([`to_bezier_spans_extra`]'s docs).
     #[must_use]
     pub fn bernstein_spans(self, extra: &[f64]) -> BernsteinSpans {
         to_bezier_spans_extra(self, extra)
     }
+
+    /// The pieces of [`Self::bernstein_spans`] between `lo` and `hi` alone,
+    /// each a break where it lies inside the domain: no other span is formed,
+    /// and no coefficient read that only another one reads.
+    #[must_use]
+    pub fn bernstein_spans_between(self, lo: f64, hi: f64) -> BernsteinSpans {
+        let kv = self.knots();
+        let pieces: Vec<Piece> = pieces_of(kv, &[lo, hi])
+            .into_iter()
+            .filter(|p| lo <= p.ends.0 && p.ends.1 <= hi)
+            .collect();
+        let [spans] = piece_rows(kv, [self.coeffs()], &pieces);
+        BernsteinSpans {
+            degree: kv.degree(),
+            breaks: breaks_of(&pieces),
+            spans,
+        }
+    }
 }
 
 /// Bézier-decomposes one scalar channel: every piece's Bernstein row
-/// is its span window restricted to the piece
-/// ([`super::CoeffWindow::restrict`]), with **extra break parameters**
+/// is its span window restricted to the piece ([`piece_rows`], which
+/// every composite here is built on), with **extra break parameters**
 /// injected: each `extra` value strictly inside the domain and not
 /// already a knot becomes a break, so two channels decomposed with each
 /// other's knots as extras land on one shared break list (the tensor
@@ -328,7 +374,26 @@ impl SplineCoeffs<'_, Interval> {
 /// cut into a span — no row inherits another's rounding.
 fn to_bezier_spans_extra(pair: SplineCoeffs<'_, Interval>, extra: &[f64]) -> BernsteinSpans {
     let kv = pair.knots();
-    let p = kv.degree();
+    let pieces = pieces_of(kv, extra);
+    let [spans] = piece_rows(kv, [pair.coeffs()], &pieces);
+    BernsteinSpans {
+        degree: kv.degree(),
+        breaks: breaks_of(&pieces),
+        spans,
+    }
+}
+
+/// One piece of a Bézier decomposition: its ends, and the knot span it
+/// lies in, by that span's place among the nonempty ones.
+#[derive(Clone, Copy)]
+struct Piece {
+    ends: (f64, f64),
+    span: usize,
+}
+
+/// The pieces of `kv`'s nonempty spans, each cut at every `extra` value
+/// strictly inside it, in order ([`to_bezier_spans_extra`]'s docs).
+fn pieces_of(kv: &KnotVector, extra: &[f64]) -> Vec<Piece> {
     let (lo, hi) = kv.domain();
     let own: Vec<f64> = kv.interior_knot_runs().map(|(v, _)| v.value()).collect();
     let mut segment_ends = Vec::with_capacity(own.len() + 2);
@@ -345,67 +410,90 @@ fn to_bezier_spans_extra(pair: SplineCoeffs<'_, Interval>, extra: &[f64]) -> Ber
         .collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
-    let mut breaks = vec![lo];
-    let mut spans = Vec::with_capacity(segment_ends.len() + cuts.len() - 1);
+    let mut pieces = Vec::with_capacity(segment_ends.len() + cuts.len() - 1);
     let mut next_cut = cuts.iter().copied().peekable();
-    for ends in segment_ends.windows(2) {
+    for (span, ends) in segment_ends.windows(2).enumerate() {
         let (s0, s1) = (ends[0], ends[1]);
-        // The span starting at `s0`, nonempty: the segment ends are the
-        // vector's distinct knot values.
-        let window = pair.span_at(s0);
-        let piece = |a: f64, b: f64| {
-            window
-                .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
-                .unwrap_or_else(|| vec![Interval::refused(); p + 1])
-        };
         let mut from = s0;
         while let Some(cut) = next_cut.next_if(|&cut| cut < s1) {
-            spans.push(piece(from, cut));
-            breaks.push(cut);
+            pieces.push(Piece {
+                ends: (from, cut),
+                span,
+            });
             from = cut;
         }
-        spans.push(piece(from, s1));
-        breaks.push(s1);
+        pieces.push(Piece {
+            ends: (from, s1),
+            span,
+        });
     }
-    BernsteinSpans {
-        degree: p,
-        breaks,
-        spans,
+    pieces
+}
+
+/// The breaks of consecutive `pieces`.
+fn breaks_of(pieces: &[Piece]) -> Vec<f64> {
+    let first = pieces.first().map(|p| p.ends.0);
+    first
+        .into_iter()
+        .chain(pieces.iter().map(|p| p.ends.1))
+        .collect()
+}
+
+/// Each of `N` channels' Bernstein rows on `pieces`, a channel being
+/// `kv`'s control count of coefficients: every row its span window
+/// restricted to the piece, the channels' windows together
+/// (`Span::bernstein_rows`).
+fn piece_rows<const N: usize>(
+    kv: &KnotVector,
+    channels: [&[Interval]; N],
+    pieces: &[Piece],
+) -> [Vec<Vec<Interval>>; N] {
+    let lifted = channels.map(|c| {
+        c.iter()
+            .map(|&c| Interval::from_certified(c))
+            .collect::<Vec<_>>()
+    });
+    let mut rows: [Vec<Vec<Interval>>; N] =
+        core::array::from_fn(|_| Vec::with_capacity(pieces.len()));
+    for piece in pieces {
+        // The piece lies in the nonempty span that its lower end does.
+        let cut = kv.span_at(piece.ends.0).map_or_else(
+            || core::array::from_fn(|_| vec![Interval::refused(); kv.degree() + 1]),
+            |span| {
+                let windows: [&[Interval]; N] = core::array::from_fn(|n: usize| {
+                    lifted[n].get(span.window()).unwrap_or_default()
+                });
+                span.bernstein_rows(windows, piece.ends)
+            },
+        );
+        for (to, row) in rows.iter_mut().zip(cut) {
+            to.push(row);
+        }
     }
+    rows
 }
 
 // ---------------------------------------------------------------------
 // Bernstein algebra (module docs step 3) — fixed association orders
 // ---------------------------------------------------------------------
 
-/// The largest row degree [`binom_row`] serves exactly. The rows are
-/// formed in integers ([`super::pieces::binomial_row`]), so the cap is the
-/// values' own, [`super::pieces::BINOMIAL_EXACT_MAX`] (differentially
-/// pinned against `u128` arithmetic in the tests).
-const BINOM_EXACT_MAX: usize = super::pieces::BINOMIAL_EXACT_MAX;
-
-/// Binomial row `C(n, 0..=n)` at `f64` — exact for `n ≤`
-/// [`BINOM_EXACT_MAX`], which covers every degree this module can
-/// produce from kernel-sized splines (composite degrees are ≤ 4·p).
-/// Beyond the cap the row is **all-NaN**, which refuses every
-/// composite coefficient built from it and fails every `≤ ε`
-/// certification loudly (D4 ¶2) — a rounded weight would instead be a
-/// silently unsound enclosure. (Forming the weights as ring quotients
-/// was considered and rejected: interval arithmetic's products widen outward
-/// unconditionally, which would break the rehearsal's ratified
-/// bit-identity pin for the exact small-degree cases.)
-fn binom_row(n: usize) -> Cow<'static, [f64]> {
-    super::pieces::binomial_row(n).map_or_else(|| Cow::Owned(vec![f64::NAN; n + 1]), Cow::Borrowed)
+/// The binomial row `C(n, 0..=n)` in certification arithmetic: each
+/// entry the point an `f64` holds where one does (every entry of every
+/// row through 56), and the enclosure of the integer where none does
+/// ([`super::pieces::binomial_at`]). So a composite's weights enclose
+/// the exact ones at every degree, and no rounded weight stands as a
+/// point.
+fn binom_row(n: usize) -> Vec<Interval> {
+    super::pieces::binomials(n)
 }
 
 /// Bernstein product of two coefficient rows (degrees from lengths):
 /// `(ab)_k = Σ_{i+j=k} [C(da,i)·C(db,j)/C(da+db,k)] · a_i·b_j`, the
 /// binomial weight formed as a ring quotient. Fixed association (D9):
 /// ascending `k`, ascending `i`, terms exactly as written
-/// (`acc = acc + a_i·b_j·w`). The `f64` numerator product is exact
-/// whenever the output row is served at all: by Vandermonde,
-/// `C(da,i)·C(db,j) ≤ C(da+db, i+j)`, and `da + db >`
-/// [`BINOM_EXACT_MAX`] is already refused through `binom_row`.
+/// (`acc = acc + a_i·b_j·w`). The numerator product is an exact point
+/// wherever the output row is one: by Vandermonde,
+/// `C(da,i)·C(db,j) ≤ C(da+db, i+j)`.
 ///
 /// **`derivative`'s `product` states the same product with the other
 /// association**: exact integer numerators, a division after each
@@ -479,60 +567,111 @@ impl BernWeights {
 /// there is exactly one value per `(da, db, k, i)` for the life of the
 /// process, while the loop that reads it runs once per coefficient
 /// pair of every span of every product. This is a memo, not a second
-/// spelling: each entry is the same two `f64` binomials multiplied and
+/// spelling: each entry is the same two binomials multiplied and
 /// the same ring division, in the same order, bit for bit. Giving the
 /// table a type moves no arithmetic — `lo(k)` is the same
 /// `k.saturating_sub(db)` the loop spelled, read from one place now.
 fn build_bern_weights(da: usize, db: usize) -> BernWeights {
-    let bin_a = binom_row(da);
-    let bin_b = binom_row(db);
+    let pairs: Vec<Interval> = super::pieces::binomial_pairs(da, db);
     let bin_ab = binom_row(da + db);
     let mut out = BernWeights {
         da,
         db,
         rows: Vec::with_capacity(da + db + 1),
     };
-    for (k, bk) in bin_ab.iter().enumerate() {
-        // `point(*bk)` is a pure constructor of the same divisor the
-        // inline loop rebuilt per term; the quotients below are that
-        // loop's, term for term.
-        let den = Interval::point(*bk);
+    for (k, den) in bin_ab.iter().enumerate() {
         let row = (out.lo(k)..=k.min(da))
-            .map(|i| Interval::point(bin_a[i] * bin_b[k - i]) / den)
+            .map(|i| pairs[i * (db + 1) + k - i] / *den)
             .collect();
         out.rows.push(row);
     }
     out
 }
 
+/// The greatest degree of either factor whose weights [`bern_weights`]
+/// keeps for the life of the process: more than any composite of a
+/// kernel-sized spline reaches.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is held in another
+const MEMO_DEGREE_MAX: usize = 56;
+
+/// The most weights [`bern_weights`] keeps at once over the pairs past
+/// [`MEMO_DEGREE_MAX`]: 64 MiB of them. A table that would pass it empties
+/// the store first.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is built again
+const LARGE_WEIGHTS_MAX: usize = 1 << 22;
+
+/// A degree pair's weights as [`bern_weights`] hands them out.
+enum HeldWeights {
+    Kept(&'static BernWeights),
+    Shared(Arc<BernWeights>),
+}
+
+impl core::ops::Deref for HeldWeights {
+    type Target = BernWeights;
+    fn deref(&self) -> &BernWeights {
+        match self {
+            Self::Kept(w) => w,
+            Self::Shared(w) => w,
+        }
+    }
+}
+
 /// [`build_bern_weights`], memoized on the degree pair: the table is
-/// built on first ask and shared thereafter.
+/// built on first ask and shared thereafter, since a patch asks for one
+/// pair on every product of every cell.
 ///
-/// **A refused table is not what the grid excludes.** Every pair with
-/// `da + db >` [`BINOM_EXACT_MAX`] has an all-refused table, and plenty
-/// of those pairs are INSIDE the grid — `(28, 29)` is a slotted pair
-/// whose every entry is `NaN`. That is the correct answer for the pair
-/// and it is memoized like any other. What is served fresh rather than
-/// given a slot is a pair with a SINGLE degree past the cap, and that
-/// is a bound on the grid rather than a statement about the values: no
-/// kernel-sized spline reaches such a degree (composite degrees are
-/// ≤ 4·p), and keeping it out keeps the grid square and bounded
-/// without a second builder.
+/// The slots reach degree [`MEMO_DEGREE_MAX`] on each side; a pair with
+/// a degree past it is in a store of bounded size. That bounds what is
+/// kept and says nothing of the values, which are the builder's either
+/// way.
 ///
-/// **Retained memory**, all of it for the life of the process and
-/// never freed: `(BINOM_EXACT_MAX + 1)² = 57 × 57` `OnceLock` slots,
-/// plus, for each pair actually asked for, that pair's table —
+/// **Retained memory**: `(MEMO_DEGREE_MAX + 1)² = 57 × 57` `OnceLock`
+/// slots, plus, for each pair actually asked for, that pair's table —
 /// `da + db + 1` rows holding `(da + 1)·(db + 1)` certification values in
-/// total. A structural memo of a pure function.
-fn bern_weights(da: usize, db: usize) -> Cow<'static, BernWeights> {
-    const N: usize = BINOM_EXACT_MAX + 1;
+/// total — never freed; and at most [`LARGE_WEIGHTS_MAX`] values past the
+/// slots. A structural memo of a pure function.
+fn bern_weights(da: usize, db: usize) -> HeldWeights {
+    // work-bound: unspendable — no loop: the size of a table
+    const N: usize = MEMO_DEGREE_MAX + 1;
     if da >= N || db >= N {
-        return Cow::Owned(build_bern_weights(da, db));
+        return HeldWeights::Shared(large_weights(da, db));
     }
     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
         std::sync::OnceLock::new();
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
-    Cow::Borrowed(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+}
+
+/// [`bern_weights`] past the slots, through the bounded store.
+fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
+    type Store = (
+        usize,
+        std::collections::BTreeMap<(usize, usize), Arc<BernWeights>>,
+    );
+    static STORE: std::sync::Mutex<Store> =
+        std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
+    // A panic elsewhere leaves no half-written entry: every write is one
+    // whole table.
+    let lock = || {
+        STORE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    if let Some(held) = lock().1.get(&(da, db)) {
+        return Arc::clone(held);
+    }
+    // Built with the store open to other threads; two that build one pair
+    // build one table.
+    let table = Arc::new(build_bern_weights(da, db));
+    let size = (da + 1) * (db + 1);
+    let mut store = lock();
+    if store.0 + size > LARGE_WEIGHTS_MAX {
+        *store = (0, std::collections::BTreeMap::new());
+    }
+    if size <= LARGE_WEIGHTS_MAX && store.1.insert((da, db), Arc::clone(&table)).is_none() {
+        store.0 += size;
+    }
+    table
 }
 
 /// [`bern_mul_row`] over a weight table the caller already holds —
@@ -654,14 +793,11 @@ fn ch_sub(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
 }
 
 /// Span-wise Bernstein product (degrees add; span counts must match).
-/// A channel times itself is [`ch_square`], the same bits.
+/// A channel times itself is [`ch_square`].
 fn ch_mul(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
     let degree = a.degree + b.degree;
     if a.spans.len() != b.spans.len() {
         return refused_like(a, degree);
-    }
-    if core::ptr::eq(a, b) {
-        return ch_square(a);
     }
     BernsteinSpans {
         degree,
@@ -844,29 +980,6 @@ pub enum ImplicitSurface {
         /// The radius `r` in meters.
         radius: f64,
     },
-    /// `f(P) = |Q|² − (1 + tan²γ)·(Q·â)²` with `Q = P − apex`
-    /// (meters²) — zero on the double cone of half-angle `γ` about the
-    /// axis through the apex.
-    Cone {
-        /// The apex.
-        apex: [f64; 3],
-        /// The axis direction `a` (any nonzero length).
-        axis: [f64; 3],
-        /// `tan γ` of the half-angle.
-        tan_half_angle: f64,
-    },
-    /// `f(P) = (|Q|² + R² − r²)² − 4R²·(|Q|² − (Q·â)²)` with
-    /// `Q = P − c` (meters⁴) — degree 4 in the point, still polynomial.
-    Torus {
-        /// The torus center `c`.
-        center: [f64; 3],
-        /// The axis direction `a` (any nonzero length).
-        axis: [f64; 3],
-        /// The major radius `R` in meters.
-        major_radius: f64,
-        /// The minor radius `r` in meters.
-        minor_radius: f64,
-    },
 }
 
 /// `Σ_d a_d²` as a certification enclosure (ascending `d`, `acc + p·p`).
@@ -892,7 +1005,7 @@ fn sum_of_squares(g: &[BernsteinSpans]) -> BernsteinSpans {
     };
     let mut acc = ch_zero_like(first, first.degree * 2);
     for gd in g {
-        acc = ch_add(&acc, &ch_mul(gd, gd));
+        acc = ch_add(&acc, &ch_square(gd));
     }
     acc
 }
@@ -950,13 +1063,13 @@ pub fn implicit_composite(
         }
         ImplicitSurface::Sphere { center, radius } => {
             let g = shifted(center);
-            let w2 = ch_mul(&w, &w);
+            let w2 = Over(ch_square(&w));
             let r = Interval::point(*radius);
             let r2 = r.sqr();
             let s = sum_of_squares(&g);
             CompositeForm {
-                num: ch_sub(&s, &ch_scale_left(r2, &w2)),
-                den: w2,
+                num: round(r2, &s, &w2),
+                den: w2.0,
             }
         }
         ImplicitSurface::Cylinder {
@@ -965,64 +1078,17 @@ pub fn implicit_composite(
             radius,
         } => {
             let g = shifted(point);
-            let w2 = ch_mul(&w, &w);
+            let w2 = Over(ch_square(&w));
             let a2 = axis_norm2(axis);
             let r = Interval::point(*radius);
-            let r2 = r.sqr();
             let s = sum_of_squares(&g);
             let t = dot_channel(&g, axis);
-            // (A2·S − T·T) − (r²·A2)·W², over A2·W².
-            let num = ch_sub(
-                &ch_sub(&ch_scale_left(a2, &s), &ch_mul(&t, &t)),
-                &ch_scale_left(r2 * a2, &w2),
-            );
+            // The wall's form with the squared distance from the axis scaled
+            // by A2: (A2·S − T·T) − (r²·A2)·W², over A2·W².
+            let radial = ch_scale_left(a2, &s).minus(&t.squared());
             CompositeForm {
-                num,
-                den: ch_scale_left(a2, &w2),
-            }
-        }
-        ImplicitSurface::Cone {
-            apex,
-            axis,
-            tan_half_angle,
-        } => {
-            let g = shifted(apex);
-            let w2 = ch_mul(&w, &w);
-            let a2 = axis_norm2(axis);
-            let tg = Interval::point(*tan_half_angle);
-            let k = Interval::one() + tg.sqr();
-            let s = sum_of_squares(&g);
-            let t = dot_channel(&g, axis);
-            // A2·S − k·(T·T), over A2·W².
-            let num = ch_sub(&ch_scale_left(a2, &s), &ch_scale_left(k, &ch_mul(&t, &t)));
-            CompositeForm {
-                num,
-                den: ch_scale_left(a2, &w2),
-            }
-        }
-        ImplicitSurface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-        } => {
-            let g = shifted(center);
-            let w2 = ch_mul(&w, &w);
-            let a2 = axis_norm2(axis);
-            let rr = Interval::point(*major_radius);
-            let rm = Interval::point(*minor_radius);
-            let c1 = rr.sqr() - rm.sqr(); // R² − r²
-            let c4 = Interval::point(4.0) * rr.sqr(); // 4R²
-            let s = sum_of_squares(&g);
-            let t = dot_channel(&g, axis);
-            // A2·(S + (R²−r²)·W²)² − 4R²·(A2·S − T·T)·W², over A2·W⁴.
-            let s2 = ch_add(&s, &ch_scale_left(c1, &w2));
-            let term1 = ch_scale_left(a2, &ch_mul(&s2, &s2));
-            let inner = ch_sub(&ch_scale_left(a2, &s), &ch_mul(&t, &t));
-            let term2 = ch_scale_left(c4, &ch_mul(&inner, &w2));
-            CompositeForm {
-                num: ch_sub(&term1, &term2),
-                den: ch_scale_left(a2, &ch_mul(&w2, &w2)),
+                num: round(r.sqr() * a2, &radial, &w2),
+                den: ch_scale_left(a2, &w2.0),
             }
         }
     };
@@ -1052,7 +1118,7 @@ pub fn coordinate_product(
     let aj = data.weighted_channel(j);
     Ok(CompositeForm {
         num: ch_mul(&ai, &aj),
-        den: ch_mul(&w, &w),
+        den: ch_square(&w),
     })
 }
 
@@ -1086,45 +1152,6 @@ pub fn linear_composite(
     Ok(CompositeForm { num: acc, den: w })
 }
 
-/// An analytic implicit surface in its own **canonical chart frame** —
-/// origin at the chart's origin, apex or centre, the axis along the
-/// third coordinate — with its scalars as certification enclosures,
-/// so a chart whose radius or angle is itself a bracket composes
-/// without being refused as a widened family ([`ImplicitSurface`]
-/// takes exact `f64` structure). The curve composed with it is the
-/// carrier's net already written in that frame.
-#[derive(Clone, Copy, Debug)]
-pub enum CanonicalSurface<S = Interval> {
-    /// `f = z` (metres): the plane `z = 0`.
-    Plane,
-    /// `f = x² + y² − R²` (metres²).
-    Cylinder {
-        /// The radius `R`.
-        radius: S,
-    },
-    /// `f = x² + y² + z² − r²` (metres²).
-    Sphere {
-        /// The radius `r`.
-        radius: S,
-    },
-    /// `f = cos²α·(x² + y²) − sin²α·z²` (metres²): the double cone of
-    /// half-angle `α` about the third axis, apex at the origin.
-    Cone {
-        /// `cos²α`.
-        cos2: S,
-        /// `sin²α`.
-        sin2: S,
-    },
-    /// `f = (x² + y² + z² + R² − r²)² − 4R²·(x² + y²)` (metres⁴), which
-    /// factors as `((ρ − R)² + z² − r²)·((ρ + R)² + z² − r²)`.
-    Torus {
-        /// The major radius `R`.
-        major: S,
-        /// The minor radius `r`.
-        minor: S,
-    },
-}
-
 /// The composite `f ∘ C` for a [`CanonicalSurface`] along a 3-D NURBS
 /// curve already written in that surface's chart frame, in rational
 /// Bernstein form over the curve's knot spans.
@@ -1136,187 +1163,247 @@ pub fn canonical_composite(
     data: &CurveCertData<'_>,
     surface: &CanonicalSurface,
 ) -> Result<CompositeForm, ComposeError> {
-    if data.dims() != 3 {
-        return Err(ComposeError::DimensionMismatch {
-            dims: data.dims(),
-            expected: 3,
-        });
+    let channels = data.homogeneous()?;
+    let pieces = pieces_of(data.kv, data.extra);
+    Ok(ComposedSpans::on(data.kv, &channels, &pieces, surface).form)
+}
+
+/// **A 3-D curve composed along a [`CanonicalSurface`] over its knots
+/// alone.** It holds the curve, the surface and the [`ComposedSpans`] of
+/// the two, so that a finer reading ([`Self::cut`]) takes the breaks and
+/// nothing else, and keeps the rows and the form of every span that no
+/// break falls in. What a cut answers is not itself cut.
+#[derive(Clone, Debug)]
+pub struct ComposedCurve<'a> {
+    data: CurveCertData<'a>,
+    /// `(w·x, w·y, w·z, w)` at each control.
+    channels: [Vec<Interval>; 4],
+    surface: &'a CanonicalSurface,
+    spans: ComposedSpans,
+}
+
+impl<'a> ComposedCurve<'a> {
+    /// The curve of `kv`, `weights` and `coords` ([`CurveCertData::new`]),
+    /// written in `surface`'s chart frame, composed along it.
+    ///
+    /// # Errors
+    ///
+    /// As [`CurveCertData::new`], and [`ComposeError::DimensionMismatch`]
+    /// unless there are three coordinate channels.
+    pub fn new(
+        kv: &'a KnotVector,
+        weights: &'a [f64],
+        coords: &'a [Vec<Interval>],
+        surface: &'a CanonicalSurface,
+    ) -> Result<Self, ComposeError> {
+        let data = CurveCertData::new(kv, weights, coords)?;
+        let channels = data.homogeneous()?;
+        let spans = ComposedSpans::on(kv, &channels, &pieces_of(kv, &[]), surface);
+        Ok(Self {
+            data,
+            channels,
+            surface,
+            spans,
+        })
     }
-    let w = data.weight_channel();
-    let g = [
-        data.weighted_channel(0),
-        data.weighted_channel(1),
-        data.weighted_channel(2),
-    ];
-    // The weight's square, which the plane's form does not read.
-    let squared = || ch_mul(&w, &w);
-    let radial = || ch_add(&ch_mul(&g[0], &g[0]), &ch_mul(&g[1], &g[1]));
-    let form = match *surface {
-        CanonicalSurface::Plane => CompositeForm {
-            num: g[2].clone(),
-            den: w.clone(),
-        },
-        CanonicalSurface::Cylinder { radius } => {
-            let w2 = squared();
-            CompositeForm {
-                num: ch_sub(&radial(), &ch_scale_left(radius.sqr(), &w2)),
-                den: w2,
-            }
-        }
-        CanonicalSurface::Sphere { radius } => {
-            let w2 = squared();
-            CompositeForm {
-                num: ch_sub(&sum_of_squares(&g), &ch_scale_left(radius.sqr(), &w2)),
-                den: w2,
-            }
-        }
-        CanonicalSurface::Cone { cos2, sin2 } => CompositeForm {
-            num: ch_sub(
-                &ch_scale_left(cos2, &radial()),
-                &ch_scale_left(sin2, &ch_mul(&g[2], &g[2])),
-            ),
-            den: squared(),
-        },
-        CanonicalSurface::Torus { major, minor } => torus_by_span(&g, &w, major, minor),
-    };
-    Ok(form)
-}
 
-/// **How one span of a net is posed against the canonical torus**: about
-/// the torus's centre, or about a point `k` of the tube's core. Both are
-/// the same polynomial, so the pose decides nothing; it picks the
-/// association whose terms are the smaller on the span
-/// ([`TorusPose::of`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TorusPose {
-    /// `f = (|q|² + R² − r²)² − 4R²·(q_x² + q_y²)`.
-    Centre,
-    /// With `q = k + p`, `k = (k_x, k_y, 0)` an exact point:
-    /// `f = (C + 2k·p + |p|²)² + 4R²·(p_z² − r²)`, `C = |k|² − R² − r²`.
-    Core([f64; 2]),
-}
-
-impl TorusPose {
-    /// **The pose of one span**, read from its own `f64` control data:
-    /// `g` its weighted coordinate rows in the torus's frame and `w` its
-    /// weight row. At the span's middle control ratio `q`, `k` is `q`
-    /// pushed to radius `R` in its meridian plane, and the span is posed
-    /// about `k` where the terms there are the smaller, each read as the
-    /// sum of its terms' magnitudes: about the core
-    /// `(|C| + 2|k·p| + |p|²)² + 4R²(p_z² + r²)`, about the centre
-    /// `(|q|² + |R² − r²|)² + 4R²ρ²`. On a thin tube far from the axis the
-    /// core's are of size `R²r²` and the centre's `R⁴`; near the axis (a
-    /// horn's or a spindle's apex, a fat ring's inner equator) the
-    /// centre's are the smaller. Off the meridian planes (`q` on the
-    /// axis) and on data that is not finite, the centre. A schedule's
-    /// reading: any pose is the same form.
+    /// The composite over the knots alone, a piece a nonempty knot span.
     #[must_use]
-    pub fn of(g: [&[f64]; 3], w: &[f64], (major, minor): (f64, f64)) -> Self {
-        let m = w.len() / 2;
-        let (Some(&wm), Some(&x), Some(&y), Some(&z)) =
-            (w.get(m), g[0].get(m), g[1].get(m), g[2].get(m))
-        else {
-            return Self::Centre;
+    pub fn spans(&self) -> &ComposedSpans {
+        &self.spans
+    }
+
+    /// **The composite with `breaks` cut in too**: bit for bit the one
+    /// [`canonical_composite`] forms with them
+    /// ([`CurveCertData::with_breaks`]). Only the pieces of the spans that
+    /// a break falls in are restricted and composed.
+    #[must_use]
+    pub fn cut(&self, breaks: &[f64]) -> ComposedSpans {
+        let kv = self.data.kv;
+        let pieces = pieces_of(kv, breaks);
+        let knots = self.spans.w.breaks();
+        let whole = |p: &Piece| {
+            knots.get(p.span) == Some(&p.ends.0) && knots.get(p.span + 1) == Some(&p.ends.1)
         };
-        let q = [x / wm, y / wm, z / wm];
-        let rho2 = q[0].powi(2) + q[1].powi(2);
-        let rho = rho2.sqrt();
-        if !(rho > 0.0 && rho.is_finite() && q[2].is_finite() && major.is_finite()) {
-            return Self::Centre;
-        }
-        let k = [major * q[0] / rho, major * q[1] / rho];
-        let p = [q[0] - k[0], q[1] - k[1], q[2]];
-        let (r2, big2) = (minor.powi(2), major.powi(2));
-        let p2 = p[0].powi(2) + p[1].powi(2) + p[2].powi(2);
-        let c = k[0].powi(2) + k[1].powi(2) - big2 - r2;
-        let dot = 2.0 * (k[0] * p[0] + k[1] * p[1]);
-        let core = (c.abs() + dot.abs() + p2).powi(2) + 4.0 * big2 * (p[2].powi(2) + r2);
-        let centre = (rho2 + q[2].powi(2) + (big2 - r2).abs()).powi(2) + 4.0 * big2 * rho2;
-        if core < centre {
-            Self::Core(k)
-        } else {
-            Self::Centre
+        let cut: Vec<Piece> = pieces.iter().copied().filter(|p| !whole(p)).collect();
+        let fresh = ComposedSpans::on(kv, &self.channels, &cut, self.surface);
+        let breaks = breaks_of(&pieces);
+        let splice = |held: &BernsteinSpans, fresh: &BernsteinSpans| {
+            let mut fresh = fresh.spans.iter();
+            BernsteinSpans {
+                degree: held.degree,
+                breaks: breaks.clone(),
+                spans: pieces
+                    .iter()
+                    .map(|p| {
+                        let row = if whole(p) {
+                            held.spans.get(p.span)
+                        } else {
+                            fresh.next()
+                        };
+                        row.cloned()
+                            .unwrap_or_else(|| vec![Interval::refused(); held.degree + 1])
+                    })
+                    .collect(),
+            }
+        };
+        let held = &self.spans;
+        ComposedSpans {
+            g: core::array::from_fn(|d| splice(&held.g[d], &fresh.g[d])),
+            w: splice(&held.w, &fresh.w),
+            form: CompositeForm {
+                num: splice(&held.form.num, &fresh.form.num),
+                den: splice(&held.form.den, &fresh.form.den),
+            },
         }
     }
 }
 
-/// The canonical torus's form along a net written in its frame, each
-/// span posed as [`TorusPose::of`] reads it at the span's coefficient
-/// brackets' middles: about the centre, or about a point `k` of the
-/// tube's core, where no term of the numerator is larger than `R²·r²`
-/// on a span near `k`, and the `R⁴` the form about the centre carries
-/// and cancels never enters. `k` is an exact point, and only `C`
-/// carries its distance from the core.
-fn torus_by_span(
+/// **A curve's composite along a surface, with the rows it was formed
+/// from**, on one list of breaks ([`ComposedCurve`]): a reader that also
+/// wants a piece's control points reads them off the same rows
+/// ([`Self::controls`]), so that each piece is restricted once.
+#[derive(Clone, Debug)]
+pub struct ComposedSpans {
+    g: [BernsteinSpans; 3],
+    w: BernsteinSpans,
+    form: CompositeForm,
+}
+
+impl ComposedSpans {
+    fn on(
+        kv: &KnotVector,
+        channels: &[Vec<Interval>; 4],
+        pieces: &[Piece],
+        surface: &CanonicalSurface,
+    ) -> Self {
+        let rows = piece_rows(kv, channels.each_ref().map(Vec::as_slice), pieces);
+        let breaks = breaks_of(pieces);
+        let [x, y, z, w] = rows.map(|spans| BernsteinSpans {
+            degree: kv.degree(),
+            breaks: breaks.clone(),
+            spans,
+        });
+        let g = [x, y, z];
+        let form = composite_along(&g, &w, surface);
+        Self { g, w, form }
+    }
+
+    /// The composite `f ∘ C`, as [`canonical_composite`] answers it.
+    #[must_use]
+    pub fn form(&self) -> &CompositeForm {
+        &self.form
+    }
+
+    /// The control points and weights of piece `j`, first to last: each
+    /// homogeneous control over its weight. Empty past the last piece.
+    #[must_use]
+    pub fn controls(&self, j: usize) -> Vec<(Vec3<Interval>, Interval)> {
+        let row = |c: &BernsteinSpans| c.spans.get(j).cloned().unwrap_or_default();
+        let ([x, y, z], w) = (self.g.each_ref().map(row), row(&self.w));
+        w.iter()
+            .zip(x.iter().zip(&y).zip(&z))
+            .map(|(&w, ((&x, &y), &z))| (Vec3::new(x, y, z) / w, w))
+            .collect()
+    }
+}
+
+/// A channel's every span, each read as [`SpanCoeffs`] reads one: the
+/// function is the channel over the whole domain. Channels of two degrees
+/// or two span counts refuse.
+impl FormTerm<Interval> for BernsteinSpans {
+    fn plus(&self, other: &Self) -> Self {
+        ch_add(self, other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        ch_sub(self, other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        ch_mul(self, other)
+    }
+
+    fn squared(&self) -> Self {
+        ch_square(self)
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        ch_scale_left(c, self)
+    }
+}
+
+/// One span's Bernstein row in certification arithmetic: each coefficient
+/// encloses the exact one, so the row's hull encloses the function over
+/// the span. Its products are [`bern_mul_row`]'s.
+#[derive(Clone)]
+struct SpanCoeffs(Vec<Interval>);
+
+impl SpanCoeffs {
+    /// Refused on rows of two degrees, whose sum by index is no function's:
+    /// a coefficient dropped would narrow the hull.
+    fn zip(&self, other: &Self, op: impl Fn(Interval, Interval) -> Interval) -> Self {
+        if self.0.len() != other.0.len() {
+            return Self(vec![Interval::refused(); self.0.len().max(other.0.len())]);
+        }
+        Self(
+            self.0
+                .iter()
+                .zip(&other.0)
+                .map(|(x, y)| op(*x, *y))
+                .collect(),
+        )
+    }
+}
+
+impl FormTerm<Interval> for SpanCoeffs {
+    fn plus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x + y)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x - y)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        Self(bern_mul_row(&self.0, &other.0))
+    }
+
+    fn squared(&self) -> Self {
+        Self(bern_square_row(&self.0))
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        Self(self.0.iter().map(|x| c * *x).collect())
+    }
+}
+
+/// [`canonical_composite`]'s form from the curve's homogeneous channels,
+/// span by span, so a span's form is a function of that span's rows
+/// alone: a torus's is posed as [`CanonicalSurface::pose`] reads the span at its
+/// coefficient brackets' middles.
+fn composite_along(
     g: &[BernsteinSpans; 3],
     w: &BernsteinSpans,
-    major: Interval,
-    minor: Interval,
+    surface: &CanonicalSurface,
 ) -> CompositeForm {
-    let degree = w.degree;
-    let four_r2 = Interval::point(4.0) * major.sqr();
-    let r2 = minor.sqr();
-    let lin = bern_weights(degree, degree);
-    let quad = bern_weights(2 * degree, 2 * degree);
-    let sq = |a: &[Interval]| bern_mul_row_with(a, a, &lin);
-    let (mut num, mut den) = (Vec::new(), Vec::new());
-    for (j, wj) in w.spans.iter().enumerate() {
-        let (gx, gy, gz) = (&g[0].spans[j], &g[1].spans[j], &g[2].spans[j]);
-        let middles = |row: &[Interval]| row.iter().map(|x| mid(*x)).collect::<Vec<_>>();
-        let pose = TorusPose::of(
-            [&middles(gx), &middles(gy), &middles(gz)],
-            &middles(wj),
-            (mid(major), mid(minor)),
-        );
-        let w2 = sq(wj);
-        let sz = sq(gz);
-        let row = match pose {
-            TorusPose::Centre => {
-                let (sx, sy) = (sq(gx), sq(gy));
-                let shifted: Vec<Interval> = (0..w2.len())
-                    .map(|i| (sx[i] + sy[i] + sz[i]) + (major.sqr() - r2) * w2[i])
-                    .collect();
-                let radial: Vec<Interval> = (0..w2.len()).map(|i| sx[i] + sy[i]).collect();
-                let first = bern_mul_row_with(&shifted, &shifted, &quad);
-                let second = bern_mul_row_with(&radial, &w2, &quad);
-                first
-                    .iter()
-                    .zip(&second)
-                    .map(|(a, b)| *a - four_r2 * *b)
-                    .collect()
-            }
-            TorusPose::Core(k) => {
-                let kx = (Interval::point(k[0]), Interval::point(k[1]));
-                let c = kx.0.sqr() + kx.1.sqr() - major.sqr() - r2;
-                let shift = |gd: &[Interval], kd: Interval| -> Vec<Interval> {
-                    gd.iter().zip(wj).map(|(g, w)| *g - kd * *w).collect()
-                };
-                let (px, py) = (shift(gx, kx.0), shift(gy, kx.1));
-                let two = Interval::point(2.0);
-                let dot: Vec<Interval> = px
-                    .iter()
-                    .zip(&py)
-                    .map(|(x, y)| two * kx.0 * *x + two * kx.1 * *y)
-                    .collect();
-                let dot_w = bern_mul_row_with(&dot, wj, &lin);
-                let (sx, sy) = (sq(&px), sq(&py));
-                let a: Vec<Interval> = (0..w2.len())
-                    .map(|i| c * w2[i] + dot_w[i] + (sx[i] + sy[i] + sz[i]))
-                    .collect();
-                let axial: Vec<Interval> = sz.iter().zip(&w2).map(|(z, w)| *z - r2 * *w).collect();
-                let a2 = bern_mul_row_with(&a, &a, &quad);
-                let tube = bern_mul_row_with(&axial, &w2, &quad);
-                a2.iter()
-                    .zip(&tube)
-                    .map(|(a, t)| *a + four_r2 * *t)
-                    .collect()
-            }
-        };
-        num.push(row);
-        den.push(bern_mul_row_with(&w2, &w2, &quad));
-    }
-    let shaped = |spans| BernsteinSpans {
-        degree: 4 * degree,
+    let (num, den) = (0..w.spans.len())
+        .map(|j| {
+            let row = |c: &BernsteinSpans| SpanCoeffs(c.spans[j].clone());
+            let ([x, y, z], w) = (g.each_ref().map(row), row(w));
+            let middles = |c: &SpanCoeffs| c.0.iter().map(|x| mid(*x)).collect::<Vec<_>>();
+            let pose = surface.pose(
+                [&middles(&x), &middles(&y), &middles(&z)],
+                &middles(&w),
+                mid,
+            );
+            let (num, Over(den)) = surface.along([&x, &y, &z], &Over(w), pose);
+            (num.0, den.0)
+        })
+        .unzip();
+    // The form's degree is the rows' own.
+    let shaped = |spans: Vec<Vec<Interval>>| BernsteinSpans {
+        degree: spans.first().map_or(0, |row| row.len().saturating_sub(1)),
         breaks: w.breaks.clone(),
         spans,
     };
@@ -1327,7 +1414,7 @@ fn torus_by_span(
 }
 
 /// A bracket's middle: the `f64` control data a span's torus pose is read
-/// from ([`TorusPose::of`]), NaN where it has none. The pose's anchor is built from it, and the
+/// from ([`CanonicalSurface::pose`]), NaN where it has none. The pose's anchor is built from it, and the
 /// form is the same polynomial whichever pose and anchor are read.
 fn mid(x: Interval) -> f64 {
     crate::interval::middle_of(x)
@@ -1350,6 +1437,17 @@ mod tests {
     use crate::spline::knots::{InteriorKnot, find_span_in};
     use crate::test_support::RawEnds as _;
     use num_bigint::BigInt;
+
+    /// **Rows of two degrees have no sum**: the row is refused, not cut to
+    /// the shorter, which would leave a hull without the coefficients cut.
+    #[test]
+    fn rows_of_two_degrees_have_no_sum() {
+        let row = |n: usize| SpanCoeffs(vec![Interval::point(1.0); n]);
+        for sum in [row(2).plus(&row(3)), row(3).minus(&row(2))] {
+            assert_eq!(sum.0.len(), 3);
+            assert!(sum.0.iter().all(|c| !c.is_certified()), "{:?}", sum.0);
+        }
+    }
 
     /// **A row squared is the general product, bit for bit**: rows of
     /// mixed signs, points, signed zeros, a straddle of zero, magnitudes
@@ -2063,7 +2161,8 @@ mod tests {
 
     #[test]
     fn cone_composite_vanishes_on_a_ruling_line() {
-        // Line through the apex at half-angle γ: exactly on the cone.
+        // Line through the apex at half-angle γ: exactly on the cone, whose
+        // form here is the canonical one over cos²γ.
         let kv = KnotVector::clamped(vec![0.0, 0.0, 3.0, 3.0], 1).unwrap();
         let (tg, l) = (0.75, 4.0);
         let coords = vec![
@@ -2074,15 +2173,13 @@ mod tests {
         let w = vec![1.0, 1.0];
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
-        let cone = ImplicitSurface::Cone {
-            apex: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            tan_half_angle: tg,
+        let cone = CanonicalSurface::Cone {
+            cos2: Interval::one(),
+            sin2: Interval::point(tg).sqr(),
         };
-        let form = implicit_composite(&data, &cone).unwrap();
+        let form = canonical_composite(&data, &cone).unwrap();
         let worst = assert_sound(&form, &kv, &w, &coords, |p| {
-            let q2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
-            q2 - (1.0 + tg.powi(2)) * p[2] * p[2]
+            p[0] * p[0] + p[1] * p[1] - tg.powi(2) * p[2] * p[2]
         });
         assert!(form.sup_bound() < 1e-12, "bound {:e}", form.sup_bound());
         assert!(worst <= form.sup_bound());
@@ -2134,13 +2231,11 @@ mod tests {
         let (kv, w, coords) = circle_fixture(big_r + small_r);
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
-        let torus = ImplicitSurface::Torus {
-            center: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 2.0], // non-unit on purpose
-            major_radius: big_r,
-            minor_radius: small_r,
+        let torus = CanonicalSurface::Torus {
+            major: Interval::point(big_r),
+            minor: Interval::point(small_r),
         };
-        let form = implicit_composite(&data, &torus).unwrap();
+        let form = canonical_composite(&data, &torus).unwrap();
         assert_sound(&form, &kv, &w, &coords, |p| {
             let q2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
             let c = q2 + big_r.powi(2) - small_r.powi(2);
@@ -2173,6 +2268,12 @@ mod tests {
         assert!(lin.sup_bound() <= 4.0 * worst.max(1.0));
     }
 
+    /// The binomials every one of which is one `f64`, as the retired
+    /// loops read them.
+    pub(super) fn exact_row(n: usize) -> &'static [f64] {
+        crate::spline::pieces::binomial_row(n).expect("a row an f64 holds")
+    }
+
     /// **The convolution this unit replaced, kept verbatim**: the body
     /// [`bern_mul_row`] had before the weight table existed, with the
     /// binomial rows read and interval arithmetic quotient formed inside the
@@ -2184,9 +2285,7 @@ mod tests {
     pub(super) fn bern_mul_row_base(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
         let da = a.len() - 1;
         let db = b.len() - 1;
-        let bin_a = binom_row(da);
-        let bin_b = binom_row(db);
-        let bin_ab = binom_row(da + db);
+        let (bin_a, bin_b, bin_ab) = (exact_row(da), exact_row(db), exact_row(da + db));
         let mut out = Vec::with_capacity(da + db + 1);
         for (k, bk) in bin_ab.iter().enumerate() {
             let mut acc = Interval::zero();
@@ -2224,8 +2323,8 @@ mod tests {
 
     /// **The production weights, read two corners, are the general
     /// product.** Every weight [`bern_weights`] serves for degrees
-    /// `0 ..= BINOM_EXACT_MAX / 2` each (the square whose every pair
-    /// has exact rows, `da + db <=` [`BINOM_EXACT_MAX`]) times operands drawn to provoke ties —
+    /// `0 ..= 28` each (the square whose every pair has exact rows), and
+    /// for pairs past them, times operands drawn to provoke ties —
     /// intervals over dyadic values with few significant bits (whose
     /// products are often exact), random doubles, values near the
     /// 2Prod floor and zeros, both signs — [`Interval::mul_nonneg`]
@@ -2252,19 +2351,18 @@ mod tests {
             }
         };
         let (mut n, mut shortcut) = (0usize, 0usize);
-        for da in 0..=BINOM_EXACT_MAX / 2 {
-            for db in 0..=BINOM_EXACT_MAX / 2 {
-                let table = bern_weights(da, db);
-                for k in 0..table.row_count() {
-                    for &w in table.row(k) {
-                        for _ in 0..4 {
-                            let (x0, x1) = (draw(&mut next), draw(&mut next));
-                            let x = Interval::from_bounds(x0.min(x1), x0.max(x1));
-                            let (got, want) = (x.mul_nonneg(w), x * w);
-                            assert!(same_bits(got, want), "({da}, {db}, {k}): {x:?} * {w:?}");
-                            n += 1;
-                            shortcut += usize::from(w.lo() < w.hi());
-                        }
+        let square = (0..=28).flat_map(|da| (0..=28).map(move |db| (da, db)));
+        for (da, db) in square.chain([(40, 40), (57, 3), (3, 57), (60, 65)]) {
+            let table = bern_weights(da, db);
+            for k in 0..table.row_count() {
+                for &w in table.row(k) {
+                    for _ in 0..4 {
+                        let (x0, x1) = (draw(&mut next), draw(&mut next));
+                        let x = Interval::from_bounds(x0.min(x1), x0.max(x1));
+                        let (got, want) = (x.mul_nonneg(w), x * w);
+                        assert!(same_bits(got, want), "({da}, {db}, {k}): {x:?} * {w:?}");
+                        n += 1;
+                        shortcut += usize::from(w.lo() < w.hi());
                     }
                 }
             }
@@ -2277,9 +2375,9 @@ mod tests {
 
     #[test]
     fn the_memoized_weight_table_is_the_recurrence_it_replaces_bitwise() {
-        // Every degree pair the kernel can produce, and then the
-        // straddle: `da + db` past the exactness cap (all-refused rows)
-        // and a single degree past it (the un-slotted path).
+        // Every degree pair a kernel-sized spline produces, then the
+        // last rows an `f64` holds, then pairs past them, among them a
+        // single degree past the memo's slots.
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         for da in 0..=12 {
             for db in 0..=12 {
@@ -2287,15 +2385,15 @@ mod tests {
             }
         }
         pairs.extend([
-            (BINOM_EXACT_MAX, 0),
-            (BINOM_EXACT_MAX - 1, 1),
+            (56, 0),
+            (55, 1),
             (27, 27),
             (28, 28),
             (28, 29),
-            (BINOM_EXACT_MAX, 1),
-            (BINOM_EXACT_MAX, BINOM_EXACT_MAX),
-            (BINOM_EXACT_MAX + 1, 0),
-            (BINOM_EXACT_MAX + 1, 3),
+            (56, 1),
+            (56, 56),
+            (57, 0),
+            (57, 3),
             (80, 2),
         ]);
         for (da, db) in pairs {
@@ -2304,7 +2402,6 @@ mod tests {
             // the convolution's: `lo(k) = k − db` clamped at zero.
             assert_eq!((table.da, table.db), (da, db), "pair at ({da}, {db})");
             assert_eq!(table.row_count(), da + db + 1, "row count at ({da}, {db})");
-            let refused = da + db > BINOM_EXACT_MAX;
             for k in 0..table.row_count() {
                 let lo = table.lo(k);
                 assert_eq!(lo, k.saturating_sub(db), "lo({k}) at ({da}, {db})");
@@ -2321,13 +2418,12 @@ mod tests {
                         "at({k}, {}) at ({da}, {db})",
                         lo + t
                     );
-                    // Past the cap the row is all-refused, and the memo
-                    // must carry the refusal rather than a rounded
-                    // weight (`binom_row`'s contract).
-                    assert_eq!(
-                        w.lo().is_nan() && w.hi().is_nan(),
-                        refused,
-                        "refusal at ({da}, {db}) k={k} i={}",
+                    assert!(
+                        w.is_certified()
+                            && 0.0 < w.lo()
+                            && w.lo() <= w.hi()
+                            && w.hi() < 1.0 + 1e-14,
+                        "a weight certifies at ({da}, {db}) k={k} i={}: {w:?}",
                         lo + t
                     );
                 }
@@ -2336,7 +2432,13 @@ mod tests {
             // product driven through the memo equals the pre-memo
             // convolution, coefficient for coefficient, bitwise. A
             // memo whose entries were merely re-typed from the builder
-            // would pass every assertion above and fail this one.
+            // would pass every assertion above and fail this one. Past
+            // the rows that loop read, the product's enclosure is
+            // `derivative`'s
+            // `both_bernstein_products_enclose_the_exact_rational_product`.
+            if da + db > 56 {
+                continue;
+            }
             let (a, b) = (sample_row(da, da + 1), sample_row(db, db + 3));
             let (got, want) = (bern_mul_row(&a, &b), bern_mul_row_base(&a, &b));
             assert_eq!(got.len(), want.len(), "row length at ({da}, {db})");
@@ -2345,6 +2447,37 @@ mod tests {
                     same_bits(*g, *w),
                     "memoized product ({da}, {db}) coefficient {k}: {g:?} vs {w:?}"
                 );
+            }
+        }
+    }
+
+    /// **Every weight of the table encloses its exact rational**
+    /// `C(da, i)·C(db, k−i)/C(da+db, k)`, below the binomials an `f64`
+    /// holds and past them, against Pascal's rows in exact integers.
+    #[test]
+    fn every_product_weight_encloses_its_exact_rational() {
+        let row = |n: usize| {
+            let mut row = vec![BigInt::from(1)];
+            for _ in 0..n {
+                let mut next = vec![BigInt::from(1)];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(BigInt::from(1));
+                row = next;
+            }
+            row
+        };
+        for (da, db) in [(5, 4), (28, 28), (30, 29), (57, 3), (64, 63), (90, 90)] {
+            let (a, b, over) = (row(da), row(db), row(da + db));
+            let table = bern_weights(da, db);
+            for (k, den) in over.iter().enumerate() {
+                for (t, w) in table.row(k).iter().enumerate() {
+                    let i = table.lo(k) + t;
+                    let exact = Q::new(&a[i] * &b[k - i], den.clone());
+                    assert!(
+                        exact.cmp_f64(w.lo()).is_ge() && exact.cmp_f64(w.hi()).is_le(),
+                        "({da}, {db}) at k = {k}, i = {i}: {w:?}"
+                    );
+                }
             }
         }
     }
@@ -2432,27 +2565,26 @@ mod tests {
         assert!(form.sup_bound().is_nan());
     }
 
-    /// MINOR-1 pin (adversarial review): the rows are exact through
-    /// `BINOM_EXACT_MAX` (differential vs `u128` integer arithmetic) and
-    /// refuse — all-NaN, never a rounded weight — beyond it. Row 57 is
-    /// the first holding an unrepresentable value, `C(57, 25)`.
+    /// The rows are exact points through 56 (differential vs `u128`
+    /// integer arithmetic) and enclose their integers past it, where a
+    /// rounded point would not. Row 57 is the first holding an
+    /// unrepresentable value, `C(57, 25)`.
     #[test]
-    fn binom_rows_are_exact_through_the_cap_and_nan_beyond_it() {
-        for n in 0..=BINOM_EXACT_MAX {
-            let row = binom_row(n);
+    fn binom_rows_are_points_where_an_f64_holds_them_and_enclosures_beyond() {
+        for n in 0..=125 {
             let mut exact: u128 = 1;
-            for (k, v) in row.iter().enumerate() {
+            for (k, v) in binom_row(n).iter().enumerate() {
                 if k > 0 {
                     exact = exact * (n as u128 - k as u128 + 1) / k as u128;
                 }
-                #[allow(clippy::cast_precision_loss)]
-                let e = exact as f64;
-                assert!(exact < (1u128 << 53), "C({n},{k}) not representable");
-                assert_eq!(v.to_bits(), e.to_bits(), "C({n},{k}): {v} vs {exact}");
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let (lo, hi) = (v.lo() as u128, v.hi() as u128);
+                assert!(lo <= exact && exact <= hi, "C({n},{k}): {v:?} vs {exact}");
+                assert!(n > 56 || lo == hi, "C({n},{k}) is a point: {v:?}");
             }
         }
-        assert!(binom_row(BINOM_EXACT_MAX + 1).iter().all(|v| v.is_nan()));
-        assert!(binom_row(80).iter().all(|v| v.is_nan()));
+        let first = binom_row(57)[25];
+        assert!(first.lo() < first.hi(), "C(57, 25) is no point: {first:?}");
     }
 
     /// **The rows the bounds were pinned on did not move.** Through
@@ -2460,8 +2592,7 @@ mod tests {
     /// multiplicative recurrence it was before the rows were formed in
     /// integers, `(row[k−1]·(n−k+1))/k` in that association. Every
     /// weight [`bern_weights`] builds from them, and so every pin they
-    /// fed, is the old one; the rows the recurrence refused (55 and 56)
-    /// are the only ones that change, from refused to served.
+    /// fed, is the old one.
     #[test]
     fn the_integer_rows_are_the_retired_recurrence_through_its_cap() {
         for n in 0..=54 {
@@ -2471,14 +2602,105 @@ mod tests {
             }
             let new = binom_row(n);
             for k in 0..=n {
-                assert_eq!(new[k].to_bits(), old[k].to_bits(), "C({n},{k})");
+                assert!(same_bits(new[k], Interval::point(old[k])), "C({n},{k})");
             }
         }
-        for n in [55, 56] {
-            assert!(
-                binom_row(n).iter().all(|v| v.is_finite()),
-                "row {n} is served"
-            );
+    }
+
+    /// **A curve cut from its own spans is the curve decomposed at the
+    /// cuts**, bit for bit: rows, control points and the composite of
+    /// every canonical form, on a rational cubic with a double knot, for
+    /// cuts in some spans and not in others; and its controls are each
+    /// piece's channels restricted alone, over their weight. Red under a
+    /// cut that keeps a cut span's form, or puts a fresh piece in another's
+    /// place.
+    #[test]
+    fn a_curve_cut_from_its_spans_is_the_curve_decomposed_at_the_cuts() {
+        let kv = KnotVector::clamped(
+            vec![0.0, 0.0, 0.0, 0.0, 0.2, 0.5, 0.5, 0.8, 1.0, 1.0, 1.0, 1.0],
+            3,
+        )
+        .unwrap();
+        let weights = [1.0, 0.7, 1.3, 0.9, 1.1, 0.8, 1.2, 1.0];
+        #[allow(clippy::cast_precision_loss)]
+        let coords: Vec<Vec<Interval>> = (0..3)
+            .map(|d| {
+                (0..8)
+                    .map(|i| Interval::point((1.7 * i as f64 + 2.3 * d as f64).sin() + 0.1))
+                    .collect()
+            })
+            .collect();
+        let data = CurveCertData::new(&kv, &weights, &coords).unwrap();
+        let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
+        let bits = |c: &BernsteinSpans| -> (Vec<u64>, Vec<(u64, u64, bool)>) {
+            (
+                c.breaks.iter().map(|b| b.to_bits()).collect(),
+                c.spans.iter().flatten().map(|&x| ends(x)).collect(),
+            )
+        };
+        let at = Interval::point;
+        let forms = [
+            CanonicalSurface::Plane,
+            CanonicalSurface::Cylinder { radius: at(0.9) },
+            CanonicalSurface::Sphere { radius: at(1.1) },
+            CanonicalSurface::Cone {
+                cos2: at(0.75),
+                sin2: at(0.25),
+            },
+            CanonicalSurface::Torus {
+                major: at(1.5),
+                minor: at(0.4),
+            },
+        ];
+        let channels = data.homogeneous().unwrap();
+        for cuts in [
+            vec![],
+            vec![0.1],
+            vec![0.3, 0.6, 0.7],
+            vec![0.05, 0.35, 0.65, 0.9],
+        ] {
+            let cut = data.clone().with_breaks(&cuts);
+            for form in &forms {
+                let rows = ComposedCurve::new(&kv, &weights, &coords, form)
+                    .unwrap()
+                    .cut(&cuts);
+                let direct = ComposedSpans::on(&kv, &channels, &pieces_of(&kv, &cuts), form);
+                let composite = rows.form();
+                for (got, want) in rows
+                    .g
+                    .iter()
+                    .chain([&rows.w])
+                    .zip(direct.g.iter().chain([&direct.w]))
+                {
+                    assert_eq!(bits(got), bits(want), "{form:?} at {cuts:?}: the rows");
+                }
+                let want = canonical_composite(&cut, form).unwrap();
+                assert_eq!(
+                    bits(&composite.num),
+                    bits(&want.num),
+                    "{form:?} at {cuts:?}"
+                );
+                assert_eq!(
+                    bits(&composite.den),
+                    bits(&want.den),
+                    "{form:?} at {cuts:?}"
+                );
+            }
+            let direct = ComposedSpans::on(&kv, &channels, &pieces_of(&kv, &cuts), &forms[0]);
+            let w = cut.weight_channel();
+            for j in 0..w.spans.len() {
+                let controls = direct.controls(j);
+                assert_eq!(controls.len(), 4, "piece {j}");
+                for d in 0..3 {
+                    let x = cut.weighted_channel(d);
+                    for (i, (c, wi)) in controls.iter().enumerate() {
+                        let got = [c.x, c.y, c.z][d];
+                        let want = x.spans[j][i] / w.spans[j][i];
+                        assert_eq!(ends(got), ends(want), "piece {j}, control {i}");
+                        assert_eq!(ends(*wi), ends(w.spans[j][i]), "piece {j}, weight {i}");
+                    }
+                }
+            }
         }
     }
 

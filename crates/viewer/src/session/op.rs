@@ -160,11 +160,14 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
+        /// The slots: one, or a vector's written components.
+        slots: Vec<SlotId>,
         /// The unit to write it in.
         unit: UnitDef,
     },
@@ -178,6 +181,15 @@ pub enum SessionOp {
         slot: SlotId,
         /// The expression source.
         text: String,
+    },
+    /// **Negate what a slot reads** ([`crate::props::negated_text`]), as one text
+    /// entered there: what it reads when this is carried out, so a value
+    /// typed before the press that asks for it is the one negated.
+    NegateSlot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
     },
     /// **Accept a typed value's offer** (`DocSession::offered`): the
     /// slot reads the offered variable, by one `SetParam` (or
@@ -753,6 +765,22 @@ pub enum SessionOp {
         /// The loop programs, in description order.
         loops: Vec<LoopProgram<Formula>>,
     },
+    /// **Insert one path** — New path's committed edit: a `Node::Path`
+    /// whose one chain is `chain`, written in the steps a profile's loops
+    /// are, and ending open. It reads nothing and is drawn on no frame:
+    /// its numbers are read only against each other, and a sweep that
+    /// reads it stands it on the sweep's profile. The picture draws it as
+    /// it draws a free profile, and the same editor writes its steps
+    /// ([`SessionOp::EditSteps`]).
+    ///
+    /// Whether the steps make a path yet is evaluation's to say, so a
+    /// chain with no leg inserts, and is unfinished. A chain that is a
+    /// whole loop's program refuses in the edit door's words
+    /// ([`Refusal::Edit`]).
+    AddPath {
+        /// The chain's program.
+        chain: LoopProgram<Formula>,
+    },
     /// **A datum** (D10 `[placement.datums]`): a bare frame inserted into
     /// `space` at its origin, every value zero, which the placement
     /// editor then places (create, then edit). A plane or an axis is
@@ -804,9 +832,9 @@ pub enum SessionOp {
         /// The loops, outer first, in the document's vocabulary.
         chains: Vec<pncad::trace::Chain>,
     },
-    /// **Write the profile editor's program over a committed
-    /// profile's** — the door each of its changes commits through. A
-    /// `node` that is not a `Node::Profile` refuses
+    /// **Write the profile editor's program over a committed profile's,
+    /// or a path's** — the door each of its changes commits through. A
+    /// `node` written in no steps ([`crate::sketch::steps_of`]) refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
     /// `loops` is the whole program as the editor holds it, lowered in
@@ -836,10 +864,10 @@ pub enum SessionOp {
     ///
     /// `base` is the program the editor was loaded from. A document
     /// whose program is no longer that one (compared by value) refuses
-    /// [`Refusal::ProfileEditStale`]: the editor's program was an edit
+    /// [`Refusal::StepsEditStale`]: the editor's program was an edit
     /// of one that is not there any more.
-    EditProfile {
-        /// The profile node.
+    EditSteps {
+        /// The profile or path node.
         node: RecipeNodeId,
         /// The committed program the editor's program was loaded
         /// from, as written ([`crate::sketch::written_program`]).
@@ -856,17 +884,18 @@ pub enum SessionOp {
     /// `Node::Profile` in this document refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
-    /// The extrude goes up the profile's own `+z`. The distance is a
-    /// depth: the door inserts what it is given, and a negative one
-    /// refuses at evaluation.
+    /// The extrude goes straight along the profile's own `z`, both its
+    /// slides the constant `0`. The distance is a signed depth: the door
+    /// inserts what it is given, and one that is zero refuses at
+    /// evaluation.
     AddExtrude {
         /// The profile node extruded.
         profile: RecipeNodeId,
         /// The extrusion depth (`Length`).
         distance: Formula,
     },
-    /// Insert one revolve of an existing profile node about an axis
-    /// line in the profile's own plane — what the revolve button
+    /// Insert one revolve of an existing profile node about a line in
+    /// the profile's coordinates — what the revolve button
     /// commits. It lands unplaced, drawn in its own space, as an
     /// extrude does.
     /// A wrong-kind profile pick refuses [`Refusal::WrongNodeKind`] at
@@ -874,11 +903,9 @@ pub enum SessionOp {
     AddRevolve {
         /// The profile node revolved.
         profile: RecipeNodeId,
-        /// A point on the axis, in the profile's 2-D coordinates
-        /// (`Length`).
-        axis_through: [Formula; 2],
-        /// The axis's heading from the profile's x axis (`Angle`).
-        axis_heading: Formula,
+        /// The line it turns about: along a straight piece, or the
+        /// profile's x or y axis moved.
+        axis: pncad::document::Pose2Def<Formula>,
         /// The sweep angle (`Angle`); the chrome's default is a full
         /// turn.
         angle: Formula,
@@ -945,8 +972,33 @@ pub enum SessionOp {
         /// Each later section's profile node and its station's moves,
         /// in skin order.
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        /// Which points of the sections join. The insert door mints the
+        /// strut ids.
+        matching: pncad::document::LoftMatch<Formula>,
         /// The v-direction interpolation degree (`Count`).
         v_degree: Formula,
+    },
+    /// **Insert one sweep of a profile along a path** — the sweep tool's
+    /// one committed action: a `Node::Sweep` carrying `profile`, rigid,
+    /// along `path`. The path starts at the profile's origin, square to
+    /// its plane, and its left is the direction `heading` in that plane.
+    /// It lands unplaced, drawn in the profile's own frame as an extrude
+    /// is, and is selected, so its heading is edited in its slot row
+    /// (create, then edit), and its path in the path's own editor.
+    ///
+    /// A `profile` that is no `Node::Profile`, or a `path` that is no
+    /// `Node::Path`, refuses [`Refusal::WrongNodeKind`] at the door. A
+    /// path that turns back on itself, and a section that is not wholly
+    /// outside a corner's bend, are the sweep's own refusals where it
+    /// evaluates (`NodeErrorKind::PathSweep`), on its badge.
+    AddSweep {
+        /// The profile node carried.
+        profile: RecipeNodeId,
+        /// The path node it is carried along.
+        path: RecipeNodeId,
+        /// Which way in the profile's plane the path's left points
+        /// (`Angle`).
+        heading: Formula,
     },
     /// Insert one boolean of existing bodies — the boolean tool's one
     /// committed action (GAUTH-4).
@@ -961,7 +1013,7 @@ pub enum SessionOp {
     ///
     /// **The result takes the operands' place where they were seen**
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
-    /// the first operand something reads so, in the spec's order, read
+    /// one of its operands, which one [`crate::lists::Plan`] says, read
     /// the boolean instead, and every other operand's `⊔` seats are
     /// dropped, in the same action. That takeover writes no placement: a
     /// combine of copies picked in the viewport reads the copies, which it hides
@@ -972,8 +1024,8 @@ pub enum SessionOp {
     ///
     /// **Operands in two spaces are related by a placement** (D10), and
     /// the op carries each one it writes ([`super::Relation`]), in the
-    /// one action: an operand nothing places is placed into the first's
-    /// space by the identity bundle, and a copy or a family is moved
+    /// one action, into the space where the boolean stands: an operand
+    /// nothing places is placed there by the identity bundle, and a copy or a family is moved
     /// there, its values as written. `relates` is what the pressing
     /// control names, so the door writes no other: an operand standing in
     /// another space that no relation carried brings in refuses
@@ -1141,6 +1193,12 @@ pub enum SessionOp {
     /// zero refuses at evaluation on the family's own badge — the same
     /// division of labour a degenerate profile takes, one rule for
     /// authored and hand-written documents.
+    ///
+    /// A pattern of a family, a pattern or one whose copies were each cut,
+    /// split or mirrored, is a grid, a family of its own keyed by the
+    /// repeated one's keys and its own index; the repeated one keeps its
+    /// keys, and both read one variable for its count
+    /// ([`crate::combine::KeyBinder`]).
     AddPattern {
         /// The body replicated.
         input: Operand,
@@ -1342,6 +1400,17 @@ pub enum SessionOp {
         node: RecipeNodeId,
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
+    },
+    /// **Write which points of a loft's sections join**: one
+    /// `DocEdit::SetLoftSections` that keeps every section and station,
+    /// and each strut that states its id, one undo. The match the loft has
+    /// is no action. Whether it joins every vertex once is the loft's own
+    /// refusal where it evaluates.
+    SetLoftMatch {
+        /// The loft.
+        node: RecipeNodeId,
+        /// Its match.
+        matching: pncad::document::LoftMatch<Formula>,
     },
     /// **Take a profile off the frame it is drawn on**: one
     /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
@@ -1730,6 +1799,7 @@ impl SessionOp {
     pub fn creates_a_node(&self) -> bool {
         match self {
             Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
@@ -1738,6 +1808,7 @@ impl SessionOp {
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1771,6 +1842,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -1806,10 +1878,11 @@ impl SessionOp {
             | Self::CommitFreeMove { .. }
             | Self::CancelFreeMove
             | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -1864,6 +1937,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -1892,15 +1966,17 @@ impl SessionOp {
             | Self::PlaceAndSetBundle { .. }
             | Self::NewDocument { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -1919,6 +1995,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2127,6 +2204,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2146,15 +2224,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2173,6 +2253,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2287,6 +2368,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2303,15 +2385,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2330,6 +2414,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2404,6 +2489,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2420,15 +2506,17 @@ impl SessionOp {
             | Self::SetBundle { .. }
             | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
+            | Self::AddPath { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
             | Self::AddHollowTube { .. }
             | Self::AddLoft { .. }
+            | Self::AddSweep { .. }
             | Self::AddBoolean { .. }
             | Self::AddSplit { .. }
             | Self::AddMirror { .. }
@@ -2447,6 +2535,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
@@ -2500,6 +2589,9 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
+    /// The line a revolve turns about, whole: along a piece of its
+    /// profile, or one of the profile's axes moved.
+    Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {
@@ -2656,6 +2748,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2677,6 +2772,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words

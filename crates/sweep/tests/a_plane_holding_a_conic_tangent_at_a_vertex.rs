@@ -27,10 +27,7 @@ fn cylinder(points: &[Point2<f64>], bulge: f64, tol: Tol) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: DEPTH,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(DEPTH, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -164,7 +161,7 @@ fn the_elliptic_piece_lands_on_the_side_of_its_bend_for_either_normal() {
         assert!(whole.body().is_some(), "{n:?}: the piece lands whole");
         let bent = verdicts
             .iter()
-            .filter(|v| v.predicate == "conic_bend_side" && v.sign == sign)
+            .filter(|v| v.predicate == geom_brep::ConicBendRead::Side.erased() && v.sign == sign)
             .count();
         assert!(
             bent >= 2,
@@ -233,7 +230,9 @@ fn a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend() {
             let n = Vec3::new(alpha.cos(), 0.0, alpha.sin()) * s;
             let (parts, verdicts) = split_reading(&body, o, n, tol);
             assert!(
-                verdicts.iter().any(|v| v.predicate == "conic_bend_side"),
+                verdicts
+                    .iter()
+                    .any(|v| v.predicate == geom_brep::ConicBendRead::Side.erased()),
                 "{alpha} {s}: the in-plane arc departure is read by its bend"
             );
             let held = hold_membership(
@@ -287,13 +286,15 @@ fn a_plane_just_off_a_quarter_arc_cap_leaves_the_cylinder_above() {
         assert!(
             verdicts
                 .iter()
-                .any(|v| v.predicate == "conic_bend_side" && v.sign == Sign::Positive),
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Side.erased()
+                    && v.sign == Sign::Positive),
             "m = {m}: the cap arcs bend Above"
         );
         assert!(
             !verdicts
                 .iter()
-                .any(|v| v.predicate == "conic_flat" && v.sign == Sign::Zero),
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Flat.erased()
+                    && v.sign == Sign::Zero),
             "m = {m}: a cap arc standing {m}·ε off the plane does not lie in it"
         );
     }

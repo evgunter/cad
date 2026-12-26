@@ -18,9 +18,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, ComputingTwist, DocumentId, EvalCounters, EvalOptions, Evaluation,
-    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload, evaluate,
+    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload,
     names::EntityKey, names::Entry,
 };
 use fixture::{len, on_frame, square};
@@ -40,6 +41,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -255,7 +257,7 @@ fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
     // A family of bodies: the bodies its read gathers, in member order.
     let mut gathered: Vec<Framed<f64>> = Vec::new();
     let value = match ev.stand(node) {
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+        Err(NodeStanding::NotInDocument { .. }) => {
             return None;
         }
         Ok(Stand::Value(value)) => Some(value),
@@ -451,16 +453,45 @@ fn same_carrier(
 }
 
 /// A document's product census as both runs gather it: every finding
-/// whole, its numbers masked, or the gather's refusal whole.
+/// whole, its numbers masked and each cell it cites said by its name, or
+/// the gather's refusal whole. Sorted, since the census walks a body's
+/// arena: an operation computed in a turned frame may build the same
+/// body with its cells in another order, so a key and the order say
+/// nothing of which cell a finding is about.
 fn census(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<String> {
-    match editor_core::product_recorded(doc, ev, Tol::witness()) {
-        Ok(product) => product
-            .census
-            .iter()
-            .map(|finding| masked(&format!("{finding:?}")))
-            .collect(),
-        Err(refusal) => vec![masked(&format!("gather refused: {refusal:?}"))],
+    let product = match editor_core::product_recorded(doc, ev, Tol::witness()) {
+        Ok(product) => product,
+        Err(refusal) => return vec![masked(&format!("gather refused: {refusal:?}"))],
+    };
+    let mut cells: Vec<(String, String)> = Vec::new();
+    for (name, entry) in product.names.iter() {
+        let held = match entry {
+            Entry::Unique(one) => core::slice::from_ref(one),
+            Entry::Tied(several) => several,
+        };
+        for cell in held {
+            let key = match cell.key {
+                EntityKey::Body => continue,
+                EntityKey::Face(f) => format!("{f:?}"),
+                EntityKey::Edge(e) => format!("{e:?}"),
+                EntityKey::Vertex(v) => format!("{v:?}"),
+            };
+            cells.push((key, format!("{name:?}")));
+        }
     }
+    let mut findings: Vec<String> = product
+        .census
+        .iter()
+        .map(|finding| {
+            cells
+                .iter()
+                .fold(masked(&format!("{finding:?}")), |said, (key, name)| {
+                    said.replace(key, name)
+                })
+        })
+        .collect();
+    findings.sort();
+    findings
 }
 
 /// **The computing frame is no part of meaning** (test 13). Every
@@ -895,6 +926,7 @@ fn a_copy_whose_cover_alone_is_past_the_box_refuses_at_its_placement_as_a_limit(
             first: profiles[0].into(),
             first_id: None,
             then: vec![up(profiles[1], 1.0), up(profiles[2], 2.0)],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::count(2),
         },
     );
@@ -999,7 +1031,7 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
 /// The `⊔`'s own ask is not this row's lever: a gather asks of each
 /// image read into its computing frame (`Framed::read_in`), a frame
 /// artefact that refuses two copies at +900 m and −900 m, a valid
-/// document (`work/onehome/a-gathers-box-ask-reads-each-image-in-its-computing-frame.md`).
+/// document (`work/onehome/an-operation-over-far-apart-copies-has-no-conditioned-computing-frame.md`).
 ///
 /// *Breaks if* the placement asks relative to an operand's frame, or no
 /// placement asks (then no node refuses, as on main before the door).
@@ -1062,6 +1094,7 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = |x: f64| editor_core::Frame {

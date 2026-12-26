@@ -58,10 +58,7 @@ fn cylinder() -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
@@ -107,7 +104,7 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 ///
 /// At ε 1e-6 the union stops before the rim, in both orders: a bound's
 /// side charged for the other sector's curvature
-/// (`bool_pierce_sector_side_curved`) reads the valid margin `1.397e-6`,
+/// (`topo::BoundSideRead::SectorSideCurved`) reads the valid margin `1.397e-6`,
 /// inside the band `[1e-6, 1e-5]`, and escalates `PierceCurvature`;
 /// asserted, margin and band. At the default ε and at 1e-12 the union
 /// passes that charge and stops at the description above.
@@ -121,8 +118,10 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     ];
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         for (order, _, got) in runs {
-            let in_band =
-                crate::common::escalation::in_band_on(&got, "bool_pierce_sector_side_curved");
+            let in_band = crate::common::escalation::in_band_on(
+                &got,
+                topo::BoundSideRead::SectorSideCurved.erased(),
+            );
             assert_eq!(
                 in_band.as_deref(),
                 Some("1.397e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),
@@ -170,6 +169,30 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
              disc and a tube wall: {got:?}"
         );
     }
+}
+
+/// **The cylinder's wall and each of the tube's clear by the two faces'
+/// own reading.** The tube stands on the rim and leaves the cylinder's
+/// wall there, so all of each wall but its first row stands past the end
+/// of the cylinder's face, whatever the two surfaces do above it. Red
+/// without that reading: a pair is refused at a tangency of the surfaces.
+#[test]
+fn the_tubes_walls_stand_past_the_cylinders_face() {
+    let (a, b) = (cylinder(), tube(Point3::new(1.5, 0.0, 3.0)));
+    let kind = |body: &topo::Body<f64>, face| body.face_surface(face).unwrap().kind();
+    let pairs: Vec<String> = topo::test_support::no_event_section_report(&a, &b, &[], tol())
+        .expect("the section pass reads every pair")
+        .into_iter()
+        .filter(|(fa, fb, _)| {
+            (kind(&a, *fa), kind(&b, *fb))
+                == (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Nurbs)
+        })
+        .map(|(_, _, verdict)| verdict)
+        .collect();
+    assert!(
+        !pairs.is_empty() && pairs.iter().all(|v| v == "Ok([Faces])"),
+        "{pairs:?}"
+    );
 }
 
 /// **The tube's sub-arc joints are edges, and smooth ones.** The tube

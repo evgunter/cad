@@ -11,7 +11,7 @@
 //! alone is no boundary ([`PropsError::LoopsWindChart`]), a seamless
 //! band is one this form does not fold
 //! ([`PropsError::NotIsoRectangle`]), and a ring wound with its face
-//! refuses (`props_ring_winding`).
+//! refuses (`geom_brep::FaceRead::RingWinding`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
@@ -19,10 +19,7 @@ use crate::shared::tol::band;
 use crate::shared::topo::edge;
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::props::{
-    LoopEdge, PropsError, boundary_material_sign, boundary_material_sign_loops, curved_face,
-    curved_face_loops,
-};
+use geom_brep::props::{LoopEdge, PropsError, curved_face, curved_face_loops};
 use std::f64::consts::{PI, TAU};
 
 const RR: f64 = 0.020;
@@ -111,21 +108,11 @@ fn a_loop_winding_the_torus_in_u_refuses() {
         curved_face(&s, &stair, geom_brep::FaceSense::ALONG, b),
         &winds,
     );
-    assert_refused(
-        "staircase side",
-        boundary_material_sign(&s, &stair, b),
-        &winds,
-    );
     let lower = vec![rim(0.2, 0.0, TAU, 0, 0)];
     let upper = vec![rim(0.7, TAU, 0.0, 1, 1)];
     assert_refused(
         "seamless band flux",
         curved_face_loops(&s, &[&lower, &upper], geom_brep::FaceSense::ALONG, b),
-        &BAND,
-    );
-    assert_refused(
-        "seamless band side",
-        boundary_material_sign_loops(&s, &[&lower, &upper], b),
         &BAND,
     );
 }
@@ -153,15 +140,10 @@ fn a_loop_winding_the_torus_in_v_refuses() {
         curved_face(&s, &stair, geom_brep::FaceSense::ALONG, b),
         &winds,
     );
-    assert_refused(
-        "staircase side",
-        boundary_material_sign(&s, &stair, b),
-        &winds,
-    );
 }
 
 /// **A ring is a hole only when wound against its face
-/// (`props_ring_winding`).** The rectangle `[0, 1.1] × [0.2, 0.7]` with
+/// (`geom_brep::FaceRead::RingWinding`).** The rectangle `[0, 1.1] × [0.2, 0.7]` with
 /// the hole `[0.3, 0.6] × [0.3, 0.5]`: wound against the outer loop it
 /// is subtracted, at the exact difference; handed the same way it
 /// would be ADDED, so it refuses.
@@ -199,9 +181,30 @@ fn a_torus_ring_wound_with_its_face_refuses() {
         matches!(flux, Err(PropsError::RingWoundWithFace)),
         "same-wound ring flux: {flux:?}"
     );
-    let side = boundary_material_sign_loops(&s, &[&outer, &same], b);
+}
+
+/// **The rest of a torus round two loops**: both run against the bit, the
+/// outer one as the hole does, and the face is the torus less both.
+#[test]
+fn the_rest_round_two_loops_is_the_torus_less_both() {
+    let (s, b) = (torus(), band());
+    let window = |(u0, u1): (f64, f64), at: u32| {
+        vec![
+            mer(u0, 0.3, 0.5, at, at + 1),
+            rim(0.5, u0, u1, at + 1, at + 2),
+            mer(u1, 0.5, 0.3, at + 2, at + 3),
+            rim(0.3, u1, u0, at + 3, at),
+        ]
+    };
+    let (one, two) = (window((0.3, 0.6), 0), window((1.0, 1.7), 10));
+    let rest = curved_face_loops(&s, &[&one, &two], geom_brep::FaceSense::ALONG, b).unwrap();
+    let area = 4.0 * PI * PI * RR * R0 - band_area(0.3, 0.3, 0.5) - band_area(0.7, 0.3, 0.5);
     assert!(
-        matches!(side, Err(PropsError::RingWoundWithFace)),
-        "same-wound ring side: {side:?}"
+        (rest.area - area).abs() <= 1e-12 * area,
+        "{} is {area}",
+        rest.area
     );
+    // Under the other bit the hole runs with its face.
+    let other = curved_face_loops(&s, &[&one, &two], geom_brep::FaceSense::AGAINST, b);
+    assert_eq!(other.map(|_| ()), Err(PropsError::RingWoundWithFace));
 }

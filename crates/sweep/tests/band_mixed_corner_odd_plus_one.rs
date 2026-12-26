@@ -35,7 +35,6 @@ use sweep::test_support::{assert_naming_totality, at_rest, corners, prism_at};
 use topo::solid_contain::{SolidContainment, point_in_solid};
 use topo::{Body, EdgeKey, validate_geometric};
 
-use crate::band_closed_mixed_chain_shapes::tightest_interval;
 use crate::band_mixed_corner::{
     P, Scalar, at, boreless, bowed_corner, disc_corner, edge, flush, flush_at, inset, inset_at,
     l_corner, l_prism, leaning, leaning_odd_and_one, tol, volume,
@@ -161,25 +160,6 @@ fn the_odd_edge_with_one_pair_edge_chamfers_at_its_closed_form() {
     right_angle_rows::<Interval>("Interval");
 }
 
-/// **What the inset corner at 120° does at `Interval` at ε 1e-12**: its
-/// second pair edge's trimline chord escalates its endpoint
-/// certificate, the enclosure of a coordinate read through the
-/// fixture's trigonometry being a hair wider than the band's zero. The
-/// same edge's pair mitre escalates at this same site, so it is the
-/// fixture's, not the rule's; the all-three corner escalates there too,
-/// at another site (`mixed host arc mef`, `carrier_matches_mapped_source`).
-/// Filed as
-/// `work/band/an-odd-plus-one-chamfer-at-an-inset-120-degree-corner-escalates-at-the-tightest-interval.md`.
-fn assert_endpoint_escalation<T: Scalar>(what: &str, got: Result<Blended<T>, BlendError>) {
-    let text = format!("{:?}", got.as_ref().map(|_| ()));
-    assert!(
-        text.contains("trimline mef")
-            && text.contains("Escalated { check: EndpointEnd")
-            && text.contains("carrier_endpoint_end"),
-        "{what}: at Interval at ε 1e-12 the trimline's endpoint escalates, got {text}"
-    );
-}
-
 /// The flush and inset corners at plan angles 60° and 120°, each pair
 /// edge, at scalar `T`.
 fn plan_angle_rows<T: Scalar + topo::CertifiedPolicy>(scalar: &str) {
@@ -192,10 +172,6 @@ fn plan_angle_rows<T: Scalar + topo::CertifiedPolicy>(scalar: &str) {
             let truth = sign * flush_form(phi, S, (l, 1.0));
             for (pair, which) in [(y, "first"), (z, "second")] {
                 let what = format!("{kind} at {deg:.0}°, {which} pair edge, {scalar}");
-                if tightest_interval::<T>() && kind == "inset" && which == "second" && deg > 90.0 {
-                    assert_endpoint_escalation(&what, chamfer(&body, &[odd, pair], S));
-                    continue;
-                }
                 builds(&body, &[odd, pair], (S, truth, 1, 3), &what);
             }
         }
@@ -409,14 +385,26 @@ fn the_odd_edge_with_one_other_refuses_the_fillet_and_an_oblique_shared_face() {
 /// supports the chamfer's arm does not cover, refuses
 /// `ChamferArmUnsupported` before the corner is read; the curved link
 /// (a frustum's arc, which the chamfer admits inside a chain over other
-/// supports) with the straight one refuses `ChainNotG1`, the two meeting
-/// at an angle. On the quarter-disc boss the curved link is the odd
-/// edge; on the bowed one a pair edge.
+/// supports) with the straight one turns at the corner. On the
+/// quarter-disc boss the curved link is the odd edge, the two round
+/// opposite ways, and the turn refuses `ChainNotG1`; on the bowed one it
+/// is a pair edge, the turn is one that builds, and what refuses is the
+/// bowed edge's other end, at a wall that does not hold its axis.
 #[test]
 fn a_curved_link_at_the_corner_refuses_the_chamfer_arm() {
-    for (what, body, o) in [
-        ("the curved odd link", disc_corner(), (0.0, -1.0, 0.0)),
-        ("the curved pair link", bowed_corner(), (0.0, 0.0, 0.0)),
+    for (what, body, o, turns) in [
+        (
+            "the curved odd link",
+            disc_corner(),
+            (0.0, -1.0, 0.0),
+            false,
+        ),
+        (
+            "the curved pair link",
+            bowed_corner(),
+            (0.0, 0.0, 0.0),
+            true,
+        ),
     ] {
         let es = at(&body, o);
         assert_eq!(es.len(), 3, "{what}: the corner's three edges");
@@ -424,6 +412,12 @@ fn a_curved_link_at_the_corner_refuses_the_chamfer_arm() {
             let got = chamfer(&body, &[es[i], es[j]], S);
             let typed = if j == 2 {
                 matches!(got, Err(BlendError::ChamferArmUnsupported { meet, .. }) if meet == sweep::blend::Meet::Edge(es[2]))
+            } else if turns {
+                let far = |v| {
+                    let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    (p.x, p.y, p.z) == (-1.0, 0.0, 0.0)
+                };
+                matches!(got, Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { vertex, .. })) if far(vertex))
             } else {
                 matches!(got, Err(BlendError::ChainNotG1 { .. }))
             };

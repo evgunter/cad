@@ -97,8 +97,8 @@ fn slow_variants() -> Vec<(&'static str, SymRules)> {
     ]
 }
 
-fn theorems_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<&'static str, (u64, u64)> {
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+fn theorems_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_default();
         match s.outcome {
@@ -132,7 +132,7 @@ fn documents(tol: Tol) -> Vec<(&'static str, ProfileDoc)> {
 /// A warm-up replay precedes the table because the shape report
 /// attributes decisions made outside any predicate scope to the LAST
 /// predicate name set on the thread (the unit's table shows this as the
-/// `AssertionRead::Bound` / `witness_at_mid_parameter` 9-count shift).
+/// `AssertionRead::Bound` / `geom_brep::CertifyRead::WitnessAtMid` 9-count shift).
 ///
 /// EVIDENCE-ONLY.
 #[test]
@@ -285,6 +285,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let disc = r.insert(Node::Extrude {
         profile: disc_profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -297,11 +298,12 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The bore joins the disc's space where it is drawn.
     let bore = r.against(disc, bore, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),

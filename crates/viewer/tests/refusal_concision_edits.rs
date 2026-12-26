@@ -238,6 +238,14 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "SourceBodyGone",
+            EditError::SourceBodyGone {
+                node: s(5, "Place"),
+                slot: SlotId::Operand(pncad::document::OperandSlot::Source),
+                source: Box::new(spoken_var()),
+            },
+        ),
+        (
             "AmbiguousOutput",
             EditError::AmbiguousOutput {
                 input: s(3, "Split"),
@@ -265,18 +273,21 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 slot: SlotId::Distance,
                 expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
                 found: Dimension::Angle,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
             "StructuralSlotNeedsStructuralEdit",
             EditError::StructuralSlotNeedsStructuralEdit {
                 slot: SlotId::VDegree,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
             "NotStructuralSlot",
             EditError::NotStructuralSlot {
                 slot: SlotId::Distance,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
@@ -827,6 +838,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
         (
             "JunctionCusp",
             P::JunctionCusp {
+                bound: None,
                 margin: l(1e-12),
                 arm: l(0.5),
             },
@@ -891,6 +903,7 @@ fn mate_faults() -> Vec<(&'static str, MateFault)> {
             MateFault::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),

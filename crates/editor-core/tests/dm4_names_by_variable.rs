@@ -52,6 +52,7 @@ fn step_split(at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let tool = plane_at(&doc, ext, at);
@@ -168,7 +169,8 @@ fn a_piece_whose_side_flips_leaves_its_reads_table_diagnosed_as_a_predicate_flip
                 diagnosis: Diagnosis::PredicateFlip { predicate, .. },
                 ..
             } => assert_eq!(
-                predicate, "split_vertex_side",
+                predicate,
+                topo::SplitClassifyRead::VertexSide.erased(),
                 "the split's own classification of the riser's vertices"
             ),
             other => panic!("the upper half's read: a predicate flip, not {other:?}"),
@@ -514,11 +516,15 @@ fn a_node_named_alone_reads_its_one_named_output_in_a_name_door() {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: fixture::ang(std::f64::consts::TAU),
         },
     );
@@ -548,6 +554,7 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
     let ext = |p: RecipeNodeId| Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     };
     let (doc, a) = insert(doc, ext(pa));
     let (doc, b) = insert(doc, ext(pb));
@@ -618,6 +625,7 @@ fn cube_and_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, moved) = fixture::xform(doc, cube, [0.0, 0.0, 2.0], [0.0, 0.0, 1.0], 0.0);

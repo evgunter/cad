@@ -26,7 +26,7 @@ use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache, SurfacePair};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use topo::construction::Rechart;
+use topo::construction::{Rechart, Redescription};
 use topo::{Body, Pcurve};
 
 /// `face` onto a fresh chart, `surface`, outward-facing. Every edge the
@@ -43,7 +43,7 @@ fn recharted(
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
-    for (edge, spec) in &mut specs {
+    for (edge, description) in &mut specs {
         let e = body.get_edge(*edge).unwrap();
         let (he, other) = [e.he_plus, e.he_minus]
             .into_iter()
@@ -52,10 +52,11 @@ fn recharted(
             .unwrap();
         let mut image = EdgeDescriptionSpec::chart(body.get_face(other).unwrap().surface);
         if let EdgeDescriptionSpec::Chart { image: slot, .. } = &mut image {
-            *slot = body.pcurve(he).map(|row| row.pcurve().clone());
+            *slot = body.pcurve(he).map(|row| Box::new(row.pcurve().clone()));
         }
-        spec.description = image;
+        *description = image;
     }
+    let specs = Redescription::keeping_curves(specs);
     Ok(body.set_face_surfaces_describing(charts, &specs, tol)?[0])
 }
 
@@ -75,10 +76,16 @@ fn prism(scale: f64) -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("prism builds")
+    .body
+    .into_body()
 }
 
 fn is_flat(body: &Body<f64>, key: topo::SurfaceKey, scale: f64) -> bool {
@@ -187,7 +194,7 @@ fn main() {
                 pair: SurfacePair::new(plane, new_key),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },

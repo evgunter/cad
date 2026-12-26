@@ -14,7 +14,9 @@
 //!
 //! 1. **In-band / invalid outcomes** — a recorded `indeterminate` is a
 //!    margin INSIDE the ambiguity band `(ε, Kε)` (maximal fragility;
-//!    the kernel refused typed), an `invalid` is a poisoned margin.
+//!    the kernel refused typed), an `invalid` is a poisoned margin. So is
+//!    a length read `within` the band and past ε: its margin is in band,
+//!    whatever its reader made of it, and it answered.
 //! 2. **Band proximity** (the spec's "within 10^2 of the ambient band
 //!    at ANY supported ε row" — the sweep runs all three supported ε
 //!    rows, so every row is linted at its own recorded band):
@@ -25,7 +27,8 @@
 //!    below the coincidence threshold (`|m| > ε / 10²`). **The zero
 //!    arm is a tally, not a finding** ([`zero_arm_usage`]): the CLI
 //!    prints how much of ε each such predicate uses, per file, and
-//!    fails nothing on it. The definite arm gates.
+//!    fails nothing on it; a zero past ε is a claim held on its allowed
+//!    side, and is not tallied. The definite arm gates.
 //! 3. **Below the baseline floor** — a definite non-zero margin
 //!    smaller than [`BASELINE_FLOOR_MARGIN`], the bottom edge of the
 //!    committed baseline's ε-INDEPENDENT distribution (see "Threshold
@@ -332,7 +335,7 @@ pub const BASELINE_FLOOR_MARGIN: f64 = 4.0e-5;
 /// in its own enclosing function, or that binding stops being
 /// `QUAD_TARGET_LEN_FACTOR * eps` (rule (4)'s premise, not just its
 /// key); if a mint acquires such a margin and is neither rostered nor
-/// excused there by name; or if any `classify_len_as` in those files drops
+/// excused there by name; or if any `k_stats::decide` in those files drops
 /// out of the parse.
 ///
 /// **What no test here can see** is a predicate the kernel adds to this
@@ -484,6 +487,9 @@ pub fn proximity_above_threshold(band_escalate: f64) -> f64 {
 pub enum Reason {
     /// Outcome `indeterminate`: the margin landed INSIDE the band.
     InBand,
+    /// Outcome `within`, past ε: a length IN the band that its reader
+    /// asked only whether it lies past it, so nothing refused.
+    LengthInBand,
     /// Outcome `invalid`: poisoned margin.
     Invalid,
     /// Definite margin within [`PROXIMITY_FACTOR`] of `band_escalate`.
@@ -499,8 +505,8 @@ impl Reason {
     /// **Which RULE this reason belongs to, as the CLI tallies it.**
     ///
     /// The distinction is load-bearing since M10-6: rule 1 detects a
-    /// margin the run could not decide at all (`indeterminate`) or a
-    /// poisoned one (`invalid`) — a defect wherever it appears, and
+    /// margin in the band, undecided (`indeterminate`) or a length read as
+    /// within it (`within`), or a poisoned one (`invalid`) — a defect wherever it appears, and
     /// the trigger ERROR-DESIGN E6 names for re-opening the K
     /// question. Rules 2 and 3 detect margins that are DECIDED but sit
     /// near a threshold or below a calibrated floor — a statement
@@ -515,7 +521,7 @@ impl Reason {
     /// the trigger, so nothing offers that.
     pub fn rule(self) -> u8 {
         match self {
-            Self::InBand | Self::Invalid => 1,
+            Self::InBand | Self::LengthInBand | Self::Invalid => 1,
             Self::NearBandAbove => 2,
             Self::BelowBaselineFloor | Self::BelowEpsCoupledFloor => 3,
         }
@@ -523,8 +529,9 @@ impl Reason {
 
     /// Every reason, for tallying — so a per-rule count cannot silently
     /// omit a variant the enum grows.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::InBand,
+        Self::LengthInBand,
         Self::Invalid,
         Self::NearBandAbove,
         Self::BelowBaselineFloor,
@@ -536,6 +543,7 @@ impl core::fmt::Display for Reason {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let s = match self {
             Reason::InBand => "IN the ambiguity band (indeterminate outcome)",
+            Reason::LengthInBand => "a length IN the ambiguity band, read as within it",
             Reason::Invalid => "invalid (poisoned) margin",
             Reason::NearBandAbove => "definite within 10^2 of the escalation threshold",
             Reason::BelowBaselineFloor => "definite below the baseline distribution's floor (4e-5)",
@@ -556,10 +564,23 @@ impl core::fmt::Display for Reason {
 /// on a metre-scale scene. Its usage of ε is a fact about the scene and
 /// the ε row, so the CLI prints it ([`Scan::zero_arm`]) and fails
 /// nothing on it. Rule (2)'s definite arm is a [`Reason`] and gates.
+///
+/// A length read `within` the band (`geom_core`'s `decide_past`) is one of
+/// these up to ε, and past it a finding ([`Reason::LengthInBand`]).
+///
+/// **A zero past `band_zero` is no reading of ε**, and is left out. Only
+/// a claim on a bound makes one (`geom_core`'s `decide_bound`): a margin
+/// between ε and K·ε on the allowed side holds its claim, and a claim's
+/// band stands on the failing side alone, so nothing was near a threshold
+/// there and no K moves the answer. Every other zero is `|m| ≤ band_zero`
+/// by the classifier. The row still counts in [`Scan::scanned`].
 #[must_use]
 pub fn zero_arm_usage(margin: f64, band_zero: f64, outcome: &str) -> Option<f64> {
     let m = margin.abs();
-    (outcome == "zero" && band_zero >= AMBIENT_BAND_MIN && m > band_zero / PROXIMITY_FACTOR)
+    (matches!(outcome, "zero" | "within")
+        && band_zero >= AMBIENT_BAND_MIN
+        && m > band_zero / PROXIMITY_FACTOR
+        && m <= band_zero)
         .then(|| m / band_zero)
 }
 
@@ -659,10 +680,11 @@ const EXPECTED_HEADER: &str = "shape,predicate,margin,band_zero,band_escalate,ou
 /// `tests::the_accepted_outcomes_are_exactly_the_recorders` pins this
 /// list against `SampleOutcome::ALL` variant by variant, so the next
 /// variant reds a test here instead of silently disarming a gate.
-pub const ACCEPTED_OUTCOMES: [&str; 6] = [
+pub const ACCEPTED_OUTCOMES: [&str; 7] = [
     "zero",
     "positive",
     "negative",
+    "within",
     "indeterminate",
     "invalid",
     "symbolic",
@@ -816,6 +838,12 @@ pub fn lint_sample_under(
         // Rule (2)'s zero arm reads these, as a tally and for every
         // family alike: `zero_arm_usage`.
         "zero" => {}
+        // Up to ε it is a zero as any other, and the zero arm's.
+        "within" => {
+            if m > band_zero {
+                reasons.push(Reason::LengthInBand);
+            }
+        }
         // **Never a rule sample, and not because it is uninteresting.**
         // A `symbolic` row is a decision the symbolic identity tier
         // answered (ERROR-DESIGN E12): the margin's expression is zero
@@ -854,7 +882,8 @@ pub fn lint_sample_under(
 ///
 /// # Errors
 ///
-/// The first malformed line — bad column count, unparseable float, an
+/// A text with no header line at all (a dump that died before it wrote
+/// one), or the first malformed line — bad column count, unparseable float, an
 /// UNKNOWN outcome string, or a float outside its column's policy
 /// (`Admissible`) — harness breakage. A FINDING is never an `Err`: it
 /// comes back in [`Scan::flags`], and the CLI turns it into its own
@@ -880,6 +909,12 @@ pub fn lint_csv_ruled(
     let mut symbolic = 0usize;
     let mut proximity_capped = None;
     let mut unruled = vec![0usize; ruled.len()];
+    if text.is_empty() {
+        return Err(ParseError {
+            line: 1,
+            text: "empty file".to_string(),
+        });
+    }
     for (i, line) in text.lines().enumerate() {
         if i == 0 {
             if line != EXPECTED_HEADER {
@@ -1334,6 +1369,7 @@ mod tests {
         assert_eq!(flags[0].predicate, "p2");
         assert_eq!(flags[0].reasons, vec![Reason::InBand]);
         assert!(lint_csv("bad header\n").is_err());
+        assert!(lint_csv("").is_err(), "no header is no sweep");
         // MIN-2 pin: a typo'd outcome must FAIL the row, not score
         // silently clean.
         assert!(
@@ -1531,18 +1567,21 @@ mod tests {
                 "{r:?} claims rule {rule}, which is not one the CLI tallies"
             );
         }
-        // Rule 1 is exactly the two undecided outcomes: the trigger E6
-        // names. If this pair ever grows, the driver row's recorded
+        // Rule 1 is exactly the margins in band and the poisoned ones: the
+        // trigger E6 names. If this pair ever grows, the driver row's recorded
         // justification has to be re-read, so it is pinned here.
         let rule1: Vec<Reason> = Reason::ALL.into_iter().filter(|r| r.rule() == 1).collect();
-        assert_eq!(rule1, vec![Reason::InBand, Reason::Invalid]);
+        assert_eq!(
+            rule1,
+            vec![Reason::InBand, Reason::LengthInBand, Reason::Invalid]
+        );
         // And `ALL` really is every variant: a missing one would make
         // the tally under-count without failing anything.
         let mut seen = std::collections::BTreeSet::new();
         for r in Reason::ALL {
             assert!(seen.insert(format!("{r:?}")), "{r:?} listed twice in ALL");
         }
-        assert_eq!(seen.len(), 5, "Reason::ALL must list every variant");
+        assert_eq!(seen.len(), 6, "Reason::ALL must list every variant");
     }
 
     /// An `indeterminate` row is rule 1 and a merely-near-threshold row

@@ -72,7 +72,7 @@ fn plane_outward(body: &Body<f64>, f: FaceKey) -> Vec3<f64> {
 }
 
 /// The reading of whichever clearance predicate refused, by name.
-fn refusal(err: BlendError) -> (&'static str, Sign, f64) {
+fn refusal(err: BlendError) -> (geom_core::Predicate, Sign, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,
@@ -182,16 +182,9 @@ fn dimpled_plate(rho: f64, a: f64, cx: f64, cy: f64) -> (Body<f64>, Vec<EdgeKey>
     let pf = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the rounded rectangle validates with its joints declared");
-    let plate = extrude(
-        &pf,
-        Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the plate extrudes")
-    .body;
+    let plate = extrude(&pf, Extrusion::straight(0.4, ExtrudeSide::Along), tol())
+        .expect("the plate extrudes")
+        .body;
     let made = keyed::realized(
         BooleanOp::Subtract,
         &plate,
@@ -271,7 +264,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -322,7 +315,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -583,7 +576,7 @@ mod recorded {
                 .expect("carves");
                 let mut margins: Vec<f64> = k_stats::take_samples()
                     .iter()
-                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.key())
+                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.erased())
                     .map(|s| s.margin)
                     .collect();
                 margins.sort_by(f64::total_cmp);

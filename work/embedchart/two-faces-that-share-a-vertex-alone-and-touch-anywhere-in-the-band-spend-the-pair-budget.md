@@ -70,8 +70,8 @@ These are candidates, not weighed.
   alone, which would name the edge or part that never leaves the band.
 - Or a typed refusal where a routed vertex-alone pair splits along a
   line of the other face, within the band at every depth: the shape of
-  the sibling row
-  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
+  `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`,
+  merged below.
   This one needs no design choice: a routed pair of faces that share a
   vertex alone that stays within the band along a line of the other
   face at every depth refuses typed, naming the faces and the vertex,
@@ -86,3 +86,38 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
 ## 2026-12-23: the fin crown's row again (EMBED orchestrator)
 
 `every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` still lists it at 20 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
+
+**Slower on 2026-12-25.** The same row was still running after 2 h 31 min at
+`25653778f81`, with no verdict, on a loaded box. Crown 0 took 228 s at rest and
+205 s turned at `eceb1b21f0e`, 214 s and 208 s at `25653778f81`; crown 84 took
+96 s and 113 s at rest. So PR 10905, which is between the two, did not do it:
+the pairs asked are equal, and none reads `Embedded`. How much of the rise over
+48 to 73 s is the box is not separated, and no merge is named.
+
+## 2026-12-23: the slanted rims row spends the pair budget at ε 1e-6 (GREEN lane C)
+
+`sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses` (slow set, added by #9557) stops at ε 1e-6 on nightly run 51255719130 (main `d35fffba5b`), the first night whose 1e-6 leg reached it:
+
+    tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(5v1), b: FaceKey(8v7) })
+
+where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`). The two faces share the rods' crossing alone, so this is this row's cost class on its own witness. It passes at the default ε and at 1e-12. It is pinned at this stop at 1e-6 (GREEN), so it goes red the day the pair refuses at the vertex there or stops otherwise.
+
+## Merged from `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order` (2026-12-24)
+
+**The typed refusal beside the vertex.** Two walls whose rims are tangent at
+the one vertex they share have tangent cones that share the rims' tangent
+line, so no plane through the vertex parts them at first order, and every
+cell that holds the vertex reads the same. Should such a pair refuse at the
+root, as the second-order arm, instead of being split to the depth floor and
+refused `Departure`? A separator that vanishes on both rims exists only where
+the two circles are one plane or one sphere as stored, so no reading of that
+kind holds in every pose.
+
+**The witness that is left**: `sweep::all
+sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
+Since PR 9557 its `A ∪ B` and its `B − A` each refuse `Uncertified { Vertex,
+Departure }` at all 9 tilts. The pairs are the two tangent walls (the inner
+rod's and the outer's) and a cap against the other rod's wall, all tangent at
+the vertex to second order. The cylinder tests and
+`a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the
+first witnesses, stopped refusing `Departure` by 2026-12-17.

@@ -424,6 +424,7 @@ fn a_pattern_of_a_body_picked_as_itself_re_points_no_placement() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(A[2]),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1133,9 +1134,9 @@ fn a_refused_re_pick_says_the_doors_refusal_and_records_nothing() {
 /// writes a read's role, the same dry run admits the pick.
 #[test]
 fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
-    tools.open_repick(repick.clone());
+    tools.open_repick(aimed.repick.clone());
     assert_eq!(
         tools.pick_kinds(),
         viewer::pickindex::PickKinds::FacesOnly,
@@ -1667,12 +1668,11 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
 }
 
-/// **A pattern stands, and is no one body to step clear of**
-/// (`combine::step_clear_of`): its standing reads `built`, so a family
-/// is `NotOneBody`, named, never `NoValue` as if it had failed.
+/// **A pattern's members are cleared together**
+/// (`combine::step_clear_of`), so a pattern of it stands clear of it whole.
+/// Red if the step clears one member, or the pattern is refused as no body.
 #[test]
-fn a_patterns_step_clear_is_not_one_body_not_no_value() {
-    use viewer::combine::StepClearFault;
+fn a_patterns_step_clears_all_of_it() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let body = common::xy_box_in(&mut session, A);
@@ -1689,17 +1689,17 @@ fn a_patterns_step_clear_is_not_one_body_not_no_value() {
     );
     session.pump();
     let (doc, eval) = session.landed_pair().expect("the pattern landed");
-    let input: Operand = pattern.into();
-    let fault = viewer::combine::step_clear_of(doc, eval, &input, tol)
-        .expect_err("a family is no one body");
+    let step = |of: Operand| {
+        viewer::combine::step_clear_of(doc, eval, &of, tol).expect("it has a width to clear")
+    };
+    let (alone, row) = (step(body.into()), step(pattern.into()));
+    // Two boxes 50 mm apart: the row is one box and that step wide.
+    let wide = A[0] + 0.05;
+    assert!(alone > A[0] && alone < 0.05 + A[0], "one box: {alone}");
     assert!(
-        matches!(&fault, StepClearFault::NotOneBody { .. }),
-        "a built family is not one body, and has a value: {fault:?}"
+        row > wide && row < 1.5 * wide,
+        "the row, {wide} wide: {row}"
     );
-    // The body it repeats is one body, and clears.
-    let step =
-        viewer::combine::step_clear_of(doc, eval, &body.into(), tol).expect("the box is one body");
-    assert!(step > 0.0, "the box has a width: {step}");
 }
 
 /// **∅ has no material to step clear of, and the step says so**
@@ -3131,16 +3131,24 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Mirror => tools.mirror().is_some(),
         ToolKind::Assertion => tools.assertion().is_some(),
         ToolKind::Loft => tools.loft().is_some(),
+        ToolKind::Sweep => tools.sweep().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
+        ToolKind::RevolveAxis => tools.axis().is_some(),
         ToolKind::ProfileOnFace => tools.on_face().is_some(),
     })
 }
 
-/// **The re-pick tool opened on a live split's plane**: the one kind
-/// [`Tools::open`] does not open, since it holds a pick for a slot it
-/// is opened on ([`Tools::open_repick`]).
-fn a_split_plane_repick() -> viewer::combine::RepickTool {
+/// **The two kinds [`Tools::open`] does not open**, each opened on what
+/// it picks for: the re-pick tool on a live split's plane
+/// ([`Tools::open_repick`]), and the axis tool on a profile
+/// ([`Tools::open_axis`]).
+struct Aimed {
+    repick: viewer::combine::RepickTool,
+    axis: viewer::axispick::AxisTool,
+}
+
+fn aimed_tools() -> Aimed {
     let tol = Tol::witness();
     let mut session = session(tol);
     let block = common::xy_box_in(&mut session, A);
@@ -3152,19 +3160,23 @@ fn a_split_plane_repick() -> viewer::combine::RepickTool {
             plane,
         },
     );
-    viewer::combine::RepickTool::aimed(
-        session.committed_doc(),
-        split,
-        OperandSlot::Tool,
-        session.tol(),
-    )
-    .expect("a split's plane re-picks")
+    let doc = session.committed_doc();
+    let repick = viewer::combine::RepickTool::aimed(doc, split, OperandSlot::Tool, session.tol())
+        .expect("a split's plane re-picks");
+    let profile = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+        .expect("the box's profile");
+    Aimed {
+        repick,
+        axis: viewer::axispick::AxisTool::revolving(doc, profile),
+    }
 }
 
-/// Open `kind`, the re-pick tool on `repick`'s slot.
-fn open_kind(tools: &mut Tools, kind: ToolKind, repick: &viewer::combine::RepickTool) {
+/// Open `kind`, on what `aimed` holds for it.
+fn open_kind(tools: &mut Tools, kind: ToolKind, aimed: &Aimed) {
     match kind {
-        ToolKind::Repick => tools.open_repick(repick.clone()),
+        ToolKind::Repick => tools.open_repick(aimed.repick.clone()),
+        ToolKind::RevolveAxis => tools.open_axis(aimed.axis.clone()),
         _ => tools.open(kind),
     }
 }
@@ -3174,7 +3186,7 @@ fn open_kind(tools: &mut Tools, kind: ToolKind, repick: &viewer::combine::Repick
 /// whichever was open.
 #[test]
 fn only_one_modal_tool_is_open_at_a_time() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
     assert_eq!(
         open_flags(&tools),
@@ -3183,8 +3195,8 @@ fn only_one_modal_tool_is_open_at_a_time() {
     );
     for opened in ToolKind::ALL {
         for previous in ToolKind::ALL {
-            open_kind(&mut tools, previous, &repick);
-            open_kind(&mut tools, opened, &repick);
+            open_kind(&mut tools, previous, &aimed);
+            open_kind(&mut tools, opened, &aimed);
             assert_eq!(
                 tools.open_kind(),
                 Some(opened),
@@ -3271,10 +3283,11 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let right = |wanted: NodeKindWanted| match wanted {
         NodeKindWanted::Body => body,
         NodeKindWanted::Profile => profile,
+        NodeKindWanted::Path => unreachable!("no op here seats a path beside another seat"),
         NodeKindWanted::Instances => pattern,
     };
     let wrong = |wanted: NodeKindWanted| match wanted {
-        NodeKindWanted::Body => profile,
+        NodeKindWanted::Body | NodeKindWanted::Path => profile,
         NodeKindWanted::Profile => body,
         // The near miss the part selector has is a split: both are
         // several bodies, and a split's are read by port, not picked.
@@ -3346,6 +3359,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     (profile, slid(0.01)),
                     (filled(Seat::LoftSection), slid(0.02)),
                 ],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
             },
             // No face opened: the sealed hollow, so the refusal is
@@ -3368,6 +3382,15 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                 slot: OperandSlot::Profile,
                 pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
                     Seat::Profile,
+                )))),
+            },
+            // The pick is judged by the slot's kind before the node is
+            // asked for its slot.
+            Seat::Path => SessionOp::Repick {
+                node: extrude,
+                slot: OperandSlot::Path,
+                pick: viewer::session::Repicked::Read(BodyRead::plain(Operand::from(filled(
+                    Seat::Path,
                 )))),
             },
             Seat::Referenced => SessionOp::Repick {
@@ -3409,6 +3432,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let out = session.perform(SessionOp::AddLoft {
         first: body,
         then: vec![(profile, slid(0.01))],
+        matching: pncad::document::LoftMatch::InOrder,
         v_degree: Formula::count(1),
     });
     assert!(
@@ -3664,7 +3688,8 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
 /// different tool authors — or one no tool does — closes nothing.
 #[test]
 fn a_tool_closes_on_its_own_committed_edit() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
+    let a_line = viewer::axispick::ProfileLine::Axis(pncad::document::SketchAxis::X);
     let edits = [
         (
             ToolKind::Boolean,
@@ -3713,11 +3738,27 @@ fn a_tool_closes_on_its_own_committed_edit() {
         (
             ToolKind::Repick,
             SessionOp::Repick {
-                node: repick.node(),
-                slot: repick.slot(),
+                node: aimed.repick.node(),
+                slot: aimed.repick.slot(),
                 pick: viewer::session::Repicked::Plane(viewer::session::ToolPlane::Face(end_cap(
                     RecipeNodeId::new(0, tagged(1)),
                 ))),
+            },
+        ),
+        (
+            ToolKind::RevolveAxis,
+            SessionOp::AddRevolve {
+                profile: RecipeNodeId::new(0, tagged(1)),
+                axis: a_line.def(),
+                angle: ang(1.0),
+            },
+        ),
+        (
+            ToolKind::RevolveAxis,
+            SessionOp::Repick {
+                node: RecipeNodeId::new(0, tagged(1)),
+                slot: OperandSlot::AxisLine,
+                pick: viewer::session::Repicked::Line(a_line.def()),
             },
         ),
     ];
@@ -3737,7 +3778,7 @@ fn a_tool_closes_on_its_own_committed_edit() {
     let mut tools = Tools::new();
     for (author, op) in edits.iter().chain(&labelled) {
         for open in ToolKind::ALL {
-            open_kind(&mut tools, open, &repick);
+            open_kind(&mut tools, open, &aimed);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
             assert_eq!(
                 tools.commits_open_tool(op),
@@ -3753,19 +3794,10 @@ fn a_tool_closes_on_its_own_committed_edit() {
             profile: RecipeNodeId::new(0, tagged(1)),
             distance: len(0.01),
         },
-        SessionOp::AddRevolve {
-            profile: RecipeNodeId::new(0, tagged(1)),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
-            angle: ang(1.0),
-        },
         SessionOp::Undo,
     ] {
         for open in ToolKind::ALL {
-            open_kind(&mut tools, open, &repick);
+            open_kind(&mut tools, open, &aimed);
             assert!(!tools.commits_open_tool(&op), "{op:?} with {open:?} open");
         }
     }
@@ -3806,6 +3838,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3822,6 +3855,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile_b.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3881,6 +3915,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.004),
+                slide: pncad::document::straight(),
             },
         ),
         (
@@ -3889,11 +3924,15 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                 profile: ring.into(),
                 // The revolve's axis is its own: a line in the ring's
                 // plane, its +y through (0, 0).
-                axis_through: [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: pncad::document::Pose2Def::moved(
+                    pncad::document::SketchAxis::X,
+                    [
+                        Formula::zero(Dimension::Length),
+                        Formula::zero(Dimension::Length),
+                    ],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: common::ang(core::f64::consts::TAU),
             },
         ),
@@ -3968,6 +4007,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                         by: common::len(0.01),
                     }],
                 }],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
                 first_id: None,
             },
@@ -4170,11 +4210,11 @@ fn shelled(
 /// before the row compiles.
 #[test]
 fn each_tool_narrows_the_cursor_to_what_it_can_use() {
-    let repick = a_split_plane_repick();
+    let aimed = aimed_tools();
     let mut tools = Tools::new();
     assert_eq!(tools.pick_kinds(), PickKinds::Any, "the bare cursor's rule");
     for kind in ToolKind::ALL {
-        open_kind(&mut tools, kind, &repick);
+        open_kind(&mut tools, kind, &aimed);
         let want = match kind {
             // The mirror's and the split's plane is a face or a datum,
             // and their body is picked by a face too; the placement
@@ -4186,11 +4226,15 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             ToolKind::Boolean | ToolKind::Pattern | ToolKind::Part => PickKinds::FacesAndEdges,
             // Its sections are profiles, picked by their outlines.
             ToolKind::Loft => PickKinds::Any,
+            // Its profile and its path, each by its outline.
+            ToolKind::Sweep => PickKinds::OutlinesOnly,
             // It opens faces, and its body is theirs or a graph pick.
             ToolKind::Shell => PickKinds::FacesOnly,
             // Its slot's: a split's plane is a face, a datum's frame
             // being what the slot door cannot write.
             ToolKind::Repick => PickKinds::FacesOnly,
+            // It measures its own lines, and holds no pick of these.
+            ToolKind::RevolveAxis => PickKinds::Any,
             // A profile is drawn on a face or a datum.
             ToolKind::ProfileOnFace => PickKinds::FacesAndDatums,
         };
@@ -4232,7 +4276,7 @@ fn drawn_volume(session: &mut DocSession, tol: Tol) -> f64 {
     session.pump();
     let (landed, _) = session.landed_pair().expect("a run landed");
     let doc = crate::fixture::assemble_world_copies(landed.clone());
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -4751,8 +4795,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
         "the ray met the moved copy, drawn by its placement"
     );
     assert_ne!(
-        face.feature(),
-        moved,
+        face.feature(session.committed_doc()),
+        Some(moved),
         "and the face's FEATURE is the extrude upstream — the two answers differ here",
     );
     let doc = session.committed_doc();
@@ -4783,8 +4827,10 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             ToolKind::Blend | ToolKind::Shell => continue,
             // A face pick seats the face itself, not its body.
             ToolKind::Assertion => continue,
-            // Its sections are profiles, which a face pick never is.
-            ToolKind::Loft => continue,
+            // They read profiles and a path, which a face pick never is.
+            ToolKind::Loft | ToolKind::Sweep => continue,
+            // Opened on a profile, never by kind, and it seats a line.
+            ToolKind::RevolveAxis => continue,
             // Opened on a live node's slot, never by kind: this document
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.
@@ -5647,6 +5693,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
             | Seat::LoftSection
             | Seat::ShelledBody
             | Seat::Profile
+            | Seat::Path
             | Seat::Referenced => None,
         };
         if let Some(spec) = spec {
@@ -5665,14 +5712,69 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
     }
 }
 
+/// **A pick on one member's half reads that half of that member**: of a
+/// family split member by member, which nothing copies, the upper half of
+/// member 1 at the seat a subtract cuts, and the subtract of it lands. A
+/// seat for a list takes that half of every member until the row chooses
+/// one, and so does the split picked in the graph once its half is chosen.
+///
+/// Red if the pick reads that half of the whole family, which the cut
+/// refuses.
+#[test]
+fn a_pick_on_a_members_half_reads_that_half_of_that_member() {
+    use pncad::document::{BodyRead, Formula, Operand};
+    let tol = Tol::witness();
+    let (mut session, body, pattern) = box_and_pattern(tol);
+    session.pump();
+    let plane = common::cut_across(&session, body, A[2] / 4.0);
+    let split = session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: pattern.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let doc = session.committed_doc().clone();
+    let Selection::Face(face) = picked_from_above(&session, A[0] * 2.0, 0.0) else {
+        unreachable!("the helper answers a face")
+    };
+    let half = Operand::output(split, SplitHalf::Above.port());
+    let of_one = BodyRead::indexed(half.clone(), vec![Formula::count(1)]);
+    let picked = |seat| {
+        let mut seats = viewer::seats::Seats::one(seat);
+        seats.pick_at(&doc, face.node, Some(face.body));
+        seats
+    };
+    let cut = picked(Seat::SubtractFrom).body_read(0).expect("seated");
+    assert_eq!(cut, of_one, "the body cut");
+    let mut tool = picked(Seat::SubtractTool);
+    assert_eq!(tool.body_read(0), Some(BodyRead::plain(half)), "a tool");
+    tool.choose_member(0, vec![1]);
+    assert_eq!(tool.body_read(0), Some(of_one.clone()), "a member chosen");
+    let mut graph = viewer::seats::Seats::one(Seat::SubtractTool);
+    graph.pick_at(&doc, split, None);
+    graph.choose_half(0, SplitHalf::Above);
+    graph.choose_member(0, vec![1]);
+    assert_eq!(graph.body_read(0), Some(of_one), "in the graph");
+    let out = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Subtract {
+            from: cut,
+            tool: vec![body.into()],
+        },
+        relates: Vec::new(),
+    });
+    assert!(out.refusal.is_none(), "it cuts: {:?}", out.refusal);
+}
+
 /// **A pattern of a world copy stands in the world, and a pick on its
 /// member seats the pattern**
 /// (`work/placing/a-pattern-of-a-copy-is-read-as-a-copy-of-its-source.md`,
 /// built by PR 6581): the pattern tool picked on the copy seats the copy
 /// (Ev, PR 6353), and a viewport pick on the pattern's member 1 seats
-/// the pattern, never the copy it replicates. The product took the copy
-/// over through a `⊔` of the family, so the family is read whole there
-/// (`world::is_seen`).
+/// the pattern, never the copy it replicates: every member at a union's
+/// seat, until the member row chooses one, though the product shows the
+/// family.
 #[test]
 fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     let tol = Tol::witness();
@@ -5705,7 +5807,7 @@ fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     session.pump();
     let doc = session.committed_doc().clone();
     assert_eq!(doc.node_space(pattern), Some(pncad::document::VarId::WORLD));
-    let tool = boolean_fed(
+    let mut tool = boolean_fed(
         &doc,
         BooleanOp::Union,
         vec![
@@ -5716,7 +5818,16 @@ fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     assert_eq!(
         tool.spec().expect("both held"),
         BooleanSpec::Union(vec![pattern.into(), other.into()]),
-        "the member's pick seats the pattern, read whole since the product reads it"
+        "the member's pick seats the pattern"
+    );
+    tool.choose_member(0, vec![1]);
+    assert_eq!(
+        tool.spec().expect("both held"),
+        BooleanSpec::Union(vec![
+            viewer::combine::member_read(pattern, &[1]),
+            other.into(),
+        ]),
+        "the row chooses one member of it"
     );
 }
 

@@ -2,14 +2,24 @@
 //! a path across an island's boundary against the island's membership
 //! on the wall's chart.
 
+use crate::ring_path::spline_wall::SplineWallPathRead;
 use std::sync::Arc;
 
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Sign};
 
 use super::cone_islands::band;
-use super::spline_wall::{SplineWall, WallPath};
+use super::spline_wall::{IsoPiece, SplineWall, WallPath};
 use super::{Carrier, CarrierPath, LoopArc, PathRefusal, SplineArc};
+
+/// The piece's ends, in its order of travel.
+fn ends(piece: &IsoPiece<f64>) -> (Point3<f64>, Point3<f64>) {
+    let (lo, hi) = (
+        piece.curve.eval(piece.span.0),
+        piece.curve.eval(piece.span.1),
+    );
+    if piece.forward { (lo, hi) } else { (hi, lo) }
+}
 
 /// A wall path's parity across `arcs`, as a carrier's path reads it.
 fn path_parity(
@@ -191,7 +201,7 @@ fn a_wall_whose_weights_vary_along_both_parameters_and_a_point_off_the_wall_are_
     assert!(wall.paths((off, b), band()).unwrap().is_empty());
     assert_eq!(
         crate::validate::decide(
-            "split_ring_path_wall_foot",
+            SplineWallPathRead::Foot,
             geom_core::Margin::of((off - b).norm()),
             band()
         ),
@@ -359,17 +369,15 @@ fn a_path_on_a_distorted_wall_crosses_a_slanted_island_by_the_even_odd_oracle() 
     );
 }
 
-/// **An island across a closed wall's seam is read, but not from a
-/// point just below the seam.** A whole cylinder as one rational spline
-/// wall, closed along `u` with its seam at azimuth 0, and an island
-/// over azimuths `±0.5` across it. Between points on either side of the
-/// island every path decides, and as the island's membership says. A
-/// point 0.01 below the seam has no foot (the projection settles toward
-/// `u = 0` and stops there,
-/// `work/sectarms/a-closed-spline-walls-projection-stops-at-its-seam.md`),
-/// so it is offered no path: it says nothing, never a wrong side.
+/// **An island across a closed wall's seam is read from every side of
+/// it.** A whole cylinder as one rational spline wall, closed along `u`
+/// with its seam at azimuth 0, and an island over azimuths `±0.5` across
+/// it. Between points on either side of the island, and 0.01 off the seam
+/// on each side of it, every path decides, and as the island's membership
+/// says. *Breaks if* a point just below the seam has its foot on it: it is
+/// then offered no path.
 #[test]
-fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam() {
+fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     let ring = [
         (1.0, 0.0),
@@ -412,7 +420,7 @@ fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam
     ];
     let side = |t: f64, z: f64| (at(t, z), t0 < t && t < t1 && z0 < z && z < z1);
     let mut points = Vec::new();
-    for t in [0.01, 0.2, 0.6, 3.0, -2.0, -0.3] {
+    for t in [0.01, -0.01, 0.2, 0.6, 3.0, -2.0, -0.3] {
         for z in [0.1, 0.5] {
             points.push(side(t, z));
         }
@@ -423,13 +431,6 @@ fn an_island_across_a_closed_walls_seam_is_read_but_not_from_just_below_the_seam
         unpathed == 0 && decided == asked,
         "{decided} of {asked} paths decided, {unpathed} pairs offered none"
     );
-    let below = at(-0.01, 0.5);
-    for &(other, _) in &points {
-        assert!(
-            wall.paths((below, other), band()).unwrap().is_empty(),
-            "a point just below the seam has no foot, and no path to {other:?}"
-        );
-    }
 }
 
 /// A wall arched along `u`: a parabola of radius of curvature 1/3 at
@@ -512,7 +513,7 @@ fn a_wall_paths_lean_is_levered_within_its_arriving_pieces_chord_and_turn() {
 /// a quarter apart while its points stand 2 apart. The arm reads the
 /// diameter, and no more than it. Over the whole domain its ends meet,
 /// and the arm still reads the diameter: the piece has a length, so a
-/// path arriving along it is asked (`split_ring_path_wall_arrival`).
+/// path arriving along it is asked (`SplineWallPathRead::Arrival`).
 #[test]
 fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
@@ -550,7 +551,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
             span,
             forward,
         };
-        let (start, stop) = piece.ends();
+        let (start, stop) = ends(&piece);
         let arm = piece.travel().0.length();
         assert!(
             start.distance(stop) < 0.5,
@@ -573,7 +574,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
 /// stop is on the straight run, whose bend leaves the reach the arm.
 ///
 /// This pins the arm, on a piece built by hand, not the lean it levers.
-/// No row reaches `CarrierPath::lean`'s `split_ring_path_lean` with this arm
+/// No row reaches `CarrierPath::lean`'s `RingPathRead::Lean` with this arm
 /// deciding: the lean is the cosine of the arriving piece against the
 /// closing chord's left normal, and a door body reads it between its
 /// arm's thresholds only where an island's boundary arrives at the wall
@@ -608,7 +609,7 @@ fn an_iso_pieces_lean_is_levered_at_its_reach_from_its_stop() {
         span: (0.0, 1.0),
         forward: true,
     };
-    let (start, stop) = piece.ends();
+    let (start, stop) = ends(&piece);
     assert!(
         stop.distance(Point3::new(0.3, 0.0, 0.0)) < 1e-15 && start.distance(stop) < 1.05,
         "the piece runs {start:?} → {stop:?}"
@@ -752,4 +753,35 @@ fn at_a_dual_a_walls_paths_lean_and_cross_as_the_f64_builds_do() {
         leans.len() >= 2 && parities > 0,
         "the leans read {leans:?} and {parities} parities are decided"
     );
+}
+
+/// **An end off the wall whose foot was not read for the nearest is no
+/// path's refusal but no answer**: a flat net, an end a metre over it. With
+/// every corner a number the end is off the wall and there is no path; with
+/// one far corner no number, nothing says the wall comes no nearer to the
+/// end, and the reading escalates at the foot.
+///
+/// *Breaks if* a far foot is read as the end's distance from the wall
+/// whether or not it was read for the nearest.
+#[test]
+fn an_end_whose_foot_was_not_read_for_the_nearest_escalates() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let paths = |corner: f64| {
+        let line = |inner: &[f64]| {
+            let all = [&[0.0; 2][..], inner, &[1.0; 2][..]].concat();
+            KnotVector::clamped(all, 1).unwrap()
+        };
+        let at = |i: usize| Point3::new((i / 2) as f64, (i % 2) as f64, 0.0);
+        let mut net: Vec<_> = (0..6).map(at).collect();
+        net[5].z = corner;
+        let flat = geom::NurbsSurface::new(line(&[0.5]), line(&[]), net, vec![1.0; 6]).unwrap();
+        let wall = SplineWall::of(&geom::Surface::Nurbs(Arc::new(flat))).unwrap();
+        let ends = (Point3::new(0.25, 0.5, 1.0), Point3::new(0.5, 0.25, 0.0));
+        wall.paths(ends, band)
+    };
+    assert!(paths(0.0).unwrap().is_empty(), "off the wall");
+    let Err(unread) = paths(f64::NAN) else {
+        panic!("a far foot not read for the nearest");
+    };
+    assert!(unread.margin.is_invalid(), "{unread:?}");
 }

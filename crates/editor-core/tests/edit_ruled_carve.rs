@@ -4,8 +4,8 @@
 //! by six rows: [`RoleSeg::EndArc`] (the cut-off arc),
 //! [`RoleSeg::FootVertex`] (the two cap feet), [`RoleSeg::TrimEdge`]
 //! (the trimline along each support), [`RoleSeg::BandCut`] (the
-//! surviving rim piece) and [`RoleSeg::FromTarget`] (the source cap
-//! vertex a survivor still reaches).
+//! surviving rim piece) and the source cap vertex's own name, which a
+//! survivor still reaches.
 //!
 //! **What is first here is the RULED band, not the roles.** All five
 //! roles already reach `names::emit_blend` from the registry — the
@@ -179,6 +179,7 @@ fn carve(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     // A selection is stored in name order, which for one rod's edges
@@ -361,17 +362,10 @@ fn foot_name(f: &Ruled, end: CapEnd, crease: u32, support: u32) -> StableName {
 
 /// The carve's own survivor of the wall a `support` argument names —
 /// the face the foot has to be a vertex OF, not merely on the surface
-/// of. A shrunk support survives as [`RoleSeg::From`] of its
-/// extrude name, read through the blend's target, the rod.
+/// of. A shrunk support keeps its extrude name, which the blend passes
+/// on.
 fn support_face(f: &Ruled, support: u32) -> StableName {
-    minted(
-        EntityKind::Face,
-        f.fillet,
-        RoleSeg::From {
-            read: fixture::out(&f.doc, f.rod),
-            of: NameRef::new(wall(&f.doc, f.rod, support)),
-        },
-    )
+    wall(&f.doc, f.rod, support)
 }
 
 fn volume(body: &Body<f64>) -> f64 {
@@ -583,18 +577,7 @@ fn a_surviving_rim_piece_carries_the_rim_it_was_cut_from() {
                     RimEnd::Foot(crease) => {
                         vertex_of(t, &what, &foot_name(&f, end, crease, segment))
                     }
-                    RimEnd::Source(v) => vertex_of(
-                        t,
-                        &what,
-                        &minted(
-                            EntityKind::Vertex,
-                            f.fillet,
-                            RoleSeg::From {
-                                read: fixture::out(&f.doc, f.rod),
-                                of: NameRef::new(cap_vertex(&f.doc, f.rod, end, v)),
-                            },
-                        ),
-                    ),
+                    RimEnd::Source(v) => vertex_of(t, &what, &cap_vertex(&f.doc, f.rod, end, v)),
                 });
                 let got = ends(&body, edge_of(t, &what, &cut));
                 assert!(
@@ -781,6 +764,7 @@ fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(ROD_L),
+            slide: editor_core::straight(),
         },
     );
     let mut selection = vec![lateral_edge(&doc, rod, 0), lateral_edge(&doc, rod, 1)];
@@ -816,14 +800,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
         rod,
         RoleSeg::Lateral(crate::fixture::piece(&doc, rod, 1, 0).into()),
     );
-    let carried = minted(
-        EntityKind::Face,
-        fillet,
-        RoleSeg::From {
-            read: fixture::out(&doc, rod),
-            of: NameRef::new(wall),
-        },
-    );
+    let carried = wall;
     let ev1 = fixture::run(&doc, &EvalOptions::default());
     assert!(
         table(&ev1, fillet).lookup(&carried).is_some(),
@@ -873,7 +850,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
     assert_eq!(
         diagnosis,
         editor_core::resolve::Diagnosis::PredicateFlip {
-            predicate: sweep::blend::BlendDecision::RingClearance.key(),
+            predicate: sweep::blend::BlendDecision::RingClearance.erased(),
             from: geom_core::Sign::Positive,
             to: geom_core::Sign::Negative,
         },

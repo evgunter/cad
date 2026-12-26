@@ -139,9 +139,9 @@ use crate::var::VarId;
 /// carry: the funnel sites, the budgets and the depth dial, the bound,
 /// the receipt, the widths and the engine's refusals.
 pub use topo::clearance::{
-    Budgets, CLEARANCE_MARGIN, CellBudget, CellReceipt, CertificateArm, ClearanceBound,
+    BracketBudget, Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
     DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart,
-    SELF_INTERSECTION_GAP, SharedCell, StrangerPart, Which,
+    SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// The whole-query cell-pair budget: how many cell pairs one clearance
@@ -693,13 +693,24 @@ pub struct GeometryWitness {
 
 impl PartialEq for GeometryWitness {
     fn eq(&self, other: &Self) -> bool {
-        self.a == other.a
-            && self.b == other.b
-            && self.a_uv == other.a_uv
-            && self.b_uv == other.b_uv
-            && self.distance == other.distance
-            && self.a_point.equals_exactly(other.a_point)
-            && self.b_point.equals_exactly(other.b_point)
+        // Destructured, so a field added here has to say how it
+        // compares.
+        let Self {
+            a,
+            a_uv,
+            a_point,
+            b,
+            b_uv,
+            b_point,
+            distance,
+        } = self;
+        *a == other.a
+            && *b == other.b
+            && *a_uv == other.a_uv
+            && *b_uv == other.b_uv
+            && *distance == other.distance
+            && a_point.equals_exactly(other.a_point)
+            && b_point.equals_exactly(other.b_point)
     }
 }
 
@@ -912,7 +923,9 @@ impl crate::spoken::Say for ClearanceRefusal {
             Self::NotValid { findings } => write!(
                 f,
                 "the body is not valid at rest, so whether its boundary crosses itself is not \
-                 asked: {findings}"
+                 asked: {}",
+                // reads-at: at_rest — the findings are the at-rest gate's
+                findings.render(geom_brep::recourse::Reading::AtRest)
             ),
         }
     }
@@ -1038,11 +1051,11 @@ impl crate::spoken::Say for SelectionRefusal {
             Self::Unresolved { name } => say!(
                 f,
                 "nothing in the selected node's name table answers to ",
-                by.name(name)
+                by.here().name(name)
             ),
             Self::NotAFace { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " denotes {} {}, and a clearance is measured between faces",
                     found.article(),
@@ -1053,7 +1066,7 @@ impl crate::spoken::Say for SelectionRefusal {
                 say!(
                     f,
                     format_args!("{} faces answer to ", candidates.len()),
-                    by.name(name),
+                    by.here().name(name),
                     " equally well ("
                 )?;
                 for (n, c) in candidates.iter().enumerate() {
@@ -1071,12 +1084,12 @@ impl crate::spoken::Say for SelectionRefusal {
             }
             Self::OtherBody { name, body } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(" denotes a face of body {body}, not of the selected body")
             ),
             Self::KeyOfAnotherKind { name, found } => say!(
                 f,
-                by.name(name),
+                by.here().name(name),
                 format_args!(
                     " names a face, and its row in the name table holds {} {} — the table seated a \
                  row against its name's kind. {}",
@@ -1146,8 +1159,8 @@ impl SelectionRefusal {
         match self {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
-                    NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::NotAsked { node } => ("not_asked", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
                     }
@@ -2125,8 +2138,8 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
                 let named = || Box::new(name.clone());
                 let found = ev
                     .body_read_of(sel.at, sel.body)
-                    .and_then(|(var, index)| Some((ev.table(var)?.lookup(name)?, index)));
-                let Some((entry, index)) = found else {
+                    .and_then(|(var, index)| Some((ev.table(var)?.lookup(name)?, var, index)));
+                let Some((entry, var, index)) = found else {
                     return Err(refuse(SelectionRefusal::Unresolved { name: named() }));
                 };
                 if name.kind != EntityKind::Face {
@@ -2136,8 +2149,8 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
                     }));
                 }
                 // A row's body is its table's index: a split's half reads
-                // its one body as 0. A refusal says the selection's.
-                let output = |body: u32| if body == index { sel.body } else { body };
+                // its one body as 0. A refusal says the node's.
+                let output = |body: u32| ev.output_index(var, body).unwrap_or(body);
                 let ent = match entry {
                     Entry::Unique(ent) => ent,
                     Entry::Tied(candidates) => {
@@ -2293,13 +2306,13 @@ fn verify_witness(
         resolver: resolver.cloned(),
         ..lane_opts(stop)
     };
-    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stop) = crate::Stopped::of(ev.outcome) {
+    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol).map_err(|run| {
         // Recorded for the query to refuse with; the engine's reading of
         // this `Err` is never reported.
+        let stop = crate::Stopped::from(run);
         let _ = stopped.set(stop);
-        return Err(format!("the f64 rebuild stopped: {stop}"));
-    }
+        format!("the f64 rebuild stopped: {stop}")
+    })?;
     // The SAME chart the interval pass subdivided in: the stored one.
     // A witness's `(u, v)` are coordinates in that chart, and the `f64`
     // replay of the same node mints the same frame, so reading them

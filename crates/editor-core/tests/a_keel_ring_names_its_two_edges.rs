@@ -10,9 +10,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{against, axes_at, half, insert, len, plane_on};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Node, ProfileDoc, RoleSeg, SplitHalf, SplitSide, ValuePayload,
-    evaluate, names::EntityKey, names::Entry,
+    names::EntityKey, names::Entry,
 };
 use geom_core::Tol;
 
@@ -29,6 +30,7 @@ fn a_keel_ring_names_its_two_edges_apart() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(d),
+                slide: editor_core::straight(),
             },
         )
     };

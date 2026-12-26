@@ -36,8 +36,9 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
+    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName,
+    select_where,
 };
 use geom_core::sym::report::ShapeOutcome;
 use geom_core::{SymRules, Tol};
@@ -79,7 +80,7 @@ const HALF_W: f64 = 1.5e-3;
 const BORE: f64 = 0.6e-3;
 
 /// **A slotted link**: an obround outline — two straight flanks joined
-/// by two SEMICIRCULAR ends authored as tangent arcs (`TangentArcTo`,
+/// by two SEMICIRCULAR ends authored as tangent arcs (`ArcTo(End)`,
 /// derived bulge 1 = `tan(π/4)`, so each carrier's `param_end = π`) — with
 /// a bore at each end. The half-width (the semicircle radius) is
 /// uniform, the bore radius normal. The study measures the wall from
@@ -127,11 +128,15 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         ProgramStep::At([len(-HALF_L), neg_w.clone()]),
         ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w])),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(HALF_L), plen("half_w")])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(HALF_L), plen("half_w")]),
+        }),
         ProgramStep::Tangent,
         ProgramStep::Line(len(2.0 * HALF_L)),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![outline],
@@ -142,6 +147,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Circle {
@@ -154,12 +160,13 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The bore joins the link's space where it is drawn.
     let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
 
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -601,8 +608,10 @@ struct Envelope {
 
 /// The per-predicate envelopes of one replay (symbolic decisions carry
 /// no enclosure and are only counted).
-fn envelopes(shapes: &[geom_core::sym::report::DecisionShape]) -> BTreeMap<&'static str, Envelope> {
-    let mut out: BTreeMap<&'static str, Envelope> = BTreeMap::new();
+fn envelopes(
+    shapes: &[geom_core::sym::report::DecisionShape],
+) -> BTreeMap<geom_core::Predicate, Envelope> {
+    let mut out: BTreeMap<geom_core::Predicate, Envelope> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_insert(Envelope {
             lo: f64::INFINITY,
@@ -760,7 +769,7 @@ fn r2_evidence_the_refusal_tail() {
             }
             let (s1, q) = &tables[0];
             let (s2, h) = &tables[1];
-            let mut rows: Vec<(&&str, f64, &Envelope)> = h
+            let mut rows: Vec<(&geom_core::Predicate, f64, &Envelope)> = h
                 .iter()
                 .map(|(p, e)| {
                     let at = q.get(p).map_or(f64::NAN, |e1| {
@@ -837,11 +846,11 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
         &at,
         &[
             "",
-            "carrier_matches_mapped_source",
-            "carrier_matches_mapped_source,carrier_on_surface_2",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual,witness_on_surface_2",
-            "carrier_matches_mapped_source,carrier_on_surface_2,pcurve_map_residual,witness_on_surface_2,carrier_on_surface_1,witness_on_surface_1,carrier_endpoint_start,carrier_endpoint_end,witness_at_mid_parameter",
+            geom_brep::CertifyRead::MappedSource.key(),
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2",
+            "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2,geom_brep::CertifyRead::OnSurface1,geom_brep::CertifyRead::WitnessOnSurface1,geom_brep::CertifyRead::EndpointStart,geom_brep::CertifyRead::EndpointEnd,geom_brep::CertifyRead::WitnessAtMid",
         ],
         2.0,
     );
@@ -883,16 +892,16 @@ fn r2_evidence_plate_enclosure_vs_scale() {
             let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
             let (shapes, refusal, _) = replay(&doc, &ParamBox::of(&analyzed), rules, tol);
             let table = envelopes(&shapes);
-            let pick = |p: &'static str| {
+            let pick = |p: geom_core::Predicate| {
                 table
-                    .get(p)
+                    .get(&p)
                     .map_or("-".to_owned(), |w| format!("[{:.4e},{:.4e}]", w.lo, w.hi))
             };
             println!(
                 "   plate {label} {frac:>5}x: endpoint_start {} | endpoint_end {} | mapped_source {} | refusal {}",
-                pick("carrier_endpoint_start"),
-                pick("carrier_endpoint_end"),
-                pick("carrier_matches_mapped_source"),
+                pick(geom_brep::CertifyRead::EndpointStart.erased()),
+                pick(geom_brep::CertifyRead::EndpointEnd.erased()),
+                pick(geom_brep::CertifyRead::MappedSource.erased()),
                 refusal
                     .as_deref()
                     .map_or("none", |r| if r.len() > 90 { &r[..90] } else { r })

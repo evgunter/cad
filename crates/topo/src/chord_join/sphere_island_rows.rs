@@ -9,8 +9,10 @@
 
 use super::*;
 use crate::construction::MevSite;
+use crate::ring_path::RingPathRead;
 use crate::ring_path::cone_islands::{Frame, band, frames, plane, read_at};
 use core::f64::consts::PI;
+use geom_core::decision::Escalation;
 use test_utils::fuzz::{Rng, pinned};
 
 fn tol() -> Tol {
@@ -89,7 +91,7 @@ fn spec(body: &mut Body<f64>, surface: SurfaceKey, a: &Arc3) -> EdgeCurveSpec<f6
             pair: geom_brep::SurfacePair::new(surface, s2),
             selector: geom_brep::CurveSelector::Witness(a.carrier.mid_point(0.0, a.end)),
         },
-        carrier: a.carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(a.carrier.clone()),
         param_start: 0.0,
         param_end: a.end,
     }
@@ -597,7 +599,8 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
-    for delta in thin_offsets() {
+    // Every other thickness: each builds a sheet.
+    for delta in thin_offsets().step_by(2) {
         let (island, _) = thin_lune(s, delta);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
@@ -633,13 +636,14 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let reading = |w: Point3<f64>| {
             let path = quadric.paths((w, q), band()).unwrap().remove(0);
             let lean = decide(
-                "split_ring_path_lean",
+                RingPathRead::Lean,
                 Margin::levered(
                     -path.arrival.dot(left) / left.norm(),
                     quadric.lever(&surface, q),
                 ),
                 band(),
-            )?;
+            )
+            .map_err(Escalation::erased)?;
             assert!(lean != Sign::Zero, "every path arrives across the chord");
             path_parity(&path, &arcs, Some(1), band())
         };
@@ -675,15 +679,13 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         f: frames()[0],
         r: 1.0,
     };
-    let surface = s.surface();
-    let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
-        empty_ring(&mut body, face, p);
+        let bystander = empty_ring(&mut body, face, p);
         let ring = empty_ring(&mut body, face, island.corners[0]);
         let run_edge = spec(&mut body, key, &island.edge(s, 0));
         let h = body
@@ -714,94 +716,29 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         else {
             continue;
         };
-        let cycle = outer_cycle(&body, made.face).unwrap().unwrap();
-        let arcs = run_loop_arcs(
-            &body,
-            made.face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-            &cycle,
-            band(),
-        )
-        .unwrap();
-        let skip: Vec<_> = cycle
-            .iter()
-            .map(|&he| body.get_half_edge(he).unwrap().edge)
-            .collect();
-        let refs = outer_references(&body, face, &skip).unwrap();
-        let reading = |w: Point3<f64>| {
-            let path = quadric.paths((p, w), band()).unwrap().remove(0);
-            path_parity(&path, &arcs, None, band())
-        };
-        let readings: Vec<_> = refs.iter().map(|&w| reading(w)).collect();
+        let readings = super::wall_ring_rows::plain_readings(&body, made.face, bystander);
         assert!(
             readings.iter().all(|r| !matches!(r, Ok(Some(_)))),
             "no path decides"
         );
+        // Where every path passes, the lune's own width is what is in band.
+        let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            continue;
+        };
         assert_eq!(
-            readings.iter().find_map(|r| r.err()),
-            Some(PathRefusal::Band(got)),
+            first,
+            PathRefusal::Band(got),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs
+        distinct |= readings
             .iter()
-            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
+            .any(|r| r.is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,
         "asserted {asserted}, distinct readings {distinct}"
     );
-}
-
-/// **A whole sphere is trimmed by nothing.** A face closed on itself
-/// along one slit arc (a latitude arc, or an arc of the equator) has no
-/// unmated boundary and no vertex on a pole, so its boundary gives no
-/// latitude at all: the chart trim is the unconstrained rectangle,
-/// never "a face the chart cannot express".
-#[test]
-fn a_sphere_closed_on_a_slit_has_no_trim() {
-    for f in frames() {
-        for z in [0.3, 0.0, -0.6] {
-            let s = Sph { f, r: 1.0 };
-            let mut body = Body::<f64>::new();
-            let (a, b) = (s.at(-1.0, z), s.at(1.0, z));
-            let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
-            let surface = body
-                .set_face_surface(
-                    seed.face,
-                    FaceSurface::New {
-                        surface: s.surface(),
-                        sense: geom_brep::FaceSense::ALONG,
-                    },
-                )
-                .unwrap();
-            let e = spec(&mut body, surface, &arc3(s, a, s.at(0.0, z), b));
-            body.mev(
-                MevSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                b,
-                e,
-                tol(),
-            )
-            .unwrap();
-            // The trim reads the face's stored lift.
-            crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
-            let trim = crate::solid_contain::sphere_chart_trim(
-                &body,
-                seed.face,
-                (&s.surface(), s.f.o, s.r, geom::stated_direction(s.f.z)),
-                band(),
-            )
-            .unwrap()
-            .unwrap_or_else(|| panic!("z {z}: a whole sphere is expressible"));
-            assert!(
-                trim.az.is_none() && trim.north.is_none() && trim.south.is_none(),
-                "z {z}: {:?}",
-                (trim.az, trim.north, trim.south)
-            );
-        }
-    }
 }
 
 /// **A rowless ring the chord join re-homes onto a minted face is

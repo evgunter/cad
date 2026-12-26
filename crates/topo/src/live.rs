@@ -83,20 +83,29 @@
 //!   naming it, and a reader that reports a miss itself (the validator,
 //!   the census, lineage) reads [`Body::unchecked_face_boundary`] and
 //!   reports it.
-//! - **A lone-vertex ring** is a point on the face's boundary that bounds
-//!   no area.
-//! - **A lone-vertex outer loop** (an mvfs skeleton) is a face with no
-//!   outline: every question about the face's region refuses it, once,
-//!   as [`NoOutline`], with [`LONE_LOOP_REFUSAL`]'s standing.
+//! - **A point loop** is one point: a lone vertex, or a cycle of
+//!   placeholders alone ([`crate::null::is_placeholder`]). It says
+//!   nothing about which side of it the face is on.
+//!   - **As a ring** it is a point on the face's boundary that bounds no
+//!     area ([`PointRing`]).
+//!   - **As the outer loop** (an mvfs skeleton, a face between two steps
+//!     of an operation) it leaves the face with no outline: the face may
+//!     be all of its surface or nothing. Every question about the face's
+//!     region refuses it, once, as [`NoOutline`], with
+//!     [`LONE_LOOP_REFUSAL`]'s standing.
+//! - **An undescribed loop** holds a self-loop whose curve has not
+//!   arrived ([`crate::NoCarrier::SelfLoop`]). It will bound area, so in
+//!   either role the face's outline is not drawn yet: [`NoOutline`].
 //!
 //! Each question has its facet. Which half-edges, edges, rows or corners
 //! a loop holds: none ([`BoundaryMember::half_edge`],
 //! [`FaceView::cycles`], [`FaceView::cycle_loops`]). Which points bound
 //! the face: a lone loop's vertex among them ([`BoundaryMember::vertex`],
 //! [`Body::member_point`]). What region the face bounds:
-//! [`FaceView::area_loops`]. A reader of one loop takes a [`CycleLoop`],
-//! which only this module builds, so it holds no lone arm and no torn
-//! arm.
+//! [`FaceView::area_loops`]. A reader of one loop's edges takes a
+//! [`CycleLoop`], and a reader of the area a loop bounds an
+//! [`AreaCycle`]: only this module builds either, so the first holds no
+//! lone arm and no torn arm, and the second no loop with no extent.
 //!
 //! # The curve of an edge
 //!
@@ -124,7 +133,7 @@ use crate::entity::{
 };
 use crate::euler::{BadArgument, EulerOpError};
 use crate::geometry::{Pending, PointKey, SurfaceMiss, SurfaceSlot};
-use crate::null::CurveGeom;
+use crate::null::{CurveGeom, EdgeExtent};
 use geom::Surface;
 use geom_brep::EdgeCurve;
 use geom_core::{Point3, Real};
@@ -463,7 +472,8 @@ pub(crate) enum BoundaryMember<'a, T: Real> {
 /// does at rest. The one home of the standing:
 /// [`TouchUnread::LoneLoop`](crate::TouchUnread::LoneLoop),
 /// [`PointInLoopError::LoneLoop`](crate::PointInLoopError::LoneLoop),
-/// [`ChartRegionError::NoOutline`](crate::ChartRegionError::NoOutline)
+/// [`ChartRegionError::NoOutline`](crate::ChartRegionError::NoOutline),
+/// [`FaceUncovered`](crate::FaceUncovered) for a face with no outline,
 /// and the boolean's `ContainError::EmptyLoop` answer it.
 pub(crate) const LONE_LOOP_REFUSAL: geom_core::ladder::Refusal = geom_core::ladder::Refusal::Limit;
 
@@ -475,9 +485,10 @@ pub(crate) const LONE_LOOP_REFUSAL: geom_core::ladder::Refusal = geom_core::ladd
 /// resolve, and the face the loop names lists it. The body is borrowed
 /// for the handle's life, so the proof holds while it does, and a reader
 /// holding one has no lone-vertex arm and no torn arm to write. The
-/// doors are [`FaceView::area_loops`] (a face's loops that bound area),
-/// [`FaceView::cycle_loops`] (a face's cycle loops) and
-/// [`Body::cycle_loop`] (a loop key a caller passed).
+/// doors are [`FaceView::cycle_loops`] (a face's cycle loops),
+/// [`Body::cycle_loop`] (a loop key a caller passed) and
+/// [`AreaCycle::cycle_loop`]. It may be a point loop, which bounds no
+/// area: a reader of the area takes an [`AreaCycle`].
 #[derive(Clone, Copy)]
 pub struct CycleLoop<'a, T: Real> {
     body: &'a Body<T>,
@@ -536,6 +547,87 @@ impl<'a, T: Real> CycleLoop<'a, T> {
     }
 }
 
+/// **A cycle loop with extent**: at least one of its edges is no
+/// placeholder ([`crate::null::is_placeholder`]) and none is an
+/// undescribed self-loop, so it is no point and has a region to ask
+/// about. The handle every reader of the area a loop bounds takes. Only
+/// this module builds one ([`read_loop`]), so such a reader cannot be
+/// handed a loop that bounds nothing. The doors are
+/// [`FaceView::area_loops`] and [`Body::area_cycle`].
+#[derive(Clone, Copy)]
+pub struct AreaCycle<'a, T: Real>(CycleLoop<'a, T>);
+
+impl<'a, T: Real> AreaCycle<'a, T> {
+    /// The loop's key.
+    pub fn key(self) -> LoopKey {
+        self.0.key
+    }
+
+    /// The loop as a cycle, for a reader of its edges.
+    pub fn cycle_loop(self) -> CycleLoop<'a, T> {
+        self.0
+    }
+}
+
+/// **What a loop's record holds, read once** (module docs): the one
+/// classification every area door reads.
+enum LoopReading<'a, T: Real> {
+    /// A cycle with extent.
+    Area(AreaCycle<'a, T>),
+    /// One point: a lone vertex, or placeholders alone.
+    Point(PointRing<T>),
+    /// A cycle holding a self-loop whose curve has not arrived: its half
+    /// in the loop, and the vertex that starts at.
+    Undescribed(HalfEdgeKey, VertexKey),
+}
+
+/// Loop `key` (its record `record`) read ([`LoopReading`]): `None` where
+/// it does not walk ([`prove_members`]), or where a lone loop's vertex or
+/// point does not resolve.
+fn read_loop<'a, T: Real>(
+    body: &'a Body<T>,
+    key: LoopKey,
+    record: &'a Loop,
+) -> Option<LoopReading<'a, T>> {
+    let point_loop = |vertices: Vec<VertexKey>| {
+        let point = body.vertices.get(*vertices.first()?)?.point;
+        Some(LoopReading::Point(PointRing {
+            r#loop: key,
+            point: *body.points.get(point)?,
+            vertices,
+        }))
+    };
+    let first = match record.boundary {
+        LoopBoundary::Cycle { first } => first,
+        LoopBoundary::Empty { vertex } => return point_loop(vec![vertex]),
+    };
+    let (cycle, members) = prove_members(body, key, record, first)?;
+    // Each member's half-edge, start vertex, the point that sits on, and
+    // curve.
+    let mut read = Vec::with_capacity(members.len());
+    for he in members {
+        let half = body.half_edges.get(he)?;
+        let point = body.vertices.get(half.start)?.point;
+        read.push((he, half.start, point, body.edges.get(half.edge)?.curve));
+    }
+    let mut extent = false;
+    for (i, &(he, start, from, curve)) in read.iter().enumerate() {
+        // An edge ends where the next member of the walk starts.
+        let (_, _, to, _) = read[(i + 1) % read.len()];
+        // A curve that does not resolve is the reader of it's to panic on
+        // or report: the loop is handed over for it to be read.
+        extent |= match body.curves.get(curve).map(|c| c.extent(|| from == to)) {
+            Some(EdgeExtent::Undescribed) => return Some(LoopReading::Undescribed(he, start)),
+            Some(EdgeExtent::Placeholder) => false,
+            Some(EdgeExtent::Extent) | None => true,
+        };
+    }
+    if extent {
+        return Some(LoopReading::Area(AreaCycle(cycle)));
+    }
+    point_loop(read.into_iter().map(|(_, start, _, _)| start).collect())
+}
+
 /// One member of a [`CycleLoop`] ([`CycleLoop::edges`]): a half-edge
 /// `he` (its record `half`), its edge resolved as `edge`, and the point
 /// it starts at.
@@ -559,6 +651,16 @@ fn prove_cycle<'a, T: Real>(
     record: &'a Loop,
     first: HalfEdgeKey,
 ) -> Option<CycleLoop<'a, T>> {
+    prove_members(body, key, record, first).map(|(cycle, _)| cycle)
+}
+
+/// [`prove_cycle`], with the members its walk met, in `next` order.
+fn prove_members<'a, T: Real>(
+    body: &'a Body<T>,
+    key: LoopKey,
+    record: &'a Loop,
+    first: HalfEdgeKey,
+) -> Option<(CycleLoop<'a, T>, Vec<HalfEdgeKey>)> {
     let crate::body::Walk::Closed(members) = body.loop_walk_of(first, key) else {
         return None;
     };
@@ -575,12 +677,13 @@ fn prove_cycle<'a, T: Real>(
         .faces
         .get(record.face)
         .is_some_and(|f| f.holds_loop(key));
-    (resolves && listed).then_some(CycleLoop {
+    let cycle = CycleLoop {
         body,
         key,
         record,
         first,
-    })
+    };
+    (resolves && listed).then_some((cycle, members))
 }
 
 /// [`prove_cycle`] for a loop a face record links: a torn one panics
@@ -621,64 +724,84 @@ impl<T: Real> Body<T> {
 }
 
 /// **The region a face bounds, read from its loops**
-/// ([`FaceView::area_loops`]): its outer cycle, its ring cycles, and the
-/// vertices of its lone-vertex rings, which bound no area and are points
+/// ([`FaceView::area_loops`]): its outer cycle and its ring cycles, each
+/// with extent, and its point rings, which bound no area and are points
 /// of the face's boundary.
 pub struct AreaLoops<'a, T: Real> {
-    outer: CycleLoop<'a, T>,
-    rings: Vec<(usize, CycleLoop<'a, T>)>,
-    lone: Vec<LoneRing<T>>,
+    outer: AreaCycle<'a, T>,
+    rings: Vec<(usize, AreaCycle<'a, T>)>,
+    points: Vec<PointRing<T>>,
 }
 
-/// A lone-vertex ring of a face ([`AreaLoops::lone_rings`]): a point on
-/// the face's boundary that bounds no area.
-#[derive(Clone, Copy, Debug)]
-pub struct LoneRing<T: Real> {
+/// A ring of a face that is one point ([`AreaLoops::point_rings`]), a
+/// lone vertex or placeholders alone: a point on the face's boundary that
+/// bounds no area.
+#[derive(Clone, Debug)]
+pub struct PointRing<T: Real> {
     /// The ring.
     pub r#loop: LoopKey,
-    /// Its vertex.
-    pub vertex: VertexKey,
-    /// The vertex's point.
+    /// Its one point.
     pub point: Point3<T>,
+    /// The vertex each step of its walk starts at, in walk order, each on
+    /// that point: a lone vertex once, and a cycle's vertex once for each
+    /// half-edge of the ring leaving it.
+    pub vertices: Vec<VertexKey>,
 }
 
 impl<'a, T: Real> AreaLoops<'a, T> {
     /// The outer cycle.
-    pub fn outer(&self) -> CycleLoop<'a, T> {
+    pub fn outer(&self) -> AreaCycle<'a, T> {
         self.outer
     }
 
     /// The ring cycles, each with its index in [`Face::rings`].
-    pub fn rings(&self) -> impl Iterator<Item = (usize, CycleLoop<'a, T>)> + '_ {
+    pub fn rings(&self) -> impl Iterator<Item = (usize, AreaCycle<'a, T>)> + '_ {
         self.rings.iter().copied()
     }
 
     /// Every cycle bounding the region, the outer first, each with its
     /// role.
-    pub fn cycles(&self) -> impl Iterator<Item = (CycleLoop<'a, T>, LoopRole)> + '_ {
+    pub fn cycles(&self) -> impl Iterator<Item = (AreaCycle<'a, T>, LoopRole)> + '_ {
         core::iter::once((self.outer, LoopRole::Outer))
             .chain(self.rings().map(|(i, ring)| (ring, LoopRole::Ring(i))))
     }
 
-    /// Each lone-vertex ring: a point on the face's boundary that
+    /// Each ring that is one point: a point on the face's boundary that
     /// bounds no area.
-    pub fn lone_rings(&self) -> &[LoneRing<T>] {
-        &self.lone
+    pub fn point_rings(&self) -> &[PointRing<T>] {
+        &self.points
     }
 }
 
-/// **A face whose outer loop is a lone vertex** (an mvfs skeleton): a
-/// face with no outline, so no region to ask a question of. Every area
-/// question refuses it here, once, with [`LONE_LOOP_REFUSAL`]'s
-/// standing.
+/// **A face with no outline** (module docs): its outer loop is one point,
+/// or one of its loops holds a self-loop whose curve has not arrived.
+/// Nothing says what the face covers, so it has no region to ask a
+/// question of. Every area question refuses it here, once, with
+/// [`LONE_LOOP_REFUSAL`]'s standing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoOutline {
     /// The face.
     pub face: FaceKey,
-    /// Its outer loop.
+    /// The loop that leaves it none: its outer loop, or an undescribed
+    /// one in either role.
     pub r#loop: LoopKey,
-    /// The loop's lone vertex.
+    /// The loop's first vertex, or the undescribed self-loop's.
     pub vertex: VertexKey,
+    /// The self-loop whose curve has not arrived, as its half in the
+    /// loop; `None` where the outer loop is one point.
+    pub undescribed: Option<HalfEdgeKey>,
+}
+
+/// What [`Body::area_cycle`] found for a loop key that has no area to
+/// read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoArea {
+    /// The key does not resolve, or the loop does not walk.
+    Torn,
+    /// The loop is one point.
+    Point,
+    /// The loop holds a self-loop whose curve has not arrived.
+    Undescribed,
 }
 
 /// What [`Body::cycle_loop`] found for a loop key that is no cycle.
@@ -686,7 +809,7 @@ pub struct NoOutline {
 pub enum NoCycle {
     /// The key does not resolve: the caller's to refuse.
     Stale,
-    /// The loop is a lone vertex: it bounds no area.
+    /// The loop is a lone vertex: it has no half-edge.
     Lone(VertexKey),
     /// The loop is a cycle that does not walk: its claims walk does not
     /// close, a record on it does not resolve, or its face does not list
@@ -871,8 +994,7 @@ impl<'a, T: Real> FaceView<'a, T> {
     pub(crate) fn outer_cycle(self) -> Option<Vec<HalfEdgeKey>> {
         let (lk, l) = self.outer();
         // loop-discard: audited — the discarded variant is answered — a non-cycle outline returns
-        // None, which face_azimuth_window hands back as no window; every caller reads the face out
-        // of its class
+        // None; every caller reads the face out of its class
         let LoopBoundary::Cycle { first } = l.boundary else {
             return None;
         };
@@ -905,14 +1027,15 @@ impl<'a, T: Real> FaceView<'a, T> {
     }
 
     /// **The region the face bounds**, the one reading of what a loop
-    /// that is not a cycle means to an area question: the outer cycle and
-    /// each ring cycle ([`CycleLoop`]); a lone-vertex ring bounds no area
-    /// and is yielded as a boundary point ([`AreaLoops::lone_rings`]); a
-    /// lone-vertex outer loop is a face with no outline, [`NoOutline`].
+    /// that bounds nothing means to an area question (module docs): the
+    /// outer cycle and each ring cycle ([`AreaCycle`]); a ring that is one
+    /// point bounds no area and is yielded as a boundary point
+    /// ([`AreaLoops::point_rings`]).
     ///
     /// # Errors
     ///
-    /// [`NoOutline`] where the outer loop is a lone vertex.
+    /// [`NoOutline`] where the outer loop is one point, or a loop holds a
+    /// self-loop whose curve has not arrived.
     ///
     /// # Panics
     ///
@@ -945,42 +1068,37 @@ impl<'a, T: Real> FaceView<'a, T> {
         let body = self.body;
         let mut outer = None;
         let mut rings = Vec::new();
-        let mut lone = Vec::new();
+        let mut points = Vec::new();
         for (role, lk) in self.record.loop_roles() {
             let l = body.loops.get(lk).ok_or(AreaMiss::Torn(lk))?;
-            match (l.boundary, role) {
-                (LoopBoundary::Cycle { first }, _) => {
-                    let cycle = prove_cycle(body, lk, l, first).ok_or(AreaMiss::Torn(lk))?;
-                    match role {
-                        LoopRole::Outer => outer = Some(cycle),
-                        LoopRole::Ring(i) => rings.push((i, cycle)),
-                    }
+            let no_outline = |vertex, undescribed| {
+                AreaMiss::NoOutline(NoOutline {
+                    face: self.key,
+                    r#loop: lk,
+                    vertex,
+                    undescribed,
+                })
+            };
+            match (read_loop(body, lk, l).ok_or(AreaMiss::Torn(lk))?, role) {
+                (LoopReading::Area(cycle), LoopRole::Outer) => outer = Some(cycle),
+                (LoopReading::Area(cycle), LoopRole::Ring(i)) => rings.push((i, cycle)),
+                (LoopReading::Point(ring), LoopRole::Ring(_)) => points.push(ring),
+                (LoopReading::Point(PointRing { vertices, .. }), LoopRole::Outer) => {
+                    return Err(no_outline(vertices[0], None));
                 }
-                (LoopBoundary::Empty { vertex }, LoopRole::Outer) => {
-                    return Err(AreaMiss::NoOutline(NoOutline {
-                        face: self.key,
-                        r#loop: lk,
-                        vertex,
-                    }));
-                }
-                (LoopBoundary::Empty { vertex }, LoopRole::Ring(_)) => {
-                    let point = body
-                        .vertices
-                        .get(vertex)
-                        .and_then(|v| body.points.get(v.point))
-                        .ok_or(AreaMiss::Torn(lk))?;
-                    lone.push(LoneRing {
-                        r#loop: lk,
-                        vertex,
-                        point: *point,
-                    });
+                (LoopReading::Undescribed(he, vertex), _) => {
+                    return Err(no_outline(vertex, Some(he)));
                 }
             }
         }
         let Some(outer) = outer else {
             unreachable!("a face's loops start with its outer loop")
         };
-        Ok(AreaLoops { outer, rings, lone })
+        Ok(AreaLoops {
+            outer,
+            rings,
+            points,
+        })
     }
 
     /// [`FaceView::boundary`] a loop at a time: each loop's key, its
@@ -1283,7 +1401,7 @@ impl<T: Real> Body<T> {
     }
 
     /// **Loop `lk`, a key a caller passed, as a cycle**: the door for a
-    /// per-loop reader handed a bare key ([`crate::point_in_loop`]).
+    /// reader of a loop's edges handed a bare key.
     /// [`NoCycle::Stale`] where it does not resolve, [`NoCycle::Lone`]
     /// where it is a lone vertex, [`NoCycle::Torn`] where it does not walk
     /// ([`prove_cycle`]); a foreign key is not caught.
@@ -1298,6 +1416,22 @@ impl<T: Real> Body<T> {
                 prove_cycle(self, lk, record, first).ok_or(NoCycle::Torn)
             }
             LoopBoundary::Empty { vertex } => Err(NoCycle::Lone(vertex)),
+        }
+    }
+
+    /// **Loop `lk`, a key a caller passed, as a loop that bounds area**:
+    /// [`Body::cycle_loop`]'s twin for a reader of the region one loop
+    /// bounds ([`crate::point_in_loop`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NoArea`].
+    pub(crate) fn area_cycle(&self, lk: LoopKey) -> Result<AreaCycle<'_, T>, NoArea> {
+        let record = self.loops.get(lk).ok_or(NoArea::Torn)?;
+        match read_loop(self, lk, record).ok_or(NoArea::Torn)? {
+            LoopReading::Area(cycle) => Ok(cycle),
+            LoopReading::Point(_) => Err(NoArea::Point),
+            LoopReading::Undescribed(..) => Err(NoArea::Undescribed),
         }
     }
 
@@ -1545,6 +1679,10 @@ impl<T: Real> Body<T> {
 #[allow(clippy::expect_used)]
 #[path = "area_loops_rows.rs"]
 mod area_loops_rows;
+
+#[cfg(test)]
+#[path = "point_loop_rows.rs"]
+pub(crate) mod point_loop_rows;
 
 #[cfg(test)]
 // Test-support code: panicking is a test's failure mechanism (L5).
@@ -2434,11 +2572,17 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     /// item or on a file module) left out. A raw read anywhere else is a
     /// sixth hand-written ladder; a listed reader that no longer reads
     /// raw is a stale entry.
+    ///
+    /// What counts as a raw read is `get_curve_geom(` and every use of the
+    /// `curves` field itself, broken across lines or not, so the arena
+    /// handed on whole is seen as an entry looked up is. The doors that
+    /// insert, remove, copy or walk every entry are therefore listed too:
+    /// what they read is the arena, and no edge's view offers it.
     #[test]
     fn production_reads_an_edges_curve_only_through_the_view() {
         use crate::policy_lane::origin_census::production;
         /// `(file under crates/, fn)`: the raw curve-arena readers.
-        const RAW: [(&str, &str); 12] = [
+        const RAW: [(&str, &str); 26] = [
             ("topo/src/body.rs", "get_curve_geom"),
             ("topo/src/live.rs", "curve"),
             ("topo/src/transform.rs", "map_isometry"),
@@ -2450,11 +2594,29 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // The census's wedge reading of a curved edge: an edge or a
             // curve it cannot read is `WedgeRefusal::Unread`.
             ("topo/src/census.rs", "curved_edge_at"),
-            ("topo/src/props.rs", "run_edges"),
+            ("topo/src/props.rs", "edges_with_exits"),
             ("topo/src/euler_kill.rs", "kev_merge_moves"),
             ("mesh/src/boundary.rs", "edge_curve"),
+            // The arena's own doors: an entry inserted, released or
+            // re-stated, or every entry walked.
+            ("topo/src/body.rs", "add_curve"),
+            ("topo/src/body.rs", "add_null_curve"),
+            ("topo/src/body.rs", "remove_curve_if_orphaned"),
+            ("topo/src/body.rs", "remove_surface_if_orphaned"),
+            ("topo/src/body.rs", "release_curve"),
+            ("topo/src/body.rs", "reap_surfaces"),
+            ("topo/src/body.rs", "curves"),
+            ("topo/src/euler.rs", "add_new_edge_curve"),
+            ("topo/src/mirror.rs", "place_stated_images"),
+            ("topo/src/revert.rs", "reverted"),
+            ("topo/src/validate.rs", "tier1"),
+            // The arena rebuilt or thinned, orphans and all.
+            ("topo/src/carve.rs", "carve"),
+            ("topo/src/copy_out.rs", "copied_out"),
+            ("topo/src/boolean/combine.rs", "graft_solids_impl"),
         ];
-        const NEEDLES: [&str; 3] = ["get_curve_geom(", ".curves.get(", ".curves["];
+        const DOOR: &str = "get_curve_geom(";
+        const FIELD: &str = ".curves";
         let crates = src_root().join("../..");
         let read = |f: &std::path::Path| std::fs::read_to_string(f).expect("a readable source");
         let mut seen = std::collections::BTreeSet::new();
@@ -2504,9 +2666,16 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
                     .unwrap_or(file)
                     .display()
                     .to_string();
-                for needle in NEEDLES {
+                for needle in [DOOR, FIELD] {
                     for (at, _) in code.match_indices(needle) {
                         if code[..at].trim_end().ends_with("fn") {
+                            continue;
+                        }
+                        // A longer name, or the `curves()` accessor.
+                        if needle == FIELD
+                            && code[at + needle.len()..]
+                                .starts_with(|c: char| c == '(' || c == '_' || c.is_alphanumeric())
+                        {
                             continue;
                         }
                         let within = fns

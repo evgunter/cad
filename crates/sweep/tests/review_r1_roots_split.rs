@@ -20,10 +20,10 @@ fn donut() -> AtRestBody<f64> {
 fn kind(r: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
     match r {
         Ok(_) => "built".into(),
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("Escalated {decision:?} {:?}", diag.predicate)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                return format!("Escalated {decision:?} {:?}", diag.predicate);
+            }
             let s = format!("{e:?}");
             s.chars().take(110).collect()
         }
@@ -97,10 +97,7 @@ fn cyl_spun(spin: f64, about_x: bool) -> topo::Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 4.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .unwrap()

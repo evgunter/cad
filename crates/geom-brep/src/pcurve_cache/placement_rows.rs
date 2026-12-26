@@ -51,7 +51,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -87,7 +87,7 @@ fn arms() -> Vec<Arm> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -279,7 +279,7 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     vec![
         (
@@ -497,7 +497,7 @@ fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts()
 /// **`x = 0` is no decision boundary of the azimuth read.** A direction
 /// pointing down the chart (`y = −1`), read at `Sym<f64>` with its `x` a
 /// parameter: the frame is decided across the window's cut line, so `x`
-/// crossing zero flips nothing, and every `pcurve_chart_placement` margin
+/// crossing zero flips nothing, and every `PlacementRead::ChartPlacement` margin
 /// the `x = 0` build decides re-values at `x` ten band-widths negative to
 /// the bits that build decides there, under the one name. (Under a frame
 /// decided on `x`'s sign the downward direction sat on a second cut, a
@@ -510,7 +510,7 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
 
-    use super::{Along, Azimuth, Levers, Placement};
+    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
 
     type S = Sym<f64>;
     let budget = SymBudget {
@@ -542,8 +542,15 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             decisions
                 .iter()
                 .filter(|d| {
-                    d.predicate.starts_with("pcurve_chart_")
-                        || d.predicate == geom::AzimuthCut::Chart.key()
+                    [
+                        ChartClosure::UClosed.erased(),
+                        ChartClosure::VClosed.erased(),
+                        ChartClass::RadialMoving.erased(),
+                        ChartClass::Orientation.erased(),
+                        PlacementRead::ChartPlacement.erased(),
+                        geom::AzimuthCut::Chart.erased(),
+                    ]
+                    .contains(&d.predicate)
                 })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()
@@ -715,7 +722,7 @@ fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
 fn interval_samples(
     image: &super::Pcurve<geom_core::Interval>,
     (t0, t1): (f64, f64),
-    envelope: geom_core::Interval,
+    envelope: f64,
 ) -> (Vec<(f64, f64)>, f64) {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
@@ -728,7 +735,7 @@ fn interval_samples(
             (mid(p.x), mid(p.y))
         })
         .collect();
-    (points, envelope.hi())
+    (points, envelope)
 }
 
 /// Two starts' samples ([`interval_samples`]) name one image: every
@@ -857,7 +864,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     );
     let lat: f64 = -1.2;

@@ -2,8 +2,12 @@
 id: carrier-coincidence-is-decided-by-seven-readings
 kind: issue
 title: Whether two faces share a carrier is decided by seven readings, one with a runtime datum fallback and one that reads an unread pair as no merge
-status: open
+status: parked
 opened: 2026-10-14
+priority: P1
+cost: M
+design: true
+blocked_on: [10986, 7948]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -72,3 +76,21 @@ reached the embedding verdict. It now reads the record the two faces
 wear (one `SurfaceKey`, in one body), per DESIGN `[coincidence.door]`,
 and compares no values. Reading 5 is private to `chart_region`, where
 `declared_chart` is its one reader.
+
+## Band and names (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24: `coincident_surfaces`, `carriers_continue` and `DeclaredPairUnread` are gone. What remains beside `geom_brep::carrier_eq` is `vtxfac::one_carrier`, `merge_faces::faces_continue`, `euler_ring::same_chart` and `chart_region::surface_bits_equal`. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
+
+## Re-read against main (2026-12-25)
+
+Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`, by reading only. Where it differs, the sections above are history.
+
+- **Built:** one door, `carrier_pair`, which the glue, the census, the merge and the contact verifier read. The torus pair is decided once for the ladder and the section value (`tori_coincide`). `same_chart` compares identities, and `surface_bits_equal` asks whether two faces are in one chart, which is another question.
+- **Left here:** two cylinders are decided coincident twice, by the ladder over the faces' extent (each datum, then the sum) and by the section value's `decide_stance` over the operation's region (radii, then axes, each alone). They answer differently where axes and radii are each just inside ε, and where a tilt is nothing over short faces and something over a wide region. A sphere pair is the same sum written twice.
+- **The design question:** over which extent is a fact about a pair of surfaces read, when the faces, the operation's region and an edge each have their own? It is one question with the plane × cone pose's in `surface-pair-sections-are-classified-by-tables-beside-route`.
+- **Cut out:** `the-pierce-reads-one-carrier-through-the-bare-ladder-beside-the-pair-door`, `import-reads-two-carriers-as-one-by-its-own-distance`. The merge's unread spline × analytic pair is CENSUSREAD's `a-spline-and-an-analytic-surface-are-not-seen-as-one-surface`.
+- The build waits on PR 7948, which rewrites `carrier_eq.rs` and `carrier_pair`.
+
+## 2026-12-25: the replay's `one_cylinder` is one more reading
+
+`one_cylinder` (`crates/editor-core/src/coincide/replay.rs`) takes the ladder's cylinder data (`topo::boolean::cylinder_pair_data`) and decides the tilt, the offset and the radius each alone, under names of its own (`ReplayRead::OneCylinderAxis`, `OneCylinder`, `OneCylinderRadius`). The door decides each datum and then their sum. So where two cylinders' axes and radii are each just inside ε, the replay holds one cylinder and the door may not, which is the difference the pierce had. Where the mates state the axis, the replay reads the radius alone and no extent.

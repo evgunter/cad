@@ -17,7 +17,7 @@ use geom_core::Interval;
 use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz::{self, Rng};
 
-use super::rows::{cut_to_the_floor, held, is_bare, lifted, shifted};
+use super::rows::{cut_to_the_floor, held, is_bare, lifted, run_edge, shifted};
 use super::*;
 
 /// `q`'s distance from the segment `a..b`.
@@ -137,8 +137,8 @@ fn no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance() {
             .fold(f64::INFINITY, f64::min);
         let target = lifted(&d);
         with_near_run_start((trial % 3) as u32, || {
-            let from = RunFrom::Span(&curve, held(span));
-            let mut run = NearRun::of(from, &[RunPart::Edge(&target, held(other))])
+            let from = RunFrom::Edge(&run_edge(&curve, held(span)));
+            let mut run = NearRun::of(from, &[RunPart::Edge(&run_edge(&target, held(other)))])
                 .unwrap_or_else(|| unreachable!("a run against one edge"));
             for cut in 0..12 {
                 let low = key_lo(run.low());
@@ -177,8 +177,8 @@ fn no_cut_lowers_a_low_end() {
         };
         let (curve, target) = (lifted(&c), lifted(&d));
         let mut run = NearRun::of(
-            RunFrom::Span(&curve, held(span)),
-            &[RunPart::Edge(&target, held(other))],
+            RunFrom::Edge(&run_edge(&curve, held(span))),
+            &[RunPart::Edge(&run_edge(&target, held(other)))],
         )
         .unwrap_or_else(|| unreachable!("a run against one edge"));
         cut_to_the_floor(&mut run, 120, || {

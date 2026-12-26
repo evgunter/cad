@@ -203,6 +203,7 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
     let disc = r.insert(Node::Extrude {
         profile: disc_profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::CircleSplit {
@@ -217,11 +218,12 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
     // The bore joins the disc's space where it is drawn.
     let bore = r.against(disc, bore, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -401,7 +403,7 @@ fn r1_the_door_moves_no_bit_on_r1s_document() {
 /// ceiling, door open and shut, beside the single predicate the drive
 /// reports as its first refusal. The two disagree, and that is the
 /// finding: at 1× exactly one predicate is over the band
-/// (`carrier_matches_mapped_source`); at 2× a second joins it, and
+/// (`geom_brep::CertifyRead::MappedSource`); at 2× a second joins it, and
 /// which of them a drive names is evaluation ORDER — validation runs
 /// before certification — not which one bounds the document. M10-9's
 /// first cut read the refusal at 2× and reported `profile::Gate::LineSpan` as the

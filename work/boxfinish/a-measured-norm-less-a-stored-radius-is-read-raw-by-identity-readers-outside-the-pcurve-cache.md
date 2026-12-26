@@ -107,3 +107,9 @@ other than `geom`, `geom-brep`, `topo` and `sweep`.
 `work/honeone/point-to-carrier-distance-is-spelled-seven-times` is the
 same readers seen as one reading spelled many times; one home for the
 reading would close both.
+
+**Update (2026-12-23, `boxes/one-chart-window`).** The `sphere_chart_trim`
+site (`bool_sphere_iso_rim`) is deleted.
+
+**Update (2026-12-25, `honeone/circle-distance`).** The sites `rim_wedge`'s `on_locus` (now `on_rim`), `validate`'s `locus_gap` (deleted) and `reduce`'s `junction_end_held` read `Curve3::on_carrier`, which decides On by the foot's gap or by `clearance`. A point built at `centre + r·x` reads Zero there over a box on the radius (`a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero`, `Sym<Interval>`, ±1e-4 and ±1e-2 on 0.5). A point on the growing circle at angle 0.7 does not: at ±1e-4 both distances leave it undecided, so `clearance`'s circle arm is still this shape
+(`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`).

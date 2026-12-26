@@ -57,6 +57,7 @@ fn bar(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -89,6 +90,7 @@ fn boolean_chain() -> (ProfileDoc, Vec<Trim>) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(3.0),
+                slide: editor_core::straight(),
             },
         );
         let (d, block) = slid(d, root, block, [0.0, 0.0, -1.0]);
@@ -152,7 +154,7 @@ fn longest(doc: &ProfileDoc, ev: &Evaluation<f64>, trims: &[Trim]) -> Vec<(usize
                     Entry::Tied(c) => c.iter().any(|e| e.body == body),
                 })
                 .fold((0, 0), |(words, bytes), (name, _)| {
-                    let w = editor_core::test_support::text(speaker.name(name))
+                    let w = editor_core::test_support::text(speaker.at(id).name(name))
                         .split_whitespace()
                         .count();
                     let b = serde_json::to_string(name)

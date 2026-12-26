@@ -407,7 +407,7 @@ fn a_box_round_the_slits_tip_cuts_it() {
 /// **The box less the block refuses typed**: it keeps the trench's V
 /// and the bore's (or slot's) space, which meet along the keel, four
 /// sheets on one line, a pairing the Boolean does not build
-/// (`work/cleavetail/lumps-meeting-four-sheets-on-a-line-refuse-line-wedges.md`).
+/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
 /// It refuses by name, on the keel.
 #[test]
 fn the_box_less_the_block_refuses_the_four_sheets_at_the_keel() {
@@ -664,5 +664,41 @@ fn a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges() {
             v >= want - 1e-9 && v - want <= delta * PI * 4.0,
             "δ {delta}: mesh volume {v} against {want}"
         );
+    }
+}
+
+/// **Filling the trench closes the bore across the slit.** The union with a
+/// prism over the trench's triangle leaves the bore's one face on both sides
+/// of the keel, whose edge dangles there with its free end at the tip: the
+/// output stage deletes the two (`boolean::slit::close_struts`), either way
+/// round. The prism fills the trench, starts below its floor, or stands past
+/// its top.
+///
+/// Red where a dangling edge on a curved face is refused for the face's
+/// kind.
+#[test]
+fn a_prism_filling_the_trench_closes_the_bore_across_the_slit() {
+    let block = slit_block();
+    let triangle = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];
+    let grooved = 4.0 * section().0;
+    for (z0, h, over, faces) in [(2.0, 2.0, 0.0, 8), (1.0, 3.0, 0.0, 8), (2.0, 3.0, 1.0, 12)] {
+        let prism = prism(&triangle, z0, h);
+        for (way, sum) in [
+            ("block ∪ prism", union(&block, &prism, tol())),
+            ("prism ∪ block", union(&prism, &block, tol())),
+        ] {
+            let what = format!("{way}, from {z0} up {h}");
+            let sum = body_of(sum, &what);
+            holds(&what, &sum, grooved + over * TRENCH.0);
+            assert_eq!(sum.faces().count(), faces, "{what}");
+            let slit = sum.edges().filter(|&(k, _)| {
+                let (a, b) = sum.edge_vertices(k).unwrap();
+                [a, b].into_iter().any(|v| {
+                    let at = sum.get_point(sum.get_vertex(v).unwrap().point).unwrap();
+                    at.distance(TIP) < 1e-12
+                })
+            });
+            assert_eq!(slit.count(), 0, "{what}: nothing is left at the tip");
+        }
     }
 }

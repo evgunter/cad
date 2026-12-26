@@ -10,8 +10,8 @@
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     //! DIRECT trilean rows for the conic crossing lane (M5 PR 5 fix
-    //! pass, review M3): `curve_face_pose_belly_graze` and
-    //! the span's end reading (`curve_pair_span_end_*`, through
+    //! pass, review M3): `EdgeFacePose::BellyGraze` and
+    //! the span's end reading (`SpanRead`'s end rows, through
     //! [`span_place`]) each get their definite /
     //! exactly-degenerate / in-band arms against a pure band (the
     //! geom-core test discipline: never `Band::linear` in a lib test).
@@ -182,12 +182,13 @@ pub(crate) mod tests {
             }) => Meet::Miss,
             Ok(Crossings { meetings, .. }) => Meet::Roots(Ok(inside(meetings))),
             Err(refusal) => Meet::Roots(Err(match refusal.leading().why {
-                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => diag,
+                CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => diag.reading(),
                 CrossWhy::Method { fault, .. } => match fault.kind() {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => diag,
                     other => panic!("a plane window with no margin: {other:?}"),
                 },
-                why => panic!("a plane window with no margin: {why:?}"),
+                CrossWhy::End { diag, .. } => diag,
+                why @ CrossWhy::Pose(_) => panic!("a plane window with no margin: {why:?}"),
             })),
         }
     }
@@ -211,7 +212,7 @@ pub(crate) mod tests {
         (Point3::new(0.0, c, 0.0), Vec3::unit_y())
     }
 
-    /// `curve_face_pose_belly_graze`, all three arms: definitely-secant
+    /// `EdgeFacePose::BellyGraze`, all three arms: definitely-secant
     /// (two roots), definitely-missing (no roots), tangent within ε
     /// (one graze root), and in-band (typed escalation).
     #[test]
@@ -245,7 +246,10 @@ pub(crate) mod tests {
         }
         // In-band (margin −3ε): typed escalation, named.
         let diag = roots_of(on_plane(&c, 0.1, 6.0, &plane_y(1.0 + 3e-9), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some("curve_face_pose_belly_graze"));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.erased())
+        );
     }
 
     /// Under `Interval` the graze root is the extremum to the phase's
@@ -299,10 +303,13 @@ pub(crate) mod tests {
         // In-band: a root 5e-9 (meters, meter = r = 1) inside the
         // span end — typed escalation, named.
         let diag = roots_of(on_plane(&c, -5e-9, 2.0, &plane_y(0.0), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some("curve_pair_span_end_chord"));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_pair::span::SpanRead::EndChord.erased())
+        );
     }
 
-    /// `curve_face_pose_plane_parallel`'s `Zero` arm reads the conic's
+    /// `EdgeFacePose::PlaneParallel`'s `Zero` arm reads the conic's
     /// offset: a circle in the plane, where the belly graze cannot decide
     /// a miss, lies in it; a circle in a parallel plane clear of it is
     /// `Miss`, read before the gate.
@@ -490,10 +497,10 @@ pub(crate) mod tests {
 
     /// **A line clear of a plane is apart whatever its drift reads.** A
     /// line a unit off the plane, tilted so its drift over the run lies in
-    /// the band's gap: the drift rung cannot call it parallel or not, but
-    /// the offset at the middle less half the drift stands past the band,
-    /// so the pose is `Apart`, never an escalation. Within the band of the
-    /// plane, the same drift escalates on the axis-parallel rung.
+    /// the band's gap: both its ends stand past the band on one side, so
+    /// the pose is `Apart` and its drift is not asked. With an end within
+    /// the band of the plane, the same drift escalates on the axis-parallel
+    /// rung.
     #[test]
     fn a_line_clear_of_a_plane_is_apart_whatever_its_drift_reads() {
         use crate::curve_face::{CrossWhy, Pose, PoseRefusal, PoseRung, cross};

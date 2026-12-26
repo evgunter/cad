@@ -13,7 +13,7 @@ use geom_core::spline::{Knots, SpanLocate};
 use topo::construction::Construct;
 
 use geom_core::{Dual64, Point3, Real, Tol};
-use topo::construction::Rechart;
+use topo::construction::{Rechart, Redescription};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey};
 
 /// The M7-8 edges of `body` with their restated specs, in arena order.
@@ -63,22 +63,12 @@ fn set_edge_curve_re_describes_every_m7_8_edge_at_f64() {
     assert_eq!(edge_findings(&body), 0, "check 2 is clean after it");
 }
 
-/// The split is construction state, and its pcurves minted, tier 3
-/// says so through check 11's UNDECIDED arm (Ev's decision 2 in PR
-/// 4251: a joinable reading the band cannot decide refuses rather than
-/// passing). The two children are one transverse locus of the plane and
-/// the NURBS wall, so whether the split vertex is a regular point is
-/// read through the wedge between them, whose lever arm on a NURBS
-/// surface is not implemented (`dihedral_arm`, an unreadable margin):
-/// the reading is undecided at every ε, and the gate refuses it with the
-/// join's own words. Beside it, the minted body's one other verdict is
-/// check 7's on the wall's sub-range trim image, which the quadrature
-/// declines: made although check 11 refused, and reported first, which
-/// is the composed door's order when check 11 is the only structural
-/// refusal (`validate_geometric_certificate`). This is the at-rest body whose join reading is undecided:
-/// a split nearer a pole or an apex refuses at the split's own readings
-/// in the same band, and the halfcap files at the import's reading of
-/// the pole.
+/// The split is construction state, and its pcurves minted, tier 3 says
+/// so through check 11: the two children are one transverse locus of the
+/// plane and the NURBS wall, regular at the split vertex, which the wall
+/// is read at on its own chart. It is the minted body's one finding: the
+/// quadrature measures the wall over the children's sub-range trim images.
+/// The join takes the vertex back.
 #[test]
 fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     let mut body = m7_8_cube::<f64>();
@@ -93,30 +83,18 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the split body's pcurves mint");
     let errors = topo::validate_geometric(&body, Tol::witness())
         .expect_err("a split vertex is construction state");
-    let [
-        topo::ValidationError::VolumeUncomputable { .. },
-        undecided @ topo::ValidationError::JoinUndecidedAtRest { undecided: reading },
-    ] = &errors[..]
-    else {
-        panic!("check 7's quadrature refusal, then check 11's undecided arm: {errors:?}");
+    let [topo::ValidationError::JoinableVertexAtRest { vertex }] = &errors[..] else {
+        panic!("check 11's joinable vertex alone: {errors:?}");
     };
-    assert_eq!(reading.vertex, split, "it names the split vertex");
-    let topo::JoinReading::Regularity(diag) = &reading.reading else {
-        panic!("the regularity reading: {reading:?}");
-    };
-    assert_eq!(diag.predicate, Some("dihedral_arm"), "{diag:?}");
+    assert_eq!(*vertex, split, "it names the split vertex");
+
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
-    assert_eq!(
-        undecided.render(geom_brep::recourse::Reading::AtRest),
-        format!(
-            "whether two edges meeting at a vertex on one curve are one edge is undecided \
-             (margin is invalid (NaN or a refused enclosure) against the ambiguity band ({:?}, {:?})). \
-             Recourse: move the vertex clear of the pole, apex or tangency it sits near; an \
-             unreadable margin may indicate a kernel or file defect worth reporting",
-            band.zero(),
-            band.escalate()
-        )
-    );
+    let joins = body
+        .join_edges(band, Tol::witness())
+        .expect("the vertex joins");
+    assert_eq!(joins.len(), 1);
+    assert_eq!(joins[0].vertex, split);
+    assert_eq!(m7_8_edges(&body), 4, "one edge of the class again");
 }
 
 /// The top face moves onto a fresh copy of its own plane, and every
@@ -127,7 +105,7 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
     let top = top_face(&body);
     let face = body.get_face(top).unwrap().clone();
     let plane = body.face_surface(top).unwrap().clone();
-    let specs: Vec<_> = body
+    let stored: Vec<_> = body
         .edges()
         .filter(|(_, e)| {
             [e.he_plus, e.he_minus]
@@ -135,16 +113,20 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
                 .any(|&h| body.face_of_half_edge(h) == Some(top))
         })
         .map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c)) => (k, c.restated_spec()),
+            Some(topo::CurveGeom::Certified(c)) => (k, c.clone()),
             other => panic!("edge {k:?} on the top face is certified: {other:?}"),
         })
         .collect();
     assert!(
-        specs
+        stored
             .iter()
-            .any(|(_, s)| matches!(s.carrier, geom::Curve3::Nurbs(_))),
+            .any(|(_, c)| matches!(c.carrier(), geom::Curve3::Nurbs(_))),
         "the listed edges include the wall's"
     );
+    let specs: Vec<_> = stored
+        .iter()
+        .map(|(k, c)| (*k, Redescription::KeepsCurve(c.restated_spec().description)))
+        .collect();
     body.set_face_surfaces_describing(
         vec![Rechart::new(plane, top, face.sense)],
         &specs,
@@ -202,14 +184,14 @@ where
             pair: geom_brep::SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, T::from_f64(0.5))),
         },
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![p0, p1],
                 vec![Real::one(); 2],
             )
             .unwrap(),
-        )),
+        ))),
         param_start: T::zero(),
         param_end: T::one(),
     };
@@ -257,7 +239,7 @@ fn at_a_dual_a_rechart_mints_the_class() {
     let got = body
         .set_face_surfaces_describing(
             vec![Rechart::new(net, wall_face, face.sense)],
-            &[(edge, spec)],
+            &[(edge, Redescription::TakesCurve(spec))],
             Tol::witness(),
         )
         .map(|_| ());
@@ -315,46 +297,4 @@ fn kev_describing_runs_the_class_through_the_scalars_door() {
     );
     let dual = kev_describing_the_class::<Dual64>();
     assert_eq!(dual, Ok(()), "the dual's door mints the moved member");
-}
-
-/// **The join door refuses whole** (`Body::join_edges`): an ordinary
-/// line edge split at its midpoint (a joinable vertex, first in arena
-/// order), then an M7-8 edge split (its join reading undecided at every
-/// ε, the body this file's first row reaches). The door refuses
-/// `JoinUndecided` before any kill, so the ordinary vertex is not joined
-/// either and the body is exactly as it was. Before import made a sphere
-/// pole a vertex this was read on `step-import`'s half-cap, whose arc
-/// through the pole no longer ships.
-#[test]
-fn a_join_refused_in_the_band_leaves_the_body_as_found() {
-    let tol = Tol::witness();
-    let band = geom_core::Band::linear(tol).unwrap();
-    let mut body = m7_8_cube::<f64>();
-    let (line, (t0, t1)) = body
-        .edges()
-        .find_map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c)) if matches!(c.carrier(), geom::Curve3::Line(_)) => {
-                Some((k, c.params()))
-            }
-            _ => None,
-        })
-        .expect("a line edge");
-    let ordinary = body.split_edge(line, 0.5 * (t0 + t1), tol).unwrap().vertex;
-    let (edge, _) = wall_edges(&body)[0].clone();
-    body.split_edge(edge, 0.5, tol).unwrap();
-    topo::mint_pcurves(&mut body, tol).expect("pcurves mint");
-    // The ordinary vertex alone joins: the same split on a fresh cube.
-    let mut alone = m7_8_cube::<f64>();
-    let lone = alone.split_edge(line, 0.5 * (t0 + t1), tol).unwrap().vertex;
-    assert_eq!(lone, ordinary, "the same arena slot");
-    alone
-        .join_edges(band, tol)
-        .expect("an ordinary split vertex joins");
-    let before = format!("{body:?}");
-    let got = body.join_edges(band, tol);
-    assert!(
-        matches!(got, Err(topo::BooleanError::JoinUndecided(_))),
-        "{got:?}"
-    );
-    assert_eq!(format!("{body:?}"), before, "refused, so untouched");
 }

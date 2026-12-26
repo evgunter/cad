@@ -14,9 +14,9 @@
 //!    volumes derived INDEPENDENTLY here (the shipped acceptance pins
 //!    only the hexagon — a wrong corner on the other three builds a
 //!    valid body and only the volume nets it);
-//! 4. the door's documented-but-unenforced preconditions (a face named
-//!    twice across moves; one `ChartMove` spanning two planes) — what
-//!    actually happens when a caller breaks them.
+//! 4. the door's documented preconditions (a face named twice across
+//!    moves; one `ChartMove` spanning two planes), each refused by name
+//!    when a caller breaks it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 
@@ -40,10 +40,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
         .expect("a polygon is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a polygon extrudes")
@@ -117,8 +114,13 @@ fn r2a_valence4_nonconcurring_corner_refuses_typed() {
         (24, 48),
         "every vertex 4-valent (2E/V = 4)"
     );
-    let e = topo::shell(&finished("the operand", chamfered.clone(), tol), 0.02, tol)
-        .expect_err("a chamfered cube's corners do not concur under a uniform inset");
+    let e = topo::shell(
+        &finished("the operand", chamfered.clone(), tol),
+        0.02,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("a chamfered cube's corners do not concur under a uniform inset");
     let ShellError::Face { error, .. } = e else {
         panic!(
             "not the offset door's refusal: {e_at}",
@@ -253,14 +255,19 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
         ),
     ] {
         let body = prism(&pts, h);
-        let hollow = topo::shell(&finished("the operand", body.clone(), tol), t, tol)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what} hollows, got {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            })
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", body.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what} hollows, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        })
+        .body;
         let props = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
             .expect("props");
         let want = shoelace(&pts) * h - shoelace(&inset(&pts, t)) * (h - 2.0 * t);
@@ -274,16 +281,15 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
 }
 
 // ---------------------------------------------------------------------
-// 4. The documented-but-unenforced preconditions of the public door.
+// 4. The preconditions of the public door, broken.
 // ---------------------------------------------------------------------
 
-/// **`moves` docs say "every face of the body must appear exactly
-/// once across them" — only ABSENCE is enforced.** A face named twice
-/// (its chart moved twice over) sails through the scope gate; this row
-/// measures what the door then does. The body is a box, the duplicate
-/// is one extra move of the top chart: if the door builds, the top
-/// face's plane has been moved twice while its corners moved once —
-/// tier-3 invalidity or a wrong volume, from a public door, silently.
+/// **A face named twice across the moves refuses**
+/// (`TogetherFaceRepeated`): "every face must appear exactly once across
+/// them" holds against repetition as it does against absence. The body
+/// is a box, and the duplicate is one extra move of its first chart: a
+/// door that built would move that face's plane twice and its corners
+/// once.
 #[test]
 fn r2a_a_face_named_twice_across_moves() {
     let tol = Tol::witness();
@@ -309,31 +315,13 @@ fn r2a_a_face_named_twice_across_moves() {
         faces: moves[0].faces.clone(),
         distance: moves[0].distance,
     });
-    let before = topo::test_support::pinned_volume(
-        "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&body), tol),
-        tol,
-    )
-    .volume;
-    match topo::offset_planes_together(&mut body, &moves, band(), tol) {
-        Err(e) => println!(
-            "[r2a] duplicate face: refused, {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-        Ok(_) => {
-            let tier3 = topo::validate_geometric(&body, tol);
-            let vol = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&body), tol),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .map(|p| p.enclosure.volume);
-            println!(
-                "[r2a] duplicate face: BUILT (operand was volume {before}); tier3 = {tier3:?}, \
-                 volume = {vol:?} (a correct inset would be 1.5·2.5·3.5 = 13.125)"
-            );
-        }
-    }
+    let named_twice = moves[0].faces[0];
+    let got = topo::offset_planes_together(&mut body, &moves, band(), tol);
+    assert!(
+        matches!(got, Err(ReplaceFaceError::TogetherFaceRepeated { face }) if face == named_twice),
+        "a face named twice is refused by name: {:?}",
+        got.err()
+    );
 }
 
 /// **One move naming faces of TWO different planes refuses**
@@ -407,10 +395,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
         "body",
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(depth, ExtrudeSide::Along),
             tol,
         )
         .expect("a one-arc hexagon extrudes")
@@ -438,6 +423,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
         &finished("the operand", topo::Body::clone(&body.clone()), tol),
         t,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -469,7 +455,12 @@ fn r2a_straight_vertex_prism_through_shell_at_head() {
         &[(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         0.4,
     );
-    match topo::shell(&finished("the operand", body.clone(), tol), 0.05, tol) {
+    match topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.05,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    ) {
         Ok(topo::Shelled { body: hollow, .. }) => {
             let props =
                 topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))

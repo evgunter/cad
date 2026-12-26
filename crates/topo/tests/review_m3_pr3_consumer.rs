@@ -11,8 +11,8 @@ use common::{brick, prism};
 use geom_core::Tol;
 use geom_core::{Point3, Vec3};
 use topo::{
-    Body, JoinError, SplitError, SplitPart, SplitPlane, mass_properties, plane_section, split,
-    validate_closed, validate_geometric,
+    Body, SplitPart, SplitPlane, mass_properties, plane_section, split, validate_closed,
+    validate_geometric,
 };
 
 fn plane_y(c: f64) -> SplitPlane<f64> {
@@ -159,35 +159,20 @@ fn tiny_real_sliver_not_wrongly_refused() {
     assert_eq!(s.regions.len(), 1);
 }
 
-/// Target 3b: an in-band section (a wall whose thickness sits inside
-/// the ambiguity band (ε, K·ε)) must escalate TYPED — never
-/// misclassify as the zero-area DegenerateSection, never silently
-/// succeed with an ill-conditioned sliver. (If the fixture itself
-/// refuses to build at this ε, that is the same honest posture one
-/// stage earlier — the test accepts either typed outcome.)
+/// Target 3b: a section whose mean width sits inside the ambiguity band
+/// `(ε, K·ε)` is cut, and both pieces are bodies at rest: a needle `14ε`
+/// square, whose section is `7ε` in the mean.
 #[test]
-fn in_band_section_escalates_typed_not_misclassified() {
-    let eps = geom_core::Tol::witness().get().eps;
-    let t = 5.0 * eps; // inside (ε, 10ε)
-    let profile = [(2.0, 0.0), (2.0 + t, 0.0), (2.0 + t, 2.0), (2.0, 2.0)];
-    let built = std::panic::catch_unwind(|| prism::<f64>(&profile, 1.0, Tol::witness()));
-    let Ok(fx) = built else {
-        eprintln!("in-band probe: fixture build refused at ε={eps}");
-        return; // build-stage refusal: honest, earlier.
-    };
-    match split(
-        &topo::test_support::finished("the operand", fx.body.clone(), Tol::witness()),
-        &plane_y(1.0),
-        Tol::witness(),
-    ) {
-        Err(SplitError::Join(JoinError::DegenerateSection { .. })) => {
-            panic!("in-band sliver MISCLASSIFIED as zero-area tangency");
-        }
-        Err(e) => eprintln!(
-            "in-band probe: typed refusal {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-        Ok(_) => panic!("in-band sliver silently split at ε={eps}"),
+fn in_band_section_is_not_misclassified() {
+    let tol = Tol::witness();
+    let t = 14.0 * tol.eps();
+    let profile = [(0.0, 0.0), (t, 0.0), (t, 2.0), (0.0, 2.0)];
+    let needle = prism::<f64>(&profile, t, tol).body;
+    let needle = topo::test_support::finished("the needle", needle, tol);
+    let cut = split(&needle, &plane_y(1.0), tol)
+        .unwrap_or_else(|e| panic!("{}", e.render(geom_brep::recourse::Reading::Build)));
+    for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
+        assert_eq!(validate_geometric(body_of(part), tol), Ok(()), "{side}");
     }
 }
 

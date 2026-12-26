@@ -88,7 +88,14 @@ fn blade(n: usize, v_degree: usize) -> sweep::Lofted<f64> {
             ))
         })
         .collect();
-    loft_body::<f64>(&sections, &places, v_degree, Tol::witness()).expect("the blade lofts")
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        Tol::witness(),
+    )
+    .expect("the blade lofts")
 }
 
 /// The two honest outcomes, as `m8_3_rational_volume.rs` names them.
@@ -199,10 +206,7 @@ fn oracle_volume() -> f64 {
         .expect("the profile validates");
     let oracle = sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: BLADE_HEIGHT,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(BLADE_HEIGHT, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude");
@@ -315,7 +319,7 @@ fn row(
     let near = topo::Settle::Contains {
         lo: want - within,
         hi: want + within,
-        name: "cert5_blade_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,

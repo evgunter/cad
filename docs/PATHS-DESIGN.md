@@ -11,10 +11,10 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
-| a self-aiming leg from a `Directed` tip, checked | `continue_to`, for a straight one | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
+| `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
 
 ## 1. What this is
@@ -95,8 +95,8 @@ it.**
 
 - **Bearing-taking**: `line(len)`, and `arc_to` with `Sweep`, `ArcLen`
   or `End`. They need a `Directed` tip.
-- **Self-aiming**: `line_to(q)`, `arc_onto`, and `arc_to` with `Bulge`,
-  `Via` or `Center`. From a Point they bind the outgoing bearing. From a
+- **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
+  with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
   `Directed` tip the departure they derive is checked against it:
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
@@ -115,6 +115,20 @@ tip follows from the split above:
 | `Sweep { r, side, angle }`, `ArcLen { r, side, len }` | the shape. The endpoint is derived | bearing-taking |
 | `End { p }` | the endpoint. The shape is the one arc that leaves along the bound bearing | bearing-taking |
 | `Radius { r, side }` | the carrier only. A fillet's incoming side alone | bearing-taking |
+
+**An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
+along, factor, winding, p })`**: the circle about `c` through the tip,
+stretched by `factor` along the direction `along`, ending at `p`. It is
+`Center`'s arc in the plane with the stretch undone, so it is self-aiming
+as `Center` is, and like `Center`'s its data say one number twice: `p`
+must lie on the ellipse, and is checked and never moved. A bound
+direction checks its start tangent as it does an arc's, the ellipse arc's
+own arm being its arm at that end (`crates/profile/README.md`, "The
+profile loop"), so
+`.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of
+`ArcData`, because `ArcData` is what a fillet's side may be, and an
+ellipse is neither a line nor a circle. A whole ellipse is `ellipse`
+(§2a).
 
 A pair that is not admitted is a missing `impl`, so it cannot be
 written. In a stored program the same pair is an inadmissible
@@ -275,13 +289,22 @@ join nothing, so it has no seam.
 computed at lowering. So a chain and a hand-built loop with the same
 points agree bit for bit.
 
-### 1. `circle(c, r)` and `circle_split(c, r, n, phase)`
+### 1. `circle(c, r)`, `circle_split(c, r, n, phase)` and `ellipse(c, along, a, b)`
 
-A whole loop, with no tip and no step after it. A circle is one full
-turn at one vertex, at +x. `circle_split` is `n` equal arcs from
-`phase`, for a loop whose vertices matter downstream; they are declared
-tangent joints. Nobody wrote a seam in either, so §6, on where a seam
-may sit, does not bear on them.
+**A closed curve that nobody starts or ends is a whole loop**, with no
+tip and no step after it, and what it is written with fixes it exactly
+once.
+
+- `circle` is one full turn at one vertex, at +x.
+- `circle_split` is `n` equal arcs from `phase`, for a loop whose
+  vertices matter downstream. They are declared tangent joints.
+- `ellipse` is the ellipse about `c` whose semi-axis along the direction
+  `along` is `a`, and across it `b`. Either may be the longer. It is one
+  full turn at one vertex, at `c + a·along`.
+
+Nobody wrote a seam in any of them, so §6, on where a seam may sit, does
+not bear on them. An ellipse whose vertices matter is a chain of
+ellipse arcs.
 
 ### 1a. `rectangle(centre, width, height)`
 
@@ -383,11 +406,11 @@ which every authoring scalar can.
 | `.angle(θ)`, `.toward(dx, dy)` | Point → Directed |
 | `.tangent()`, `.cusp()`, `.turn(δ)` | leg end → Directed |
 | `line(len)` | Directed → leg end |
-| `line_to(q)`, `arc_onto(target)` | Point or Directed → leg end |
+| `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |
 | a target that may be `Start` or the token, given it | → closed |
-| `circle`, `circle_split`, `rectangle` | → closed |
+| `circle`, `circle_split`, `ellipse`, `rectangle` | → closed |
 
 There is one spelling for each act. A rounded square, each pose fixing
 one side's line:

@@ -686,3 +686,24 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The box bounds a face toward a wall by the lesser of its cover's reach and its own support, and `cover::carrier_crests` is the one place a carrier's extremes are named, a spindle's included. A ball or torus a cut leaves, a wedge and a lemon are admitted where they are in the box.
   - The review (single, FULL) raised no MAJOR. Two mutants that made a bound too small survived the unit's rows; both are now red. The crest near a spindle's axis was dropped within the band's zero on an argument that was wrong; it is now dropped only across the axis, so there is nothing to argue.
   - Merged over a red `test (kernel)`: no test failed, and the one row over the time bar is BOXFINISH's (noted on its log). `closure` was off (busy mode), so the lane ran the dependents' suites: 6,220 passed.
+- 2026-12-23 — **`boxes/axis-key` lands (PR 10046).** (BOXES orchestrator)
+  - Two face normals are one axis where the sine between them, levered at the faces' reach, reads Zero. `f64` and the box lane read the same set over a nominal box, and `bool_pair_gap` counts agree on the 36 parity documents measured.
+  - The review (single, FULL) raised no MAJOR. Three mutants of the rule survived its first rows and are red now. Over a wide box a leaf can still keep axes its witness merges; that is pinned as a limit and recorded on the attempts row for parted leaves.
+  - The parity test's twelve reds at `curve_face_stretch_order` were main's, and PR 10097 repaired them. `loft_prism` is still red, BOXFINISH's. `axis_projection` has one difference left, a re-chart's rows dropped at the symbolic scalar alone, filed on TOPO's slate (P1).
+- 2026-12-23 — **`boxes/one-chart-window` lands (PR 10081).** (BOXES orchestrator)
+  - A sphere's and a spindle's face cover read the window that the torus cover and the embedding walk read, and the sphere's own reading is deleted. Of some 97,000 sphere-face reads in `sweep`'s fast set, 54,087 that read the whole ball read a window now.
+  - The review (a concurrent pair, FULL) found no cover that misses its face. One reviewer raised a MAJOR that the other did not: a ball beside a lemon it does not meet ended in a kernel fault. It builds now, and a pair that may touch refuses by the spindle's kind. The fault is older than the unit, which only met it more often.
+  - Over 600 random poses, 122 booleans that main refused or faulted on build, and nothing that built on main refuses.
+  - **One P1 is left**, `sphere-operand-box-is-the-whole-ball`: a ball cut by a circle tilted to its poles, or beside them, still reads the whole ball where the ball's seam is in the loop. It is the common case, so it is the next unit and not a residue.
+- 2026-12-24 — **`boxes/tilted-circle` lands (PR 10437).** (BOXES orchestrator)
+  - A face of a ball, a torus or a spindle whose loop runs a circle tilted to the chart reads its window. Each image is read by its chords, with a bound on the area between, and `cover::signed_area` is gone.
+  - The review (a concurrent pair, FULL) raised no MAJOR, and found no cover that misses its face over some 4,000 random faces in one report and 127,000 carrier points in the other. A mutant of the side's shoelace that could decide a wrong side survived the unit's rows; it is red now.
+  - The fix pass halved the area bound, so a face a thousandth as wide as its ball reads its window too. The bound is new since the reviews. The orchestrator derived it again by hand.
+  - The price: whole operations on balls cut at a tilt run about 16% slower. `a-face-cover-is-read-again-for-every-direction` is the recovery, and goes P4 to P2.
+  - No P0 or P1 row is left.
+- 2026-12-24 — **`a-line-edges-cover-is-as-wide-as-its-carrier-not-its-ends` is closed by BOXFINISH's PR 10137**: a straight edge's cover is the segment between its vertices. (BOXFINISH)
+- 2026-12-24 — **`boxes/cover-leftovers` lands (PR 10726), and the sitting ends.** (BOXES orchestrator)
+  - Three cheap rows close. `nurbs_surface_aabb` is deleted. A face with no cover stands to a ladder by its cause, and at rest it is a defect whatever the cause. The ring path reads an ellipse arc's floor off its cover, through `cover::arc_nearest`, which `sphere_region` reads too.
+  - The review (single, FULL) raised no MAJOR. It showed that the new floor is weaker than the old on very short arcs of nearly round ellipses: safe, and the same defect that keeps a circle off its cover. It is filed for both kinds.
+  - `an-edges-diameter-and-exactness-have-no-cover-method` had no band; it is P3, M.
+  - No P0 or P1 row is left, so the track is handed back `ready`. `plan.md` has the order.

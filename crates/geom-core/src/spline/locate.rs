@@ -53,6 +53,31 @@
 use super::knots::{KnotVector, Span};
 use crate::real::Real;
 
+/// **The ratios of a recurrence's levels at one end**, entry `j` of level
+/// `r` for `1 ≤ r ≤ j ≤ p`: they read the knots and the end and nothing of
+/// the row, so they are formed once for every row restricted there.
+pub(super) struct LevelRatios<T> {
+    degree: usize,
+    table: Vec<T>,
+}
+
+impl<T: Copy> LevelRatios<T> {
+    /// The table of `ratio(j, r)`.
+    pub(super) fn of(degree: usize, ratio: impl Fn(usize, usize) -> T) -> Self {
+        let mut table = Vec::with_capacity(degree * (degree + 1) / 2);
+        for r in 1..=degree {
+            table.extend((r..=degree).map(|j| ratio(j, r)));
+        }
+        Self { degree, table }
+    }
+
+    /// Entry `j`'s ratio at level `r`.
+    pub(super) fn at(&self, j: usize, r: usize) -> T {
+        // Level `s` has `p + 1 − s` entries.
+        self.table[(r - 1) * (2 * self.degree + 2 - r) / 2 + j - r]
+    }
+}
+
 /// The answer an evaluator gives for the poison parameter `seed`: `seed`
 /// times NaN, which is poison in every channel `seed` carries. A bare
 /// `T::from_f64(f64::NAN)` is not that at the dual scalar — it is a dual
@@ -147,7 +172,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// carrier's are.
     /// At every other scalar it is de Boor's recurrence over the held
     /// knots and ends, the ratio `α` formed in the scalar and the fixed
-    /// association `x·(1 − α) + y·α` (D9).
+    /// association `x·(1 − α) + y·α` (D9), past degree 28 in the order that
+    /// costs the degree's square (`pieces::convex_row`).
     ///
     /// **Every scalar refuses the same inputs**, read on the `f64`
     /// structure: a window that is not `p + 1` long, an end outside the
@@ -164,36 +190,87 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        let [row] = Self::restrict_windows([window], span, held, ends, held_ends);
+        row
+    }
+
+    /// [`SpanLocate::restrict_window`] of `N` channels of one curve on
+    /// one span at one pair of ends, each channel its own window's
+    /// answer. The levels' ratios read the knots and the ends alone, so
+    /// they are formed once for all of the channels, and each channel's
+    /// levels at `a` once for all of its coefficients: neither moves a
+    /// bit of any answer.
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
+        span: Span<'_>,
+        held: &[Self],
+        ends: (f64, f64),
+        held_ends: (Self, Self),
+    ) -> [Vec<Self>; N] {
         #[cfg(any(test, feature = "test-support"))]
-        super::restrictions::one();
+        super::restrictions::of(N);
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
         let (lo, hi) = (knots[span.index()], knots[span.index() + 1]);
         let inside = |x: f64| lo <= x && x <= hi;
-        if window.len() != p + 1 || held.len() != knots.len() || !inside(ends.0) || !inside(ends.1)
-        {
+        let poison = |window: &[Self]| {
             let poison = window
                 .first()
                 .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
-            return vec![poison; p + 1];
+            vec![poison; p + 1]
+        };
+        if held.len() != knots.len() || !inside(ends.0) || !inside(ends.1) {
+            return windows.map(poison);
         }
         let first = span.first_control();
-        (0..=p)
-            .map(|k| {
-                let mut d = window.to_vec();
-                for r in 1..=p {
-                    let u = if r <= p - k { held_ends.0 } else { held_ends.1 };
-                    for i in (r..=p).rev() {
-                        // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                        let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                        let alpha = (u - lo) / (hi - lo);
-                        d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
-                    }
-                }
-                d[p]
+        // The levels below cost the degree's cube. The row in its square
+        // is another order of the same convex steps, and reads the ends in
+        // order with room to their right.
+        if p > super::pieces::LEVELS_DEGREE_MAX && ends.0 <= ends.1 && ends.0 < hi {
+            return windows.map(|window| {
+                (window.len() == p + 1)
+                    .then(|| super::pieces::convex_row(window, held, first, held_ends))
+                    .flatten()
+                    .unwrap_or_else(|| poison(window))
+            });
+        }
+        let ratios = |u: Self| {
+            LevelRatios::of(p, |i, r| {
+                // `first + i + p + 1 − r ≤ index + p`, inside the vector.
+                let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                (u - lo) / (hi - lo)
             })
-            .collect()
+        };
+        let (at_a, at_b) = (ratios(held_ends.0), ratios(held_ends.1));
+        let level = |d: &mut [Self], r: usize, ratios: &LevelRatios<Self>| {
+            for i in (r..=p).rev() {
+                let alpha = ratios.at(i, r);
+                d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
+            }
+        };
+        windows.map(|window| {
+            if window.len() != p + 1 {
+                return poison(window);
+            }
+            // Coefficient `k` is the `a` levels up to `p − k`, then `b`'s.
+            let mut from_a = window.to_vec();
+            let mut d = Vec::with_capacity(p + 1);
+            let mut row = vec![from_a[p]; p + 1];
+            for k in (0..=p).rev() {
+                let done = p - k;
+                if done > 0 {
+                    level(&mut from_a, done, &at_a);
+                }
+                d.clear();
+                d.extend_from_slice(&from_a);
+                for r in done + 1..=p {
+                    level(&mut d, r, &at_b);
+                }
+                row[k] = d[p];
+            }
+            row
+        })
     }
 
     /// The one `f64` this value locates by, or `None` when it is no
@@ -264,23 +341,6 @@ pub trait SpanLocate: sealed::Sealed + Real {
         let ends = self.unasked_ends();
         ends.map(crate::param::bracket_mid)
             .filter(|mid| mid.is_finite())
-    }
-
-    /// **Whether `other` is this value, on the value channel**: both
-    /// one point ([`SpanLocate::point_value`]), the same
-    /// real. A structure two records share where they hold one value (a
-    /// row both nets of a junction hold) is read here, so it is one
-    /// answer at a value scalar and at every wrapper over it; a derivative
-    /// or a symbol a wrapper carries beside the value takes no part.
-    /// `false` at poison, and for any bracket wider than a point: two
-    /// enclosures with the same ends are not proven to hold one real value
-    /// (each is computed on its own), so equal wide enclosures are never
-    /// read as one.
-    fn same_structure(self, other: Self) -> bool {
-        // `==` on the values: neither is NaN, and `−0` is `0`, the one
-        // real both stand for.
-        self.point_value()
-            .is_some_and(|v| other.point_value() == Some(v))
     }
 
     /// **The spans of a carrier whose knots are held in the scalar** and
@@ -440,25 +500,6 @@ mod tests {
 
     fn kv() -> KnotVector {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
-    }
-
-    /// **One value only where both brackets are one point**: equal
-    /// points agree, two equal wide enclosures do not (each may hold a
-    /// different real), and a dual's derivative takes no part.
-    #[test]
-    fn same_structure_reads_one_point_and_no_wide_enclosure() {
-        use crate::Interval;
-        assert!(0.25_f64.same_structure(0.25));
-        assert!(!0.25_f64.same_structure(0.5));
-        let point = Interval::from_bounds(0.25, 0.25);
-        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
-        let wide = Interval::from_bounds(0.25, 0.5);
-        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
-        assert!(!wide.same_structure(point));
-        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
-        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
-        assert!(!f64::NAN.same_structure(f64::NAN));
-        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
     }
 
     /// `Span`'s fields are private (that is the point), so the

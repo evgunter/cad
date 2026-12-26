@@ -3,7 +3,7 @@
 //! — polar (the carrier plane ⊥ the axis, centred on it) and meridian —
 //! and the cone's reads one (a rim: ⊥ the axis, centred on it). Every
 //! carrier failing them is decided by an incidence test
-//! (`pcurve_sphere_chart_incident`, `pcurve_cone_chart_incident`): on
+//! (`geom_brep::ChartIncidence::Sphere`, `geom_brep::ChartIncidence::Cone`): on
 //! the chart, its image, or a class with no general lane yet; off
 //! it, a carrier off the chart. A
 //! gate that reads a SECOND, amplified quantity after an in-band first
@@ -27,7 +27,7 @@ use geom_core::{Interval, Point3, Real, Tol, Vec3};
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -466,7 +466,7 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
 }
 
 /// **A rim whose height is not shown away from the apex's refuses as
-/// not shown, quoting its margin** (`pcurve_cone_chart_nappe`'s Zero
+/// not shown, quoting its margin** (`geom_brep::ChartClass::ConeNappe`'s Zero
 /// arm). A circle ⊥ the axis, centred on it at a height inside the zero
 /// band, passes the rim gates and reaches the nappe: a band-decided Zero
 /// is not an exact one, so the refusal says the height "is not shown
@@ -520,7 +520,7 @@ fn a_rim_at_the_apex_height_refuses_as_not_shown_with_its_margin() {
 /// and neither reaches "not shown on the face", the undecided incidence
 /// read's ending. Read at `f64` and at `Interval`:
 /// - a rim whose height sits in the apex's sliver
-///   (`pcurve_cone_chart_nappe`, `cone_conic_incidence`): the pose the
+///   (`geom_brep::ChartClass::ConeNappe`, `cone_conic_incidence`): the pose the
 ///   in-band Zero names, so the pose lever, though it may lie on the cone;
 /// - a near-round ellipse 10 m off the sphere and off the torus: the
 ///   incidence test's definite miss, the kernel's defect at a build,
@@ -628,8 +628,8 @@ fn only_an_incidence_reading_ends_as_one() {
 /// **A class rate read Zero is no incidence reading: the carrier takes
 /// the general lane unless the incidence test shows it off** (D3; review
 /// on PR 5844, H2). Each closed-form arm that reads a class's rate
-/// (`pcurve_chart_orientation` on a cone ellipse,
-/// `pcurve_sphere_chart_polar_rate`, `pcurve_torus_chart_meridional_rate`)
+/// (`geom_brep::ChartClass::Orientation` on a cone ellipse,
+/// `geom_brep::ChartClass::SpherePolarRate`, `geom_brep::ChartClass::TorusMeridionalRate`)
 /// and reads it Zero sends the carrier through D3's one door to the
 /// general lane: a carrier off the chart is the test's definite miss, one
 /// not shown off is the general lane's, which images it where the lane is
@@ -823,7 +823,7 @@ fn sphere_chart_edge(
     EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -857,7 +857,7 @@ fn an_ellipse_edge_within_the_band_of_a_sphere_certifies() {
     assert!(
         matches!(
             edge.description(),
-            geom_brep::EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::Projected(_))
+            geom_brep::EdgeDescription::Chart(c) if matches!(*c.pcurve, Pcurve::Projected(_))
         ),
         "{edge:?}"
     );
@@ -996,7 +996,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
                     } else {
                         chart
                     },
-                    carrier: carrier.clone(),
+                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1425,20 +1425,22 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     // rounds off unit), about an ulp wide at each entry where the stated
     // f64 frame read as points had none, so the enclosure of the distance
     // widens with the distance slid times that width (measured under the
-    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12, 29
+    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12 (9
+    // and 13 at the least ε, measured 2026-12-19), 29
     // and none at 1e-6; summed in interval arithmetic 18, 21, 8, 11, 28
     // and none; the point frame read 20, 24, 10, 14, 30 and 31). So it
     // reads the placement on below the `k`
     // where that width passes the zero band, in band from there, never
     // off: the row pins the measured `k` at each ε row CI runs, and that
     // one transition at any other.
-    let boundary = |shape: usize| match (shape, e) {
-        (0, 1e-9) => Some(19),
-        (0, 1e-12) => Some(9),
-        (0, 1e-6) => Some(29),
-        (1, 1e-9) => Some(22),
-        (1, 1e-12) => Some(12),
-        (1, 1e-6) => Some(31),
+    let row = test_utils::eps_row(e);
+    let boundary = |shape: usize| match (shape, row.as_str()) {
+        (0, "1e-9") => Some(19),
+        (0, "least") => Some(9),
+        (0, "1e-6") => Some(29),
+        (1, "1e-9") => Some(22),
+        (1, "least") => Some(13),
+        (1, "1e-6") => Some(31),
         _ => None,
     };
     for shape in [0, 1] {
@@ -1487,19 +1489,21 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 }
 
 /// **The certification reads a carrier as its mint read it** (N2): a
-/// stored row's check 4 re-derives the image on the chart's
-/// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin, where a
-/// second read could round across the band's edge: a row its mint imaged
-/// on the face would be read in band at its own certification.
+/// stored row's check 4 re-derives the image on the stored chart, and
+/// takes the incidence read the certification already took there rather
+/// than reading the carrier a second time. A second read of an `Interval`
+/// chart, on a chart re-built from the stored one, reads wider, so a row
+/// its mint imaged on the face could be read in band at its own
+/// certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to
 /// 30, at `f64` and `Interval`. Wherever the mint images the carrier,
 /// `PcurveCache::certify` of that image over the full turn reads no
-/// incidence refusal. With check 4's twin re-reading the carrier
-/// instead, the `Interval` rim escalates `ChartIncidence` in `certify` at
-/// `2¹⁸` and `2¹⁹` at ε 1e-9, where the mint images it (measured).
+/// incidence refusal. With check 4 re-reading the carrier on the
+/// orthonormal re-build of the chart it once used, the `Interval` rim
+/// escalated `ChartIncidence` in `certify` at `2¹⁸` and `2¹⁹` at ε 1e-9,
+/// where the mint images it (measured then).
 #[test]
 fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
     use geom_brep::PcurveCache;
@@ -1639,7 +1643,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
         let edge = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(keys[0]),
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },
@@ -1697,6 +1701,63 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
     }
 }
 
+/// **A corner and an edge are each asked one question of a plane, at every
+/// scalar**: their distance from it, on the record alike in both lanes,
+/// `Zero` on the plane and within the band, and `Positive` off it on
+/// either side. A box can answer by the signed heights
+/// (`distance_from_plane`), and its record holds the one answer all the
+/// same. Red where a box's record holds a height beside the distance, or a
+/// height's side.
+#[test]
+fn a_distance_from_a_plane_is_one_decision_at_every_scalar() {
+    use geom_core::Sign;
+    let e = eps();
+    let n = Vec3::new(0.0, 0.6, 0.8);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.3, -0.2, 0.7), n, Vec3::unit_x()),
+    };
+    let lift = Interval::from_f64;
+    let boxed = plane.fixture_at(geom_core::lift::Stated(&lift));
+    let on = Point3::new(1.3, -0.2 + 0.8, 0.7 - 0.6);
+    let log = |read: &dyn Fn() -> Result<(), PcurveCertifyError>| {
+        let scope = geom_core::k_stats::Bracket::open();
+        let read = read();
+        (read, scope.finish().verdicts)
+    };
+    for (height, sign) in [
+        (0.0, Sign::Zero),
+        (0.5 * e, Sign::Zero),
+        (-0.5 * e, Sign::Zero),
+        (1e-3, Sign::Positive),
+        (-1e-3, Sign::Positive),
+    ] {
+        let p = on + n * height;
+        let at = Point3::new(lift(p.x), lift(p.y), lift(p.z));
+        let line = Curve3::line(p, geom_core::UnitVec3::exact_x());
+        let over = line.fixture_at(geom_core::lift::Stated(lift));
+        let corner = [
+            log(&|| geom_brep::read_point_incidence(p, &plane, band())),
+            log(&|| geom_brep::read_point_incidence(at, &boxed, band())),
+        ];
+        let edge = [
+            log(&|| geom_brep::read_incidence(&line, 0.0, 1.0, &plane, band())),
+            log(&|| geom_brep::read_incidence(&over, lift(0.0), lift(1.0), &boxed, band())),
+        ];
+        for (what, [(point, point_log), (over, over_log)]) in [("corner", corner), ("edge", edge)] {
+            assert_eq!(point_log, over_log, "{what} at {height:e}: the two records");
+            let signs: Vec<_> = point_log.iter().map(|v| v.sign).collect();
+            assert_eq!(signs, [sign], "{what} at {height:e}: one decision");
+            for read in [point, over] {
+                assert_eq!(
+                    read.is_ok(),
+                    sign == Sign::Zero,
+                    "{what} at {height:e}: {read:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A corner and an edge exactly on a tilted plane, far from its
 /// anchor, are read on it** (D3): `topo`'s planar tier reads a flat
 /// face's corners and edges by the mint's own decider
@@ -1749,10 +1810,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             ),
         ]
     };
-    let k0 = match e {
-        1e-9 => Some(22),
-        1e-12 => Some(12),
-        1e-6 => Some(31),
+    let k0 = match test_utils::eps_row(e).as_str() {
+        "1e-9" => Some(22),
+        "least" => Some(13),
+        "1e-6" => Some(31),
         _ => None,
     };
     let mut first_in_band = [None; 2];

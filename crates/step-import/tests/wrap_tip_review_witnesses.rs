@@ -17,7 +17,7 @@ fn fixture(name: &str) -> String {
 
 /// The file imported as a solid that passes tier 3, and its volume.
 fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
-    let body = match import_step(&fixture(name), &ImportOptions::default(), tol) {
+    let body = match import_step(fixture(name), &ImportOptions::default(), tol) {
         Ok(StepImport::Solid { body, .. }) => body.into_body(),
         Ok(other) => panic!("{name}: imported as something other than a solid: {other:?}"),
         Err(e) => panic!("{name}: {}", e.render()),
@@ -36,25 +36,16 @@ fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
     (body, volume)
 }
 
-/// **A ball cut on a tilted chart imports at its closed form.** Pinned
-/// red at every ε: a NaN distance reaches the `step_built_sense` band
-/// read (`work/importgate/a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere.md`).
+/// **A ball cut on a tilted chart imports at its closed form.** Red if a
+/// candidate carrier with a frame that is not a number reads as holding the
+/// edge.
 #[test]
 fn a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form() {
-    let tol = Tol::witness();
-    test_utils::pinned_red::row(
-        tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the tilted-axis sphere's cap cut",
-        &["the distance NaN m (step_import::Reading::BuiltSense)"],
-        || {
-            let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", tol);
-            let want = 4.143_631_343_316_944e-6;
-            assert!(
-                (volume - want).abs() <= 1e-9 * want,
-                "volume {volume} vs {want}"
-            );
-        },
+    let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", Tol::witness());
+    let want = 4.143_631_343_316_944e-6;
+    assert!(
+        (volume - want).abs() <= 1e-9 * want,
+        "volume {volume} vs {want}"
     );
 }
 
@@ -68,11 +59,11 @@ fn a_cone_with_two_struts_to_its_apex_refuses_typed() {
     let tol = Tol::witness();
     test_utils::pinned_red::row(
         tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the two-strut cone",
         &["internal: a built vertex with no built fan anchor"],
         || match import_step(
-            &fixture("cone_with_two_struts_to_its_apex.step"),
+            fixture("cone_with_two_struts_to_its_apex.step"),
             &ImportOptions::default(),
             tol,
         ) {
@@ -100,7 +91,7 @@ fn graze_in_band(tol: Tol) -> bool {
 /// gate: the 1 µm wrap edge's pcurve map residual escalates in the band.
 fn refuses_at_the_band(tol: Tol) {
     match import_step(
-        &fixture("hole_grazing_the_pole.step"),
+        fixture("hole_grazing_the_pole.step"),
         &ImportOptions::default(),
         tol,
     ) {

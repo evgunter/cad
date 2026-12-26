@@ -16,7 +16,9 @@
 
 use super::search_kit::band;
 use super::*;
+use crate::boolean::fan::FanRead;
 use crate::boolean::ops;
+use crate::boolean::section_cert::SectionCertRead;
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
 use crate::{Body, FaceKey, Operand};
@@ -142,9 +144,9 @@ pub(super) fn on_both(w: Point3<f64>, f: &Surface<f64>, g: &Surface<f64>) {
     }
 }
 
-pub(super) fn tangent(s: &Section<f64>) -> &'static str {
+pub(super) fn tangent(s: &Section<f64>) -> geom_core::Predicate {
     match s {
-        Section::Tangent(name) => name,
+        &Section::Tangent(name) => name,
         other => panic!("not a tangency: {other:?}"),
     }
 }
@@ -232,11 +234,11 @@ fn a_scrape_oval_is_one_null_component_witnessed_on_its_own_side() {
 #[test]
 fn a_plane_at_a_saddle_or_on_the_top_circle_refuses_as_a_tangency() {
     let s = classify(&donut(), &plane(p(1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), "pt_near_tube");
+    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::NearTube.erased());
     let s = classify(&donut(), &plane(p(-1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
-    assert_eq!(tangent(&s), "pt_far_tube");
+    assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::FarTube.erased());
     let s = classify(&donut(), &plane(p(0.0, 0.0, 0.5), v(0.0, 0.0, 1.0)));
-    assert!(tangent(&s).starts_with("pt_"));
+    assert!(<geom_brep::PlaneTorusRead as geom_core::Decision>::of(tangent(&s)).is_some());
 }
 
 /// A length strictly inside the run's band sliver — past `zero`, short
@@ -298,7 +300,7 @@ fn torus_and_ball_every_class() {
     // of the distance from its centre: a touch there.
     let ball = sphere(p(1.0, 0.0, 0.0), 0.5);
     let t = touch(&classify(&donut(), &ball));
-    assert_eq!(t.name, "st_critical_gap");
+    assert_eq!(t.name, geom_brep::TorusPairRead::SphereGap.erased());
     assert!((t.at - p(1.5, 0.0, 0.0)).norm() < 1e-12, "{t:?}");
     on_both(t.at, &donut(), &ball);
 }
@@ -324,7 +326,7 @@ fn coaxial_partners_meet_the_torus_in_parallels() {
     assert_eq!((shape(&s).0, shape(&s).3), (2, vec![true, true]));
     // A coaxial wall on the tube's outer equator: tangent along it.
     let s = classify(&donut(), &cylinder(p(0.0, 0.0, -3.0), Vec3::unit_z(), 2.5));
-    assert_eq!(tangent(&s), "section_torus_coaxial_wall");
+    assert_eq!(tangent(&s), geom_brep::TorusPairRead::CoaxialWall.erased());
 }
 
 #[test]
@@ -410,7 +412,12 @@ fn a_general_torus_pose_is_read_from_its_march() {
             );
             // Closeness: the witness lies on the carrier, within its
             // certified limb-2 bound of each surface.
-            let sup = k.certificate.as_ref().expect("a fitted loop").hull_sup;
+            let sup = k
+                .certificate()
+                .expect("a fitted loop")
+                .limbs()
+                .unwrap()
+                .hull_sup;
             for surface in [&donut(), &partner] {
                 let d = metric_distance(surface, w);
                 assert!(
@@ -439,12 +446,44 @@ fn a_general_torus_pose_is_read_from_its_march() {
         certify_section_pair(&unmarched, false, band(), |_| Sheet::Not, at(None, None)),
         Err(Refusal::NoLane("f64"))
     );
+    // A count whose sweep ran out of its cap refuses as the cap, and
+    // no tangency: it read no margin.
+    let cap = geom_core::work::Cap::new(
+        &geom_core::work::Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = geom_core::work::Allowed::fixed(cap).ran_out(8);
+    let spent = of_pair_section::<f64>(&Err(geom_brep::SectionError::Spent(out)), band(), |_| {
+        panic!("a refused section is not marched")
+    });
+    assert_eq!(
+        certify_section_pair(&spent, false, band(), |_| Sheet::Not, at(None, None)),
+        Err(Refusal::Spent(out))
+    );
+    // So does one whose march ran out of a cap, where any other refusal of
+    // the march is a march that refused.
+    let marched = |stop| {
+        of_carried::<f64>(Err(&geom_brep::CarryError::Refused(
+            geom_brep::CarryRefusal::March(geom_brep::SsiError::WallImage(stop)),
+        )))
+    };
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::Spent(out)),
+        Section::Spent(cap) if cap == out
+    ));
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 }),
+        Section::Unmarched
+    ));
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
     // `(−1, 0, 0)`, each a unit from the first core along a common normal:
     // the tubes touch there, a tangency the critical gap decides.
     assert_eq!(
         tangent(&classify(&donut(), &tilted(p(1.0, 0.0, 0.0)))),
-        "tt_critical_gap"
+        geom_brep::TorusPairRead::ToriGap.erased()
     );
 }
 
@@ -479,7 +518,7 @@ fn a_marched_witness_is_placed_padded() {
         ("marched", pad, band().zero() + 2.0 * pad),
         ("closed form", 0.0, band().zero()),
     ] {
-        let s = Section::Components {
+        let s: Section<f64> = Section::Components {
             parts: vec![Component {
                 unbounded: false,
                 essential_f: false,
@@ -517,7 +556,7 @@ fn a_marched_witness_is_placed_padded() {
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
@@ -540,18 +579,25 @@ fn intractable_poses_refuse_on_reach() {
 /// So along every ray from the axis the cone starts above the bump and
 /// crosses it once: one loop, about the axis, reaching no side of the
 /// bump, whose corners the cone passes under. The loop is essential on the
-/// cone, which a spline pair's arm does not read, so it claims it on
-/// neither (module docs, "an arm that does not read it claims none").
+/// cone, and claimed on it alone.
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(angle),
+        slope: geom::ConeSlope::fixture_half_angle(angle),
     };
-    for (what, s) in [
-        ("the cone and the bump", classify(&cone, &bump())),
-        ("the bump and the cone", classify(&bump(), &cone)),
+    for (what, s, essential) in [
+        (
+            "the cone and the bump",
+            classify(&cone, &bump()),
+            (true, false),
+        ),
+        (
+            "the bump and the cone",
+            classify(&bump(), &cone),
+            (false, true),
+        ),
     ] {
         let Section::Components { parts, single } = &s else {
             panic!("{what}: {s:?}")
@@ -563,7 +609,11 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
             *single && !part.unbounded && part.reaches.is_none(),
             "{what}: {s:?}"
         );
-        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
+        assert_eq!(
+            (part.essential_f, part.essential_g),
+            essential,
+            "{what}: {s:?}"
+        );
         let w = part.witness.expect("a loop has its witness");
         let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
         let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
@@ -716,7 +766,7 @@ fn cylinder_pairs_every_class() {
     // itself, not a curve, so it refuses as a tangency rather than
     // clearing as rulings.
     let s = classify(&a, &cylinder(p(0.0, 0.0, 3.0), v(0.0, 0.0, -1.0), 1.0));
-    assert_eq!(tangent(&s), "pair_section_coincident");
+    assert_eq!(tangent(&s), SectionCertRead::PairCoincident.erased());
     // Apart.
     let s = classify(&a, &cylinder(p(0.0, 2.0, 0.0), Vec3::unit_x(), 0.5));
     assert_eq!(shape(&s).0, 0);
@@ -725,7 +775,7 @@ fn cylinder_pairs_every_class() {
         &a,
         &cylinder(p(0.0, 1.5, 0.0), Vec3::unit_x(), 0.5),
     ));
-    assert_eq!(t.name, "cc_crossing_gap");
+    assert_eq!(t.name, geom_brep::CcDecision::CrossingGap.erased());
     assert!(
         (t.at - p(0.0, 1.0, 0.0)).norm() < 1e-12,
         "touch at {:?}",
@@ -757,7 +807,10 @@ fn equal_walls_with_meeting_axes_are_one_component_essential_on_both() {
         on_both(witness(&s), &a, &b);
     }
     let thin = cylinder(p(0.0, 0.5, 0.0), Vec3::unit_x(), 0.5);
-    assert_eq!(tangent(&classify(&a, &thin)), "cc_crossing_nest");
+    assert_eq!(
+        tangent(&classify(&a, &thin)),
+        geom_brep::CcDecision::CrossingNest.erased()
+    );
 }
 
 /// **The `|d₁ × d₂|` decision**: two walls whose tilt, levered by the
@@ -769,7 +822,10 @@ fn equal_walls_with_meeting_axes_are_one_component_essential_on_both() {
 fn near_parallel_walls_refuse_as_a_tangency() {
     let a = cylinder(p(0.0, 0.0, 0.0), Vec3::unit_z(), 1.0);
     let b = cylinder(p(1.3, 0.0, 0.0), v(0.0, in_sliver() / LEVER, 1.0), 0.5);
-    assert_eq!(tangent(&classify(&a, &b)), "cc_axes_parallel");
+    assert_eq!(
+        tangent(&classify(&a, &b)),
+        geom_brep::CcDecision::Parallel.erased()
+    );
 }
 
 /// **A cylinder pair the region cuts is counted, and its cut arcs clear
@@ -867,7 +923,7 @@ fn sphere_pairs_every_class() {
     );
     // Viviani's pinch: tangent.
     let s = classify(&ball, &cylinder(p(0.5, 0.0, -2.0), Vec3::unit_z(), 0.5));
-    assert_eq!(tangent(&s), "cs_far_reach");
+    assert_eq!(tangent(&s), geom_brep::CsDecision::FarReach.erased());
 }
 
 // -------------------------------------------------------------------
@@ -876,7 +932,7 @@ fn sphere_pairs_every_class() {
 
 /// The touch `classify` gives `f` against `g`, and `g` against `f`:
 /// one and the same point, on both carriers within the band.
-fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: &str) -> Touch<f64> {
+fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: geom_core::Predicate) -> Touch<f64> {
     let t = touch(&classify(f, g));
     let u = touch(&classify(g, f));
     assert_eq!((t.name, u.name), (name, name), "{f:?} against {g:?}");
@@ -991,13 +1047,21 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let origin = p(0.0, 0.0, 0.0);
     let ball = sphere(origin, 1.0);
     // Sphere × plane.
-    let t = touch_both_ways(&ball, &plane(origin + k, k), "ps_center_gap");
+    let t = touch_both_ways(
+        &ball,
+        &plane(origin + k, k),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
+    );
     assert!(
         (t.at - (origin + k)).norm() < 1e-12,
         "tangent at {:?}",
         t.at
     );
-    let t = touch_both_ways(&ball, &plane(origin + k * (1.0 - push), k), "ps_center_gap");
+    let t = touch_both_ways(
+        &ball,
+        &plane(origin + k * (1.0 - push), k),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
+    );
     let rad = (1.0 - (1.0 - push).powi(2)).sqrt();
     centres(
         "sphere × plane",
@@ -1007,8 +1071,18 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     // Sphere × sphere, outside and inside, the ball as F and as the
     // larger or the smaller.
     for (label, r2, d, name) in [
-        ("outside", 0.3, 1.3, "ss_carrier_external"),
-        ("inside", 0.4, 0.6, "ss_carrier_internal"),
+        (
+            "outside",
+            0.3,
+            1.3,
+            geom_brep::SectionPoseRead::SpheresExternal.erased(),
+        ),
+        (
+            "inside",
+            0.4,
+            0.6,
+            geom_brep::SectionPoseRead::SpheresInternal.erased(),
+        ),
     ] {
         let t = touch_both_ways(&ball, &sphere(origin + k * d, r2), name);
         assert!(
@@ -1016,7 +1090,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
             "{label}: tangent at {:?}",
             t.at
         );
-        let d = if name.ends_with("external") {
+        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.erased() {
             d - push
         } else {
             d + push
@@ -1036,13 +1110,21 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         ("ball deep in a wall", 1.0, 0.02, 0.98),
     ] {
         let wall = cylinder(origin, Vec3::unit_z(), rc);
-        let t = touch_both_ways(&sphere(p(e, 0.0, 0.0), rho), &wall, "cs_near_reach");
+        let t = touch_both_ways(
+            &sphere(p(e, 0.0, 0.0), rho),
+            &wall,
+            geom_brep::CsDecision::NearReach.erased(),
+        );
         assert!(
             (t.at - p(rc, 0.0, 0.0)).norm() < 1e-12,
             "{label}: tangent at {:?}",
             t.at
         );
-        let t = touch_both_ways(&sphere(p(e, 0.0, 0.0), rho + push), &wall, "cs_near_reach");
+        let t = touch_both_ways(
+            &sphere(p(e, 0.0, 0.0), rho + push),
+            &wall,
+            geom_brep::CsDecision::NearReach.erased(),
+        );
         centres(label, &t, &ball_wall_loop(rc, e, rho + push));
     }
     // Skew walls outside one another, square and 5.7° apart.
@@ -1051,14 +1133,14 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         let one = cylinder(origin, Vec3::unit_z(), 1.0);
         let pair = |delta: f64| (one.clone(), cylinder(p(0.0, delta, 0.0), u, 0.5));
         let (a, b) = pair(1.5);
-        let t = touch_both_ways(&a, &b, "cc_crossing_gap");
+        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.erased());
         assert!(
             (t.at - p(0.0, 1.0, 0.0)).norm() < 1e-12,
             "walls {tilt}: tangent at {:?}",
             t.at
         );
         let (a, b) = pair(1.5 - push);
-        let t = touch_both_ways(&a, &b, "cc_crossing_gap");
+        let t = touch_both_ways(&a, &b, geom_brep::CcDecision::CrossingGap.erased());
         centres(
             &format!("walls tilted {tilt}"),
             &t,
@@ -1076,14 +1158,26 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
 fn pinches_and_undecided_tangencies_are_not_touches() {
     let ball = sphere(p(0.0, 0.0, 0.0), 1.0);
     let pl = plane(p(0.0, 0.0, 1.0 - in_sliver()), Vec3::unit_z());
-    assert_eq!(tangent(&classify(&ball, &pl)), "ps_center_gap");
+    assert_eq!(
+        tangent(&classify(&ball, &pl)),
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased()
+    );
     let girdle = cylinder(p(0.5, 0.0, -2.0), Vec3::unit_z(), 0.5);
-    assert_eq!(tangent(&classify(&ball, &girdle)), "cs_far_reach");
+    assert_eq!(
+        tangent(&classify(&ball, &girdle)),
+        geom_brep::CsDecision::FarReach.erased()
+    );
     let fat = cylinder(p(0.0, 0.0, 0.0), Vec3::unit_z(), 1.0);
     let inner = cylinder(p(0.0, 0.8, 0.0), Vec3::unit_x(), 0.2);
-    assert_eq!(tangent(&classify(&fat, &inner)), "cc_crossing_nest");
+    assert_eq!(
+        tangent(&classify(&fat, &inner)),
+        geom_brep::CcDecision::CrossingNest.erased()
+    );
     let same = cylinder(p(0.0, 0.0, 3.0), Vec3::unit_z(), 1.0);
-    assert_eq!(tangent(&classify(&fat, &same)), "pair_section_coincident");
+    assert_eq!(
+        tangent(&classify(&fat, &same)),
+        SectionCertRead::PairCoincident.erased()
+    );
     // A ball about a wall's axis touches it all round, and two spheres
     // one inside the other about one centre stand within the band of
     // each other everywhere: neither is the extreme of a level clear of
@@ -1091,11 +1185,11 @@ fn pinches_and_undecided_tangencies_are_not_touches() {
     let off = 0.3 * band().zero();
     assert_eq!(
         tangent(&classify(&sphere(p(off, 0.0, 0.0), 1.0), &fat)),
-        "cs_wall_reach"
+        geom_brep::CsDecision::WallReach.erased()
     );
     assert_eq!(
         tangent(&classify(&ball, &sphere(p(off, 0.0, 0.0), 1.0 - off))),
-        "pair_section_coincident"
+        SectionCertRead::PairCoincident.erased()
     );
 }
 
@@ -1158,15 +1252,15 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let d_far = 2.5f64.hypot(0.3);
     let in_tube = p(2.2, 0.0, 0.1);
     let d_near = 0.2f64.hypot(0.1);
-    const PLANE_NEAR: &str = "pt_near_tube";
+    const PLANE_NEAR: geom_core::Predicate = geom_brep::PlaneTorusRead::NearTube.erased();
     // A sphere's or a wall's touch is decided by its pair's critical gap.
-    const SPHERE_NEAR: &str = "st_critical_gap";
-    const WALL: &str = "ct_critical_gap";
+    const SPHERE_NEAR: geom_core::Predicate = geom_brep::TorusPairRead::SphereGap.erased();
+    const WALL: geom_core::Predicate = geom_brep::TorusPairRead::CylinderGap.erased();
     // (label, the margin, the exact pose, the pose pushed across, the
     // tangent point)
     type Row = (
         &'static str,
-        &'static str,
+        geom_core::Predicate,
         Surface<f64>,
         Surface<f64>,
         Point3<f64>,
@@ -1181,7 +1275,7 @@ fn a_torus_touch_is_the_centre_of_every_loop_its_margin_admits() {
         ),
         (
             "plane on the far tube's outer equator",
-            "pt_far_tube",
+            geom_brep::PlaneTorusRead::FarTube.erased(),
             plane(p(-2.5, 0.0, 0.0), x),
             plane(p(-2.5 + push, 0.0, 0.0), x),
             p(-2.5, 0.0, 0.0),
@@ -1254,17 +1348,22 @@ fn torus_tangencies_at_an_extreme_are_touches_off_the_outer_half_too() {
     let n = v(s, 0.0, (1.0 - s * s).sqrt());
     let tilted = plane(p(0.0, 0.0, 0.0) + n * (2.0 * s + 0.5), n);
     let rows = [
-        ("tilted plane on the top", tilted, "pt_near_tube", None),
+        (
+            "tilted plane on the top",
+            tilted,
+            geom_brep::PlaneTorusRead::NearTube.erased(),
+            None,
+        ),
         (
             "wall in the hole",
             cylinder(p(1.0, 0.0, -1.0), z, 0.5),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.erased(),
             Some(p(1.5, 0.0, 0.0)),
         ),
         (
             "ball in the tube",
             sphere(p(1.7, 0.0, 0.0), 0.2),
-            "st_critical_gap",
+            geom_brep::TorusPairRead::SphereGap.erased(),
             Some(p(1.5, 0.0, 0.0)),
         ),
     ];
@@ -1298,37 +1397,37 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
         (
             "ball at a saddle",
             sphere(p(3.5, 0.0, 0.0), 2.0),
-            "st_critical_gap",
+            geom_brep::TorusPairRead::SphereGap.erased(),
         ),
         (
             "ball on the core",
             sphere(p(2.0, 0.0, 0.0), 0.5),
-            "st_critical_gap",
+            geom_brep::TorusPairRead::SphereGap.erased(),
         ),
         (
             "ball on the axis",
             sphere(p(0.0, 0.0, 0.0), 2.5),
-            "st_coaxial_tube",
+            geom_brep::TorusPairRead::SphereTube.erased(),
         ),
         (
             "coaxial torus on the top circle",
             torus(p(0.0, 0.0, 1.0), 2.0, 0.5),
-            "section_torus_coaxial_tube_reach",
+            geom_brep::TorusPairRead::TubeReach.erased(),
         ),
         (
             "wall beside, nearest on the inner equator",
             cylinder(p(4.0, 0.0, -1.0), z, 2.5),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "wall in the hole, farthest on the outer equator",
             cylinder(p(0.5, 0.0, -1.0), z, 2.0),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
         (
             "wall through the tube",
             cylinder(p(2.2, 0.0, -1.0), z, 0.3),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.erased(),
         ),
     ] {
         assert_eq!(tangent(&classify(&donut(), &partner)), row, "{label}");
@@ -1347,12 +1446,14 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 /// pair).
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
-    let s = Section::Touch(Touch {
-        name: "ps_center_gap",
+    let s: Section<f64> = Section::Touch(Touch {
+        name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
     });
-    let tan = Err(Refusal::Tangent("ps_center_gap"));
+    let tan = Err(Refusal::Tangent(
+        geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
+    ));
     let rule = |evented: bool, place: [Option<FaceContainment>; 2]| {
         certify_section_pair(&s, evented, band(), |_| Sheet::Not, |_, _| place)
     };
@@ -1371,10 +1472,10 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
     assert_eq!(rule(false, [vertex, IN]), tan);
     assert_eq!(rule(true, [vertex, OUT]), tan);
     for name in [
-        "section_cone_coaxial_apexes",
-        super::super::fan::CONES_SHARE_APEX,
+        SectionCertRead::ConeApexes.erased(),
+        FanRead::ShareApex.erased(),
     ] {
-        let apex = Section::Touch(Touch {
+        let apex: Section<f64> = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
@@ -1530,12 +1631,12 @@ fn full_rim(
             pair: SurfacePair::new(cyl, rim_plane),
             selector: geom_brep::CurveSelector::Witness(p(-1.0, 0.0, z)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             p(0.0, 0.0, z),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1625,9 +1726,10 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1800,7 +1902,8 @@ fn a_far_origin_does_not_move_a_pins_offset() {
         | Section::Unordered(_)
         | Section::Intractable
         | Section::NoLane(_)
-        | Section::Unmarched => {
+        | Section::Unmarched
+        | Section::Spent(_) => {
             assert!(
                 !test_utils::kernel_limit::at_row(eps, &[geom_core::tolerance::DEFAULT_EPS]),
                 "the parallel reading refused at the default ε: {s:?}"
@@ -1844,9 +1947,10 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1945,7 +2049,12 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             pair: SurfacePair::new(key, cut_plane),
             selector: geom_brep::CurveSelector::Witness(c - u_ref * rho),
         },
-        carrier: Curve3::circle(c, k, geom_core::Size::fixture(rho), u_ref),
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            c,
+            k,
+            geom_core::Size::fixture(rho),
+            u_ref,
+        )),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1998,13 +2107,13 @@ fn w2_asked_of_a_sphere_or_a_plane_face_is_a_defect() {
 /// The mutant that drops the count lifts such a face.
 #[test]
 fn at_most_one_loop_meets_the_singular_set() {
-    use crate::pcurves::LoopWinding;
-    let off = |zero| LoopWinding {
+    use crate::pcurves::ChartWinding;
+    let off = |zero| ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: false,
         zero,
     };
-    let on = LoopWinding {
+    let on = ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: true,
         zero: false,
@@ -2137,7 +2246,7 @@ fn a_glued_pair_exempts_itself_only() {
 pub(super) fn unit_cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(PI / 4.0),
+        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
     }
 }
 
@@ -2172,12 +2281,12 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
                 pair: SurfacePair::new(cone, rim_plane),
                 selector: geom_brep::CurveSelector::Witness(rim_at(0.5 * (t0 + t1))),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 p(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         }
@@ -2413,7 +2522,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                     },
                     // A descending arc runs forward on the reversed
                     // axis, its seam moved to `t0`.
-                    carrier: Curve3::circle(
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
                         p(0.0, 0.0, h),
                         if t1 > t0 {
                             Vec3::unit_z()
@@ -2426,7 +2535,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                         } else {
                             v(t0.cos(), t0.sin(), 0.0)
                         },
-                    ),
+                    )),
                     param_start: if t1 > t0 { t0 } else { 0.0 },
                     param_end: if t1 > t0 { t1 } else { t0 - t1 },
                 };
@@ -2595,10 +2704,10 @@ fn torus_iso(
             pair: SurfacePair::new(torus, cut),
             selector: geom_brep::CurveSelector::Witness(torus_at((major, minor), mid)),
         },
-        carrier: Curve3::Circle(geom::Circle::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
-        )),
+        ))),
         param_start: 0.0,
         param_end: sweep,
     }
@@ -2607,10 +2716,7 @@ fn torus_iso(
 /// **One face of the ring torus `(R, r)` bounded by iso arcs through
 /// the chart corners**, in order ([`chain_sheet`]): the torus face a
 /// boolean mints where parallels and meridians cut the tube.
-pub(in crate::boolean) fn torus_sheet(
-    ring: (f64, f64),
-    corners: &[(f64, f64)],
-) -> (Body<f64>, FaceKey) {
+pub(crate) fn torus_sheet(ring: (f64, f64), corners: &[(f64, f64)]) -> (Body<f64>, FaceKey) {
     chain_sheet(
         torus(p(0.0, 0.0, 0.0), ring.0, ring.1),
         torus_at(ring, corners[0]),
@@ -3375,7 +3481,7 @@ fn a_plane_touch_near_the_top_parallel_stands_on_both_carriers() {
 /// touch on both carriers** (`Touch::at`'s contract): the ball of
 /// radius `ρc − e` about a centre `e` off the wall's axis, `e` from
 /// twice the band's escalation threshold (a centre the pose decides off
-/// the axis, `cs_coaxial`) to 1e3ε, about 16 axes spread over the sphere, the wall's origin at
+/// the axis, `geom_brep::CsDecision::Coaxial`) to 1e3ε, about 16 axes spread over the sphere, the wall's origin at
 /// the ball or 1e3 along the axis, at ×1e-3, ×1 and ×1e3, both operand
 /// orders. `at` is read on the ruling through the centre's part square
 /// to the axis, of norm `e`: it stands within ε of each carrier, plus 8
@@ -3577,7 +3683,7 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
 
 /// **Two cones through one apex whose axes the pose leaves in band, and
 /// the pairings then read coaxial or undecided at the reach, are R-tan by
-/// the axes' name** (`section_cert::cone_cone`, `section_cone_pair_axes`):
+/// the axes' name** (`section_cert::cone_cone`, `SectionCertRead::ConePairAxes`):
 /// the unit cone against its copy turned `0.3ε` and `1.2ε` about `x`
 /// through the apex. The axes' pose (`axis_pose`, levered across the
 /// ball) leaves the tilt undecided, and the pairings' own pose at the
@@ -3593,11 +3699,11 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(PI / 4.0),
+            slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
         };
         let got = classify(&unit_cone(), &turned);
         assert!(
-            matches!(got, Section::Tangent("section_cone_pair_axes")),
+            matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),
             "tilt {t:e}: {got:?}"
         );
     }

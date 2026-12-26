@@ -23,7 +23,8 @@ use std::sync::Arc;
 
 use editor_core::ProfileDoc;
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use geom_core::sym::contradiction::{self, Report};
 use geom_core::sym::revalue::record;
 use geom_core::{SymCounts, SymRules, Tol};
@@ -40,18 +41,17 @@ use crate::m10_9_pins_interval::measured_studies;
 /// The plate and the annulus refuse nowhere the bisection reaches, and
 /// replay whole at [`PAST_NO_CEILING`]. The link replays whole too:
 /// rule H proves the extrude's attachment gate
-/// (`carrier_matches_mapped_source`) it stopped at. The bracket's and
+/// (`geom_brep::CertifyRead::MappedSource`) it stopped at. The bracket's and
 /// the pad's over-band span readings (`profile::Gate::ArcSpan`, `profile::Gate::LineSpan`) are
 /// settled by the segments' ends, which lie on the other carrier, so
 /// the bracket and the pad replay whole.
 ///
-/// **The floor and the ceiling are witnesses of two open rows**, which
-/// ask whether moves of these columns were decisions lost:
-/// `work/onehome/sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move.md`
-/// and `work/onedoor/sym11s-numeric-and-frozen-columns-rose-at-6869-the-wedge-fold-stage-2.md`.
+/// **The floor and the ceiling are witnesses of an open row**, which
+/// asks whether two moves of these columns were decisions lost:
+/// `work/onehome/sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move.md`.
 /// A theorem that goes numeric, or a form that newly freezes, reds
 /// here; a move the other way does not. They narrow to the stop alone
-/// once both rows close.
+/// once that row closes.
 ///
 /// The floors fell, and the pad's ceiling, when validation stopped
 /// reading an adjacent line pair's shared vertex (PROFILE, `dbc608ffba`):
@@ -97,9 +97,9 @@ use crate::m10_9_pins_interval::measured_studies;
 /// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
 /// below is asked again at the bound from above. On these documents that
 /// bound is the fold's curvature arm, which sets the reach
-/// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
+/// (`geom_brep::ReachRead::FoldBinds`, one numeric reading each), so no cover
 /// is read and no form newly freezes. The floors rise by the Zeros asked
-/// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
+/// again, the link 28, the bracket 14, the pad 56, each a `geom_brep::WedgeRead::Wedge`
 /// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
 /// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
 /// 1e-6, 1e-9 and 1e-12.

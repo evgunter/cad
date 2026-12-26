@@ -254,11 +254,12 @@ fn rim_angle() -> f64 {
 /// **Each lens cap's cover is its zone**, from the rim to its own
 /// pole, not its ball: the box the rows below lean on. Each cap is one
 /// face whose loop is the rim and its seam out to the pole tip and
-/// back; the cover reads its side with that tip (`topo::cover::sphere_window`).
+/// back, which the cover's chart window reads through the pole
+/// (`topo::cover::bounded_chart_window`).
 #[test]
 fn each_lens_caps_cover_is_its_zone() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let slack = 1e-6;
+    let slack = 1e-6 + 8.0 * Tol::witness().eps();
     let lens = lens();
     let mut caps = 0;
     for (face, _) in lens.faces() {
@@ -303,7 +304,7 @@ fn a_touch_just_inside_the_lens_face_refuses() {
 /// rim**: the touch's ball reaches the rim, so the face is not cleared
 /// of it (`topo::boolean::face_reading::window_off_face`), but the pair never
 /// reaches that door. The face holds the cap `y ≥ RIM`, and its box is
-/// its chart rectangle (`topo::cover::sphere_window`), floored
+/// its chart rectangle (`topo::cover::bounded_chart_window`), floored
 /// at `RIM − pad`, `pad = escalate + 2·zero` (the sweep's). The edge
 /// runs along x at `y = cos θ`, θ the rim's angle plus `0.3·reach`, so
 /// it lies `RIM − cos θ ≈ sin(rim)·0.3·reach ≈ 0.168·reach` below the
@@ -378,16 +379,9 @@ fn a_brick_edge_tangent_to_a_wall_in_its_mouth_builds() {
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(pac_man())])
         .validate(tol)
         .unwrap();
-    let sector = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let sector = extrude(&profile, Extrusion::straight(2.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let c = FRAC_1_SQRT_2;
     let n = Vec3::new(c, -c, 0.0);
     let brick = edge_brick(
@@ -516,16 +510,9 @@ fn a_rim_circle_tangent_to_the_lens_sphere_below_its_face_builds() {
     )
     .validate(tol)
     .unwrap();
-    let rod = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&profile, Extrusion::straight(0.5, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     // A quarter about y carries `(x, y, z)` to `(z, y, −x)`.
     let coin = moved(
         &rod,

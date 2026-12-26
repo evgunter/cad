@@ -62,10 +62,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap()
@@ -217,7 +214,7 @@ fn a_tilted_plane_across_a_one_segment_cylinder() {
 /// the piece's faces reads it: the wall is read from its boundary edges
 /// (`topo::ruled_region`), so a ray crossing it is answered and
 /// the volume's sign is never asked. The enclosure that sign is
-/// certified on (`bool_point_in_solid_infinity_enclosure`) is then not
+/// certified on (`topo::SolidPointRead::AtInfinityEnclosure`) is then not
 /// read at all.
 #[test]
 fn a_far_points_side_on_the_wall_piece_is_read_by_an_aimed_ray() {
@@ -244,7 +241,7 @@ fn a_far_points_side_on_the_wall_piece_is_read_by_an_aimed_ray() {
     // The side reader's attempts are its faces' rays, then the volume.
     let read: Vec<_> = answered
         .iter()
-        .filter(|a| a.name == topo::SIDE_AT_INFINITY)
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
         .map(|a| a.at)
         .collect();
     assert!(

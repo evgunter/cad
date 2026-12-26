@@ -1,12 +1,14 @@
 ---
 id: bounds-re-enter-t-through-from-computed-with-no-row
 kind: issue
-title: Bounds re-entered as T through from_computed that no bound row names: the allowance's own lift, a cell's half width, the band's zero
-status: open
+title: Bounds re-entered as T that no bound row names: a cell's half width, a span's half width, a sum's rounding factor, a window's ends
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: E
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-24
+pr: 10797
 ---
 
 
@@ -40,3 +42,42 @@ stored lines, an `f64` chosen so no line sits at the window's end. A
 window a turn wide holds every angle whatever its start, so it bounds
 the face at every valuation; listed `owed` here, since the gate has no
 class for such a bound.
+
+## `Allowance::apply` is answered, 2026-12-23
+
+It keeps forming the bound in `T`, inside the decision and dropped there,
+so no caller holds one and DL5.2's bound row holds as written. It enters
+through `Real::from_bound` and no longer `from_computed`: a node of its own
+(`SymOp::Bound`), which the identity test takes as an unknown and a read
+over the box takes at its number (`a-closed-foots-zero-reach-enters-its-gap-as-an-unknown`). Deciding
+without the `T` would need every scalar's decision to take the bound
+beside the reading, and the read door to enclose a reading apart from its
+bound; nothing gained by that was found. `from_bound` takes a `HeldBound`,
+which only `Allowance::apply` mints, so its type confines it and it needs
+no entry in the gate.
+
+Still owed here: `form_ceiling`, the two `from_f64` sites, and
+`PeriodicChartWindow::finish`.
+
+## The last four are done (2026-12-24, `scalar/the-easy-owed-re-entries`)
+
+- `closed_bound::centre`'s half-width is the wider half of the span's own
+  `T` ends about the middle, so it is a length of the span and no bound: at
+  `f64` it moves by an ulp (it was rounded outward), and an enclosure holds
+  it.
+- `chart_singularity::sum_walk`'s factor is `Real::integer(2·(m + 8))` times
+  the literal unit roundoff. Same value.
+- `cover.rs` `TurnWindow::whole`'s ends (listed above as
+  `PeriodicChartWindow::finish`) are places by its own argument, a start
+  chosen freely: they enter by `Real::from_place`, and `whole` is on the
+  gate's list of place steps. Same value.
+- `form_ceiling`'s half-width is half the distance between the cell's two
+  ends, which are places (`Cell::half_width`, on the same list). Same value
+  at `f64`; an enclosure rounds the subtraction outward, where the `f64`
+  width was rounded to nearest.
+
+Nothing is left here.
+
+## Closed by PR 10797 (2026-12-24)
+
+Nothing is left here. (SCALAR orchestrator)

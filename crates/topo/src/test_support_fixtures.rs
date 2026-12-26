@@ -172,6 +172,25 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     z: f64,
     tol: Tol,
 ) -> (Body<T>, FaceKey) {
+    let mut body = Body::<T>::new();
+    let face = cone_cap_into(&mut body, alpha, z, tol);
+    (body, face)
+}
+
+/// [`cone_cap_in`]'s cap as another solid of `body`; its wall.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+// pcurve-posture: Maintains — a fixture builder: grows the cap, then runs the pass over the body
+// tier1: survives — a test-support fixture builder: grows a cone's cap through `mvfs`, `mev` and
+// `mef` (asserting), as `cyl_wall_sheet_tilted` grows its sheet
+pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    alpha: f64,
+    z: f64,
+    tol: Tol,
+) -> FaceKey {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let f = geom_core::test_support::fixture::<T>;
@@ -182,11 +201,10 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let cone = || Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        half_angle: geom::HalfAngle::fixture(f(alpha)),
+        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
-    let mut body = Body::<T>::new();
     let seed = body.mvfs(on(0.0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: geom::Frame::new(p(0.0, 0.0, z), unit_z, unit_x),
@@ -205,12 +223,12 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             p(0.0, 0.0, z),
             unit_z,
             geom_core::Size::fixture(f(r)),
             unit_x,
-        ),
+        )),
         param_start: f(u0),
         param_end: f(u0 + PI),
     };
@@ -241,8 +259,8 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
         })
         .unwrap()
         .face;
-    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    (body, face)
+    crate::pcurves::mint_pcurves(body, tol).unwrap();
+    face
 }
 
 /// The full rim at height `z` of the cone about `z` whose apex stands at
@@ -274,10 +292,10 @@ fn cone_rim(
             pair: SurfacePair::new(cone, rim_plane),
             selector: geom_brep::CurveSelector::Witness(Point3::new(-r, 0.0, z)),
         },
-        carrier: Curve3::Circle(geom::Circle::new(
+        carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
             held(-normal),
             geom_core::Size::fixture(r),
-        )),
+        ))),
         param_start: 0.0,
         param_end: core::f64::consts::TAU,
     };
@@ -310,13 +328,102 @@ pub fn seamless_cone_band_on(
     z1: f64,
     tol: Tol,
 ) -> (Body<f64>, FaceKey) {
+    seamless_cone_band_off(0.0, (apex, k), z0, z1, tol)
+}
+
+/// [`seamless_cone_band_on`] whose surface's cone stands `off` along `z`
+/// from the one its rims lie on, which the rims' certificates allow within
+/// the tolerance.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn seamless_cone_band_off(
+    off: f64,
+    (apex, k): (f64, f64),
+    z0: f64,
+    z1: f64,
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
+    let at = [z0, z1];
+    seamless_band_on_cone(
+        (apex + off, k),
+        at.map(|z| Point3::new(k * (z - apex), 0.0, z)),
+        |body, cone, end| {
+            let normal = [Vec3::new(0.0, 0.0, -1.0), Vec3::unit_z()][end];
+            cone_rim(body, cone, (apex, k), at[end], normal)
+        },
+        tol,
+    )
+}
+
+/// **A seamless band cut askew** of the cone about `z` with its apex at the
+/// origin and radius `k` per unit of height, between its cuts by
+/// `z = lean·x + c`, `c` each of `cuts`: one face on two closed ellipses,
+/// whose radii run from `k·c/(1 + k·lean)` to `k·c/(1 − k·lean)`.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug), or a cut is
+/// no ellipse (`k·lean ≥ 1`).
+pub fn cone_band_cut_askew(k: f64, lean: f64, cuts: [f64; 2], tol: Tol) -> (Body<f64>, FaceKey) {
+    let n = (1.0 + lean.powi(2)).sqrt();
+    let ends = |c: f64| (k * c / (1.0 - k * lean), -k * c / (1.0 + k * lean));
+    let on = |c: f64, x: f64| Point3::new(x, 0.0, lean * x + c);
+    seamless_band_on_cone(
+        (0.0, k),
+        cuts.map(|c| on(c, ends(c).0)),
+        |body, cone, end| {
+            let c = cuts[end];
+            let (x1, x2) = ends(c);
+            let centre = on(c, 0.5 * (x1 + x2));
+            let semi_v = ((k * centre.z).powi(2) - centre.x.powi(2)).sqrt();
+            let frame = |side: f64| {
+                geom::Frame::new(
+                    centre,
+                    Vec3::new(-lean / n, 0.0, 1.0 / n) * side,
+                    Vec3::new(1.0 / n, 0.0, lean / n),
+                )
+            };
+            let outward = [-1.0, 1.0][end];
+            let plane = body.add_surface(Surface::Plane {
+                frame: frame(outward),
+            });
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(cone, plane),
+                    selector: geom_brep::CurveSelector::Witness(on(c, x2)),
+                },
+                carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::new(
+                    frame(-outward),
+                    geom_core::Size::fixture(0.5 * (x1 - x2) * n),
+                    geom_core::Size::fixture(semi_v),
+                ))),
+                param_start: 0.0,
+                param_end: core::f64::consts::TAU,
+            };
+            (spec, plane)
+        },
+        tol,
+    )
+}
+
+/// The band both [`seamless_cone_band_off`] and [`cone_band_cut_askew`]
+/// build, on the cone about `z` with its apex at `(0, 0, apex)` and radius
+/// `k` per unit of height: `rim` states the edge and the plane of each end,
+/// `0` and `1`, whose edge starts and ends at its point of `starts`.
+fn seamless_band_on_cone(
+    (apex, k): (f64, f64),
+    starts: [Point3<f64>; 2],
+    mut rim: impl FnMut(
+        &mut Body<f64>,
+        crate::geometry::SurfaceKey,
+        usize,
+    ) -> (EdgeCurveSpec<f64>, crate::geometry::SurfaceKey),
+    tol: Tol,
+) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
-    let seed = body
-        .mvfs(
-            Point3::new(k * (z0 - apex), 0.0, z0),
-            geom_brep::FaceSense::ALONG,
-        )
-        .unwrap();
+    let seed = body.mvfs(starts[0], geom_brep::FaceSense::ALONG).unwrap();
     let cone = body
         .set_face_surface(
             seed.face,
@@ -327,14 +434,13 @@ pub fn seamless_cone_band_on(
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
+                    slope: geom::ConeSlope::fixture(k),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
-    let (bottom, bottom_plane) =
-        cone_rim(&mut body, cone, (apex, k), z0, Vec3::new(0.0, 0.0, -1.0));
+    let (bottom, bottom_plane) = rim(&mut body, cone, 0);
     let cap_b = body
         .mef(
             MefSite::Lone {
@@ -354,11 +460,11 @@ pub fn seamless_cone_band_on(
                 he1: cap_b.he_plus,
                 he2: cap_b.he_plus,
             },
-            Point3::new(k * (z1 - apex), 0.0, z1),
+            starts[1],
             tol,
         )
         .unwrap();
-    let (top, top_plane) = cone_rim(&mut body, cone, (apex, k), z1, Vec3::unit_z());
+    let (top, top_plane) = rim(&mut body, cone, 1);
     body.mef(
         MefSite::Chords {
             he1: strut.he_minus,
@@ -430,12 +536,12 @@ pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64
             pair: SurfacePair::new(carrier, plane),
             selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
         },
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::new(0.0, 0.0, z),
             Vec3::unit_z(),
             geom_core::Size::fixture(r),
             Vec3::unit_x(),
-        ),
+        )),
         param_start: u0,
         param_end: u0 + PI,
     };
@@ -501,9 +607,6 @@ pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T
     newell_plane(corners, corners[1] - corners[0], Band::linear(tol).unwrap()).unwrap()
 }
 
-/// The K funnel name a fixture's split-plane normal is decided under.
-const FIXTURE_SPLIT_NORMAL: &str = "fixture_split_normal";
-
 /// **`mef` of a self-loop at `site` on the unit circle stated from `at`**,
 /// the site's one vertex's point ([`unit_circle_from`]), on the parent's
 /// surface: a circular face whose edge has a carrier.
@@ -541,8 +644,12 @@ pub fn unit_circle_from<T: geom_core::Decide>(p: Point3<T>) -> geom_brep::EdgeCu
         geom_core::Size::one(),
     );
     let turn = circle.period().length();
-    geom_brep::EdgeCurveSpec::arc_of_circle(geom::Curve3::Circle(circle), T::zero(), turn)
-        .unwrap_or_else(|| unreachable!("a circle carrier states an arc"))
+    geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(geom::Curve3::Circle(circle)),
+        T::zero(),
+        turn,
+    )
+    .unwrap_or_else(|| unreachable!("a circle carrier states an arc"))
 }
 
 /// **A split plane through `origin` with normal direction `normal`**,
@@ -561,7 +668,7 @@ pub fn split_plane<T: geom_core::Decide>(
     let band = Band::linear(tol).expect("the fixture's tolerance forms a band");
     crate::SplitPlane {
         origin,
-        normal: geom_core::UnitVec3::new(normal, FIXTURE_SPLIT_NORMAL, band)
+        normal: geom_core::UnitVec3::new(normal, geom_core::test_support::StandIn::Reading, band)
             .expect("the fixture's split normal has a length"),
     }
 }
@@ -1515,7 +1622,7 @@ pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
         x,
     );
     let spec =
-        EdgeCurveSpec::arc_of_circle(carrier, T::zero(), T::from_f64(core::f64::consts::TAU))
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), T::zero(), T::tau())
             .unwrap();
     let surface = body.get_surface(host.surface).unwrap().clone();
     body.mef(
@@ -1981,7 +2088,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(frame.at((u0 + u1) * 0.5, v)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: geom_core::test_support::fixture::<T>(t0),
             param_end: geom_core::test_support::fixture::<T>(t1),
         }
@@ -1996,12 +2103,10 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
         let plane = body.add_surface(Surface::Plane {
-            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-            //   test support compiled into the library, f64 data lifted
             frame: geom::Frame::new(
-                origin.map(T::from_computed),
-                normal.map(T::from_computed),
-                u_ref.map(T::from_computed),
+                origin.map(geom_core::test_support::fixture::<T>),
+                normal.map(geom_core::test_support::fixture::<T>),
+                u_ref.map(geom_core::test_support::fixture::<T>),
             ),
         });
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
@@ -2012,14 +2117,16 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
-                // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-                //   test support compiled into the library, f64 data lifted
                 pair: SurfacePair::new(cyl, plane),
-                selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
+                selector: geom_brep::CurveSelector::Witness(
+                    ellipse.eval(pi).map(geom_core::test_support::fixture::<T>),
+                ),
             },
-            carrier: ellipse.fixture_at(geom_core::lift::Stated(T::from_computed)),
-            param_start: T::from_computed(pi - half),
-            param_end: T::from_computed(pi + half),
+            carrier: geom_brep::StatedCurve::new(ellipse.fixture_at(geom_core::lift::Stated(
+                geom_core::test_support::fixture::<T>,
+            ))),
+            param_start: geom_core::test_support::fixture::<T>(pi - half),
+            param_end: geom_core::test_support::fixture::<T>(pi + half),
         }
     };
     let e_b = body
@@ -2184,7 +2291,12 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(at(-radius, h)),
         },
-        carrier: Curve3::circle(at(0.0, h), -z, geom_core::Size::fixture(c(radius)), x),
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            at(0.0, h),
+            -z,
+            geom_core::Size::fixture(c(radius)),
+            x,
+        )),
         param_start: c(0.0),
         param_end: c(core::f64::consts::TAU),
     };
@@ -2260,7 +2372,12 @@ pub(crate) fn seamed_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
             pair: SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(at(-radius, h)),
         },
-        carrier: Curve3::circle(at(0.0, h), -z, geom_core::Size::fixture(c(radius)), x),
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            at(0.0, h),
+            -z,
+            geom_core::Size::fixture(c(radius)),
+            x,
+        )),
         param_start: c(0.0),
         param_end: c(core::f64::consts::TAU),
     };
@@ -2360,7 +2477,8 @@ fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::Hal
 
 /// The canonical unit cylinder's wall sheet over `[u0, u1] x [z0, z1]`
 /// on a bare key — `cyl` mints one when `None` and shares one when
-/// `Some` — with the wall face's sense set and no pcurve minted.
+/// `Some` — with the wall face's sense set, its loop wound to it
+/// ([`set_sheet_sense`]), and no pcurve minted.
 ///
 /// `crate::census` and `crate::chart_region` build their wall-sheet
 /// pairs through this spelling — which is what it is for, a window and
@@ -2384,7 +2502,7 @@ pub(crate) fn unit_cyl_sheet(
         (z0, z1),
         tol,
     );
-    body.set_face_sense(face, sense).unwrap();
+    set_sheet_sense(body, face, sense, tol);
     (face, cyl)
 }
 
@@ -2431,7 +2549,7 @@ pub fn cyl_arc_at(v: f64, u0: f64, u1: f64) -> EdgeCurveSpec<f64> {
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
-    EdgeCurveSpec::arc_of_circle(carrier, u0, u1).unwrap()
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), u0, u1).unwrap()
 }
 
 /// The minted [`cyl_wall_sheet`] over `[4.2, 5.4] x [0, 1]` of the
@@ -2631,7 +2749,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.merge_all_solids().expect("the solids merge");
     let no_ray = |shell| {
         matches!(
-            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+            side_at_infinity(&SolidFaces::of_shell(&merged, shell), band, || {
                 Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
@@ -2730,7 +2848,7 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(f(t0) + f(0.5) * tau)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: f(t0),
             param_end: f(t0) + tau,
         },
@@ -2797,7 +2915,7 @@ pub fn try_arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
                     carrier.eval(geom::mid_param(span.0, span.1)),
                 ),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: span.0,
             param_end: span.1,
         },
@@ -2970,6 +3088,50 @@ fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
 /// A planar sheet in `z = 0` bounded by [`bezier_arc`] and the chord
 /// back, built fresh-keyed: the sheet, and its arc edge.
 pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
+    let chord_back = |plane| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart(plane),
+        carrier: geom_brep::StatedCurve::new(Curve3::line(
+            Point3::new(2.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0)),
+        )),
+        param_start: 0.0,
+        param_end: 2.0,
+    };
+    arc_sheet((mx, h), |e| (e.he_minus, e.he_plus), chord_back, tol)
+}
+
+/// A planar sheet in `z = 0` bounded by [`bezier_arc`] at `h` and at `−h`,
+/// both edges running from `(0, 0, 0)` to `(2, 0, 0)`: no edge but a spline
+/// ends at either vertex, and each vertex is the same end of both.
+pub fn bezier_lens_sheet(mx: f64, h: f64, tol: Tol) -> Body<f64> {
+    let below = |plane| bezier_arc_spec(plane, (mx, -h));
+    arc_sheet((mx, h), |e| (e.he_plus, e.he_minus), below, tol).0
+}
+
+/// [`bezier_arc`] as an edge of the plane `z = 0`, its image stated.
+fn bezier_arc_spec(plane: crate::geometry::SurfaceKey, (mx, h): (f64, f64)) -> EdgeCurveSpec<f64> {
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Chart {
+            surface: plane,
+            image: Some(Box::new(bezier_arc_image(mx, h))),
+            wrap: false,
+            declared: None,
+        },
+        carrier: geom_brep::StatedCurve::new(bezier_arc(mx, h)),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// The sheet in `z = 0` of [`bezier_arc`]`(mx, h)` and the edge `close`,
+/// run from the first of the halves `ends` picks to the second, and the
+/// arc's edge.
+fn arc_sheet(
+    (mx, h): (f64, f64),
+    ends: impl FnOnce(&MevCreated) -> (HalfEdgeKey, HalfEdgeKey),
+    close: impl FnOnce(crate::geometry::SurfaceKey) -> EdgeCurveSpec<f64>,
+    tol: Tol,
+) -> (Body<f64>, EdgeKey) {
     let mut body = fresh_keyed_body::<f64>();
     let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
     let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
@@ -2990,31 +3152,14 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
                 r#loop: seed.r#loop,
             },
             p1,
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Chart {
-                    surface: plane,
-                    image: Some(bezier_arc_image(mx, h)),
-                    wrap: false,
-                    declared: None,
-                },
-                carrier: bezier_arc(mx, h),
-                param_start: 0.0,
-                param_end: 1.0,
-            },
+            bezier_arc_spec(plane, (mx, h)),
             tol,
         )
         .unwrap();
+    let (he1, he2) = ends(&e);
     body.mef(
-        MefSite::Chords {
-            he1: e.he_minus,
-            he2: e.he_plus,
-        },
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0))),
-            param_start: 0.0,
-            param_end: 2.0,
-        },
+        MefSite::Chords { he1, he2 },
+        close(plane),
         FaceSurface::Shared {
             key: plane,
             sense: geom_brep::FaceSense::ALONG,
@@ -3024,6 +3169,53 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, e.edge)
+}
+
+/// Redraws `edge`, a chord from the origin to `(2, 0, 0)` on a face in
+/// `z = 0`, along [`bezier_arc`], that face re-charted from the origin
+/// along `x` (its sense kept).
+///
+/// # Panics
+///
+/// Where the arc does not certify on it.
+// pcurve-posture: Neither — `set_face_surface` and `set_edge_curve`, each on that entry's terms
+// tier1: survives — a test-support fixture builder: writes through the two entries above, which
+// declare the tier-1 postcondition themselves
+pub fn draw_on_bezier_arc(body: &mut Body<f64>, edge: EdgeKey, mx: f64, h: f64, tol: Tol) {
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let face = body.face_of_half_edge(he).unwrap();
+    let at = body.get_face(face).unwrap();
+    let (sense, normal) = (at.sense, body.get_surface(at.surface).unwrap().clone());
+    let Surface::Plane { frame } = normal else {
+        unreachable!("a planar face")
+    };
+    let chart = body
+        .set_face_surface(
+            face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), frame.axis(), Vec3::unit_x()),
+                },
+                sense,
+            },
+        )
+        .unwrap();
+    body.set_edge_curve(
+        edge,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(bezier_arc_image(mx, h))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: geom_brep::StatedCurve::new(bezier_arc(mx, h)),
+            param_start: 0.0,
+            param_end: 1.0,
+        },
+        tol,
+    )
+    .unwrap();
 }
 
 /// A planar cap in the plane `x = offset`, bounded by one spiric arc
@@ -3084,7 +3276,7 @@ pub fn spiric_cap(
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(spiric.eval(0.5 * (v0 + v1))),
                 },
-                carrier: spiric,
+                carrier: geom_brep::StatedCurve::new(spiric),
                 param_start: v0,
                 param_end: v1,
             },
@@ -3111,7 +3303,8 @@ pub fn spiric_cap(
 /// The biquadratic net over the unit square (`x = u`, `y = v`) with its
 /// boundary rows flat at `z = 1` and its centre control point raised to
 /// `1.4`, so the cube's top edges lie on it.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
 pub(crate) fn dome() -> geom::NurbsSurface<f64> {
     use geom_core::spline::KnotVector;
     let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
@@ -3177,14 +3370,54 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
+/// A biquadratic net over the unit square at `z = 1`, its middle control
+/// point `rise` over it.
+#[cfg(test)]
+pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (0..9)
+        .map(|k| {
+            let z = if k == 4 { 1.0 + rise } else { 1.0 };
+            geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, z)
+        })
+        .collect();
+    geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap()
+}
+
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]
-pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
-    let cube = crate::test_support_fixtures::prism::<f64>(
+pub(crate) fn cube_topped_by<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
+) -> (crate::Body<T>, crate::FaceKey) {
+    cube_topped_at(top, geom_core::Tol::witness())
+}
+
+/// The cube whose top face lies on `top`, built at the tolerance `tol`, and
+/// that face.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn cube_topped_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
+    tol: geom_core::Tol,
+) -> (crate::Body<T>, crate::FaceKey) {
+    cube_topped_on(top, geom_brep::FaceSense::ALONG, tol)
+}
+
+/// [`cube_topped_at`] with the top's outward normal running as `sense` says
+/// against `top`'s own.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn cube_topped_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
+    sense: geom_brep::FaceSense,
+    tol: geom_core::Tol,
+) -> (crate::Body<T>, crate::FaceKey) {
+    let cube = crate::test_support_fixtures::prism::<T>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
-        geom_core::Tol::witness(),
+        tol,
     );
     let mut body = cube.body;
     // Each top edge, re-described on the side plane it keeps.
@@ -3209,15 +3442,12 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 .get_loop(body.get_half_edge(mate).unwrap().parent_loop)
                 .unwrap()
                 .face;
-            let point = |he| {
-                let v = body.get_half_edge(he).unwrap().start;
-                *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-            };
-            let mut spec =
-                geom_brep::EdgeCurveSpec::line_between(point(edge.he_plus), point(edge.he_minus));
-            spec.description =
+            let in_side =
                 geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
-            (h.edge, spec)
+            (
+                h.edge,
+                crate::construction::Redescription::KeepsCurve(in_side),
+            )
         })
         .collect();
     body.lifting_rechart_refusals_for_tests(|b| {
@@ -3225,15 +3455,53 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
             vec![crate::construction::Rechart::new(
                 geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
-                geom_brep::FaceSense::ALONG,
+                sense,
             )],
             &redescriptions,
-            geom_core::Tol::witness(),
+            tol,
         )
     })
     .unwrap();
-    crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, cube.top_face)
+}
+
+/// **Two blocks driven through each other, their tops on one plane
+/// record**: a plus seen from above, whose tops' edges cross at four points.
+/// Two solids at rest each by itself.
+///
+/// # Panics
+///
+/// Where the graft or the shared record refuses.
+#[allow(clippy::expect_used)]
+pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
+    use crate::one_record::{Wearer, mint};
+    let block = |[(x0, x1), (y0, y1)]: [(f64, f64); 2]| {
+        prism_z::<f64>(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0, 1.0, tol)
+    };
+    let (one, two) = (
+        block([(0.0, 3.0), (1.0, 2.0)]),
+        block([(1.0, 2.0), (0.0, 3.0)]),
+    );
+    let mut body = one.body;
+    let keys = crate::graft_disjoint_all_keyed(&mut body, &two.body).expect("the graft");
+    let tops = [one.top_face, keys.face(two.top_face).expect("its top")];
+    let class = tops.map(|face| {
+        let record = body.proven_face(face).record();
+        Wearer {
+            record: record.surface,
+            face,
+            facing: record.sense.same_sense(),
+            moves: core::iter::once(face).collect(),
+        }
+    });
+    let band = Band::linear(tol).expect("a band");
+    let token = mint(&body, &class, band)
+        .expect("one plane holds both")
+        .expect("two records");
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+        .expect("the shared record");
+    body
 }
 
 /// **Two unit cubes meeting along one vertical edge**, each cube's edge
@@ -3270,7 +3538,7 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
                 pair: SurfacePair::new(plus, minus),
                 selector: CurveSelector::Witness(p0.lerp(p1, 0.5)),
             },
-            carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(spline))),
             param_start: 0.0,
             param_end: 1.0,
         };

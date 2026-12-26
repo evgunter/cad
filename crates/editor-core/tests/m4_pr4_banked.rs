@@ -21,10 +21,11 @@ use crate::fixture;
 
 use std::collections::BTreeMap;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
-    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::Qualifier,
+    resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -57,6 +58,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -116,6 +118,7 @@ fn band_cut() -> BandCut {
         Node::Extrude {
             profile: bp.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placement) = fixture::slid(doc, a, band, [0.0, 0.0, -0.5]);
@@ -213,7 +216,7 @@ fn dropped_fused_vertex_identity_diagnoses_honestly() {
     let doc2 = slide(doc.clone(), placement, 0.5);
     // M5 PR 8: the scenario runs under BOTH sweep strategies. The
     // idealized (brute-force) run keeps this pin at its original
-    // strength — the disjoint prior run decides `bool_vertex_face_side`
+    // strength — the disjoint prior run decides `topo::VertexFaceRead::Plane`
     // on every pair, so the fusion edit leaves recorded flip evidence
     // and the diagnosis MUST use it. The realized (production, BVH)
     // run prunes the disjoint prior's pair space EMPTY — the flip

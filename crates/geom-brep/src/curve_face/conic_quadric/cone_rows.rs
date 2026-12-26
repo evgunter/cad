@@ -8,6 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::curve_face::conic_quadric::ConicQuadricRead;
 use core::f64::consts::{PI, TAU};
 
 use super::*;
@@ -23,20 +24,17 @@ fn cone(apex: [f64; 3], axis: [f64; 3], half_angle: f64) -> geom::Surface<f64> {
     let axis = Vec3::from_array(axis).normalize();
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::from_array(apex), axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
-/// `(apex, axis, half-angle)` of a cone surface.
-fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, f64) {
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *s
-    else {
+/// `(apex, axis, slope)` of a cone surface.
+fn parts(s: &geom::Surface<f64>) -> (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>) {
+    let geom::Surface::Cone { frame, slope, .. } = *s else {
         unreachable!("the rows build cones")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
-    (apex, axis, half_angle.get())
+    (apex, axis, slope)
 }
 
 /// The cone's quadric form at `p`, from `p`: positive outside both
@@ -423,7 +421,7 @@ fn the_apex_rung_refuses_a_root_at_the_apex() {
 }
 
 /// **A root the slack meter cannot place refuses** (the meter's row,
-/// `conic_quadric_cone_root_slack`). A circle of radius 1 crosses a right
+/// `ConicQuadricRead::ConeRootSlack`). A circle of radius 1 crosses a right
 /// cone transversally `d` from its apex, at ε 1e-12. The root is
 /// bisected on the residual itself, so its true error is that
 /// residual's rounding over its slope (about `1e-16` m here), which no
@@ -693,7 +691,7 @@ fn grazes_and_apex_passes_never_certify_what_they_cannot() {
 }
 
 /// **A crossing beside the apex is never read as the apex's double
-/// root** (the spread rung, `curve_face_pose_conic_apex_spread`). Three
+/// root** (the spread rung, `EdgeFacePose::ConicApexSpread`). Three
 /// carriers a few zero bands from a cone's apex, found by a reviewer's
 /// counterexample search (PR 6424), at the ε each was found at: each
 /// genuinely crosses the cone within some tens of zero bands of the
@@ -719,7 +717,7 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
                 Vec3::from_array(axis),
                 Vec3::from_array(u_ref),
             ),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
     let cases = [
         (
@@ -834,13 +832,13 @@ fn a_crossing_beside_the_apex_is_never_the_apex_double_root() {
 /// hundred zero bands of the apex, where the brackets (sixty-four
 /// escalation bands of arc each side) cannot all be read.
 ///
-/// - **Clear of the apex** (`conic_quadric_cone_deflated_clear`): on a
+/// - **Clear of the apex** (`ConicQuadricRead::ConeDeflatedClear`): on a
 ///   needle (half-angle 0.2), a 1 mm circle's bracket reaches the apex's
 ///   spread, and refuses [`Unsettled::AtApex`].
-/// - **A definite side change** (`conic_quadric_cone_deflated_side`): on a
+/// - **A definite side change** (`ConicQuadricRead::ConeDeflatedSide`): on a
 ///   wide cone (1.2), a 0.3 mm circle's bracket ends read no definite
 ///   side, and refuse [`Unsettled::Tangency`].
-/// - **The slack meter** (`conic_quadric_cone_root_slack`): on a 0.6 cone, a
+/// - **The slack meter** (`ConicQuadricRead::ConeRootSlack`): on a 0.6 cone, a
 ///   1 mm circle's bracket holds the sign change, but the slope bound
 ///   over it cannot place the root to the band: [`Unsettled::Meter`].
 #[test]
@@ -854,7 +852,7 @@ fn a_small_carrier_through_the_apex_refuses_at_the_rung_that_cannot_read_it() {
             0.6,
             1e-3,
             Unsettled::Meter {
-                row: "conic_quadric_cone_root_slack",
+                row: ConicQuadricRead::ConeRootSlack.erased(),
             },
         ),
     ] {
@@ -948,12 +946,12 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
             ]),
             Vec3::from_array([0.9854212451578827, 0.17013221209250257, 0.0]),
         ),
-        half_angle: geom::HalfAngle::fixture(1.1109037283720684),
+        slope: geom::ConeSlope::fixture_half_angle(1.1109037283720684),
     };
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();
     let found = conic_quadric_roots(&e, t0, t1, &s, band);
-    let slack = "conic_quadric_first_root_slack";
+    let slack = ConicQuadricRead::FirstRootSlack.erased();
     assert!(
         matches!(found, Ok(Err(Unsettled::Meter { row })) if row == slack),
         "the in-contract twin is refused on the first-harmonic arm's root slack ({slack}): \

@@ -5,6 +5,7 @@ title: At Interval a cylinder section held on its arc carries its principal fram
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 
@@ -137,3 +138,24 @@ it reads the shared fixture's `sliver`
 excuses `split_ring_path_turn` alone. Remove the pin when this item
 lands: those items and `enclosure` and `CONIC` go from the test file,
 and the fixture is untouched.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`).** At the least admitted
+ε, 1.37e-12, the end pin (`[0, 1.11e-12]`) is decided and the same split
+refuses on the edge's witness at mid-span instead, `WitnessMidpoint` over
+`[0, 1.6199e-12]`. Both `split_section_rings` rows pin that
+(`the_anchors_interval_loss`).
+
+**2026-12-25 (BOXFINISH).** The split no longer refuses at the least ε. A
+chord's arc now ends at the conic's own reading of its end
+(`geom_core::period::Period::run_end`, PR 10682), and both
+`split_section_rings` pins are gone. With the end put back to the start plus
+the run, the split refuses on `EndpointEnd` over `[0, 1.4027e-12]`.
+
+One loss was behind the split's and is pinned in its place, in
+`a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`:
+seams at 1, the half below, mirrored, at `Interval` at ε 1.37e-12. The wall
+and the section face refuse `Uncertified { shared: Edge(15v1), arm: Departure
+}` across an arc of the section's ellipse. At `f64` the pose reads `Embedded`,
+and the other three poses pass that arc and refuse across the cap's straight
+chord. That the width is the arc-held parameter's is a guess from the pose and
+the ε, and is not traced.

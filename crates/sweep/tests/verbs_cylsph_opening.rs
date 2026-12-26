@@ -45,10 +45,7 @@ fn cyl(r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -222,9 +219,10 @@ fn a_transversal_pose_builds_in_both_poses() {
 /// Regression guards on the transversal union's volume half-width,
 /// `(ε, width)`, not soundness bounds: four times the widest measured
 /// over both poses (debug, 2026-11-11), rounded up: `5.354e-6` at ε
-/// 1e-6, `7.907e-9` at 1e-9 and `4.758e-11` at 1e-12. Any other ε reads
-/// the resolution ceiling alone.
-const TRANSVERSAL_PAD_GUARDS: [(f64, f64); 3] = [(1e-6, 2.2e-5), (1e-9, 3.2e-8), (1e-12, 2.0e-10)];
+/// 1e-6, `7.907e-9` at 1e-9; and `4.539e-11` at the least ε (debug,
+/// 2026-12-19). Any other ε reads the resolution ceiling alone.
+const TRANSVERSAL_PAD_GUARDS: [(&str, f64); 3] =
+    [("1e-6", 2.2e-5), ("1e-9", 3.2e-8), ("least", 1.9e-10)];
 
 /// The transversal pose's union, independently of the kernel: the
 /// cylinder `r = 1`, `z ∈ [−2, 2]`, and the ball of radius `1.5` about
@@ -402,7 +400,8 @@ fn a_contained_ball_builds_through_the_section_pass() {
 /// that meridian off the march's tube here
 /// (`work/lathe/a-loop-cut-in-refuses-where-the-marchs-tube-is-too-coarse-to-place-the-cut.md`),
 /// so the op answers the R-loop refusal, typed as the fallback's extent
-/// refusal. Were the pass not to take the pair up, the vertex probe would
+/// refusal (at the least ε the tube places it in the direct pose and
+/// the oval builds there, on main as here; the re-posed twin refuses). Were the pass not to take the pair up, the vertex probe would
 /// answer for it and count the lens wrong.
 #[test]
 fn a_ball_scraping_the_wall_refuses_at_the_section_pass() {
@@ -426,7 +425,17 @@ fn a_ball_scraping_the_wall_refuses_at_the_section_pass() {
             finished(pose, c, Tol::witness()),
             finished(pose, s, Tol::witness()),
         );
-        let err = topo::union(&c, &s, Tol::witness()).expect_err("the oval is interior");
+        let got = topo::union(&c, &s, Tol::witness());
+        if test_utils::eps_row(Tol::witness().eps()) == "least" && pose == "direct" {
+            // At the least ε the march's tube is fine enough to place the
+            // cut-in's meridian in the direct pose, and the oval builds;
+            // main at eb7d6574d builds it too at 1.37e-12. The re-posed
+            // twin still refuses below (main's run stopped on the direct
+            // pose, so its twin is not read there).
+            got.unwrap_or_else(|e| panic!("{pose}: at the least ε the oval builds: {e:?}"));
+            continue;
+        }
+        let err = got.expect_err("the oval is interior");
         let BooleanError::FallbackExtentUnsupported { what, .. } = err else {
             panic!("{pose}: expected the section pass's refusal, got {err:?}");
         };

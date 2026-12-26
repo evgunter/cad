@@ -108,8 +108,8 @@ impl<T: Real> Surface<T> {
                 ]))
             }
             Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { frame, slope } => {
+                let (sin, cos) = slope.sin_cos();
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
             }
             Surface::Sphere { frame, radius } => {
@@ -232,12 +232,7 @@ impl<T: Real> Surface<T> {
             Surface::Cylinder { frame, .. } if !is_direction(frame.axis()) => Err(non_finite()),
             Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
             Surface::Cone { frame, .. } => {
-                let tip = Cover::points(vec![frame.origin()]).ok_or_else(non_finite)?;
-                Ok(match apex {
-                    Apex::MayHold => boundary.hull(tip),
-                    Apex::Off => boundary,
-                }
-                .convex())
+                Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
             }
             Surface::Sphere { .. }
             | Surface::Torus { .. }
@@ -257,6 +252,19 @@ pub enum Apex {
     /// The face is shown to hold its apex nowhere past its boundary's
     /// hull, so the hull alone bounds it.
     Off,
+}
+
+impl Apex {
+    /// A cone face's `boundary`, with the apex, `frame`'s origin, where the
+    /// face may hold it: what the face's rulings run between. `None` for an
+    /// apex that is not a finite point.
+    pub fn with<T: Real>(self, frame: &crate::Frame<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![frame.origin()])?;
+        Some(match self {
+            Self::MayHold => boundary.hull(tip),
+            Self::Off => boundary,
+        })
+    }
 }
 
 impl<T: SpanLocate> Curve3<T> {
@@ -392,16 +400,11 @@ impl<T: SpanLocate> Curve3<T> {
             // over the window where the window has one.
             (Curve3::Periodic(p), CoverSpan::Window(window)) => {
                 let whole = net(entity, p.whole_loop().control())?;
-                let view = window
-                    .lo
-                    .point_value()
-                    .zip(window.hi.point_value())
-                    .and_then(|span| p.clamped_view(span).ok());
-                match view {
-                    Some(view) => {
+                match p.clamped_view((window.lo, window.hi)) {
+                    Ok(view) => {
                         Ok(whole).meet(Curve3::Nurbs(std::sync::Arc::new(view)).cover_over(window))
                     }
-                    None => Ok(whole),
+                    Err(_) => Ok(whole),
                 }
             }
         }
@@ -493,11 +496,15 @@ fn piece_nets<T: SpanLocate>(
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();
-        let channel = |c: usize| {
-            let line: Vec<T> = homogeneous.iter().map(|h| h[c]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        };
-        let [x, y, z, w] = [0, 1, 2, 3].map(channel);
+        let lines: [Vec<T>; 4] =
+            core::array::from_fn(|c| homogeneous.iter().map(|h| h[c]).collect());
+        let [x, y, z, w] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         if !w.iter().all(|&w| w.structure_positive()) {
             return None;
         }
@@ -517,6 +524,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is
@@ -560,7 +568,7 @@ enum Level<'a, T: Real> {
 
 impl Curve3<geom_core::Interval> {
     /// **How near the curve over `window` comes to `q`, from below**: the
-    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. A
+    /// [`Cover::nearest_from`] of [`Self::cover_over`]. A
     /// spline that keeps what it reads ([`Self::with_span_memo`]) takes its
     /// cover once per window, in the form whose nearest reads the same
     /// value ([`Pieced::nearest_from`]); every other kind, a periodic
@@ -578,7 +586,7 @@ impl Curve3<geom_core::Interval> {
                 .into_iter()
                 .next()
                 .flatten(),
-            _ => Some(self.cover_over(window).ok()?.distance_range(&site).0),
+            _ => Some(self.cover_over(window).ok()?.nearest_from(&site)),
         }
     }
 }

@@ -37,10 +37,7 @@ fn extruded_loops(loops: Vec<profile::ProfileLoop<f64>>) -> Body<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -259,8 +256,8 @@ fn a_concave_graze_of_a_round_hole_refuses() {
 /// knife edge ([`refuses_the_knife_edge`]), the rim's contact read at
 /// its extremum rather than at one of the residue's two roots (4.5e-5
 /// apart along the rim at δ = −ε/2, ε = 1e-9). In the band the seam
-/// vertex's side (`split_vertex_side`) or the rim's reach
-/// (`curve_face_pose_belly_graze`) escalates. Beyond it the split answers,
+/// vertex's side (`topo::SplitClassifyRead::VertexSide`) or the rim's reach
+/// (`geom_brep::EdgeFacePose::BellyGraze`) escalates. Beyond it the split answers,
 /// each side at its closed form ([`plate_side`]).
 #[test]
 fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
@@ -314,9 +311,9 @@ fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
                         other => panic!("{label}: in band, refused {other:?}"),
                     };
                 let want = if seam {
-                    "split_vertex_side"
+                    topo::SplitClassifyRead::VertexSide.erased()
                 } else {
-                    "curve_face_pose_belly_graze"
+                    geom_brep::EdgeFacePose::BellyGraze.erased()
                 };
                 assert_eq!(predicate, Some(want), "{label}");
             }
@@ -434,10 +431,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -466,7 +460,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             v.lo() - 1e-12 <= pi4 && pi4 <= v.hi() + 1e-12,
             "{label}: [{}, {}]",

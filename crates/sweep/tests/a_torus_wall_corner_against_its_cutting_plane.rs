@@ -18,12 +18,12 @@
 //! built, turned about a generic axis, a hundred units out, on non-dyadic
 //! coordinates, mirrored across a generic plane) at both scalars, and is
 //! never read to cross. The lens holds: its torus corners are wedges of
-//! two wall images, read over `u` as one run. The pierced ring holds:
+//! two wall images, read over `u` as one run. The pierced ring holds in
+//! every pose but one (`pierced_holds`):
 //! its torus is stuck at each reflex corner of a wall image and a
 //! parallel, and the torus's carrier signs the cap's plane there, the
 //! plane's side the spiric's cap image, whose `ψ` against its torus is
-//! read in closed form (`injective`'s `CapImage`)
-//! (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+//! read in closed form (`injective`'s `CapImage`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -260,7 +260,7 @@ fn the_pierced_ring_holds_against_its_caps_plane() {
 /// **Where the pierced ring is embedded**: everywhere but turned about
 /// the generic axis at `Interval` at 1e-12, which refuses `Departure` on
 /// a cap's plane against the torus at an exit not traced
-/// (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+/// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
 fn pierced_holds(scalar: &str, pose: &str) -> bool {
     let fine = tol().eps() < 1e-9;
     !(fine && scalar == "Interval" && pose == "turned about a generic axis")
@@ -361,19 +361,8 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
 /// if that placement reads the side's direction for an exact zero.
 #[test]
 fn the_tie_bar_turned_is_embedded() {
-    use crate::germ_plane_torus_frame::{SIX, donut, run};
-    let band = geom_core::Band::linear(tol()).unwrap();
-    let tie = 3.2e-6;
-    if band.zero() < tie && tie < band.escalate() {
-        test_utils::vacuity::stood_down(
-            "the turned tie bar's verdicts",
-            "every op escalates the ranking at this ε, so no body is asked",
-        );
-        return;
-    }
-    let d = donut();
-    let (x, w) = (0.0053, 0.277);
-    let p = crate::common::operands::bar((x - w, x + w), (-w, w), (-2.0, 2.0));
+    use crate::germ_plane_torus_frame::{SIX, donut, run, tie_bar};
+    let (d, p) = (donut(), tie_bar());
     for &(label, op, swap) in &SIX {
         if !["T ∪ P", "P ∪ T", "T ∖ P"].contains(&label) {
             continue;
@@ -430,6 +419,24 @@ fn the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose() {
 /// vertex.
 #[test]
 fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there `T ∪ P` of the bar of half-width 0.3, a hundred
+    // units out, refuses `Floor` at f64; at 1e-12 it builds
+    // (`work/embedchart/the-fat-one-face-rings-far-union-refuses-floor-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the fat one face ring holds its corner bars at its vertex in every pose",
+        &[
+            "w 0.3, T ∪ P, a hundred units out at f64: Refused(Floor {",
+            "a: FaceKey(3v9), b: FaceKey(5v5)",
+        ],
+        the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose_row,
+    );
+}
+
+/// The row [`the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose`] runs, under its pin.
+fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose_row() {
     fn each<T: Scalar + Real + geom_core::Certifies>(scalar: &str) {
         let (big_r, r) = (1.0_f64, 0.6_f64);
         for w in [0.1, 0.3] {

@@ -2,13 +2,13 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: parked
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
 refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
+branch: oneround/stored-direction
 ---
 
 
@@ -64,7 +64,8 @@ What the build owes:
   for good, the type divides when a direction is made; the rule stands,
   and Ev is told.
 - It needs `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`
-  (PERF) with it, or a union costs 8% and not 4%.
+  (PERF, closed: the square is inlined) with it, or a union costs 8% and
+  not 4%.
 - `Frame::radial` and `slope_along` pass unit vectors as bare `Vec3`; they
   return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never

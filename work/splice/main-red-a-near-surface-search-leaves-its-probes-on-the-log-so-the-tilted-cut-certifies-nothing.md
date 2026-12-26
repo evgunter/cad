@@ -65,6 +65,8 @@ plate, so this cause is likely for them and is **inferred**. PR 10097, which
 changes the same loop's steps and moves `plate_param`'s decisions, merged after
 that run; whether any of the four is still red with it is not measured.
 
+- 2026-12-23 — (BOXES axis-key lane) **Four `editor-core` slow rows are red on these probes too**, on main `c6ae15a3dd`: `revalue_corpus::revalue_boss_union` and its apart row (18 escalations each), `revalue_plate_param` and its apart row (36 each), at every ε row. Every one of the escalations is a `curve_face_near_surface` choice. With that assertion lifted the two in-step rows pass, and `boss_union`'s apart row passes on the pin PR 10046 gives it. `plate_param`'s apart row then reads (4573, 4061) against its pin (4415, 4061). `revalue_corpus` reads decisions held off the log as well, so a repair that only takes the probes off the log may leave these rows red.
+
 ## Four revalue rows red by it (2026-12-23, from PR 10038)
 
 Red on plain main at `7f0c81b154`, default ε, which has PR 10097. Each fails

@@ -129,8 +129,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// **A slanted section's shared row at `Interval` at the tightest ε**:
@@ -177,7 +178,12 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
     let contact = text.contains("surgery contact edge")
         && text.contains("Indeterminate")
         && ((text.contains("SurfaceResidual")
-            && text.contains("predicate: Some(\"carrier_on_surface"))
+            && [
+                geom_brep::CertifyRead::OnSurface1,
+                geom_brep::CertifyRead::OnSurface2,
+            ]
+            .iter()
+            .any(|d| text.contains(&format!("predicate: Some({:?}", d.key()))))
             || text.contains("AnalyticRung3(Stalled { operand: Cone"));
     if !contact {
         assert_shared_row_unadmitted(what, e);
@@ -278,8 +284,15 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = Tightest::Refuses(assert_shared_row_unadmitted);
-    run_row(what, &body, &rim, size, (3, 2), (-1.0, truth), tightest);
+    run_row(
+        what,
+        &body,
+        &rim,
+        size,
+        (3, 2),
+        (-1.0, truth),
+        Tightest::Builds,
+    );
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one
@@ -472,38 +485,6 @@ fn a_notchs_rounded_floor_run_chamfers_whole_adding_pappuss_volume() {
         let truth = 0.5 * s * s * ((1.0 - R) + (2.0 - R) + FRAC_PI_2 * (R - s / 3.0));
         let what = format!("notch floor, s = {s}");
         chamfer_row(&what, &body, (&floor, &floor), s, (3, 2), truth);
-    }
-}
-
-/// **A torus or frustum link at an open chain's end refuses at the open
-/// door**: a half-disc's arc, closed by two lines meeting below its
-/// centre, requested alone ends at two sharp corners, cut off in walls
-/// that do not hold its axis; even a wall that does, whose section of the
-/// torus is a circle, has no built cut-off
-/// (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
-/// The chamfer's frustum there refuses the same, at predicate 6, which
-/// asks the door before it reads a corner at either sharp end.
-#[test]
-fn a_torus_link_at_an_open_chains_end_refuses_at_the_open_door() {
-    let body = outline::<f64>(
-        &[(1.0, 0.0, 1.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)],
-        0.0,
-        0.5,
-    );
-    let arc = edges_at(&body, 0.5, |x, y| x.abs() < 0.1 && y > -0.1);
-    assert_eq!(arc.len(), 1, "the D's arc");
-    let fillet = fillet_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    let chamfer = chamfer_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    for (what, got) in [("a torus", fillet), ("a frustum", chamfer)] {
-        assert!(
-            matches!(
-                &got,
-                Err(BlendError::UnsupportedChain { edge, detail })
-                    if *edge == arc[0]
-                        && detail.contains("a band of revolution between two junctions")
-            ),
-            "{what} at an open chain's end has no built end, got {got:?}"
-        );
     }
 }
 

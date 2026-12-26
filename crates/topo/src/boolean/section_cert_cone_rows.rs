@@ -21,6 +21,7 @@ use super::section_cert_rows::{
 };
 use super::*;
 use crate::boolean::ops;
+use crate::boolean::section_cert::SectionCertRead;
 use crate::test_support_fixtures::brick;
 use crate::{Body, FaceKey};
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI};
@@ -311,11 +312,11 @@ fn a_ball_through_the_apex_or_on_a_generator_refuses_as_a_tangency() {
     let cone = unit_cone();
     assert_eq!(
         tangent(&both(&cone, &sphere(p(0.6, 0.0, 0.8), 1.0))),
-        "section_cone_sphere_apex"
+        SectionCertRead::ConeSphereApex.erased()
     );
     assert_eq!(
         tangent(&both(&cone, &sphere(p(2.0, 0.0, 0.0), 2.0f64.sqrt()))),
-        "section_cone_sphere_generator"
+        SectionCertRead::ConeSphereGenerator.erased()
     );
 }
 
@@ -344,7 +345,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     );
     let other = |apex: Point3<f64>, axis: Vec3<f64>| Surface::Cone {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.3),
+        slope: geom::ConeSlope::fixture_half_angle(0.3),
     };
     assert_eq!(
         shape(&both(&cone, &other(p(0.0, 0.0, 2.0), -Vec3::unit_z()))),
@@ -354,7 +355,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     // the apex.
     let at_apex =
         super::section_cert_rows::touch(&both(&cone, &other(p(0.0, 0.0, 0.0), Vec3::unit_z())));
-    assert_eq!(at_apex.name, "section_cone_coaxial_apexes");
+    assert_eq!(at_apex.name, SectionCertRead::ConeApexes.erased());
     assert_eq!((at_apex.at - p(0.0, 0.0, 0.0)).norm(), 0.0);
     let ring = |z: f64, big: f64| Surface::Torus {
         frame: geom::Frame::new(p(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
@@ -365,7 +366,7 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
     assert_eq!(shape(&both(&cone, &ring(1.0, 3.0))), apart);
     assert_eq!(
         tangent(&both(&cone, &ring(1.0, 1.0 + 0.2 / FRAC_1_SQRT_2))),
-        "section_torus_coaxial_cone_near"
+        SectionCertRead::TorusConeOpening.erased()
     );
 }
 
@@ -429,9 +430,10 @@ fn scan_with(
     evented: bool,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        a,
-        b,
+        &crate::face_boxes::Indexed::fresh(a, band()),
+        &crate::face_boxes::Indexed::fresh(b, band()),
         &crate::boolean::section_table::SectionTable::default(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -558,7 +560,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 

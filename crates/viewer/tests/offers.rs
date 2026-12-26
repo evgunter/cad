@@ -17,7 +17,7 @@
 use crate::common;
 use pncad::document::{
     AssertionRelation, CarriedAssertion, CheckEvidence, CheckFinding, Doc, Node, PairMeasure,
-    ProfileProgram, RecipeNodeId, Speaker,
+    ProfileProgram, ProgramArcData, RecipeNodeId, Speaker,
 };
 use pncad::geom_core::Tol;
 use viewer::combine::AssertionTool;
@@ -38,6 +38,7 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -53,7 +54,7 @@ pub(crate) fn blocks(tol: Tol, at: f64) -> DocSession {
 /// is the committed document's.
 fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
     let offers = session
-        .tried_out(|session| finding_offers(session.current()))
+        .tried_out(|session| finding_offers(session.whole_run()))
         .expect("the landed run is the committed one");
     let report = session.checks().expect("the registry ran");
     assert!(report.pending.is_empty(), "the inline door settled");
@@ -63,9 +64,9 @@ fn offered(session: &mut DocSession) -> Vec<(CheckFinding, Vec<Offer>)> {
 /// The Checks window's rows, each offer tried.
 fn check_rows(session: &mut DocSession) -> Vec<viewer::frame::CheckRow> {
     session.tried_out(|session| {
-        let (landed, _) = session.landed_pair().expect("landed");
+        let landed = session.landed_pair().expect("landed");
         let report = session.checks().expect("the registry ran");
-        viewer::frame::check_rows(report, landed, session.current())
+        viewer::frame::check_rows(report, landed, session.whole_run())
     })
 }
 
@@ -377,7 +378,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     // A run outstanding: the row is the landed one's, said whole.
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
-    assert!(session.current().is_none(), "the run is outstanding");
+    assert!(session.whole_run().is_none(), "the run is outstanding");
     let words = row(&mut session);
     assert!(words.offers.is_empty(), "an outstanding run offers nothing");
     assert!(
@@ -432,15 +433,18 @@ fn a_stale_run_offers_no_document_editing_op() {
         .expect("a Commit");
     let outcome = session.perform(commit);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    assert!(session.current().is_none(), "the edit's run is outstanding");
+    assert!(
+        session.whole_run().is_none(),
+        "the edit's run is outstanding"
+    );
     assert_eq!(
-        session.tried_out(|session| finding_offers(session.current())),
+        session.tried_out(|session| finding_offers(session.whole_run())),
         None,
         "no finding offers"
     );
     assert!(
         session
-            .tried_out(|session| viewer::test_support::product_commits(session.current()))
+            .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))
             .is_empty(),
         "no product fault offers"
     );
@@ -461,10 +465,10 @@ fn a_stale_run_offers_no_document_editing_op() {
         (REEVALUATE, &SessionOp::Reevaluate)
     );
     session.pump();
-    assert!(session.current().is_some(), "landed, the run is current");
+    assert!(session.whole_run().is_some(), "landed, the run is current");
     assert!(
         session
-            .tried_out(|session| finding_offers(session.current()))
+            .tried_out(|session| finding_offers(session.whole_run()))
             .is_some(),
         "and offers are read off it"
     );
@@ -518,7 +522,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
         let name = reference
             .name()
             .unwrap_or_else(|| panic!("a face is a cell's reference: {reference:?}"));
-        let said = viewer::nodes::said(&pncad::document::sentence!(by.name(name)));
+        let said = viewer::nodes::said(&pncad::document::sentence!(by.unread().name(name)));
         assert!(line.contains(&said), "the tool says {said}: {line}");
     }
     let bound = len(-0.001);
@@ -597,7 +601,7 @@ fn the_same_commit_taken_twice_authors_one_assertion() {
 /// own run has landed the session is not busy, but that run is of a
 /// document the history does not hold, so no finding offers an op.
 ///
-/// Red if `DocSession::current` reads only the generations.
+/// Red if `DocSession::whole_run` reads only the generations.
 #[test]
 fn a_previews_run_offers_no_document_editing_op() {
     let tol = Tol::witness();
@@ -626,11 +630,11 @@ fn a_previews_run_offers_no_document_editing_op() {
     session.pump();
     assert!(!session.busy(), "the premise: the preview's run landed");
     assert!(
-        session.current().is_none(),
+        session.whole_run().is_none(),
         "a preview's run is not current"
     );
     assert_eq!(
-        session.tried_out(|session| finding_offers(session.current())),
+        session.tried_out(|session| finding_offers(session.whole_run())),
         None,
         "and nothing offers"
     );
@@ -789,7 +793,7 @@ fn a_failed_node_offers_no_product_door() {
         "and the extrude still has no value"
     );
     let commits =
-        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
+        session.tried_out(|session| viewer::test_support::product_commits(session.whole_run()));
     assert!(
         !commits.is_empty(),
         "the premise: the stranded product's recourse offers the other bodies"
@@ -845,7 +849,7 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
         session.pump();
         assert!(session.run_standing().lacks(profile), "the premise");
         let offers = session.tried_out(|session| {
-            let current = session.current().expect("landed");
+            let current = session.whole_run().expect("landed");
             let ran = current.node(profile).expect("the profile's own failure");
             offers(Failure::Run(ran)).drawn
         });
@@ -853,7 +857,9 @@ fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
     };
     let (mut session, profile, offers) = drawn(vec![
         ProgramStep::Turn(Formula::turn_over(2).expect("a half turn")),
-        ProgramStep::TangentArcTo(ProgramTarget::Point(p(5.0, 5.0))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(p(5.0, 5.0)),
+        }),
     ]);
     let commit = offers
         .iter()
@@ -913,6 +919,7 @@ fn one_block_twice(tol: Tol, by: f64) -> DocSession {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -991,11 +998,11 @@ fn each_named_face_resolves(
     named: fn(viewer::frame::CheckRow) -> Vec<viewer::frame::NamedButton>,
 ) {
     let mut session = blocks(Tol::witness(), at);
-    let (landed, _) = session.landed_pair().expect("landed");
+    let landed = session.landed_pair().expect("landed");
     let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
         session.checks().expect("the registry ran"),
         landed,
-        session.current(),
+        session.whole_run(),
     )
     .into_iter()
     .flat_map(named)
@@ -1036,13 +1043,13 @@ fn the_checks_window_lists_the_most_severe_finding_first() {
     assert!(profile.refusal.is_none(), "{:?}", profile.refusal);
     session.pump();
     let report = session.checks().expect("the registry ran");
-    let (landed, _) = session.landed_pair().expect("landed");
+    let landed = session.landed_pair().expect("landed");
     let in_report: Vec<_> = report
         .findings
         .iter()
         .map(viewer::frame::check_severity)
         .collect();
-    let rows: Vec<_> = viewer::frame::check_rows(report, landed, session.current())
+    let rows: Vec<_> = viewer::frame::check_rows(report, landed, session.whole_run())
         .into_iter()
         .map(|row| row.severity)
         .collect();

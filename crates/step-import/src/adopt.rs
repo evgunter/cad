@@ -30,6 +30,9 @@
 //!   rule's own refusal stands, and a join the rule answers with the
 //!   pair rather than a carrier refuses not-yet-supported, naming the
 //!   under-determined smooth join's lane;
+//! - `SharedRow` as the row of both charts that it is
+//!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
+//!   joints;
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
 //!   self-description (an arc rim beside a cap plane, or a curve in one
@@ -403,6 +406,31 @@ fn adopt_edges(
                     EdgeDescriptionSpec::TangentIntersection { pair, witness },
                 )
             }
+            Description::SharedRow => {
+                let wall = |k| {
+                    body.get_surface(k).unwrap_or_else(|miss| {
+                        unreachable!(
+                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
+                        )
+                    })
+                };
+                let selector = geom_brep::analytic_shared_row(
+                    pair,
+                    [(fs_plus, wall(fs_plus)), (fs_minus, wall(fs_minus))],
+                    &edge.carrier,
+                    interval,
+                    band,
+                )
+                .ok_or(StepImportError::Topology {
+                    id: edge_id,
+                    what: "a section circle two walls share that does not read as one row of \
+                           both their charts",
+                })?;
+                (
+                    AdoptionCandidate::Intersection,
+                    EdgeDescriptionSpec::Intersection { pair, selector },
+                )
+            }
             Description::Iso { wall, image } => (
                 AdoptionCandidate::IsoCurve,
                 EdgeDescriptionSpec::chart_image(key(*wall), (**image).clone()),
@@ -445,7 +473,7 @@ fn adopt_edges(
         }
         let attempt = EdgeCurveSpec {
             description,
-            carrier: edge.carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(edge.carrier.clone()),
             param_start: edge.t0,
             param_end: edge.t1,
         };
@@ -647,7 +675,7 @@ mod tests {
     fn a_declared_line_rims_description_runs_along_its_carrier_either_way() {
         let dir = geom_core::UnitVec3::new(
             geom_core::Vec3::new(0.48, -0.6, 0.64),
-            "test_dir",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::least(),
         )
         .expect("a unit direction");

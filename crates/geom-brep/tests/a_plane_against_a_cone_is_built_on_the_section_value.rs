@@ -5,7 +5,7 @@
 //! apex cutting the cone is the apex's node with four rays leaving it
 //! where the region holds the apex, and two cut generators where it does
 //! not; a plane through the apex tangent to the cone lists its generator
-//! with no carrier under `pn_apex_section`'s tangency, and one clearing
+//! with no carrier under `geom_brep::SectionPoseRead::PlaneConeApexSection`'s tangency, and one clearing
 //! the cone the apex alone; a parabola or a hyperbola lists each branch
 //! with no carrier, so the carry refuses naming the conic. Every pose is
 //! read with the cone about `z` through the origin and again moved to an
@@ -17,7 +17,7 @@ use crate::shared::tol::band;
 use geom::{Curve3, Surface};
 use geom_brep::{
     CarryError, CarryRefusal, ClassCarrier, ComponentShape, ExtentBall, NoCarrier, OpenConic,
-    PairPose, PairSection, PairSide, SectionComponent, SectionNode, SectionRead, SiteReading,
+    PairPose, PairSection, SectionComponent, SectionNode, SectionRead, SiteReading,
 };
 use geom_core::test_support::Placed;
 use geom_core::{NoLane, Point3, Vec3};
@@ -31,7 +31,7 @@ fn cone(at: Placed) -> Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
     Surface::Cone {
         frame: geom::Frame::new(at.point(Point3::origin()), axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(ALPHA),
+        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
     }
 }
 
@@ -287,7 +287,8 @@ fn every_plane_cone_pose_lists_its_components() {
                 );
                 assert_eq!(
                     section.tangency().map(|z| z.decision.name()),
-                    (listed == Listed::Tangent).then_some("pn_apex_section"),
+                    (listed == Listed::Tangent)
+                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased()),
                     "{what}: the decided tangency"
                 );
                 match listed {
@@ -309,7 +310,7 @@ fn every_plane_cone_pose_lists_its_components() {
                         assert!(section.nodes().is_empty(), "{what}: no node");
                     }
                     Listed::Node => {
-                        node_rows(&what, &section, (&p, at, apex, region), plane_first);
+                        node_rows(&what, &section, (&p, at, apex, region));
                     }
                     Listed::Lines => {
                         assert!(section.nodes().is_empty(), "{what}: no node");
@@ -381,16 +382,15 @@ fn every_plane_cone_pose_lists_its_components() {
 
 /// The node's rows: one node at the apex, its normal the plane's (red
 /// against a node whose normal is negated), its
-/// lines the two generators, the cone `above` exactly where sector 0's
-/// bisector runs inside the cone's solid (either nappe), read off the
-/// cone's own half-angle; four rays, each a span of its generator from
+/// lines the two generators, sector 0's bisector inside the cone's solid
+/// (either nappe), read off the cone's own half-angle, and no surface
+/// `above` there; four rays, each a span of its generator from
 /// the apex out to the region's boundary, ending at the node by the ray
 /// it leaves along, each ray named once.
 fn node_rows(
     what: &str,
     section: &PairSection<f64>,
     (p, at, apex, region): (&Surface<f64>, Placed, Point3<f64>, ExtentBall<f64>),
-    plane_first: bool,
 ) {
     let [node] = section.nodes() else {
         panic!("{what}: the apex's node, got {:?}", section.nodes());
@@ -407,16 +407,8 @@ fn node_rows(
     let bisector = node.lines[0].normalize() + node.lines[1].normalize();
     let axis = at.vec(Vec3::unit_z());
     let inside = (axis.dot(bisector).abs() / bisector.norm()).acos() < ALPHA;
-    let cone_side = if plane_first {
-        PairSide::Second
-    } else {
-        PairSide::First
-    };
-    assert_eq!(
-        node.above,
-        if inside { cone_side } else { cone_side.other() },
-        "{what}: the surface above sector 0 (its bisector inside the cone: {inside})"
-    );
+    assert!(inside, "{what}: sector 0 is inside the cone");
+    assert_eq!(node.above, None, "{what}: no surface is above at an apex");
     let components = section.counted().unwrap();
     assert_eq!(components.len(), 4, "{what}: four rays");
     let mut named = [false; 4];
@@ -502,9 +494,9 @@ fn each_pose_carries_as_its_components_say() {
                             // no span: a site on it a thousandth past
                             // either cut end reads its foot there.
                             for (j, c) in carried.components().iter().enumerate() {
-                                let (lo, hi) = c.span;
+                                let (lo, hi) = c.span();
                                 for t in [lo - 1e-3, hi + 1e-3] {
-                                    let got = carried.site(c.carrier.eval(t), band());
+                                    let got = carried.site(c.carrier().eval(t), band());
                                     assert!(
                                         matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
                                         "{what}: a site past a cut end of generator {j} reads \
@@ -522,8 +514,8 @@ fn each_pose_carries_as_its_components_say() {
                             "{what}: the apex is the node"
                         );
                         for (j, c) in carried.components().iter().enumerate() {
-                            let (lo, hi) = c.span;
-                            let q = c.carrier.eval(lo + (hi - lo) / 3.0);
+                            let (lo, hi) = c.span();
+                            let q = c.carrier().eval(lo + (hi - lo) / 3.0);
                             let got = carried.site(q, band());
                             assert!(
                                 matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
@@ -553,7 +545,7 @@ fn each_pose_carries_as_its_components_say() {
 /// snapped to an ellipse.** The parabola's plane turned by `θ` toward
 /// the ellipses has the conic-type margin `D = −sin θ`, levered at the
 /// region's reach from the apex. Turned so the levered margin sits
-/// between the band's thresholds, the pose escalates `pn_conic_type`;
+/// between the band's thresholds, the pose escalates `geom_brep::SectionPoseRead::PlaneConeType`;
 /// turned four band-widths clear, it is the ellipse, whole. Both orders,
 /// both placements.
 #[test]
@@ -579,7 +571,7 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
             };
             let got = read(&turned(sliver));
             assert!(
-                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("pn_conic_type")),
+                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.erased())),
                 "in band, plane first {plane_first}: the conic type escalates, got {got:?}"
             );
             let got = read(&turned(4.0 * b.escalate()));

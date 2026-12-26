@@ -1,6 +1,6 @@
 //! **A far, generic-pose cylinder or torus wall reads its loops' whole
 //! turns at the interval scalar** where each edge's miss
-//! (`props_chart_loop_whole`) is stated where it is exact: a ruling's
+//! (`geom_brep::ChartLoopRead::LoopWhole`) is stated where it is exact: a ruling's
 //! short turn misses its ends by nothing, and a rim's or a parallel's
 //! carried turn is read about its own centre. Read back about the axis,
 //! the miss carried the width of the edge's ends there, times a lever of
@@ -12,7 +12,7 @@
 //! - **A tilted hollow tube** (axis `(1, 1, 1)/√3`, outer radius `2.5`,
 //!   wall `1 mm`, a full period) measures its shell at every major and
 //!   every ε. On main the majors past 900 escalate
-//!   `props_chart_loop_whole` at ε 1e-12, a carried arc charged its
+//!   `geom_brep::ChartLoopRead::LoopWhole` at ε 1e-12, a carried arc charged its
 //!   ends' enclosure width
 //!   (`work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md`);
 //!   here they build.
@@ -67,14 +67,7 @@ fn an_arc_topped_block_on_a_tilted_sketch_measures() {
     let vp = Profile::new(plane, vec![lp])
         .validate(tol)
         .expect("the profile");
-    let e = sweep::extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: 0.7,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    );
+    let e = sweep::extrude(&vp, Extrusion::straight(0.7, ExtrudeSide::Along), tol);
     let e = e.unwrap_or_else(|e| panic!("the block refused: {e:?}"));
     let got = topo::test_support::pinned_volume("the block", &e.body, tol).volume;
     let want = 0.7 * (1.0 + 0.5 * R * R * (theta - theta.sin()));
@@ -84,6 +77,10 @@ fn an_arc_topped_block_on_a_tilted_sketch_measures() {
     );
 }
 
+/// The tubes measure at every ε, but for the 1,100 m one at the least:
+/// its circles' centre with their radius reaches 1,102.5 m along an axis,
+/// past the box the session-box door reads there (every point of the
+/// tilted tube lies within 901 m), so its build is refused by that extent.
 #[test]
 fn a_tilted_hollow_tube_measures() {
     let tol = Tol::witness();
@@ -98,6 +95,16 @@ fn a_tilted_hollow_tube_measures() {
             tol,
         );
         let got = tube_along_arc_hollow::<f64>(frame, major, TubeWindow::Full, outer, wall, tol);
+        if major + outer > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k()) {
+            let refused = got.err().map(|e| format!("{e:?}"));
+            assert!(
+                refused.as_ref().is_some_and(
+                    |e| e.contains("PastRoundingReach { past: PastReach { what: Centre")
+                ),
+                "major {major}: refused by its circles' extent: {refused:?}"
+            );
+            continue;
+        }
         let t = got.unwrap_or_else(|e| panic!("major {major}: {e:?}"));
         let got = topo::test_support::pinned_volume("the tube", &t.body, tol).volume;
         let want = 2.0 * PI * PI * major * (outer * outer - inner * inner);

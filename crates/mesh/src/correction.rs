@@ -59,6 +59,12 @@ use crate::cert;
 /// [`CertificateExceeded`](crate::types::TessellateError::CertificateExceeded).
 /// It is a budget, not a proof: nothing bounds the rounds a face needs.
 ///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a face that spends it on the body's first reading has the body read
+/// again with that face's edges a chord finer (`crate::tessellate`), so
+/// another count can give another mesh. Spent on the second reading, it
+/// refuses.
+///
 /// The value is a margin and no derived bound. MEASURED, not held by a
 /// row: the suites' natural faces and the forced rows (`trimmed::tests`)
 /// all take fewer rounds than this, and PR 7615's body

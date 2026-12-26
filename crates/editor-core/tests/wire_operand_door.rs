@@ -96,6 +96,7 @@ fn wired() -> (
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // Poses read off the body: its start cap's plane, a lateral edge's
@@ -210,6 +211,7 @@ fn wired() -> (
         Node::Extrude {
             profile: plane.clone(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         body,
     );
@@ -220,11 +222,15 @@ fn wired() -> (
         Owes::EditDoor(VarKind::Plane, SlotKind::Is(VarKind::Profile)),
         Node::Revolve {
             profile: plane.clone(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: ang(1.0),
         },
         body,
@@ -268,6 +274,7 @@ fn wired() -> (
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -288,6 +295,7 @@ fn wired() -> (
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

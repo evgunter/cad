@@ -73,7 +73,7 @@
 //!
 //! Far-from-origin operands meet the projection and exhaustiveness
 //! machinery's own representation floors
-//! (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`),
+//! (`work/sectarms/a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot.md`),
 //! each a loud, typed refusal, never a silent miscertification.
 //!
 //! **Why cylinder×sphere first**: both operands' composites convert
@@ -103,9 +103,10 @@ macro_rules! implicit_partners {
 }
 pub(crate) use implicit_partners;
 
+mod apart;
 pub mod boundary;
 pub mod certify;
-mod compensated;
+pub(crate) mod compensated;
 pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
@@ -118,20 +119,25 @@ pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
 pub(crate) mod pair;
+pub(crate) mod pose;
 mod refine;
 pub(crate) mod residual;
 pub mod section;
 pub mod system;
 
+pub use boundary::BoundaryRead;
+pub use certify::SectionLimbRead;
+pub use crossing::PartnerZeroRead;
+pub use march::MarchRead;
 use std::rc::Rc;
 
-use geom::cover::Lattice;
 use geom::{Collocation, Curve3, FitError, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
+use crate::locus_certificate::{LocusCertificate, fitted_span, net_over};
 use crate::recourse::{
     DoorCheck, End, ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, Unsized,
 };
@@ -151,21 +157,20 @@ pub use exhaust::{
     SSI_FLOOR, SSI_MAX_CELLS, SSI_SEED_FLOOR,
 };
 pub(crate) use four::{RowCrossing, RowUnreadable, row_crossing, row_piece};
-pub use implicit_chart::{ImplicitSection, SectionReading};
+pub use implicit_chart::{ImplicitSection, SectionAt, SectionReading};
 pub(crate) use implicit_chart::{PassKey, RegionRow};
 pub use march::{
-    BranchEnd, BranchTip, NODE_CUBE_REACH, ReachBound, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS,
-    SSI_NEWTON_TOL, SSI_QUADRIC_NOISE_ULPS, SSI_SETTLE_MAX, SSI_SPLINE_NOISE_ULPS,
-    SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettlingRefusal, StepBound, StepCap, StepFault,
-    StepperMode,
+    BranchEnd, BranchTip, NODE_CUBE_REACH, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS, SSI_NEWTON_TOL,
+    SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
+    StepperMode, Unsettled,
 };
 pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
-use enclose::{Box3, NurbsBoxes};
+use enclose::{Box3, JetOrder, NurbsBoxes, UvWindow};
 use exhaust::{RateClause, SweepFloor, UvRect};
-use march::{MarchContext, MarchTol, Readout, SlabEnd, Trace, march_both, trace_points};
+use march::{MarchContext, MarchTol, SlabEnd, Trace, march_both, trace_points};
 use system::ImplicitPairR3;
 
 /// The plane × NURBS trace's fitted triple: the carrier, the plane's
@@ -175,6 +180,7 @@ pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// The degree of a fitted rung-3 carrier (C1 rung 3 / C11): cubic, the
 /// standard choice for a curve that must carry curvature and torsion.
+// work-bound: unspendable — no loop: a degree
 pub const SSI_FIT_DEGREE: usize = 3;
 
 /// The steps one branch may hold: the gaps between its samples,
@@ -183,11 +189,25 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`):
+/// - a seed of a closed loop, or of an arc between nodes, whose march or
+///   refinement spends it gives way to a later seed on the same arc
+///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
+///   larger count can store another carrier; and it can refuse where a
+///   smaller one answered, since a loop that closes is certified, and a
+///   refused certificate ends the section;
+/// - [`trace_plane_nurbs_uncertified`] returns the last triple that the
+///   certificate refused.
+///
+/// Everywhere else spending it refuses.
+///
 /// A named resource wall like the cell budget ([`SSI_MAX_CELLS`]), not a
 /// derivation: 20 000 is agent-written (PR 7); deriving it needs a stated
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
 /// samples go as `L·κ^{3/4}·ε^{−1/4}`, so the wall is where that
 /// envelope ends.
+// work-bound: construction — a later seed on the same arc gives the carrier, or the last refused triple is returned; everywhere else it refuses
 pub const SSI_MAX_STEPS: usize = 20_000;
 
 /// An operand of a rung-3 intersection, tagged by which certificate
@@ -249,9 +269,9 @@ impl PointLever {
 /// reach `κ·E`, which names the lever ([`PointLever::of`]). Every SSI
 /// point decision reads its arm here: the march's states, the Hermite's
 /// ends, refinement's chord midpoint ([`march::decide_transversality`])
-/// and the at-rest spline lanes' samples ([`crate::plane_nurbs_limbs`],
-/// [`crate::curved_nurbs_limbs`], [`crate::nurbs_pair_limbs`]), as
-/// does [`crate::dihedral_side()`]'s spline face. A seam's spline face
+/// and an edge's crossing angle on a spline wall
+/// (`edge_nurbs::spline_crossing`), as does
+/// [`crate::dihedral_side()`]'s spline face. A seam's spline face
 /// ([`crate::classify_seam`]) brackets its arm instead, between a
 /// certified lower bound read off curvature bounds near the point
 /// ([`crate::NurbsLane::chart_arm`]) and the reach.
@@ -300,7 +320,7 @@ impl BranchBound {
 /// **Why the NURBS × NURBS boundary pass refused**
 /// ([`SsiError::PairBoundaryUnresolved`]). Only [`Self::Unresolved`] is a
 /// reading of the section (a tangency to a side, by its name
-/// `ssi_pair_boundary`); the others are the pass's incapacity.
+/// [`PairTangency::Boundary`]); the others are the pass's incapacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairBoundaryCause {
     /// A face piece no cut resolved: the section touches or runs along a
@@ -309,11 +329,11 @@ pub enum PairBoundaryCause {
     Unresolved,
     /// The walk passed its piece budget.
     Budget,
-    /// A handed-in row's cover read no sign over some piece at every
-    /// width.
+    /// Over some piece of a handed-in row the walls read neither crossing
+    /// nor apart at any width.
     CoverUnread,
-    /// A handed-in corner's direction was not one-signed over its cell at
-    /// any width.
+    /// Over a handed-in corner's cell the walls read neither crossing in a
+    /// one-signed direction nor apart at any width.
     CornerUnsigned,
 }
 
@@ -333,7 +353,7 @@ pub enum SsiError {
     /// desingularize — Hoffmann §6.5 is deliberately not adopted.
     ///
     /// The refused arm of the march's transversality decision
-    /// (`ssi_transversality`), which passes on a positive sign; it ends
+    /// (`MarchRead::Transversality`), which passes on a positive sign; it ends
     /// by [`CertCheck::Transversality`], as the edge certifier's
     /// transversality does ([`SsiError::ending`]).
     TransversalityBand {
@@ -360,10 +380,10 @@ pub enum SsiError {
         /// The verdict on the gap, with the margin it classified.
         verdict: Refused,
     },
-    /// Two tori decided one surface (`tt_coincident` decided `Zero`): a
+    /// Two tori decided one surface (`TorusCoincidenceRead::Coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
-    /// A cone operand's half-angle is decided at or past an end of its
+    /// A cone operand's half-angle is decided at an end of its
     /// convention `0 < α < π/2`: refused by the pair's pose before any
     /// rung, as the section value refuses it
     /// ([`crate::ConeTorusPose`]).
@@ -391,12 +411,6 @@ pub enum SsiError {
     /// sweep runs, so the cell budget never answers for a floor no cell
     /// can reach.
     FloorUnresolvable(FloorRefusal),
-    /// The march cannot settle its states well inside the tolerance: the
-    /// coordinates its residual is read in are too coarse where they
-    /// reach furthest. Refused where the march's tolerance is minted,
-    /// before any march, so Newton never answers that the march lost its
-    /// branch in the scale's place.
-    SettlingUnresolvable(SettlingRefusal),
     /// The cell enumeration exceeded its budget — a refusal, never a
     /// silently truncated search.
     CellBudget {
@@ -443,6 +457,8 @@ pub enum SsiError {
     SeedRefinementFailed {
         /// Which stepper.
         mode: &'static str,
+        /// The residual the seed's settle stopped at, on the band.
+        unsettled: Unsettled,
     },
     /// Newton refinement settled a seed onto the surface pair outside
     /// the march domain: on the ℝ³ lane decided outside the slab, or in
@@ -476,7 +492,7 @@ pub enum SsiError {
         /// axis that comes nearest its face, in metres.
         depth: f64,
     },
-    /// The Krawczyk operator proved no crossing tangency of the cone
+    /// The Krawczyk operator proved no crossing tangency of the
     /// pair alone, a node of the section the sweep listed, in any cube
     /// about the point the section lists it at, from the march's cube
     /// down to the band's seed reach ([`crossing::tangency_in`]), and read
@@ -491,7 +507,7 @@ pub enum SsiError {
         /// What the narrowest cube read, at the band's seed reach.
         reading: CrossingRefusal,
     },
-    /// The Krawczyk operator proved the one tangency of the cone pair in
+    /// The Krawczyk operator proved the one tangency of the pair in
     /// a cube about a point the section lists a crossing tangency at a
     /// touch ([`crossing::tangency_in`]): the section's sweep decided the
     /// surfaces' form there indefinite, the operator definite, and the two
@@ -510,6 +526,8 @@ pub enum SsiError {
         mode: &'static str,
         /// The step that was taken, in metres.
         step_meters: f64,
+        /// The residual the step's settle stopped at, on the band.
+        unsettled: Unsettled,
     },
     /// The trace arrived back at its seed running the **wrong way** —
     /// perpendicular to, or reversed from, the direction it left in.
@@ -548,9 +566,9 @@ pub enum SsiError {
     /// seeding floor is an extent's sixty-fourth (`m5_pr7_ssi.rs`'s
     /// `a_marched_door_reaches_an_empty_tube_ladder`); so does
     /// [`certify_rung3`] with a declared carrier. The
-    /// pcurve cache reports it in a sentence of its own; the plane ×
-    /// NURBS edge lane folds it into `Unsupported` through its wildcard
-    /// (`work/isotail/plane-nurbs-refusal-arms-with-no-ending.md`).
+    /// pcurve cache reports it in a sentence of its own, and the plane ×
+    /// NURBS edge lane carries it through as its own arm
+    /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
         /// extent at [`certify_rung3`], the domain's
@@ -608,8 +626,10 @@ pub enum SsiError {
     /// spanning the carrier and nothing else, and the narrowest such rung
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
-        /// How many rungs were graphs over their chain but not proved
-        /// one arc.
+        /// How many rungs were read whole, as graphs over their chain, and
+        /// not proved one arc: a measure of the work, not of the ladder. A
+        /// rung is read no further than the first thing that refuses it, and
+        /// one so passed by is not counted unless it is the one reported.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -643,7 +663,7 @@ pub enum SsiError {
     },
     /// The plane grazes a boundary curve: the plane distance has a
     /// double root along it, the intersection tangent to the wall's
-    /// edge while the surfaces still cross (`ssi_boundary_crossing`,
+    /// edge while the surfaces still cross (`BoundaryRead::Crossing`,
     /// which passes on a positive slope).
     BoundaryGraze {
         /// The wall's side, where the curve is one
@@ -656,7 +676,7 @@ pub enum SsiError {
     },
     /// A side of the wall lies within the band of the plane, and the
     /// wall's certified slope across it over the strip beside it does
-    /// not clear the band (`ssi_boundary_strip`). The surfaces may be
+    /// not clear the band (`BoundaryRead::Strip`). The surfaces may be
     /// tangent along the side, or the bound too loose to tell; either
     /// way it is refused toward the C7 regime, as
     /// [`SsiError::TransversalityBand`] is.
@@ -670,7 +690,7 @@ pub enum SsiError {
     /// A side of the wall is decided Zero against the partner (D4:
     /// within ε, whatever its sign), and the certified upper bound on how
     /// far the zero set beside it lies from it is in band
-    /// (`ssi_boundary_side_coincidence`): a zero within reach of the side
+    /// (`BoundaryRead::SideCoincidence`): a zero within reach of the side
     /// that is neither certified within ε of it nor read past the band.
     /// The side and that zero are read as one in-band coincidence,
     /// refused as one.
@@ -692,12 +712,14 @@ pub enum SsiError {
         halvings: usize,
     },
     /// A crossing the boundary pass isolated would not settle onto both
-    /// surfaces within the march's settling residual.
+    /// surfaces within the tolerance.
     EndNotOnLocus {
         /// The side it lies on.
         side: ChartSide,
         /// The parameter interval it was isolated to.
         bracket: (f64, f64),
+        /// The residual its settle stopped at, on the band.
+        unsettled: Unsettled,
     },
     /// A march from a crossing left the wall where no crossing matches
     /// its exit, or a crossing has no partner. The march is a candidate
@@ -710,9 +732,9 @@ pub enum SsiError {
     },
     /// A branch too short at this tolerance: samples none of whose gaps
     /// halves to the cubic fit's, half of each falling in the band
-    /// (`ssi_refine_halving`), or, between known ends, a march refused
+    /// (`MarchRead::RefineHalving`), or, between known ends, a march refused
     /// for want of step and a Hermite refused on ends whose distance over
-    /// five falls in the band (`ssi_short_branch`).
+    /// five falls in the band (`MarchRead::ShortBranch`).
     ShortBranchUncertified {
         /// The branch's length in metres: along its samples, or between
         /// its ends.
@@ -733,7 +755,7 @@ pub enum SsiError {
     /// short quantity.
     MarchStepInBand {
         /// The verdict on the step the march could not take, in metres
-        /// (`ssi_step_progress`).
+        /// (`MarchRead::StepProgress`).
         verdict: BandVerdict,
         /// The refusal of the Hermite cubic through the branch's two
         /// ends.
@@ -753,6 +775,12 @@ pub enum SsiError {
         unsettled: usize,
         /// Gaps whose midpoint settled outside the wall, or onto an end.
         off_domain: usize,
+        /// The reading the march stopped at: the first gap read
+        /// undecided (half its chord in the band, or a midpoint whose
+        /// settle stopped within K·ε), else the first gap read; `None`
+        /// where every gap settled outside the wall. Boxed, so the ending
+        /// stays small.
+        reading: Option<Box<BandVerdict>>,
     },
     /// The certificate refused a fitted carrier where it could say
     /// where, and refinement by certification could not answer it: no
@@ -795,6 +823,12 @@ pub enum SsiError {
     /// off its wall is located instead, at every parameter it stands off
     /// at: `certify::located_image_refusal`.)
     WallImage(crate::WallImageStop),
+    /// The pair's pose, or its closed-form section, which seeds the march
+    /// and counts its branches, ran out of a cap of the kernel's
+    /// ([`crate::SectionError::Spent`]). It reads the pair's region and
+    /// never the caller's domain, so no knob of the door moves it, as the
+    /// seeding subdivision's ([`Self::CellBudget`]) does.
+    SectionSpent(geom_core::work::RanOut),
     /// Limb 2 has no certified net of the carrier over a span of its
     /// interval ([`crate::CarrierEnclosureRefusal`]): the carrier's
     /// kind and the span, from the one door every composite reads a
@@ -967,41 +1001,6 @@ impl core::fmt::Display for SsiError {
                 }
             }
             Self::FloorUnresolvable(r) => write!(f, "ssi: {r}"),
-            Self::SettlingUnresolvable(r) => {
-                let SettlingRefusal {
-                    lane,
-                    reach,
-                    gap,
-                    bound,
-                    settle,
-                    tolerance,
-                } = *r;
-                let what = match bound {
-                    ReachBound::Geometry => "geometry",
-                    ReachBound::Domain => "domain",
-                    ReachBound::Partner => "spline face, written in the partner's frame,",
-                };
-                write!(
-                    f,
-                    "ssi: the march can settle a state no finer than {settle:e} m, not well \
-                     inside the {tolerance:e} m tolerance: "
-                )?;
-                match lane {
-                    ExhaustLane::R3 => write!(
-                        f,
-                        "where the {what} reaches {reach:e} m from zero, adjacent coordinates \
-                         are {gap:e} m apart"
-                    ),
-                    ExhaustLane::Chart { speed } => write!(
-                        f,
-                        "where the spline face's parameters reach {reach:e} from zero, adjacent \
-                         parameters are {gap:e} apart, {:e} m at a certified chart speed of \
-                         {:e} m per chart unit",
-                        speed.to_meters(gap),
-                        speed.get()
-                    ),
-                }
-            }
             Self::CellBudget { budget } => write!(
                 f,
                 "ssi: the exhaustiveness subdivision exceeded its {budget}-cell budget \
@@ -1053,10 +1052,10 @@ impl core::fmt::Display for SsiError {
                      march parameter {what}, so the trace cannot be advanced"
                 )
             }
-            Self::SeedRefinementFailed { mode } => write!(
+            Self::SeedRefinementFailed { mode, unsettled } => write!(
                 f,
                 "ssi: Newton refinement would not settle a {mode} seed onto the \
-                 surface pair"
+                 surface pair: {unsettled}"
             ),
             Self::SeedOffDomain { mode, margin } => write!(
                 f,
@@ -1087,11 +1086,15 @@ impl core::fmt::Display for SsiError {
                  the section lists as a crossing tangency, holds the pair's one tangency proved, \
                  a touch"
             ),
-            Self::StepRefinementFailed { mode, step_meters } => write!(
+            Self::StepRefinementFailed {
+                mode,
+                step_meters,
+                unsettled,
+            } => write!(
                 f,
                 "ssi: a {mode} step of {step_meters:e} m from a state on the locus would \
                  not settle back onto the surface pair, so the march lost the branch it \
-                 was tracing"
+                 was tracing: {unsettled}"
             ),
             Self::SelfCrossingLocus {
                 cos_phi,
@@ -1173,10 +1176,10 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
-                 at the narrowest, {cause}"
+                "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
+                 narrowest, {cause}"
             ),
             Self::FootPointInconclusive { t, last_distance } => write!(
                 f,
@@ -1238,10 +1241,14 @@ impl core::fmt::Display for SsiError {
                      budget for one side, and its sign is unresolved"
                 )
             }
-            Self::EndNotOnLocus { side, bracket } => write!(
+            Self::EndNotOnLocus {
+                side,
+                bracket,
+                unsettled,
+            } => write!(
                 f,
                 "ssi: the crossing on {side} isolated between parameters {:e} and {:e} would \
-                 not settle onto both surfaces",
+                 not settle onto both surfaces: {unsettled}",
                 bracket.0, bracket.1
             ),
             Self::CrossingUnmatched { from } => {
@@ -1281,6 +1288,7 @@ impl core::fmt::Display for SsiError {
                 in_band,
                 unsettled,
                 off_domain,
+                ..
             } => write!(
                 f,
                 "ssi: the march gave the branch {samples} samples, short of the cubic fit's four, \
@@ -1369,6 +1377,10 @@ impl core::fmt::Display for SsiError {
                 "ssi: the Hermite candidate between two crossings is no branch ({what})"
             ),
             Self::WallImage(stop) => write!(f, "ssi: {stop}"),
+            Self::SectionSpent(out) => write!(
+                f,
+                "ssi: the pair's section was not read whole: {out} with the reading unfinished"
+            ),
             Self::CarrierEnclosure(r) => write!(f, "ssi: {r}"),
             Self::CarrierDomain(r) => write!(f, "ssi: {r}"),
             Self::ChartRow { source } => write!(
@@ -1388,13 +1400,13 @@ impl core::fmt::Display for SsiError {
                 ),
                 PairBoundaryCause::CoverUnread => write!(
                     f,
-                    "ssi: the cover of a row the two charts share read no sign over some piece at \
-                     every width"
+                    "ssi: over some piece of a row the two charts share, the walls read neither \
+                     crossing nor apart at any width"
                 ),
                 PairBoundaryCause::CornerUnsigned => write!(
                     f,
-                    "ssi: at a corner the two charts share, the section's direction was not \
-                     one-signed over the corner's cell at any width"
+                    "ssi: at a corner the two charts share, the walls read neither crossing one \
+                     way nor apart over the corner's cell at any width"
                 ),
             },
             Self::PairRowTangent => write!(
@@ -1450,7 +1462,7 @@ impl core::fmt::Display for SsiError {
                 "ssi: the carrier was marched at {marched:e} m but the run band's \
                  tolerance is {band_zero:e} m — a certified branch may not be \
                  generated at one tolerance and certified at another; build the \
-                 marcher's tolerance with `MarchTol::from_band`"
+                 marcher's tolerance with `MarchTol::of`"
             ),
         }
     }
@@ -1480,26 +1492,31 @@ impl SsiError {
     /// escalation's own where it carries one, else the decision's row.
     /// `None` for every other refusal.
     #[must_use]
-    pub fn tangency(&self) -> Option<&'static str> {
-        let named = |verdict: &BandVerdict, row: &'static str| match verdict {
+    pub fn tangency(&self) -> Option<geom_core::Predicate> {
+        let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
             BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some("ssi_transversality"),
-            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, "ssi_boundary_crossing")),
-            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, "ssi_boundary_strip")),
-            Self::PairRowTangent => Some("ssi_pair_row"),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.erased()),
+            Self::BoundaryGraze { verdict, .. } => {
+                Some(named(verdict, BoundaryRead::Crossing.erased()))
+            }
+            Self::BoundaryTangent { verdict, .. } => {
+                Some(named(verdict, BoundaryRead::Strip.erased()))
+            }
+            Self::PairRowTangent => Some(PairTangency::Row.erased()),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
                 ..
-            } => Some("ssi_pair_boundary"),
+            } => Some(PairTangency::Boundary.erased()),
             _ => None,
         }
     }
 
     /// The march's refusal of a torus `pair`'s pose that was not
-    /// decided: two tori decided one, or a pose question in the band.
+    /// decided: two tori decided one, a pose question in the band, or the
+    /// gap's sweep out of the cells it may read.
     #[must_use]
     pub fn of_torus_pose(pair: TorusPair, refusal: crate::TorusPoseRefusal) -> Self {
         use crate::{TorusPoseRefusal, TorusQuestion};
@@ -1519,18 +1536,19 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
-    /// ([`crate::ConeTorusRefusal`]): a cone outside its convention, a
-    /// ruling in the torus's tangent plane at the apex, or a pose question
-    /// in the band.
+    /// ([`crate::ConeTorusRefusal`]): a cone at an end of its convention, a
+    /// ruling in the torus's tangent plane at the apex, a pose question in
+    /// the band, or the gap's sweep out of the cells it may read.
     #[must_use]
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what, .. } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1541,30 +1559,30 @@ impl SsiError {
                 KtQuestion::Gap => TraceDecision::ConeTorusTangency,
             }
             .escalated(diag),
+            ConeTorusRefusal::Spent(cap) => Self::SectionSpent(cap),
         }
     }
 
     /// The march's refusal of a cone pair's pose or section
     /// ([`crate::pair_section::ConeRuledPose`]) that was not built: a question in the
-    /// band, an operand outside its convention, a pose pinched at the apex
-    /// or along a generator, or readings of the sweep that disagree.
+    /// band, a cone at an end of its convention, a pose pinched at the apex
+    /// or along a generator, a sweep out of the cells it may read, or
+    /// readings of the sweep that disagree.
     #[must_use]
     pub fn of_cone_section(refusal: crate::SectionError) -> Self {
         use crate::SectionError as E;
         use crate::pair_section::ConeDecision;
         let tangency = [
-            ConeDecision::SphereTangency.name(),
-            ConeDecision::SphereTangency.floor(),
-            crate::pair_section::ruling::TANGENCY,
+            ConeDecision::SphereTangency.erased(),
+            ConeDecision::SphereTangency.floor().erased(),
+            crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
-                TraceDecision::ConeRuledTangency.escalated(diag)
+                TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
-            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag),
-            E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
-                Self::DegenerateCone { what }
-            }
+            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
+            E::ConeAtTheBand { what } => Self::DegenerateCone { what },
             E::Pinched { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's pose is pinched: a generator along the cylinder's axis, \
                        both apexes on the other cone, a degenerate form at the apex, or a \
@@ -1574,11 +1592,13 @@ impl SsiError {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
             },
+            E::Spent(cap) => Self::SectionSpent(cap),
             E::Size { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's section circle is past what the representation \
                        carries",
             },
             E::WrongLane { .. }
+            | E::DegenerateOperand { .. }
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
@@ -1623,6 +1643,44 @@ impl SsiError {
         self.end(reading).render(reading)
     }
 
+    /// **The cap this refusal stands on to a reader of a section**, who
+    /// names no domain: a wall image's work, the pair's section's, or the
+    /// search's cells ([`Self::CellBudget`]) or face pieces
+    /// ([`PairBoundaryCause::Budget`]), a lever only to the caller of the
+    /// SSI door, whose words name one ([`Self::as_section`]).
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::WallImage(crate::WallImageStop::Spent(out)) | Self::SectionSpent(out) => {
+                Some(*out)
+            }
+            Self::CellBudget { budget } => Some(
+                geom_core::work::Allowed::fixed(geom_core::work::Cap::new(&SEARCH_CELLS, *budget))
+                    .ran_out(*budget),
+            ),
+            Self::PairBoundaryUnresolved {
+                pieces,
+                cause: PairBoundaryCause::Budget,
+            } => Some(
+                geom_core::work::Allowed::fixed(geom_core::work::Cap::new(&FACE_PIECES, *pieces))
+                    .ran_out(*pieces),
+            ),
+            _ => None,
+        }
+    }
+
+    /// **This refusal in the words of a section's reader**: the search's
+    /// cells or face pieces spent are the kernel's limit there, as
+    /// [`Self::ran_out`] says, and no lever on a domain.
+    pub(crate) fn as_section(&self) -> std::borrow::Cow<'_, Self> {
+        match (self, self.ran_out()) {
+            (Self::CellBudget { .. } | Self::PairBoundaryUnresolved { .. }, Some(out)) => {
+                std::borrow::Cow::Owned(Self::SectionSpent(out))
+            }
+            _ => std::borrow::Cow::Borrowed(self),
+        }
+    }
+
     /// **[`Self::ending`]'s [`End`]**, which the standing of a door that
     /// carries this refusal reads too (`crate::recourse::Decision::standing`).
     /// A refusal of a caller's knobs at the SSI door itself (a march
@@ -1641,16 +1699,15 @@ impl SsiError {
             Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
             Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
             // A carrier off its wall ends as limb 1's refusal of it does;
-            // an ambiguous branch in the tolerance's own lever; a seam in
-            // "not yet".
+            // an ambiguous branch in the tolerance's own lever.
             Self::WallImage(crate::WallImageStop::OffWall { .. }) => {
                 SsiLimb::OnLocus.check().end(RefusedArm::SignCertain(None))
             }
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
             }
-            Self::WallImage(crate::WallImageStop::ClosedSide { .. }) => {
-                End::NotYet(RefusedArm::SignCertain(None))
+            Self::WallImage(crate::WallImageStop::Spent(_)) | Self::SectionSpent(_) => {
+                End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE)
             }
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
@@ -1680,17 +1737,6 @@ impl SsiError {
             // decided exactly: no band, so no tolerance to name. One that
             // is not a length is the caller's knobs.
             Self::FloorUnresolvable(r) => r.end(reading),
-            // The same decision as a floor too fine for its domain: the
-            // geometry's scale, decided exactly.
-            Self::SettlingUnresolvable(r) => {
-                let scale = match (r.lane, r.bound) {
-                    (ExhaustLane::R3, ReachBound::Geometry) => exhaust::R3_SCALE,
-                    (ExhaustLane::R3, ReachBound::Domain) => DOMAIN_SCALE,
-                    (ExhaustLane::R3, ReachBound::Partner) => PARTNER_SCALE,
-                    (ExhaustLane::Chart { .. }, _) => exhaust::CHART_SCALE,
-                };
-                End::Sized(scale, RefusedArm::SignCertain(None))
-            }
             // The same decision, and so the same ending, as the edge
             // lane's refusal of the same fact.
             Self::ChartSpeed(r) => r.check().end(RefusedArm::SignCertain(None)),
@@ -1756,13 +1802,16 @@ impl SsiError {
             // (`NonFinitePoint`); and the collocation solve meets the
             // parameters as rounded (`Lsq`). Each is the approximation's
             // limit at an extreme scale.
+            // Each is the approximation's limit at an extreme scale over
+            // samples the march kept on the locus: no value a band reads,
+            // so it never certainly lies on the refused side.
             Self::Fit(
                 FitError::NonFinitePoint { .. }
                 | FitError::DegenerateChord { .. }
                 | FitError::ParamCountMismatch { .. }
                 | FitError::Assembly(_)
                 | FitError::Lsq(_),
-            ) => End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None)),
+            ) => End::Unsized(Unsized::Fit, stopped(RefusedArm::Straddle)),
             Self::TraceUnresolved { .. } => End::lever(TRACE_UNRESOLVED_RECOURSE),
             Self::BoundaryGraze { side, verdict, .. } => End::Text(
                 graze_recourse(*side, verdict, reading).into(),
@@ -1785,11 +1834,15 @@ impl SsiError {
             // The section certified a sign change in the bracket, so a
             // root is there; one that will not settle is the settling's
             // limit.
-            Self::EndNotOnLocus { .. } => End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None)),
+            Self::EndNotOnLocus { unsettled, .. } => {
+                End::Unsized(Unsized::Fit, stopped(unsettled.arm()))
+            }
             // The march is untrusted: a march that loses its branch is the
-            // march's limit, whatever it matched.
+            // march's limit, whatever it matched. Which crossing a march
+            // reaches is the march's choice, no value a band reads, so it
+            // never certainly lies on the refused side.
             Self::CrossingUnmatched { .. } => {
-                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
+                End::Unsized(Unsized::Fit, stopped(RefusedArm::Straddle))
             }
             Self::ShortBranchUncertified {
                 verdict,
@@ -1802,9 +1855,18 @@ impl SsiError {
             Self::MarchStepInBand { verdict, .. } => End::Sized(MARCH_STEP_BEND, verdict.arm()),
             // A candidate generator's limit: the march's samples and
             // every midpoint between them, read as they settled.
-            Self::MarchShortOfFit { .. } => {
-                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
-            }
+            Self::MarchShortOfFit {
+                reading,
+                off_domain,
+                ..
+            } => End::Unsized(
+                Unsized::Fit,
+                stopped(match reading.as_deref() {
+                    Some(v @ BandVerdict::Undecided(_)) => v.arm(),
+                    Some(v) if *off_domain == 0 => v.arm(),
+                    _ => RefusedArm::Straddle,
+                }),
+            ),
             Self::ExhaustivenessInconclusive(_) => End::lever(EXHAUSTIVENESS_RECOURSE),
             Self::CellBudget { .. } => End::lever(CELL_BUDGET_RECOURSE),
             // The idealized step is the extent's. The diagonal ends an
@@ -1829,11 +1891,10 @@ impl SsiError {
             Self::NodeUnisolated { .. } => End::NotYet(RefusedArm::SignCertain(None)),
             // Two certified readings of one point disagree.
             Self::NodeTouches { .. } => End::Defect,
-            // Settling a coordinate scale cannot resolve refuses first
-            // (`SettlingUnresolvable`), so a step that still will not
-            // settle is the march's own limit.
-            Self::StepRefinementFailed { .. } => {
-                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
+            // The march's own limit, read by the residual its settle
+            // stopped at.
+            Self::StepRefinementFailed { unsettled, .. } => {
+                End::Unsized(Unsized::Fit, stopped(unsettled.arm()))
             }
             // `r >= floor` is decided exactly, so the extent alone.
             Self::TubeLadderEmpty { .. } => End::Sized(TUBE_EXTENT, RefusedArm::SignCertain(None)),
@@ -1906,6 +1967,18 @@ impl SsiError {
     pub fn render(&self, reading: impl Into<crate::recourse::ReadAt>) -> String {
         format!("{self}. {}", self.ending(reading))
     }
+}
+
+/// **The arm of an approximation that stopped short**
+/// (`[tolerance.recourse]` (iv)): the value it stopped at, read on the
+/// band. A stop with no value a band reads ends as its undecided sibling
+/// does, on [`RefusedArm::Straddle`], the arm that shows neither a miss
+/// nor none.
+fn stopped(arm: RefusedArm<'_>) -> RefusedArm<'_> {
+    if march::mutant("ending-certain-unread") {
+        return RefusedArm::SignCertain(None);
+    }
+    arm
 }
 
 impl crate::recourse::Ended for SsiError {
@@ -2106,13 +2179,40 @@ pub fn implicit_pair_marches() -> usize {
 /// test builds.
 fn count_march() {
     #[cfg(any(test, feature = "test-support"))]
-    MARCHES.with(|n| n.set(n.get() + 1));
+    if !geom_core::k_stats::held_check::running() {
+        MARCHES.with(|n| n.set(n.get() + 1));
+    }
 }
 
 /// Counts one mint toward [`charted_nurbs_mints`]; nothing outside test builds.
 fn count_mint() {
     #[cfg(any(test, feature = "test-support"))]
     CHART_MINTS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(test)]
+mod counter_rows {
+    use geom_core::k_stats::{Got, replay_or_derive, run_replayable};
+
+    /// **Serving a held value counts no march**, though the check derives
+    /// it again: a release build does not.
+    #[test]
+    fn the_check_of_a_held_value_counts_no_march() {
+        let marches = super::implicit_pair_marches;
+        let derived = core::cell::Cell::new(0);
+        let derive = || {
+            super::count_march();
+            derived.set(derived.get() + 1);
+        };
+        let before = marches();
+        let ((), record) = run_replayable(derive);
+        let once = marches();
+        assert_eq!(once, before + 1, "the premise");
+        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        assert!(matches!(got, Got::Held(())), "the premise");
+        assert_eq!(derived.get(), 2, "the premise: the check derives again");
+        assert_eq!(marches(), once);
+    }
 }
 
 impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
@@ -2224,16 +2324,12 @@ impl<'a, T: geom_core::CertifiedBounds> ChartedNurbs<'a, T> {
 /// One certified rung-3 branch of an intersection locus.
 #[derive(Clone, Debug)]
 pub struct SsiBranch {
-    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
-    /// `Curve3::Periodic` of an ℝ³ branch that closed.
-    pub carrier: Curve3<f64>,
-    /// The carrier's parameter span.
-    pub params: (f64, f64),
+    /// The fitted carrier (C1 rung 3), its span and the three-limb
+    /// certificate over it: one value, so no branch holds a certificate
+    /// beside another carrier, and none is built without one.
+    locus: LocusCertificate<f64>,
     /// How the branch ends.
     pub end: BranchEnd,
-    /// The three-limb certificate. An `SsiBranch` cannot be built
-    /// without one.
-    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -2253,8 +2349,102 @@ pub struct SsiBranch {
 }
 
 impl SsiBranch {
+    /// The branch `locus` certifies, its witness the carrier's middle.
+    fn of(
+        locus: LocusCertificate<f64>,
+        end: BranchEnd,
+        (pcurve_a, pcurve_b): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
+        march_tol: f64,
+    ) -> Self {
+        let (t0, t1) = locus.span();
+        Self {
+            witness: locus.carrier().mid_point(t0, t1),
+            locus,
+            end,
+            pcurve_a,
+            pcurve_b,
+            march_tol,
+        }
+    }
+
+    /// **A row's hand-built branch** on `carrier` over its unit domain,
+    /// imaged by `pcurve` on its wall: `limbs` beside a carrier they were
+    /// not read off, for a row on a reader of the numbers.
+    #[cfg(test)]
+    pub(crate) fn stand_in(
+        carrier: NurbsCurve3<f64>,
+        pcurve: NurbsCurve2<f64>,
+        limbs: SsiCertificate,
+        at: f64,
+    ) -> Self {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+        Self {
+            witness: carrier.eval(at),
+            locus: LocusCertificate::stand_in(
+                carrier,
+                (0.0, 1.0),
+                [&plane, &plane],
+                Band::new(1e-9, 1e-8).unwrap_or_else(|e| unreachable!("a stated band: {e:?}")),
+                Some(limbs),
+            ),
+            end: BranchEnd::Closed,
+            pcurve_a: None,
+            pcurve_b: Some(pcurve),
+            march_tol: 1e-9,
+        }
+    }
+
+    /// **A row's tampered branch**: this one with `limbs` for the numbers
+    /// its certificate left.
+    #[cfg(test)]
+    pub(crate) fn relimb(&mut self, limbs: SsiCertificate) {
+        let [a, b] = self.locus.pair();
+        self.locus = LocusCertificate::stand_in(
+            self.locus.carrier().clone(),
+            self.locus.span(),
+            [a, b],
+            self.locus.band(),
+            Some(limbs),
+        );
+    }
+
+    /// The fitted carrier (C1 rung 3): a `Curve3::Nurbs`, or the
+    /// `Curve3::Periodic` of a branch that closed.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<f64> {
+        self.locus.carrier()
+    }
+
+    /// The carrier's parameter span.
+    #[must_use]
+    pub fn params(&self) -> (f64, f64) {
+        self.locus.span()
+    }
+
+    /// What the three limbs left.
+    #[must_use]
+    pub fn certificate(&self) -> &SsiCertificate {
+        self.locus
+            .limbs()
+            .unwrap_or_else(|| unreachable!("a branch's certificate is its search's"))
+    }
+
+    /// The certificate itself: the carrier, the span, the pair and the
+    /// band it was proved at.
+    #[must_use]
+    pub fn locus(&self) -> &LocusCertificate<f64> {
+        &self.locus
+    }
+
     /// **The clamped net the branch's certificate was taken on**: a
-    /// clamped carrier's own, and a closed ℝ³ branch's base opening
+    /// clamped carrier's own, and a closed branch's base opening
     /// ([`geom::PeriodicNurbs3::base_opening`]), the whole loop over
     /// [`Self::params`].
     ///
@@ -2264,11 +2454,7 @@ impl SsiBranch {
     /// builds a branch leaves.
     #[must_use]
     pub fn net(&self) -> std::sync::Arc<NurbsCurve3<f64>> {
-        match self.carrier.clamped_net(self.params) {
-            Some(Ok(net)) => net,
-            Some(Err(e)) => unreachable!("a branch's carrier over its own span: {e}"),
-            None => unreachable!("a branch's carrier is a fitted spline (C1 rung 3)"),
-        }
+        self.locus.net()
     }
 }
 
@@ -2421,7 +2607,7 @@ impl DomainField {
 pub(crate) const TRACE_UNRESOLVED_RECOURSE: &str =
     "Recourse: name a slab that holds the intersection clear of its faces";
 
-/// The graze decision (`ssi_boundary_crossing`): a crossing of a
+/// The graze decision (`BoundaryRead::Crossing`): a crossing of a
 /// boundary curve passes on a slope clear of the band. On a wall's
 /// side, [`graze_recourse`] names the side in its lever.
 const GRAZE: SizedDecision = SizedDecision {
@@ -2495,6 +2681,20 @@ const SHORT_TRACE: SizedDecision = short_branch(
 /// seeding floor the feature extent sets, or a near-tangency.
 const EXHAUSTIVENESS_RECOURSE: &str = "Recourse: lower the floor scale, name a feature extent \
      near the size of any small loop, or move the surfaces to cross clearly or stay clearly apart";
+
+/// What the search's subdivision counts ([`SSI_MAX_CELLS`] of them at the
+/// most), as [`SsiError::ran_out`] names it.
+const SEARCH_CELLS: geom_core::work::Counted = geom_core::work::Counted {
+    name: "section_search_cells",
+    unit: "cells of the section's search",
+};
+
+/// What the boundary pass of two spline walls counts, as
+/// [`SsiError::ran_out`] names it.
+const FACE_PIECES: geom_core::work::Counted = geom_core::work::Counted {
+    name: "pair_boundary_pieces",
+    unit: "face pieces of the two charts' boundary pass",
+};
 
 /// [`SsiError::CellBudget`]'s ending: the cell count grows with the
 /// domain against the floors, the seeding floor is the feature
@@ -2637,7 +2837,7 @@ fn fit_branch(points: &[Point3<f64>]) -> Result<NurbsCurve3<f64>, SsiError> {
 
 /// A wall image's refusal, in the trace's vocabulary
 /// ([`crate::carrier_image::ImageRefusal::into_lane`]): a foot the path
-/// could not reach as limb 1's own, the image's miss past its cap as
+/// could not reach as limb 1's own, the image's miss at its finest as
 /// limb 2's reading of it ([`SsiLimb::ImageMiss`]).
 impl crate::carrier_image::ImageLane for SsiError {
     fn carrier_domain(refusal: crate::CarrierDomainRefusal) -> Self {
@@ -2683,10 +2883,10 @@ fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiErro
 /// the long span the fit leaves at the node.
 const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
 
-/// An ℝ³ branch's fitted carrier: a clamped cubic where the march left
-/// the domain, a periodic one where it closed.
+/// A branch's fitted carrier: a clamped cubic where the branch has ends,
+/// a periodic one where it closed (C11).
 #[derive(Clone)]
-struct FittedR3 {
+struct Fitted {
     /// The clamped net the certificate reads, the whole branch: an open
     /// branch's carrier, and a loop's base opening, taken once at the
     /// loop's own base knot.
@@ -2695,7 +2895,7 @@ struct FittedR3 {
     periodic: Option<geom::PeriodicNurbs3<f64>>,
 }
 
-impl FittedR3 {
+impl Fitted {
     fn of(points: &[Point3<f64>], closed: bool) -> Result<Self, SsiError> {
         if closed {
             let periodic = fit_loop(points)?;
@@ -2704,15 +2904,40 @@ impl FittedR3 {
                 periodic: Some(periodic),
             })
         } else {
-            Ok(Self {
-                net: fit_branch(points)?,
-                periodic: None,
-            })
+            Ok(Self::open(fit_branch(points)?))
         }
     }
 
-    fn net(&self) -> &NurbsCurve3<f64> {
-        &self.net
+    /// The carrier on the world's grid about `grid` (`pose`, the write-back
+    /// rule), taken before anything is certified on it: a loop's every
+    /// stored point, its net then the opening of the loop on the grid.
+    ///
+    /// # Errors
+    ///
+    /// [`SsiError::UnsupportedCertificate`] ([`ends::CARRIER_OFF_GRID`])
+    /// where a control point lies outside the anchor's reach.
+    fn on_grid(self, grid: pose::Anchor) -> Result<Self, SsiError> {
+        let off = SsiError::UnsupportedCertificate {
+            what: ends::CARRIER_OFF_GRID,
+        };
+        match self.periodic {
+            Some(turn) => {
+                let turn = grid.loop_snapped(&turn).ok_or(off)?;
+                Ok(Self {
+                    net: turn.base_opening(),
+                    periodic: Some(turn),
+                })
+            }
+            None => Ok(Self::open(grid.carrier_snapped(&self.net).ok_or(off)?)),
+        }
+    }
+
+    /// An open branch's: the clamped net `net`.
+    fn open(net: NurbsCurve3<f64>) -> Self {
+        Self {
+            net,
+            periodic: None,
+        }
     }
 
     /// An open branch's carrier graded toward its node ends at grade
@@ -2755,10 +2980,7 @@ impl FittedR3 {
             .map_err(|_| SsiError::UnsupportedCertificate {
                 what: "the node grading's knot insertion refused distinct interior knots",
             })?;
-        Ok(Self {
-            net,
-            periodic: None,
-        })
+        Ok(Self::open(net))
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -2774,12 +2996,12 @@ impl FittedR3 {
 /// only makes the accounting harder.
 pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
     let (Some(Ok(c)), SsiTube::Spatial { radius, nodes, .. }) = (
-        branch.carrier.clamped_net(branch.params),
-        branch.certificate.tube,
+        branch.carrier().clamped_net(branch.params()),
+        branch.certificate().tube,
     ) else {
         return Vec::new();
     };
-    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes), nodes)
+    certify::counted_chain(&c, pair, (radius, branch.certificate().tube_boxes), nodes)
         .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
         .unwrap_or_default()
 }
@@ -2800,7 +3022,7 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
             layout,
             ..
         },
-    ) = (&branch.pcurve_b, branch.certificate.tube)
+    ) = (&branch.pcurve_b, branch.certificate().tube)
     else {
         return Vec::new();
     };
@@ -2816,45 +3038,45 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
 /// a closed type, so the ending is an exhaustive match (D4 ¶1 (i)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TraceDecision {
-    /// `ssi_transversality_arm`: the lever arm the crossing angle is
+    /// `MarchRead::TransversalityArm`: the lever arm the crossing angle is
     /// levered by (the operands' curvature radius, or the feature
     /// extent) is a positive length — the gate on
     /// [`TraceDecision::Transversality`].
     TransversalityArm,
-    /// `ssi_transversality`: the surfaces cross at a clear angle at a
+    /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
     Transversality,
-    /// `ssi_step_progress`: the step clears the tolerance band
+    /// `MarchRead::StepProgress`: the step clears the tolerance band
     /// ([`SsiError::StepCollapsed`] is its verdict).
     StepProgress,
-    /// `ssi_branch_open_end`: an ℝ³ branch has left the caller's slab.
+    /// `MarchRead::BranchOpenEnd`: an ℝ³ branch has left the caller's slab.
     /// Every definite sign passes.
     BranchOpenEnd,
-    /// `ssi_closure_return`: the trace has come back to its start.
+    /// `MarchRead::ClosureReturn`: the trace has come back to its start.
     /// Every readable margin passes, one in the band as a return; only a
     /// poisoned one escalates.
     ClosureReturn,
-    /// `ssi_closure_tangent`: it came back running the way it left
+    /// `MarchRead::ClosureTangent`: it came back running the way it left
     /// ([`SsiError::SelfCrossingLocus`] is its verdict).
     ClosureTangent,
-    /// `cs_wall_reach`, `cs_near_reach`, `cs_far_reach`: the cylinder ×
+    /// `CsDecision::WallReach`, `CsDecision::NearReach`, `CsDecision::FarReach`: the cylinder ×
     /// sphere pose's reach past a tangent pose ([`SsiError::PairTangent`]
     /// is its verdict).
     CylinderSphereTangency,
-    /// `st_critical_gap`, `st_coaxial_tube`: the sphere × torus pose's
+    /// `TorusPairRead::SphereGap`, `TorusPairRead::SphereTube`: the sphere × torus pose's
     /// critical gap from a tangent pose ([`SsiError::PairTangent`] is its verdict).
     SphereTorusTangency,
-    /// `ct_critical_gap`, `section_torus_coaxial_wall`: the cylinder ×
+    /// `TorusPairRead::CylinderGap`, `TorusPairRead::CoaxialWall`: the cylinder ×
     /// torus pose's critical gap ([`SsiError::PairTangent`] is its
     /// verdict).
     CylinderTorusTangency,
-    /// `tt_critical_gap` and the coaxial tube rows: the torus × torus
+    /// `TorusPairRead::ToriGap` and the coaxial tube rows: the torus × torus
     /// pose's critical gap ([`SsiError::PairTangent`] is its verdict).
     TorusTorusTangency,
-    /// `kt_critical_gap`: the cone × torus pose's critical gap
+    /// `ConeTorusRead::Gap`: the cone × torus pose's critical gap
     /// ([`SsiError::PairTangent`] is its verdict).
     ConeTorusTangency,
-    /// `pt_near_tube`, `pt_far_tube`, `pt_between_tubes`: the plane ×
+    /// `PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, `PlaneTorusRead::BetweenTubes`: the plane ×
     /// torus pose's critical gap ([`SsiError::PairTangent`] is its
     /// verdict).
     PlaneTorusTangency,
@@ -2864,11 +3086,11 @@ pub enum TraceDecision {
     /// The torus pose's lever and pivot margins: how the cone's axis
     /// stands to the torus's.
     ConeTorusAxis,
-    /// `kt_apex_on_torus` and `kt_apex_form`: whether the cone's apex lies
+    /// `ConeTorusRead::ApexOnTorus` and `ConeTorusRead::ApexForm`: whether the cone's apex lies
     /// on the torus, and how the torus's tangent plane there meets the
     /// cone.
     ConeTorusApex,
-    /// `kt_aperture_sin`, `kt_aperture_cos`: whether the cone's half-angle
+    /// `ConeTorusRead::ApertureSin`, `ConeTorusRead::ApertureCos`: whether the cone's half-angle
     /// lies inside its convention ([`SsiError::DegenerateCone`] is its
     /// verdict).
     ConeAperture,
@@ -2876,22 +3098,22 @@ pub enum TraceDecision {
     /// ([`crate::pair_section::ConeRuledPose`]): the operands' conventions, the axes,
     /// the apex on the partner and its form there.
     ConeRuledPose,
-    /// `kc_sphere_tangency` and the ruling sweep's `ruling_tangency`: a
+    /// `ConeDecision::SphereTangency` and the ruling sweep's `RulingRead::Tangency`: a
     /// cone pair's tangency ([`SsiError::PairTangent`] is its verdict).
     ConeRuledTangency,
-    /// `cs_coaxial`: whether the sphere's centre lies on the cylinder's
+    /// `CsDecision::Coaxial`: whether the sphere's centre lies on the cylinder's
     /// axis.
     PairCoaxial,
-    /// `st_coaxial`: whether the sphere's centre lies on the torus's
+    /// `TorusPairRead::SphereCoaxial`: whether the sphere's centre lies on the torus's
     /// axis.
     SphereTorusCoaxial,
     /// The torus pose's lever and pivot margins and the square reading:
     /// how a cylinder's axis stands to the torus's.
     CylinderTorusAxis,
-    /// The torus pose's lever and pivot margins and `tt_coincident`: how
+    /// The torus pose's lever and pivot margins and `TorusCoincidenceRead::Coincident`: how
     /// the second torus's axis stands to the first's.
     TorusTorusAxis,
-    /// `ssi_boundary_on_partner` and `ssi_boundary_corner`: how far a
+    /// `BoundaryRead::OnPartner` and `BoundaryRead::Corner`: how far a
     /// side or a corner of the wall lies from its partner. Every arm is
     /// reported (a region in the band), so only a poisoned distance
     /// escalates it.
@@ -3016,6 +3238,20 @@ impl TraceDecision {
     }
 }
 
+geom_core::decisions! {
+    /// **What two spline walls' boundary pass finds tangent**, which no
+    /// single margin decided: the tangency [`SsiError::tangency`] reports
+    /// for it, beside those a decision of the trace reports.
+    pub enum PairTangency {
+        /// The walls' tangent planes turn through one another along a row
+        /// handed in ([`SsiError::PairRowTangent`]).
+        Row,
+        /// A section touches a side that nothing handed in covers
+        /// ([`SsiError::PairBoundaryUnresolved`]).
+        Boundary,
+    }
+}
+
 /// **The decision an SSI escalation names**: a trace's
 /// ([`SsiError::Escalated`]) or a certificate limb's
 /// ([`SsiError::CertificateEscalated`]). A door that carries an SSI
@@ -3058,33 +3294,7 @@ impl core::fmt::Display for SsiDecision {
     }
 }
 
-/// The march's settling against a domain that reaches further from zero
-/// than its coordinates resolve, where no operand bounds the states
-/// nearer ([`ReachBound::Domain`]).
-const DOMAIN_SCALE: SizedDecision = SizedDecision {
-    lever: "name a domain around the feature traced, nearer the origin, or move the geometry \
-            nearer the origin, where its coordinates resolve the tolerance",
-    size: "scale",
-    passes: SizedPass::Positive,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
-
-/// The march's settling against a partner whose own frame reaches further
-/// than its coordinates resolve: the wall's points stand that far from
-/// the plane's stored origin, or from a curved partner's centre or axis,
-/// wherever the scene is placed ([`ReachBound::Partner`]).
-const PARTNER_SCALE: SizedDecision = SizedDecision {
-    lever: "store the plane's origin nearer the spline face, or use a curved partner whose \
-            radius is nearer the face's own size, or a coarser tolerance; moving the scene does \
-            not move the partner's frame",
-    size: "scale",
-    passes: SizedPass::Positive,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
-
-/// The ℝ³ open end (`ssi_branch_open_end`), refused only where a
+/// The ℝ³ open end (`MarchRead::BranchOpenEnd`), refused only where a
 /// marched state, or the settled seed, lands within the band of the
 /// caller's slab. Read on its sign-certain arm alone: where a state
 /// lands is the march's own, no size a caller intends.
@@ -3173,7 +3383,7 @@ impl OneArcRefusal {
     }
 }
 
-/// The closure's tangent decision (`ssi_closure_tangent`), refused when
+/// The closure's tangent decision (`MarchRead::ClosureTangent`), refused when
 /// the trace comes back across or against the way it left: the locus
 /// cusps or crosses itself. Read on its sign-certain arm alone, since
 /// the closure angle is the march's own.
@@ -3201,8 +3411,8 @@ const STEP_SCALE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The cylinder × sphere pose's tangency (`cs_wall_reach`,
-/// `cs_near_reach`, `cs_far_reach`): the reach past a tangent pose,
+/// The cylinder × sphere pose's tangency (`CsDecision::WallReach`,
+/// `CsDecision::NearReach`, `CsDecision::FarReach`): the reach past a tangent pose,
 /// which passes either way decided.
 const CYLINDER_SPHERE_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the sphere and the cylinder, or move one so they are clearly not tangent",
@@ -3212,28 +3422,28 @@ const CYLINDER_SPHERE_TANGENCY: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The sphere × torus tangency decision (`st_critical_gap`), as
+/// The sphere × torus tangency decision (`TorusPairRead::SphereGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const SPHERE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the sphere and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The cylinder × torus tangency decision (`ct_critical_gap`), as
+/// The cylinder × torus tangency decision (`TorusPairRead::CylinderGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CYLINDER_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cylinder and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The torus × torus tangency decision (`tt_critical_gap`), as
+/// The torus × torus tangency decision (`TorusPairRead::ToriGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const TORUS_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the two tori, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// A cone pair's tangency (`kc_sphere_tangency`, `ruling_tangency`), as
+/// A cone pair's tangency (`ConeDecision::SphereTangency`, `RulingRead::Tangency`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CONE_RULED_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cone and the other surface, or move one so they are clearly not \
@@ -3241,21 +3451,21 @@ const CONE_RULED_TANGENCY: SizedDecision = SizedDecision {
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The cone × torus tangency decision (`kt_critical_gap`), as
+/// The cone × torus tangency decision (`ConeTorusRead::Gap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CONE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cone and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The plane × torus tangency decision (`pt_near_tube`, `pt_far_tube`,
-/// `pt_between_tubes`), as [`CYLINDER_SPHERE_TANGENCY`].
+/// The plane × torus tangency decision (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`,
+/// `PlaneTorusRead::BetweenTubes`), as [`CYLINDER_SPHERE_TANGENCY`].
 const PLANE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "move the plane or the torus so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The plane × torus axis reading (`pt_axis_in_plane`, `pt_axis_normal`
+/// The plane × torus axis reading (`SectionPoseRead::PlaneTorusAxisIn`, `SectionPoseRead::PlaneTorusNormal`
 /// and their offset rows), as [`PAIR_COAXIAL`].
 const PLANE_TORUS_AXIS: SizedDecision = SizedDecision {
     lever: "turn the plane onto the torus's axis, or clearly off it",
@@ -3294,37 +3504,37 @@ impl TorusPair {
 /// ([`SsiError::PairTangent`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TangentPair {
-    /// Cylinder × sphere (`cs_wall_reach`, `cs_near_reach`,
-    /// `cs_far_reach`, [`crate::CylinderSpherePose`]): externally `|d − r| = R`,
+    /// Cylinder × sphere (`CsDecision::WallReach`, `CsDecision::NearReach`,
+    /// `CsDecision::FarReach`, [`crate::CylinderSpherePose`]): externally `|d − r| = R`,
     /// the sphere against the wall, or internally `d + r = R`, the
     /// cylinder inside the sphere touching it — around a whole circle
     /// when coaxial with `r = R`, at one point off-axis, where the pair
     /// still crosses elsewhere, as Viviani's figure-eight does.
     CylinderSphere,
-    /// Sphere × torus (`st_critical_gap`, [`crate::SphereTorusPose`]):
+    /// Sphere × torus (`TorusPairRead::SphereGap`, [`crate::SphereTorusPose`]):
     /// the sphere's radius is `D + r` or `|D − r|`, `D` a critical
     /// distance of its centre from the torus's core circle. A
     /// common normal at a common point passes through the sphere's
     /// centre and, being the torus's normal, through the core circle in
     /// that point's meridian plane, which then holds the centre.
     SphereTorus,
-    /// Cylinder × torus (`ct_critical_gap`, `section_torus_coaxial_wall`,
+    /// Cylinder × torus (`TorusPairRead::CylinderGap`, `TorusPairRead::CoaxialWall`,
     /// [`crate::CylinderTorusPose`]): a critical distance of the axis from
     /// the torus's core circle is `r_c + r` or `|r_c − r|`.
     CylinderTorus,
-    /// Torus × torus (`tt_critical_gap`, the coaxial tube rows,
+    /// Torus × torus (`TorusPairRead::ToriGap`, the coaxial tube rows,
     /// [`crate::TorusTorusPose`]): a critical distance between the two
     /// core circles is `r₁ + r₂` or `|r₁ − r₂|`.
     TorusTorus,
-    /// Cone × torus (`kt_critical_gap`, [`crate::ConeTorusPose`]): a
+    /// Cone × torus (`ConeTorusRead::Gap`, [`crate::ConeTorusPose`]): a
     /// critical distance of the core circle from the double cone is `r`.
     ConeTorus,
     /// A cone against a cylinder, a cone or a sphere
     /// ([`crate::pair_section::ConeRuledPose`]): a sphere's centre `R` from one of the
-    /// cone's lines in its meridian plane (`kc_sphere_tangency`), or a
-    /// double root of the ruling sweep's clearance (`ruling_tangency`).
+    /// cone's lines in its meridian plane (`ConeDecision::SphereTangency`), or a
+    /// double root of the ruling sweep's clearance (`RulingRead::Tangency`).
     ConeRuled,
-    /// Plane × torus (`pt_near_tube`, `pt_far_tube`, `pt_between_tubes`,
+    /// Plane × torus (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, `PlaneTorusRead::BetweenTubes`,
     /// [`crate::PlaneTorusPose`]): the tube circle about a core point of
     /// extreme height over the plane stands `r` from it.
     PlaneTorus,
@@ -3383,7 +3593,7 @@ impl TangentPair {
     }
 }
 
-/// The cylinder × sphere coaxiality (`cs_coaxial`): the sphere centre's
+/// The cylinder × sphere coaxiality (`CsDecision::Coaxial`): the sphere centre's
 /// distance from the cylinder's axis, which passes either way decided.
 const PAIR_COAXIAL: SizedDecision = SizedDecision {
     lever: "move the sphere's centre onto the cylinder's axis, or clearly off it",
@@ -3393,13 +3603,13 @@ const PAIR_COAXIAL: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The sphere × torus coaxiality (`st_coaxial`), as [`PAIR_COAXIAL`].
+/// The sphere × torus coaxiality (`TorusPairRead::SphereCoaxial`), as [`PAIR_COAXIAL`].
 const SPHERE_TORUS_COAXIAL: SizedDecision = SizedDecision {
     lever: "move the sphere's centre onto the torus's axis, or clearly off it",
     ..PAIR_COAXIAL
 };
 
-/// Two tori decided one (`tt_coincident`): a definite coincidence, whose
+/// Two tori decided one (`TorusCoincidenceRead::Coincident`): a definite coincidence, whose
 /// lever is the pose.
 const TORI_COINCIDENT: SizedDecision = SizedDecision {
     lever: "move one torus clearly off the other; two tori decided one surface are a \
@@ -3423,8 +3633,8 @@ const CONE_TORUS_AXIS: SizedDecision = SizedDecision {
     ..PAIR_COAXIAL
 };
 
-/// The cone's apex against the torus (`kt_apex_on_torus`,
-/// `kt_apex_form`), as [`PAIR_COAXIAL`].
+/// The cone's apex against the torus (`ConeTorusRead::ApexOnTorus`,
+/// `ConeTorusRead::ApexForm`), as [`PAIR_COAXIAL`].
 const CONE_TORUS_APEX: SizedDecision = SizedDecision {
     lever: "move the cone's apex clearly off the torus, or turn the cone so no ruling lies in \
             the torus's tangent plane at its apex",
@@ -3440,8 +3650,8 @@ const CONE_RULED_POSE: SizedDecision = SizedDecision {
     ..PAIR_COAXIAL
 };
 
-/// The cone's convention `0 < α < π/2` (`kt_aperture_sin`,
-/// `kt_aperture_cos`), as [`PAIR_COAXIAL`].
+/// The cone's convention `0 < α < π/2` (`ConeTorusRead::ApertureSin`,
+/// `ConeTorusRead::ApertureCos`), as [`PAIR_COAXIAL`].
 const CONE_APERTURE: SizedDecision = SizedDecision {
     lever: "open or close the cone so its half-angle lies clearly inside 0 < α < π/2",
     size: "half-angle",
@@ -3578,7 +3788,7 @@ pub(crate) fn march_cylinder_sphere(
             expected: "a transverse cylinder × sphere pair, whose tangent poses are never marched",
         });
     }
-    let tol = MarchTol::from_band(band, quadric_readout(a, b, domain.slab()))?;
+    let tol = MarchTol::of(band);
     let (branches, tubes) = march_seeds(a, b, seeds, &march::SlabExit, domain, tol, band)?;
     // DESIGN's error taxonomy, row 5, as for two cylinders
     // ([`march_cylinder_cylinder`]). No meeting lies outside the sphere's
@@ -3857,7 +4067,7 @@ pub fn march_torus_torus(
 /// # Errors
 ///
 /// As [`sphere_torus_ssi`], the pair's tangency being
-/// [`TangentPair::ConeTorus`]'s; a cone outside its convention refuses
+/// [`TangentPair::ConeTorus`]'s; a cone at an end of its convention refuses
 /// [`SsiError::DegenerateCone`]; [`march_cone_torus`]'s for the poses it
 /// does not march.
 pub fn cone_torus_ssi(
@@ -3941,8 +4151,8 @@ fn march_decided_cone_torus(
 /// [`TangentPair::ConeRuled`]'s; a coaxial or common-apex pose, the
 /// closed forms', is [`SsiError::WrongLane`]; an apex on the partner (a
 /// node or a touch) or a pose pinched there or along a generator,
-/// [`SsiError::UnsupportedCertificate`]; an operand outside its
-/// convention, [`SsiError::DegenerateCone`].
+/// [`SsiError::UnsupportedCertificate`]; a cone at an end
+/// of its convention, [`SsiError::DegenerateCone`].
 pub fn cone_ruled_ssi(
     a: &Surface<f64>,
     b: &Surface<f64>,
@@ -4032,7 +4242,7 @@ pub(crate) fn march_cone_ruled(
         expected: "a transverse cone pair, or one whose tangencies are crossings the section \
                    lists, whose touching poses are never marched",
     };
-    let tol = MarchTol::from_band(band, quadric_readout(a, b, domain.slab()))?;
+    let tol = MarchTol::of(band);
     let ruled = match pose.ruled_side() {
         crate::PairSide::First => (a, b),
         crate::PairSide::Second => (b, a),
@@ -4112,10 +4322,10 @@ pub(crate) fn march_cone_ruled(
 /// partner and a node, in a cube about `listed`
 /// ([`crossing::tangency_in`]): `half` first, then each half of the last
 /// down to [`node::NODE_END_SEED`] escalations of the band, the reach a
-/// certificate seeds its own reading at. The sweep lists the point at a
-/// ruling angle it decided in band, so the zero's own point, which the
-/// certificate reads again about the carrier's end, is the one the
-/// march's arcs end at, in a cube of half-width `half` about it.
+/// certificate seeds its own reading at. The listed point is a closed
+/// form that no box claims alone, so the arcs end at the zero's own
+/// point, which the certificate reads again about the carrier's end, in a
+/// cube of half-width `half` about it.
 ///
 /// # Errors
 ///
@@ -4182,7 +4392,7 @@ pub(crate) fn march_cylinder_cylinder(
         center: ball.center(),
         radius: ball.radius(),
     };
-    let tol = MarchTol::from_band(band, quadric_readout(a, b, domain.slab()))?;
+    let tol = MarchTol::of(band);
     let (branches, tubes) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
     // DESIGN's error taxonomy, row 5: a re-derivation, so it runs only
     // where debug assertions are on, and its absence changes nothing the
@@ -4262,7 +4472,7 @@ fn implicit_pair_r3(
     // The march settles to what the slab's coordinates resolve.
     let account_floor = SweepFloor::r3(slab, domain.floor(band), FloorKind::Accounting)?;
     let seed_floor = SweepFloor::r3(slab, domain.seed_floor(), FloorKind::Seeding)?;
-    let tol = MarchTol::from_band(band, quadric_readout(a, b, slab))?;
+    let tol = MarchTol::of(band);
 
     // ---- seeds: the subdivision, asked for its seeding duty ----
     let seeds = exhaust::seed_r3(a, b, seed_floor)?;
@@ -4334,7 +4544,7 @@ where
         // the same tube). Refine first, then test.
         let state = seed.to_array();
         let landed = march::newton_refine::<2, 3, _>(&sys, state, ctx.tol);
-        let probe = landed.map_or(*seed, Point3::from_array);
+        let probe = landed.map_or(*seed, |s| Point3::from_array(s.state));
         if found
             .iter()
             // The band, not the marcher: this box decides whether two
@@ -4359,7 +4569,7 @@ where
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
         let chain = branch_tubes(&branch, (a, b));
-        let cubes = match branch.certificate.tube {
+        let cubes = match branch.certificate().tube {
             SsiTube::Spatial { nodes, .. } => nodes.map(|h| h.is_some()),
             _ => [false; 2],
         };
@@ -4422,10 +4632,10 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == BranchEnd::Closed;
-    let (carrier, cert) =
+    let locus =
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let fitted = FittedR3::of(&points, closed)?;
+            let fitted = Fitted::of(&points, closed)?;
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while limb 3 cannot
             // read the tube there (`grades_on_r3`), up to
@@ -4437,17 +4647,12 @@ fn finish_r3(
             let mut level = 0;
             loop {
                 let carrier = fitted.graded((trace.end, level), (&points, deep))?;
-                match certify::certify_located(
-                    carrier.net(),
-                    certify::Lane::Spatial {
-                        pair: (a, b),
-                        slab: domain.slab(),
-                    },
-                    domain.extent,
-                    band,
-                    limbs,
-                ) {
-                    Ok(cert) => return Ok((carrier, cert)),
+                let lane = certify::Lane::Spatial {
+                    pair: (a, b),
+                    slab: domain.slab(),
+                };
+                match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
+                    Ok(locus) => return Ok(locus),
                     Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
                         if level + 1 < ends::NODE_GRADE_LEVELS {
                             level += 1;
@@ -4465,36 +4670,37 @@ fn finish_r3(
                 }
             }
         })?;
-    let params = carrier.net().domain();
-    let carrier = carrier.carrier();
-    let witness = carrier.mid_point(params.0, params.1);
-    Ok(SsiBranch {
-        carrier,
-        params,
-        end: trace.end,
-        certificate: cert,
-        witness,
-        pcurve_a: None,
-        pcurve_b: None,
+    Ok(SsiBranch::of(
+        proved(locus),
+        trace.end,
+        (None, None),
         march_tol,
-    })
+    ))
 }
 
-/// **The quadric lane's readout**, at every door that marches an
-/// analytic pair: the domain's `slab`, cut down to the box of the meet
-/// of the two operands' whole covers ([`Surface::cover`]), where either
-/// is bounded. Every state lies on both operands inside the slab, so
-/// their coordinates reach no further than that.
-fn quadric_readout(a: &Surface<f64>, b: &Surface<f64>, slab: Box3) -> Readout {
-    let operands = a.cover().meet(b.cover()).ok().map(|cover| {
-        let world = cover.aabb(0.0);
-        Box3 {
-            x: geom_core::Interval::from_bounds(world.min_x, world.max_x),
-            y: geom_core::Interval::from_bounds(world.min_y, world.max_y),
-            z: geom_core::Interval::from_bounds(world.min_z, world.max_z),
+/// **What refinement asks of a fitted `carrier`**
+/// ([`refine::refine_by_certificate`]): its certificate, or, where limb 3
+/// is asked alone, only that it holds, which certifies nothing.
+fn branch_limbs(
+    carrier: Curve3<f64>,
+    lane: certify::Lane<'_, f64>,
+    extent: f64,
+    band: Band,
+    limbs: certify::Limbs,
+) -> Result<Option<LocusCertificate<f64>>, certify::Located> {
+    match limbs {
+        certify::Limbs::All => LocusCertificate::searched(carrier, lane, extent, band).map(Some),
+        certify::Limbs::Tube => {
+            let net = net_over(&carrier, fitted_span(&carrier));
+            certify::certify_located(&net, lane, extent, band, limbs).map(|_| None)
         }
-    });
-    Readout::spatial(slab, operands, SSI_QUADRIC_NOISE_ULPS)
+    }
+}
+
+/// The certificate refinement returned: it returns only what the three
+/// limbs passed, and never the answer of limb 3 asked alone.
+fn proved(locus: Option<LocusCertificate<f64>>) -> LocusCertificate<f64> {
+    locus.unwrap_or_else(|| unreachable!("refinement returns a carrier all three limbs passed"))
 }
 
 /// **plane × NURBS wall**, read whole: [`ImplicitSection::all`] on
@@ -4529,7 +4735,34 @@ fn plane_nurbs_ssi_within(
             expected: PLANE_AND_WALL,
         });
     }
-    ImplicitSection::within(plane, (wall, ChartedNurbs::mint), domain, band, max_steps)?.all()
+    // The pair read about an anchor of their own (`pose`): the section
+    // reads the re-posed operands throughout, its carriers put on the
+    // world's grid about the anchor, and the outcome written back.
+    let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
+    if anchor.is_world() {
+        return ImplicitSection::within(
+            plane,
+            (wall, ChartedNurbs::mint),
+            domain,
+            band,
+            max_steps,
+        )?
+        .all();
+    }
+    let world = [
+        plane.clone(),
+        Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+    ];
+    let (plane, wall) = (anchor.partner(plane), anchor.wall(wall));
+    let domain = SsiDomain {
+        center: anchor.about(domain.center),
+        ..domain
+    };
+    let outcome =
+        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
+            .on_grid(anchor)
+            .all()?;
+    anchor.outcome_written_back(outcome, &world)
 }
 
 /// What the plane × NURBS doors take.
@@ -4652,11 +4885,8 @@ fn trace_plane_nurbs_within(
     })?;
     let read = residual::ImplicitWall::of(wall, domain, band)?;
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
-    let tol = MarchTol::decoupled(march_tol, read.march_readout(&form)?)?;
-    let sys = system::ImplicitChartR2 {
-        partner: plane,
-        wall,
-    };
+    let tol = MarchTol::decoupled(march_tol, band)?;
+    let sys = system::ImplicitChartR2::new(plane, wall);
     let ctx = MarchContext::<2> {
         domain: [[ud.0, ud.1], [vd.0, vd.1]],
         extent: domain.extent,
@@ -4678,8 +4908,8 @@ fn trace_plane_nurbs_within(
     // refinement on a coarser triple, passes here.
     let densified = refine::refine_by_certificate(&sys, states, &ctx, band, |states, limbs| {
         let carrier = ends::fit_states(&sys, states)?;
-        // An image that misses past its cap reads the partner's limbs
-        // first, by the one rule.
+        // An image that misses reads the partner's limbs first, by the
+        // one rule.
         let image = crate::carrier_image::carrier_image(
             &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
             carrier.knot_values().domain(),
@@ -4791,13 +5021,232 @@ pub fn idealized_trace_r3(
     let ctx = MarchContext::<3> {
         domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
-        tol: MarchTol::from_band(band, quadric_readout(a, b, slab))?,
+        tol: MarchTol::of(band),
         max_steps: SSI_MAX_STEPS,
         spent: Default::default(),
     };
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))
+}
+
+/// **A frame a spline wall's jets are written in** ([`spline_jet`]):
+/// orthonormal, about a pivot, enclosed. A quantity read along its axes is
+/// a component of the jet, so it costs no width for how the wall sits in
+/// the world.
+#[derive(Clone, Copy, Debug)]
+pub struct JetFrame(enclose::Seat);
+
+impl JetFrame {
+    /// The frame about `pivot` whose third axis is along `normal`, nonzero,
+    /// its first along `first`'s part square to that, and its second the
+    /// third across the first.
+    pub fn about(
+        pivot: Point3<f64>,
+        normal: geom_core::Vec3<f64>,
+        first: geom_core::Vec3<f64>,
+    ) -> Self {
+        Self(enclose::Seat::along(pivot, normal, first))
+    }
+}
+
+/// A closed rectangle of a spline wall's chart, `(u, v)`, either of no
+/// width: a coordinate line, and both a point.
+pub type SplineRect = ((f64, f64), (f64, f64));
+
+fn window_of((u, v): SplineRect) -> Option<UvWindow> {
+    UvWindow::new(u.0, u.1, v.0, v.1)
+}
+
+/// **A spline wall's point and first and second partials over `at`, in
+/// `frame`, read from inside `cell`**, enclosed
+/// ([`NurbsBoxes::jet_within`]). A partial with a jump at a knot inside
+/// `cell` is enclosed on both its sides; at a knot on a side of `cell`, on
+/// `cell`'s side alone. So a face that ends on a knot line is read there by
+/// its own partials, and not by the next span's.
+///
+/// Each channel's width follows the rectangle, where
+/// [`geom::NurbsSurface::ders`] at a wide interval grows with the basis'
+/// recurrence, and [`geom::NurbsSurface::rect_jet`] reads neither a
+/// rectangle of no width nor the second partials.
+///
+/// `None` for an `at` not inside `cell`, a `cell` not inside the knot
+/// domain, or a cell the net door refuses.
+pub fn spline_jet(
+    surface: &NurbsSurface<geom_core::Interval>,
+    frame: &JetFrame,
+    at: SplineRect,
+    cell: SplineRect,
+) -> Option<geom::SurfaceJet<geom_core::Interval>> {
+    NurbsBoxes::written_in(surface, frame.0).jet_within(
+        window_of(at)?,
+        window_of(cell)?,
+        JetOrder::Second,
+    )
+}
+
+/// **Whether a spline wall's first partials are continuous inside `cell`**:
+/// no crease strictly inside it, on either axis. A crease on a side of it
+/// is no crease of what [`spline_jet`] reads from inside.
+pub fn spline_is_c1_in(surface: &NurbsSurface<geom_core::Interval>, cell: SplineRect) -> bool {
+    window_of(cell).is_some_and(|w| NurbsBoxes::new(surface).first_order_continuous_in(w))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod spline_jet_rows {
+    //! The spline jet door at a knot: which side's partials it reads.
+
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real as _, Vec3};
+
+    use super::{JetFrame, NurbsSurface, SplineRect, spline_is_c1_in, spline_jet};
+
+    fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
+        Knots::from(KnotVector::clamped(values, degree).unwrap()).fixture_at(Interval::from_f64)
+    }
+
+    /// `(u, v, z(u))`, quadratic in `u` with the `z` controls `z` over the
+    /// knots `inner` between 0 and 1, linear in `v`; `turned` exchanges the
+    /// two parameters.
+    fn sheet(inner: &[f64], z: &[f64], turned: bool) -> NurbsSurface<Interval> {
+        let mut u = vec![0.0; 3];
+        u.extend(inner);
+        u.extend([1.0; 3]);
+        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let v = [0.0, 1.0];
+        let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
+        let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
+        let (ku, kv, points): (_, _, Vec<_>) = if turned {
+            let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
+            (
+                line,
+                knots(u, 2),
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        } else {
+            let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
+            (
+                knots(u, 2),
+                line,
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        };
+        let weights = vec![Interval::from_f64(1.0); points.len()];
+        NurbsSurface::new(ku, kv, points, weights).unwrap()
+    }
+
+    /// `z`'s first and second partials along the curved parameter at
+    /// `at`, read from inside `cell`, both given along it.
+    fn read(
+        s: &NurbsSurface<Interval>,
+        turned: bool,
+        at: (f64, f64),
+        cell: (f64, f64),
+    ) -> [(f64, f64); 2] {
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let rect = |r, v| -> SplineRect { if turned { (v, r) } else { (r, v) } };
+        let j = spline_jet(s, &world, rect(at, (0.25, 0.5)), rect(cell, (0.0, 1.0))).unwrap();
+        let (d, dd) = if turned { (j.dv, j.dvv) } else { (j.du, j.duu) };
+        [(d.z.lo(), d.z.hi()), (dd.z.lo(), dd.z.hi())]
+    }
+
+    fn near(read: (f64, f64), want: (f64, f64)) -> bool {
+        (read.0 - want.0).abs() < 1e-9 && (read.1 - want.1).abs() < 1e-9
+    }
+
+    /// **At a knot the partials are the cell's side's**: `z` with a second
+    /// derivative of 0 up to `½` and 8 past it (`z = 4(u − ½)²`), and one
+    /// creased there, of slope 0 and then 2. A point on the knot reads each
+    /// side's own from a cell ending there, as the whole cell's reading
+    /// does, and both from a cell across it. Red if the point reads the span
+    /// the knot starts, or a cell ending there both.
+    #[test]
+    fn a_partial_on_a_knot_is_read_from_inside_the_cell() {
+        let (below, above, across) = ((0.0, 0.5), (0.5, 1.0), (0.0, 1.0));
+        let at = (0.5, 0.5);
+        for turned in [false, true] {
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (8.0, 8.0)),
+                (across, (0.0, 8.0)),
+            ] {
+                for at in [at, cell] {
+                    let [_, second] = read(&curved, turned, at, cell);
+                    assert!(
+                        near(second, want),
+                        "turned {turned}, {at:?} in {cell:?}: {second:?}"
+                    );
+                }
+            }
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (2.0, 2.0)),
+                (across, (0.0, 2.0)),
+            ] {
+                for at in [at, cell] {
+                    let [first, _] = read(&creased, turned, at, cell);
+                    assert!(
+                        near(first, want),
+                        "turned {turned}, {at:?} in {cell:?}: {first:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A crease is asked of the inside of the cell**, on either axis: a
+    /// cell across it holds it, and one ending on it or aside of it does
+    /// not. A knot that leaves the first partials continuous is none.
+    #[test]
+    fn a_crease_on_a_cells_side_is_none_of_its_own() {
+        for turned in [false, true] {
+            let rect = |r| {
+                if turned {
+                    ((0.0, 1.0), r)
+                } else {
+                    (r, (0.0, 1.0))
+                }
+            };
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (r, want) in [
+                ((0.0, 1.0), false),
+                ((0.4, 0.6), false),
+                ((0.0, 0.5), true),
+                ((0.5, 1.0), true),
+                ((0.6, 0.7), true),
+            ] {
+                assert_eq!(
+                    spline_is_c1_in(&creased, rect(r)),
+                    want,
+                    "turned {turned}, {r:?}"
+                );
+            }
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            assert!(spline_is_c1_in(&curved, rect((0.0, 1.0))), "a simple knot");
+        }
+    }
+
+    /// A rectangle read from a cell that does not hold it reads nothing.
+    #[test]
+    fn a_rectangle_outside_its_cell_is_not_read() {
+        let s = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], false);
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let v = (0.0, 1.0);
+        assert!(spline_jet(&s, &world, ((0.4, 0.6), v), ((0.0, 0.5), v)).is_none());
+        assert!(spline_jet(&s, &world, ((0.4, 0.5), v), ((0.0, 0.5), v)).is_some());
+    }
 }
 
 #[cfg(test)]
@@ -5475,6 +5924,23 @@ mod ending_tests {
             (
                 "step refinement",
                 KERNEL_LIMIT_RECOURSE,
+                KERNEL_LIMIT_RECOURSE,
+            ),
+            // A settle stopped past K·ε is a sign-certain miss: a defect
+            // at rest, the kernel's limit at a build.
+            (
+                "step refinement, missed",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            (
+                "end not on locus, missed",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            (
+                "march short of fit, missed",
+                KERNEL_LIMIT_RECOURSE,
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
             ("tube ladder", tube_extent.as_str(), tube_extent.as_str()),
@@ -5492,11 +5958,7 @@ mod ending_tests {
                 KERNEL_DEFECT_ENDING,
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
-            (
-                "fit, chord",
-                KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
-            ),
+            ("fit, chord", KERNEL_LIMIT_RECOURSE, KERNEL_LIMIT_RECOURSE),
             (
                 "fit, tolerance",
                 KERNEL_DEFECT_ENDING,
@@ -5534,22 +5996,30 @@ mod ending_tests {
             (
                 "end not on locus",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "crossing unmatched",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "crossing unmatched, seed",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
             ),
             (
                 "march short of fit",
                 KERNEL_LIMIT_RECOURSE,
-                KERNEL_OR_FILE_DEFECT_ENDING,
+                KERNEL_LIMIT_RECOURSE,
+            ),
+            // A miss read beside a gap that settled off the wall is not the
+            // stop's whole reading: no single value states it, so it is no
+            // defect at rest.
+            (
+                "march short of fit, missed off the wall",
+                KERNEL_LIMIT_RECOURSE,
+                KERNEL_LIMIT_RECOURSE,
             ),
             ("unsupported, side", NOT_YET_ENDING, NOT_YET_ENDING),
             (
@@ -5640,57 +6110,57 @@ mod ending_tests {
             SsiError::OperandNotFinite { .. } => 2,
             SsiError::ExhaustivenessInconclusive(_) => 3,
             SsiError::FloorUnresolvable(_) => 4,
-            SsiError::SettlingUnresolvable(_) => 5,
-            SsiError::CellBudget { .. } => 6,
-            SsiError::StepBudget { .. } => 7,
-            SsiError::StepCollapsed { .. } => 8,
-            SsiError::StepUnusable { .. } => 9,
-            SsiError::SeedRefinementFailed { .. } => 10,
-            SsiError::StepRefinementFailed { .. } => 11,
-            SsiError::SelfCrossingLocus { .. } => 12,
-            SsiError::CertificateLimb { .. } => 13,
-            SsiError::TubeLadderEmpty { .. } => 14,
-            SsiError::TubeProbeSilent { .. } => 15,
-            SsiError::TubeStraddles { .. } => 16,
-            SsiError::FootPointInconclusive { .. } => 17,
-            SsiError::Fit(_) => 18,
-            SsiError::TraceUnresolved { .. } => 19,
-            SsiError::UnsupportedCertificate { .. } => 20,
-            SsiError::ChartSpeed(_) => 21,
-            SsiError::TubeDegenerate(_) => 22,
-            SsiError::WrongLane { .. } => 23,
-            SsiError::Escalated { .. } => 24,
-            SsiError::CertificateEscalated { .. } => 25,
-            SsiError::DomainUnusable { .. } => 26,
-            SsiError::InvalidMarchTol { .. } => 27,
-            SsiError::MarchTolMismatch { .. } => 28,
-            SsiError::SeedOffDomain { .. } => 29,
-            SsiError::BoundaryGraze { .. } => 30,
-            SsiError::BoundaryTangent { .. } => 31,
-            SsiError::EndNotOnLocus { .. } => 32,
-            SsiError::CrossingUnmatched { .. } => 33,
-            SsiError::ShortBranchUncertified { .. } => 34,
-            SsiError::SeedOutsideChartTube { .. } => 35,
-            SsiError::TubeNotOneArc { .. } => 36,
-            SsiError::RefinementExhausted { .. } => 37,
-            SsiError::MarchStepInBand { .. } => 38,
-            SsiError::MarchShortOfFit { .. } => 39,
-            SsiError::SideSignBudget { .. } => 40,
-            SsiError::ChartRow { .. } => 41,
-            SsiError::PairBoundaryUnresolved { .. } => 42,
-            SsiError::SeedOutsideTube { .. } => 43,
-            SsiError::CarrierEnclosure(_) => 44,
-            SsiError::CoincidentTori => 45,
-            SsiError::PairRowTangent => 46,
-            SsiError::DegenerateCone { .. } => 47,
-            SsiError::SideCoincidence { .. } => 48,
-            SsiError::SeedInNode { .. } => 49,
-            SsiError::NodeGradesExhausted { .. } => 50,
-            SsiError::NodeUnisolated { .. } => 51,
-            SsiError::NodeTouches { .. } => 52,
-            SsiError::CarrierDomain(_) => 53,
-            SsiError::WallImage(_) => 54,
-            SsiError::HermiteCandidate { .. } => 55,
+            SsiError::CellBudget { .. } => 5,
+            SsiError::StepBudget { .. } => 6,
+            SsiError::StepCollapsed { .. } => 7,
+            SsiError::StepUnusable { .. } => 8,
+            SsiError::SeedRefinementFailed { .. } => 9,
+            SsiError::StepRefinementFailed { .. } => 10,
+            SsiError::SelfCrossingLocus { .. } => 11,
+            SsiError::CertificateLimb { .. } => 12,
+            SsiError::TubeLadderEmpty { .. } => 13,
+            SsiError::TubeProbeSilent { .. } => 14,
+            SsiError::TubeStraddles { .. } => 15,
+            SsiError::FootPointInconclusive { .. } => 16,
+            SsiError::Fit(_) => 17,
+            SsiError::TraceUnresolved { .. } => 18,
+            SsiError::UnsupportedCertificate { .. } => 19,
+            SsiError::ChartSpeed(_) => 20,
+            SsiError::TubeDegenerate(_) => 21,
+            SsiError::WrongLane { .. } => 22,
+            SsiError::Escalated { .. } => 23,
+            SsiError::CertificateEscalated { .. } => 24,
+            SsiError::DomainUnusable { .. } => 25,
+            SsiError::InvalidMarchTol { .. } => 26,
+            SsiError::MarchTolMismatch { .. } => 27,
+            SsiError::SeedOffDomain { .. } => 28,
+            SsiError::BoundaryGraze { .. } => 29,
+            SsiError::BoundaryTangent { .. } => 30,
+            SsiError::EndNotOnLocus { .. } => 31,
+            SsiError::CrossingUnmatched { .. } => 32,
+            SsiError::ShortBranchUncertified { .. } => 33,
+            SsiError::SeedOutsideChartTube { .. } => 34,
+            SsiError::TubeNotOneArc { .. } => 35,
+            SsiError::RefinementExhausted { .. } => 36,
+            SsiError::MarchStepInBand { .. } => 37,
+            SsiError::MarchShortOfFit { .. } => 38,
+            SsiError::SideSignBudget { .. } => 39,
+            SsiError::ChartRow { .. } => 40,
+            SsiError::PairBoundaryUnresolved { .. } => 41,
+            SsiError::SeedOutsideTube { .. } => 42,
+            SsiError::CarrierEnclosure(_) => 43,
+            SsiError::CoincidentTori => 44,
+            SsiError::PairRowTangent => 45,
+            SsiError::DegenerateCone { .. } => 46,
+            SsiError::SideCoincidence { .. } => 47,
+            SsiError::SeedInNode { .. } => 48,
+            SsiError::NodeGradesExhausted { .. } => 49,
+            SsiError::NodeUnisolated { .. } => 50,
+            SsiError::NodeTouches { .. } => 51,
+            SsiError::CarrierDomain(_) => 52,
+            SsiError::WallImage(_) => 53,
+            SsiError::HermiteCandidate { .. } => 54,
+            SsiError::SectionSpent(_) => 55,
         }
     }
 
@@ -5700,9 +6170,8 @@ mod ending_tests {
     fn roster() -> Vec<(&'static str, SsiError)> {
         use super::{
             ChartAxis, ChartSpeedRefusal, DomainField, ExhaustLane, ExhaustivenessRefusal,
-            FloorFault, FloorKind, FloorRefusal, OperandDatum, ReachBound, RefineStop,
-            SSI_MAX_CELLS, SSI_MAX_STEPS, SettlingRefusal, StepBound, StepCap, StepFault,
-            TubeDegeneracy,
+            FloorFault, FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS,
+            SSI_MAX_STEPS, StepBound, StepCap, StepFault, TubeDegeneracy,
         };
         use crate::ssi::BandVerdict;
         let zero = Refused::Zero(Classified {
@@ -5710,6 +6179,14 @@ mod ending_tests {
             band: band(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
+        let stalled = || {
+            super::march::MarchTol::of(band())
+                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+        };
+        let missed = || {
+            super::march::MarchTol::of(band())
+                .unsettled(20.0 * band().zero(), super::SettleStop::Cap)
+        };
         let inconclusive = |lane| {
             SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {
                 lane,
@@ -5747,8 +6224,7 @@ mod ending_tests {
             (
                 "cone",
                 SsiError::DegenerateCone {
-                    what: "the cone's half-angle is past a right angle, outside its convention \
-                           0 < α < π/2",
+                    what: "the cone's half-angle is a right angle within the tolerance",
                 },
             ),
             (
@@ -5771,28 +6247,6 @@ mod ending_tests {
                         resolution: 2.2e-16,
                         reach: 1.0,
                     },
-                }),
-            ),
-            (
-                "settling",
-                SsiError::SettlingUnresolvable(SettlingRefusal {
-                    lane: chart,
-                    reach: 1e8,
-                    gap: 1.5e-8,
-                    bound: ReachBound::Domain,
-                    settle: 3e-8,
-                    tolerance: 1e-9,
-                }),
-            ),
-            (
-                "settling, partner",
-                SsiError::SettlingUnresolvable(SettlingRefusal {
-                    lane: ExhaustLane::R3,
-                    reach: 1.0e4,
-                    gap: 1.8e-12,
-                    bound: ReachBound::Partner,
-                    settle: 3.6e-12,
-                    tolerance: 1e-12,
                 }),
             ),
             (
@@ -5907,6 +6361,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
+                    unsettled: stalled(),
                 },
             ),
             (
@@ -5944,6 +6399,15 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
+                    unsettled: stalled(),
+                },
+            ),
+            (
+                "step refinement, missed",
+                SsiError::StepRefinementFailed {
+                    mode: super::StepperMode::Realized.name(),
+                    step_meters: 1e-3,
+                    unsettled: missed(),
                 },
             ),
             (
@@ -6096,8 +6560,17 @@ mod ending_tests {
                 }),
             ),
             (
-                "wall image, closed side",
-                SsiError::WallImage(crate::WallImageStop::ClosedSide { t: 0.25 }),
+                "wall image, out of rounds",
+                SsiError::WallImage(crate::WallImageStop::Spent(
+                    geom_core::work::Allowed::fixed(crate::carrier_image::IMAGE_ROUNDS).ran_out(24),
+                )),
+            ),
+            (
+                "section, out of cells",
+                SsiError::SectionSpent(
+                    geom_core::work::Allowed::fixed(crate::pair_section::ruling::CELLS)
+                        .ran_out(1 << 15),
+                ),
             ),
             (
                 "chart speed",
@@ -6166,6 +6639,15 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
+                    unsettled: stalled(),
+                },
+            ),
+            (
+                "end not on locus, missed",
+                SsiError::EndNotOnLocus {
+                    side: bottom,
+                    bracket: (0.25, 0.25 + 1e-9),
+                    unsettled: missed(),
                 },
             ),
             (
@@ -6210,6 +6692,27 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
+                    reading: Some(stalled().verdict),
+                },
+            ),
+            (
+                "march short of fit, missed",
+                SsiError::MarchShortOfFit {
+                    samples: 2,
+                    in_band: 0,
+                    unsettled: 1,
+                    off_domain: 0,
+                    reading: Some(missed().verdict),
+                },
+            ),
+            (
+                "march short of fit, missed off the wall",
+                SsiError::MarchShortOfFit {
+                    samples: 2,
+                    in_band: 0,
+                    unsettled: 1,
+                    off_domain: 1,
+                    reading: Some(missed().verdict),
                 },
             ),
             (
@@ -6382,7 +6885,7 @@ mod budget_tests {
     /// The Bernstein coefficients on `[0, 1]` of degree `n` of the
     /// polynomial `Σ c[k]·tᵏ`, of at most that degree.
     fn bernstein(c: &[f64], n: usize) -> Vec<f64> {
-        let binom = geom_core::spline::pieces::binomial;
+        let binom = geom_core::spline::pieces::binomial_rounded;
         (0..=n)
             .map(|i| {
                 (0..=i.min(c.len() - 1))
@@ -6537,7 +7040,7 @@ mod crossing_cube_tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),

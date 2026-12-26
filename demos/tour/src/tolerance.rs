@@ -11,16 +11,19 @@
 //! **Stop 1 is what a user gets today, and E12 turned it from a
 //! refusal into an ANSWER.** ±0.05 mm on the hole spacing and σ =
 //! 0.01 mm on each radius — a real study — and the driver now certifies
-//! it. At the cell's 512-leaf budget (default ε): 211 leaves
-//! certified, 301 refused at the budget and none for any other reason,
-//! 94.9% of the study's mass certified; the certified worst case on the
+//! it. At the cell's 512-leaf budget (default ε): 215 leaves
+//! certified, 297 refused at the budget and none for any other reason,
+//! 95.7% of the study's mass certified; the certified worst case on the
 //! web is `[0.440, 0.760]` mm against the asserted floor of 0.500 mm,
 //! the nominal 0.600 mm sits in a certified chamber, and the
 //! requirement — read off the ASSERTION NODE over each certified leaf,
 //! the way stop 2 reads it — is MIXED, with its masses: it HOLDS on
-//! 0.9387 of the study's mass and is VIOLATED on 0.0104, certified —
+//! 0.9456 of the study's mass and is VIOLATED on 0.0111, certified —
 //! the corner where the spacing is short and both holes are large —
-//! with 0.0509 in leaves the budget left unresolved. That is the
+//! with 0.0379 in leaves the budget left unresolved and 0.0054 in the
+//! tail outside the analyzed box. A leaf whose least web is the floor
+//! itself HOLDS (DESIGN `[verdicts.bound]`), and 34 of the leaves are
+//! such: the splits land on that surface. That is the
 //! study's answer, and it is a gating one: "with probability 1·10⁻²
 //! the web is under the floor" is now a sentence the kernel says.
 //! The hull is the exact affine range over the certified leaves,
@@ -42,15 +45,15 @@
 //! rational functions of the bulge and `sqrt(1 + bulge²)`, a theorem
 //! of the reals with no value read — and rules A/B per node close the
 //! ring, so the carrier against its scaffold pushforward
-//! (`carrier_matches_mapped_source`, 72 decisions), the cylinder
-//! residual at the carrier's samples (`carrier_on_surface_1` and `_2`,
-//! 72 between them) and at the strut witness (`witness_on_surface_1`
+//! (`geom_brep::CertifyRead::MappedSource`, 72 decisions), the cylinder
+//! residual at the carrier's samples (`geom_brep::CertifyRead::OnSurface1` and `_2`,
+//! 72 between them) and at the strut witness (`geom_brep::CertifyRead::WitnessOnSurface1`
 //! and `_2`, 8 between them) go; and M10-10's
 //! amendment A1 folds the chart's own phase — `atan2(0, r²/sqrt(r²))`
 //! from the cylinder chart derivation is `atan2` of the zero form over
 //! a form non-negative BY SYNTAX, so it is the zero form, and on the
 //! negative frame `cos π = −1` — which takes the last one
-//! (`pcurve_map_residual`, 36). MEASURED: the widest box of this plate
+//! (`geom_brep::EnvelopeRead::MapResidual`, 36). MEASURED: the widest box of this plate
 //! that certifies whole is 0.2368, 0.2631 and 0.2631 of THIS study at
 //! ε = 1e-6, 1e-9 and 1e-12 — a fraction of the study, not a multiple
 //! of ε any more (it was `1.25e3 · ε` before A1, and `7.81e2 · ε` under
@@ -94,8 +97,8 @@
 //! circle-authored geometry certifies up to its real flips, and a study
 //! whose arcs carry a frame the budget freezes, or a bulge whose forms
 //! the ring or the budget freezes, still gets an ε-scale answer.**
-//! `work/tier/symbolic-tier-census` carries what bounds each document,
-//! with numbers.
+//! `work/tier/plate-ceiling-is-now-the-scaffold-pushforward` carries
+//! which identity still bounds a document.
 //!
 //! Where a leaf refuses it is not silence: the receipt says how many
 //! and why (here, all at the leaf budget), and the coverage says where
@@ -195,7 +198,7 @@ use pncad::geom_core::Tol;
 use crate::plate::{Plate, RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB, WEB_BOUND, plate};
 
 /// The hull's padding below and above the true range over the
-/// certified leaves at stop 1's budget (512 leaves, 211 certified),
+/// certified leaves at stop 1's budget (512 leaves, 215 certified),
 /// MEASURED at the default ε in metres: `9.76e-19` below and `8.67e-19`
 /// above the exact affine range `[4.400e-4, 7.600e-4]`, rounding of a
 /// sub-millimetre length. Pinned at the CI row as a ceiling at
@@ -218,19 +221,19 @@ pub(crate) fn at_the_ci_row(tol: Tol) -> bool {
 /// At ±0.05 mm every leaf REPLAYS now (0.2–0.4 s each, release), and
 /// the driver splits toward the surface where the web crosses the
 /// asserted floor, so the default 65,536 leaves would spend hours
-/// refining a boundary the answer does not depend on. 512 leaves
-/// certify 83% of the study's mass in about three and a half minutes
-/// and already reach the violating corner (256 leaves certify 79% and
-/// do not; 384 reach it with 7e-6 of the study's mass violated against
-/// 512's 1.75e-4, a corner a shift in the split order could lose; 1024
-/// certify 89%, measured in `editor-core/tests/m10_10_evidence_interval`
-/// and, for 128–512, by a probe on this cell on 2026-09-24). At 256 and
-/// below the requirement reads `Holds` and every stop-1 assertion on the
-/// violated corner fails, so the budget is not a dial for CI time:
-/// halving it loses the stop's finding. The cell caps it and says so,
-/// which is a statement about the COST rather than a thumb on the
-/// answer: a reader who doubts it can raise the number and watch the
-/// certified mass grow and the verdict not change.
+/// refining a boundary the answer does not depend on. The answer is
+/// `Mixed` at every budget measured, and what a larger one buys is
+/// certified mass:
+///
+/// | leaves | certified | mass certified | mass violated |
+/// |---|---|---|---|
+/// | 256 | 103 | 93.8% | 0.0034 |
+/// | 384 | 155 | 94.9% | 0.0088 |
+/// | 512 | 215 | 95.7% | 0.0111 |
+/// | 1024 | 418 | 96.6% | 0.0137 |
+///
+/// The cap is a statement about the COST rather than a thumb on the
+/// answer.
 ///
 /// **Parallel**, because those leaves are independent replays and the
 /// driver's two schedules give bit-identical verdicts
@@ -474,7 +477,7 @@ fn real_study(tol: Tol) {
             if at_the_ci_row(tol) {
                 assert_eq!(
                     (verdict.certified().len(), verdict.refused().len()),
-                    (211, 301),
+                    (215, 297),
                     "the header's leaf counts at 512 leaves: {:?}",
                     verdict.receipt()
                 );
@@ -489,7 +492,7 @@ fn real_study(tol: Tol) {
                  study's answer: {} — over the certified leaves the floor HOLDS on \
                  {:.4} of the study's mass, is VIOLATED on {:.4} (the web is under \
                  {:.4} mm there, certified), and is undecided on {:.4}; {:.4} of the mass \
-                 is in leaves the budget left unresolved",
+                 is in leaves the budget left unresolved or outside the analyzed box",
                 assertion,
                 describe(&decided),
                 masses.holds,
@@ -563,10 +566,10 @@ fn real_study(tol: Tol) {
                  leaves AssertionRead::Bound alone over the band. What moved it: M10-9's door \
                  registers the rim ‖q − c‖ = r and the span carrier.eval(|Δθ|) = \
                  q_to; M10-10's rule D writes sin/cos of q·atan(bulge) in closed form and \
-                 rules A/B per node close the ring (carrier_matches_mapped_source 72, \
-                 carrier_on_surface_1/_2 72, witness_on_surface_1/_2 8 decisions); A1 folds the \
+                 rules A/B per node close the ring (geom_brep::CertifyRead::MappedSource 72, \
+                 geom_brep::CertifyRead::OnSurface1/_2 72, geom_brep::CertifyRead::WitnessOnSurface1/_2 8 decisions); A1 folds the \
                  chart's phase atan2(0, r²/sqrt(r²)) to the zero form and cos π to −1 \
-                 (pcurve_map_residual 36). No value was read by any of them. The reach: \
+                 (geom_brep::EnvelopeRead::MapResidual 36). No value was read by any of them. The reach: \
                  the unit bulge (this plate's circles) folds whole; at any other bulge, a \
                  parameter's included, the carrier's span meets the pushforward's through \
                  the arc's decided turn, and what stands is the coefficient ring (a bulge \

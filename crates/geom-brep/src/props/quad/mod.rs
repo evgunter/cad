@@ -66,6 +66,7 @@
 
 mod area;
 mod cells;
+mod cover;
 mod green;
 mod net;
 mod patch;
@@ -73,29 +74,35 @@ mod projected_edge;
 mod rational;
 mod rotational;
 mod run;
+pub use run::QuadRead;
+mod series;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;
 
 pub use super::trig::trig_at_limit;
+pub use cover::trim_in_cover;
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
 pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
-    ChartTermQ, EdgeTermQ, FramedQ, HarmChan, ProjectedEdgeQ, RotationalChartQ, RotationalFaceQ,
-    SpiricWallQ, TrimEdgeQ, rotational_cut_face_rounds, rotational_material_sign,
+    ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
+    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusMemberQ, TrimEdgeQ, UnplacedFaceQ,
+    rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count, torus_region_cover,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use rotational::{LaneWork, lane_work_by};
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldArea,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldFace,
     KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
 pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
-pub use trimmed::{TrimChord, TrimPiece, trim_past_seam, trimmed_patch_face_rounds};
+pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
 
 /// Test vocabulary for the lanes' callers in this crate.
 #[cfg(test)]

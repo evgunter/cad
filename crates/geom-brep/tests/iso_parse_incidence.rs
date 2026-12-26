@@ -53,7 +53,7 @@ fn cylinder() -> Surface<f64> {
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -108,12 +108,12 @@ fn a_cylinder_rim_tipped_to_second_order_is_on_it_and_not_iso() {
     let theta = (eps() / 20.0).sqrt();
     assert_eq!(
         require_iso_rectangle(&cylinder(), &cylinder_band(theta), band()),
-        not_iso("props_rim_axis_parallel"),
+        not_iso(geom_brep::RimRead::AxisParallel.key()),
         "tipped by {theta:e}"
     );
     assert_eq!(
         require_iso_rectangle(&cylinder(), &cylinder_band(0.05), band()),
-        off_surface("props_cylinder_circle_tilt"),
+        off_surface(geom_brep::CylinderFaceRead::CircleTilt.key()),
     );
 }
 
@@ -126,11 +126,11 @@ fn a_needle_cone_rim_tipped_within_band_is_on_it_and_not_iso() {
     let theta = 20.0 * eps();
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.0, theta), band()),
-        not_iso("props_rim_axis_parallel"),
+        not_iso(geom_brep::RimRead::AxisParallel.key()),
     );
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.0, 0.05), band()),
-        off_surface("props_cone_circle_tilt"),
+        off_surface(geom_brep::ConeFaceRead::CircleTilt.key()),
     );
 }
 
@@ -143,11 +143,11 @@ fn a_near_flat_cone_rim_off_axis_within_band_is_on_it_and_not_iso() {
     let o = 40.0 * eps();
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, o, 0.0), band()),
-        not_iso("props_rim_center_on_axis"),
+        not_iso(geom_brep::RimRead::CenterOnAxis.key()),
     );
     assert_eq!(
         require_iso_rectangle(&cone(alpha), &cone_band(alpha, 0.05, 0.0), band()),
-        off_surface("props_cone_circle_off_axis"),
+        off_surface(geom_brep::ConeFaceRead::CircleOffAxis.key()),
     );
 }
 
@@ -257,14 +257,14 @@ fn a_cylinder_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_ruling() {
     parses_to(
         &cyl,
         &cylinder_wall(tipped_ruling(theta, [0.0, 1.0, 0.0])),
-        &not_iso("props_meridian_axial"),
+        &not_iso(geom_brep::MeridianRead::Axial.key()),
         "tipped tangentially",
     );
     for toward in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] {
         parses_to(
             &cyl,
             &cylinder_wall(tipped_ruling(theta, toward)),
-            &off_surface("props_meridian_on_surface"),
+            &off_surface(geom_brep::MeridianRead::OnSurface.key()),
             &format!("tipped toward {toward:?}"),
         );
     }
@@ -274,7 +274,7 @@ fn a_cylinder_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_ruling() {
     parses_to(
         &cyl,
         &cylinder_wall(line(Point3::origin() + Vec3::unit_x(), unit(chord), len)),
-        &off_surface("props_meridian_on_surface"),
+        &off_surface(geom_brep::MeridianRead::OnSurface.key()),
         "a chord",
     );
 }
@@ -330,14 +330,14 @@ fn a_cone_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_generator() {
     parses_to(
         &cone,
         &cone_wall(alpha, tipped_generator(alpha, theta, tangent)),
-        &not_iso("props_meridian_generator"),
+        &not_iso(geom_brep::MeridianRead::Generator.key()),
         "turned tangentially",
     );
     for toward in [normal, -normal] {
         parses_to(
             &cone,
             &cone_wall(alpha, tipped_generator(alpha, theta, toward)),
-            &off_surface("props_meridian_on_surface"),
+            &off_surface(geom_brep::MeridianRead::OnSurface.key()),
             &format!("turned toward {toward:?}"),
         );
     }
@@ -351,7 +351,7 @@ fn a_cone_line_tipped_in_the_tangent_plane_is_on_it_and_not_a_generator() {
                 2.0 * ca,
             ),
         ),
-        &off_surface("props_meridian_on_surface"),
+        &off_surface(geom_brep::MeridianRead::OnSurface.key()),
         "through both nappes",
     );
 }
@@ -373,7 +373,7 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
     let two = f(2.0);
     let surface = Surface::Cone {
         frame: geom::Frame::new(apex, a, e1),
-        half_angle: geom::HalfAngle::fixture(f(0.5)),
+        slope: geom::ConeSlope::fixture_half_angle(f(0.5)),
     };
     let edge = |carrier, t1: T, tag: u32| {
         LoopEdge::hand_built(carrier, T::zero(), t1, true, tag, (tag + 1) % 3)

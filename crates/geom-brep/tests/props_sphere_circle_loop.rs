@@ -107,7 +107,7 @@ fn a_cusp_is_refused() {
     assert_eq!(
         curved_face(&sphere(c), &cusp, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(geom_brep::props::PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp",
+            what: geom_brep::SphereFaceRead::LoopCusp.key(),
         })
     );
 }
@@ -180,7 +180,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
 /// < 0 on the side its traversal claims, and `4π(1 − r)` less that on
 /// the other: no side of its loops has positive area. Each hole alone
 /// is positive and inside the cap, so only the face's own area,
-/// decided once (`props_sphere_face_area`), refuses it; the same loops
+/// decided once (`geom_brep::SphereFaceRead::FaceArea`), refuses it; the same loops
 /// reversed under the other bit are the same statement and refuse the
 /// same way, where the face used to measure a negative area.
 #[test]
@@ -219,7 +219,7 @@ fn holes_that_overlap_bound_no_face_under_either_bit() {
             )
             .map(|c| c.area),
             Err(geom_brep::props::PropsError::SphereLoop {
-                what: "props_sphere_face_area"
+                what: geom_brep::SphereFaceRead::FaceArea.key()
             }),
             "sense {sense}"
         );
@@ -307,18 +307,15 @@ fn general_cap(c: Vec3<f64>, r: f64, d: Vec3<f64>, theta: f64, n: usize) -> Vec<
         .collect()
 }
 
-/// **A thin cap in a general pose keeps the fan form's absolute
-/// floor** (review of PR 4573). The fan reads a small region from
-/// terms the region's own size, so its error is a few ulps of those
-/// terms: relative where the region is symmetric about the fan's apex
-/// (an axial cap, `sweep/tests/a_thin_cap_keeps_its_digits.rs`), and
-/// an absolute floor of some `1e-17` sr in a general pose, where the
-/// arcs' points carry their own rounding. Pinned on an off-centre
-/// sphere with the cap's axis oblique to every chart and world axis,
-/// over solid angles from a hundred times the band to `1e-2` sr stated in 1, 3 and 7
-/// arcs, against `4π·sin²(θ/2)`.
+/// **A thin cap in a general pose keeps its area's digits** (review of
+/// PR 4573): a face smaller than its radius is read about its anchor, so
+/// its area is off by the rounding of its own points over its extent, and
+/// by no absolute floor. Pinned on an off-centre sphere with the cap's
+/// axis oblique to every chart and world axis, over solid angles from a
+/// hundred times the band to `1e-2` sr stated in 1, 3 and 7 arcs, against
+/// `4π·sin²(θ/2)`.
 #[test]
-fn a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor() {
+fn a_thin_cap_in_a_general_pose_keeps_its_areas_digits() {
     let c = v3(0.3, -1.1, 0.7);
     let d = v3(0.8, 0.5, 0.33);
     let s = Surface::Sphere {
@@ -326,8 +323,6 @@ fn a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor() {
         radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
     for n in [1usize, 3, 7] {
-        // From well clear of the area decide's band (`props_sphere_loop_area`,
-        // levered by `R`) up to a hundredth of a steradian.
         let mut solid = 100.0 * band().escalate() / R;
         while solid < 1e-2 {
             let theta = 2.0 * (solid / (4.0 * PI)).sqrt().asin();
@@ -335,11 +330,11 @@ fn a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor() {
             let lp = general_cap(c, R, d, theta, n);
             let fc =
                 curved_face(&s, &lp, geom_brep::FaceSense::ALONG, band()).expect("the thin cap");
-            // Measured at most 5.8e-17 sr over this sweep, at ε 1e-9 and
-            // 1e-12; the pin is the floor, not a relative bound, so a
-            // cancellation that scaled with the sphere reds it.
-            let err = (fc.area / (R * R) - exact).abs();
-            assert!(err <= 2e-16, "{n} arcs, {exact:e} sr: off by {err:e} sr");
+            let off = (fc.area / (R * R) - exact).abs();
+            assert!(
+                off <= 4.0 * f64::EPSILON * theta,
+                "{n} arcs, {exact:e} sr: off by {off:e} sr"
+            );
             solid *= 10.0;
         }
     }

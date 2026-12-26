@@ -30,10 +30,21 @@
 
 use std::sync::Arc;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use super::{PathRefusal, PieceSpan, SplineArc, charge, pairs_parity, resolution, spline_flips};
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// What a ring's path on a spline wall is minted on.
+    pub enum SplineWallPathRead {
+        /// An end is on the wall.
+        Foot,
+        /// The path arrives at its end.
+        Arrival,
+    }
+}
 
 /// **The step from a foot on the wall's chart to the wall's scalar**: a
 /// foot's parameter, or an end of the span between two feet. Private,
@@ -116,16 +127,18 @@ impl<V: Decide<Value = V>> SplineWall<V> {
     }
 
     /// The chart parameters of the projection run's best iterate for `p`,
-    /// whatever stopped the run; `None` where it holds no iterate, as
+    /// whatever stopped the run, and whether it was read for the nearest
+    /// ([`geom::SurfaceProjectionRun::nearest`]); `None` where it holds no iterate, as
     /// from a point with no one value. [`Self::paths`] reads it against
     /// `p` at the band before anything is built on it.
-    fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
+    fn foot(&self, p: Point3<V>) -> Option<((f64, f64), bool)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.shadow.project(p).best.map(|foot| (foot.u, foot.v))
+        let run = self.shadow.project(p);
+        run.best.map(|foot| ((foot.u, foot.v), run.nearest))
     }
 
     /// Whether the projection run for `p` holds an iterate, which is not
@@ -142,7 +155,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
 
     /// **The two paths from `from` to `to`**, in the order they are
     /// asked; none where an end has no foot on the wall, or its foot is
-    /// not decided the end itself (**`split_ring_path_wall_foot`**: the
+    /// not decided the end itself (**`SplineWallPathRead::Foot`**: the
     /// distance between them).
     ///
     /// - along the `u` iso through `from`'s foot to `to`'s `v`, then
@@ -151,7 +164,7 @@ impl<V: Decide<Value = V>> SplineWall<V> {
     ///   along that `u` iso, arriving along it.
     ///
     /// A path is asked only where the piece it arrives along is decided
-    /// of some length (**`split_ring_path_wall_arrival`**: its extent from
+    /// of some length (**`SplineWallPathRead::Arrival`**: its extent from
     /// below, how far apart two of its points stand at least, charged the
     /// [`resolution`] of the ends and the wall's net), so its arrival is a
     /// direction it travels; its first piece may have none. A piece whose
@@ -164,15 +177,22 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         (from, to): (Point3<V>, Point3<V>),
         band: Band,
     ) -> Result<Vec<WallPath<V>>, Indeterminate> {
-        let (Some(a), Some(b)) = (self.foot(from), self.foot(to)) else {
+        let (Some((a, a_nearest)), Some((b, b_nearest))) = (self.foot(from), self.foot(to)) else {
             return Ok(Vec::new());
         };
-        let on_wall = |p: Point3<V>, (u, v): (f64, f64)| {
+        // A far foot not read for the nearest says nothing of the wall.
+        let on_wall = |p: Point3<V>, (u, v): (f64, f64), nearest: bool| {
             let off = self.chart.eval_at(u, v) - p;
-            decide("split_ring_path_wall_foot", Margin::of(off.norm()), band)
-                .map(|sign| sign == Sign::Zero)
+            let read = |off: V| decide(SplineWallPathRead::Foot, Margin::of(off), band);
+            match read(off.norm())? {
+                Sign::Zero => Ok(true),
+                _ if nearest => Ok(false),
+                _ => read(V::from_f64(f64::NAN)).map(|_| false),
+            }
         };
-        if !(on_wall(from, a)? && on_wall(to, b)?) {
+        if !(on_wall(from, a, a_nearest).map_err(Escalation::erased)?
+            && on_wall(to, b, b_nearest).map_err(Escalation::erased)?)
+        {
             return Ok(Vec::new());
         }
         let mut stored = vec![from, to];
@@ -197,10 +217,11 @@ impl<V: Decide<Value = V>> SplineWall<V> {
             let (extent, arrival) = arriving.travel();
             let reach = arriving.reach();
             let arrives = decide(
-                "split_ring_path_wall_arrival",
+                SplineWallPathRead::Arrival,
                 Margin::of(charge(extent.length(), slack)),
                 band,
-            )?;
+            )
+            .map_err(Escalation::erased)?;
             Ok((arrives != Sign::Zero).then(|| WallPath {
                 pieces: [lead, arriving],
                 arrival: arrival.normalize(),
@@ -255,8 +276,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// **The parity of the path's crossings of the closed curve `arcs`**:
     /// every piece against every arc ([`pairs_parity`]) through the
     /// curve-pair table ([`spline_flips`], the reading a quadric's piece
-    /// takes against a spline arc), charged the [`resolution`] of the
-    /// pieces' and the arcs' ends. `None` where the path says nothing at
+    /// takes against a spline arc). `None` where the path says nothing at
     /// some pair.
     pub(super) fn parity(
         &self,
@@ -267,14 +287,8 @@ impl<V: Decide<Value = V>> WallPath<V> {
     where
         V: geom::StoresFoot,
     {
-        let ends = self.pieces.iter().flat_map(|piece| {
-            let (start, stop) = piece.ends();
-            [start, stop]
-        });
-        let points: Vec<Point3<V>> = ends.chain(arcs.iter().flat_map(SplineArc::ends)).collect();
-        let slack = resolution(&points);
         pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
-            spline_flips(piece.spanned(), arc, arrival, slack, band)
+            spline_flips(piece.spanned(), arc, arrival, band)
         })
     }
 }
@@ -313,12 +327,6 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
                 geom_brep::curve_pair::SpanEnd::Start
             },
         }
-    }
-
-    /// The piece's ends, in its order of travel.
-    pub(super) fn ends(&self) -> (Point3<V>, Point3<V>) {
-        let (lo, hi) = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
-        if self.forward { (lo, hi) } else { (hi, lo) }
     }
 
     /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no

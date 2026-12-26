@@ -1226,6 +1226,7 @@ impl<T: Decide> Body<T> {
         };
         let mut listed: Vec<EdgeKey> = Vec::with_capacity(redescriptions.len());
         let mut certified = Vec::with_capacity(redescriptions.len());
+        let points = crate::wedge_reach::FacePoints::of(self);
         for (edge, spec) in redescriptions {
             let edge = *edge;
             if !plan.members.contains(&edge) {
@@ -1237,11 +1238,12 @@ impl<T: Decide> Body<T> {
             listed.push(edge);
             self.check_description_adjacent(edge, &spec.description)?;
             let (p_start, p_end) = self.rebased_endpoints(edge, &plan.fan, survivor_point());
-            let curve = self.certify_edge_spec(
+            let curve = Self::certify_edge_spec(
+                &points,
                 crate::policy_lane::Origin::Callers,
                 EdgeSubject::Keyed(edge),
                 Some(edge),
-                None,
+                &[],
                 spec.clone(),
                 p_start,
                 p_end,

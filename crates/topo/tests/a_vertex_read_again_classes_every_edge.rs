@@ -318,7 +318,7 @@ fn check(
                             .filter(|row| {
                                 row.operand == op
                                     && row.vertex == v
-                                    && row.edge == e
+                                    && row.edge(&r.naming).of() == Some(e)
                                     && row.starts == starts
                             })
                             .map(|row| row.class)
@@ -929,7 +929,7 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         let dented_void_g = dd(G::All, dented_g.clone());
         // The probes 0.8 rad round from the dent, under the face beyond
         // it, and 1.0 rad round, over it. Others at 0.6 to 1.2 rad
-        // refuse `bool_sector_within` in band in every op (the sector
+        // refuse `topo::WithinSectorRead::Within` in band in every op (the sector
         // pair search, as on head), so they are left out.
         let dented_probe = |a: f64, s: f64| {
             pyr([
@@ -1431,8 +1431,8 @@ fn partners_along_the_face_build_sound_against_the_germ() {
     );
     let gaps =
         ["SlitLineCrossed", "EdgeInFace"].map(|k| probe.refused.get(k).copied().unwrap_or(0));
-    match PARTNERS_SLIT_GAPS.iter().find(|&&(e, _, _)| e == eps) {
-        Some(&(_, lines, faces)) => assert_eq!(
+    match partners_slit_gaps().into_iter().find(|&(e, _, _)| e == eps) {
+        Some((_, lines, faces)) => assert_eq!(
             gaps,
             [lines, faces],
             "the cells that refuse the slit form's gaps at ε = {eps:e}: {:?}",
@@ -1442,8 +1442,8 @@ fn partners_along_the_face_build_sound_against_the_germ() {
             "SKIPPED: no pinned count of the slit form's gaps at ε = {eps:e}; {gaps:?} refused"
         ),
     }
-    match PARTNERS_OVERLAPPING.iter().find(|&&(e, _)| e == eps) {
-        Some(&(_, want)) => assert_eq!(
+    match partners_overlapping().into_iter().find(|&(e, _)| e == eps) {
+        Some((_, want)) => assert_eq!(
             overlaps, want,
             "the cells the result gate refuses at ε = {eps:e}: {:#?}",
             probe.overlaps
@@ -1466,7 +1466,9 @@ fn partners_along_the_face_build_sound_against_the_germ() {
 /// escalates in band never reaches the gate (516, 855 and 492 such
 /// cells), both moving with where the run's ε puts the partners'
 /// near-flat and `k·ε` geometry.
-const PARTNERS_OVERLAPPING: &[(f64, usize)] = &[(1e-9, 40), (1e-6, 26), (1e-12, 35)];
+fn partners_overlapping() -> [(f64, usize); 3] {
+    [(1e-9, 40), (1e-6, 26), (test_utils::least_eps(), 35)]
+}
 
 /// How many cells of [`partners_along_the_face_build_sound_against_the_germ`]
 /// refuse a construction gap of the slit form, at each ε a CI row runs,
@@ -1478,4 +1480,6 @@ const PARTNERS_OVERLAPPING: &[(f64, usize)] = &[(1e-9, 40), (1e-6, 26), (1e-12, 
 ///   builds, the union closing the top across the line.
 /// - `EdgeInFace`: a half-turn partner's edge inside the along face,
 ///   ending on the face's corner by a record, parts there.
-const PARTNERS_SLIT_GAPS: &[(f64, usize, usize)] = &[(1e-9, 0, 0), (1e-6, 0, 0), (1e-12, 0, 0)];
+fn partners_slit_gaps() -> [(f64, usize, usize); 3] {
+    [(1e-9, 0, 0), (1e-6, 0, 0), (test_utils::least_eps(), 0, 0)]
+}

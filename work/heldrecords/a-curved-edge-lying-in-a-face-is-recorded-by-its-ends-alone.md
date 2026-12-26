@@ -41,3 +41,37 @@ item.
 
 The classification mints an edge-on-face row of the arc from the pose's
 margin, and its record cites that row.
+
+## 2026-12-23: the line half is built; the curved edge's confirm and search are owed here (REACHHOLD)
+
+`reachhold/line-in-a-curved-wall` records and confirms a line edge lying
+in a face, planar or curved, and closed the row that carried the confirm
+(`an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`). A
+curved edge is not read by the same code: it needs its span split into the
+runs a face holds along a conic, and the edge's walls read beside a curve
+that bends in the face, where a line's stand still along it. So this row
+also owes:
+
+- **The confirm.** `census::confirm_edge_face` reads a curved edge lying
+  on the face's carrier through `census::point::lies_in_face`: stale where
+  it lies outside the face, else `ContactReach::NoLane`, held on its
+  citation. A producer that mints the row before the confirm has a lane
+  lands a record held unread.
+- **The search.** The census finds a line edge in a face only
+  (`sweep_edge_face`, `sweep_edge_in_curved_face`), so a closed circle
+  lying in a plane face it does not bound, both walls going into the face's
+  material, passes unread (the slab `brick((-3,3),(-1,0),(-3,3))` less the
+  full revolve about y of the triangle `(1,0),(0.5,-0.5),(1.5,-0.5)`,
+  merged coplanar).
+
+## 2026-12-25: a ring on its lowest circle has no record to hold (PR 11219)
+
+A ring standing on a plate on its lowest circle, where that circle is an edge
+between two of its walls, is a sound body. The census used to clear it with the
+circle's corner on record, since one corner cleared a whole wall. It reads each
+wall's touch now, so the touch along the circle has to be on record, and
+nothing can be recorded for it: with the corner on record 3 findings are left
+and the census names no more to record, and a record of the circle and the
+plate's top is refused (`ContactLane(NotCertifiable)`, "the census builds no
+curve-touch lane"). The refusal is loud, and the body has no way through until
+the confirm above is built. Measured by that PR's review.

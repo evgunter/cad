@@ -16,7 +16,7 @@ orchestrator's ruling of the `Lies`-margin fork, 2026-12-06).
 
 Two doors put a line edge in a plane and evidence it differently.
 
-- The Boolean's `settle_in_plane` (`crates/topo/src/boolean/reduce.rs`)
+- The Boolean's `settle_in_face` (`crates/topo/src/boolean/reduce.rs`)
   records each piece of a line lying in a planar face citing the records
   that placed the piece's two ends on the face
   (`ContactAcc::placed_on`). It mints no row of the edge itself.
@@ -34,3 +34,15 @@ edge row on one door, two vertex rows on the other.
 One evidence shape for a line lying in a plane, with the door that does
 not use it brought to it. The choice is whether the edge gets a row of
 its own or its ends' rows are what is cited.
+
+## 2026-12-25: the census reads the two shapes too (found by PR 11219's review)
+
+A bar whose corner line lies on a plate, all its walls flat, with nothing on
+record: the census finds the touch as an edge on the face and asks for that
+record. With the line's two ends recorded on the face instead, it finds
+nothing, and `validate_pseudomanifold` answers `Ok` with no record of the
+edge. Main does the same as the PR. The argument is this row's own, that a
+line's ends decide it, so no contact is missed. But a producer that follows
+the finding and one that records the ends hold two different records of one
+touch. The one shape chosen here binds the census too: what it asks for, and
+what it takes as an answer.

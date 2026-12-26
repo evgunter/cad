@@ -22,15 +22,15 @@
 //!
 //! **The tree at large reads the nappe in four more places**, none of
 //! them this lane's and none of them this module's to unify:
-//! `geom-brep/src/pcurve_cache.rs` (`pcurve_cone_chart_nappe`, per
-//! point), `geom-brep/src/props/curved.rs` (`props_cone_nappe`, over a
+//! `geom-brep/src/pcurve_cache.rs` (`geom_brep::ChartClass::ConeNappe`, per
+//! point), `geom-brep/src/props/curved.rs` (`geom_brep::ConeFaceRead::Nappe`, over a
 //! window) and `topo/src/solid_contain.rs` (three predicates
 //! over a slant window). That class is filed as
 //! `work/honeone/cone-nappe-is-decided-in-five-places.md`.
 //!
 //! # The premise, ENFORCED
 //!
-//! The predicate is `offset_nappe`, over the face's extreme corner
+//! The predicate is `OffsetNappeRead::Nappe`, over the face's extreme corner
 //! stations `(p − apex)·axis`. Both extremes are decided, not their
 //! sum: a sum is a lever, and it answers `Opening` for a face with
 //! corners on both nappes as readily as for one with none there. The
@@ -48,7 +48,7 @@
 //! ([`ReplaceFaceError::NappeStraddles`]), never guessed.
 
 use geom::Surface;
-use geom_core::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Differing, Disagree, Rung, climb, climb_differing};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
@@ -57,6 +57,17 @@ use crate::live::{BoundaryMember, FaceView};
 use crate::replace_face::ReplaceFaceError;
 
 pub use geom_brep::Nappe;
+
+geom_core::decisions! {
+    /// Which nappe of its cone a face is on.
+    pub enum OffsetNappeRead {
+        /// A face's vertex is on one side of the apex.
+        Nappe,
+        /// The one side of the apex a chart group's faces lie on, asked
+        /// of all of them together.
+        GroupNappe,
+    }
+}
 
 /// Which nappe `face` lies on, from the face's own corner stations.
 ///
@@ -166,7 +177,7 @@ pub(crate) fn face_nappe_reading<T: Decide>(
         Answering::Any,
         extremes.into_iter().enumerate(),
         |(at, (station, alone, nappe))| {
-            Rung::decide("offset_nappe", Margin::of(station), band, |d| {
+            Rung::decide(OffsetNappeRead::Nappe, Margin::of(station), band, |d| {
                 signs[at] = d.sign;
                 (d.sign == alone).then_some(nappe)
             })
@@ -211,27 +222,43 @@ pub fn group_nappe<T: Decide>(
     faces: &[FaceKey],
     band: Band,
 ) -> Result<Nappe, ReplaceFaceError<T>> {
-    // Every face's nappe, read as one ladder that checks its answers
-    // agree ([`climb_agreeing`]): a face read in band is kept, and
-    // refuses only where no other face decides; one that does not resolve
-    // or straddles the apex stops the read.
+    geom_core::k_stats::asked_bare(OffsetNappeRead::GroupNappe, || {
+        read_group_nappe(body, faces, band)
+    })
+}
+
+/// [`group_nappe`]'s reading.
+fn read_group_nappe<T: Decide>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+) -> Result<Nappe, ReplaceFaceError<T>> {
+    // Every face's nappe, and the group's only where every one is decided
+    // ([`climb_differing`]). That the faces agree is what is asked, so a
+    // face left undecided answers nothing for the others: its nearest corner
+    // may be in the band of the apex and the rest of it on the other side.
+    // One that does not resolve or straddles the apex stops the read, and
+    // two decided apart answer whatever another read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_differing(
         faces,
         |&face| match face_nappe(body, face, band) {
             Ok(here) => Rung::Answers(Ok((face, here))),
             Err(e) => Rung::refused(e, ReplaceFaceError::refusal, Err),
         },
-        |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x == y),
+        |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x != y),
     );
     match climbed {
-        Ok(Climb::Answered { answer, .. }) => answer.map(|(_, nappe)| nappe),
-        Ok(Climb::Undecided(e)) => Err(e),
-        Ok(Climb::Passed) => Err(ReplaceFaceError::EmptyGroup),
+        Differing::Agreed(all) => match all.into_iter().next() {
+            Some(first) => first.map(|(_, nappe)| nappe),
+            None => Err(ReplaceFaceError::EmptyGroup),
+        },
+        Differing::Aborted(answer) => answer.map(|(_, nappe)| nappe),
+        Differing::Undecided(e) => Err(e),
         // `face_nappe` resolved this face and answered `Mirror` or
         // `Opening` against another member's other answer, and only a
         // cone has two.
-        Err(Disagree { other, .. }) => {
+        Differing::Differ(Disagree { other, .. }) => {
             let face = match other {
                 Ok((face, _)) => face,
                 Err(e) => return Err(e),
@@ -329,3 +356,7 @@ mod torn_hop_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "group_nappe_rows.rs"]
+mod group_nappe_rows;

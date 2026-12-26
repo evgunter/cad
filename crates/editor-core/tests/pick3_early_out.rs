@@ -39,7 +39,7 @@ use mesh::Mesh;
 // ---------------------------------------------------------------
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
-    editor_core::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
@@ -61,6 +61,7 @@ fn cube(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }

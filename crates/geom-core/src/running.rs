@@ -6,11 +6,10 @@
 //! The rule they are read under is DESIGN `[simple.conditioned]`: at
 //! `f64` nothing charges, pads or estimates float rounding, and what
 //! must account for it is evaluated at `Interval`, whose enclosure is the
-//! bound. Uses of this module outside `geom-core` are counted by
-//! `scripts/gates/bare-rounding-allowlist.sh` (its header names what it
-//! cannot see) and listed with their reasons in
-//! `scripts/gates/bare-rounding-sites.tsv`; this module is no home for a
-//! new charge.
+//! bound. Each production use of this module outside `geom-core` carries a
+//! `// bare-rounding:` marker with its class and reason, which
+//! `scripts/gates/bare-rounding-allowlist.sh` requires (its header names
+//! what it cannot see); this module is no home for a new charge.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds
@@ -41,7 +40,10 @@ pub const UNIT_ROUNDOFF: f64 = f64::EPSILON * 0.5;
 /// difference, a squared norm, a product, a sum of a few terms — whose
 /// every rounding is half an ulp of a quantity the term bound dominates;
 /// sixteen is that chain's count with room. A ROUNDING estimate, the `f64` lane's contract, not an
-/// enclosure: the `Interval` lane carries its own.
+/// enclosure: the `Interval` lane carries its own. It is no part of the
+/// admission floor, which is the posed reading's rounding budget at the
+/// session box's diagonal
+/// ([`ROUNDING_BUDGET_UNITS`](crate::tolerance::ROUNDING_BUDGET_UNITS)).
 pub const SHORT_CHAIN_ULPS: f64 = 16.0;
 
 /// How many units of roundoff each component of a computed unit
@@ -374,6 +376,13 @@ pub fn weighted_bound<T: Real, const N: usize>(terms: [(T, Rounded<T>); N]) -> T
 mod tests {
     use super::*;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum RunningAsked {
+            RunningTestDivisor,
+        }
+    }
+
     /// **[`DIRECTION_UNITS`]'s guard.** A unit direction computed by
     /// `Vec3::normalize` from exact inputs is off the true one by at most
     /// `DIRECTION_UNITS·u` in each component: its norm (three squares, two
@@ -444,18 +453,24 @@ mod tests {
             (at(-0.25, 0.25), "exactly at its bound"),
         ] {
             assert!(
-                d.divisor("running_test_divisor").is_none(),
+                d.divisor(RunningAsked::RunningTestDivisor).is_none(),
                 "{label}: {d:?} is no divisor"
             );
         }
-        let q = at(1.0, 0.0).quotient(at(2.0, 1.0).divisor("running_test_divisor").unwrap());
+        let q = at(1.0, 0.0).quotient(
+            at(2.0, 1.0)
+                .divisor(RunningAsked::RunningTestDivisor)
+                .unwrap(),
+        );
         assert_eq!(q.value, 0.5, "the value is the plain quotient's");
         assert!(
             (q.error - (0.5 + 0.5 * UNIT_ROUNDOFF)).abs() <= f64::EPSILON,
             "the bound is the operands' share over the room: {q:?}"
         );
         assert!(
-            at(-3.0, 1.0).divisor("running_test_divisor").is_some(),
+            at(-3.0, 1.0)
+                .divisor(RunningAsked::RunningTestDivisor)
+                .is_some(),
             "a negative divisor clear of its bound"
         );
     }

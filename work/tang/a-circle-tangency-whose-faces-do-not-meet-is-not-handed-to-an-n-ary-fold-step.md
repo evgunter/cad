@@ -51,3 +51,12 @@ routes, each with a cost:
 - answer the pair by its carriers, as the exemption's own argument is a
   carrier fact. That needs an identity of carriers the bit-identity gate
   guards.
+
+## 2026-12-24: the fold builds, the pair still unglued
+
+The no-crossings section pass now asks two implicit faces themselves
+whether a loop can lie inside both (`sectarms/guard-two-implicit-faces`).
+The ball never comes to the torus's lower face, so that clears the pair
+which the step meets unglued, and all six orders build at the summed volume
+(`a_touch_along_the_circle_unions_through_the_nary_fold`). The step is
+still handed no glue for it, as traced above.

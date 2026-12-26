@@ -22,7 +22,7 @@
 //! ways on a coplanar-face split.
 //!
 //! The coplanarity gate itself is the oriented-parallelism trilean
-//! `split_sector_coplanar`: margin `‖n_face × n_SP‖ · extent` (sin of
+//! `SplitFaceRead::Coplanar`: margin `‖n_face × n_SP‖ · extent` (sin of
 //! the normal angle metered at the face's extent from the base vertex —
 //! D4 ¶1's named lever arm), never the book's raw `EPS²` dot test. Over
 //! a face its one door is `parallel_face::face_alignment`, which takes
@@ -145,7 +145,7 @@
 //! mints the null edge, and the join cuts there. A contact with no
 //! material across it never takes the default: a cusp's zero-width
 //! sector is refused by the neighbourhood classifier before either
-//! rule runs (`SliverSector` on `sector_straight`), and a curved wall
+//! rule runs (`SliverSector` on `geom_brep::SectorRead::Straight`), and a curved wall
 //! tangent to the plane is rule (a)'s. The rows are
 //! `sweep/tests/split_tangent_edge_curved.rs` (convex grazes of a
 //! cylinder and a cone answered, concave ones refused).
@@ -155,10 +155,11 @@
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
 use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
-use super::parallel_face::{COPLANAR, FaceAlignment, ParallelFace, SectorReach, face_alignment};
+use super::parallel_face::{FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
     TangencyReadings,
@@ -167,6 +168,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;
 use crate::live::{Proven, proven};
+use crate::rows::SplitRuleRead;
 use crate::sector_face::{ConeApex, SectorCarrier};
 use crate::star::{Bound, Star, StarFace};
 use crate::validate::decide;
@@ -215,14 +217,14 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         let sliver = |diag| refuse(SectorReading::Escalated(diag));
         let reach = SectorReach::of(body, star, k, band)?;
         let extent = reach.above();
-        // Distinct K name from the shared sector rungs' `sector_arm`
+        // Distinct K name from the shared sector rungs' `geom_brep::SectorRead::Arm`
         // (the shorter-chord arm): this margin is the FACE extent.
         // Still lane-prefixed, and correctly so — the boolean lane has
         // no counterpart to it, so #652's pooling does not reach it.
         // `sector_shape` decided this sector's shorter chord past the band
         // before this rule runs, and the face's extent from the vertex is
         // at least that chord: a zero here is a kernel bug (D9 row 4).
-        match decide_magnitude_reported("split_sector_extent", Margin::of(extent.length()), band) {
+        match decide_magnitude_reported(SplitRuleRead::Extent, Margin::of(extent.length()), band) {
             Ok((Magnitude::Positive, _)) => {}
             Ok((Magnitude::Zero, margin)) => unreachable!(
                 "face {face:?}'s extent from vertex {vertex:?} decided zero (margin {margin:e}, \
@@ -231,7 +233,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 band.zero(),
                 band.escalate()
             ),
-            Err(diag) => return Err(sliver(diag)),
+            Err(diag) => return Err(sliver(diag.erased())),
         }
         // Where a knife edge at this sector touches: an in-plane straight
         // edge bounding it, else the vertex.
@@ -285,6 +287,11 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // refusal (the surfaces under-determine the
                     // contact — never guess); in-band escalates (F6:
                     // an osculating pair is a sliver at this ε).
+                    // A spline wall has no implicit form to read the bend
+                    // off, so its contact is under-determined here.
+                    if matches!(sector.carrier, SectorCarrier::Spline(_)) {
+                        return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                    }
                     let surface = body.proven_face(face).expect_described();
                     let p_base = body.resolve_vertex_point(vertex, Proven);
                     let kappa = geom_brep::implicit_max_normal_curvature(surface, p_base);
@@ -293,15 +300,15 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // readily than the contact's own arm would —
                     // arm-policy question, own unit.
                     let so_margin = Margin::sagitta(kappa, extent);
-                    match decide("tangent_sector_osculation", so_margin, band) {
+                    match decide(SplitRuleRead::Osculation, so_margin, band) {
                         Ok(Sign::Positive) => {
                             let bend = geom_brep::bends_into_material(
                                 surface, p_base, n_face, extent, band,
                             )
                             .map_err(|e| match e {
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
-                                    "a {kind:?} wall reached rule (a): `sector_face` admits \
-                                     only planes, cylinders and cones"
+                                    "a {kind:?} wall reached rule (a)'s bend, which only a \
+                                     cylinder or a cone reaches"
                                 ),
                                 geom_brep::WallBendError::Lever(escalation) => {
                                     sliver(escalation.diag())
@@ -321,8 +328,8 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 // A cylinder or cone has one zero principal
                                 // curvature, so this margin is half the
                                 // osculation margin just decided ≥ Kε: it
-                                // reads flat only when K ≤ 2, which
-                                // `CAD_AMBIGUITY_K` admits (any K > 1).
+                                // reads flat only at a band of K ≤ 2,
+                                // which no run's is.
                                 WallBend::Flat => {
                                     return Err(SplitReduceError::TangencyUnsupported {
                                         face,
@@ -334,7 +341,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                         Ok(Sign::Zero | Sign::Negative) => {
                             return Err(SplitReduceError::TangencyUnsupported { face, vertex });
                         }
-                        Err(diag) => return Err(sliver(diag)),
+                        Err(diag) => return Err(sliver(diag.erased())),
                     }
                 }
                 parallel
@@ -376,7 +383,7 @@ fn goes_with_its_material<T: Decide>(
 /// plane: the plane grazes the face along a ruling, and every such
 /// ruling is a bound. The sub-sector is grazed where the outward normal
 /// along either bounding ray is parallel to the plane's at that ray's
-/// reach (`split_sector_coplanar`), and otherwise clear.
+/// reach (`SplitFaceRead::Coplanar`), and otherwise clear.
 ///
 /// The graze is a verdict over the ruling, not over the face
 /// ([`RulingGraze`]): it is used along that ruling (the section does not
@@ -395,19 +402,26 @@ fn apex_reading<T: Decide>(
 ) -> Result<WallReading<T>, Indeterminate> {
     let [first, second] = bounds.map(|bound| {
         geom_brep::normal_alignment(
-            COPLANAR,
+            crate::splitting::parallel_face::SplitFaceRead::Coplanar,
             plane.normal.get(),
             apex.normal_along(bound.dir.get()),
             bound.support().lever(),
             band,
         )
     });
-    Ok(match (first?, second?) {
-        (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
-            WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
-        }
-        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => WallReading::Clear(sine),
-    })
+    Ok(
+        match (
+            first.map_err(Escalation::erased)?,
+            second.map_err(Escalation::erased)?,
+        ) {
+            (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
+                WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
+            }
+            (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => {
+                WallReading::Clear(sine)
+            }
+        },
+    )
 }
 
 /// **A cone's outward normal along a bound out of its apex, parallel to
@@ -495,7 +509,7 @@ fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
 /// (module docs). Checks the no-consecutive-ONs invariant loudly first
 /// (the book assumes it; we refuse if it fails). `readings` is rule
 /// (a)'s per-entry report of what it read of each face.
-pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
+pub(super) fn apply_rule_b<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     (classes, unresolved): (&mut [PlaneSide], &[bool]),
@@ -564,7 +578,7 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
 /// its outward normal, decided at the same extent's reach
 /// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
-fn edge_wedge<T: geom_brep::ScalarLanes>(
+fn edge_wedge<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     k: usize,
@@ -601,10 +615,21 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
             .mid_point(),
     };
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
-    match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
-        Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
-        Ok(geom_brep::Dihedral::Corner(_)) => {}
-        Err(escalation) => return Err(sliver(escalation.diag())),
+    let spline = [own, mate]
+        .into_iter()
+        .any(|s| matches!(s.carrier, SectorCarrier::Spline(_)));
+    if spline {
+        if spline_edge_smooth(body, he, (s_own, s_mate), extent, band)
+            .map_err(|refused| refused.at(vertex, mate_face))?
+        {
+            return Ok(None);
+        }
+    } else {
+        match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
+            Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
+            Ok(geom_brep::Dihedral::Corner(_)) => {}
+            Err(escalation) => return Err(sliver(escalation.diag())),
+        }
     }
     // The mate runs the edge backwards, so its face's interior lies at
     // `n_mate × (−along)` (interior-left, the orbit conventions in
@@ -612,7 +637,11 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     let into_mate = along.cross(n_mate.vec());
     // Its Tangent is acted on, so it is decided against both bounds of
     // the reach ([`geom_brep::enters_material_at_reach`]).
-    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
+    let arm = if spline {
+        extent
+    } else {
+        geom_brep::folded_lever_arm(s_own, s_mate, p, extent)
+    };
     match geom_brep::enters_material_at_reach(into_mate, n_own, arm, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),
@@ -621,6 +650,61 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
         // as smooth.
         Ok(EntersMaterial::Tangent) => Ok(None),
         Err(escalation) => Err(sliver(escalation.diag())),
+    }
+}
+
+/// Why the wedge of an edge beside a spline wall was not read.
+enum SplineWedge {
+    /// Its dihedral reads in the band.
+    Undecided(geom_core::Indeterminate),
+    /// A wall has no one normal at the edge, or no image of it to read one
+    /// at.
+    NoNormal,
+}
+
+impl SplineWedge {
+    /// The split's refusal at `vertex`, on `face`.
+    fn at(self, vertex: VertexKey, face: crate::entity::FaceKey) -> SplitReduceError {
+        match self {
+            Self::Undecided(diag) => SplitReduceError::SliverSector {
+                vertex,
+                face,
+                reading: SectorReading::Escalated(diag),
+            },
+            Self::NoNormal => SplitReduceError::TangencyUnsupported { face, vertex },
+        }
+    }
+}
+
+/// Whether the faces beside the edge under `he`, one of them a spline
+/// wall, are tangent-continuous across it: [`edge_wedge`]'s question, read
+/// by the seam's one dihedral reading ([`crate::pcurves::seam_reading`]),
+/// each spline face at the edge's middle on its own chart.
+fn spline_edge_smooth<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    (s_own, s_mate): (&geom::Surface<T>, &geom::Surface<T>),
+    extent: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<bool, SplineWedge> {
+    use crate::pcurves::{SeamUnread, seam_face, seam_reading};
+    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    let curve = body
+        .linked_edge(edge, EntityId::HalfEdge(he), "edge")
+        .certified()
+        .unwrap_or_else(|| unreachable!("the star read {edge:?} off its certified carrier"));
+    let mate = body
+        .mate(he)
+        .unwrap_or_else(|| unreachable!("{edge:?} of the orbit has both its halves"));
+    let side = |h, s| seam_face(body, h, s, Some(curve), band).ok_or(SplineWedge::NoNormal);
+    let faces = [side(he, s_own)?, side(mate, s_mate)?];
+    let middle = geom::mid_param(curve.params().0, curve.params().1);
+    let tangent = geom_brep::Station::on(curve.carrier(), middle).tangent();
+    match seam_reading(faces, curve.mid_point(), Some(tangent), extent, band) {
+        Ok(geom_brep::DihedralClass::Smooth) => Ok(true),
+        Ok(geom_brep::DihedralClass::Transverse) => Ok(false),
+        Err(SeamUnread::Lever(e)) => Err(SplineWedge::Undecided(e.diag())),
+        Err(SeamUnread::Crease(_) | SeamUnread::SmoothAtAFit) => Err(SplineWedge::NoNormal),
     }
 }
 
@@ -711,6 +795,7 @@ impl From<UncoveredFace> for SplitReduceError {
 mod tests {
     use super::*;
     use crate::entity::FaceKey;
+    use crate::splitting::parallel_face::SplitFaceRead;
     use geom_core::{Point3, Tol};
 
     use PlaneSide::{Above as A, Below as B, On as O};
@@ -1113,7 +1198,11 @@ mod tests {
         else {
             panic!("{label}: {e:?}");
         };
-        assert_eq!(diag.predicate, Some("enters_material"), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::EntersRead::Enters.erased()),
+            "{label}"
+        );
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(Sign::Zero),
@@ -1281,19 +1370,23 @@ mod tests {
     fn a_poisoned_sector_reading_adds_its_note_to_the_lever() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let poisoned =
-            geom_core::k_stats::decide("split_sector_coplanar", Margin::of(f64::NAN), band)
+            geom_core::k_stats::decide(SplitFaceRead::Coplanar, Margin::of(f64::NAN), band)
                 .unwrap_err();
-        assert!(poisoned.margin.is_invalid());
+        assert!(poisoned.source().margin.is_invalid());
         let lever = format!("Recourse: {}", super::super::SPLIT_COINCIDENCE_RECOURSE);
         let noted = geom_core::lever_recourse(
             super::super::SPLIT_COINCIDENCE_RECOURSE,
             Some(geom_core::UNREADABLE_MARGIN_NOTE),
         );
-        let read = geom_core::k_stats::decide("split_sector_coplanar", Margin::of(5e-9), band)
+        let read = geom_core::k_stats::decide(SplitFaceRead::Coplanar, Margin::of(5e-9), band)
             .unwrap_err();
         for (label, reading, want) in [
-            ("poisoned", SectorReading::Escalated(poisoned), &noted),
-            ("in band", SectorReading::Escalated(read), &lever),
+            (
+                "poisoned",
+                SectorReading::Escalated(poisoned.erased()),
+                &noted,
+            ),
+            ("in band", SectorReading::Escalated(read.erased()), &lever),
             (
                 "against its neighbours",
                 SectorReading::GrazeAgainstNeighbours {

@@ -74,7 +74,10 @@ fn perp(a: Vec3<f64>, rng: &mut Rng) -> Vec3<f64> {
 
 fn esc<T>(r: &Result<T, SectionError>) -> String {
     match r {
-        Err(SectionError::Escalated(d)) => format!("ESC:{}", d.predicate.unwrap_or("?")),
+        Err(SectionError::Escalated(d)) => format!(
+            "ESC:{}",
+            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
         Err(e) => format!(
             "ERR:{}",
             format!("{e:?}").split([' ', '(', '{']).next().unwrap_or("")
@@ -257,7 +260,7 @@ fn one_sum_differential() {
             let q = apex + nrm * g;
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: geom::HalfAngle::fixture(al),
+                slope: geom::ConeSlope::fixture_half_angle(al),
             };
             let plane = Surface::Plane {
                 frame: geom::Frame::new(q, nrm, perp(nrm, &mut rng)),
@@ -391,7 +394,10 @@ fn one_sum_differential() {
                 Ok(TangentLocus::Line { .. }) => "Line".to_string(),
                 Err(e) => match e {
                     geom_brep::TangentLocusError::Escalated(d) => {
-                        format!("ESC:{}", d.predicate.unwrap_or("?"))
+                        format!(
+                            "ESC:{}",
+                            d.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                        )
                     }
                     other => head_of(format!("{other:?}")),
                 },
@@ -471,7 +477,7 @@ fn one_sum_differential() {
             let y = perp(b2, &mut rng);
             let cone = Surface::Cone {
                 frame: geom::Frame::new(apex, a, x),
-                half_angle: geom::HalfAngle::fixture(al),
+                slope: geom::ConeSlope::fixture_half_angle(al),
             };
             let wall = Surface::Cylinder {
                 frame: geom::Frame::new(apex + y * off + b2 * (s * rng.r(-3.0, 3.0)), b2, y),

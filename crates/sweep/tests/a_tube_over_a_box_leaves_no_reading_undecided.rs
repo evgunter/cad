@@ -15,7 +15,7 @@
 //! whether the walk's first ray answers at all.
 //!
 //! The door itself refuses these tubes from about `± 3e-5` on either
-//! radius (`pcurve_torus_chart_incident`), so no wider box reaches a
+//! radius (`geom_brep::ChartIncidence::Torus`), so no wider box reaches a
 //! finish. The real width is held by the reading's own row,
 //! `geom_brep`'s `end_rule_rows::a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box`,
 //! and by the turned pin below.
@@ -36,7 +36,7 @@ use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc, tube_al
 type Boxed = Sym<Interval>;
 
 /// The undecided readings of `work`, by predicate.
-fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<&'static str, usize>) {
+fn undecided<R>(work: impl FnOnce() -> R) -> (R, BTreeMap<geom_core::Predicate, usize>) {
     let (out, record) = k_stats::detached(work);
     let mut by_name = BTreeMap::new();
     for escalation in &record.recorded().escalations {
@@ -94,7 +94,7 @@ fn a_bend_decides<T: Decide + topo::AtRestPolicy>(
     assert!(left.is_empty(), "{what}: {left:?}");
     answered
         .iter()
-        .filter(|a| a.name == "side_read")
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
         .map(|a| a.at)
         .collect()
 }
@@ -155,14 +155,14 @@ fn a_bend_decides_at_sym_at_a_sixteenth_of_eps() {
 
 /// Whether the door builds a bend over a box of microns: its own chart
 /// incidence is second order in the box, `5e-12` at `± 1e-6`, which an ε
-/// under `1e-9` does not decide (`pcurve_torus_chart_incident`), so no
+/// under `1e-9` does not decide (`geom_brep::ChartIncidence::Torus`), so no
 /// finish is reached there and the row stands down.
 fn the_door_builds_over_microns() -> bool {
     let builds = Tol::witness().eps() >= 1e-9;
     if !builds {
         test_utils::vacuity::stood_down(
             "ε below 1e-9",
-            "the tube door refuses a box of microns, before any finish (`pcurve_torus_chart_incident`)",
+            "the tube door refuses a box of microns, before any finish (`geom_brep::ChartIncidence::Torus`)",
         );
     }
     builds
@@ -222,10 +222,7 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         let profile = Profile::new(SketchPlane::from_frame(turn), vec![rim])
             .validate(tol)
             .expect("the disc validates");
-        let along = Extrusion::Distance {
-            depth: c(2.0),
-            side: ExtrudeSide::Along,
-        };
+        let along = Extrusion::straight(c(2.0), ExtrudeSide::Along);
         let pin = extrude(&profile, along, tol).expect("the pin builds").body;
         let pin = topo::take::<Boxed>(&Arc::new(pin), tol).expect("the pin finishes");
         // The pin's axis runs `(0, −sin, cos)`; the cube's edge along z
@@ -247,7 +244,9 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         });
         let runs: Vec<_> = left
             .iter()
-            .filter(|(name, _)| name.starts_with("curve_face_end_run"))
+            .filter(|&(&name, _)| {
+                <geom_brep::EndRunRead as geom_core::decision::Decision>::of(name).is_some()
+            })
             .collect();
         assert!(runs.is_empty(), "gate {:?}: {left:?}", gate.is_ok());
     });

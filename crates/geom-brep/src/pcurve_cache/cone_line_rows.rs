@@ -1,5 +1,5 @@
 //! **A line on a cone** (D3's lane choice on the cone's ruling reading,
-//! `pcurve_cone_chart_nappe`): a ruling whose nappe reading lands in band
+//! `ChartClass::ConeNappe`): a ruling whose nappe reading lands in band
 //! (its anchor at the apex's height within the band) takes the projected
 //! image, whose check-4 incidence term is [`projected::line_off_cone_form`]
 //! converted on the cone's lever; a line definitely off ends as its
@@ -22,20 +22,20 @@ fn cone(half_angle: f64) -> Surface<f64> {
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
 /// The generator of `surface`'s nappe `sigma` at azimuth `phi`, and the
 /// cone's outward normal there, in the world.
 fn generator(surface: &Surface<f64>, phi: f64, sigma: f64) -> (Vec3<f64>, Vec3<f64>) {
-    let Surface::Cone { half_angle, .. } = *surface else {
+    let Surface::Cone { slope, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
     };
     let Some((_, e)) = projected::chart_frame(surface) else {
         unreachable!("a cone has a frame")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let radial = e[0] * phi.cos() + e[1] * phi.sin();
     (
         (radial * sa + e[2] * ca) * sigma,
@@ -47,16 +47,13 @@ fn generator(surface: &Surface<f64>, phi: f64, sigma: f64) -> (Vec3<f64>, Vec3<f
 /// it at height `h` (along the axis from the apex), lifted `off` along the
 /// cone's normal, at unit speed.
 fn ruling(surface: &Surface<f64>, phi: f64, sigma: f64, h: f64, off: f64) -> Curve3<f64> {
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = *surface
-    else {
+    let Surface::Cone { frame, slope, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
     };
     let apex = frame.origin();
     let (g, n) = generator(surface, phi, sigma);
     Curve3::line(
-        apex + g * (h / half_angle.cos()) + n * off,
+        apex + g * (h / slope.cos()) + n * off,
         geom::stated_direction(g),
     )
 }
@@ -289,7 +286,7 @@ fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
         )
         .unwrap_or_else(|e| panic!("[{t0}, {t1}]: check 4's terms: {e:?}"));
-        let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
+        let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
         // Each part's form carries its rounding charge, at most the
         // whole segment's over the lever's least value, at its start.
         let charge = geom_core::rounding_charge(

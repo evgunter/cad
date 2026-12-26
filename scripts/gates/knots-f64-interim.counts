@@ -42,9 +42,15 @@ crates/geom 200
 # (curve_face/composite.rs's composite_rows) retire: the table's arm
 # cuts the carrier's held knots and weights at the scalar (INSIDE, the
 # face door's spline arm).
-crates/geom-brep 220
+# geom-brep 220 -> 219: patch_bound's composite nets take their row count
+# from the net held and not from the knots (SCALAR).
+# geom-brep 219 -> 218: the exact rule's node reads through the one located
+# collapse, which borrows its knots, and not through a reader of its own.
+crates/geom-brep 218
 crates/geom-core 18
-crates/mesh 27
+# mesh 27 -> 26: a rational carrier's second-order bound has no degree
+# ceiling to read the knots for (QUAD, the quotient statement).
+crates/mesh 26
 crates/step-export 9
 # step-import 39 -> 37: recognize.rs's chart_flipped reads the patch's
 # midpoint jet through patch_jet_mid, the plane arm's one reader (EXCH).
@@ -66,5 +72,8 @@ demos/tour 2
 # the copies an interim read leaves behind. A ratchet too; S5 states where
 # it ends.
 holders:crates/geom 2
-holders:crates/geom-brep 13
+# geom-brep 13 -> 14: a collapse located on its direction borrows the
+# direction's knot slice for the one read (props/quad/net.rs's Located),
+# where four readers located it apart; it keeps no copy.
+holders:crates/geom-brep 14
 holders:crates/geom-core 27

@@ -67,22 +67,23 @@
 //!   the overlap (`separating`, reaches along directions that
 //!   turn with the operands) parts the pair.
 //! - the glue door (`boolean::glue`) only PRUNES: a face pair whose
-//!   boxes clear is never asked, and whether two faces lie on one
-//!   carrier is decided by the carrier ladder through `Decide`, so a
-//!   bigger box costs exact work there and decides nothing.
+//!   boxes clear is never asked. Whether two faces lie on one carrier is
+//!   decided by the carrier ladder, and whether two that do meet each other
+//!   by `census::one_carrier`, both through `Decide`. So a bigger box costs
+//!   exact work there and decides nothing.
 //! - `separation` GRANTS on non-overlap — `Ok(())` IS the
 //!   disjointness certificate — so a bigger box refuses a placement
 //!   pair that is genuinely separated.
 //! - `boolean::ops`'s sphere-extent fallback refuses typed unless the
 //!   ball's certified extent CLEARS the face's box (the same
-//!   `face_rows` box), so a bigger box
+//!   `FaceRow`'s), so a bigger box
 //!   turns a separated sphere × approximated-face pair into
 //!   `CurvedBooleanUnsupported`, and a plane face's boundary-edge box
 //!   met by a section circle's box ([`circle_box`], the circle's own
 //!   extent) into `FallbackExtentUnsupported` unless the narrow phase
 //!   parts the edge and the circle.
 //! - `boolean::ops`'s section certificate (`walk_pairs` over the boxes
-//!   `face_rows` builds once per face, taken by `section_pairs` on both
+//!   the operands hold, read by `section_pairs` on both
 //!   paths and by `sphere_faces_apart`, the sphere-extent fallback's
 //!   reading of a crossing sphere pair's faces) EXAMINES every pair
 //!   whose two face boxes overlap and the narrow phase does not part,
@@ -107,8 +108,8 @@
 //!   (a box, direction or depth gap), and costs probes, never a wrong
 //!   clear (`bool4r1_probes::probe_d`).
 //! - `census::depth_gap`, arm 1's clear on a gap in depth, GRANTS: it
-//!   reads each face's cover's distance range from an axis or a centre
-//!   ([`face_cover`]), and its boundary's
+//!   reads each face's cover's range about an axis, a centre or a circle
+//!   or off a cone's line ([`face_cover`]), and its boundary's
 //!   ([`boundary_cover`](crate::cover::boundary_cover)) where a
 //!   plane face's least lies on it. A cover that holds more than its
 //!   face can only raise a face's greatest depth and lower its least,
@@ -189,10 +190,11 @@
 //!   (`geom_brep::Reach`'s module docs); the cover is the face's reach
 //!   there to its constructions' looseness, as its boundary edges'
 //!   covers are. A cover TIGHTER than its face is the unsound direction.
-//! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
+//! - the carrier doors' face ball (`face_balls::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
-//!   refuses its pair (`PairUnread::Extent`).
+//!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
+//!   compared whole, over no ball.
 //! - the tangent witness's span (`boolean::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
@@ -209,11 +211,12 @@
 //!   face's own [`face_cover`], met toward each face of the box it reaches
 //!   past with the face's support that way (`face_reach_along`): a looser
 //!   cover refuses a body that lies
-//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover that
-//!   or support that held less than its face would admit a body past the
-//!   box, since stage 2 admits on the lesser of the two: that is the soundness the torus window's open
-//!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
-//!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
+//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover or
+//!   support that held less than its face would admit a body past the
+//!   box, since stage 2 admits on the lesser of the two: that is why the
+//!   torus window reads which side of its loop the face is on, and gives
+//!   a clockwise face, the complement, no rectangle
+//!   (`crate::cover`'s `is_bounded_side`). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
 //!   from below through `geom_brep::edge_coordinate_along_below`, which
 //!   reads NO looseness (on a line the cover's box is its segment's, at
@@ -267,7 +270,7 @@
 use bvh::Aabb;
 use geom::cover::Cover;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::{Band, Bounds, Decide, Point3, Vec3};
+use geom_core::{Band, Bounds, Decide, Point3};
 
 use crate::body::Body;
 use crate::cover::{edge_cover, face_cover};
@@ -278,7 +281,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// against the sweep's accept conditions in `reduce`):
 ///
 /// - an event point classifies ON the face plane / boundary only
-///   within `band.zero()` (`bool_vertex_face_side`, `contfp`'s
+///   within `band.zero()` (`VertexFaceRead`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
 ///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
@@ -344,16 +347,6 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
     cover
         .as_ref()
         .map_or_else(|_| Aabb::poison(), |c| c.aabb(pad))
-}
-
-/// A vector's three brackets: the key the narrow phase's axis set
-/// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
-/// are one direction to the bracket, and a candidate dropped as one
-/// only costs the reading along it.
-// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
-// equality to drop a repeated or opposed candidate axis, and stop
-pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
-    [v.x, v.y, v.z].map(|c| (certified_lo(c), certified_hi(c)))
 }
 
 /// The padded box of a full circle ([`crate::separating::Circle`]): its
@@ -436,16 +429,16 @@ pub(crate) mod tests {
     use crate::cover::*;
     use geom::cover::BoxAxes;
     use geom::cover::{Cover, CoverSpan, ParamWindow};
-    use geom_core::UnitVec3;
     use geom_core::exact::Dd;
+    use geom_core::{UnitVec3, Vec3};
 
     use crate::entity::LoopBoundary;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use geom::Curve3;
     use geom::Surface;
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::Point3;
     use geom_core::{Interval, Tol};
-    use geom_core::{Point3, Vec3};
 
     /// The pad every row boxes with — the sweep's own, so a row that
     /// only passes because of a generous pad would have to say so.
@@ -628,7 +621,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -819,7 +812,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(wall, plane),
                         selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, z)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1594,7 +1587,7 @@ pub(crate) mod tests {
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1800,7 +1793,7 @@ pub(crate) mod tests {
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1851,7 +1844,7 @@ pub(crate) mod tests {
             };
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1946,7 +1939,7 @@ pub(crate) mod tests {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
@@ -2081,22 +2074,22 @@ pub(crate) mod tests {
         }
     }
 
-    /// The chart window a face's own stored caches state — the SAME
-    /// walk `face_box` runs, entered here so a row can see the window
-    /// itself. Not a second spelling: both go through
-    /// [`face_window_steps`] and [`periodic_chart_window`].
+    /// The window of a torus face's outer-loop rectangle, folded with no
+    /// reading of its side: `face_box` reaches the same fold
+    /// ([`face_window_steps`], [`window_over`]) through
+    /// `bounded_chart_window`.
     fn read_window(
         body: &Body<f64>,
         face: FaceKey,
         major: f64,
         minor: f64,
-    ) -> Option<TorusWindowPair<f64>> {
-        periodic_chart_window(
+    ) -> Option<(geom::cover::ParamWindow<f64>, geom::cover::ParamWindow<f64>)> {
+        window_over(
             &face_window_steps(body, face),
             ChartChannels::ring(major, minor),
             band_allowance(),
         )
-        .and_then(ChartWindow::both)
+        .and_then(|w| w.rectangle())
     }
 
     /// The allowance the face cover's torus arm hands the window at
@@ -2137,8 +2130,8 @@ pub(crate) mod tests {
         );
         let steps = face_window_steps(&body, face);
         let ring = ChartChannels::ring(major, minor);
-        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
-            .and_then(ChartWindow::both)
+        let (hu, hv) = window_over(&steps, ring, RowAllowance::none())
+            .and_then(|w| w.rectangle())
             .expect("the wall's hull");
         let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
         let (su, sv) = (PI * eps / (major - minor), PI * eps / minor);
@@ -2223,7 +2216,12 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                        spine,
+                        ax,
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    )),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2252,7 +2250,12 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(major + minor),
+                u_ref,
+            )),
             param_start: u0,
             param_end: u1,
         };
@@ -2320,7 +2323,7 @@ pub(crate) mod tests {
             // them one at a time, on real caches.
             let steps = face_window_steps(&body, face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[steps[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2333,7 +2336,7 @@ pub(crate) mod tests {
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2342,7 +2345,7 @@ pub(crate) mod tests {
                 "that same wall windows as ONE loop"
             );
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone(), ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2352,16 +2355,18 @@ pub(crate) mod tests {
                  pinned on another branch, and the hull would bound neither"
             );
             let b = face_box(&body, face, pad(), witness_band());
-            let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+            // `|axis × ê|` off the other two components: `1 − a²` cancels
+            // where the axis is near `ê`.
+            let reach = |a: f64, b: f64, c: f64| (major + minor) * b.hypot(c) + minor * a.abs();
             agrees_with_the_rule(
                 &b,
                 &Aabb {
-                    min_x: center.x - reach(axis.x) - pad(),
-                    min_y: center.y - reach(axis.y) - pad(),
-                    min_z: center.z - reach(axis.z) - pad(),
-                    max_x: center.x + reach(axis.x) + pad(),
-                    max_y: center.y + reach(axis.y) + pad(),
-                    max_z: center.z + reach(axis.z) + pad(),
+                    min_x: center.x - reach(axis.x, axis.y, axis.z) - pad(),
+                    min_y: center.y - reach(axis.y, axis.z, axis.x) - pad(),
+                    min_z: center.z - reach(axis.z, axis.x, axis.y) - pad(),
+                    max_x: center.x + reach(axis.x, axis.y, axis.z) + pad(),
+                    max_y: center.y + reach(axis.y, axis.z, axis.x) + pad(),
+                    max_z: center.z + reach(axis.z, axis.x, axis.y) + pad(),
                 },
                 major,
                 &format!("the lone-circle face's box (forward={forward})"),
@@ -2419,16 +2424,17 @@ pub(crate) mod tests {
              not narrow to {full:?}"
         );
         let b = face_box(&body, face, pad(), witness_band());
-        let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+        // Its axis is `ẑ`.
+        let (across, along) = (major + minor, minor);
         agrees_with_the_rule(
             &b,
             &Aabb {
-                min_x: -reach(0.0) - pad(),
-                min_y: -reach(0.0) - pad(),
-                min_z: -reach(1.0) - pad(),
-                max_x: reach(0.0) + pad(),
-                max_y: reach(0.0) + pad(),
-                max_z: reach(1.0) + pad(),
+                min_x: -across - pad(),
+                min_y: -across - pad(),
+                min_z: -along - pad(),
+                max_x: across + pad(),
+                max_y: across + pad(),
+                max_z: along + pad(),
             },
             major,
             "the partly cached face's box",
@@ -3134,8 +3140,9 @@ pub(crate) mod tests {
 
     /// **An edge's cover holds its end vertices where they stand off its
     /// carrier.** A vertex sits on its edge's carrier only to the edge's
-    /// certification residual, so the edge's region is the carrier's
-    /// cover over its span hulled with its two ends ([`edge_cover_of`]).
+    /// certification residual, so a straight edge's region is the segment
+    /// between its two ends, and a curved one's its carrier's cover over its
+    /// span hulled with them ([`edge_cover_of`]).
     /// Here the ends of a unit segment and of a quarter circle stand
     /// `3e-11` off their carriers, across their plane: the box read off
     /// the edge's cover holds both, where the carrier's cover alone
@@ -3394,7 +3401,9 @@ pub(crate) mod tests {
         let mut boxed = 0;
         for &c in &centres {
             for &aim in &aims {
-                let frame = BoxAxes::aimed(UnitVec3::new(aim, "aim", band).unwrap());
+                let frame = BoxAxes::aimed(
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap(),
+                );
                 let rows = frame.rows();
                 let iframe: BoxAxes<Interval> =
                     BoxAxes::Rows([ivv(rows[0]), ivv(rows[1]), ivv(rows[2])]);
@@ -3810,14 +3819,21 @@ pub(crate) mod tests {
         let band = witness_band();
         for t in [1e-12f64, 1e-9, 1e-8, 1e-7, 1e-4, 1e-2] {
             let tilted = Vec3::new(t.sin(), 0.0, t.cos());
-            let unit = UnitVec3::new(tilted, "boxes_test_axis", band).unwrap();
+            let unit =
+                UnitVec3::new(tilted, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (u_ref, _) = tilted.orthonormal_basis();
             let room = r * t.sin();
             let z = Vec3::unit_z();
             let slab = Cover::slab(origin, unit, r, ParamWindow::new(0.0, 0.0)).unwrap();
             // The cone's axis point at `h = r` is `r·cos t` up, read to
             // an ulp of `r`.
-            let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
+            let cone = Cover::frustum(
+                origin,
+                unit,
+                geom::ConeSlope::fixture(1.0),
+                ParamWindow::new(r, r),
+            )
+            .unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
             let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();
@@ -3859,7 +3875,7 @@ pub(crate) mod tests {
             Vec3::new(-0.8, 0.2, 0.55),
             Vec3::new(0.6, 0.7, -0.4),
         ] {
-            let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+            let n = UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
             let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&BoxAxes::aimed(n));
             let (t0, t1) = curve.params();
             for i in 0..=20_000 {
@@ -3901,7 +3917,8 @@ pub(crate) mod tests {
                 Vec3::new(0.6, 0.7, -0.4),
                 Vec3::new(1.0, 0.0, 0.0),
             ] {
-                let n = UnitVec3::new(aim, "boxes_test_axis", band).unwrap();
+                let n =
+                    UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band).unwrap();
                 let frame = BoxAxes::aimed(n);
                 let rows = frame.rows();
                 let (lo, hi) = edge_cover(&body, edge).unwrap().box_in(&frame);
@@ -4103,7 +4120,7 @@ pub(crate) mod sphere_rect_rows {
     use super::{face_box, face_cover};
     use crate::body::Body;
     use crate::construction::{FaceSurface, MefSite, MevSite};
-    use crate::entity::{EntityId, FaceKey, GeomRef, LoopBoundary};
+    use crate::entity::{EntityId, FaceKey, LoopBoundary};
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
     use geom::cover::BoxAxes;
@@ -4158,7 +4175,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4325,7 +4342,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4462,7 +4479,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: -half,
                 param_end: half,
             }
@@ -4573,8 +4590,10 @@ pub(crate) mod sphere_rect_rows {
             Vec3::new(0.2, -0.7, 0.6),
         ] {
             let aim = aim * (1.0 / aim.norm());
-            let frame =
-                BoxAxes::aimed(geom_core::UnitVec3::new(aim, "sphere_rect_rows", band).unwrap());
+            let frame = BoxAxes::aimed(
+                geom_core::UnitVec3::new(aim, geom_core::test_support::StandIn::Reading, band)
+                    .unwrap(),
+            );
             let (lo, _) = face_cover(&body, face, band).unwrap().box_in(&frame);
             let (_, hi) = crate::census::face_reach_in(&body, face, band, &frame).unwrap();
             close(&format!("the reach along {aim:?}"), (lo.x, hi.x), aim);
@@ -4670,7 +4689,7 @@ pub(crate) mod sphere_rect_rows {
                         pair: geom_brep::SurfacePair::new(sphere, plane),
                         selector: geom_brep::CurveSelector::Witness(witness),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 }
@@ -4773,21 +4792,136 @@ pub(crate) mod sphere_rect_rows {
         (body, north, south)
     }
 
+    /// **A zone on two seamless rims reads both loops**: its cover holds
+    /// it from rim to rim, and stops there.
+    ///
+    /// *Breaks if* the latitudes, or the turns the poles are read off, are
+    /// the first loop's alone.
+    #[test]
+    fn a_seamless_zone_lies_between_its_two_rims() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let world = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        for (h0, hc) in [(-0.5, 0.3), (0.3, 0.8), (0.4, -0.7), (-0.2, -0.9)] {
+            let (mut body, zone, _) = strut_cap_unminted(
+                Point3::origin(),
+                1.0,
+                world,
+                (h0, hc),
+                (true, true),
+                true,
+                tol,
+            );
+            let strut = body
+                .edges()
+                .find(|(_, e)| {
+                    body.get_curve_geom(e.curve)
+                        .and_then(|c| c.certified())
+                        .is_some_and(|c| matches!(c.carrier(), Curve3::Circle(c) if c.frame().axis().z.abs() < 0.5))
+                })
+                .map(|(_, e)| (e.he_plus, e.he_minus))
+                .expect("the strut");
+            body.kemr(strut.0, strut.1).unwrap();
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            assert_eq!(body.face(zone).unwrap().record().rings.len(), 1);
+            let (lo, hi) = face_cover(&body, zone, band)
+                .unwrap()
+                .box_in(&BoxAxes::World);
+            let (want_lo, want_hi) = (f64::min(h0, hc), f64::max(h0, hc));
+            let slack = 1e-12 + 8.0 * tol.eps();
+            assert!(
+                (want_lo - slack..=want_lo).contains(&lo.z)
+                    && (want_hi..=want_hi + slack).contains(&hi.z),
+                "zone {h0}..{hc}: the cover spans [{}, {}]",
+                lo.z,
+                hi.z
+            );
+        }
+    }
+
+    /// **A face's window is its outer loop's, whatever ring it has**: a
+    /// patch with a smaller one cut from its middle covers what the whole
+    /// patch does. The ring is the smaller patch's far face's loop, hung
+    /// on the larger face as `kfmrh` would hang it.
+    ///
+    /// *Breaks if* the ring is folded, or is read as the outer loop.
+    #[test]
+    fn a_ringed_patch_is_covered_as_its_outer_loop_is() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, patch) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
+        let (hole, middle) = sphere_zone_sheet((0.6, 0.9), (-0.1, 0.1), tol);
+        let of = |body: &Body<f64>, face| {
+            let (lo, hi) = face_cover(body, face, band)
+                .unwrap()
+                .box_in(&BoxAxes::World);
+            [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+        };
+        let whole = of(&body, patch);
+        let around = hole
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != middle)
+            .expect("the far face");
+        let keys = crate::instance::graft_disjoint_all_keyed(&mut body, &hole).unwrap();
+        let ring = body.faces[keys.face(around).unwrap()].outer;
+        body.faces[patch].rings.push(ring);
+        body.loops[ring].face = patch;
+        assert_eq!(of(&body, patch), whole);
+        // The control: the ring's own patch is narrower.
+        let inner = of(&hole, middle);
+        assert!(whole[0] < inner[0] && inner[3] < whole[3], "{inner:?}");
+    }
+
+    /// **The complement of a patch off both poles reads no window**: its
+    /// one loop closes in the chart as the patch's does, and the face holds
+    /// both poles and the patch's antipode.
+    ///
+    /// *Breaks if* the loop's area is read without the face's sense.
+    #[test]
+    fn the_rest_of_a_sphere_about_a_patch_covers_the_ball() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, patch) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
+        // The sheet's two faces are the patch from either side; the first,
+        // sensed the other way, is what the patch leaves of the sphere.
+        let rest = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != patch)
+            .expect("the rest");
+        body.set_face_sense(rest, geom_brep::FaceSense::AGAINST)
+            .unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        let (lo, hi) = face_cover(&body, rest, band)
+            .unwrap()
+            .box_in(&BoxAxes::World);
+        assert!(
+            lo.x <= -1.0
+                && lo.y <= -1.0
+                && lo.z <= -1.0
+                && hi.x >= 1.0
+                && hi.y >= 1.0
+                && hi.z >= 1.0,
+            "the rest of the sphere, read as {lo:?}..{hi:?}"
+        );
+    }
+
     /// **A strut never stands in for a rim.** A cap that wraps the
     /// azimuth alone is bounded by its one rim, `z = −0.5`; a strut
     /// meridian it carries up to `z = 0.3` is a point set of the face,
     /// not a bound on it, and the face reaches the pole `z = 1`. Read
     /// as a level, the strut's tip would end the latitude window at
     /// `z = 0.3`. Every lane's box reaches the pole, under every sense.
-    /// A tip off a pole is no chart singularity of the face, so the
-    /// sphere's side reader places the face on neither side of its rim
-    /// (`boundary_material_sign_holding`), and no lane reads a latitude
-    /// window off this face at all: every box is the ball's.
+    /// The rim winds the chart's axis once, so the face holds the one pole
+    /// on its side of it, and every lane reads the zone from the
+    /// boundary's far latitude to that pole: `z ∈ [−0.5, 1]` for the
+    /// north cap, and for the face its flipped bit states, the south
+    /// remainder with the strut standing off it, `z ∈ [−1, 0.3]`. The
+    /// box is the ball's in `x` and `y`.
     ///
     /// A strut whose tip is the pole itself is the cap's wrap edge, a
-    /// full revolve's seam: the pole it holds at that tip is the datum
-    /// of its side, so every lane reads the zone from the rim to that
-    /// pole, `z ∈ [−0.5, 1]`, the ball's in `x` and `y`. It turns at the
+    /// full revolve's seam, and the zone is the north cap's. It turns at the
     /// pole on the face's side, so the cap's bit has to agree with its
     /// winding: stated the other way the strut is outside the face, the
     /// turn is the complement's, and the mint refuses the loop as not
@@ -4818,12 +4952,11 @@ pub(crate) mod sphere_rect_rows {
                     .box_in(&BoxAxes::World);
                 let boxed = face_box(&body, north, 0.0, band);
                 let (clo, chi) = crate::census::face_reach(&body, north, band).unwrap();
-                // Every extreme is the ball's but the pole-tip cap's
-                // floor, its rim: a window read off the wrong side of
-                // the rim `z = −0.5` stops short of the pole `z = 1`,
-                // and a seam's azimuth window short of `x = −1` or of
-                // `y = ±1`.
-                let floor = if hc == 1.0 { -0.5 } else { -1.0 };
+                // A window read off the wrong side of the rim `z = −0.5`
+                // stops short of the face's pole, and a seam's azimuth
+                // window short of `x = −1` or of `y = ±1`.
+                let (floor, top) = if senses.0 { (-0.5, 1.0) } else { (-1.0, hc) };
+                let slack = 1e-12 + 8.0 * Tol::witness().eps();
                 for (lane, lo, hi) in [
                     ("face_cover", [lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]),
                     (
@@ -4839,10 +4972,11 @@ pub(crate) mod sphere_rect_rows {
                 ] {
                     assert!(
                         lo[..2].iter().all(|&l| l <= -1.0)
-                            && (floor - 1e-12..=floor).contains(&lo[2])
-                            && hi.iter().all(|&h| h >= 1.0),
+                            && hi[..2].iter().all(|&h| h >= 1.0)
+                            && (floor - slack..=floor).contains(&lo[2])
+                            && (top..=top + slack).contains(&hi[2]),
                         "strut tip z = {hc}, senses {senses:?}: {lane}'s box {lo:?}..{hi:?} \
-                         is not the face's zone over z = {floor}"
+                         is not the face's zone over z ∈ [{floor}, {top}]"
                     );
                 }
             }
@@ -4915,9 +5049,12 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
-            &["pcurve_envelope", "EnvelopeTerm(Radius)"],
+            &[
+                geom_brep::EnvelopeRead::Envelope.key(),
+                "EnvelopeTerm(Radius)",
+            ],
             || {
                 let tol = Tol::witness();
                 let band = Band::linear(tol).unwrap();
@@ -5068,15 +5205,16 @@ pub(crate) mod sphere_rect_rows {
     }
 
     #[test]
-    fn a_torn_record_under_the_sphere_rect_panics() {
+    fn a_torn_link_under_the_sphere_rect_panics() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let frame = BoxAxes::World;
         let (body, face) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
         let reach = |b: &Body<f64>| face_cover(b, face, band).unwrap().box_in(&frame);
         let (lo, hi) = reach(&body);
+        let slack = 1e-12 + 8.0 * tol.eps();
         assert!(
-            (lo.z + 0.3).abs() < 1e-9 && (hi.z - 0.4).abs() < 1e-9,
+            (lo.z + 0.3).abs() < slack && (hi.z - 0.4).abs() < slack,
             "the sound sheet's reach along its axis is its latitude window, not the ball: \
              [{}, {}]",
             lo.z,
@@ -5087,35 +5225,17 @@ pub(crate) mod sphere_rect_rows {
             panic!("the zone's outer loop is a cycle");
         };
 
-        // The flattening's read: a member's curve.
+        // The window's walk: a member's edge.
         let mut torn = body.clone();
         let edge = torn.get_half_edge(first).unwrap().edge;
-        let curve = torn.get_edge(edge).unwrap().curve;
-        torn.curves.remove(curve);
+        torn.edges.remove(edge);
         let named = format!(
-            "{}'s curve names {}",
-            EntityId::Edge(edge),
-            GeomRef::Curve(curve)
+            "{}'s edge names {}",
+            EntityId::HalfEdge(first),
+            EntityId::Edge(edge)
         );
         assert_torn_op_panics(
-            "face_cover (flattening)",
-            &mut torn,
-            &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| reach(b),
-        );
-
-        // The trim's read alone: a boundary vertex's point.
-        let mut torn = body.clone();
-        let v = torn.get_half_edge(first).unwrap().start;
-        let point = torn.get_vertex(v).unwrap().point;
-        torn.points.remove(point);
-        let named = format!(
-            "{}'s point names {}",
-            EntityId::Vertex(v),
-            GeomRef::Point(point)
-        );
-        assert_torn_op_panics(
-            "face_cover (trim)",
+            "face_cover (the window's walk)",
             &mut torn,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| reach(b),

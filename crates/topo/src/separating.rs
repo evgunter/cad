@@ -12,7 +12,7 @@
 //! - the axis between the two items' anchors (the mean of each item's
 //!   boundary vertices, which move with its body);
 //! - every planar face's outward normal on either operand
-//!   ([`operand_axes`]) — a planar partner's normal, and the turned
+//!   ([`OperandAxes`]) — a planar partner's normal, and the turned
 //!   operand's own axes.
 //!
 //! and reads both items' supports either way along each, off their
@@ -22,7 +22,7 @@
 //!
 //! The one reading of two faces behind a box overlap,
 //! `census::faces_apart`, starts with [`apart`] and reads on past it
-//! with [`apart_by`]; it lives beside the census's depth and in-plane
+//! with [`parted_by`]; it lives beside the census's depth and in-plane
 //! readers, which it also reads, so this module reads no census.
 //!
 //! **Soundness.** Every cover holds its item's locus, so a gap decided
@@ -33,6 +33,10 @@
 //! keeps the caller's conservative verdict.
 
 use geom::cover::{Cover, CoverSpan};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, Unanswered, answered, check_unlogged, read_in_turn, unlogged,
+    unlogged_but_escalations,
+};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
@@ -40,18 +44,28 @@ use crate::entity::{EdgeKey, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
-/// K name: the offset between two items' anchors (metres), before it
-/// is read as a unit axis.
-pub(crate) const PAIR_AXIS: &str = "bool_pair_axis";
-
-/// K name: a planar face's normal, a pure number levered by the face's
-/// extent from below ([`planar_axis`], [`UnitVec3::levered`]), before it
-/// is read as a unit axis.
-pub(crate) const PAIR_NORMAL: &str = "bool_pair_normal";
-
-/// K name: two reaches' gap along a candidate direction, less both
-/// items' pads (metres).
-pub(crate) const PAIR_GAP: &str = "bool_pair_gap";
+geom_core::decisions! {
+    /// Whether a direction holds two items apart.
+    pub enum SeparatingRead {
+        /// The two anchors stand apart.
+        Axis,
+        /// A face's normal has a length.
+        Normal,
+        /// The two stand apart along the direction.
+        Gap,
+        /// Some direction holds the two apart ([`parted_by`]'s answer).
+        Apart,
+        /// Some direction holds one no lower than the other ends
+        /// ([`part_no_deeper`]'s answer).
+        NoDeeper,
+        /// Two candidate axes are one direction.
+        ///
+        /// How far two candidate axes part two points of the faces they
+        /// were read off (metres): the sine between them at those faces'
+        /// reach.
+        SameAxis,
+    }
+}
 
 /// One item a reach is read for: a face, an edge (the sweep's piercing
 /// side), or a full circle or ball no body holds (the extent scan's
@@ -98,52 +112,83 @@ impl<T: Real> Circle<T> {
     }
 }
 
-/// The outward normal of every planar face of `a` and of `b`
-/// ([`planar_axis`]): the candidate axes that turn with the operands.
-/// One the band cannot read, or a face with no certified boundary edge, is left out,
-/// which only drops a candidate. So is one whose `key` is a kept axis's, or its
-/// negation's: a gap along `−n` is the gap along `n` (a box's six faces
-/// give three axes). That merge is exact-identity de-duplication of one
-/// computed value, with no tolerance, and never a predicate: it drops
-/// only an axis whose gaps were already read, so no verdict depends on
-/// it, though which axes are read does (two normals a hair apart are
-/// two axes).
-fn operand_axes<T: Decide>(
-    a: &Body<T>,
-    b: &Body<T>,
-    band: Band,
-    key: AxisKey<T>,
-) -> Vec<UnitVec3<T>> {
-    let faces = a.faces().map(|(f, _)| (a, f));
-    face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band, Some(key))
-}
-
-/// [`operand_axes`] over any faces: each planar face's outward normal
-/// ([`planar_axis`]), one axis per `key` up to sign. With no `key` (a
-/// scalar that carries no bracket) every normal is kept, so a direction
-/// and its negation may both be read: a second read of one span, which
-/// no verdict depends on.
+/// **The candidate axes `faces` give**: each planar face's outward
+/// normal ([`planar_axis`]), one axis per direction. One the band cannot
+/// read, or a face with no certified boundary edge, is left out, which
+/// only drops a candidate.
+///
+/// **Two normals are one direction where the sine between them, levered
+/// at the diameter of a ball about the faces given ([`reach`]), reads
+/// Zero.** The sine is blind to sign, and so is a gap: along `−n` it is
+/// the gap along `n`. The earlier normal is kept, and each later one is
+/// read against the kept ones alone, so no chain of near pairs merges
+/// two axes that are not themselves near. Undecided keeps both.
+///
+/// **What a merge can move.** The gap of two items along an axis is
+/// `(q − p)·n` for a point of each, so for two items in the ball it
+/// moves by at most ε (to second order in the angle) between the axis
+/// dropped and the one kept. A pair parted by less than that past the
+/// band can read "not apart", and never the other way: a gap decided
+/// along any axis is the certificate, so the merge is taken off the log
+/// (ledger row F61).
+///
+/// **Where the set is the same at every scalar**: over a nominal
+/// (zero-width) box, but for a sine on the band's own edge. Over a wide
+/// box it is the witness's where the symbolic tier proves the merged
+/// normals one direction. Where it proves nothing (a plain enclosure, a
+/// spent budget, a true tilt under ε), the leaf keeps axes its witness
+/// merges.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F61): an undecided sine keeps both axes, each sound to read"
+)]
 pub(crate) fn face_axes<'b, T: Decide + 'b>(
     faces: impl IntoIterator<Item = (&'b Body<T>, FaceKey)>,
     band: Band,
-    key: Option<AxisKey<T>>,
 ) -> Vec<UnitVec3<T>> {
-    let mut axes: Vec<UnitVec3<T>> = Vec::new();
-    let mut kept: Vec<[(f64, f64); 3]> = Vec::new();
-    for (body, face) in faces {
-        let Some(unit) = planar_axis(body, face, band) else {
-            continue;
-        };
-        if let Some(key) = key {
-            let (plus, minus) = (key(unit.get()), key(-unit.get()));
-            if kept.iter().any(|k| *k == plus || *k == minus) {
-                continue;
-            }
-            kept.push(plus);
-        }
-        axes.push(unit);
+    let (planar, faces): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .map(|(body, face)| (planar_axis(body, face, band), (body, face)))
+        .unzip();
+    let normals: Vec<UnitVec3<T>> = planar.into_iter().flatten().collect();
+    if normals.len() < 2 {
+        return normals;
     }
-    axes
+    let Some(lever) = reach(&faces) else {
+        return normals;
+    };
+    let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
+        let parted = Margin::levered(n.get().cross(k.get()).norm(), lever);
+        matches!(
+            check_unlogged(SeparatingRead::SameAxis, parted.value(), band, "F61"),
+            Ok(Sign::Zero)
+        )
+    };
+    unlogged("F61", || {
+        let mut kept: Vec<UnitVec3<T>> = Vec::new();
+        for n in normals {
+            if !kept.iter().any(|&k| one_direction(n, k)) {
+                kept.push(n);
+            }
+        }
+        kept
+    })
+}
+
+/// The diameter of a ball about `faces`: it holds the region of each
+/// one that its carrier and boundary bound
+/// ([`crate::cover::face_ball_unproven`]), a sphere's face with its
+/// whole ball. A face they do not bound is left out. The ball need not
+/// hold the cover of a spline edge between two curved faces, whose net
+/// may reach past both, so what a merge moves there is ε scaled by how
+/// far past it reaches. `None` where no face is bounded.
+fn reach<T: Decide>(faces: &[(&Body<T>, FaceKey)]) -> Option<geom_core::Lever<T>> {
+    let balls: Vec<_> = faces
+        .iter()
+        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the sine longer and merges fewer axes, so more are read
+        .filter_map(|&(body, face)| crate::cover::face_ball_unproven(body, face))
+        .collect();
+    Some(geom_brep::ExtentBall::enclosing(&balls)?.diameter())
 }
 
 /// The world's axes, the directions a world box reads.
@@ -170,52 +215,56 @@ pub(crate) fn planar_axis<T: Decide>(
     let n = crate::face_normal::face_outward_normal(body, face)?;
     // cover-reader: refuses — the face's boundary edges' extents from below lever whether its normal has a length, decided positive: a shorter arm only refuses a normal, never admits one the face's full extent would not
     let arm = crate::cover::face_extent_below(body, face)?;
-    UnitVec3::levered(n.vec(), PAIR_NORMAL, band, arm).ok()
+    UnitVec3::levered(n.vec(), SeparatingRead::Normal, band, arm).ok()
 }
 
-/// What [`operand_axes`] compares two axes by: two equal keys are one
-/// axis. The bracket lane's (`boxes::axis_key`), handed in by a caller
-/// that reads brackets, so this module decides and does not bracket.
-pub(crate) type AxisKey<T> = fn(Vec3<T>) -> [(f64, f64); 3];
-
-/// **One operand pair's candidate axes** ([`operand_axes`]), read on
-/// first use and then shared by every item pair the caller asks about,
-/// so a stage that reads many pairs walks the operands' faces once. An
-/// all-planar operation whose world boxes never overlap reads none.
+/// **One operand pair's candidate axes** ([`face_axes`] over every face
+/// of both), read on first use and then shared by every item pair the
+/// caller asks about, so a stage that reads many pairs walks the
+/// operands' faces once. An all-planar operation whose world boxes never
+/// overlap reads none.
 ///
 /// Every candidate direction is sound to read (the certificate is the
 /// gap along it), so a stage whose bodies are split between two reads
 /// keeps the first read's axes: the split faces lie on the carriers
 /// that gave them.
-pub(crate) struct OperandAxes<T: Real> {
-    axes: std::cell::OnceCell<Vec<UnitVec3<T>>>,
-    key: AxisKey<T>,
-}
+///
+/// **They leave no verdict**, so that the first pair to ask holds none a
+/// later one lacks: they are the directions proposed, and what a pair
+/// rests on is the gap decided along one (ledger row F61). A normal the
+/// band did not read does leave its escalation: a narrower box may read
+/// it, and offer the direction. So they are no
+/// [`Kept`](crate::kept_reading::Kept), whose reading a pair does rest on,
+/// and which leaves it with the first asker that the record keeps.
+pub(crate) struct OperandAxes<T: Real>(std::cell::OnceCell<Vec<UnitVec3<T>>>);
 
 impl<T: Decide> OperandAxes<T> {
-    /// Not yet read; `key` compares two axes.
-    pub(crate) fn new(key: AxisKey<T>) -> Self {
-        Self {
-            axes: std::cell::OnceCell::new(),
-            key,
-        }
+    /// Not yet read.
+    pub(crate) fn new() -> Self {
+        Self(std::cell::OnceCell::new())
     }
 
     /// The axes of the pair `a`, `b`: read now on the first call, and
     /// the first call's thereafter.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F61): the directions proposed to every pair, read once for all of them"
+    )]
     pub(crate) fn of(&self, a: &Body<T>, b: &Body<T>, band: Band) -> &[UnitVec3<T>] {
-        self.axes.get_or_init(|| operand_axes(a, b, band, self.key))
+        self.0.get_or_init(|| {
+            let faces = a.faces().map(|(f, _)| (a, f));
+            let faces = faces.chain(b.faces().map(|(f, _)| (b, f)));
+            unlogged_but_escalations("F61", || face_axes(faces, band), |_| true)
+        })
     }
 }
 
-/// Whether `x`'s item and `y`'s item are certainly apart: their reaches,
-/// each widened by `pad`, separate along the axis between their anchors
-/// or along one of `axes` ([`operand_axes`]).
+/// Whether `x`'s item and `y`'s item are certainly apart: [`parted`],
+/// with a reading refused as good as none that parts them.
 ///
 /// # Panics
 ///
-/// As [`crate::cover::face_cover`]: each item is one the caller read
-/// out of its body, and a torn hop past it is a kernel bug.
+/// As [`parted`].
 pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     x: (&Body<T>, Item<T>),
     y: (&Body<T>, Item<T>),
@@ -223,116 +272,219 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> bool {
-    apart_by(x, y, axes, pad, band, &|body, f, _| {
-        // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
-        crate::cover::face_cover(body, f, band).ok()
-    })
+    parted(x, y, axes, pad, band) == Some(true)
 }
 
-/// A face's cover read along an aim: [`crate::cover::face_cover`], or
-/// [`crate::cover::face_cover_toward`], which reads one more constraint
-/// off the aim. `None` for a face with no cover.
-pub(crate) type FaceCoverAlong<'r, T> =
-    dyn Fn(&Body<T>, FaceKey, UnitVec3<T>) -> Option<Cover<T>> + 'r;
-
-/// [`apart`], with each face's cover along a direction read by
-/// `face_cover`.
+/// **Whether `x`'s item and `y`'s item are apart**: their reaches,
+/// each widened by `pad`, separate along the axis between their anchors
+/// or along one of `axes` ([`face_axes`]). An item's cover holds in every
+/// frame, so each side's is read once for all the directions. `Some(false)`
+/// where each direction was read and none parts the two (a margin in band
+/// leaves its escalation), and `None` where an item has no cover, so that
+/// nothing was read.
 ///
 /// # Panics
 ///
-/// As [`apart`], and as `face_cover`.
-pub(crate) fn apart_by<T: Decide>(
+/// As [`crate::cover::face_cover`]: each item is one the caller read
+/// out of its body, and a torn hop past it is a kernel bug.
+pub(crate) fn parted<T: geom_brep::ScalarLanes>(
+    x: (&Body<T>, Item<T>),
+    y: (&Body<T>, Item<T>),
+    axes: &[UnitVec3<T>],
+    pad: f64,
+    band: Band,
+) -> Option<bool> {
+    let held = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
+    let of_x = |_| held.0.get_or_init(|| cover(x.0, x.1, band)).clone();
+    let of_y = |_| held.1.get_or_init(|| cover(y.0, y.1, band)).clone();
+    parted_by(x, y, axes, pad, band, (&of_x, &of_y))
+}
+
+/// **Every reading `true`**, read in turn to the first that is not: that
+/// one's answer, `None` where it refused.
+pub(crate) fn every(readings: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    readings
+        .into_iter()
+        .find(|read| *read != Some(true))
+        .unwrap_or(Some(true))
+}
+
+/// One item's cover, read along an aim: its plain cover ([`cover`]), or
+/// for a face one that reads one more constraint off the aim
+/// ([`crate::cover::face_cover_toward`]). `None` for an item with none.
+pub(crate) type CoverAlong<'r, T> = dyn Fn(UnitVec3<T>) -> Option<Cover<T>> + 'r;
+
+/// [`parted`], with each side's cover along a direction read by its own of
+/// `covers`, `x`'s first.
+///
+/// **One question, its directions tried in turn**: the record holds its
+/// answer (`SeparatingRead::Apart`) and none of the directions tried, so a
+/// wide box that tries more of them than its members do leaves the record
+/// they leave. Where none parts the two and one did not decide, the record
+/// holds that escalation instead, and a narrower box may decide it.
+///
+/// # Panics
+///
+/// As [`parted`], and as `covers`.
+pub(crate) fn parted_by<T: Decide>(
     (x, xi): (&Body<T>, Item<T>),
     (y, yi): (&Body<T>, Item<T>),
     axes: &[UnitVec3<T>],
     pad: f64,
     band: Band,
-    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
-    face_cover: &FaceCoverAlong<'_, T>,
-) -> bool {
-    let between = match (anchor(x, xi), anchor(y, yi)) {
-        (Some(p), Some(q)) => UnitVec3::new(q - p, PAIR_AXIS, band).ok(),
-        _ => None,
+    covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
+) -> Option<bool> {
+    // The axis between the two anchors first, then the ones handed in.
+    let anchors = (anchor(x, xi), anchor(y, yi));
+    // Both items are read from one point beside them.
+    let from = anchors.0.or(anchors.1).unwrap_or_else(Point3::origin);
+    let directions = core::iter::once(None).chain(axes.iter().copied().map(Some));
+    let unparted = || Ended {
+        ending: AttemptEnd::Unread,
+        report: (),
     };
-    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
-    between
-        .iter()
-        .chain(axes)
-        .any(|&dir| apart_along(x, xi, y, yi, dir, pad, band, face_cover))
+    // Whether some direction found an item with no cover to read along it.
+    let mut uncovered = false;
+    let read = read_in_turn(SeparatingRead::Apart, directions, |dir| {
+        let dir = match dir {
+            Some(dir) => Some(dir),
+            None => (anchors.0.zip(anchors.1))
+                .and_then(|(p, q)| UnitVec3::new(q - p, SeparatingRead::Axis, band).ok()),
+        };
+        let parts = dir.map(|dir| apart_along(covers, from, dir, pad, band));
+        uncovered |= parts == Some(None);
+        Ok::<_, core::convert::Infallible>(if parts == Some(Some(true)) {
+            Ok(Sign::Positive)
+        } else {
+            Err(unparted())
+        })
+    });
+    match read {
+        Ok(Ok(_)) => Some(true),
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { .. })) => (!uncovered).then_some(false),
+        // reader_door: door — no direction tried parts the two: that answer is recorded here, and one that had no cover to read is the caller's to name
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::Apart, Sign::Negative);
+            (!uncovered).then_some(false)
+        }
+        Err(never) => match never {},
+    }
 }
 
-/// [`apart_by`] along one direction.
-#[allow(clippy::too_many_arguments)] // the pair, the direction, the pad, the band and the cover rule
+/// [`parted_by`] along one direction, each item read from `from`: `None`
+/// where one has no cover.
 fn apart_along<T: Decide>(
-    x: &Body<T>,
-    xi: Item<T>,
-    y: &Body<T>,
-    yi: Item<T>,
+    (x, y): (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
+    from: Point3<T>,
     dir: UnitVec3<T>,
     pad: f64,
     band: Band,
-    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
-    face_cover: &FaceCoverAlong<'_, T>,
-) -> bool {
-    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
-    let (Some((xl, xh)), Some((yl, yh))) = (
-        span_by(x, [xi], dir, face_cover),
-        span_by(y, [yi], dir, face_cover),
-    ) else {
-        return false;
-    };
+) -> Option<bool> {
+    let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
+    let ((xl, xh), (yl, yh)) = (along(x)?, along(y)?);
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
     //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
-    matches!(decide(PAIR_GAP, Margin::of(gap), band), Ok(Sign::Positive))
+    Some(parts(gap, &[Sign::Positive], band))
 }
 
-/// The span of `items` along `dir`: the least and greatest support any
-/// of their covers has there. `None` where an item has no cover, or
-/// there is no item.
+/// Whether the gap between two items' supports along one direction is decided
+/// one of `ways`. One that is not decided parts nothing there.
+fn parts<T: Decide>(gap: T, ways: &[Sign], band: Band) -> bool {
+    let gap = Margin::of(gap).zero_as_read();
+    decide(SeparatingRead::Gap, gap, band).is_ok_and(|sign| ways.contains(&sign))
+}
+
+/// **Whether one of `x`'s and `y`'s items lies no higher than the other
+/// begins along one of `axes`**: the gap between their supports there is
+/// decided zero or positive, so the two share no point past the band, however
+/// they touch. What an item bounds has its supports, so two solids whose
+/// every face is an item hold no material in common.
+///
+/// Where [`apart`] widens each item by the sweep's pad and asks for a gap
+/// past it, this asks of the covers themselves: a touch is what it is for.
+pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
+    (x, xs): (&Body<T>, &[Item<T>]),
+    (y, ys): (&Body<T>, &[Item<T>]),
+    axes: &[UnitVec3<T>],
+    from: Point3<T>,
+    band: Band,
+) -> bool {
+    let directions = axes.iter().copied();
+    let read = read_in_turn(SeparatingRead::NoDeeper, directions, |dir| {
+        let of =
+            |body, items: &[Item<T>]| support_along(body, items.iter().copied(), from, dir, band);
+        let gap = of(x, xs)
+            .zip(of(y, ys))
+            .map(|((xl, xh), (yl, yh))| (yl - xh).max(xl - yh));
+        let no_deeper = |gap| parts(gap, &[Sign::Zero, Sign::Positive], band);
+        Ok::<_, core::convert::Infallible>(if gap.is_some_and(no_deeper) {
+            Ok(Sign::Positive)
+        } else {
+            Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })
+        })
+    });
+    match read {
+        Ok(Ok(_)) => true,
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { .. })) => false,
+        // reader_door: door — no direction read parts the two: that answer is recorded here, and the caller reads the pair on
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::NoDeeper, Sign::Negative);
+            false
+        }
+        Err(never) => match never {},
+    }
+}
+
+/// **The directions two curved carriers touch along**, by their placements
+/// `x` and `y` ([`geom::Surface::frame`]): from one to the other, the same
+/// square to either's axis, and the common perpendicular of the two axes. Two
+/// spheres touch along the first, a sphere and a cylinder or two parallel
+/// cylinders along the second, two crossed cylinders along the last. One the
+/// band cannot orient is left out, which only drops a candidate.
+pub(crate) fn touching_axes<T: Decide>(
+    x: geom::Frame<T>,
+    y: geom::Frame<T>,
+    band: Band,
+) -> Vec<UnitVec3<T>> {
+    let d = y.origin() - x.origin();
+    let square = |v: Vec3<T>, axis: Vec3<T>| v - axis * v.dot(axis);
+    let (u, w) = (x.axis(), y.axis());
+    [d, square(d, u), square(d, w), u.cross(w)]
+        .into_iter()
+        .filter_map(|v| UnitVec3::new(v, SeparatingRead::Axis, band).ok())
+        .collect()
+}
+
+/// The span of `items` along `dir`, read from `from`: the ends of their
+/// covers' ranges there ([`Cover::range_along`]). `None` where an item has no
+/// cover, or there is no item.
 pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
+    from: Point3<T>,
     dir: UnitVec3<T>,
     band: Band,
-) -> Option<(T, T)> {
-    span_by(body, items, dir, &|body, f, _| {
-        // cover-reader: refuses — a face's cover's support along a direction: looser reaches further and closes a separating gap, refusing the grant
-        crate::cover::face_cover(body, f, band).ok()
-    })
-}
-
-/// [`support_along`], with each face's cover read by `face_cover`.
-fn span_by<T: Decide>(
-    body: &Body<T>,
-    items: impl IntoIterator<Item = Item<T>>,
-    dir: UnitVec3<T>,
-    // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
-    face_cover: &FaceCoverAlong<'_, T>,
 ) -> Option<(T, T)> {
     let d = dir.get();
     let mut span: Option<(T, T)> = None;
     for item in items {
-        // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
-        let cover = cover(body, item, dir, face_cover)?;
-        let (lo, hi) = cover.range_along(d);
+        let (lo, hi) = cover(body, item, band)?.range_along(from, d);
         span = Some(span.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
     }
     span
 }
 
-/// An item's cover, a face's by `face_cover` along `dir`; a ball's is
-/// its tube with no spine.
-fn cover<T: Decide>(
-    body: &Body<T>,
-    item: Item<T>,
-    dir: UnitVec3<T>,
-    // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
-    face_cover: &FaceCoverAlong<'_, T>,
-) -> Option<Cover<T>> {
+/// An item's cover; a ball's is its tube with no spine.
+fn cover<T: geom_brep::ScalarLanes>(body: &Body<T>, item: Item<T>, band: Band) -> Option<Cover<T>> {
     match item {
         // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
-        Item::Face(f) => face_cover(body, f, dir),
+        Item::Face(f) => crate::cover::face_cover(body, f, band).ok(),
         // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
         Item::Edge(e) => crate::cover::edge_cover(body, e).ok(),
         Item::Circle(circle) => circle.cover(),
@@ -392,39 +544,242 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{RigidMotion, Tol};
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol};
 
     use super::*;
-    use crate::test_support_fixtures::geometric_cube;
+    use crate::test_support_fixtures::{brick, geometric_cube, mapped_cube};
 
-    /// **The axis merge is exact identity, not a tolerance.** Two copies
-    /// of a cube read three axes, each face's normal merged with its
-    /// copy's and its opposite's; turned by one ulp of a radian, the
-    /// copy's normals are other values and are kept, six in all. Red
-    /// where axes are merged within a tolerance, which would make the
-    /// merge a decision taken outside the funnel.
-    #[test]
-    fn the_axis_merge_keeps_two_normals_one_ulp_apart() {
+    /// The axes read off every face of `a` and of `b`.
+    fn axes_of<T: geom_brep::ScalarLanes>(a: &Body<T>, b: &Body<T>, band: Band) -> usize {
+        OperandAxes::new().of(a, b, band).len()
+    }
+
+    /// A turn by `angle` about `axis`.
+    fn turn<T: Decide>(axis: (f64, f64, f64), angle: T, band: Band) -> RigidMotion<T> {
+        let axis = Vec3::new(axis.0, axis.1, axis.2).map(T::from_f64);
+        let axis = UnitVec3::new(axis, SeparatingRead::Axis, band).unwrap();
+        RigidMotion::rotation(axis, angle).unwrap()
+    }
+
+    /// The axes of a unit cube turned by `angle` and of its copy turned
+    /// there in two steps, so the two round apart, and then by `apart`
+    /// about another axis.
+    fn two_turned_cubes<T: crate::props::AtRestPolicy>(angle: T, apart: f64) -> usize {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let cube = geometric_cube::<f64>(tol).body;
-        let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), PAIR_AXIS, band).unwrap();
-        let turned = crate::transform::transform_rigid(
-            &cube,
-            &RigidMotion::rotation(axis, f64::EPSILON).unwrap(),
-        )
-        .unwrap();
-        let key = crate::boxes::axis_key;
-        assert_eq!(
-            operand_axes(&cube, &cube, band, key).len(),
-            3,
-            "one value, merged"
+        let cube = geometric_cube::<T>(tol).body;
+        let turned = |body: &Body<T>, axis: (f64, f64, f64), by: T| {
+            crate::transform::transform_rigid(body, &turn(axis, by, band)).unwrap()
+        };
+        let (about, step) = ((1.0, 2.0, 3.0), T::from_f64(0.3));
+        let copy = turned(&turned(&cube, about, step), about, angle - step);
+        let copy = turned(&copy, (3.0, -1.0, 2.0), T::from_f64(apart));
+        axes_of(&turned(&cube, about, angle), &copy, band)
+    }
+
+    /// `read` at the scalar a drive's leaves run at, over a wide box.
+    fn leaf<R>(read: impl FnOnce(Sym<Interval>) -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let (lo, hi) = (0.7, 0.701);
+        let symbol = ParamSymbol::new(test_utils::symbol_id("driven"));
+        let over = Interval::from_bounds(lo, hi);
+        with_session(budget, || read(Sym::param_over(symbol, over, lo, hi))).0
+    }
+
+    /// **The axis set is the same at every scalar over a nominal box**:
+    /// two cubes turned alike read three directions, and six where one is
+    /// turned further by far more than the band, at `f64` and at a
+    /// zero-width enclosure. Red where two normals are compared by what
+    /// the scalar's rounding made of them.
+    #[test]
+    fn the_axes_of_a_turned_pair_are_the_same_at_every_scalar() {
+        let eps = Band::linear(Tol::witness()).unwrap().zero();
+        for (apart, axes) in [(0.0, 3), (eps * 1e-2, 3), (eps * 1e3, 6)] {
+            let point = two_turned_cubes::<f64>(0.7, apart);
+            assert_eq!(point, axes, "f64, {apart:e} apart");
+            let enclosed = two_turned_cubes(Interval::from_bounds(0.7, 0.7), apart);
+            assert_eq!(enclosed, axes, "a zero-width enclosure, {apart:e} apart");
+        }
+    }
+
+    /// **A leaf over a wide box merges what is one direction all over
+    /// it**: the same two cubes over a box of turns, at the scalar a
+    /// drive's leaves run at, read the three directions the witness does.
+    /// Red where the merge reads the normals' enclosures apart, which are
+    /// a box wide.
+    #[test]
+    fn a_leafs_box_of_turns_reads_the_axes_its_witness_does() {
+        assert_eq!(leaf(|t| two_turned_cubes(t, 0.0)), 3);
+    }
+
+    /// **What the merge tells apart**, each case five axes: bricks that
+    /// share the axis they are tilted about, and no other.
+    ///
+    /// - A tilt under ε a metre is read at the bricks' reach. Red where
+    ///   the lever is dropped.
+    /// - A tilt the band does not decide keeps both. Red where it merges.
+    /// - Three normals in a row, each within ε of the next at the reach:
+    ///   the second goes into the first and the third stays. Red where a
+    ///   normal is read against one already dropped.
+    #[test]
+    fn the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let tilted = |half: f64, tilt: f64| {
+            let span = (-half, half);
+            let cube = brick::<f64>(span, span, span, tol);
+            crate::transform::transform_rigid(&cube, &turn((0.0, 1.0, 0.0), tilt, band)).unwrap()
+        };
+        let faces = |bodies: &[Body<f64>]| -> usize {
+            let faces = bodies
+                .iter()
+                .flat_map(|b| b.faces().map(move |(f, _)| (b, f)));
+            face_axes(faces, band).len()
+        };
+        let level = tilted(0.5, 0.0);
+        let level_faces: Vec<_> = level.faces().map(|(f, _)| (&level, f)).collect();
+        let at = eps / reach(&level_faces).unwrap().length();
+        for (what, half, tilts) in [
+            ("ε/2 a metre over 100 m", 50.0, &[0.0, 0.5 * eps][..]),
+            ("3ε at the reach, in band", 0.5, &[0.0, 3.0 * at]),
+            ("0.8ε, then 0.8ε", 0.5, &[0.0, 0.8 * at, 1.6 * at]),
+        ] {
+            let bodies: Vec<_> = tilts.iter().map(|&t| tilted(half, t)).collect();
+            assert_eq!(faces(&bodies), 5, "{what}");
+        }
+    }
+
+    /// **A limit, not a rule: over a wide box a leaf may keep axes its
+    /// witness merges.** Each pair reads three axes at `f64`. The
+    /// symbolic tier proves equal normals one direction, not a true tilt
+    /// under ε, whether the two turn with the variable or stand still
+    /// while it drives their size; a plain enclosure proves nothing. A
+    /// count here that falls to three is the limit lifting.
+    #[test]
+    fn a_wide_box_keeps_axes_its_witness_merges() {
+        fn sized<T: crate::props::AtRestPolicy>(size: T, tilt: f64) -> usize {
+            let tol = Tol::witness();
+            let cube = |angle: f64| {
+                let (sin, cos) = T::from_f64(angle).sin_cos();
+                let at = move |x: f64, y: f64, z: f64| {
+                    let p = Point3::new(x, y, z).map(T::from_f64);
+                    let (x, y) = (p.x * cos - p.y * sin, p.x * sin + p.y * cos);
+                    Point3::new(x * size, y * size, p.z * size)
+                };
+                mapped_cube::<T>(at, tol)
+            };
+            axes_of(&cube(0.3), &cube(0.3 + tilt), Band::linear(tol).unwrap())
+        }
+        let tilt = Band::linear(Tol::witness()).unwrap().zero() * 1e-2;
+        assert_eq!(two_turned_cubes(0.7, tilt), 3, "turning, at the witness");
+        assert_eq!(sized(0.7, tilt), 3, "sized, at the witness");
+        assert_eq!(leaf(|t| two_turned_cubes(t, tilt)), 6, "turning, at a leaf");
+        assert_eq!(leaf(|t| sized(t, tilt)), 5, "sized, at a leaf");
+        let plain = two_turned_cubes(Interval::from_bounds(0.7, 0.701), 0.0);
+        assert_eq!(plain, 12, "turning with no tilt, at a plain enclosure");
+    }
+
+    /// **Two nearly parallel axes are both read where only one of them
+    /// parts a pair.** A small brick stands over the low side of a wide
+    /// plate tilted by a hundred escalation widths a metre, clear of its
+    /// top by ten. Along the brick's own normal the plate's high side
+    /// reaches past the brick; along the plate's normal the pair is
+    /// parted. Red where the merge reads a coarser tilt than ε over the
+    /// pair's reach as one direction.
+    #[test]
+    fn a_pair_only_one_of_two_nearly_parallel_axes_parts_is_parted() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (step, pad) = (band.escalate(), crate::boxes::sweep_pad(band));
+        let plate = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-0.1, 0.0), tol);
+        let small = brick::<f64>(
+            (-0.51, -0.49),
+            (-0.1, 0.1),
+            (10.0 * step + 2.0 * pad, 0.1),
+            tol,
         );
-        assert_eq!(
-            operand_axes(&cube, &turned, band, key).len(),
-            6,
-            "one ulp apart, kept"
+        let tilt = turn((0.0, 1.0, 0.0), -100.0 * step, band);
+        // At the brick, half way down the low side, the top falls by fifty
+        // escalation widths, and the level brick is lowered with it.
+        let plate = crate::transform::transform_rigid(&plate, &tilt).unwrap();
+        let lift = RigidMotion::translation(Vec3::new(0.0, 0.0, -50.0 * step)).unwrap();
+        let small = crate::transform::transform_rigid(&small, &lift).unwrap();
+        let face = |body: &Body<f64>, up: f64| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&k| planar_axis(body, k, band).unwrap().get().z * up > 0.5)
+                .unwrap()
+        };
+        let (top, foot) = (face(&plate, 1.0), face(&small, -1.0));
+        let parted_by = |axes: &[UnitVec3<f64>]| {
+            apart(
+                (&small, Item::Face(foot)),
+                (&plate, Item::Face(top)),
+                axes,
+                pad,
+                band,
+            )
+        };
+        let only = |body, f| [planar_axis(body, f, band).unwrap()];
+        assert!(
+            !parted_by(&only(&small, foot)),
+            "the brick's own normal does not part the pair"
         );
+        assert!(
+            parted_by(&only(&plate, top)),
+            "the plate's normal parts the pair"
+        );
+        assert!(
+            parted_by(OperandAxes::new().of(&small, &plate, band)),
+            "the pair's axes hold the one that parts it, read after its near twin"
+        );
+    }
+
+    /// **Whether two items are apart leaves its answer and no direction
+    /// tried**: a unit brick's face and one of a brick beside it, read with
+    /// the parting axis first and with it last, leave one record, the one
+    /// answer; two that nothing parts leave theirs. Red where each
+    /// direction's gap is on the record.
+    #[test]
+    fn whether_two_items_are_apart_leaves_one_answer_whichever_direction_parts_them() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let unit = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        // Apart along x alone, and off the line between the two middles.
+        let beside = brick::<f64>((1.5, 9.0), (-4.0, 1.0), (0.0, 1.0), tol);
+        let through = brick::<f64>((0.5, 9.0), (-4.0, 1.0), (0.0, 1.0), tol);
+        let top = |body: &Body<f64>| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&k| planar_axis(body, k, band).unwrap().get().z > 0.5)
+                .unwrap()
+        };
+        let [x, y, z] = world_axes::<f64>();
+        let read = |other: &Body<f64>, axes: &[UnitVec3<f64>]| {
+            let (on_unit, on_other) = (top(&unit), top(other));
+            let bracket = geom_core::k_stats::Bracket::open();
+            let apart = apart(
+                (&unit, Item::Face(on_unit)),
+                (other, Item::Face(on_other)),
+                axes,
+                0.0,
+                band,
+            );
+            let signs = |v: &geom_core::k_stats::Verdict| (v.predicate, v.sign);
+            let record = bracket.finish();
+            assert!(record.escalations.is_empty(), "{:?}", record.escalations);
+            (apart, record.verdicts.iter().map(signs).collect::<Vec<_>>())
+        };
+        let says = |sign| vec![(SeparatingRead::Apart.erased(), sign)];
+        for axes in [[x, y, z], [z, y, x]] {
+            assert_eq!(read(&beside, &axes), (true, says(Sign::Positive)));
+            assert_eq!(read(&through, &axes), (false, says(Sign::Negative)));
+        }
     }
 
     /// **A planar face's normal is levered at the face's extent from

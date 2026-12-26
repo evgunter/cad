@@ -204,7 +204,7 @@
 //! chose ([`delta_badge`]), the product fault ([`product_badge`]) and
 //! the standing product it stands in for ([`product_entry`]), the
 //! store that keeps no preferences ([`prefs_badge`]), the profiles
-//! the view draws nothing of ([`profiles_badge`]), the held edges the index cannot
+//! the view draws nothing of ([`outlines_badge`]), the held edges the index cannot
 //! name ([`held_edges_badge`]), and the three display seams that
 //! hold a refusal — the scene ([`scene_badge`]), the pick index
 //! ([`index_badge`]) and the projection ([`projection_badge`]).
@@ -237,6 +237,7 @@ use pncad::document::{
 use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
 
+use crate::axispick::AxisEvent;
 use crate::blend::BlendEvent;
 use crate::camera::CameraError;
 use crate::camera::Folded;
@@ -352,16 +353,32 @@ pub enum Subject {
     ///
     /// Issued by [`tool_status`], once per batch.
     Tool,
+    /// **The drag in flight and the number it was moved to** — retired by
+    /// the drag's next move, whatever that move says. A move refused for
+    /// a number its value cannot take is about that number, and the next
+    /// move is the person asking for another.
+    ///
+    /// Issued by [`drag_status`], on every batch that moves one.
+    Drag,
+    /// **What is drawn in the place of a node with no body yet** — retired
+    /// once the picture has the node's own.
+    ///
+    /// Issued by [`awaited_status`], once per picture.
+    Awaited {
+        /// The node.
+        node: RecipeNodeId,
+    },
 }
 
-/// **Three of the six subjects are observationally identical on the
+/// **Three of the eight subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
 ///
-/// [`Subject::Camera`], [`Subject::Cursor`] and [`Subject::Tool`] have
-/// [`StatusUpdate::Expire`] issuers ([`fold_status`], [`cursor_status`]
-/// and [`tool_status`]), so a message wearing any of them is retired by
+/// [`Subject::Camera`], [`Subject::Cursor`], [`Subject::Tool`] and
+/// [`Subject::Drag`] have [`StatusUpdate::Expire`] issuers
+/// ([`fold_status`], [`cursor_status`], [`tool_status`] and
+/// [`drag_status`]), so a message wearing any of them is retired by
 /// an event and a row can see the difference. [`Subject::Document`],
 /// [`Subject::Display`] and [`Subject::Preferences`] have none, so
 /// nothing yet distinguishes them: each is swept by
@@ -377,7 +394,8 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three above belong out of it. What the
+/// claim, and the three without an issuer belong out of it, and so does
+/// [`Subject::Awaited`], whose issuer is told of one node. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -388,12 +406,16 @@ pub enum Subject {
 /// suite's own row over this list holds a different direction — that
 /// the ones named here are the ones the policies it calls actually
 /// issue — and cannot see a policy it does not call.
-pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 3] =
-    [Subject::Camera, Subject::Cursor, Subject::Tool];
+pub const SUBJECTS_WITH_AN_EXPIRY_ISSUER: [Subject; 4] = [
+    Subject::Camera,
+    Subject::Cursor,
+    Subject::Tool,
+    Subject::Drag,
+];
 
 partial_mirror! {
     Subject, bare SUBJECTS_WITH_AN_EXPIRY_ISSUER,
-    offered [Camera, Cursor, Tool],
+    offered [Camera, Cursor, Tool, Drag],
     absent [
         Document => "its event is the next act the document ACCEPTS, \
                      which nothing marks yet; what sweeps it today is \
@@ -406,6 +428,8 @@ partial_mirror! {
         Preferences => "its event is the next write of the preferences \
                         file, which nothing marks yet; swept only by \
                         `RankedVerdict::Clear`, for `Display`'s reason",
+        Awaited { node: _ } => "`awaited_status` retires it, for one node, \
+                                which no list can name",
     ],
 }
 
@@ -480,6 +504,12 @@ pub enum Retold {
 }
 
 impl Message {
+    /// The same words, about `subject`.
+    #[must_use]
+    fn about(self, subject: Subject) -> Self {
+        Self { subject, ..self }
+    }
+
     /// A message about `subject`, in `text`'s own words — with any
     /// [`NOTICE_MARK`] in them rewritten to the within-a-notice mark —
     /// and whether anything will say it again.
@@ -808,6 +838,12 @@ pub fn acts(op: &SessionOp) -> bool {
         // the act, and closing it after a refusal must not wipe the
         // refusal it closed on.
         SessionOp::ShowBefore { .. } => false,
+        // A move of a drag is the drag going on: what was said since it
+        // began (an undo refused because it is open) still stands, and
+        // what an earlier move was refused for goes by [`drag_status`].
+        SessionOp::PreviewGesture { .. }
+        | SessionOp::PreviewVariableGesture { .. }
+        | SessionOp::PreviewFreeMove { .. } => false,
         // select-pick: admitted — `acts` reads the op: a select is an act
         SessionOp::Select(_)
         | SessionOp::Follow(_)
@@ -820,6 +856,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -830,9 +867,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
         | SessionOp::BeginVariableGesture { .. }
-        | SessionOp::PreviewGesture { .. }
         | SessionOp::CommitGesture { .. }
-        | SessionOp::PreviewVariableGesture { .. }
         | SessionOp::CommitVariableGesture { .. }
         | SessionOp::CancelGesture
         | SessionOp::Undo
@@ -849,7 +884,6 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetBodyOn { .. }
         | SessionOp::SetSpaceHidden { .. }
         | SessionOp::BeginFreeMove { .. }
-        | SessionOp::PreviewFreeMove { .. }
         | SessionOp::CommitFreeMove { .. }
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
@@ -857,15 +891,17 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -884,6 +920,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -892,6 +929,53 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
         SessionOp::CreateLabelled { creation, .. } => acts(creation.op()),
+    }
+}
+
+/// **Whether `op` is one move of a drag in flight**, a value's or a free
+/// move's.
+fn moves_a_drag(op: &SessionOp) -> bool {
+    matches!(
+        op,
+        SessionOp::PreviewGesture { .. }
+            | SessionOp::PreviewVariableGesture { .. }
+            | SessionOp::PreviewFreeMove { .. }
+    )
+}
+
+/// **What a refusal of `op` is about**: the drag, where `op` is one move
+/// of it, and the document otherwise.
+#[must_use]
+pub fn refusal_subject(op: &SessionOp) -> Subject {
+    if moves_a_drag(op) {
+        Subject::Drag
+    } else {
+        Subject::Document
+    }
+}
+
+/// **What a picture retires**: the line's [`Subject::Awaited`] message
+/// about a node that it no longer `awaits`.
+#[must_use]
+pub fn awaited_status(
+    line: Option<&Message>,
+    awaits: impl FnOnce(RecipeNodeId) -> bool,
+) -> StatusUpdate {
+    match line.map(Message::subject) {
+        Some(subject @ Subject::Awaited { node }) if !awaits(node) => StatusUpdate::Expire(subject),
+        _ => StatusUpdate::Keep,
+    }
+}
+
+/// **What a batch that moves a drag retires**: the line's
+/// [`Subject::Drag`] message, which an earlier move was refused with. A
+/// move refused in this batch says its own after.
+#[must_use]
+pub fn drag_status(ops: &[SessionOp]) -> StatusUpdate {
+    if ops.iter().any(moves_a_drag) {
+        StatusUpdate::Expire(Subject::Drag)
+    } else {
+        StatusUpdate::Keep
     }
 }
 
@@ -910,12 +994,18 @@ pub fn acts(op: &SessionOp) -> bool {
 /// produced. Outside this module the batch's verdict is spelled
 /// `frame_status(&[], ops, refusal)`, which is the same answer and
 /// cannot be asked of a frame with news without weighing it.
-fn batch_status(ops: &[SessionOp], refusal: Option<&Refusal>, by: Speaker<'_>) -> RankedVerdict {
+fn batch_status(
+    ops: &[SessionOp],
+    refusal: Option<(&Refusal, Subject)>,
+    by: Speaker<'_>,
+) -> RankedVerdict {
     // A refusal on the line is a sentence made once; the next batch that
     // acts retires it, so its labels stay fresh only while every op that
     // changes a label answers `acts` true (`crates/viewer/README.md`).
     match (ops.iter().any(acts), refusal) {
-        (_, Some(refusal)) => RankedVerdict::Show(refusal_message(refusal, by)),
+        (_, Some((refusal, subject))) => {
+            RankedVerdict::Show(refusal_message(refusal, by).about(subject))
+        }
         (true, None) => RankedVerdict::Clear,
         (false, None) => RankedVerdict::Keep,
     }
@@ -946,7 +1036,8 @@ pub fn batch_refusal(
 ///
 /// A refusal is the document's answer to an act it was asked for, so
 /// its subject is [`Subject::Document`]: it stops being the news when
-/// the document accepts one. Most arrive as an operation's outcome
+/// the document accepts one. (A batch says a drag's move as the drag's:
+/// [`refusal_subject`].) Most arrive as an operation's outcome
 /// ([`batch_status`]); a refusal the chrome meets before any operation
 /// could carry the value — [`crate::widgets::value_field_ops`]'s typed
 /// number that [`crate::props::SlotValue::of`] refuses, the same
@@ -1109,16 +1200,17 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// labels, one per notice — is the better answer and is not this
 /// function's to give: it needs a value that carries several
 /// subjects, and
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
-/// `by` says the batch's refusal ([`refusal_speaker`]), so a node it
-/// names is a link in the document on screen.
+/// `refusal` comes with what it is about, which the op that raised it
+/// decides ([`refusal_subject`]). `by` says it ([`refusal_speaker`]), so
+/// a node it names is a link in the document on screen.
 pub fn frame_status(
     notices: &[Message],
     ops: &[SessionOp],
-    refusal: Option<&Refusal>,
+    refusal: Option<(&Refusal, Subject)>,
     by: Speaker<'_>,
 ) -> RankedVerdict {
     match batch_status(ops, refusal, by) {
@@ -1145,12 +1237,13 @@ pub fn frame_status(
 
 /// [`frame_status`] with the refusal said in no document: for a frame
 /// whose refusal no document on screen raised, whose mentions, if any,
-/// link nowhere.
+/// link nowhere. It is about the document ([`Subject::Document`]).
 pub fn frame_status_untargeted(
     notices: &[Message],
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> RankedVerdict {
+    let refusal = refusal.map(|refusal| (refusal, Subject::Document));
     // docless-speaker: admitted — `refusal_message_untargeted` and `frame_status_untargeted` for a
     // refusal no document on screen raised; two maintenance notices whose mentions were spoken by
     // the document that raised them; `landed_speaker` with nothing landed, for a value built from
@@ -1192,7 +1285,7 @@ pub fn frame_status_untargeted(
 /// line is about `Document`, which has no [`StatusUpdate::Expire`]
 /// issuer ([`SUBJECTS_WITH_AN_EXPIRY_ISSUER`]), so the camera event
 /// that would have retired the camera half no longer can. That is
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
 /// which owns the fork; this function is the rule it is a consequence
 /// of, and the rule is unchanged.
 fn joined_subject(notices: &[Message]) -> Subject {
@@ -1566,6 +1659,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         refusal: _,
         withdrawn,
         maintenance,
+        saved,
         layout,
         history,
         unnamed,
@@ -1573,6 +1667,10 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
         .chain(maintenance_notices(maintenance))
+        .chain(
+            (saved.iter())
+                .map(|saved| Message::new(Subject::Document, saved.to_string(), Retold::Never)),
+        )
         .chain(layout_notices(layout))
         .chain(history.iter().map(|notice| {
             // Retold at every action the folder refuses, but the open's
@@ -1682,7 +1780,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. }
+        | Maintenance::StrandedAxis { .. }
+        | Maintenance::StrandedStrut { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -2254,7 +2354,14 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// [`Subject::Preferences`], for the whole line: a [`Message`] has one
+/// subject, and this line is the settings file's but for
+/// [`StartupNotice::LaunchDirUnreadable`]. That arm is no preference, and
+/// takes the line's subject because nothing in a run retires it: the
+/// launch directory is read once, at startup. Whoever makes a write of the
+/// settings file expire this subject splits that arm out first.
+///
+/// **Typed by source, not by sentence**: the
 /// door takes [`StartupNotice`]s, so every sentence through it arrives
 /// as one of startup's source types, rendered by that type's own
 /// `Display`, and gets this subject and this [`Retold`]. The arms are
@@ -2383,7 +2490,11 @@ pub fn pick_refusal(
 ) -> Message {
     let (doc, evaluation) = landed;
     let by = Speaker::of(doc).within(evaluation);
-    Message::new(Subject::Document, Said(error, by).sentence(), Retold::Again)
+    let subject = match error {
+        PickError::NotYet { node } => Subject::Awaited { node: *node },
+        _ => Subject::Document,
+    };
+    Message::new(subject, Said(error, by).sentence(), Retold::Again)
 }
 
 /// **What a tool did on its own** — a survival drop or a declined pick
@@ -2410,8 +2521,15 @@ pub fn tool_notice(
 ) -> Message {
     // A miss is about the open tool, so it retires with it.
     let subject = match notice {
-        ToolNotice::Missed { .. } => Subject::Tool,
-        ToolNotice::Place(_)
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Subject::Tool,
+        ToolNotice::Axis(AxisEvent::Gone(_))
+        | ToolNotice::Place(_)
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
@@ -2448,7 +2566,14 @@ pub fn tool_notice(
         ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
-        ToolNotice::Missed { .. } => Retold::Again,
+        ToolNotice::Missed { .. }
+        | ToolNotice::Axis(
+            AxisEvent::Missed(_)
+            | AxisEvent::Refused(_)
+            | AxisEvent::NotALine(_)
+            | AxisEvent::Waits(_),
+        ) => Retold::Again,
+        ToolNotice::Axis(AxisEvent::Gone(_)) => Retold::Never,
         // Each holder's event, retold as its own tool's is.
         ToolNotice::Repick(event, _) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
@@ -2562,9 +2687,9 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// and it is [`Tone::Advisory`] whatever it counts: red is for a node
 /// that failed to evaluate, and an overlap between copies that evaluated
 /// is a finding about a document that works. A loud overlap, or a
-/// finding the census could not look at, leads the badge, because only
+/// finding the check could not look at, leads the badge, because only
 /// the reader can answer it. The badge says "clear" only
-/// where the census could look at everything, and counts what it could
+/// where the check could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
 pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
@@ -2574,10 +2699,10 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         could_not_look,
     } = *at_rest?;
     // A loud overlap leads: it is what the reader acts on. "Clear" is
-    // said only where nothing is open: never beside what the census
+    // said only where nothing is open: never beside what the check
     // could not look at.
     let interference = format!("interference: {loud} loud, {quiet} quiet");
-    let blind = format!("{could_not_look} finding(s) the census could not look at");
+    let blind = format!("{could_not_look} finding(s) the check could not look at");
     let text = match (loud, quiet, could_not_look) {
         (0, 0, 0) => "at rest: clear".to_owned(),
         (0, _, 0) => format!("at rest: clear ({interference})"),
@@ -2646,6 +2771,10 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
         (CheckId::Connectedness | CheckId::AtRest, _) => CheckSeverity::Warning,
     }
 }
+
+/// What [`checks_badge`] says while nothing is found and a check still
+/// runs.
+pub const CHECKS_PENDING: &str = "checks: pending";
 
 /// **How many requirements stand where** ([`crate::nodes::Judged`]), of
 /// those that are not met: what [`checks_badge`] counts ahead of the
@@ -2731,11 +2860,23 @@ impl RequirementCount {
 /// not a finding, and nor is a requirement whose answer is owed: alone
 /// the badge says pending, and alongside anything counted it says more
 /// may come.
+///
+/// A landing's own checks run at rest too, and until they are in, every
+/// one of them is pending, so the badge says the same of them as of the
+/// coincidence door that follows them.
+///
+/// **`pending` is whether it may say so.** The Checks window's own rows
+/// lose nothing while it does not, so a caller for whom the wait is still
+/// short leaves it out, where there is anything else to say
+/// ([`checks_say`]).
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
     requirements: RequirementCount,
+    pending: bool,
 ) -> Badge {
+    let pending = pending
+        && (requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty()));
     let mut counts: BTreeMap<core::cmp::Reverse<CheckSeverity>, usize> = BTreeMap::new();
     for finding in report.iter().flat_map(|report| &report.findings) {
         *counts
@@ -2751,8 +2892,6 @@ pub fn checks_badge(
         )
         .collect::<Vec<_>>()
         .join(", ");
-    let pending =
-        requirements.pending > 0 || report.is_some_and(|report| !report.pending.is_empty());
     // What the registry did where it made no report.
     let unmade = match (report, refused) {
         (Some(_), _) => None,
@@ -2761,7 +2900,7 @@ pub fn checks_badge(
     };
     let more = if pending { ", more pending" } else { "" };
     let words = match (found.is_empty(), unmade) {
-        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) if pending => CHECKS_PENDING.to_owned(),
         (true, None) => "checks: clear".to_owned(),
         (true, Some(unmade)) => format!("checks: {unmade}{more}"),
         (false, None) => format!("checks: {found}{more}"),
@@ -2779,6 +2918,73 @@ pub fn checks_badge(
     Badge::read(Subject::Document, words, tone)
         .opens()
         .detailed(detail)
+}
+
+/// Whether [`checks_badge`] has more to say than that checks are pending
+/// or that they found nothing: a count, or why there is no report.
+#[must_use]
+pub fn checks_say(report: Option<&ChecksReport>, requirements: RequirementCount) -> bool {
+    requirements.counted().next().is_some()
+        || report.is_none_or(|report| !report.findings.is_empty())
+}
+
+/// **What the toolbar says of the parts whose file is not what the
+/// assembly draws** ([`crate::parts::PartApart`]): each part once, by its
+/// file's name and how many copies of it stand here, or by its first
+/// copy, a link to it, where it has no file. `None` while every part's
+/// file is what is drawn.
+///
+/// [`Tone::Advisory`], whatever became of the file: the pinned version is
+/// what the document asks for and what is drawn, so nothing is wrong with
+/// the document or the picture. It is said where a person looks who
+/// changed a part and opened the assembly to see it. The accept of
+/// another version is offered beside it.
+#[must_use]
+pub fn parts_badge(parts: &[crate::parts::PartApart], doc: &Doc<ProfileProgram>) -> Option<Badge> {
+    use crate::parts::Standing;
+    let by = Speaker::of(doc);
+    let one = |part: &crate::parts::PartApart| -> Option<Sentence> {
+        let copies = match part.instances.len() {
+            1 => "1 copy".to_owned(),
+            n => format!("{n} copies"),
+        };
+        let became = match part.standing {
+            Standing::Current => return None,
+            Standing::Behind if part.drawn => "holds another version than the one used here",
+            Standing::Behind => "holds another version than the one this document asks for",
+            Standing::Gone => "is gone, and the version kept of it is drawn",
+            Standing::GoneOrDamaged => {
+                "is gone or does not open, and the version kept of it is drawn"
+            }
+            Standing::Damaged => "does not open, and the version kept of it is drawn",
+        };
+        let named = match &part.file {
+            Some(file) => Sentence::from(file.as_str()),
+            None => {
+                let first = *part.instances.first()?;
+                sentence!("the file of ", by.node(first))
+            }
+        };
+        Some(sentence!(named, format_args!(" ({copies}) {became}")))
+    };
+    let said: Vec<Sentence> = parts.iter().filter_map(one).collect();
+    if said.is_empty() {
+        return None;
+    }
+    let badge = Badge::read(
+        Subject::Document,
+        sentence!("parts: ", Sentence::joined(said, "; ")),
+        Tone::Advisory,
+    );
+    let why: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part.why.as_deref())
+        .collect();
+    Some(if why.is_empty() {
+        badge
+    } else {
+        badge.detailed(why.join("\n"))
+    })
 }
 
 /// **One requirement as the Checks window lists it**: where it stands,
@@ -2942,6 +3148,26 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
     })
 }
 
+/// **The Checks window's line while its rows are of an earlier document**
+/// than the one shown.
+pub const BEHIND_LINE: &str = "these were found before the last change";
+
+/// **The Checks window's line for the checks turned off**, `None` where
+/// none is.
+pub fn skipped_line(report: &ChecksReport) -> Option<String> {
+    (!report.skipped.is_empty()).then(|| {
+        format!(
+            "not run (severity Off): {}",
+            report
+                .skipped
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
 /// **One row of the Checks window**: the node a finding is about, the
 /// label of the button that selects it, the finding's headline and the
 /// cells it names, and, under the row's fold ([`DETAILS`]), the finding
@@ -3043,7 +3269,10 @@ fn overlap_bounds(
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (
-                    crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(&site.face))),
+                    crate::nodes::said_in(
+                        landed,
+                        &pncad::document::sentence!(by.at(instance).name(&site.face)),
+                    ),
                     Selection::Node(instance),
                 ),
                 None => cell_selection(site.copy.var, &site.face, by, landed)?,
@@ -3070,7 +3299,10 @@ fn cell_selection(
     let Some(on) = on else {
         let node = landed.operation_of(input)?;
         return Some((
-            crate::nodes::said_in(landed, &pncad::document::sentence!(by.name(name))),
+            crate::nodes::said_in(
+                landed,
+                &pncad::document::sentence!(by.through(input).name(name)),
+            ),
             Selection::Node(node),
         ));
     };
@@ -3120,7 +3352,7 @@ fn coincidence_cells(
         .filter_map(|(cell, label)| {
             let named = match (cell, part) {
                 (NamedCell::Entity { name, .. }, Some(instance)) => (
-                    said(pncad::document::sentence!(by.name(name))),
+                    said(pncad::document::sentence!(by.at(instance).name(name))),
                     Selection::Node(instance),
                 ),
                 (NamedCell::Tool { .. } | NamedCell::Piece { .. }, Some(_)) => return None,
@@ -3202,8 +3434,9 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 ///
 /// The report is the landed run's: its placements' ids are spelled in the
 /// document that run was over, which the committed one passes while a
-/// run is outstanding. `landed` must be that run's document
-/// (`DocSession::landed_pair`). [`ChecksReport::speaker`] refuses another
+/// run is outstanding. `landed` must be that run's document, with the run
+/// (`DocSession::landed_pair`): a copy's face is said in its part's words,
+/// which the run holds. [`ChecksReport::speaker`] refuses another
 /// document, but not another version of this one, since a document's id
 /// survives every edit: the landed-against-committed choice is the
 /// caller's, and `ViewerApp::checks_window` makes it.
@@ -3213,10 +3446,22 @@ fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
 /// ([`CheckFinding::headline_beside_its_assertion`]).
 pub fn check_rows(
     report: &ChecksReport,
-    landed: &Doc<ProfileProgram>,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
-    let by = report.speaker(landed);
+    check_rows_after(report, (landed, evaluation), current, &[])
+}
+
+/// **[`check_rows`], after `before`**, the rows last read: while there is
+/// no `current`, a finding that had a row among them keeps the acts it had
+/// there, for the window to draw in their place and not to be pressed.
+pub fn check_rows_after(
+    report: &ChecksReport,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    current: Option<Current<'_>>,
+    before: &[CheckRow],
+) -> Vec<CheckRow> {
+    let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
         .findings
@@ -3226,12 +3471,15 @@ pub fn check_rows(
             keys.push(key.clone());
             // Read off `current` only where the finding is its own.
             let ran = current.and_then(|current| current.finding(finding));
-            let offers = ran.map_or_else(Vec::new, |ran| {
-                crate::recourse::offers(Failure::Run(ran)).drawn
-            });
+            let stood = before.iter().find(|row| row.key == key);
+            let offers = match (ran, current, stood) {
+                (Some(ran), ..) => crate::recourse::offers(Failure::Run(ran)).drawn,
+                (None, None, Some(stood)) => stood.offers.clone(),
+                (None, ..) => Vec::new(),
+            };
             // Where the carried assertion is drawn as its control, the
             // headline leaves that act out.
-            let headline = if ran.is_some() {
+            let headline = if ran.is_some() || !offers.is_empty() {
                 finding.headline_beside_its_assertion(by)
             } else {
                 finding.headline(by)
@@ -3626,7 +3874,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// when there is nothing to say. Its nodes are said as `doc` holds
 /// them: the landed document the gather was taken of.
 ///
-/// The gather's verdict is a READ: computed once when a pair lands,
+/// The gather's verdict is a READ: computed once for a landed pair,
 /// held by the session, and consulted by a reader deciding what to do
 /// about the product on screen. It is not the outcome of anything the
 /// reader just did — the frame an Open lands on is exactly the frame
@@ -3841,11 +4089,11 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
     })
 }
 
-/// **What the chrome badges about committed profiles the viewport draws
+/// **What the chrome badges about committed outlines the viewport draws
 /// nothing of**, and `None` when it drew every one.
 ///
-/// A profile is drawn from its validated value at the display
-/// tolerance, or where it failed from the loops its evaluation kept,
+/// A profile or a path is drawn from its value at the display
+/// tolerance, or where it failed from what its evaluation kept,
 /// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
@@ -3858,18 +4106,18 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// (`<crate::app::ViewerApp as eframe::App>::ui`) before the panes
 /// draw whether or not the viewport is one of them. So it needs no
 /// sweeper, which is the defect
-/// `work/view/projection-fault-has-no-sweeper.md` records against the
+/// `work/vseam/projection-fault-has-no-sweeper.md` records against the
 /// field beside it. It outlives the view it describes by exactly one
 /// frame: the toolbar draws BEFORE the panes, so on the frame the
 /// viewport stops drawing this badge paints the count the previous
 /// frame made, and the zero written after that frame's panes takes it
 /// on the next.
-pub fn profiles_badge(undrawn: usize) -> Option<Badge> {
+pub fn outlines_badge(undrawn: usize) -> Option<Badge> {
     (undrawn > 0).then(|| {
-        let noun = if undrawn == 1 { "profile" } else { "profiles" };
+        let noun = if undrawn == 1 { "outline" } else { "outlines" };
         Badge::read(
             Subject::Document,
-            format!("profiles: {undrawn} {noun} with a point the viewport cannot draw"),
+            format!("outlines: {undrawn} {noun} with a point the viewport cannot draw"),
             Tone::Advisory,
         )
     })
@@ -3921,7 +4169,7 @@ impl<T> Spelled<T> {
 /// The held mark lights the drawn edges whose names a tool holds
 /// ([`crate::marks::HeldEdges::mark`]), and a drawn edge with no name
 /// cannot be told held or not, so the mark may be short by it. This is
-/// what says so. Per-frame and unlatched, for [`profiles_badge`]'s
+/// what says so. Per-frame and unlatched, for [`outlines_badge`]'s
 /// reasons: the viewport writes it from the marks it composes. The
 /// refusal is the naming layer's bug report, which no reader can act
 /// on, so [`Tone::Advisory`]; its subject is the document's
@@ -3994,7 +4242,8 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 ///
 /// **Two of its names are [`Outstanding`]'s, because they are the same
 /// facts.** `Progress::Evaluating` holds exactly when
-/// `Outstanding::Evaluating` does, `Progress::Canceled` exactly when
+/// `Outstanding::Evaluating` does, `Progress::Canceling` exactly when
+/// `Outstanding::Canceling` does, `Progress::Canceled` exactly when
 /// `Outstanding::Canceled` does, and `Progress::Exhausted` exactly when
 /// `Outstanding::Exhausted` does; `Current` is the one session
 /// state the index seam splits, into [`Self::Indexing`] and no state
@@ -4003,13 +4252,17 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 /// one; here a second spelling would be the defect, telling a reader
 /// the states differ where they do not. Nor is this [`Outstanding`]
 /// beside an [`IndexSeam`]: an evaluation outranks the index build
-/// behind it, so the eight pairs are seven states, and the one pair the
-/// chrome does not tell apart has no variant to be drawn from.
+/// behind it, so the ten pairs are eight states, and the two pairs the
+/// chrome does not tell apart have no variant to be drawn from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// A run is in flight: the picture is older than the document and
     /// someone is doing something about it.
     Evaluating,
+    /// The run was told to stop, and the operation it is in goes on to its
+    /// end ([`Outstanding::Canceling`]): work that is still being done, and
+    /// that no button stops.
+    Canceling,
     /// The picture is older than the document and **no EVALUATION is
     /// running** — what a cancel leaves behind. A spinner over that
     /// alone would be a lie about work nobody is doing.
@@ -4057,6 +4310,7 @@ pub enum Progress {
 pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> {
     match (outstanding, index) {
         (Outstanding::Evaluating, _) => Some(Progress::Evaluating),
+        (Outstanding::Canceling, _) => Some(Progress::Canceling),
         (Outstanding::Canceled, index) => Some(Progress::Canceled { index }),
         (Outstanding::Exhausted(out), index) => Some(Progress::Exhausted { index, out }),
         (Outstanding::Current, IndexSeam::Building) => Some(Progress::Indexing),
@@ -4121,6 +4375,17 @@ mod tests {
     use crate::camera::{Camera, CameraOp, CameraOpError};
     use crate::display::{AdmissionFault, Held};
     use crate::nodes::RowStatus;
+
+    /// A run of `doc`.
+    fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
+        editor_core::test_support::evaluate::<f64>(
+            doc,
+            None,
+            &pncad::document::CancelToken::new(),
+            &pncad::document::EvalOptions::default(),
+            pncad::geom_core::Tol::witness(),
+        )
+    }
 
     /// **One unproven coincidence between `cells`, about `subject`,
     /// reported over `doc`**: the Checks window's rows are read from
@@ -4198,7 +4463,7 @@ mod tests {
             a: copy(0),
             b: copy(1),
         };
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         assert_eq!(
             rows.iter()
                 .map(|row| (
@@ -4249,7 +4514,7 @@ mod tests {
             name: name.clone(),
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
-        let rows = check_rows(&report, &doc, None);
+        let rows = check_rows(&report, (&doc, &evaluated(&doc)), None);
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),
@@ -4628,10 +4893,6 @@ mod tests {
                 }),
                 BadgeSite::NodeStatus,
             ),
-            (
-                ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::NodeStatus,
-            ),
         ] {
             assert_eq!(
                 badge_site(quiet.kind()),
@@ -4677,7 +4938,13 @@ mod tests {
         let non_ok = |status: &RowStatus| match status {
             // A row with no result carries no status, so no class is
             // left to it.
-            RowStatus::Ok | RowStatus::NoResult => 0_usize,
+            // An outline only unfinished is no fault, and leaves the
+            // product as it is.
+            // One being worked out has none yet.
+            RowStatus::Ok
+            | RowStatus::NoResult
+            | RowStatus::Underway { .. }
+            | RowStatus::Unfinished { .. } => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [
@@ -4696,6 +4963,9 @@ mod tests {
             },
             RowStatus::Unevaluated,
             RowStatus::NoResult,
+            RowStatus::Unfinished {
+                line: Sentence::new(),
+            },
         ]
         .iter()
         .map(non_ok)
@@ -4923,7 +5193,7 @@ mod tests {
         let space = Withdrawn {
             held: Held::Space(id),
             cause: AdmissionFault::NotASpace {
-                space: Box::new(doc.spoken_space(id)),
+                space: Box::new(crate::spaces::Stands::at(&doc, id)),
             },
         };
         let two = [gone_body(3), space];

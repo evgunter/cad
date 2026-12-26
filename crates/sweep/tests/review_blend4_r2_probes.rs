@@ -317,10 +317,7 @@ fn r2_the_mixed_corner_refusal_names_the_concave_odd_edge() {
         .expect("the L is a valid profile");
     let bracket = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")
@@ -359,7 +356,7 @@ fn r2_the_mixed_corner_refusal_names_the_concave_odd_edge() {
 /// faster than its wedge closes), and the pose family that slips past
 /// screening refuses TYPED at the blend door, through the must-carry
 /// rule over the corner arcs (`Escalated` at the link, carrying a
-/// `tangent_second_order` escalation — the R1 probes' 0.2° skew), or
+/// `geom_brep::WedgeRead::SecondOrder` escalation — the R1 probes' 0.2° skew), or
 /// one step slimmer builds them as conventional chart images. The
 /// independence and dihedral gates are the guards of the
 /// exact zero, not the working frontier.
@@ -389,10 +386,7 @@ fn r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path() {
                 .expect("a triangle is a valid profile");
             let prism = extrude(
                 &profile,
-                Extrusion::Distance {
-                    depth: 1.0,
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(1.0, ExtrudeSide::Along),
                 Tol::witness(),
             )
             .expect("the wedge prism extrudes")

@@ -128,6 +128,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
 
     let bore = |r: &mut Recorder, x: f64, radius: &'static str| {
@@ -142,6 +143,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: thickness.clone(),
+            slide: editor_core::straight(),
         })
     };
     let bore_a = bore(&mut r, BORE_A_X, "bore_a");
@@ -151,7 +153,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let bore_a = r.against(body, bore_a, &editor_core::Frame::IDENTITY);
     let bore_b = r.against(body, bore_b, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -451,7 +453,8 @@ fn collinear_walls() -> ProfileDoc {
                 Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
                 len(0.0),
             ])),
-            ProgramStep::ContinueTo(ProgramTarget::Point([w(), len(0.0)])),
+            ProgramStep::Tangent,
+            ProgramStep::LineTo(ProgramTarget::Point([w(), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)])),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -462,6 +465,7 @@ fn collinear_walls() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -496,11 +500,17 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
             },
             || {
                 let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Probe>> =
-                    editor_core::evaluate(&doc, None, &editor_core::CancelToken::new(), &opts, tol);
+                    editor_core::test_support::evaluate(
+                        &doc,
+                        None,
+                        &editor_core::CancelToken::new(),
+                        &opts,
+                        tol,
+                    );
                 ev
             },
         );
-        let mut rows: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+        let mut rows: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
         for s in geom_core::k_stats::take_samples() {
             let e = rows.entry(s.predicate).or_default();
             match s.outcome {

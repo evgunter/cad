@@ -197,3 +197,10 @@ same refusal as a known wrong one, and it stays open on EMBEDCORNER's
 ## Closed (2026-12-20, EMBED orchestrator)
 
 Closed on the re-measure above: on main the witness reads `Embedded` at every ε and scalar measured, by what landed. Any refusal still standing in the same body is another row's, named in that section.
+
+## 2026-12-23: the whole tongue is `Embedded` once no run gates a cell (PR 8537)
+
+The refusal of `B`, `G` named in (3) above is removed with the lever that
+its argument rested on, and `tongue_rows::*::the_control_tongue_is_embedded`
+now pins the body `Embedded` (`Interval` at ε 1e-12 apart:
+`the-control-tongues-pair-a-g-refuses-departure-at-interval-at-eps-1e-12`).

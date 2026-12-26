@@ -75,7 +75,7 @@ impl Steep {
                 pair: self.pair,
                 selector: geom_brep::CurveSelector::Witness(e.eval(0.5 * (t0 + t1))),
             },
-            carrier: e.clone(),
+            carrier: geom_brep::StatedCurve::new(e.clone()),
             param_start: t0,
             param_end: t1,
         };
@@ -225,7 +225,7 @@ fn r1_certify_turn_is_sound_against_the_true_defect_length() {
                             }
                             // The old rule: (τ − Δt)·b decided alone.
                             let old = geom_core::k_stats::decide(
-                                "r1_old",
+                                geom_core::test_support::StandIn::Reading,
                                 geom_core::Margin::metered(TAU - (t1 - t0), InfSpeed::new(b)),
                                 band,
                             );
@@ -286,7 +286,7 @@ fn r1_spiric_whole_ovals_certify_whole() {
                     pair: SurfacePair::new(plane, torus),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             };
@@ -336,7 +336,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                             let span = t1 - t0;
                             let rate = InfSpeed::new(r);
                             let fwd = decide_reported(
-                                "interval_span_forward",
+                                geom_brep::IntervalSpan::Forward,
                                 Margin::metered(span, rate),
                                 band,
                             );
@@ -350,11 +350,11 @@ fn r1_circle_check_two_records_the_same_stream() {
                             format!(
                                 "wind {:?}",
                                 decide(
-                                    "interval_span_winding",
+                                    geom_brep::IntervalSpan::Winding,
                                     Margin::metered(TAU - span, rate),
                                     band
                                 )
-                                .map_err(|e| format!("{:?}", e.margin))
+                                .map_err(|e| format!("{:?}", e.source().margin))
                             )
                         })();
                         let old_rec = old_b.finish();
@@ -362,7 +362,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                         let new = (|| {
                             let rate = Exact::new(r);
                             let extent = match Extent::forward(
-                                "interval_span_forward",
+                                geom_brep::IntervalSpan::Forward,
                                 t0,
                                 t1,
                                 InfSpeed::new(r),
@@ -383,7 +383,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                                 }
                             };
                             let got = Period::new(TAU).turn(
-                                TurnRows::exact("interval_span_winding"),
+                                TurnRows::exact(geom_brep::IntervalSpan::Winding),
                                 extent,
                                 rate,
                                 band,
@@ -395,7 +395,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                                     Turn::Whole(_) => Sign::Zero,
                                     Turn::Over(_) => Sign::Negative,
                                 })
-                                .map_err(|e| format!("{:?}", e.diag.margin))
+                                .map_err(|e| format!("{:?}", e.diag.source().margin))
                             )
                         })();
                         let new_rec = new_b.finish();

@@ -3,8 +3,8 @@
 //! audit's FIXED predicates actually fire in the twin boolean
 //! configurations (coverage-vacuity check), and the linearity pins
 //! for the sites the twin configs leave silent (flush-face subtract →
-//! `plane_eq_orient`; oblique split → `split_join_frame_arm`,
-//! `split_section_area`). `germ_order` stays SILENT here too —
+//! `geom_brep::PlaneEqRead::Orient`; oblique split →
+//! `topo::SplitClassifyRead::VertexSide`). `germ_order` stays SILENT here too —
 //! it is verified by code-read + suites-green only (rare germ-fan
 //! lane), stated in the audit doc's row.
 //!
@@ -28,19 +28,17 @@ use common::brick;
 use geom_core::k_stats::{self, Probe};
 use topo::{BooleanResult, subtract};
 
-const FIXED: &[&str] = &[
-    "props_rim_side",
-    "bool_join_facing",
-    "germ_order",
-    "plane_eq_orient",
-    "pm_census_ee_parallel",
-    "point_in_loop_arm",
-    "split_join_frame_arm",
-    "split_section_area",
-    // The F4 unit's site. `witness_at_mid_parameter` rides along as a
-    // CONTROL: its own samples are coincident residuals.
-    "bool_ring_run_winding",
-    "witness_at_mid_parameter",
+const FIXED: &[geom_core::Predicate] = &[
+    geom_brep::RimRead::Side.erased(),
+    topo::GermJoinRead::Facing.erased(),
+    topo::GermOrderRead::Order.erased(),
+    geom_brep::PlaneEqRead::Orient.erased(),
+    topo::CensusRead::EdgesParallel.erased(),
+    topo::LoopRead::PolygonArm.erased(),
+    // The oblique split's: a plane residual, never one that needed the fix.
+    topo::SplitClassifyRead::VertexSide.erased(),
+    // A CONTROL: its own samples are coincident residuals.
+    geom_brep::CertifyRead::WitnessAtMid.erased(),
 ];
 
 #[test]
@@ -67,12 +65,12 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("census");
     // The F4 fix (see rim_dim_boolean_twins module docs) retired this
-    // configuration's in-band refusal on coarse ε rows: the winding is
-    // metered to its mean width, so the mm pocket subtract computes at
-    // every ε. The signature tolerance this printer carried is gone
+    // configuration's in-band refusal on coarse ε rows: which way a
+    // loop turns is read wherever ε cannot reverse it, so the mm pocket
+    // subtract computes at every ε. The signature tolerance this printer carried is gone
     // with it — a refusal here is now a finding.
     subtract(&a2, &b2, Tol::witness()).expect("pocket subtract");
-    let mut counts: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
+    let mut counts: BTreeMap<geom_core::Predicate, (usize, usize)> = BTreeMap::new();
     for sample in k_stats::take_samples() {
         let e = counts.entry(sample.predicate).or_default();
         e.0 += 1;
@@ -90,12 +88,12 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // coincident mid-parameter residual, so a nonzero one would mean
     // some other margin is riding under this name.
     let witness = counts
-        .get("witness_at_mid_parameter")
+        .get(&geom_brep::CertifyRead::WitnessAtMid.erased())
         .copied()
-        .expect("witness_at_mid_parameter fires in these configs");
+        .expect("geom_brep::CertifyRead::WitnessAtMid fires in these configs");
     assert_eq!(
         witness.1, 0,
-        "stale-name attribution is back: {} of {} witness_at_mid_parameter \
+        "stale-name attribution is back: {} of {} geom_brep::CertifyRead::WitnessAtMid \
          samples carry a nonzero margin (its own samples are coincident \
          residuals)",
         witness.1, witness.0
@@ -109,7 +107,7 @@ use topo::split;
 
 /// Linearity probe for the fixed sites the twin pin leaves SILENT:
 /// a flush-face subtract (coplanar lane -> plane_eq_orient) and an
-/// oblique plane split (split_join_frame_arm, split_section_area).
+/// oblique plane split (split_vertex_side).
 #[test]
 fn silent_fixed_predicates_scale_linearly() {
     let run = |scale: f64| {
@@ -143,7 +141,7 @@ fn silent_fixed_predicates_scale_linearly() {
             geom_core::Tol::witness(),
         );
         split(&body, &plane, Tol::witness()).expect("oblique split");
-        let mut out: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+        let mut out: BTreeMap<geom_core::Predicate, Vec<f64>> = BTreeMap::new();
         for sample in k_stats::take_samples() {
             if matches!(
                 sample.outcome,
@@ -162,15 +160,14 @@ fn silent_fixed_predicates_scale_linearly() {
     };
     let mm = run(1e-3);
     let m = run(1.0);
-    // The first three are the sites this probe exists to pin, so a
+    // The first two are the sites this probe exists to pin, so a
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
-        ("plane_eq_orient", true),
-        ("split_join_frame_arm", true),
-        ("split_section_area", true),
-        ("germ_order", false),
+        (geom_brep::PlaneEqRead::Orient.erased(), true),
+        (topo::SplitClassifyRead::VertexSide.erased(), true),
+        (topo::GermOrderRead::Order.erased(), false),
     ] {
-        match (mm.get(pred), m.get(pred)) {
+        match (mm.get(&pred), m.get(&pred)) {
             (Some(a), Some(b)) => {
                 assert_eq!(a.len(), b.len(), "{pred} count mismatch");
                 let mut worst: f64 = 0.0;

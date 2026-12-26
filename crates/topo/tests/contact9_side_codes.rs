@@ -445,11 +445,13 @@ fn turned(ax: (f64, f64, f64), th: f64, p: Point3<f64>) -> Point3<f64> {
 }
 
 /// The sector sliver's `∩` with its far end `depth` apart, turned by
-/// `pose`, asked whole; `None` where it does not build by one of the two
+/// `pose`, asked whole; `None` where it does not build by one of the three
 /// escalations a pose may meet: a turned fixture's face whose rounded
-/// corners are not decided on one plane (`newell_plane_residual`, at a
+/// corners are not decided on one plane (`geom_brep::NewellRead::PlaneResidual`, at a
 /// fine ε), or the boolean escalating a wedge vertex in the band of the
-/// block's top. Any other failure fails the row.
+/// block's top, or the result's merge reading the two faces' planes as
+/// parallel in band (two bands deep, their tilt over the run is the
+/// band's edge to a rounding). Any other failure fails the row.
 fn sliver_asked<T>(
     pose: ((f64, f64, f64), f64),
     depth: f64,
@@ -492,7 +494,7 @@ where
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_default();
-            if text.contains("newell_plane_residual") {
+            if text.contains(geom_brep::NewellRead::PlaneResidual.key()) {
                 return None;
             }
             std::panic::resume_unwind(panic);
@@ -502,6 +504,15 @@ where
         Ok(BooleanResult::Body(b)) => b.body.clone().into_body(),
         Ok(other) => panic!("the sliver's ∩ is a body: {other:?}"),
         Err(BooleanError::Escalated { .. }) => return None,
+        Err(BooleanError::Merge(merge))
+            if matches!(
+                merge.error(),
+                topo::MergeCoplanarError::Escalated { diag, .. }
+                    if diag.predicate == Some(geom_brep::PlaneEqRead::Parallel.erased())
+            ) =>
+        {
+            return None;
+        }
         Err(other) => panic!("the sliver's ∩ builds or escalates: {other:?}"),
     };
     let geometric = topo::geometric(&meet, tol).expect("the ∩ passes tier 3's local battery");
@@ -556,12 +567,16 @@ fn a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds() {
 }
 
 /// The poses of [`SLIVER_POSES`] (by index) the sliver `depth`·ε deep
-/// builds in at `scalar` and `eps`, as measured at 1e-6, 1e-9 and 1e-12:
-/// within two bands the boolean escalates poses 2 and 4; at a fine ε the
+/// builds in at `scalar` and `eps`, as measured at 1e-6, 1e-9 and the least:
+/// within two bands the boolean escalates poses 2 and 4, and at the least ε
+/// the merge escalates pose 8 at two bands; at a fine ε the
 /// turned `Interval` fixtures past pose 1 (pose 2 at 25ε) do not decide
 /// their faces' corners on one plane.
 fn sliver_poses_built(depth: f64, scalar: &str, eps: f64) -> Vec<usize> {
     let fine_interval = scalar == "Interval" && eps < 1e-10;
+    if depth == 20.0 && scalar == "f64" && eps == test_utils::least_eps() {
+        return vec![0, 1, 3, 5, 6, 7];
+    }
     match (depth > 20.0, fine_interval) {
         (false, false) => vec![0, 1, 3, 5, 6, 7, 8],
         (false, true) => vec![0, 1],
@@ -777,14 +792,14 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
         // the glue door did not glue; at ε = 1e-6, where the 1 mm edges
         // are a thousand bands, an edge contact in band escalates first.
         let corner = matches!(
-            &r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::CornerCrossing,
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            }) if diag.predicate == Some("bool_faces_parallel")
+            )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(

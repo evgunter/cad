@@ -71,7 +71,10 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<&str>| name.is_some_and(|n| n.starts_with("ring_place_"));
+                let asked = |name: Option<geom_core::Predicate>| {
+                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of)
+                        .is_some()
+                };
                 let mut held: Vec<_> = log
                     .verdicts
                     .iter()
@@ -81,7 +84,10 @@ macro_rules! row {
                 held.sort_unstable();
                 assert_eq!(
                     held,
-                    [("ring_place_outline", false), ("ring_place_outline", true)],
+                    [
+                        (topo::RingPlaceRead::Outline.erased(), false),
+                        (topo::RingPlaceRead::Outline.erased(), true)
+                    ],
                     "{what}, {order}: one answer per slot on the record, at every scalar"
                 );
                 assert_eq!(
@@ -111,10 +117,13 @@ fn two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval() {
 }
 
 /// The brick's height over a box: `10⁻¹²` wide, since past `10⁻¹⁰` the
-/// cut of the wedge refuses its section at a box scalar.
+/// cut of the wedge refuses its section at a box scalar, or a thousandth
+/// of ε where that is less, since the wedges' cuts and unions enclose their
+/// edges' residuals many widths across.
 #[test]
 fn two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval() {
-    at_interval("Interval, a box", Interval::from_bounds(0.25, 0.25 + 1e-12));
+    let wide = (geom_core::Tol::witness().eps() / 1000.0).min(1e-12);
+    at_interval("Interval, a box", Interval::from_bounds(0.25, 0.25 + wide));
 }
 
 /// Its time is the four booleans' (two cuts, two unions) in this

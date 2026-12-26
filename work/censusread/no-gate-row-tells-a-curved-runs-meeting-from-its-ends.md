@@ -5,6 +5,7 @@ title: No gate row reaches a curved run whose meeting and ends read different we
 status: open
 opened: 2026-12-04
 priority: P3
+cost: M
 ---
 
 
@@ -58,3 +59,15 @@ end, so that each of M6–M9 reds it at the gate. Candidates:
 - a face that turns about a circle along the run (a torus through one
   of its Villarceau circles, or a spline face);
 - a run one of whose points reads unread where another decides.
+
+- 2026-12-24 — P3, from P3, no cost: the band stands. The row needs a body whose run turns, and the obvious ones were tried.
+
+- 2026-12-24 — a spline face beside the run is out of this row's reach since
+  PR 10752. There the three points no longer answer alone: a pair they read
+  disjoint is proved disjoint all along the run
+  (`census::run_sheets::keep_apart`), or refused, so an end that reads
+  otherwise than the meeting cannot pass. The row that shows it,
+  `census::curved_edge_edge::a_spline_face_that_turns_past_the_other_between_the_points_refuses`,
+  hands the reader its run and does not reach the gate. What stays open is
+  the analytic faces: the ellipse of two tilted cylinders, and a torus
+  through a Villarceau circle, are read at the three points alone.

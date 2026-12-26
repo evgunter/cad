@@ -197,6 +197,9 @@ struct Uniforms {
     outside: [f32; 4],
     /// The mark of a stand-in; see [`Uniforms::selected`].
     stand_in: [f32; 4],
+    /// What a body from before the document as it stands is mixed into,
+    /// and how far (`Theme::faded`); see [`Uniforms::selected`].
+    faded: [f32; 4],
     /// The mark of a failure's site; see [`Uniforms::selected`].
     site: [f32; 4],
     /// The held mark (`Theme::held`); see [`Uniforms::selected`]. Read
@@ -402,8 +405,8 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
     match lane {
         // The picked marks: the theme's own mark, composited over the
         // base — `tint`, the same mix the shaded pass runs.
-        EdgeLane::Selected => "tint(base, uniforms.selected)",
-        EdgeLane::Hovered => "tint(base, uniforms.hovered)",
+        EdgeLane::Selected | EdgeLane::SelectedOutline => "tint(base, uniforms.selected)",
+        EdgeLane::Hovered | EdgeLane::HoveredOutline => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
         EdgeLane::PairFirst | EdgeLane::GivenFirst | EdgeLane::OfferedFirst => {
             "tint(base, uniforms.pair[0])"
@@ -469,7 +472,7 @@ struct LaneStyle {
     /// `(0, 1]`: the pass blends `color · opacity + under · (1 −
     /// opacity)`.
     opacity: f32,
-    /// Which of the line is left undrawn.
+    /// Which of the line is not in its colour.
     cut: Cut,
     /// For a lane that shows through the solid, as an axis inside its
     /// part must, half the side of the dot a segment of no length is, in
@@ -483,14 +486,17 @@ struct LaneStyle {
     through: Option<f32>,
 }
 
-/// **Which of a line is left undrawn**, its shape's half of telling one
-/// lane from another.
+/// **Which of a line is not in its lane's colour**, its shape's half of
+/// telling one lane from another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Cut {
     /// None of it.
     Solid,
     /// Its middle, this share of its width from the centre line out, in
-    /// `(0, 1)`: two rails with a gap between them.
+    /// `(0, 1)`: two rails with a gap between them. The gap is drawn, in
+    /// the body's colour in full shade, as dark as a face of it gets, so
+    /// that the rails stand out and what lies along the line does not
+    /// show between them.
     Hollow(f32),
     /// Every [`DASH_DRAWN`]-to-one part along it, a dash and its gap
     /// being this many POINTS long, to within a factor of √2 either way:
@@ -678,6 +684,8 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
         | EdgeLane::StandIn
         | EdgeLane::Construction
         | EdgeLane::Preview
+        | EdgeLane::HoveredOutline
+        | EdgeLane::SelectedOutline
         | EdgeLane::Hovered
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
@@ -1085,6 +1093,7 @@ impl ViewportRenderer {
                 focus: [0.0; 4],
                 outside: [0.0; 4],
                 stand_in: [0.0; 4],
+                faded: [0.0; 4],
                 site: [0.0; 4],
                 held: [0.0; 4],
                 pair: Default::default(),
@@ -1702,6 +1711,7 @@ impl ViewportCallback {
             focus: mark_lane(self.theme.focus),
             outside: mark_lane(self.theme.outside),
             stand_in: mark_lane(self.theme.stand_in),
+            faded: mark_lane(self.theme.faded()),
             site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
             pair: self.theme.pair.map(mark_lane),
@@ -1859,6 +1869,10 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
             &crate::scene::SceneMesh::FLAG_STAND_IN.to_string(),
         )
         .replace(
+            "{{FLAG_FADED}}",
+            &crate::scene::SceneMesh::FLAG_FADED.to_string(),
+        )
+        .replace(
             "{{FLAG_SITE}}",
             &crate::scene::SceneMesh::FLAG_SITE.to_string(),
         )
@@ -1894,6 +1908,8 @@ struct Uniforms {
     focus: vec4<f32>,
     outside: vec4<f32>,
     stand_in: vec4<f32>,
+    // The viewport's ground, and how far a faded body is mixed into it.
+    faded: vec4<f32>,
     site: vec4<f32>,
     held: vec4<f32>,
     pair: array<vec4<f32>, 2>,
@@ -2046,7 +2062,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         && held_stripe(in.clip_position.xy)) {
         base = tint(base, uniforms.held);
     }
-    let shade = base * (ambient + (1.0 - ambient) * lambert);
+    var shade = base * (ambient + (1.0 - ambient) * lambert);
+    // Faded after it is lit, so that all of it recedes into the ground,
+    // its shape still to be seen.
+    if ((in.flag & {{FLAG_FADED}}u) != 0u) {
+        shade = tint(shade, uniforms.faded);
+    }
     return vec4<f32>(to_display(shade), 1.0);
 }
 
@@ -2209,13 +2230,14 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
         base = tint(base, uniforms.probe);
     }
     let lane = in.mark & {{EDGE_LANE_MASK}}u;
-    // A hollow lane leaves its middle undrawn, a dashed one the gap
-    // after each dash.
+    // A hollow lane's middle is the body's colour in full shade, over
+    // whatever lies under it, and a dashed one leaves the gap after each
+    // dash undrawn.
     let cut = uniforms.edge_lanes[lane].z;
     let dot = (in.mark & {{EDGE_FLAG_DOT}}u) != 0u;
     // How far from the middle, as a share of the half width.
     let off = max(abs(in.across.x / in.across.y), select(0.0, abs(in.dashes), dot));
-    if (off < cut || (dot && cut < 0.0 && dot_half(lane) > 0.0 && off < {{DOT_HOLLOW}})) {
+    if (dot && cut < 0.0 && dot_half(lane) > 0.0 && off < {{DOT_HOLLOW}}) {
         discard;
     }
     if (cut < 0.0 && !dot && fract(in.dashes) > {{DASH_DRAWN}}) {
@@ -2225,6 +2247,9 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
     // `lane_colour_switch`).
     var color: vec3<f32>;
     {{EDGE_LANE_COLOURS}}
+    if (off < cut) {
+        color = base * uniforms.base_color.w;
+    }
     // The edging of a lane shown through the solid, in the body's colour.
     if (dot_half(lane) > 0.0) {
         let core = select(uniforms.edge_lanes[lane].x, dot_half(lane), dot);
@@ -2373,6 +2398,7 @@ mod tests {
             "{{FLAG_OUTSIDE}}",
             "{{FLAG_STAND_IN}}",
             "{{FLAG_SITE}}",
+            "{{FLAG_FADED}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
             "{{EDGE_FLAG_DOT}}",
@@ -2520,6 +2546,8 @@ mod tests {
         let overlay = EdgeOverlay {
             selected: segment(5.0),
             hovered: segment(4.0),
+            hovered_outline: segment(2.6),
+            selected_outline: segment(2.7),
             selected_probed: true,
             hovered_probed: false,
             held: segment(3.0),
@@ -3096,7 +3124,8 @@ mod tests {
 
     /// The index of a cube `side` metres a side, its corner at the origin.
     fn cube(side: f64) -> crate::pickindex::PickIndex {
-        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram, evaluate};
+        use editor_core::test_support::evaluate;
+        use pncad::document::{CancelToken, Doc, EvalOptions, Node, ProfileProgram};
 
         use crate::generation::Generation;
         use crate::pickindex::{PickIndex, PictureKey};
@@ -3110,6 +3139,7 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(side),
+                slide: pncad::document::straight(),
             },
             tol,
         );

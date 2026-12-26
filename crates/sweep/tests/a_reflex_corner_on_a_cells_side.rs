@@ -327,6 +327,7 @@ fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
         b,
         arm: CertificateArm::Departure,
         shared: topo::clearance::SharedCell::Edge(_),
+        ..
     }) = verdict
     else {
         panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
@@ -363,7 +364,7 @@ fn embedded_in_every_pose<T: Scalar>(
 /// is cut by the line and not presented
 /// (`work/embedchart/a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner.md`);
 /// it refused then on its two tori. With each cell's own floor
-/// (`topo::clearance`'s `at_floor`) the walk reads past that pair,
+/// (`topo::clearance`'s `at_depth_budget`) the walk reads past that pair,
 /// and the refusal met first is the departure on a plane and a torus
 /// across their edge, untraced. The mirrored vertex-on-the-face's ends
 /// at a cell on its corner line's non-face side, holding the line's
@@ -382,7 +383,7 @@ fn at_interval(
 /// Whether the run's ε is the 1e-12 row, where the torus's carrier parts
 /// fewer pairs than at the default ε and at 1e-6.
 fn tight() -> bool {
-    tol().eps() <= 1e-12
+    tol().eps() <= test_utils::least_eps()
 }
 
 /// The mirrored pose, at 1e-12 alone.

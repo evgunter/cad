@@ -110,12 +110,12 @@ fn wall_side(body: &Body<f64>, face: FaceKey, h: f64, rr: f64) -> f64 {
 fn half_circle(h: f64, rr: f64, side: f64, surface: SurfaceKey) -> EdgeCurveSpec<f64> {
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart(surface),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::new(0.0, h, 0.0),
             Vec3::new(0.0, -side, 0.0),
             geom_core::Size::fixture(rr),
             Vec3::new(1.0, 0.0, 0.0),
-        ),
+        )),
         param_start: 0.0,
         param_end: core::f64::consts::PI,
     }
@@ -179,12 +179,12 @@ pub fn ring_on_cap_at<T: geom_core::Bounds + geom_core::Decide + topo::AtRestPol
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 lift(Point3::new(0.0, h, 0.0)),
                 Vec3::new(0.0, -normal, 0.0).map(T::from_f64),
                 geom_core::Size::fixture(T::from_f64(rr)),
                 Vec3::new(1.0, 0.0, 0.0).map(T::from_f64),
-            ),
+            )),
             param_start: T::zero(),
             param_end: T::from_f64(core::f64::consts::TAU),
         },
@@ -308,12 +308,12 @@ fn ring_on_wall_where(
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(surface),
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 Point3::new(0.0, p.y, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 geom_core::Size::fixture(rr),
                 Vec3::new(p.x / rr, 0.0, p.z / rr),
-            ),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         },
@@ -505,7 +505,7 @@ pub fn plane_images(body: &Body<f64>) -> Vec<(EdgeKey, Pcurve<f64>)> {
             let curve = body.get_curve_geom(e.curve)?.certified()?;
             let c = curve.description().chart()?;
             matches!(body.get_surface(c.surface), Ok(Surface::Plane { .. }))
-                .then(|| (k, c.pcurve.clone()))
+                .then(|| (k, (*c.pcurve).clone()))
         })
         .collect()
 }
@@ -581,12 +581,12 @@ fn latitude_arc(
                 angle: theta,
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             Point3::new(0.0, station.y, 0.0),
             Vec3::new(0.0, theta.signum(), 0.0),
             geom_core::Size::fixture(station.x),
             Vec3::new(cos, 0.0, -sin),
-        ),
+        )),
         param_start: 0.0,
         param_end: theta.abs(),
     };
@@ -754,12 +754,12 @@ where
                 angle: l(theta),
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             p3(0.0, station.y, 0.0),
             v3(0.0, theta.signum(), 0.0),
             geom_core::Size::fixture(l(station.x)),
             v3(cos, 0.0, -sin),
-        ),
+        )),
         param_start: l(0.0),
         param_end: l(theta.abs()),
     };

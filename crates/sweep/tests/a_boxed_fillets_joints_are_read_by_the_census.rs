@@ -8,8 +8,8 @@
 //!
 //! Red where the pose of a line and an arc solves again for the meeting
 //! their ends share: over the box the tangent's stretch reads turns wide
-//! (`curve_pair_pose_level_arc`, any of the three) and the wall edge's
-//! crossing loses its basin (`curve_pair_pose_basin`, a direction boxed).
+//! (`EdgePairPose::LevelArc`, any of the three) and the wall edge's
+//! crossing loses its basin (`EdgePairPose::Basin`, a direction boxed).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::sym::with_session_rules;
@@ -66,10 +66,7 @@ fn a_boxed_fillets_joints_are_read_by_the_census() {
             let profile = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
                 .validate_guided(tol, &structure)
                 .unwrap_or_else(|e| panic!("{what}: validation refuses {e:?}"));
-            let along = Extrusion::Distance {
-                depth: Boxed::from_f64(0.5),
-                side: ExtrudeSide::Along,
-            };
+            let along = Extrusion::straight(Boxed::from_f64(0.5), ExtrudeSide::Along);
             let leaf = extrude(&profile, along, tol)
                 .unwrap_or_else(|e| panic!("{what}: the door refuses {e:?}"))
                 .body;

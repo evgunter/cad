@@ -2,11 +2,14 @@
 id: a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span
 kind: issue
 title: A chord's locus certificate is derived again at its join door: the carried component's SsiCertificate is taken on another net than the one the chord reads
-status: open
+status: closed
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [a-certificate-is-read-by-its-support]
+branch: sect/certificate-over-a-span
+pr: 10303
+closed: 2026-12-24
 ---
 
 
@@ -33,7 +36,7 @@ carrier. It does not, so that item was left out of the unit.
   opening's end, where only a shifted copy covers it.
 - An open component's chord is `chord_join::cut_arc` → `split_at`, a
   re-cut net; a chord leaving backward is that net reversed
-  (`reversed_column`) on the negated interval, and the partner
+  (`NurbsCurve3::reversed`) on the negated interval, and the partner
   operand's copy of a chord can run the other way, which is why ball ∪
   rod still takes 12 rung-3 calls on 8 chords, not 8.
 - `edge_nurbs::analytic_rung3` cuts the carrier again for the tube
@@ -130,3 +133,12 @@ settled by neither of its options as written: a stored piece is the
   agreeing. Now something does.
 - `read_or_derive`'s doc credits Ev with the replay rule. It was the
   orchestrator's.
+
+## Closed
+
+Closed by PR 10303. A chord stores its component's whole curve and span,
+and reads that component's certificate; a split child and a curve run back
+read the same one. Two cases are left and marked *Not yet* at O5: a
+spline wall
+(`a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again`)
+and a cone (`a-marched-sections-edge-on-a-cone-is-proved-again`).

@@ -2,7 +2,7 @@
 
 `profile` is the kernel's planar sketch layer. A profile is a set of
 closed loops, and a loop is a chain of vertices whose segments are each
-a carrier and an interval on it, a line or an arc.
+a carrier and an interval on it: a line, an arc or an ellipse arc.
 
 - **Authored** through the path algebra (`docs/PATHS-DESIGN.md`), a
   lattice of types that makes a malformed path unspellable.
@@ -46,6 +46,16 @@ through-point stays a point, and the bulge is derived at replay.
   chain that ends before it closes: what an outline is on the way to
   being one. `Path(PathError)` is a well-typed chain whose geometry
   refuses at these values.
+- **A chain is judged once** (`path::prefix::Short`): *wrong* where a
+  step cannot follow, or cannot be drawn whatever is written next, else
+  *unfinished*, with how far it draws. Evaluation and the profile editor
+  both read that one answer. Whether an open chain's sides cross is
+  asked once it closes, by validation
+  ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
+- **A step order is said to a person in one set of words**
+  (`path::words::Order`), with the phrases of the editor's menu.
+  `ReplayError`'s own `Display` keeps the table's names, for a reader of
+  the API.
 - **A refusal is filed at the step its recourse edits**, which may be
   before the step that raised it, as a fillet's is
   (`PathError::Deferred`, naming both).
@@ -78,8 +88,7 @@ verifies that structure instead of choosing (the profile-parameter lift,
   finished.
 - **The edit and load doors do not judge an outline.** The order of its
   verbs (`chain_shape`) and its geometry are judged at evaluation, at
-  every binding it runs. *Not yet*: the doors still judge the order
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+  every binding it runs.
 
 **V3 — Derived values are never persisted.** Replayed segments, the
 structure record and the naming anchor are memoized under a key of the
@@ -95,7 +104,13 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Rectangle`). No table of vertices exists at rest, since
+`CircleSplit`, `Ellipse`, `Rectangle`).
+Text is a complete form that draws several
+loops: it stores the string, the font, the height of a capital, and where
+it stands (a point, a direction, and which point of the line of text is
+put there), so words sit among a sketch's other loops in its own
+coordinates. *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
 a second vocabulary could be added later and never removed. The reader
 denies an unknown key (`deny_unknown_fields`), so a file with one
 refuses. A profile is 2-D: it reads no plane, and a construction over it
@@ -127,7 +142,8 @@ and no sweep ever sees a program. A chain's seam may sit at any joint
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs
+- **VQ7.** An ellipse arc is a segment of its own, and `ellipse_to`
+  draws it. *Not built:* NURBS legs
   (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
@@ -137,20 +153,42 @@ that names the step (`crates/editor-core/tests/corpus/plate_param.rs`).
 
 ## The profile loop: format and tangency
 
-**Profile format.** A segment stores its carrier: a line its two
-vertices, an arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤
-2π. A full turn is one segment at one vertex.
+**Profile format.** A segment is a line, an arc, or an ellipse arc
+(centre, principal frame, two semi-axes and signed sweep in the
+eccentric anomaly). It stores its carrier: a line its two vertices, an
+arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤ 2π, and an
+ellipse arc its own data with 0 < |ΔE| ≤ 2π. A full turn is one segment
+at one vertex.
+
+*Not yet:* no pair of an ellipse arc with another segment is read, and
+no sweep takes one. Each refuses by name as unbuilt. So a validated
+profile holds an ellipse arc only as a whole ellipse, alone in it; one
+that is flat to the band is a line, and its loop is read as any other.
+The rows are
+[the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
+[the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
+the revolved wall, [centred on the
+axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
+and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+The verb that draws an ellipse arc is `ellipse_to`
+(`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
+ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its
+first semi-axis. [The lift](src/lift.rs) writes a stored one as that
+step, and refuses by name one that starts at no axis end or runs
+clockwise, which no step draws.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses
   the stored carrier, never an `atan2` of its ends.
 - **Each arc mode's lowering is that mode's one conversion**, in the
-  shape's own algebra: the radius as authored, the sweep as one `4·atan`
-  of a quantity algebraic in what was written. So the symbolic tier
-  reads the authored shape through the stored fields. Bulge
-  (`tan(Δθ/4)`) is one mode, and not the storage.
+  shape's own algebra: the radius or the semi-axes as authored, the
+  sweep as one `4·atan` of a quantity algebraic in what was written. So
+  the symbolic tier reads the authored shape through the stored fields.
+  Bulge (`tan(Δθ/4)`) is one mode, and not the storage.
 - **A segment records the directions its construction made**: a line's
-  director with its length (`Stride`), an arc's radial at each end. The
+  director with its length (`Stride`), an arc's radial at each end, an
+  ellipse arc's phase at each end (`(cos E, sin E)` in its principal
+  frame, from which its tangent there is one product). The
   verb that drew it holds the direction exactly, where dividing two
   vertices would round. So a door that needs a direction reads it here,
   and the one mint makes it where only two points are known. A segment
@@ -167,6 +205,13 @@ its turn, levered by the shorter of its legs' arms, in one reading that
 the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
 
+- **An ellipse arc's arm is the semi-diameter conjugate to its end's**,
+  bounded by its chord: the leg's speed at that end, which on a circle is
+  the radius. It is a local arm, as the shorter leg's length is beside a
+  long one. The leg always reaches at least that far, and from a slender
+  ellipse's sharp end much farther, so a turn read as none there can move
+  the far end by ε times the aspect ratio. The radius of curvature is not
+  it (`Seg::arm`).
 - **Every joint decided to have no turn is a tangent joint**, whether a
   constructor made it or its numbers did. One that no constructor made
   is recorded for the `unproven-coincidence` lint. The sliver band
@@ -177,6 +222,18 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   every pair are neighbours, so that loop is also read across: a third
   corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
+- **A pair of segments is asked one question**, whether they meet anywhere
+  but at a corner they share (`Gate::SegmentsMeet`), and the record holds
+  that answer alone. Which reading settles it (their projections lie
+  apart, one stands to one side of the other, their carriers miss) turns
+  as two walls draw level, with nothing meeting. The readings that may
+  show a pair clear are asked first, and where they show nothing the pair is
+  read in full. Those that the full reading does not ask, the gap between two
+  projections and one segment's clearance of the other's whole carrier, are
+  each charged for their rounding. Whether two carriers miss is not: the full
+  reading asks the same margin and decides by it alike. A box that answers clear
+  does so for every member (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
@@ -212,6 +269,30 @@ where the loop came from, and its type says that.
   own rounding. Any other is `ArcMissBelowSceneResolution`, with its
   recourse, so a sound arc is never called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
+
+**An ellipse arc's facts are decided all at once, before anything reads
+its shape** (`seg::check_ellipse`): how flat it is says nothing of where
+its vertices stand.
+
+- **Its semi-axes are positive, and apart.** Two within the band of each
+  other are a circle to it, and one carrier is written one way, so they
+  refuse (`EllipseNearCircle`) and name `arc_to` or `circle`.
+- **Its sweep is within a turn, or a whole one**, held against it at its
+  slowest end and at its fastest. One that they read apart is undecided.
+- **Both its vertices are on the carrier, and its sweep carries each onto
+  the other.** Each fact is one reading of both ends, so an arc and its
+  reverse get one verdict on them. A vertex's distance is read from below
+  and from above, in metres at either end of a slender ellipse, and it is
+  undecided where the two part, at a tip as sharp as the offset is long.
+
+  How flat the arc is comes after, from its start's phase alone. So over a
+  wide box of semi-axes that can be undecided one way round and not the
+  other.
+
+A fact that fails refuses `InconsistentEllipse`, or
+`EllipseBelowSceneResolution` where the coordinates are too large for ε
+to resolve it. A slender ellipse carries a vertex's rounding from its
+slow end to its fast one, and that counts.
 
 ## Enclosing tangency
 
@@ -268,7 +349,7 @@ the offset curves touch, or one that turns clear of the class. Offset
 curves decided tangent are not in the class, as a slot's round end is
 not: they place one centre and read no crossing. The rest of the class
 is within `2·asin(box/reach)` of a half turn, for the session box and
-the rounding reach, which is 0.023° at ε = 1e-9 and 23° at ε = 1e-12,
+the rounding reach, which is 0.045° at ε = 1e-9 and 33° at the least ε,
 where it takes in a hairpin.
 
 
@@ -294,8 +375,8 @@ classifications, and refuses there what validation would refuse later:
 table giving each decision its name, its subject, its lever, and whether
 a smaller ε decides its margin. An escalation is minted from a gate, so
 its sentence follows by an exhaustive match, and
-`tests/recourse_roster.rs` holds that no decision is named anywhere
-else.
+a decision is a `Gate` at every site that decides one, so none is named
+anywhere else.
 
 - **A fillet's sentence never offers "declare the coincidence"**, since
   the fillet asked for constructs its joints.

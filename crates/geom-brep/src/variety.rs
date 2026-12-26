@@ -38,7 +38,7 @@
 //! and how many.
 
 use geom::Surface;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
+use geom_core::{Band, Decide, Margin, Point3};
 
 use geom_core::ladder::read_identity;
 
@@ -114,12 +114,12 @@ impl<'s, T: Decide> Variety<'s, T> {
     ///
     /// The first undecided reading, where no point decides off and one
     /// does not decide.
-    pub fn read_piece(
+    pub fn read_piece<N: geom_core::decision::Names>(
         &self,
         points: &[Point3<T>],
-        site: &'static str,
+        site: N,
         band: Band,
-    ) -> Result<Piece, Indeterminate> {
+    ) -> Result<Piece, N::Escalation> {
         let residuals = points.iter().map(|&q| {
             (
                 site,
@@ -174,7 +174,7 @@ mod rows {
             },
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             torus(2.0, 1.0),
         ];
@@ -201,13 +201,17 @@ mod rows {
         let variety = Variety::of(&cyl).unwrap();
         let (on, off) = (Point3::new(1.0, 0.0, 0.5), Point3::new(2.0, 0.0, 0.5));
         assert_eq!(
-            variety.read_piece(&[on, off], "variety_row_off", band()),
+            variety.read_piece(
+                &[on, off],
+                geom_core::test_support::StandIn::Reading,
+                band()
+            ),
             Ok(Piece::Off)
         );
         assert_eq!(
             variety.read_piece(
                 &[on, Point3::new(0.0, 1.0, -3.0)],
-                "variety_row_off",
+                geom_core::test_support::StandIn::Reading,
                 band()
             ),
             Ok(Piece::Sampled)

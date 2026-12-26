@@ -52,16 +52,18 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
-    DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
+    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -75,22 +77,26 @@ use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
 use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
-    CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
-    EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, InlineTrier,
-    RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
+    CertifyDone, CertifyRequest, CertifyService, CheckDone, CheckRequest, CheckService, DoorDone,
+    DoorRequest, DoorService, EvalRequest, EvalService, InlineCertifier, InlineChecker,
+    InlineEvaluator, InlineProver, InlineRanger, InlineTrier, ProductRead, RangeReport,
+    RangeRequest, RangeRun, RangeService, RangeState, TrialService, Word,
 };
 use crate::g1;
-use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
+use crate::generation::{Generation, KeyedMemo, Landed, Moment, RunMemo};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
+use crate::lists::{Makes, Plan, Results};
 use crate::nodes::{self, NodeRow};
+use crate::nodes::{Settled, Waits};
 use crate::page::HandedFile;
 use crate::parts::{self, PartFiles};
 use crate::pickcache;
 use crate::platform::Folders;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue};
 use crate::sketch;
+use crate::spaces::Stands;
 
 pub mod author;
 pub mod delete;
@@ -107,7 +113,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -272,7 +278,7 @@ fn guard_driven(
         .find(|row| row.slot == slot)
         .ok_or_else(|| Refusal::NoSuchSlot {
             node: doc.spoken(node),
-            slot,
+            called: props::slot_called(doc, node, slot),
         })?;
     driven_refusal(node, &row, notation)
 }
@@ -309,7 +315,15 @@ pub(crate) fn driven_refusal(
 ///
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
-    parse_formula(text, &doc.var_scope()).map_err(|error| ParseRefusal(Box::new(error)))
+    parse_in(&doc.var_scope(), text)
+}
+
+/// [`parse_text`] over the names `scope` holds.
+pub(crate) fn parse_in(
+    scope: &std::collections::BTreeMap<VarName, Dimension>,
+    text: &str,
+) -> Result<Formula, ParseRefusal> {
+    parse_formula(text, scope).map_err(|error| ParseRefusal(Box::new(error)))
 }
 
 /// [`parse_text`], as it reads once a variable `name` of `dimension` is
@@ -401,11 +415,11 @@ fn carry_unmoved(
         ids: Vec::new(),
         on: None,
     });
-    for slot in old.slots() {
+    for slot in old.own_slots() {
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",
-                slot.label()
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         // A step the program drops: nothing of it is written.
@@ -414,8 +428,8 @@ fn carry_unmoved(
         };
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
-                "`Node::slots` is the domain of `Node::expr`, and {} was listed by it",
-                slot.label()
+                "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         let moved = SlotId::Profile {
@@ -532,16 +546,76 @@ fn program_index(i: usize) -> u32 {
     narrowed
 }
 
+/// The lines of one profile, each with the kernel's verdict on it
+/// ([`DocSession::axis_lines`]).
+pub type AxisLines = Arc<Vec<crate::axispick::Candidate>>;
+
+/// **Why a profile has no lines on offer now.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoLines {
+    /// Its last change is still to be evaluated.
+    Waits(Waits),
+    /// Its outline is only unfinished: what it still needs, in the words
+    /// that its row in the graph has.
+    Unfinished(String),
+    /// It has no value.
+    NoValue,
+}
+
+impl NoLines {
+    /// The words a control that needs the profile's extent is greyed with.
+    pub(crate) fn said(self, doc: &Doc<ProfileProgram>) -> String {
+        match self {
+            Self::Waits(waits) => waits.said(doc),
+            Self::Unfinished(needs) => needs,
+            Self::NoValue => "the profile does not evaluate, so it has no size to go by".to_owned(),
+        }
+    }
+}
+
+/// `profile`'s value in `run`, a run of `doc`; or, of one with no value, why.
+fn valued<'r>(
+    doc: &Doc<ProfileProgram>,
+    run: &'r Evaluation<f64>,
+    profile: RecipeNodeId,
+) -> Result<&'r pncad::document::NodeValue<f64>, NoLines> {
+    run.value(profile).ok_or_else(|| {
+        // Not `Evaluation::unfinished`, which is false once a revolve
+        // reads the outline.
+        // failure-read: admitted — only whether the profile's outline is unfinished, and
+        // its words for that; any other failure is left to its row
+        let error = run.node_error(profile);
+        match error.filter(|error| error.kind.is_unfinished()) {
+            Some(error) => NoLines::Unfinished(
+                error
+                    .failure(doc, pncad::document::Speaker::of(doc))
+                    .headline
+                    .to_string(),
+            ),
+            None => NoLines::NoValue,
+        }
+    })
+}
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
     tol: Tol,
     gesture: g1::Slot<Gesture, SlotValue>,
     eval: Box<dyn EvalService>,
+    /// Where the runs that were replaced go.
+    retired: crate::evalseam::Retired,
+    /// **The check seam**: each landing's product is gathered and checked
+    /// here, and the next landing stops it ([`DocSession::land`]).
+    checker: Box<dyn CheckService>,
     /// **The coincidence door's seam**: the landed report's door runs
     /// here, at rest, and the next request cancels it
     /// ([`DocSession::request_eval`]).
     door: Box<dyn DoorService>,
+    /// **The door's answers, kept from landing to landing**, with all each
+    /// was read off ([`pncad::document::coincide::KeptProofs`]): handed to
+    /// the check seam and to the door's, which share the one store.
+    kept_proofs: KeptProofs,
     /// **The certify seam**: a landing that holds a clearance
     /// requirement has it answered here, at rest, at the certifying
     /// scalar, and the next request cancels it
@@ -558,21 +632,28 @@ pub struct DocSession {
     /// Where the current request's run ran out of its member budget,
     /// once it has landed so; cleared by the next request.
     exhausted: Option<OutOfBudget>,
-    /// The document handed to the seam under [`DocSession::generation`]
-    /// — kept so a landed result can be paired with the document it
-    /// actually answers.
-    ///
-    /// `Arc` so that landing it costs a handle rather than a copy: the
-    /// landed pair and the outstanding request name the SAME document
-    /// value for as long as they agree, which is most of the time.
-    requested_doc: Arc<Doc<ProfileProgram>>,
-    /// The resolver that request resolves through, which its landing's
+    /// Whether the run asked for last was told to stop
+    /// ([`Outstanding::Canceling`]).
+    told_to_stop: bool,
+    /// The resolver the current request resolves through, which its landing's
     /// certify run resolves through too.
     requested_resolver: Option<Arc<dyn PartResolver>>,
     /// Everything this session knows *because of* the document under
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
+    /// **The results of the document's runs, kept for its next**
+    /// ([`EvalRequest::kept`]): the seam's, a takeover's, and those of an act
+    /// tried before it is pressed.
+    kept: KeptResults<f64>,
+    /// The same, holding on to what the acts tried on the landed state used
+    /// ([`KeptResults::trying`]), so that each is pressed for nothing: until
+    /// another state lands ([`Self::let_go_of_trials`]). A draft that the
+    /// window judges has a hold of its own, beside the judgement ([`Stood`],
+    /// [`Self::relating`]).
+    trying: KeptResults<f64>,
+    /// The document they are of.
+    kept_of: DocumentId,
     /// What the document is called and where it lives.
     backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
@@ -592,6 +673,9 @@ pub struct DocSession {
     /// What restoring [`DocSession::held_layout`] at a landing dropped
     /// and nobody has taken yet ([`DocSession::take_landed_layout`]).
     landed_layout: Vec<LayoutReport>,
+    /// The space of each part just added whose picture has landed, until
+    /// it is taken ([`DocSession::take_landed_inserts`]).
+    landed_inserts: Vec<VarId>,
     /// **The frames "Add part…" gestures write**, by the history state
     /// each gesture's action made: measured once the evaluation answering
     /// the insert lands, taken back by that state's undo and written
@@ -684,20 +768,42 @@ pub struct DocSession {
     /// kept per moment and pair: the panel asks every frame.
     pairs: crate::generation::RunMemo<combine::FacePair, Option<combine::PairRead>>,
     /// **The door's judgement of the placement editor's last bundle**
-    /// ([`DocSession::bundle_judgement`]), kept per generation and op:
-    /// the panel, the picture and the op's own landing ask it of one
-    /// change, and a scratch solve is a whole evaluation.
-    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement>,
+    /// ([`DocSession::bundle_judgement`]), kept per generation and op, and
+    /// by the copies that the landed run has, which it stands
+    /// ([`DocSession::copies_settled`]): the panel, the picture and the
+    /// op's own landing ask it of one change, and a scratch solve is a whole
+    /// evaluation.
+    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement, JudgedAt>,
+    /// **The generation the committed document was last submitted at**:
+    /// what an answer read off that document is kept by. A gesture's
+    /// previews mint generations and leave it.
+    standing: Generation,
     /// **The combine last offered** ([`DocSession::combine_offer`]), kept
-    /// per generation, spec and display revision: the panel asks every
-    /// frame, and the answer is the op's whole run.
+    /// per committed document, spec and which operands are drawn apart:
+    /// the panel asks every frame, and the answer is the op's whole run.
     combines: crate::generation::GenerationMemo<(BooleanSpec, Vec<usize>), CombineOffer>,
+    /// **What the open tool's creation was last refused with**
+    /// ([`DocSession::creation_refusal`]), kept per committed document, op
+    /// and, where the op's door reads it, landed run.
+    rehearsals:
+        crate::generation::GenerationMemo<(SessionOp, Option<Landed>), Option<Arc<Refusal>>>,
+    /// **The steps measured** ([`DocSession::step_clear_of`]), kept per
+    /// moment and body read: the pattern tool asks every frame, and each
+    /// is two meshes of the body.
+    steps: crate::generation::RunMemo<Operand, Result<f64, Arc<Refusal>>>,
+    /// **What the placement editor's draft last read**
+    /// ([`DocSession::draft_reads`]), kept per document and draft: to ask is
+    /// to stage the draft's bundle, an edit of the whole document, and the
+    /// panel asks every frame.
+    draft_reads:
+        crate::generation::GenerationMemo<crate::placement::ProposalInputs, Arc<Vec<RecipeNodeId>>>,
     /// **The placement editor's bundle last derived**
-    /// ([`DocSession::placement_proposal`]), kept per landed generation and
+    /// ([`DocSession::placement_proposal`]), kept per landing and
     /// the draft it reads: the panel draws its value rows every frame.
     proposals: crate::generation::GenerationMemo<
         crate::placement::ProposalInputs,
         crate::placement::Proposed,
+        Landed,
     >,
     /// **The act trial's seam**: what a press would do is found here,
     /// beside the landing it is asked of, and the next request cancels it
@@ -714,13 +820,47 @@ pub struct DocSession {
     product_acts: RunMemo<crate::recourse::BodyAsked, Option<crate::recourse::ProductAct>>,
     /// **Why each copy asked of has no space of its own to go to**
     /// ([`DocSession::own_space_held`]), per moment.
-    own_spaces: RunMemo<RecipeNodeId, Option<&'static str>>,
+    own_spaces: RunMemo<RecipeNodeId, Option<std::borrow::Cow<'static, str>>>,
+    /// What a press bends at each corner asked of ([`Current::bend`]), per
+    /// moment.
+    bends: RunMemo<crate::recourse::BendAsked, Option<crate::recourse::Bend>>,
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **What the picture shows and hides** ([`DocSession::display_view`]),
+    /// per document shown, what the landed run lacks, and display state: a
+    /// landing that lacks what the one before did asks nothing again.
+    display_view: KeyedMemo<DisplayedAt, DisplayView>,
+    /// **The recipe graph before its rows are dressed**
+    /// ([`DocSession::recipe_graph_sharing`]), per landing, or, with none, per
+    /// document shown, and per part files. What settles into a landing later
+    /// is dressed onto the rows.
+    graph: KeyedMemo<(RowsOf, PartFiles), RecipeGraph>,
+    /// **The show and hide toggles** ([`DocSession::toggles`]), as
+    /// `display_view`, per submission of the committed document.
+    toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
+    /// **Whether the run landed draws the profile last asked of as the
+    /// committed document does** ([`DocSession::landed_as_drawn`]), per
+    /// submission of that document, run landed and profile.
+    drawn_alike: KeyedMemo<(Generation, Option<Generation>, RecipeNodeId), bool>,
+    /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
+    /// per value of the profile and turn.
+    axis_lines: KeyedMemo<
+        (
+            RecipeNodeId,
+            editor_core::eval::ContentKey,
+            crate::axispick::Turn,
+        ),
+        Option<AxisLines>,
+    >,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
+    /// **What trying each loft the loft tool drafts said**
+    /// ([`DocSession::loft_tried`]), per moment. A draft changes by a
+    /// click, and two are asked each frame (the match in order, and the one
+    /// shown), which one slot would answer in turn for ever.
+    lofts: RunMemo<Box<SessionOp>, crate::loftmatch::Tried>,
     /// **The way out of the editor's refused pair**
     /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
     /// whether the draft is held over a refusal: finding it solves the
@@ -728,15 +868,42 @@ pub struct DocSession {
     ways_out: crate::generation::GenerationMemo<
         (crate::placement::ProposalInputs, bool),
         crate::one_mate::WayOut,
+        Landed,
     >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
-    /// the panel draws it every frame, and each act is a scratch solve.
-    relating:
-        crate::generation::GenerationMemo<crate::placement::ProposalInputs, Option<Arc<Relating>>>,
+    /// the panel draws it every frame, and each act is a scratch solve. What
+    /// they used is held beside it, for the press.
+    relating: crate::generation::GenerationMemo<
+        crate::placement::ProposalInputs,
+        Option<Related>,
+        Landed,
+    >,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
+    /// The first run asked for since the document last went back to one
+    /// there was ([`DocSession::forward_from`]).
+    forward_from: Generation,
+    /// The run whose door was asked and not stopped since
+    /// ([`DocSession::ask_the_door`]).
+    door_asked: Option<Generation>,
+    /// **The newest state of the shown document's run**, or the last word
+    /// of one that it replaced, while it is not whole and not shown yet ([`DocSession::show_part_way`]).
+    on_its_way: Option<OnItsWay>,
+    /// Whether a run is shown as it goes ([`DocSession::show_part_way`]).
+    shows_part_way: Option<crate::pickindex::LastDrawn>,
+    /// The nodes said to be worked out again
+    /// ([`DocSession::mark_awaited`]).
+    awaited: std::collections::BTreeSet<RecipeNodeId>,
+}
+
+/// A run to be shown as far as it has got.
+#[derive(Debug)]
+struct OnItsWay {
+    generation: Generation,
+    doc: Arc<Doc<ProfileProgram>>,
+    run: crate::evalseam::Ran,
 }
 
 /// **A committed `SetBundle` whose run may not have landed**: the
@@ -750,10 +917,28 @@ struct BundleLanding {
     stood: Arc<Stood>,
 }
 
+/// **What the rows and the graph are read of** ([`DocSession::rows_pair`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowsOf {
+    /// The landed run, as far as it had got.
+    Run(Landed),
+    /// The document shown, while nothing has landed.
+    Shown(Generation),
+}
+
 /// **The door's judgement of a `SetBundle`**: where its scratch solve
 /// stands each copy, `None` for an op that writes what the placement
 /// holds, or the refusal it would land with.
 pub type BundleJudgement = Result<Option<Arc<Stood>>, BundleRefusal>;
+
+/// What the picture's display state is read of: the submission of the
+/// document, what the landed run lacks, and the state's revision
+/// ([`DisplayState::revision`]).
+type DisplayedAt = (Generation, crate::world::RunStanding, u64);
+
+/// When a bundle was judged: the generation, and the landed run with how
+/// many of its copies had settled ([`DocSession::copies_settled`]).
+type JudgedAt = (Generation, Option<(Generation, usize)>);
 
 /// **Where a scratch solve stands each copy**: each placement that
 /// evaluated, the space it stands in and its pose there, beside the
@@ -765,12 +950,27 @@ pub struct Stood {
     pub copies: std::collections::BTreeMap<RecipeNodeId, (VarId, Frame)>,
     /// The scratch evaluation the poses were read off.
     pub evaluation: Arc<Evaluation<f64>>,
+    /// Holds on to what that used, for the press.
+    _tried: KeptResults<f64>,
 }
 
 impl PartialEq for Stood {
     fn eq(&self, other: &Self) -> bool {
-        self.copies == other.copies && Arc::ptr_eq(&self.evaluation, &other.evaluation)
+        let Self {
+            copies,
+            evaluation,
+            _tried: _,
+        } = self;
+        *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
     }
+}
+
+/// A draft's [`Relating`], and a hold on what trying its acts used, for the
+/// press.
+#[derive(Clone)]
+struct Related {
+    acts: Arc<Relating>,
+    _tried: KeptResults<f64>,
 }
 
 /// **The acts that would relate the two spaces a draft is held between**
@@ -893,10 +1093,19 @@ struct Derived {
     /// [`DocSession::gesture`] is `Some`, which is what makes clearing
     /// it in `clear_for_new_document` a no-op rather than half a
     /// dissolved drag.
-    scratch: Option<Doc<ProfileProgram>>,
+    scratch: Option<Arc<Doc<ProfileProgram>>>,
     /// The last completed run and everything taken from it; `None`
     /// before anything has landed.
-    landed: Option<LandedRun>,
+    ///
+    /// Shared with whoever draws it, so an answer settling into it leaves
+    /// a reader's copy as it was.
+    landed: Option<Arc<LandedRun>>,
+    /// **The last whole run**, which is `landed`'s but while that goes on,
+    /// with the document that it answers: what a run of some nodes alone
+    /// starts from on the window's thread ([`DocSession::memo`]), and what a
+    /// draft is derived against that the landed run cannot answer yet. An act
+    /// tried whole goes over the store instead ([`DocSession::trying`]).
+    whole: Option<DocAndRun>,
     /// **The `range?` run**, and the field it was taken for: layer-3
     /// state, never persisted, and its one home.
     ///
@@ -960,6 +1169,9 @@ enum Names {
     Abstain,
 }
 
+/// A document, and a run of it.
+type DocAndRun = (Arc<Doc<ProfileProgram>>, Arc<Evaluation<f64>>);
+
 /// A door's evaluation of a committed document, kept for the name
 /// questions asked before that document's run lands.
 #[derive(Debug)]
@@ -999,6 +1211,7 @@ impl Derived {
             hover: None,
             scratch: None,
             landed: None,
+            whole: None,
             range: None,
             offer: None,
             seeded: None,
@@ -1028,6 +1241,7 @@ impl core::fmt::Debug for Derived {
             hover,
             scratch,
             landed,
+            whole,
             range,
             offer,
             seeded,
@@ -1040,6 +1254,10 @@ impl core::fmt::Debug for Derived {
             .field("hover", hover)
             .field("scratch", &scratch.as_ref().map(|_| format_args!("<Doc>")))
             .field("landed", landed)
+            .field(
+                "whole",
+                &whole.as_ref().map(|_| format_args!("<Evaluation>")),
+            )
             .field("range", range)
             .field("offer", offer)
             .field("seeded", &seeded.as_ref().map(|run| run.generation))
@@ -1051,9 +1269,9 @@ impl core::fmt::Debug for Derived {
 
 /// **A landed run that is the committed document's run** — the one
 /// value a document-editing offer is read off
-/// ([`crate::recourse::Failure::Run`]). Only [`DocSession::current`]
-/// makes one, and only while the landed and the committed generations
-/// match, so what the run reports describes the document the offer's op
+/// ([`crate::recourse::Failure::Run`]). Only [`DocSession::run_so_far`]
+/// and [`DocSession::whole_run`] make one, and only while the landed and
+/// the committed generations match, so what the run reports describes the document the offer's op
 /// acts on. It lives no longer than the borrow of the session.
 #[derive(Clone, Copy)]
 pub struct Current<'a> {
@@ -1066,6 +1284,12 @@ impl<'a> Current<'a> {
     /// The document the run answers: the committed one.
     pub fn doc(self) -> &'a Doc<ProfileProgram> {
         &self.run.doc
+    }
+
+    /// **Who says what this run reports**: each node as its document holds
+    /// it, each name within the run's tables.
+    pub fn speaker(self) -> pncad::document::Speaker<'a> {
+        pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
     /// The run's standing ([`DocSession::run_standing`]).
@@ -1105,7 +1329,7 @@ impl<'a> Current<'a> {
     /// **The run's gather refusal, as a failure it reports**: `None`
     /// where the product gathers.
     pub fn gather_refusal(self) -> Option<crate::recourse::Ran<'a>> {
-        let fault = self.run.gather.as_ref().err()?;
+        let fault = self.run.product_fault()?;
         Some(crate::recourse::Ran::gather_refusal(self, fault))
     }
 
@@ -1130,9 +1354,9 @@ impl<'a> Current<'a> {
 /// verdict taken for that pair.
 ///
 /// **These move together or not at all.** Each is a statement about
-/// ONE (document, evaluation) pair, taken from that pair's single
-/// gather in [`DocSession::land`] or, for an answer the landing owes,
-/// settled into it later under its generation ([`DocSession::settle`]);
+/// ONE (document, evaluation) pair, taken in [`DocSession::land`] or, for
+/// an answer the landing owes (its product and checks first), settled
+/// into it later under its generation ([`DocSession::settle`]);
 /// one field of this value read beside
 /// another run's would describe a run that never happened. As one
 /// value, `land` writes exactly what [`Derived::none`] clears, and a
@@ -1142,7 +1366,8 @@ impl<'a> Current<'a> {
 /// The gather's outcome is one `Result`: a refusal carries nothing
 /// the gather would have produced, so no at-rest badge and no body can
 /// sit beside a gather refusal. That is all the shape rules out.
-struct LandedRun {
+#[derive(Clone)]
+pub struct LandedRun {
     evaluation: Arc<Evaluation<f64>>,
     /// Which nodes [`LandedRun::evaluation`] leaves without a value,
     /// taken once at landing: what the picture reads
@@ -1163,11 +1388,15 @@ struct LandedRun {
     /// it against the one the session is waiting on).
     generation: Generation,
     /// What the gather left this pair ([`Gathered`]), or its refusal
-    /// ([`DocSession::product_fault`]).
-    gather: Result<Gathered, ProductError>,
+    /// ([`DocSession::product_fault`]); `None` while the check seam is
+    /// reading it ([`DocSession::checking`]), and in a landing that is not
+    /// [`Reach::Whole`], whose product nothing gathers.
+    gather: Option<Arc<Result<Gathered, ProductError>>>,
     /// The advisory-check report for this pair
-    /// ([`DocSession::checks`]); `None` when the registry itself
-    /// refused, or did not run. It sits outside [`LandedRun::gather`]
+    /// ([`DocSession::checks`]), every check pending in it until the check
+    /// seam has run them ([`owed_report`]), which it does once a landing is
+    /// whole; `None` when the registry itself refused, or did not run, as
+    /// over a run that was stopped. It sits outside [`LandedRun::gather`]
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
     checks: Option<ChecksReport>,
@@ -1175,7 +1404,29 @@ struct LandedRun {
     /// ([`DocSession::checks_refusal`]): `None` beside a report, and
     /// where the registry did not run because the product has no
     /// subject to give it.
-    checks_refused: Option<ChecksError>,
+    checks_refused: Option<Arc<ChecksError>>,
+    /// **The coincidence door's rows, from the checks until its findings
+    /// are in**: what [`DocSession::ask_the_door`] asks, again after a
+    /// request that stopped it and then landed nothing.
+    door: Option<pncad::document::DoorJob>,
+    /// How many answers have settled into this run: with its generation,
+    /// which state of it a reader read.
+    settled: u32,
+    /// How far the run had got.
+    reach: Reach,
+    /// What the run before said of each node that this one has no result
+    /// for yet; empty for a run that has stopped, which will have none.
+    before: Arc<std::collections::BTreeMap<RecipeNodeId, NodeRow>>,
+    /// For each node that this run has no result for, the last run landed
+    /// that had one: what a pick of it was made in. A run is held while some
+    /// node has no later result.
+    had: Arc<std::collections::BTreeMap<RecipeNodeId, Arc<Evaluation<f64>>>>,
+    /// What is drawn of a node this run has no result for yet: none, of a
+    /// run that has stopped.
+    last: crate::pickindex::LastDrawn,
+    /// Which landing of its generation this is: a run that is shown as it
+    /// goes lands once for each state shown.
+    part: u32,
     /// **Whether this pair instantiates a part**, so names one: its
     /// instances and their carried lines are named from the session's
     /// current read ([`DocSession::part_files`]). A document that
@@ -1188,24 +1439,195 @@ struct LandedRun {
     /// **The answers the landing before had to the clearances this one
     /// asks the same** ([`LandedRun::certified`]): said while this
     /// landing's own are owed.
-    kept: Vec<pncad::analysis::ClearanceAnswer>,
+    kept: Vec<KeptAnswer>,
+}
+
+/// A clearance answer, and the content of the requirement it answers: its
+/// bounds and everything it reads.
+#[derive(Clone, Debug)]
+struct KeptAnswer {
+    of: editor_core::eval::ContentKey,
+    answer: pncad::analysis::ClearanceAnswer,
+}
+
+/// **How far a landed run had got, and what becomes of the rest.** Where it
+/// is not all of a run, [`LandedRun::evaluation`] holds the nodes that
+/// settled, and the run held here says of each other why it has no result.
+#[derive(Debug, Clone)]
+pub enum Reach {
+    /// Every node of the document that was shown has its result.
+    Whole,
+    /// It goes on, and lands again.
+    OnItsWay(pncad::document::Underway<f64>),
+    /// It was stopped: nothing works out the rest, nor checks what there is.
+    Stopped(pncad::document::Underway<f64>),
+    /// A later run replaced it, and works out the rest.
+    Overtaken(pncad::document::Underway<f64>),
+    /// A later run replaced it, though it had got to every node: a step on
+    /// the way to the document shown, and nothing is checked of it.
+    OvertakenWhole,
+}
+
+impl Reach {
+    /// The run, where it is not all of one.
+    fn run(&self) -> Option<&pncad::document::Underway<f64>> {
+        match self {
+            Self::OnItsWay(run) | Self::Stopped(run) | Self::Overtaken(run) => Some(run),
+            Self::Whole | Self::OvertakenWhole => None,
+        }
+    }
 }
 
 impl LandedRun {
+    /// The document this run answers, and the run.
+    pub fn pair(&self) -> (&Doc<ProfileProgram>, &Evaluation<f64>) {
+        (&self.doc, &self.evaluation)
+    }
+
+    /// The generation this run answered.
+    pub fn generation(&self) -> Generation {
+        self.generation
+    }
+
+    /// This run in the state it is in: which landing it is, and how many
+    /// answers have settled into it.
+    pub fn state(&self) -> (Landed, u32) {
+        let landed = Landed {
+            run: self.generation,
+            part: self.part,
+        };
+        (landed, self.settled)
+    }
+
+    /// What is drawn of a node with no result here.
+    #[cfg(test)]
+    pub(crate) fn last_drawn(&self) -> &crate::pickindex::LastDrawn {
+        &self.last
+    }
+
+    /// Which landing of its generation this is ([`DocSession::land`]).
+    pub fn part(&self) -> u32 {
+        self.part
+    }
+
+    /// How far it had got.
+    pub fn reach(&self) -> &Reach {
+        &self.reach
+    }
+
+    /// Whether it is all there is of the document that was asked for: every
+    /// node has its result, and no later run replaced it.
+    pub fn is_whole(&self) -> bool {
+        matches!(self.reach, Reach::Whole)
+    }
+
+    /// Whether what it has no result for is still to come, from it or from
+    /// the run that replaced it.
+    pub fn goes_on(&self) -> bool {
+        matches!(self.reach, Reach::OnItsWay(_) | Reach::Overtaken(_))
+    }
+
+    /// Whether a later run replaced it before it landed.
+    pub fn overtaken(&self) -> bool {
+        matches!(self.reach, Reach::Overtaken(_) | Reach::OvertakenWhole)
+    }
+
+    /// The nodes with no result here, in the document's order.
+    pub fn owes(&self) -> impl Iterator<Item = RecipeNodeId> + '_ {
+        (self.reach.run().into_iter())
+            .flat_map(|run| run.order().iter().copied())
+            .filter(|&node| crate::world::is_owed(&self.evaluation, node))
+    }
+
+    /// **Why `node` has no result here**; `None` where it has one, or
+    /// where the document does not hold it.
+    pub fn owed(&self, node: RecipeNodeId) -> Option<pncad::document::Owed> {
+        use pncad::document::Owed;
+        let run = (self.reach.run()).filter(|_| crate::world::is_owed(&self.evaluation, node))?;
+        let owed = run.owed(node)?;
+        // The run that replaced it has it still to do.
+        let next = self.overtaken() && owed == Owed::Stopped;
+        Some(if next { Owed::Queued } else { owed })
+    }
+
+    /// What a reader of `node`'s result waits for ([`Self::owed`]).
+    fn waits_for(&self, node: RecipeNodeId) -> Option<Waits> {
+        let owed = self.owed(node)?;
+        Some(Waits::Node { node, owed })
+    }
+
+    /// Whether a body of the instance `id` is drawn: its result is one, or
+    /// is awaited while the last body it had stands in its place. `None`
+    /// where it is awaited and there is no such body.
+    fn draws_instance(&self, id: RecipeNodeId) -> Option<bool> {
+        if self.owed(id).is_some() {
+            return self.last.pictures(id).then_some(true);
+        }
+        // failure-read: admitted — asks whether the instance failed, never what it says
+        Some(nodes::own_error(id, &self.evaluation).is_none())
+    }
+
+    /// Whether there is nothing more to hear of its product and its checks:
+    /// they are in, or nothing checks it.
+    pub fn checked(&self) -> bool {
+        match self.reach {
+            Reach::Whole => self.gather.is_some(),
+            Reach::Stopped(_) => true,
+            Reach::OnItsWay(_) | Reach::Overtaken(_) | Reach::OvertakenWhole => false,
+        }
+    }
+
+    /// Why nothing checks it, where nothing does.
+    pub fn unchecked(&self) -> Option<&'static str> {
+        let Reach::Stopped(run) = &self.reach else {
+            return None;
+        };
+        Some(match run.halted() {
+            Some(Halted::Exhausted { .. }) => {
+                "nothing is checked: the evaluation ran out of its budget"
+            }
+            Some(Halted::Canceled) | None => "nothing is checked: the evaluation was canceled",
+        })
+    }
+
+    /// [`DocSession::checks`], of this run.
+    pub fn checks(&self) -> Option<&ChecksReport> {
+        self.checks.as_ref()
+    }
+
+    /// [`DocSession::checks_refusal`], of this run.
+    pub fn checks_refusal(&self) -> Option<&ChecksError> {
+        self.checks_refused.as_deref()
+    }
+
+    /// [`DocSession::product_fault`], of this run.
+    pub fn product_fault(&self) -> Option<&ProductError> {
+        self.gather.as_deref()?.as_ref().err()
+    }
+
+    /// [`DocSession::at_rest`], of this run.
+    pub fn at_rest(&self) -> Option<&AtRestBadge> {
+        let gathered = self.gather.as_deref()?.as_ref().ok()?;
+        gathered.at_rest.as_ref()
+    }
+
     /// **What this landing says of the clearance requirement
-    /// `assertion`**: the certifying scalar's answer; while it is owed,
+    /// `assertion`**, which it has a result for: the certifying scalar's answer; while it is owed,
     /// or its job was stopped, the answer the landing before had to the
     /// same question; else that it is owed. `None` where the landing owes
     /// none, or its answers leave this one out.
     fn certified(&self, assertion: RecipeNodeId) -> Option<nodes::Certified> {
         let kept = || {
-            let kept = self.kept.iter().find(|a| a.assertion == assertion)?;
-            Some(nodes::Certified::Answered(kept.answer.clone()))
+            let now = asked_of(&self.evaluation, assertion)?;
+            let kept = (self.kept.iter())
+                .find(|kept| kept.answer.assertion == assertion && kept.of == now)?;
+            Some(nodes::Certified::Answered(kept.answer.answer.clone()))
         };
         match &self.clearances {
             Clearances::None => None,
             Clearances::Certifying => Some(kept().unwrap_or(nodes::Certified::Certifying)),
             Clearances::Stopped => Some(kept().unwrap_or(nodes::Certified::Stopped)),
+            Clearances::NotRun => Some(kept().unwrap_or(nodes::Certified::NotRun)),
             Clearances::OutOfBudget(sentence) => Some(nodes::Certified::OutOfBudget {
                 sentence: sentence.clone(),
             }),
@@ -1216,37 +1638,55 @@ impl LandedRun {
         }
     }
 
+    /// `row`, one of this run's, says what the certifying scalar said.
+    fn answer(&self, row: &mut NodeRow) {
+        if let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout
+            && let Some(answer) = self.certified(row.id)
+        {
+            cleared.answer = answer;
+        }
+    }
+
     /// **The answers of this landing that `next` may go on saying**: each
     /// to a clearance whose content key is the same in both runs, so its
-    /// bounds and everything it reads are ([`ContentKey`]). A name is no
+    /// bounds and everything it reads are ([`ContentKey`]), or that `next`
+    /// has not got to, for a later landing to say. A name is no
     /// part of that key, so a rename keeps them, and an answer kept says
     /// the old name until the new one is in.
     ///
     /// [`ContentKey`]: pncad::document::Evaluation
-    fn answers_kept(
-        &self,
-        doc: &Doc<ProfileProgram>,
-        next: &Evaluation<f64>,
-    ) -> Vec<pncad::analysis::ClearanceAnswer> {
+    fn answers_kept(&self, doc: &Doc<ProfileProgram>, next: &Evaluation<f64>) -> Vec<KeptAnswer> {
         if self.doc.id() != doc.id() {
             return Vec::new();
         }
         let answers = match &self.clearances {
-            Clearances::Settled(answers) => answers,
-            Clearances::Certifying | Clearances::Stopped => &self.kept,
+            Clearances::Settled(answers) => (answers.iter())
+                .filter_map(|answer| {
+                    Some(KeptAnswer {
+                        of: asked_of(&self.evaluation, answer.assertion)?,
+                        answer: answer.clone(),
+                    })
+                })
+                .collect(),
+            Clearances::Certifying | Clearances::Stopped | Clearances::NotRun => self.kept.clone(),
             Clearances::None | Clearances::OutOfBudget(_) => return Vec::new(),
         };
-        // One with no value keeps no answer.
-        let key = |run: &Evaluation<f64>, id| run.stand(id).ok().map(|stand| stand.content_key());
-        answers
-            .iter()
-            .filter(|a| {
-                key(next, a.assertion)
-                    .is_some_and(|now| key(&self.evaluation, a.assertion) == Some(now))
+        (answers.into_iter())
+            .filter(|kept| {
+                let assertion = kept.answer.assertion;
+                crate::world::is_owed(next, assertion) || asked_of(next, assertion) == Some(kept.of)
             })
-            .cloned()
             .collect()
     }
+}
+
+/// What `run` asks by the requirement `assertion`: its content, `None` where
+/// it has no value.
+fn asked_of(
+    run: &Evaluation<f64>,
+    assertion: RecipeNodeId,
+) -> Option<editor_core::eval::ContentKey> {
+    run.stand(assertion).ok().map(|stand| stand.content_key())
 }
 
 /// **A landing's clearance answers**: none owed, owed, or in.
@@ -1254,15 +1694,18 @@ impl LandedRun {
 /// A landing whose `f64` run holds a clearance requirement owes an
 /// answer only the certifying scalar can give, so it is taken at rest
 /// beside the landing rather than in it, and lands into it later.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Clearances {
     /// The document holds no clearance requirement.
     None,
-    /// The certify seam is answering this landing.
+    /// The certify seam is answering this landing, or will answer the whole
+    /// one that it is on the way to.
     Certifying,
     /// The next request stopped the certify job before it answered: the
     /// landing stands, and nothing is certifying it.
     Stopped,
+    /// The landing is of a run that was stopped, which nothing certifies.
+    NotRun,
     /// The certify job ran out of its member budget before it answered:
     /// the row's sentence, with the recourse.
     OutOfBudget(pncad::document::Sentence),
@@ -1278,15 +1721,14 @@ struct Gathered {
     /// The at-rest badge for this pair ([`DocSession::at_rest`]);
     /// `None` where [`AtRestBadge`] says none is taken.
     at_rest: Option<AtRestBadge>,
-    /// **The aggregate the landing's own gather produced**, in the
+    /// **The aggregate the check seam's gather produced**, in the
     /// world's coordinates ([`crate::scene::product_in_world`]), kept so
     /// that a consumer which needs the product does not gather it a
-    /// second time ([`DocSession::landed_body`]). Written once, by
-    /// `land`.
+    /// second time ([`DocSession::landed_body`]).
     ///
     /// `viewer/tests/landing_gathers.rs` counts the gathers of every
     /// path that must not pay one, so a change that made
-    /// [`DocSession::landed_body`] gather, or that stopped `land`
+    /// [`DocSession::landed_body`] gather, or that stopped `settle`
     /// keeping the body, reds there.
     body: Arc<AtRestBody<f64>>,
 }
@@ -1316,18 +1758,43 @@ impl core::fmt::Debug for LandedRun {
             names_parts,
             clearances,
             kept,
+            door,
+            settled,
+            reach,
+            part,
+            before: _,
+            had: _,
+            last: _,
         } = self;
         let mut out = f.debug_struct("LandedRun");
         out.field("generation", generation);
-        match gather {
-            Ok(Gathered { at_rest, body: _ }) => out
+        out.field("part", part);
+        out.field(
+            "reach",
+            &format_args!(
+                "{}",
+                match reach {
+                    Reach::Whole => "whole",
+                    Reach::OnItsWay(_) => "on its way",
+                    Reach::Stopped(_) => "stopped",
+                    Reach::Overtaken(_) => "overtaken",
+                    Reach::OvertakenWhole => "overtaken whole",
+                }
+            ),
+        );
+        match gather.as_deref() {
+            None => out.field("gather", &format_args!("<owed>")),
+            Some(Ok(Gathered { at_rest, body: _ })) => out
                 .field("at_rest", at_rest)
                 .field("body", &format_args!("<Body>")),
-            Err(fault) => out.field("fault", fault),
+            Some(Err(fault)) => out.field("fault", fault),
         };
         out.field("names_parts", names_parts);
         out.field("clearances", clearances);
         out.field("kept", kept);
+        // The door's rows are carried as the fact that they are owed.
+        out.field("door", &door.as_ref().map(|_| format_args!("<DoorJob>")));
+        out.field("settled", settled);
         match checks {
             Some(report) => out.field(
                 "checks",
@@ -1344,10 +1811,12 @@ impl core::fmt::Debug for LandedRun {
     }
 }
 
-/// **An answer a landing owes**, run at rest on its own seam and settled
+/// **An answer that follows its landing**, run at rest on its own seam and settled
 /// into the landing under its generation ([`DocSession::settle`]).
 #[derive(Debug)]
-pub enum Owed {
+pub enum LateAnswer {
+    /// The product, and the checks at rest over it.
+    Checks(CheckDone),
     /// The coincidence door's findings.
     Door(DoorDone),
     /// The certifying scalar's clearance answers.
@@ -1374,7 +1843,7 @@ pub struct Witnessed<'a> {
 /// findings over the landed product and every `⊔` beside it, counted
 /// (`CheckId::AtRest` in the landing's checks report). Nothing at rest
 /// refuses, so the badge says what the check found: overlaps between
-/// copies, loud and quiet, and the findings the census could not look at.
+/// copies, loud and quiet, and the findings the check could not look at.
 ///
 /// Taken wherever the product gathered and the checks ran, whatever
 /// the document instantiates: the census is each `⊔`'s, and a `⊔` of
@@ -1388,7 +1857,7 @@ pub struct AtRestBadge {
     pub loud: usize,
     /// The interference findings an assertion quiets.
     pub quiet: usize,
-    /// The findings the census could not look at, which nothing quiets.
+    /// The findings the check could not look at, which nothing quiets.
     pub could_not_look: usize,
 }
 
@@ -1425,21 +1894,27 @@ pub enum Landing {
     Landed,
     /// It answered an older request and was discarded.
     Stale,
-    /// It answered the current request but was CANCELED, so it carries
-    /// the completed prefix of a run nobody asked to see half of. The
+    /// It answered an older request, and what it finished before the newer
+    /// one is shown until that has something of its own.
+    Overtaken,
+    /// It is the current request's run on its way, which lands once it is
+    /// whole.
+    Underway,
+    /// It answered the current request but was CANCELED, so it is no
+    /// evaluation of the document, only as far as the run got. The
     /// last good evaluation stays on screen and the session goes on
     /// owing an answer.
     Canceled,
     /// It answered the current request but ran out of its member budget
-    /// ([`pncad::document::EvalOutcome::Exhausted`]), so it carries a
-    /// prefix as a canceled one does, and the last good evaluation stays.
+    /// ([`pncad::document::Halted::Exhausted`]), so it stopped short as a
+    /// canceled one does, and the last good evaluation stays.
     /// Unlike a cancel, evaluating the same document again runs out at
     /// the same node: the recourse is a smaller count.
     Exhausted(OutOfBudget),
 }
 
 /// **Where a run ran out of its member budget**
-/// ([`pncad::document::EvalOutcome::Exhausted`]'s fields).
+/// ([`pncad::document::Halted::Exhausted`]'s fields).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutOfBudget {
     /// The node whose charge crossed the budget: a family, or an
@@ -1479,7 +1954,7 @@ struct AdmittedRange {
 ///
 /// [`DocSession::busy`] and [`DocSession::running`] answer those two
 /// separately and both stay, because each is useful alone. **Read
-/// together they are one three-state fact**, and this is that fact as
+/// together they are one fact**, and this is that fact as
 /// a value — the only thing a consumer of it is handed
 /// ([`DocSession::outstanding`] is the one site that reads both).
 /// `crates/viewer/README.md`, The session's vocabularies, argues why,
@@ -1492,6 +1967,10 @@ pub enum Outstanding {
     /// The picture is older than the document and the seam is working
     /// on it.
     Evaluating,
+    /// The run was told to stop ([`SessionOp::CancelEvaluation`]) and has
+    /// not ended: an operation that it is in cannot be stopped, and what
+    /// that makes is still to come. There is nothing left to cancel.
+    Canceling,
     /// The picture is older than the document and NOTHING is working
     /// on it — a cancel. [`SessionOp::Reevaluate`] is what recovers
     /// from it, and the state exists so the chrome does not spin over
@@ -1512,31 +1991,36 @@ impl DocSession {
     /// nobody asked.
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol, eval: Box<dyn EvalService>) -> Self {
         let folders = crate::platform::folders();
+        let kept = KeptResults::default();
         let mut session = Self {
-            // A placeholder the `request_eval` below overwrites before
-            // anything can read it. It is the empty document rather
-            // than a clone of `doc` because a clone here would be a
-            // second copy nobody ever looks at.
-            requested_doc: Arc::new(Doc::empty_derived("unsubmitted", tol)),
+            // The `request_eval` below writes it before anything reads it.
             requested_resolver: None,
+            kept_of: doc.id(),
             history: History::new(doc, tol).unwrap_or_else(|error| {
                 unreachable!("a session opens on a document the validator takes: {error}")
             }),
             tol,
             gesture: g1::Slot::closed(),
             eval,
+            checker: Box::new(InlineChecker::new()),
             door: Box::new(InlineProver::new()),
+            kept_proofs: KeptProofs::default(),
             certifier: Box::new(InlineCertifier::new()),
             ranger: Box::new(InlineRanger::new()),
             range_runs: 0,
             generation: Generation::FIRST,
             exhausted: None,
+            told_to_stop: false,
+            retired: crate::evalseam::Retired::default(),
             derived: Derived::none(),
+            trying: kept.trying(),
+            kept,
             backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
             held_layout: None,
             landed_layout: Vec::new(),
+            landed_inserts: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             presses: std::collections::BTreeMap::new(),
             stepped: None,
@@ -1553,18 +2037,34 @@ impl DocSession {
             repoints: crate::generation::RunMemo::default(),
             pairs: crate::generation::RunMemo::default(),
             bundles: crate::generation::GenerationMemo::default(),
+            standing: Generation::FIRST,
             combines: crate::generation::GenerationMemo::default(),
+            rehearsals: crate::generation::GenerationMemo::default(),
+            steps: crate::generation::RunMemo::default(),
+            draft_reads: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
             trials: Box::new(InlineTrier::new()),
             unanswered: std::sync::Mutex::default(),
             trial_bench: None,
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
+            bends: RunMemo::default(),
             into_world: RunMemo::default(),
+            display_view: KeyedMemo::default(),
+            graph: KeyedMemo::default(),
+            toggles: KeyedMemo::default(),
+            drawn_alike: KeyedMemo::default(),
+            axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
+            lofts: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
+            forward_from: Generation::FIRST,
+            door_asked: None,
+            on_its_way: None,
+            shows_part_way: None,
+            awaited: std::collections::BTreeSet::new(),
         };
         session.request_eval();
         session
@@ -1580,6 +2080,16 @@ impl DocSession {
             self.reread_store(None);
             self.request_eval();
         }
+    }
+
+    /// This session with each landing's product gathered and checked
+    /// through `checker`, in place of the inline seam [`DocSession::new`]
+    /// gives it, which does both inside [`DocSession::pump`]. Taken before
+    /// the first pump: a job the replaced seam holds is dropped with it.
+    #[must_use]
+    pub fn with_checker(mut self, checker: Box<dyn CheckService>) -> Self {
+        self.checker = checker;
+        self
     }
 
     /// This session with its coincidence door run through `door`, in
@@ -1613,6 +2123,18 @@ impl DocSession {
         self
     }
 
+    /// This session with its runs over `kept`, for a test that holds what
+    /// they work out. Taken before the first pump.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_kept(mut self, kept: KeptResults<f64>) -> Self {
+        self.kept_of = self.committed_doc().id();
+        self.kept = kept;
+        self.let_go_of_trials();
+        self.request_eval();
+        self
+    }
+
     /// A session running the seam inline — the shape a test and the
     /// wasm build use.
     pub fn inline(doc: Doc<ProfileProgram>, tol: Tol) -> Self {
@@ -1622,10 +2144,17 @@ impl DocSession {
     /// The document the panels show: the gesture's scratch value while
     /// one is in flight, the history's current value otherwise.
     pub fn doc(&self) -> &Doc<ProfileProgram> {
+        self.doc_shared()
+    }
+
+    /// [`Self::doc`], to share: its run is asked of it and lands with it, so
+    /// what is worked out of the document once (`Doc::copy_index`) is there
+    /// for the panels, the run and the landing alike.
+    fn doc_shared(&self) -> &Arc<Doc<ProfileProgram>> {
         self.derived
             .scratch
             .as_ref()
-            .unwrap_or_else(|| self.history.doc())
+            .unwrap_or_else(|| self.history.doc_shared())
     }
 
     /// The document the history is on, ignoring any preview.
@@ -1751,6 +2280,10 @@ impl DocSession {
                 node: *node,
                 present: self.doc().node(*node).is_some(),
             },
+            Selection::Body(body) => Standing::Node {
+                node: body.node(),
+                present: self.doc().node(body.node()).is_some(),
+            },
             Selection::Variable(var) => Standing::Variable {
                 var: self.doc().spoken_var(*var),
                 present: self.doc().var(*var).is_some(),
@@ -1779,18 +2312,36 @@ impl DocSession {
     /// names one node in each (`SpokenNode::respoken`'s soundness
     /// paragraph); a replaced document drops the landed run with the
     /// selection.
+    ///
+    /// A picked entity keeps the words it is said in too, with the
+    /// document of the part it is of: it goes on being that copy's entity
+    /// once the copy is deleted.
     fn spoken_now(&self, selection: &Selection) -> HeldNodes {
-        let landed = self.landed_pair().map(|(doc, _)| doc);
-        HeldNodes::of_nodes(
+        let landed = self.landed_pair();
+        let nodes = HeldNodes::of_nodes(
             self.doc().id(),
-            selection.nodes().into_iter().map(|id| {
+            selection.nodes(self.doc()).into_iter().map(|id| {
                 let shown = self.doc().spoken(id);
                 match landed {
-                    Some(landed) if shown.kind().is_none() => landed.spoken(id),
+                    Some((landed, _)) if shown.kind().is_none() => landed.spoken(id),
                     Some(_) | None => shown,
                 }
             }),
-        )
+        );
+        let picked = match selection {
+            Selection::Face(face) => crate::nodes::PickedName::face(face),
+            Selection::Edge(edge) => crate::nodes::PickedName::edge(edge),
+            Selection::Vertex(vertex) => crate::nodes::PickedName::vertex(vertex),
+            Selection::None | Selection::Node(_) | Selection::Body(_) | Selection::Variable(_) => {
+                return nodes;
+            }
+        };
+        nodes.with_words_of(match landed {
+            Some((doc, evaluation)) => {
+                pncad::document::held_within(&picked, doc, evaluation).respoken(self.doc())
+            }
+            None => pncad::document::held_by(&picked, self.doc()),
+        })
     }
 
     /// One picked name's verdict against the run a name question is
@@ -1804,8 +2355,28 @@ impl DocSession {
         body: u32,
         name: &StableName,
     ) -> Option<Box<Resolution>> {
-        self.name_run()
+        self.name_run_of(node)
             .map(|(doc, eval)| Box::new(crate::nodes::pick_resolution(doc, eval, node, body, name)))
+    }
+
+    /// **The run that a name on `node` is asked of**: [`Self::name_run`],
+    /// or, where that has none, the shown document's run as far as it has
+    /// got, once it has the node's result.
+    fn name_run_of(&self, node: RecipeNodeId) -> Option<(&Doc<ProfileProgram>, &Evaluation<f64>)> {
+        self.name_run_of_held(node)
+            .map(|(doc, evaluation)| (doc.as_ref(), evaluation))
+    }
+
+    /// [`Self::name_run_of`], its document as held.
+    fn name_run_of_held(
+        &self,
+        node: RecipeNodeId,
+    ) -> Option<(&Arc<Doc<ProfileProgram>>, &Evaluation<f64>)> {
+        self.name_run_held().or_else(|| {
+            let run = (self.derived.landed.as_ref())
+                .filter(|run| run.generation == self.generation && run.owed(node).is_none())?;
+            Some((&run.doc, run.evaluation.as_ref()))
+        })
     }
 
     /// **The run a name question is asked of**: an evaluation that
@@ -1841,7 +2412,7 @@ impl DocSession {
     /// [`Self::name_run`], its document as held, so a verdict taken of
     /// it can keep the document it was asked over.
     fn name_run_held(&self) -> Option<(&Arc<Doc<ProfileProgram>>, &Evaluation<f64>)> {
-        let landed = self.derived.landed.as_ref();
+        let landed = self.derived.landed.as_ref().filter(|run| run.is_whole());
         if !self.busy() {
             return landed.map(|run| (&run.doc, run.evaluation.as_ref()));
         }
@@ -1933,18 +2504,24 @@ impl DocSession {
     /// ([`Self::name_run`]), so the last verdict stands rather than
     /// none. Called after every operation and every landing.
     fn judge_selection(&mut self) {
-        if self.name_run().is_none() {
+        let asked = match self.derived.selection.seat_node() {
+            Some(node) => self.name_run_of_held(node),
+            None => self.name_run_held(),
+        };
+        let Some((asked, _)) = asked else {
             return;
-        }
+        };
+        let asked = Some(Arc::clone(asked));
         let resolution = match &self.derived.selection {
             Selection::Face(face) => self.entity_resolution(face.node, face.body, &face.name),
             Selection::Edge(edge) => self.entity_resolution(edge.node, edge.body, &edge.name),
             Selection::Vertex(vertex) => {
                 self.entity_resolution(vertex.node, vertex.body, &vertex.name)
             }
-            Selection::None | Selection::Node(_) | Selection::Variable(_) => None,
+            Selection::None | Selection::Node(_) | Selection::Body(_) | Selection::Variable(_) => {
+                None
+            }
         };
-        let asked = self.name_run_held().map(|(doc, _)| Arc::clone(doc));
         self.derived.verdict = Some((self.derived.selection.clone(), resolution, asked));
     }
 
@@ -1957,7 +2534,7 @@ impl DocSession {
         body: u32,
         name: &StableName,
     ) -> Option<Box<Resolution>> {
-        if self.name_run().is_some() {
+        if self.name_run_of(node).is_some() {
             return self.entity_resolution(node, body, name);
         }
         self.derived
@@ -2032,24 +2609,30 @@ impl DocSession {
     /// not — every class, whichever channel reports it
     /// (`frame::badge_site` decides that).
     ///
-    /// `None` both when the product is well formed and when nothing
-    /// has landed yet; [`DocSession::landed_pair`] distinguishes those.
+    /// `None` when the product is well formed, when nothing has landed
+    /// yet ([`DocSession::landed_pair`]) and while it is being gathered
+    /// ([`DocSession::checking`]).
     pub fn product_fault(&self) -> Option<&ProductError> {
-        self.derived.landed.as_ref()?.gather.as_ref().err()
+        self.derived.landed.as_ref()?.product_fault()
+    }
+
+    /// **Whether the landed run's product is still being gathered and
+    /// checked** ([`crate::evalseam::CheckService`]): until it is,
+    /// [`Self::product_fault`], [`Self::at_rest`] and [`Self::landed_body`]
+    /// answer `None` for want of an answer, and [`Self::checks`] reads
+    /// every check pending.
+    pub fn checking(&self) -> bool {
+        self.derived
+            .landed
+            .as_ref()
+            .is_some_and(|run| !run.checked())
     }
 
     /// The at-rest badge for the landed pair ([`AtRestBadge`]),
-    /// when [`AtRestBadge`] says one is taken. `None` otherwise, and
-    /// before anything lands.
+    /// when [`AtRestBadge`] says one is taken. `None` otherwise, before
+    /// anything lands, and while it is being checked.
     pub fn at_rest(&self) -> Option<&AtRestBadge> {
-        self.derived
-            .landed
-            .as_ref()?
-            .gather
-            .as_ref()
-            .ok()?
-            .at_rest
-            .as_ref()
+        self.derived.landed.as_ref()?.at_rest()
     }
 
     /// **The `range?` reading**: the field, and what the run has proven
@@ -2088,7 +2671,7 @@ impl DocSession {
     /// tessellated from.
     ///
     /// **Handed over rather than re-derived**, and **free to ask**:
-    /// this is a borrow of what the landing already gathered, never a
+    /// this is a borrow of what the check seam gathered, never a
     /// gather of its own. On this lane's 165-body, 990-face
     /// measurement a gather is 87 ms; handing this body on is an
     /// `Arc` clone.
@@ -2101,17 +2684,19 @@ impl DocSession {
     /// work has filed against this probe. A read that a background
     /// thread cannot make is a read that forecloses its own future.
     ///
-    /// `None` has two causes and they are not the same question:
-    /// nothing has landed, or the gather REFUSED, so no product exists
-    /// ([`DocSession::product_fault`] says so).
+    /// `None` has three causes and they are not the same question:
+    /// nothing has landed, the product is still being gathered
+    /// ([`DocSession::checking`]), or the gather REFUSED, so no product
+    /// exists ([`DocSession::product_fault`] says so).
     pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
-        Some(&self.derived.landed.as_ref()?.gather.as_ref().ok()?.body)
+        let gather = self.derived.landed.as_ref()?.gather.as_deref()?;
+        Some(&gather.as_ref().ok()?.body)
     }
 
     /// The advisory-check report for the landed pair — findings in
     /// deterministic order, the residents that were configured `Off`,
-    /// and the coincidence door while it runs at rest
-    /// ([`ChecksReport::pending`]). `None` before anything lands, or
+    /// and what still runs at rest ([`ChecksReport::pending`]): every check
+    /// until the landing's are in, then the coincidence door. `None` before anything lands, or
     /// when the registry refused (which is distinct from an empty
     /// report: "not checked" and "checked and fine" are different
     /// answers).
@@ -2125,7 +2710,7 @@ impl DocSession {
     /// because the checks could not run, not because nothing has landed
     /// or the product has no subject to give them.
     pub fn checks_refusal(&self) -> Option<&ChecksError> {
-        self.derived.landed.as_ref()?.checks_refused.as_ref()
+        self.derived.landed.as_ref()?.checks_refusal()
     }
 
     /// The file this session is backed by, if any.
@@ -2148,7 +2733,10 @@ impl DocSession {
 
     /// The display snapshot the scene and pick paths consume.
     pub fn display_view(&self) -> DisplayView {
-        self.display.view(self.doc(), &self.run_standing())
+        let standing = self.run_standing();
+        let key = (self.generation, standing, self.display.revision());
+        self.display_view
+            .get_or(key, || self.display.view(self.doc(), &self.run_standing()))
     }
 
     /// **Every show/hide toggle** ([`crate::display::Toggles`]), read
@@ -2156,8 +2744,25 @@ impl DocSession {
     /// decides against ([`SessionOp::SetBodyOn`]), so what a checkbox
     /// shows and what its click does read one document.
     pub fn toggles(&self) -> crate::display::Toggles {
-        self.display
-            .toggles(self.committed_doc(), &self.run_standing())
+        let standing = self.run_standing();
+        let key = (self.standing, standing, self.display.revision());
+        self.toggles.get_or(key, || {
+            self.display
+                .toggles(self.committed_doc(), &self.run_standing())
+        })
+    }
+
+    /// Whether the views kept are what they would be read as now.
+    #[cfg(test)]
+    pub(crate) fn kept_views_are_as_read(&self) -> bool {
+        let standing = self.run_standing();
+        let view = self.display.view(self.doc(), &standing);
+        let toggles = self.display.toggles(self.committed_doc(), &standing);
+        let (doc, run) = self.rows_pair();
+        let read = RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files());
+        format!("{view:?}") == format!("{:?}", self.display_view())
+            && toggles == self.toggles()
+            && self.undressed_graph().said() == read.said()
     }
 
     /// The directory this session resolves part references against —
@@ -2183,13 +2788,26 @@ impl DocSession {
         Some(self.resolver_seam())
     }
 
-    /// **The landed run as a memo** for the runs taken beside the seam,
-    /// under any resolver, as the seam primes its own (IDENTITY DI2).
+    /// **The last whole run as a memo** for the runs taken beside the
+    /// seam, under any resolver (IDENTITY DI2):
+    /// one that is still on its way has nothing to say of the nodes it has
+    /// not got to, and each of them would be worked out in the frame.
     fn memo(&self) -> Option<Arc<Evaluation<f64>>> {
-        self.derived
-            .landed
-            .as_ref()
-            .map(|run| Arc::clone(&run.evaluation))
+        let (_, evaluation) = self.derived.whole.as_ref()?;
+        Some(Arc::clone(evaluation))
+    }
+
+    /// **The evaluation that a pick on `node` is read in**: the landed
+    /// one, once it has the node's result, and until then the last landed
+    /// that had, whole or not. The pick was made in that one, or its name
+    /// has been judged in it since: nothing takes a pick of a body from
+    /// before, so a node is picked in the last run that has it.
+    pub(crate) fn picked_in(&self, node: RecipeNodeId) -> Option<&Evaluation<f64>> {
+        let landed = self.derived.landed.as_ref()?;
+        match landed.owed(node) {
+            None => Some(&landed.evaluation),
+            Some(_) => landed.had.get(&node).map(Arc::as_ref),
+        }
     }
 
     /// **The session's resolver as the document seam** — the directory
@@ -2203,22 +2821,131 @@ impl DocSession {
         }
     }
 
-    /// **The landed run, while it is the committed document's**
-    /// ([`Current`]): `None` while a run of a newer document is
-    /// outstanding, a gesture's scratch preview is shown, or nothing has
-    /// landed.
-    pub fn current(&self) -> Option<Current<'_>> {
+    /// The nodes that `tool`'s draft reads in `doc`, the document of
+    /// generation `of` ([`crate::placement::PlacementEditor::reads`]).
+    fn draft_reads(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+        doc: &Doc<ProfileProgram>,
+        of: Generation,
+    ) -> Arc<Vec<RecipeNodeId>> {
+        self.draft_reads.get_or(of, &tool.proposal_inputs(), || {
+            Arc::new(tool.reads(doc, self.tol))
+        })
+    }
+
+    /// **The run a placement draft reads**, once each node that the draft
+    /// names has its result
+    /// ([`crate::placement::PlacementEditor::reads`]).
+    ///
+    /// # Errors
+    ///
+    /// What the draft waits for.
+    pub(crate) fn run_for_draft(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+    ) -> Result<(&Doc<ProfileProgram>, &Evaluation<f64>), Waits> {
+        let reads = self.draft_reads(tool, self.committed_doc(), self.standing);
+        self.run_for(reads.iter().copied())
+    }
+
+    /// **The committed document's run, as far as it has got**
+    /// ([`Current`]): `None` while the one landed is of an earlier
+    /// document, a gesture's scratch preview is shown, or nothing has
+    /// landed. For a reader that asks of each node by itself, and says
+    /// nothing of one that has no result yet; one that needs some of them
+    /// asks [`Self::run_for`], and one that needs them all
+    /// [`Self::whole_run`].
+    pub fn run_so_far(&self) -> Option<Current<'_>> {
         // A gesture's preview is a scratch document the history does not
         // hold, and a run of it describes no committed document.
-        if self.busy() || self.derived.scratch.is_some() {
-            return None;
-        }
-        let files = self.part_files();
-        self.derived.landed.as_ref().map(|run| Current {
+        let run = (self.derived.landed.as_ref())
+            .filter(|run| run.generation == self.generation && self.derived.scratch.is_none())?;
+        Some(Current {
             run,
-            files,
+            files: self.part_files(),
             session: self,
         })
+    }
+
+    /// **The committed document's run, every node with its result**: for a
+    /// reader of the whole document.
+    pub fn whole_run(&self) -> Option<Current<'_>> {
+        self.run_so_far().filter(|current| current.run.is_whole())
+    }
+
+    /// **What a reader of the whole document waits for**: the node worked
+    /// out now, of those with no result.
+    fn whole_waits(&self) -> Option<Waits> {
+        let Some(Current { run, .. }) = self.run_so_far() else {
+            return Some(Waits::Run);
+        };
+        let owed = || {
+            (run.owes()).filter_map(|node| {
+                let owed = run.owed(node)?;
+                Some(Waits::Node { node, owed })
+            })
+        };
+        let running = |waits: &Waits| {
+            let owed = pncad::document::Owed::Running;
+            matches!(waits, Waits::Node { owed: held, .. } if *held == owed)
+        };
+        owed().find(running).or_else(|| owed().next())
+    }
+
+    /// **The committed document's run, for a reader that names every node
+    /// it reads**: the document and its evaluation, once each of `nodes`
+    /// has its result. A node's result is in only after those of what it
+    /// reads, so a reader names what it reads itself and no further. One
+    /// the document does not hold is waited for by nobody: the evaluation
+    /// says so.
+    ///
+    /// # Errors
+    ///
+    /// What the reader waits for.
+    pub(crate) fn run_for(
+        &self,
+        nodes: impl IntoIterator<Item = RecipeNodeId>,
+    ) -> Result<(&Doc<ProfileProgram>, &Evaluation<f64>), Waits> {
+        let Current { run, .. } = self.run_so_far().ok_or(Waits::Run)?;
+        match nodes.into_iter().find_map(|node| run.waits_for(node)) {
+            None => Ok(run.pair()),
+            Some(waits) => Err(waits),
+        }
+    }
+
+    /// How many copies the landed run has got to, and which run it is, while
+    /// that is part of one: in a run they only get more.
+    fn copies_settled(&self) -> Option<(Generation, usize)> {
+        let run = (self.derived.landed.as_ref()).filter(|run| !run.is_whole())?;
+        let copies = run.doc.placements();
+        let settled = copies.iter().filter(|&&copy| run.owed(copy).is_none());
+        Some((run.generation, settled.count()))
+    }
+
+    /// **Whether the landed run says nothing of `node` as the document
+    /// shown has it**: it is of an earlier one, or has no result for it yet.
+    pub(crate) fn is_behind(&self, node: RecipeNodeId) -> bool {
+        self.landed_generation() != Some(self.generation) || self.waits_for(node).is_some()
+    }
+
+    /// What a reader of `node`'s result waits for, where the landed run has
+    /// none of it yet.
+    pub(crate) fn waits_for(&self, node: RecipeNodeId) -> Option<Waits> {
+        self.derived.landed.as_ref()?.waits_for(node)
+    }
+
+    /// **The landed run**, for what draws it to hold while it is drawn.
+    pub fn landed_run(&self) -> Option<&Arc<LandedRun>> {
+        self.derived.landed.as_ref()
+    }
+
+    /// **The first run on the way to the document shown.** An undo, a redo
+    /// and a gesture given up go back to a document there was: a run asked
+    /// for before one of them is of a document the person has left, so its
+    /// picture is no step towards the one they wait for.
+    pub fn forward_from(&self) -> Generation {
+        self.forward_from
     }
 
     /// The generation the session is waiting for a result on.
@@ -2240,17 +2967,26 @@ impl DocSession {
         })
     }
 
+    /// Which landing is shown.
+    pub(crate) fn landed(&self) -> Option<Landed> {
+        let run = self.derived.landed.as_ref()?;
+        Some(Landed {
+            run: run.generation,
+            part: run.part,
+        })
+    }
+
     /// The document shown and the run landed, now.
     fn moment(&self) -> Moment {
         Moment {
             document: self.generation,
-            run: self.landed_generation(),
+            run: self.landed(),
         }
     }
 
     /// **An answer that reads the landed run**, kept in `memo`: asked
     /// anew once the run is the committed document's
-    /// ([`Self::current`]), and until then the last one there was, or
+    /// ([`Self::whole_run`]), and until then the last one there was, or
     /// `ask`'s of the run at hand, unsettled.
     fn off_the_run<K: PartialEq + Clone, V: Clone>(
         &self,
@@ -2258,12 +2994,128 @@ impl DocSession {
         key: &K,
         ask: impl FnOnce() -> V,
     ) -> Settled<V> {
-        let settled = self.current().is_some();
-        let last = if settled { None } else { memo.last(key) };
+        let waits = self.whole_waits();
+        let last = waits.and_then(|_| memo.last(key));
         Settled {
             answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
-            waits: (!settled).then_some(Waits::Run),
+            waits,
         }
+    }
+
+    /// **The lines of `profile` a revolve can turn about, and what is
+    /// wrong with the others** ([`crate::axispick::candidates`]): for a
+    /// new revolve's whole turn, or for `revolve`'s own angle where one is
+    /// re-pointed. Asked once for a value of the profile and a turn.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: the run landed has the profile otherwise than the
+    /// document does, or has no value of it.
+    pub fn axis_lines(
+        &self,
+        profile: RecipeNodeId,
+        revolve: Option<RecipeNodeId>,
+    ) -> Result<AxisLines, NoLines> {
+        use crate::axispick::Turn;
+        let turn = match revolve {
+            None => Turn::Whole,
+            Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
+                .map_or(Turn::Unvalued, Turn::By),
+        };
+        let value = self.profile_as_it_stands(profile)?;
+        self.axis_lines
+            .get_or((profile, value.content_key, turn), || {
+                crate::axispick::candidates(value, turn, self.tol).map(Arc::new)
+            })
+            .ok_or(NoLines::NoValue)
+    }
+
+    /// **`profile`'s value in the run landed**, while that run has it as
+    /// the committed document does.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: it has it otherwise, still owes its result, or has no
+    /// value of it.
+    pub(crate) fn profile_as_it_stands(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<&pncad::document::NodeValue<f64>, NoLines> {
+        let Some(run) = self.derived.landed.as_ref() else {
+            return Err(NoLines::Waits(Waits::Run));
+        };
+        let (doc, evaluation) = run.pair();
+        if !self.landed_as_drawn(doc, profile) {
+            return Err(NoLines::Waits(Waits::Run));
+        }
+        if let Some(waits) = run.waits_for(profile) {
+            return Err(NoLines::Waits(waits));
+        }
+        valued(doc, evaluation, profile)
+    }
+
+    /// **Whether `landed`, the document of the run landed, draws `profile`
+    /// as the committed one does** ([`crate::axispick::same_drawing`]). The
+    /// run of the committed document does; of another it is asked once, and
+    /// kept: a many-sided profile is long to compare, and a panel asks
+    /// every frame.
+    fn landed_as_drawn(&self, landed: &Doc<ProfileProgram>, profile: RecipeNodeId) -> bool {
+        let of = self.landed_generation();
+        of == Some(self.standing)
+            || self.drawn_alike.get_or((self.standing, of, profile), || {
+                crate::axispick::same_drawing(landed, self.committed_doc(), profile)
+            })
+    }
+
+    /// **Why an act that reads `profile`'s value cannot be pressed now**:
+    /// the run landed has it as the document does and it has no value, or
+    /// the act waits for the run. `None` where the run has its value, and
+    /// where the profile can be worked out in the frame
+    /// ([`Self::read_profile`]). One that is drawn on a body, or traces
+    /// one, waits for the run, since the body can take any time.
+    pub(crate) fn profile_unread(&self, profile: RecipeNodeId) -> Option<NoLines> {
+        let waits = match self.profile_as_it_stands(profile) {
+            Ok(_) => return None,
+            Err(NoLines::Waits(waits)) => waits,
+            Err(none) => return Some(none),
+        };
+        let doc = self.committed_doc();
+        let (mut seen, mut next) = (std::collections::BTreeSet::new(), vec![profile]);
+        while let Some(node) = next.pop() {
+            let is_profile = matches!(doc.node(node), Some(Node::Profile(_)));
+            if !is_profile && doc.outputs(node).into_iter().any(|var| doc.holds_body(var)) {
+                return Some(NoLines::Waits(waits));
+            }
+            if seen.insert(node) {
+                next.extend(doc.upstream(node));
+            }
+        }
+        None
+    }
+
+    /// **What `read` says of `profile`'s value in the committed
+    /// document**: the run's, where it has the profile as the document
+    /// does, and else that of the profile worked out here, alone. For a
+    /// press, and not for each frame.
+    ///
+    /// # Errors
+    ///
+    /// What it waits for ([`Self::profile_unread`]), or that the profile
+    /// has no value.
+    pub(crate) fn read_profile<T>(
+        &self,
+        profile: RecipeNodeId,
+        read: impl FnOnce(&pncad::document::NodeValue<f64>) -> T,
+    ) -> Result<T, NoLines> {
+        if let Ok(value) = self.profile_as_it_stands(profile) {
+            return Ok(read(value));
+        }
+        if let Some(none) = self.profile_unread(profile) {
+            return Err(none);
+        }
+        let doc = self.committed_doc();
+        let run = (self.read_run(doc, None, &[profile])).map_err(|_| NoLines::NoValue)?;
+        valued(doc, &run, profile).map(read)
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -2299,8 +3151,9 @@ impl DocSession {
         let Some(pair) = tool.faces(doc) else {
             return combine::PairReads::Unasked;
         };
-        let Some(eval) = self.current().and(self.evaluation()) else {
-            return combine::PairReads::Waits(Waits::Run);
+        let eval = match self.run_for(nodes_of(doc, &pair)) {
+            Ok((_, eval)) => eval,
+            Err(waits) => return combine::PairReads::Waits(waits),
         };
         self.pair_read(eval, &pair)
             .map_or(combine::PairReads::Unasked, combine::PairReads::Read)
@@ -2327,7 +3180,7 @@ impl DocSession {
     /// run landed is of an earlier document.
     pub fn gap_note(&self, node: RecipeNodeId) -> Option<&'static str> {
         let doc = self.committed_doc();
-        let eval = self.current().and(self.evaluation())?;
+        let (_, eval) = self.run_for([node]).ok()?;
         let measure = match doc.node(node)? {
             Node::Measure { .. } => node,
             Node::Assertion(pncad::document::Claim::Value { value, .. }) => {
@@ -2369,7 +3222,26 @@ impl DocSession {
     /// this is the honest one. "Am I showing the current document" is
     /// the question a busy indicator answers.
     pub fn busy(&self) -> bool {
-        self.landed_generation() != Some(self.generation)
+        !(self.derived.landed.as_ref())
+            .is_some_and(|run| run.generation == self.generation && run.is_whole())
+    }
+
+    /// **Say of `nodes` that they are being worked out**, or what they wait
+    /// for, where the run shown has no result for them yet. Any other such
+    /// node says what it said before: the caller has the clock, and a mark
+    /// of a wait that is over at once would only blink.
+    pub fn mark_awaited(&mut self, nodes: std::collections::BTreeSet<RecipeNodeId>) {
+        self.awaited = nodes;
+    }
+
+    /// **Show the run of the shown document as far as it has got**, before
+    /// it is whole.
+    ///
+    /// `last` is what the window drew last of each node, which stands in
+    /// the place of a node that the run has no result for yet while the
+    /// run goes on; `None` shows whole runs alone.
+    pub fn show_part_way(&mut self, last: Option<crate::pickindex::LastDrawn>) {
+        self.shows_part_way = last;
     }
 
     /// Whether the seam actually has work outstanding.
@@ -2386,6 +3258,12 @@ impl DocSession {
         self.eval.busy()
     }
 
+    /// Whether the picture is of the newest document, and that one's run is
+    /// not whole: what is said of a run that stopped on the way.
+    pub(crate) fn shows_newest_in_part(&self) -> bool {
+        self.busy() && self.landed_generation() == Some(self.generation)
+    }
+
     /// The two reads above as [`Outstanding`] — the one value a
     /// consumer of "is there work outstanding" is given, read here by
     /// NAME rather than paired into an argument list.
@@ -2397,9 +3275,9 @@ impl DocSession {
     /// this function**: [`DocSession::request_eval`] bumps the
     /// generation on EVERY submit, so `!busy()` means the newest
     /// generation submitted is the one that landed; and both seams
-    /// keep at most one request outstanding
-    /// (`crates/viewer/src/evalseam.rs`, the module header), so a
-    /// landed newest generation leaves the seam nothing to be doing.
+    /// answer [`EvalService::busy`] for the run submitted last alone, so
+    /// that one's landing leaves neither busy, though a run that it
+    /// replaced may still be finishing an operation.
     /// The second is a property of the two implementations rather than
     /// of [`EvalService`], which is why the arm is executed by a row
     /// holding a seam that reports work anyway
@@ -2408,7 +3286,11 @@ impl DocSession {
         if !self.busy() {
             Outstanding::Current
         } else if self.running() {
-            Outstanding::Evaluating
+            if self.told_to_stop {
+                Outstanding::Canceling
+            } else {
+                Outstanding::Evaluating
+            }
         } else if let Some(out) = self.exhausted {
             Outstanding::Exhausted(out)
         } else {
@@ -2455,7 +3337,7 @@ impl DocSession {
         let evaluation = run.map(|run| &*run.evaluation);
         let mut row = nodes::row(
             doc,
-            &doc.read_index(),
+            doc.read_index(),
             id,
             node,
             evaluation,
@@ -2474,8 +3356,17 @@ impl DocSession {
         let Some(run) = &self.derived.landed else {
             return Vec::new();
         };
+        // One that had failed, and has no result yet, is still said to have
+        // until it is said to be worked out again.
+        let before = (run.owes().filter(|id| !self.awaited.contains(id))).filter(|id| {
+            (run.before.get(id)).is_some_and(|row| {
+                // failure-read: admitted — asks which rows are failed ones, and says no word
+                matches!(row.status, crate::nodes::RowStatus::Failed { .. })
+            })
+        });
         nodes::failed_rows(&run.doc, &run.evaluation)
             .into_iter()
+            .chain(before)
             .filter_map(|id| Some((id, self.node_row(id)?)))
             .collect()
     }
@@ -2486,9 +3377,14 @@ impl DocSession {
     /// `checks:` badge counts, the Checks window lists and the picture
     /// marks. Empty before a run lands.
     pub fn requirement_rows(&self) -> Vec<(RecipeNodeId, NodeRow)> {
-        let Some(run) = &self.derived.landed else {
-            return Vec::new();
-        };
+        (self.derived.landed.as_ref())
+            .map(|run| self.requirement_rows_of(run))
+            .unwrap_or_default()
+    }
+
+    /// [`Self::requirement_rows`], of `run`, which may be one the landed
+    /// run replaced: such a row has no acts.
+    pub fn requirement_rows_of(&self, run: &LandedRun) -> Vec<(RecipeNodeId, NodeRow)> {
         let mut held = run
             .doc
             .ids()
@@ -2504,7 +3400,7 @@ impl DocSession {
             .map(|(id, node)| {
                 let row = nodes::row(
                     &run.doc,
-                    &index,
+                    index,
                     id,
                     node,
                     Some(&run.evaluation),
@@ -2525,10 +3421,17 @@ impl DocSession {
     /// whole bodies whose answer names no face, as a count of solids,
     /// names the body.
     pub fn broken_sites(&self, rows: &[(RecipeNodeId, NodeRow)]) -> Vec<crate::marks::BrokenSite> {
+        (self.derived.landed.as_ref())
+            .map(|run| Self::broken_sites_of(run, rows))
+            .unwrap_or_default()
+    }
+
+    /// [`Self::broken_sites`], of `run`, whose the rows are.
+    pub fn broken_sites_of(
+        run: &LandedRun,
+        rows: &[(RecipeNodeId, NodeRow)],
+    ) -> Vec<crate::marks::BrokenSite> {
         use crate::marks::{BrokenSite, SiteEntity};
-        let Some(run) = &self.derived.landed else {
-            return Vec::new();
-        };
         let eval = &*run.evaluation;
         let named = |(at, key)| {
             let (read, _, name) = face_named(eval, at, key)?;
@@ -2588,14 +3491,26 @@ impl DocSession {
 
     /// [`Self::recipe_graph`], each node among `built` wearing the row
     /// the frame already built and dressed for it ([`Self::failed_rows`]),
-    /// as it is: the rest are built and dressed here.
+    /// as it is: the rest are the kept graph's ([`Self::undressed_graph`]),
+    /// dressed here.
     pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, NodeRow)]) -> RecipeGraph {
-        let (doc, run) = self.rows_pair();
-        let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let (_, run) = self.rows_pair();
+        let mut graph = self.undressed_graph().wearing(built);
         let shared = |row: &NodeRow| built.iter().any(|(id, _)| *id == row.id);
         self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
+    }
+
+    /// [`Self::recipe_graph`], its rows not dressed: built once for what
+    /// they are read of ([`RowsOf`]) and the names of the part files.
+    fn undressed_graph(&self) -> RecipeGraph {
+        let (doc, run) = self.rows_pair();
+        let of = run.map_or(RowsOf::Shown(self.generation), |run| {
+            RowsOf::Run(run.state().0)
+        });
+        self.graph.get_or((of, self.part_files().clone()), || {
+            RecipeGraph::of(doc, run.map(|run| &*run.evaluation), self.part_files())
+        })
     }
 
     /// **The document [`Self::recipe_graph`] is drawn from**: the landed
@@ -2617,14 +3532,30 @@ impl DocSession {
             return;
         };
         let mut rows: Vec<&mut NodeRow> = rows.collect();
+        for row in &mut rows {
+            let Some(owed) = run.owed(row.id) else {
+                continue;
+            };
+            if self.awaited.contains(&row.id) {
+                row.status = crate::nodes::RowStatus::Underway {
+                    owed,
+                    said: nodes::owed_said(&run.doc, owed),
+                };
+                // A requirement is still one, and pending.
+                row.readout =
+                    (run.before.get(&row.id)).and_then(|before| before.readout.clone()?.pending());
+            } else if let Some(before) = run.before.get(&row.id) {
+                row.status = before.status.clone();
+                row.repair_at = before.repair_at.clone();
+                row.readout = before.readout.clone();
+            }
+        }
         // A clearance row reads what the certifying scalar said
         // ([`LandedRun::certified`]).
         for row in &mut rows {
-            let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout else {
-                continue;
-            };
-            if let Some(answer) = run.certified(row.id) {
-                cleared.answer = answer;
+            // One this run has not got to says what it said before.
+            if run.owed(row.id).is_none() {
+                run.answer(row);
             }
         }
         // An offer acts on the COMMITTED document, so it is read
@@ -2636,7 +3567,8 @@ impl DocSession {
         // A reference's standing is the same: it says what the
         // read holds against the run's document, read off any
         // run, and what it offers is read only off a current one.
-        let current = self.current();
+        let current =
+            (self.run_so_far()).filter(|_| self.landed_generation() == Some(run.generation));
         for row in &mut rows {
             // Off the failure value the row already holds: one build of it
             // per row per frame.
@@ -2656,13 +3588,82 @@ impl DocSession {
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;
             };
-            row.standing = self.store.standing(doc_ref);
+            row.standing = self.instance_standing(run, row.id, doc_ref);
             if let (Some(current), Some(standing)) = (current, row.standing) {
                 row.offers.extend(crate::recourse::standing_offers(
                     current, doc_ref.id, standing,
                 ));
             }
         }
+    }
+
+    /// **The standing of `run`'s instance `id`** in the session's read of
+    /// its folder ([`parts::StoreRead::standing`]). An instance that
+    /// failed is not drawn from a kept version: its failure says its
+    /// part's file is gone, and its standing says nothing.
+    fn instance_standing(
+        &self,
+        run: &LandedRun,
+        id: RecipeNodeId,
+        doc_ref: &pncad::document::DocRef,
+    ) -> Option<parts::Standing> {
+        let standing = self.store.standing(doc_ref)?;
+        let kept = match standing {
+            parts::Standing::Gone | parts::Standing::GoneOrDamaged | parts::Standing::Damaged => {
+                run.draws_instance(id)?
+            }
+            parts::Standing::Current | parts::Standing::Behind => true,
+        };
+        kept.then_some(standing)
+    }
+
+    /// **The parts whose file is not what the landed run draws of them**
+    /// ([`parts::PartApart`]), each once, in the order of their first
+    /// instances. Off the document's own instances: what a part's
+    /// part pins is that part's to accept. Read off any run, as the rows'
+    /// standings are, and offered only off a current one.
+    #[must_use]
+    pub fn parts_apart(&self) -> Vec<parts::PartApart> {
+        let Some(run) = self.derived.landed.as_ref() else {
+            return Vec::new();
+        };
+        let current = self.run_so_far();
+        let mut found: Vec<(DocumentId, parts::PartApart)> = Vec::new();
+        for id in run.doc.ids() {
+            let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(id) else {
+                continue;
+            };
+            let Some(standing) = self
+                .instance_standing(run, id, doc_ref)
+                .filter(|&standing| standing != parts::Standing::Current)
+            else {
+                continue;
+            };
+            // Nothing is said of an instance that nothing is known of yet.
+            let Some(drawn) = run.draws_instance(id) else {
+                continue;
+            };
+            if let Some((_, part)) = found.iter_mut().find(|(part, _)| *part == doc_ref.id) {
+                part.instances.push(id);
+                part.drawn |= drawn;
+                continue;
+            }
+            let part = parts::PartApart {
+                standing,
+                instances: vec![id],
+                drawn,
+                file: match standing {
+                    parts::Standing::Gone | parts::Standing::GoneOrDamaged => None,
+                    _ => Some(self.store.files().name(doc_ref.id).to_owned()),
+                },
+                why: self.store.why_no_head(doc_ref.id),
+                offers: current.map_or_else(Vec::new, |current| {
+                    crate::recourse::standing_offers(current, doc_ref.id, standing)
+                }),
+            };
+            found.push((doc_ref.id, part));
+        }
+        found.into_iter().map(|(_, part)| part).collect()
     }
 
     /// The property rows for the selected node — the node itself, or a
@@ -2678,22 +3679,19 @@ impl DocSession {
         if !self.standing().live() {
             return Vec::new();
         }
-        match self.derived.selection.node() {
+        match self.derived.selection.node(self.doc()) {
             Some(id) => props::slot_rows(self.doc(), id),
             None => Vec::new(),
         }
     }
 
-    /// The property rows as the panel LAYS THEM OUT — [`Self::slot_rows`]
-    /// folded so that the three components of a 3-vector arrive as one
-    /// group ([`crate::props::group_rows`]).
-    ///
-    /// A second door rather than a replacement because the two answer
-    /// different questions: a test asserting what a node's slots are
-    /// wants the flat list, and a panel deciding how many lines to draw
-    /// wants this. Both are the same rows — the grouping only bundles.
-    pub fn slot_groups(&self) -> Vec<props::SlotGroup> {
-        props::group_rows(self.slot_rows())
+    /// Settle the landed run's product and checks, where they are in.
+    /// [`DocSession::pump`] does it for the run it lands; a reader that
+    /// wants the run before that one's calls this first.
+    pub fn settle_checks(&mut self) {
+        while let Some(done) = self.checker.poll() {
+            self.settle(LateAnswer::Checks(done));
+        }
     }
 
     /// Take whatever the seam has finished, discarding results for
@@ -2702,16 +3700,40 @@ impl DocSession {
     /// Returns one entry per result handled, so a caller can assert on
     /// what was discarded rather than infer it.
     pub fn pump(&mut self) -> Vec<Landing> {
+        let before = (self.derived.landed.clone(), self.derived.whole.clone());
         let mut landings = Vec::new();
-        while let Some(done) = self.eval.poll() {
-            landings.push(self.land(done));
+        let mut older = Vec::new();
+        while let Some(mut seen) = self.eval.poll() {
+            older.append(&mut seen.older);
+            landings.push(self.land(seen));
+            // A run on its way may have a newer state at once, and that is
+            // the next frame's.
+            // So is the first state of the run that replaced one.
+            if matches!(
+                landings.last(),
+                Some(Landing::Underway | Landing::Overtaken)
+            ) {
+                break;
+            }
+        }
+        self.land_part_way();
+        landings.extend(older.into_iter().map(|seen| self.land(seen)));
+        let stands = match (&before.0, &self.derived.landed) {
+            (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
+            (before, landed) => before.is_none() && landed.is_none(),
+        };
+        if !stands {
+            self.retired.let_go(before);
         }
         self.judge_selection();
+        // The checks before the door, whose job they hand on.
+        self.settle_checks();
         while let Some(done) = self.door.poll() {
-            self.settle(Owed::Door(done));
+            self.settle(LateAnswer::Door(done));
         }
+        self.ask_the_door();
         while let Some(done) = self.certifier.poll() {
-            self.settle(Owed::Certify(done));
+            self.settle(LateAnswer::Certify(done));
         }
         if let Some(report) = self.ranger.poll() {
             self.take_range(report);
@@ -2720,34 +3742,65 @@ impl DocSession {
         landings
     }
 
-    /// **Settles an answer the landing owed into it** — the coincidence
-    /// door's into the checks report it was split from, the certified
-    /// clearances into the landing's rows — and only into that landing:
-    /// an answer for a landing since replaced, or one the next request
+    /// **Settles an answer the landing owed into it** — its product and
+    /// its checks report, the coincidence door's findings into the report
+    /// they were split from, the certified clearances into the landing's
+    /// rows — and only into that landing: an answer for a landing since replaced, or one the next request
     /// canceled, is dropped, and a second answer for one already settled
     /// is dropped too.
-    pub fn settle(&mut self, owed: Owed) {
-        let generation = match &owed {
-            Owed::Door(done) => done.generation,
-            Owed::Certify(done) => done.generation,
+    pub fn settle(&mut self, answer: LateAnswer) {
+        let generation = match &answer {
+            LateAnswer::Checks(done) => done.generation,
+            LateAnswer::Door(done) => done.generation,
+            LateAnswer::Certify(done) => done.generation,
         };
         let Some(run) = self
             .derived
             .landed
             .as_mut()
             .filter(|run| run.generation == generation)
+            .map(Arc::make_mut)
         else {
             return;
         };
-        match owed {
-            Owed::Door(done) => {
+        run.settled += 1;
+        match answer {
+            LateAnswer::Checks(done) => {
+                let Some(ProductRead { body, checks }) = done.read.filter(|_| run.gather.is_none())
+                else {
+                    return;
+                };
+                // A refusal of the registry itself leaves no report rather
+                // than a clean one — "not checked" is not "checked and
+                // fine" — and is kept, so the chrome can say the checks
+                // refused rather than that they did not run.
+                let (ran, refused) = match checks {
+                    Some(Ok(ran)) => (Some(ran), None),
+                    Some(Err(refusal)) => (None, Some(refusal)),
+                    None => (None, None),
+                };
+                let (report, door) =
+                    ran.map_or((None, None), |(report, door)| (Some(report), door));
+                run.gather = Some(Arc::new(body.map(|body| Gathered {
+                    at_rest: report.as_ref().map(AtRestBadge::of),
+                    body,
+                })));
+                run.checks = report;
+                run.checks_refused = refused.map(Arc::new);
+                // **The door runs at rest**: the report reads it pending
+                // until its job settles.
+                run.door = door;
+                self.ask_the_door();
+            }
+            LateAnswer::Door(done) => {
                 if let (Some(report), Ok(findings)) = (run.checks.as_mut(), done.findings)
                     && report.pending.contains(&CheckId::UnprovenCoincidence)
                 {
                     report.settle(findings);
+                    run.door = None;
                 }
             }
-            Owed::Certify(done) => {
+            LateAnswer::Certify(done) => {
                 if matches!(run.clearances, Clearances::Certifying) {
                     run.clearances = match done.answers {
                         Ok(answers) => Clearances::Settled(answers),
@@ -2765,6 +3818,32 @@ impl DocSession {
                 }
             }
         }
+    }
+
+    /// **Asks the coincidence door for the landed run's rows**, where the
+    /// run owes them and no job of the seam is at them.
+    ///
+    /// Not while a newer run is on its way, which would replace the
+    /// answer: a request stops the door ([`Self::request_eval`]), and is
+    /// itself cancelled, or runs out of its budget, with the landed run
+    /// still on screen and its door still owed.
+    fn ask_the_door(&mut self) {
+        let Some(run) = self.derived.landed.as_ref() else {
+            return;
+        };
+        if self.running() || self.door_asked == Some(run.generation) {
+            return;
+        }
+        let Some(job) = run.door.clone() else {
+            return;
+        };
+        self.door_asked = Some(run.generation);
+        self.door.submit(DoorRequest {
+            generation: run.generation,
+            doc: Arc::clone(&run.doc),
+            job,
+            kept: self.kept_proofs.clone(),
+        });
     }
 
     /// Whether the landing's clearance requirements are still being
@@ -2785,124 +3864,59 @@ impl DocSession {
     /// **Two filters, and both are refusals to show a wrong picture.**
     /// A result for a superseded request is [`Landing::Stale`]. A
     /// result for the CURRENT request that did not complete is
-    /// [`Landing::Canceled`]: a canceled run answers with the prefix it
-    /// finished before the token was seen, and that prefix is not the
-    /// document — rendered, it is a graph of `Unevaluated` boxes
-    /// and a product that gathers to nothing. The last good evaluation
+    /// [`Landing::Canceled`]: a canceled run answers with what it
+    /// finished before the token was seen, which is no evaluation of the
+    /// document. The last good evaluation
     /// therefore stays, and [`DocSession::busy`] goes on reporting that
     /// the picture is older than the document, which it is.
-    pub fn land(&mut self, done: crate::evalseam::EvalDone) -> Landing {
+    ///
+    /// A run that is not whole, on its way or stopped, is shown as far as
+    /// it got where the session is told to ([`Self::show_part_way`]).
+    pub fn land(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         if done.generation != self.generation {
-            return Landing::Stale;
+            return self.land_overtaken(done);
         }
-        if let pncad::document::EvalOutcome::Exhausted { at, held, budget } =
-            done.evaluation.outcome
-        {
-            let out = OutOfBudget { at, held, budget };
-            self.exhausted = Some(out);
-            return Landing::Exhausted(out);
-        }
-        if !done.completed() {
-            return Landing::Canceled;
-        }
+        let shown = |run| OnItsWay {
+            generation: done.generation,
+            doc: Arc::clone(&done.doc),
+            run: Err(run),
+        };
+        let evaluation = match done.word {
+            Word::OnTheWay(run) => {
+                self.on_its_way = Some(shown(run));
+                return Landing::Underway;
+            }
+            Word::Last(Ok(evaluation)) => evaluation,
+            Word::Last(Err(run)) => {
+                let halted = run.halted();
+                self.on_its_way = Some(shown(run));
+                let (at, held, budget) = match halted {
+                    None => unreachable!("a run that owes a node at its end was halted"),
+                    Some(Halted::Canceled) => return Landing::Canceled,
+                    Some(Halted::Exhausted { at, held, budget }) => (at, held, budget),
+                };
+                let out = OutOfBudget { at, held, budget };
+                self.exhausted = Some(out);
+                return Landing::Exhausted(out);
+            }
+        };
+        let doc = done.doc;
         // The run resolved against the folder as it is now, which may be
         // later than the read: where it contradicts the read, the read is
         // stale, and is taken again before anything is read off it.
-        if contradicts_the_read(&self.store, &self.requested_doc, &done.evaluation) {
+        if contradicts_the_read(&self.store, &doc, &evaluation) {
             self.reread_store(None);
         }
-        // **ONE gather, feeding all four of the landing's consumers.**
-        // Computed HERE because here is the one place a result becomes
-        // the session's, so it cannot be run twice or skipped — and
-        // ONCE: the product's own verdict reads the refusal, the
-        // registry BORROWS the product, the at-rest badge reads the
-        // registry's report, and the SESSION keeps the body for the
-        // display fit ([`Gathered::body`]).
-        let doc: &Doc<ProfileProgram> = &self.requested_doc;
-        let cfg = ChecksConfig::default();
-        // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
-        // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
-        // its standing
-        let (gather, checks) = match product_recorded(doc, &done.evaluation, self.tol) {
-            Ok(product) => {
-                // The advisory registry. It REPORTS — a document with
-                // findings still draws, which is the whole point of
-                // running it on the draw path: a product whose copies
-                // interpenetrate renders a picture that looks almost
-                // right, and the finding is the only thing that says
-                // otherwise. A refusal of the registry itself leaves
-                // no report rather than a clean one: "not checked" is
-                // not "checked and fine".
-                // standing-read: admitted — the registry's refusal is dropped (`.ok()`), never
-                // drawn
-                let checks = run_checks_at_rest_on(
-                    doc,
-                    &done.evaluation,
-                    Subject::Product(&product),
-                    &cfg,
-                    self.tol,
-                );
-                let at_rest = checks
-                    .as_ref()
-                    .ok()
-                    .map(|(report, _)| AtRestBadge::of(report));
-                // Kept as the picture draws it: in the world, composed
-                // by the scene's door, never in the gather's computing
-                // frame.
-                let gather =
-                    crate::scene::product_in_world(product, self.tol).map(|body| Gathered {
-                        at_rest,
-                        body: Arc::new(body),
-                    });
-                (gather, Some(checks))
-            }
-            Err(fault) => {
-                // **The product's own verdict.** The gather is the only
-                // thing that answers "is this document's product well
-                // formed", so every class of refusal is kept here; which
-                // channel reports which is `frame::badge_site`'s. There
-                // is no product to read, so no at-rest badge is taken.
-                //
-                // A refusal that `ProductErrorKind::means_no_body`
-                // reads as an absence is the one the registry still
-                // runs over, on the subject that says so. Every other
-                // refusal leaves the report absent, which is "not
-                // checked".
-                let checks = fault.kind().means_no_body().then(|| {
-                    // standing-read: admitted — the no-body subject's registry run; dropped the
-                    // same way
-                    run_checks_at_rest_on(
-                        doc,
-                        &done.evaluation,
-                        Subject::EmptyProduct,
-                        &cfg,
-                        self.tol,
-                    )
-                });
-                (Err(fault), checks)
-            }
-        };
-        // Only a document that instantiates a part has a part to name.
-        let names_parts = instantiates_a_part(doc);
-        // **The door runs at rest**: the report reads it pending until
-        // the job lands ([`DocSession::settle`]).
-        // A refusal of the registry itself leaves no report rather than
-        // a clean one — "not checked" is not "checked and fine" — and is
-        // kept, so the chrome can say the checks refused rather than
-        // that they did not run.
-        let (checks, checks_refused) = match checks {
-            Some(Ok(ran)) => (Some(ran), None),
-            Some(Err(refusal)) => (None, Some(refusal)),
-            None => (None, None),
-        };
-        let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
-        if let Some(job) = door {
-            self.door.submit(DoorRequest {
-                generation: done.generation,
-                doc: Arc::clone(&self.requested_doc),
-                job,
-            });
-        }
+        // **The picture lands and its checks follow it**: the product is
+        // gathered and checked at rest, and until that settles the report
+        // reads every check pending ([`DocSession::settle`]).
+        self.checker.submit(CheckRequest {
+            generation: done.generation,
+            doc: Arc::clone(&doc),
+            evaluation: Arc::clone(&evaluation),
+            tol: self.tol,
+            kept: self.kept_proofs.clone(),
+        });
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
         // answer, and until it settles its rows read the answer the
@@ -2911,40 +3925,25 @@ impl DocSession {
         //
         // Its parts are the ones this run read, not the files as they
         // are by then: the answer is about the picture beside it.
-        if !states_a_clearance(&self.requested_doc) {
+        if !states_a_clearance(&doc) {
             self.certifier.forget();
         }
-        let clearances = if holds_a_clearance(&done.evaluation) {
+        let landed = self.lands_as(
+            (done.generation, &doc, &evaluation),
+            Reach::Whole,
+            crate::pickindex::LastDrawn::default(),
+        );
+        if matches!(landed.clearances, Clearances::Certifying) {
             self.certifier.submit(CertifyRequest {
                 generation: done.generation,
-                doc: Arc::clone(&self.requested_doc),
-                resolver: done.evaluation.parts_as_read(),
+                doc: Arc::clone(&doc),
+                resolver: evaluation.parts_as_read(),
                 tol: self.tol,
             });
-            Clearances::Certifying
-        } else {
-            Clearances::None
-        };
-        let kept = match (&clearances, &self.derived.landed) {
-            (Clearances::Certifying, Some(before)) => {
-                before.answers_kept(&self.requested_doc, &done.evaluation)
-            }
-            _ => Vec::new(),
-        };
-        // The landed pair and its verdicts become the session's as ONE
-        // value, which is the same value `Derived::none` clears.
-        self.derived.landed = Some(LandedRun {
-            standing: crate::world::RunStanding::of(&done.evaluation),
-            evaluation: done.evaluation,
-            doc: Arc::clone(&self.requested_doc),
-            generation: done.generation,
-            gather,
-            checks,
-            checks_refused,
-            names_parts,
-            clearances,
-            kept,
-        });
+        }
+        self.on_its_way = None;
+        self.derived.whole = Some((Arc::clone(&doc), evaluation));
+        self.stand(landed);
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
         // document it answers, rather than when the edit committed. A
@@ -2956,20 +3955,18 @@ impl DocSession {
         if let Some(run) = self.derived.landed.as_ref() {
             let eval = run.evaluation.as_ref();
             let standing = &run.standing;
-            let report = if *self.requested_doc == *self.history.doc() {
-                self.display
-                    .prune(&self.requested_doc, standing, Some(eval))
+            let report = if *doc == *self.history.doc() {
+                self.display.prune(&doc, standing, Some(eval))
             } else {
-                self.display
-                    .prune_structural(&self.requested_doc, standing, eval)
+                self.display.prune_structural(&doc, standing, eval)
             };
             if !report.is_empty() {
                 self.landed_withdrawals.push(report);
             }
-            if *self.requested_doc == *self.history.doc()
+            if *doc == *self.history.doc()
                 && let Some(frames) = self.held_layout.take()
             {
-                let dropped = self.display.restore(&self.requested_doc, standing, &frames);
+                let dropped = self.display.restore(&doc, standing, &frames);
                 if !dropped.is_empty() {
                     self.landed_layout.push(LayoutReport {
                         dropped,
@@ -2977,48 +3974,332 @@ impl DocSession {
                     });
                 }
             }
-            if *self.requested_doc == *self.history.doc() {
-                // Each insert on the path whose frame is not measured yet,
-                // in history order, clear of what is drawn and of the
-                // frames measured before it — never of a space still
-                // waiting, which stands where it will not stay.
-                let path = self.history.path();
-                let mut waiting: Vec<HistoryId> = path
-                    .iter()
-                    .copied()
-                    .filter(|state| {
-                        self.inserts.get(state).is_some_and(|insert| {
-                            insert.frame.is_none() && self.requested_doc.var(insert.space).is_some()
-                        })
-                    })
-                    .collect();
-                while !waiting.is_empty() {
-                    let state = waiting.remove(0);
-                    let ignored: std::collections::BTreeSet<VarId> = waiting
-                        .iter()
-                        .map(|later| self.inserts[later].space)
-                        .collect();
-                    let Some(insert) = self.inserts.get_mut(&state) else {
-                        continue;
-                    };
-                    let view = self.display.view(&self.requested_doc, standing);
-                    let frame = crate::pickindex::clear_of_drawn(
-                        &self.requested_doc,
-                        eval,
-                        &view,
-                        insert.space,
-                        &ignored,
-                        self.tol,
-                    )
-                    .unwrap_or(Frame::IDENTITY);
-                    insert.frame = Some(frame);
-                    if !frame.is_identity_bits() {
-                        self.display.place_space(insert.space, insert.node, frame);
-                    }
-                }
+        }
+        self.measure_inserts();
+        Landing::Landed
+    }
+
+    /// Which landing of `generation`'s run the next one is.
+    fn next_part(&self, generation: Generation) -> u32 {
+        (self.derived.landed.as_ref())
+            .filter(|run| run.generation == generation)
+            .map_or(0, |run| run.part + 1)
+    }
+
+    /// **Where each part just added stands**: the frame of each insert on the
+    /// history's path that is not measured yet and whose part the landed run
+    /// has got to, in history order, clear of what is drawn and of the frames
+    /// measured before it, and never of a space still waiting, which stands
+    /// where it will not stay. So a part is where it stays from its first
+    /// picture on.
+    fn measure_inserts(&mut self) {
+        let Some(run) = self.derived.landed.clone() else {
+            return;
+        };
+        if *run.doc != *self.history.doc() {
+            return;
+        }
+        let path = self.history.path();
+        let unmeasured: Vec<HistoryId> = (path.iter().copied())
+            .filter(|state| {
+                (self.inserts.get(state)).is_some_and(|insert| {
+                    insert.frame.is_none() && run.doc.var(insert.space).is_some()
+                })
+            })
+            .collect();
+        for (at, state) in unmeasured.iter().enumerate() {
+            let ignored: std::collections::BTreeSet<VarId> = (unmeasured.iter())
+                .enumerate()
+                .filter(|&(other, state)| {
+                    other != at
+                        && (self.inserts.get(state)).is_some_and(|insert| insert.frame.is_none())
+                })
+                .map(|(_, state)| self.inserts[state].space)
+                .collect();
+            let Some(insert) = self.inserts.get_mut(state) else {
+                continue;
+            };
+            if run.owed(insert.node).is_some() {
+                continue;
+            }
+            let view = self.display.view(&run.doc, &run.standing);
+            let frame = crate::pickindex::clear_of_drawn(
+                (&run.doc, &run.evaluation, &run.last),
+                &view,
+                insert.space,
+                &ignored,
+                self.tol,
+            )
+            .unwrap_or(Frame::IDENTITY);
+            insert.frame = Some(frame);
+            self.landed_inserts.push(insert.space);
+            if !frame.is_identity_bits() {
+                self.display.place_space(insert.space, insert.node, frame);
             }
         }
-        Landing::Landed
+    }
+
+    /// The last run landed that had each node that `run` has no result for
+    /// ([`LandedRun::had`]).
+    fn had_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> Arc<std::collections::BTreeMap<RecipeNodeId, Arc<Evaluation<f64>>>> {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        // The nodes a run has no result for only get fewer.
+        if landed.generation == generation {
+            return Arc::clone(&landed.had);
+        }
+        let had = |id: RecipeNodeId| match landed.owed(id) {
+            Some(_) => landed.had.get(&id).cloned(),
+            None => (landed.doc.node(id).is_some()).then(|| Arc::clone(&landed.evaluation)),
+        };
+        of_each_owed(run, had)
+    }
+
+    /// **What runs before `run`, `generation`'s, finished of each node that it
+    /// has no result for yet**: the newest there is, landed or not, and none
+    /// of a document that the person has left ([`Self::forward_from`]).
+    fn finished_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> crate::pickindex::Finished {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        let finished = |id: RecipeNodeId| {
+            let own = (landed.generation < generation && landed.owed(id).is_none())
+                .then(|| (landed.generation, &landed.evaluation))
+                .filter(|(_, evaluation)| has_a_body(evaluation, id));
+            own.map(|(of, evaluation)| (of, Arc::clone(evaluation)))
+                .or_else(|| landed.last.finished().get(&id).cloned())
+                .filter(|(of, _)| *of >= self.forward_from)
+        };
+        of_each_owed(run, finished)
+    }
+
+    /// **What was said last of each node that `run` has no result for yet**:
+    /// by the landed run, or, where that had none either, by the one before.
+    fn said_before(
+        &self,
+        generation: Generation,
+        run: &pncad::document::Underway<f64>,
+    ) -> Arc<std::collections::BTreeMap<RecipeNodeId, NodeRow>> {
+        let Some(landed) = &self.derived.landed else {
+            return Arc::default();
+        };
+        // The nodes a run has no result for only get fewer.
+        if landed.generation == generation {
+            return Arc::clone(&landed.before);
+        }
+        let index = landed.doc.read_index();
+        let said = |id: RecipeNodeId| {
+            if let Some(row) = landed.before.get(&id).filter(|_| landed.owed(id).is_some()) {
+                return Some(row.clone());
+            }
+            let node = landed.doc.node(id).filter(|node| nodes::has_row(node))?;
+            let mut row = nodes::row(
+                &landed.doc,
+                index,
+                id,
+                node,
+                Some(&landed.evaluation),
+                self.part_files(),
+            );
+            landed.answer(&mut row);
+            Some(row)
+        };
+        of_each_owed(run, said)
+    }
+
+    /// **What `evaluation` of `doc` lands as**, having got to `reach`, `last`
+    /// drawn of the nodes it has no result for: with the verdicts that follow
+    /// it still owed, or never to come ([`Reach`]).
+    fn lands_as(
+        &self,
+        (generation, doc, evaluation): (
+            Generation,
+            &Arc<Doc<ProfileProgram>>,
+            &Arc<Evaluation<f64>>,
+        ),
+        reach: Reach,
+        last: crate::pickindex::LastDrawn,
+    ) -> LandedRun {
+        let clearances = match &reach {
+            Reach::Whole if holds_a_clearance(evaluation) => Clearances::Certifying,
+            Reach::Whole => Clearances::None,
+            _ if !states_a_clearance(doc) => Clearances::None,
+            Reach::Stopped(_) => Clearances::NotRun,
+            Reach::OnItsWay(_) | Reach::Overtaken(_) | Reach::OvertakenWhole => {
+                Clearances::Certifying
+            }
+        };
+        let kept = match (&clearances, &self.derived.landed) {
+            (Clearances::None, _) | (_, None) => Vec::new(),
+            (_, Some(before)) => before.answers_kept(doc, evaluation),
+        };
+        let checks = match reach {
+            Reach::Stopped(_) => None,
+            _ => Some(owed_report(doc)),
+        };
+        let before = match &reach {
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => self.said_before(generation, run),
+            Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => Arc::default(),
+        };
+        LandedRun {
+            standing: last.standing(doc, evaluation),
+            evaluation: Arc::clone(evaluation),
+            doc: Arc::clone(doc),
+            generation,
+            gather: None,
+            checks,
+            checks_refused: None,
+            names_parts: instantiates_a_part(doc),
+            clearances,
+            kept,
+            door: None,
+            settled: 0,
+            before,
+            had: (reach.run()).map_or_else(Arc::default, |run| self.had_before(generation, run)),
+            last,
+            part: self.next_part(generation),
+            reach,
+        }
+    }
+
+    /// **Lands the shown document's run as far as it has got**, or what one
+    /// that it replaced had finished, where the session shows it so
+    /// ([`Self::show_part_way`]).
+    ///
+    /// Nothing that reads the whole document is asked of it: its product
+    /// and its checks are owed until it is whole, and a clearance keeps
+    /// the answer that it had to the same question.
+    fn land_part_way(&mut self) {
+        let Some(last) = self.shows_part_way.clone() else {
+            return;
+        };
+        let Some(OnItsWay {
+            generation,
+            doc,
+            run,
+        }) = self.on_its_way.take()
+        else {
+            return;
+        };
+        let overtaken = generation != self.generation;
+        let (evaluation, reach) = match run {
+            // The shown document's own, whole, lands by [`Self::land`].
+            Ok(evaluation) => {
+                self.derived.whole = Some((Arc::clone(&doc), Arc::clone(&evaluation)));
+                (evaluation, Reach::OvertakenWhole)
+            }
+            Err(run) => {
+                let evaluation = Arc::new(run.reads_settled().into_evaluation());
+                let reach = match (overtaken, run.halted()) {
+                    (true, _) => Reach::Overtaken(run),
+                    // One told to stop goes on until the operation it is in
+                    // has ended, and lands what that made.
+                    (false, _) if self.running() => Reach::OnItsWay(run),
+                    (false, None) => Reach::OnItsWay(run),
+                    (false, Some(_)) => Reach::Stopped(run),
+                };
+                (evaluation, reach)
+            }
+        };
+        if overtaken && self.derived.names == Names::Landed {
+            // The run named by was of the document shown, and this is not.
+            self.derived.names = Names::Abstain;
+        }
+        let last = match &reach {
+            Reach::OnItsWay(run) | Reach::Overtaken(run) => {
+                (last.while_it_goes_on()).with_finished(self.finished_before(generation, run))
+            }
+            // Nothing works out what a stopped run has no result for: its
+            // place is its inputs'.
+            Reach::Stopped(_) | Reach::Whole | Reach::OvertakenWhole => {
+                crate::pickindex::LastDrawn::default()
+            }
+        };
+        let landed = self.lands_as((generation, &doc, &evaluation), reach, last);
+        self.stand(landed);
+        self.measure_inserts();
+    }
+
+    /// **Takes the last word of a run that a later one replaced**: the
+    /// operation that the edit found running could not be stopped, and what
+    /// it made is the newest body there is of its node. A drag of a body
+    /// that takes longer than its steps is drawn by these alone.
+    ///
+    /// One of a document that the person has left
+    /// ([`Self::forward_from`]), or that has a node deleted since, is
+    /// [`Landing::Stale`], and so is any where runs are shown whole. One older
+    /// than what is landed fills in what that has not got to
+    /// ([`Self::fill_in`]).
+    fn land_overtaken(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
+        let landed = self.landed_generation();
+        let Word::Last(run) = done.word else {
+            self.retired.let_go(done);
+            return Landing::Stale;
+        };
+        if self.shows_part_way.is_none()
+            || done.generation < self.forward_from
+            || (done.doc.ids().iter()).any(|&node| self.doc().node(node).is_none())
+        {
+            self.retired.let_go(run);
+            return Landing::Stale;
+        }
+        if landed.is_some_and(|landed| done.generation < landed) {
+            return self.fill_in(done.generation, run);
+        }
+        self.on_its_way = Some(OnItsWay {
+            generation: done.generation,
+            doc: done.doc,
+            run,
+        });
+        Landing::Overtaken
+    }
+
+    /// **Hands the picture what `run`, older than the landed one, finished of
+    /// the nodes which that has no result for yet**, each where nothing newer
+    /// is there. The landed run stays the one that is: what acts, and what is
+    /// picked, reads no older one.
+    fn fill_in(&mut self, generation: Generation, run: crate::evalseam::Ran) -> Landing {
+        let Some(landed) = self.derived.landed.clone().filter(|run| run.goes_on()) else {
+            self.retired.let_go(run);
+            return Landing::Stale;
+        };
+        let evaluation = match run {
+            Ok(evaluation) => evaluation,
+            Err(run) => Arc::new(run.reads_settled().into_evaluation()),
+        };
+        let mut finished = Arc::clone(landed.last.finished());
+        let mut news = false;
+        for id in landed.owes() {
+            let newer = |of: Generation| of >= generation;
+            if finished.get(&id).is_some_and(|(of, _)| newer(*of))
+                || landed.last.run_of(id).is_some_and(newer)
+                || !has_a_body(&evaluation, id)
+            {
+                continue;
+            }
+            Arc::make_mut(&mut finished).insert(id, (generation, Arc::clone(&evaluation)));
+            news = true;
+        }
+        self.retired.let_go(evaluation);
+        if !news {
+            return Landing::Stale;
+        }
+        let last = landed.last.clone().with_finished(finished);
+        let mut fuller = (*landed).clone();
+        fuller.standing = last.standing(&landed.doc, &landed.evaluation);
+        fuller.last = last;
+        fuller.part = self.next_part(landed.generation);
+        self.stand(fuller);
+        Landing::Overtaken
     }
 
     /// **What the landings' prunes withdrew** since the last call, in
@@ -3027,6 +4308,17 @@ impl DocSession {
     /// reports an operation's [`OpOutcome::withdrawn`].
     pub fn take_landed_withdrawals(&mut self) -> Vec<crate::display::PruneReport> {
         core::mem::take(&mut self.landed_withdrawals)
+    }
+
+    /// **The spaces of the parts added since the last call whose picture
+    /// has landed**, each where its frame puts it: what the camera then
+    /// shows whole.
+    ///
+    /// One that `drawn` does not draw yet is kept for a later call.
+    pub fn take_landed_inserts(&mut self, drawn: impl Fn(VarId) -> bool) -> Vec<VarId> {
+        self.landed_inserts
+            .extract_if(.., |&mut space| drawn(space))
+            .collect()
     }
 
     /// **The saved frames a landing could not restore**, and nobody has
@@ -3141,9 +4433,14 @@ impl DocSession {
             SessionOp::DeleteNode { node } => self.delete_node(node),
             SessionOp::SetSlot { node, slot, value } => self.set_slot(node, slot, value),
             SessionOp::ProveRange { target } => self.prove_range(target),
-            SessionOp::SetSlotUnit { node, slot, unit } => self.set_slot_unit(node, slot, unit),
+            SessionOp::SetSlotUnit { node, slots, unit } => self.set_slot_unit(node, &slots, unit),
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
+            }
+            SessionOp::NegateSlot { node, slot } => {
+                // A node without the slot takes any text to its refusal.
+                let text = props::negated_text(self.committed_doc(), node, slot);
+                self.set_slot_expression(node, slot, text.as_deref().unwrap_or("0"))
             }
             SessionOp::SetSlotVariable {
                 node,
@@ -3200,7 +4497,7 @@ impl DocSession {
                          are written by one preview and must end together"
                     );
                     if previewed {
-                        self.request_eval();
+                        self.request_eval_back();
                     }
                     OpOutcome::default()
                 }
@@ -3210,6 +4507,7 @@ impl DocSession {
             SessionOp::Redo => self.step(Step::Redo),
             SessionOp::CancelEvaluation => {
                 self.eval.cancel();
+                self.told_to_stop = true;
                 OpOutcome::default()
             }
             SessionOp::StopRange => {
@@ -3331,13 +4629,14 @@ impl DocSession {
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
             SessionOp::OpenHanded(file) => self.open_handed(file),
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
                 ids,
             } => self.edit_profile(node, &base, loops, ids),
             op @ (SessionOp::AddProfile { .. }
+            | SessionOp::AddPath { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
             | SessionOp::DrawOnDatum { .. }
@@ -3346,6 +4645,7 @@ impl DocSession {
             | SessionOp::AddTube { .. }
             | SessionOp::AddHollowTube { .. }
             | SessionOp::AddLoft { .. }
+            | SessionOp::AddSweep { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -3389,6 +4689,12 @@ impl DocSession {
                 outcome
             }
             SessionOp::AcceptPartVersion { id } => self.accept_part_version(id),
+            SessionOp::SetLoftMatch { node, matching } => {
+                match loft_match_edit(self.committed_doc(), node, matching) {
+                    Ok(edit) => self.commit_written(edit),
+                    Err(refusal) => OpOutcome::refused(refusal),
+                }
+            }
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
@@ -3427,7 +4733,8 @@ impl DocSession {
     fn creation_door(&self, op: SessionOp) -> Result<Creating, Refusal> {
         match op {
             SessionOp::AddProfile { loops } => self.add_profile(loops),
-            SessionOp::AddDatum { space, seat } => Ok(self.add_datum(space, seat.as_deref())),
+            SessionOp::AddPath { chain } => Ok(add_path(chain)),
+            SessionOp::AddDatum { space, seat } => self.add_datum(space, seat.as_deref()),
             SessionOp::DrawOnFace {
                 face,
                 traced,
@@ -3437,10 +4744,9 @@ impl DocSession {
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
-                axis_through,
-                axis_heading,
+                axis,
                 angle,
-            } => self.add_revolve(profile, axis_through, axis_heading, angle),
+            } => self.add_revolve(profile, axis, angle),
             SessionOp::AddTube {
                 major_radius,
                 window,
@@ -3455,8 +4761,14 @@ impl DocSession {
             SessionOp::AddLoft {
                 first,
                 then,
+                matching,
                 v_degree,
-            } => self.add_loft(first, then, v_degree),
+            } => self.add_loft(first, then, matching, v_degree),
+            SessionOp::AddSweep {
+                profile,
+                path,
+                heading,
+            } => self.add_sweep(profile, path, heading),
             SessionOp::AddBoolean { spec, relates } => self.add_boolean(spec, &relates),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -3557,13 +4869,20 @@ impl DocSession {
     #[must_use]
     pub fn index_inputs(&self) -> Option<pickcache::IndexInputs<'_>> {
         let run = self.derived.landed.as_ref()?;
-        Some(pickcache::IndexInputs::of(
-            run.generation,
-            run.doc.as_ref(),
-            &run.evaluation,
-            self.tol,
-            self.display.picture_shown(),
-        ))
+        Some(
+            pickcache::IndexInputs::of(
+                run.generation,
+                &run.doc,
+                &run.evaluation,
+                self.tol,
+                self.display.picture_shown(),
+            )
+            .in_part(
+                run.part,
+                &run.last,
+                run.goes_on().then_some(self.forward_from),
+            ),
+        )
     }
 
     /// **What the display budget is handed to price `requested` on**,
@@ -3575,12 +4894,16 @@ impl DocSession {
     /// The arm is the LANDING's shape, and it is read here because
     /// here is where that shape is known.
     /// [`crate::evalseam::FitSubject::Landed`] hands on the body the
-    /// landing already gathered — an `Arc` clone, per
+    /// check seam gathered — an `Arc` clone, per
     /// [`DocSession::landed_body`] — so this costs this thread nothing.
+    /// **The picture does not wait for the checks**, so while that gather
+    /// is not in the fit makes one of its own
+    /// ([`crate::evalseam::FitSubject::Ungathered`]).
     ///
-    /// `None` before anything lands, and for a landing whose gather
-    /// REFUSED ([`DocSession::product_fault`]): the budget prices the
-    /// gathered product, and there is none. The index still draws the
+    /// `None` before anything lands, for a document that names no
+    /// product, and for a landing whose gather REFUSED
+    /// ([`DocSession::product_fault`]): the budget prices the gathered
+    /// product, and there is none. The index still draws the
     /// copies that have a value, unbudgeted
     /// (`work/vgeom/a-document-with-one-failed-copy-opens-with-no-display-budget.md`).
     pub fn fit_request(
@@ -3588,13 +4911,28 @@ impl DocSession {
         requested: crate::scene::DisplayTolerance,
     ) -> Option<crate::evalseam::FitRequest> {
         let run = self.derived.landed.as_ref()?;
-        let subject = match &run.gather {
-            Err(_) => return None,
-            Ok(Gathered { body, .. }) => crate::evalseam::FitSubject::Landed(Arc::clone(body)),
+        let subject = match run.gather.as_deref() {
+            _ if run.doc.product().is_none() => return None,
+            _ if !run.is_whole() => crate::evalseam::FitSubject::PartWay {
+                doc: Arc::clone(&run.doc),
+                evaluation: Arc::clone(&run.evaluation),
+                shown: self.display.shown(),
+                last: run.last.clone(),
+            },
+            Some(Err(_)) => return None,
+            Some(Ok(Gathered { body, .. })) => {
+                crate::evalseam::FitSubject::Landed(Arc::clone(body))
+            }
+            None => crate::evalseam::FitSubject::Ungathered {
+                doc: Arc::clone(&run.doc),
+                evaluation: Arc::clone(&run.evaluation),
+            },
         };
         Some(crate::evalseam::FitRequest {
-            generation: run.generation,
-            requested,
+            of: crate::evalseam::FitKey {
+                landing: self.landed()?,
+                requested,
+            },
             subject,
             tol: self.tol,
         })
@@ -3795,7 +5133,7 @@ impl DocSession {
         });
         self.ranger.submit(RangeRequest {
             run,
-            doc: Arc::new(self.doc().clone()),
+            doc: Arc::clone(self.doc_shared()),
             field: admitted.field,
             seed: admitted.seed,
             resolver: self.run_resolver(),
@@ -3854,9 +5192,14 @@ impl DocSession {
     /// slot refuses is the narrower `SlotUnitFault::NotALiteral` the
     /// panel model raises — an expression has no authored notation to
     /// change.
-    fn set_slot_unit(&mut self, node: RecipeNodeId, slot: SlotId, unit: UnitDef) -> OpOutcome {
-        match props::slot_unit_edit(self.committed_doc(), node, slot, unit) {
-            Ok(edit) => self.commit(edit),
+    fn set_slot_unit(&mut self, node: RecipeNodeId, slots: &[SlotId], unit: UnitDef) -> OpOutcome {
+        let doc = self.committed_doc();
+        let edits = slots
+            .iter()
+            .map(|&slot| props::slot_unit_edit(doc, node, slot, unit))
+            .collect();
+        match edits {
+            Ok(edits) => self.commit_action(edits),
             Err(fault) => OpOutcome::refused(Refusal::SlotUnit(fault)),
         }
     }
@@ -3934,13 +5277,7 @@ impl DocSession {
     /// A count written to an index redefines its count
     /// ([`props::index_count_edit`]).
     fn set_variable(&mut self, var: VarId, value: SlotValue) -> OpOutcome {
-        if let SlotValue::Count(count) = value
-            && let Some(edit) =
-                props::index_count_edit(self.committed_doc(), var, Formula::count(count))
-        {
-            return self.commit_written(edit);
-        }
-        self.commit_written(props::variable_edit(var, value))
+        self.commit_written(value_edit(self.committed_doc(), var, value))
     }
 
     /// The notation door: rewrite a declared variable's display unit,
@@ -4034,14 +5371,11 @@ impl DocSession {
         // `50 mm + 1 mm` writes 51 mm and keeps the variable's identity
         // and distribution. Only a literal carries a notation to write.
         let env = pncad::document::VarEnv::<f64>::default();
-        let folded = if expr.dim() == Dimension::Count {
-            pncad::document::eval_count(&expr, &env).map(SlotValue::Count)
-        } else {
-            pncad::document::eval(&expr, &env).map(SlotValue::Continuous)
-        };
-        let value = folded.map_err(|source| Refusal::ConstantRefused {
-            var: self.committed_doc().spoken_var(var),
-            source,
+        let value = props::evaluated(&expr, expr.dim(), &env).map_err(|source| {
+            Refusal::ConstantRefused {
+                var: self.committed_doc().spoken_var(var),
+                source,
+            }
         })?;
         let doc = self.committed_doc();
         let Some(held) = doc.var(var) else {
@@ -4160,7 +5494,8 @@ impl DocSession {
             } => {
                 self.bundle_fresh(*placement, base)?;
                 bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
-                self.stood(run.doc(), *placement, self.landed_run())?;
+                let prior = self.landed_evaluation();
+                self.stood(run.doc(), *placement, prior, &self.trying)?;
             }
         }
         run.finish().map_err(refused)
@@ -4305,7 +5640,7 @@ impl DocSession {
         );
         match previewed {
             Ok((edit, doc)) => {
-                self.derived.scratch = Some(doc);
+                self.derived.scratch = Some(Arc::new(doc));
                 self.request_eval();
                 OpOutcome {
                     previewed: vec![edit],
@@ -4349,7 +5684,7 @@ impl DocSession {
         // to say so.
         let Some((gesture, value)) = landed else {
             if previewed {
-                self.request_eval();
+                self.request_eval_back();
             }
             return OpOutcome::default();
         };
@@ -4357,11 +5692,22 @@ impl DocSession {
             // Back where it began: the scratch document goes, and what
             // the picture showed before it is asked for again.
             Ok(edit) if self.writes_nothing(&edit) => {
-                self.request_eval();
+                self.request_eval_back();
                 OpOutcome::default()
             }
-            Ok(edit) => self.commit(edit),
-            Err(error) => OpOutcome::refused(Refusal::Dimension(error)),
+            Ok(edit) => {
+                let outcome = self.commit(edit);
+                // A refused landing recorded nothing, and the picture is
+                // still the scratch document's.
+                if outcome.refusal.is_some() {
+                    self.request_eval_back();
+                }
+                outcome
+            }
+            Err(error) => {
+                self.request_eval_back();
+                OpOutcome::refused(Refusal::Dimension(error))
+            }
         }
     }
 
@@ -4378,6 +5724,7 @@ impl DocSession {
     /// the history, and this one is the one that acts.
     fn step(&mut self, direction: Step) -> OpOutcome {
         let left = self.history.current();
+        let pinned = parts::pinned(self.history.doc());
         let moved = match direction {
             Step::Undo => self.history.undo(),
             Step::Redo => self.history.redo(),
@@ -4418,7 +5765,12 @@ impl DocSession {
         let pruned = self
             .display
             .prune(self.history.doc(), &self.run_standing(), None);
-        self.request_eval();
+        // A part's version that comes back may have moved on in its file,
+        // and its build be held still, so that no run asks for it.
+        if !parts::pinned(self.history.doc()).is_subset(&pinned) {
+            self.reread_store(None);
+        }
+        self.request_eval_back();
         OpOutcome {
             selects: self.selection_stepped(direction, left),
             ..OpOutcome::from_prune(pruned)
@@ -4769,6 +6121,10 @@ impl DocSession {
                 self.bind_file(path);
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: false,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }
@@ -4816,6 +6172,10 @@ impl DocSession {
                 }
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: true,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }
@@ -4930,16 +6290,25 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No run asked for so far is a step towards the incoming document,
+        // whose nodes may have the outgoing one's ids.
+        self.on_its_way = None;
+        self.forward_from = self.generation.next();
+        // No undo goes back to the outgoing document. A worker that still
+        // proves it holds the old store, which goes with it.
+        self.kept_proofs = KeptProofs::default();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
         self.landed_withdrawals.clear();
         self.held_layout = None;
         self.landed_layout.clear();
+        self.landed_inserts.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
         self.presses.clear();
         self.stepped = None;
+        self.trial_bench = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -5006,11 +6375,12 @@ impl DocSession {
         let picked = |face: &FaceSelection| Refusal::PickedMember {
             node: doc.spoken(face.node),
         };
-        let (body, name) = picked_body(doc, self.evaluation(), face).ok_or_else(|| picked(face))?;
+        let (body, name) =
+            picked_body(doc, self.picked_in(face.node), face).ok_or_else(|| picked(face))?;
         self.require_read(&body.read, NodeKindWanted::Body)?;
         let faces = traced
             .iter()
-            .map(|face| pick_read(doc, self.evaluation(), face).ok_or_else(|| picked(face)))
+            .map(|face| pick_read(doc, self.picked_in(face.node), face).ok_or_else(|| picked(face)))
             .collect::<Result<Vec<_>, _>>()?;
         let loops = pncad::trace::chain_loops(chains).map_err(|e| Refusal::Edit(Box::new(e)))?;
         let opts = self.eval_options();
@@ -5073,7 +6443,7 @@ impl DocSession {
         // read off that profile: inserted as the commit inserts it, with
         // no loop yet, and evaluated with `ev` as its memo.
         let mut probe = Recording::start(doc, self.tol);
-        let plane = probe
+        let node = probe
             .insert(Node::Profile(ProfileProgram {
                 loops: Vec::new(),
                 ids: Vec::new(),
@@ -5082,24 +6452,22 @@ impl DocSession {
                     faces: vec![traced],
                 }),
             }))
-            .ok()
-            .and_then(|node| {
-                let scratch = probe.doc();
-                let ev = pncad::document::evaluate(
-                    scratch,
-                    Some(ev),
-                    &pncad::document::CancelToken::new(),
-                    &self.eval_options(),
-                    self.tol,
-                );
-                let plane = sketch::drawn_plane(scratch, Some(&ev), node)?;
-                Some((plane, sketch::edited_frame(scratch, node)))
-            });
+            .ok();
+        let scratch = probe.doc();
+        let plane = match node {
+            None => None,
+            Some(node) => {
+                let ev = (self.read_run(scratch, Some(ev), &[node]))
+                    .map_err(SketchTraceFault::Stopped)?;
+                sketch::drawn_plane(scratch, Some(&ev), node)
+                    .map(|plane| (plane, sketch::edited_frame(scratch, node)))
+            }
+        };
         Ok(SketchTrace { marks, plane })
     }
 
     /// Write the path editor's program over a committed profile's
-    /// ([`SessionOp::EditProfile`], whose doc carries the rules).
+    /// ([`SessionOp::EditSteps`], whose doc carries the rules).
     fn edit_profile(
         &mut self,
         node: RecipeNodeId,
@@ -5114,7 +6482,7 @@ impl DocSession {
         }
     }
 
-    /// **What [`SessionOp::EditProfile`] would report, without
+    /// **What [`SessionOp::EditSteps`] would report, without
     /// committing it** — the edit door's own `Applied::maintenance` for
     /// the one `SetProgram` the op would commit, netted by
     /// [`Recording`] as the commit nets it: every name on a step
@@ -5163,24 +6531,23 @@ impl DocSession {
         let node = Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         };
         Ok(creating(move |run| run.insert(node)))
     }
 
-    /// Insert one revolve of an existing profile about an axis line in
-    /// its own plane ([`SessionOp::AddRevolve`]).
+    /// Insert one revolve of an existing profile about a line in
+    /// its coordinates ([`SessionOp::AddRevolve`]).
     fn add_revolve(
         &self,
         profile: RecipeNodeId,
-        axis_through: [Formula; 2],
-        axis_heading: Formula,
+        axis: pncad::document::Pose2Def<Formula>,
         angle: Formula,
     ) -> Result<Creating, Refusal> {
         self.require_kind(profile, NodeKindWanted::Profile)?;
         let node = Node::Revolve {
             profile: profile.into(),
-            axis_through,
-            axis_heading,
+            axis: axis.into(),
             angle,
         };
         Ok(creating(move |run| run.insert(node)))
@@ -5193,24 +6560,31 @@ impl DocSession {
         &self,
         first: RecipeNodeId,
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        matching: pncad::document::LoftMatch<Formula>,
         v_degree: Formula,
     ) -> Result<Creating, Refusal> {
         self.require_kind(first, NodeKindWanted::Profile)?;
         for (profile, _) in &then {
             self.require_kind(*profile, NodeKindWanted::Profile)?;
         }
-        let node = Node::Loft {
-            first: first.into(),
-            first_id: None,
-            then: then
-                .into_iter()
-                .map(|(profile, station)| pncad::document::LoftSection {
-                    id: None,
-                    profile: profile.into(),
-                    station,
-                })
-                .collect(),
-            v_degree,
+        let node = loft_node(first, then, matching, v_degree);
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one sweep of an existing profile along an existing path
+    /// ([`SessionOp::AddSweep`]).
+    fn add_sweep(
+        &self,
+        profile: RecipeNodeId,
+        path: RecipeNodeId,
+        heading: Formula,
+    ) -> Result<Creating, Refusal> {
+        self.require_kind(profile, NodeKindWanted::Profile)?;
+        self.require_kind(path, NodeKindWanted::Path)?;
+        let node = Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading,
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -5256,8 +6630,10 @@ impl DocSession {
     /// other.
     fn combining(&self, spec: BooleanSpec, relates: &[Relation]) -> Result<Creating, Refusal> {
         let operands = spec.operands();
-        let relates = self.related(&operands, relates)?;
-        let takeover = self.combine_in_world(&operands)?;
+        let makes = makes_of(&spec);
+        let relates = self.related(&operands, makes, relates)?;
+        let home = relates.first().map(Relation::into_space);
+        let takeover = self.takeover_of(&operands, makes, home)?;
         Ok(taking_over(takeover, move |run| {
             Ok(Wrote::one(insert_boolean(run, &spec, &relates)?))
         }))
@@ -5281,12 +6657,13 @@ impl DocSession {
             })
         })?;
         let tool = self.committed_plane(plane)?;
-        let takeover = self.takeover(&target)?;
+        let takeover = self.takeover(&target.clone().into())?;
         // Where the product or a placement reads the body itself, a `⊔`
         // of the halves is written: what the slot reads, and what the
         // placements would be re-pointed onto
         // ([`SessionOp::RepointPlacements`]).
-        let whole = takeover.product || !crate::world::placements_of_read(doc, &target).is_empty();
+        let whole = takeover.plan.slot_is_the_result()
+            || !crate::world::placements_of_read(doc, &target).is_empty();
         Ok(taking_over(takeover, move |run| {
             let split = run.insert(Node::Split {
                 target: target.into(),
@@ -5304,8 +6681,8 @@ impl DocSession {
             Ok(Wrote {
                 made: split,
                 replacement,
-                whole: None,
-                listed: halves.map(pncad::document::Spell::One).to_vec(),
+                whole: whole.then_some(replacement),
+                listed: Results::One(halves.map(pncad::document::Spell::One).to_vec()),
                 intact: if whole {
                     run.doc().outputs(split)
                 } else {
@@ -5317,58 +6694,71 @@ impl DocSession {
 
     /// **A datum at `space`'s origin** ([`SessionOp::AddDatum`]), written
     /// seated where `seat` lands ([`Self::datum_seated`]).
-    fn add_datum(&self, space: VarId, seat: Option<&DatumSeat>) -> Creating {
-        let seated = seat.and_then(|seat| self.datum_seated(space, seat));
-        creating(move |run| {
+    fn add_datum(&self, space: VarId, seat: Option<&DatumSeat>) -> Result<Creating, Refusal> {
+        let seated = match seat {
+            Some(seat) => self.datum_seated(space, seat)?,
+            None => None,
+        };
+        Ok(creating(move |run| {
             let datum = run.insert(datum_in(space))?;
             if let Some(constraints) = seated {
                 bundle_run(run, datum, &PlaceTarget::Space(space), constraints)?;
             }
             Ok(datum)
-        })
+        }))
     }
 
     /// **The bundle seating a new datum on `seat`**: the one the
     /// placement editor writes for that mate, formed and solved over a
     /// scratch copy the datum is inserted into, where it takes the id the
     /// commit mints. `None` where the mate does not form or solve.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Stopped`], where a run stopped before what the mate
+    /// reads: whether it forms is not known.
     fn datum_seated(
         &self,
         space: VarId,
         seat: &DatumSeat,
-    ) -> Option<Vec<pncad::document::Constraint<Formula>>> {
-        let run_over = |doc: &Doc<ProfileProgram>, memo: Option<&Evaluation<f64>>| {
-            pncad::document::evaluate(
-                doc,
-                memo,
-                &pncad::document::CancelToken::new(),
-                &self.eval_options(),
-                self.tol,
-            )
-        };
+    ) -> Result<Option<Vec<pncad::document::Constraint<Formula>>>, Refusal> {
         let mut run = Recording::start(self.committed_doc(), self.tol);
-        let datum = run.insert(datum_in(space)).ok()?;
-        let standing = run_over(run.doc(), self.evaluation());
-        let mut tool = crate::placement::PlacementEditor::edit(run.doc(), datum).ok()?;
+        let Ok(datum) = run.insert(datum_in(space)) else {
+            return Ok(None);
+        };
+        let Ok(mut tool) = crate::placement::PlacementEditor::edit(run.doc(), datum) else {
+            return Ok(None);
+        };
         tool.add_mate(seat.kind);
         // What a pick does not fill is left out of the bundle, which then
         // holds no mate.
         let _ = tool.pick(run.doc(), seat.face.clone());
-        let bundle = tool.proposal(run.doc(), &standing, self.tol).ok()?.bundle;
-        if bundle.iter().all(|constraint| constraint.mate().is_none()) {
-            return None;
-        }
+        let reads = tool.reads(run.doc(), self.tol);
+        let standing = self.read_run(run.doc(), self.evaluation(), &reads)?;
+        let Ok(proposal) = tool.proposal(run.doc(), &standing, self.tol) else {
+            return Ok(None);
+        };
+        let bundle = proposal.bundle;
         let target = PlaceTarget::Space(space);
-        bundle_run(&mut run, datum, &target, bundle.clone()).ok()?;
-        let seated = run_over(run.doc(), Some(&standing));
+        if bundle.iter().all(|constraint| constraint.mate().is_none())
+            || bundle_run(&mut run, datum, &target, bundle.clone()).is_err()
+        {
+            return Ok(None);
+        }
+        let seated = self.read_run(run.doc(), self.evaluation(), &[datum])?;
         let solved = pncad::document::SolvedPoses::of(run.doc(), &seated);
-        (solved.fault(datum).is_none() && solved.relative(datum).is_some()).then_some(bundle)
+        let stands = solved.fault(datum).is_none() && solved.relative(datum).is_some();
+        Ok(stands.then_some(bundle))
     }
 
     /// **The plane a split or a mirror committed now reads**
     /// ([`tool_plane`]).
     fn committed_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
-        tool_plane(self.committed_doc(), self.evaluation(), plane)
+        let eval = match plane {
+            ToolPlane::Face(face) => self.picked_in(face.node),
+            ToolPlane::Read(_) => None,
+        };
+        tool_plane(self.committed_doc(), eval, plane)
     }
 
     /// **The plane a split or a mirror takes of `plane`, as the picture
@@ -5377,7 +6767,9 @@ impl DocSession {
     /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
     /// one moment while a later document is evaluated. `None` where the
     /// landed document does not hold what `plane` picks, or where it has no
-    /// value there: a curved face has no plane.
+    /// value there: a curved face has no plane. Until the run has a result
+    /// for what it reads it is that of the last run that had, which is the
+    /// one of the body drawn ([`Self::picked_in`]).
     ///
     /// There are two reads, since the one a node's plane is bound by
     /// ([`editor_core::eval::bound_pose`]) reads a variable of the document,
@@ -5386,8 +6778,27 @@ impl DocSession {
     /// ([`pncad::select::entity_pose`]), which is the evaluator's own read
     /// of the same definition.
     pub fn plane_taken(&self, plane: &ToolPlane) -> Option<TakenPlane> {
+        let (doc, landed) = self.landed_pair()?;
+        let of = match plane {
+            ToolPlane::Face(face) => Some(face.node),
+            ToolPlane::Read(read) => match read.read {
+                Operand::Var(var) => doc.read_operation(var),
+                _ => None,
+            },
+        };
+        let eval = of.map_or(Some(landed), |node| self.picked_in(node))?;
+        self.plane_read(plane, doc, eval)
+    }
+
+    /// [`Self::plane_taken`], read off `eval`, a run of `doc` or of the
+    /// document before it.
+    fn plane_read(
+        &self,
+        plane: &ToolPlane,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+    ) -> Option<TakenPlane> {
         use pncad::document::pose::PoseValue;
-        let (doc, eval) = self.landed_pair()?;
         let read = tool_plane(doc, Some(eval), plane).ok()?;
         let pose = match (plane, &read.read) {
             (ToolPlane::Face(face), _) => pncad::select::entity_pose(
@@ -5454,7 +6865,8 @@ impl DocSession {
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the
     /// pick read as the node's insert reads it. A body seat's read is
     /// read as the body it defines and gated as a body
-    /// ([`Self::require_read`]), a profile seat's as a profile; a plane
+    /// ([`Self::require_read`]), a profile seat's as a profile, a path's
+    /// as a path; a plane
     /// as a split's ([`tool_plane`]), a plane read through a role
     /// written as the variable it reads, which the slot door refuses by
     /// kind; the face a profile is drawn on as its chart
@@ -5478,6 +6890,10 @@ impl DocSession {
                     self.require_read(&read.read, NodeKindWanted::Profile)?;
                     Ok(read)
                 }
+                pncad::document::SlotKind::Is(pncad::document::VarKind::Path) => {
+                    self.require_read(&read.read, NodeKindWanted::Path)?;
+                    Ok(read)
+                }
                 // A member read (`xs[i]`) is gated on its read being a
                 // family, as the subtract's insert gates its `from`.
                 _ if read.is_indexed() => {
@@ -5492,11 +6908,11 @@ impl DocSession {
             },
             Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
-                let (body, name) =
-                    picked_body(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node))?;
+                let (body, name) = picked_body(doc, self.picked_in(face.node), &face)
+                    .ok_or_else(|| picked(face.node))?;
                 plain(Ok(pncad::document::chart_on_face(
                     doc,
-                    self.evaluation(),
+                    self.picked_in(face.node),
                     body,
                     name,
                     &the_forms_chart(Vec::new()),
@@ -5504,8 +6920,12 @@ impl DocSession {
                 )))
             }
             Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
+            Repicked::Line(line) => plain(Ok(Operand::Pose2(Box::new(line)))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
-                plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
+                plain(
+                    pick_read(doc, self.picked_in(face.node), &face)
+                        .ok_or_else(|| picked(face.node)),
+                )
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
             Repicked::Entities { target, names } => {
@@ -5513,7 +6933,7 @@ impl DocSession {
                 if !admits_read(doc, &read, NodeKindWanted::Instances) {
                     self.require_read(&read, NodeKindWanted::Body)?;
                 }
-                let (body, names) = picked_selection(doc, self.evaluation(), read, names)
+                let (body, names) = picked_selection(doc, self.picked_in(target), read, names)
                     .ok_or_else(|| picked(target))?;
                 plain(Ok(Operand::select(body, names)))
             }
@@ -5535,7 +6955,7 @@ impl DocSession {
             })
         })?;
         let plane = self.committed_plane(plane)?;
-        let takeover = self.takeover(&body)?;
+        let takeover = self.takeover(&body.clone().into())?;
         let node = Node::mirror(body.clone(), plane);
         Ok(taking_over(takeover, move |run| {
             let image = run.insert(node)?;
@@ -5557,9 +6977,14 @@ impl DocSession {
     /// `{k in xs: op(xs[k])}`, the creation inserted with its seat for
     /// one body reading the member at the indices of the binder the
     /// family is yielded from, and every output it defines added to
-    /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
-    /// tool's pattern of a pattern). Nothing reading the family is taken
-    /// over.
+    /// that binder's yields ([`DocEdit::yielding_more`]). It has one result
+    /// for each member and so the family's own keys, where a pattern of a
+    /// pattern has several for each: its keys have one index more, and a
+    /// binder's yields all have the binder's keys, so it is in a binder of
+    /// its own ([`Self::add_pattern`]). A subtract and a split take
+    /// each member over where a list shows it ([`Takeover`]), a split with
+    /// its two halves. A mirror's image is a body beside the one it is of,
+    /// so it takes nothing over.
     fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let family = as_body(doc, each.family().clone());
@@ -5581,15 +7006,21 @@ impl DocSession {
         };
         let family_read = family.clone();
         let member = member_at(family, &indices);
-        let node = match each {
-            EachMember::Split { plane, .. } => Node::Split {
-                target: member,
-                tool: self.committed_plane(&plane)?,
-            },
-            EachMember::Mirror { plane, .. } => Node::Mirror {
-                body: member,
-                plane: self.committed_plane(&plane)?,
-            },
+        let (node, takeover) = match each {
+            EachMember::Split { plane, .. } => (
+                Node::Split {
+                    target: member,
+                    tool: self.committed_plane(&plane)?,
+                },
+                self.takeover_of(&[family_read.into()], Makes::EachMember, None)?,
+            ),
+            EachMember::Mirror { plane, .. } => (
+                Node::Mirror {
+                    body: member,
+                    plane: self.committed_plane(&plane)?,
+                },
+                Takeover::nothing(),
+            ),
             EachMember::Subtract { tool, relates, .. } => {
                 let spec = boolean_reads(doc, &BooleanSpec::Subtract { from: member, tool });
                 if let BooleanSpec::Subtract { tool, .. } = &spec {
@@ -5597,14 +7028,16 @@ impl DocSession {
                         self.require_list_seat(seat)?;
                     }
                 }
-                let relates = self.related(&family_operands(&family_read, &spec), &relates)?;
-                return Ok(creating(move |run| {
+                let operands = family_operands(&family_read, &spec);
+                let relates = self.related(&operands, Makes::EachMember, &relates)?;
+                let takeover = self.takeover_of(&operands, Makes::EachMember, None)?;
+                return Ok(taking_over(takeover, move |run| {
                     let made = insert_boolean(run, &spec, &relates)?;
                     yield_outputs(run, binder, made)
                 }));
             }
         };
-        Ok(creating(move |run| {
+        Ok(taking_over(takeover, move |run| {
             let made = run.insert(node)?;
             yield_outputs(run, binder, made)
         }))
@@ -5680,10 +7113,11 @@ impl DocSession {
                             read: Box::new(Operand::Node(face.node)),
                         }
                     })?;
-                let (body, names) = picked_selection(doc, self.evaluation(), body, vec![face.name])
-                    .ok_or_else(|| Refusal::PickedMember {
-                        node: doc.spoken(face.node),
-                    })?;
+                let (body, names) =
+                    picked_selection(doc, self.picked_in(face.node), body, vec![face.name])
+                        .ok_or_else(|| Refusal::PickedMember {
+                            node: doc.spoken(face.node),
+                        })?;
                 Ok(Operand::select(body, names))
             }
             AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
@@ -5721,17 +7155,19 @@ impl DocSession {
         output: PatternOutputChoice,
     ) -> Result<Creating, Refusal> {
         let input = as_body(self.committed_doc(), input);
-        self.require_placeable(&input)?;
+        repeatable(self.committed_doc(), &input)?;
         let doc = self.committed_doc();
-        let index = combine::fresh_index(doc);
         let target = self.home_space(&input)?;
-        // A pattern of a pattern is one binder (D10 `[repetition]`): its
-        // index comes after the inner binder's, and it places each
-        // member, `{i, j: place(xs[i])}`, which the binder yields.
-        let (inner, inner_indices) = family_binder(doc, &input).unzip();
-        let inner_indices = inner_indices.unwrap_or_default();
-        let source = member_at(input.clone(), &inner_indices);
-        let after = inner_indices.last().copied();
+        // A pattern of a family places each member of it, `{i in 0..N, k
+        // in 0..M: place(xs[i])}`, in a binder of its own
+        // ([`combine::KeyBinder`]).
+        let combine::KeyBinder {
+            edits: keys,
+            indices,
+            next: index,
+            ..
+        } = keys_of(doc, &input).map_err(Refusal::Dimension)?;
+        let source = member_at(input.clone(), &indices);
         let placement = match rule {
             PatternRuleSpec::Linear { direction, spacing } => {
                 let (along, across) = match direction {
@@ -5773,46 +7209,47 @@ impl DocSession {
             }
         };
         let placement = placement.map_err(Refusal::Dimension)?;
-        let declare = move |run: &mut Recording<'_, ProfileProgram>| {
-            run.declare(
+        let after = indices.last().cloned();
+        // A family's copies go where each member was; one fused body, and the
+        // copies of one, where what they are made of was.
+        let of_family = !indices.is_empty() && output == PatternOutputChoice::Instances;
+        let makes = if of_family {
+            Makes::Copies
+        } else {
+            Makes::Joined
+        };
+        let takeover = self.takeover_of(&[input.into()], makes, None)?;
+        Ok(taking_over(takeover, move |run| {
+            for edit in keys {
+                run.apply(edit)?;
+            }
+            let own = run.declare(
                 index,
                 pncad::pattern::index_def(Formula::count(count), after.as_ref()),
-            )
-        };
-        let takeover = self.takeover(&input)?;
-        let in_the_slot = takeover.product;
-        Ok(taking_over(takeover, move |run| {
-            let index = declare(run)?;
+            )?;
             let row = run.insert(placement)?;
-            // The binder yields the copies (D10 `[repetition]`), after
-            // what it yields already.
+            // The binder yields the copies (D10 `[repetition]`).
             let copy = run
                 .doc()
                 .output(row, 0)
                 .unwrap_or_else(|| unreachable!("a placement defines its copy"));
-            let binder = inner.unwrap_or(index);
+            let first = indices
+                .first()
+                .and_then(|name| run.doc().var_named(name.as_str()));
+            let binder = first.unwrap_or(own);
             run.apply(DocEdit::yielding_more(run.doc(), binder, &[copy]))?;
             match output {
-                // Several bodies, the family itself: the product slot,
-                // which reads one body, reads them through a `⊔`.
-                PatternOutputChoice::Instances => {
-                    let whole = if in_the_slot {
-                        Some(run.insert(Node::Assemble {
-                            members: pncad::document::Bodies::Family(row.into()),
-                        })?)
-                    } else {
-                        None
-                    };
-                    Ok(Wrote {
-                        made: row,
-                        replacement: row,
-                        whole,
-                        listed: vec![pncad::document::Spell::All(
-                            pncad::document::BodyRead::plain(Operand::Node(row)),
-                        )],
-                        intact: Vec::new(),
-                    })
-                }
+                // Several bodies, the family itself.
+                PatternOutputChoice::Instances if of_family => Ok(Wrote {
+                    listed: Results::Copies(Operand::Node(row)),
+                    ..Wrote::one(row)
+                }),
+                PatternOutputChoice::Instances => Ok(Wrote {
+                    listed: Results::One(vec![pncad::document::Spell::all(
+                        pncad::document::BodyRead::plain(Operand::Node(row)),
+                    )]),
+                    ..Wrote::one(row)
+                }),
                 PatternOutputChoice::Fused => {
                     let fused = run.insert(Node::Union {
                         members: pncad::document::Bodies::Family(row.into()),
@@ -5821,6 +7258,53 @@ impl DocSession {
                 }
             }
         }))
+    }
+
+    /// **What a fused pattern of the family `read` brings into the lists that
+    /// do not show it whole**, said before the press: one body holds the
+    /// copies of every member. `None` where every list that shows any of it
+    /// shows all.
+    pub fn fused_in_lists(&self, read: &Operand) -> Option<String> {
+        let doc = self.committed_doc();
+        let read = as_body(doc, read.clone());
+        family_binder(doc, &read)?;
+        let var = crate::world::read_var(doc, &read)?;
+        let (family, _) = crate::world::read_output(doc, &read)?;
+        let plan = Takeover::of(doc, [&read.into()], Makes::Copies, None).plan;
+        let own = crate::world::products_own_list(doc);
+        let the_product = |list| list == RecipeNodeId::WORLD || own == Some(list);
+        let source = |var| doc.through_sources(var).read;
+        let is_it = |read| source(read) == source(var);
+        let lacks = |&list: &RecipeNodeId| {
+            let entries = if the_product(list) {
+                crate::lists::of_the_product(doc)
+            } else {
+                crate::lists::entries(doc, list)
+            };
+            crate::lists::members_shown(doc, (list, &entries), var, &is_it)
+                .is_some_and(|(count, shown)| u32::try_from(shown.len()) != Ok(count))
+        };
+        let mut lists = plan.of_the_family();
+        lists.retain(lacks);
+        // The product first, and then the others by name.
+        let product = lists.iter().any(|&list| the_product(list));
+        let others: BTreeSet<String> = (lists.iter())
+            .filter(|&&list| !the_product(list))
+            .map(|&list| crate::nodes::name_of(doc, list))
+            .collect();
+        let product = product.then(|| "the product".to_owned());
+        let names: Vec<String> = product.into_iter().chain(others).collect();
+        let does = match names.len() {
+            0 => return None,
+            1 => "does",
+            _ => "do",
+        };
+        Some(format!(
+            "The fused body holds the copies of every member of {}, those that {} {does} not \
+             show too.",
+            crate::nodes::name_of(doc, family),
+            crate::nodes::listed(&names),
+        ))
     }
 
     /// **The read a pattern's picked geometry is, and the direction it
@@ -5834,7 +7318,8 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`GestureFrameFault::NoHeading`] where none evaluates.
+    /// [`GestureFrameFault::NoHeading`] where none evaluates, and
+    /// [`Refusal::Stopped`] where a run stopped before what one reads.
     fn picked_heading(
         &self,
         input: &Operand,
@@ -5853,14 +7338,14 @@ impl DocSession {
         let candidates: Vec<RoleRead<Operand>> = match picked {
             PatternDirection::Axis(_) => Vec::new(),
             PatternDirection::Edge(edge) => vec![RoleRead::plain(pose(PoseDef::Axis {
-                of: pick_read(doc, self.evaluation(), edge).ok_or_else(|| {
+                of: pick_read(doc, self.picked_in(edge.node), edge).ok_or_else(|| {
                     Refusal::PickedMember {
                         node: doc.spoken(edge.node),
                     }
                 })?,
             }))],
             PatternDirection::Face(face) => {
-                let of = pick_read(doc, self.evaluation(), face).ok_or_else(|| {
+                let of = pick_read(doc, self.picked_in(face.node), face).ok_or_else(|| {
                     Refusal::PickedMember {
                         node: doc.spoken(face.node),
                     }
@@ -5876,27 +7361,13 @@ impl DocSession {
             }
         };
         // The landed evaluation reads the pick where it answers the
-        // committed document; only where it does not is one run here.
-        let resolver = self.run_resolver();
-        let evaluated;
-        let ev: &Evaluation<f64> = match self
+        // committed document; only where it does not is what each
+        // candidate reads run here.
+        let landed = self
             .derived
             .landed
             .as_ref()
-            .filter(|run| core::ptr::eq(run.doc.as_ref(), doc) || *run.doc == *doc)
-        {
-            Some(run) => &run.evaluation,
-            None => {
-                evaluated = pncad::document::evaluate(
-                    doc,
-                    None,
-                    &pncad::document::CancelToken::new(),
-                    &crate::evalseam::options(&resolver),
-                    self.tol,
-                );
-                &evaluated
-            }
-        };
+            .filter(|run| core::ptr::eq(run.doc.as_ref(), doc) || *run.doc == *doc);
         // The placement the candidates are written on, once: its source is
         // the door's to mint or share for `input` (VARIABLES VR4), and a
         // refusal here is no candidate's, so it fails loud.
@@ -5909,7 +7380,7 @@ impl DocSession {
             ))
             .map_err(|e| Refusal::Edit(Box::new(e)))?;
         let placed = base.doc().clone();
-        let read = |read: &RoleRead<Operand>| {
+        let read = |read: &RoleRead<Operand>| -> Result<Option<_>, Refusal> {
             let coord = if axis {
                 pncad::document::Coord::SpinAbout(read.clone())
             } else {
@@ -5920,30 +7391,47 @@ impl DocSession {
             // A refusal here is the candidate's alone: a read the door does
             // not take at this value (a role its pose cannot give) is no
             // candidate, and the next is asked.
-            run.apply(DocEdit::SetConstraints {
+            let written = run.apply(DocEdit::SetConstraints {
                 placement: probe,
                 constraints: pncad::document::Placed::unmated(vec![(coord, zero)]).bundle(),
                 fresh: Vec::new(),
-            })
-            .ok()?;
+            });
+            if written.is_err() {
+                return Ok(None);
+            }
             let scratch = run.doc();
             let Some(Node::Place { constraints, .. }) = scratch.node(probe) else {
-                return None;
+                return Ok(None);
             };
-            let (id, coord) = constraints
-                .iter()
-                .find_map(|c| Some((c.id, c.value()?.coord)).filter(|(_, c)| c.read().is_some()))?;
-            let at = *coord.read()?;
-            match editor_core::eval::bound_pose(scratch, ev, coord.seat(id), at, self.tol).ok()? {
-                PoseValue::Axis(line) => Some(line.dir().get()),
-                PoseValue::Direction { dir } if !axis => Some(dir.get()),
-                _ => None,
-            }
+            let Some((seat, at)) = constraints.iter().find_map(|c| {
+                let coord = c.value()?.coord;
+                Some((coord.seat(c.id), *coord.read()?))
+            }) else {
+                return Ok(None);
+            };
+            let ev = match landed {
+                Some(run) => Arc::clone(&run.evaluation),
+                None => {
+                    let reads = reads_in(doc, scratch, probe);
+                    Arc::new(self.read_run(doc, self.evaluation(), &reads)?)
+                }
+            };
+            Ok(
+                match editor_core::eval::bound_pose(scratch, &ev, seat, at, self.tol) {
+                    Ok(PoseValue::Axis(line)) => Some(line.dir().get()),
+                    Ok(PoseValue::Direction { dir }) if !axis => Some(dir.get()),
+                    _ => None,
+                },
+            )
         };
-        candidates
-            .into_iter()
-            .find_map(|candidate| read(&candidate).map(|heading| (candidate, heading)))
-            .ok_or_else(|| Refusal::Frame(Box::new(GestureFrameFault::NoHeading { field })))
+        for candidate in candidates {
+            if let Some(heading) = read(&candidate)? {
+                return Ok((candidate, heading));
+            }
+        }
+        Err(Refusal::Frame(Box::new(GestureFrameFault::NoHeading {
+            field,
+        })))
     }
 
     /// Insert one read of a family's member ([`SessionOp::AddPart`]).
@@ -5960,22 +7448,25 @@ impl DocSession {
     /// **The step that clears `input` along its space's `x`**
     /// ([`combine::step_clear_of`]), measured off the landed value of
     /// the current document: the spacing the pattern tool's row inserts
-    /// with.
+    /// with. Measured once per moment and body, and kept.
     ///
     /// # Errors
     ///
     /// [`Refusal::WrongNodeKind`] for a read that is no body, and
-    /// [`Refusal::StepClear`] where nothing current has landed or the
-    /// body has no width to measure.
-    pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Refusal> {
+    /// [`Refusal::StepClear`] where the run landed is not the committed
+    /// document's ([`Self::whole_run`]) or the body has no width to
+    /// measure.
+    pub fn step_clear_of(&self, input: &Operand) -> Result<f64, Arc<Refusal>> {
         let input = as_body(self.committed_doc(), input.clone());
-        self.require_read(&input, NodeKindWanted::Body)?;
-        match self.landed_pair() {
-            None => Err(StepClearFault::NotLanded),
-            Some(_) if self.busy() => Err(StepClearFault::Stale),
-            Some((doc, eval)) => combine::step_clear_of(doc, eval, &input, self.tol),
-        }
-        .map_err(Refusal::StepClear)
+        repeatable(self.committed_doc(), &input).map_err(Arc::new)?;
+        let read = crate::world::read_output(self.committed_doc(), &input);
+        let (doc, eval) = self
+            .run_for(read.map(|(node, _)| node))
+            .map_err(|waits| Arc::new(Refusal::StepClear(StepClearFault::Waits(waits))))?;
+        self.steps.get_or(self.moment(), &input, || {
+            combine::step_clear_of(doc, eval, &input, self.tol)
+                .map_err(|fault| Arc::new(Refusal::StepClear(fault)))
+        })
     }
 
     /// Insert one blend — fillet or chamfer — on a set of an existing
@@ -6015,11 +7506,11 @@ impl DocSession {
                 _ => self.require_read(&read, NodeKindWanted::Body)?,
             }
         }
-        let takeover = self.takeover(&read)?;
-        let (body, selection) = picked_selection(doc, self.evaluation(), read, selection)
+        let (body, selection) = picked_selection(doc, self.picked_in(target), read, selection)
             .ok_or_else(|| Refusal::PickedMember {
                 node: doc.spoken(target),
             })?;
+        let takeover = self.takeover(&body)?;
         let node = match kind {
             BlendKindChoice::Fillet => Node::fillet(body, size, selection),
             BlendKindChoice::Chamfer => Node::chamfer(body, size, selection),
@@ -6056,13 +7547,13 @@ impl DocSession {
                 _ => self.require_read(&read, NodeKindWanted::Body)?,
             }
         }
-        let takeover = self.takeover(&read)?;
         let (body, open) =
-            picked_selection(doc, self.evaluation(), read, open).ok_or_else(|| {
+            picked_selection(doc, self.picked_in(target), read, open).ok_or_else(|| {
                 Refusal::PickedMember {
                     node: doc.spoken(target),
                 }
             })?;
+        let takeover = self.takeover(&body)?;
         let node = Node::shell(body, thickness, open);
         Ok(taking_over(takeover, move |run| {
             let result = run.insert(node)?;
@@ -6084,7 +7575,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let (onto, onto_node) = repoint_refusal(doc, source, onto, self.tol)?;
         let resolver = self.run_resolver();
-        let prior = self.memo();
+        let kept = self.trying.clone();
         // A split's halves carry the body's entities as themselves: the
         // takeover looks for a name's successor in them too.
         let intact = split_halves_read(doc, onto_node);
@@ -6097,13 +7588,13 @@ impl DocSession {
                     &crate::evalseam::options(&resolver),
                     &pncad::document::CancelToken::new(),
                 ),
-                prior.as_deref(),
+                Some(&kept),
                 held,
             )?;
             Ok(Made {
                 node: onto_node,
                 moved: taken.moved,
-                seed: taken.evaluation.take().map(crate::evalseam::Seed::of),
+                seed: taken.evaluation.take(),
             })
         }))
     }
@@ -6119,69 +7610,63 @@ impl DocSession {
             })
     }
 
-    /// **The takeover of the body `read` names**, in the committed
+    /// **The takeover of the bodies `read` reads**, in the committed
     /// document ([`Takeover::of`]), refused where it would strand a pick
     /// ([`Takeover::stranded_pick`]): the takeover a gesture whose result
     /// holds no pieces makes (a feature, a mirror's union, a pattern).
-    fn takeover(&self, read: &Operand) -> Result<Takeover, Refusal> {
-        let takeover = self.unchecked_takeover(read);
-        takeover.stranded_pick(self.committed_doc())?;
-        Ok(takeover)
+    fn takeover(&self, read: &pncad::document::BodyRead<Formula>) -> Result<Takeover, Refusal> {
+        self.takeover_of(core::slice::from_ref(read), Makes::Joined, None)
     }
 
-    /// **The takeover of the body `read` names**, not yet asked whether
-    /// it strands a pick, reading the result's table under the
-    /// session's runs: their resolver, and the landed run as the memo.
-    fn unchecked_takeover(&self, read: &Operand) -> Takeover {
-        let resolver = self.run_resolver();
-        Takeover {
-            reads: TakeoverReads {
-                prior: self.memo(),
-                resolver,
-            },
-            ..Takeover::of(self.committed_doc(), read)
-        }
-    }
-
-    /// **A combine's takeover**: the first operand, in the spec's order,
-    /// that something reads along a seen path ([`Takeover`]), refused
-    /// where it would strand a pick; and every other such operand, whose
-    /// `⊔` seats are dropped and whose product slot the result takes,
-    /// since its material is in the result. So a combine of the product's
-    /// bodies leaves `[result]`, and no placement is written. A repeated
-    /// operand counts once; operands nothing reads re-point nothing, and
-    /// nor does a member read (`xs[i]`): what reads the family reads it
-    /// whole, so re-pointing it would lose the other members. Read off
-    /// the committed document before the operands are placed, the one
-    /// takeover the run then makes.
-    fn combine_in_world(
+    /// [`Self::takeover`] of all that `reads` read, by an operation that
+    /// `makes` its result of them, refused too where a list it would write
+    /// is one that an operand is built from
+    /// ([`Refusal::ListedInOperand`]). Read off the committed document
+    /// before the operands are placed, into `home` where they stand in
+    /// several spaces.
+    fn takeover_of(
         &self,
-        operands: &[pncad::document::BodyRead<Formula>],
+        reads: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
+        home: Option<VarId>,
     ) -> Result<Takeover, Refusal> {
         let doc = self.committed_doc();
-        let mut distinct: Vec<&Operand> = Vec::new();
-        for operand in operands.iter().filter(|read| !read.is_indexed()) {
-            if !distinct.contains(&&operand.read) {
-                distinct.push(&operand.read);
-            }
-        }
-        let mut read = distinct
-            .into_iter()
-            .map(|operand| self.unchecked_takeover(operand))
-            .filter(|takeover| !takeover.is_empty());
-        let Some(first) = read.next() else {
-            return Ok(Takeover::of_var(doc, None));
+        let takeover = Takeover {
+            reads: TakeoverReads {
+                kept: Some(self.trying.clone()),
+                resolver: self.run_resolver(),
+            },
+            ..Takeover::of(doc, reads, makes, home)
         };
-        first.stranded_pick(doc)?;
-        let rest: Vec<Takeover> = read.collect();
-        for other in &rest {
-            other.stranded_pick(doc)?;
+        if let Some(crate::lists::Held { read, list, why }) = takeover.plan.held
+            && let Some(held) = doc.operation_of(read)
+        {
+            use crate::lists::Why;
+            // The one press that takes a body out of a list: on a member of
+            // a group that the product shows.
+            let out =
+                crate::group::in_product(doc, read).is_some_and(|at| at.group() == Some(list));
+            let spoken = |node| Box::new(doc.spoken(node));
+            return Err(Refusal::ListedInOperand {
+                held: doc.spoken(held),
+                list: spoken(list),
+                why: match why {
+                    Why::Built(built) => refuse::Listed::Built(spoken(built)),
+                    Why::Cuts => refuse::Listed::Cuts,
+                    Why::Shapes(cut) => refuse::Listed::Shapes(spoken(cut)),
+                    Why::ShapesItself(cut) => refuse::Listed::ShapesItself(spoken(cut)),
+                    Why::ReadBy(reader) => refuse::Listed::ReadBy {
+                        reader: spoken(reader),
+                        out,
+                    },
+                    Why::ReadByTheProduct => refuse::Listed::ReadByTheProduct,
+                    Why::Emptied => refuse::Listed::Emptied,
+                    Why::CutAway => refuse::Listed::CutAway,
+                },
+            });
         }
-        Ok(Takeover {
-            product: first.product || rest.iter().any(|other| other.product),
-            dropped: rest.iter().filter_map(|other| other.taken).collect(),
-            ..first
-        })
+        takeover.stranded_pick(doc)?;
+        Ok(takeover)
     }
 
     /// [`Self::require_kind`] of a seat's read: a node named alone, or
@@ -6232,10 +7717,57 @@ impl DocSession {
     /// its whole run, staged on a scratch copy, asked every check the
     /// commit makes, and dropped.
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
-        let action = self.each_member(each.clone())?;
-        let (staged, _) = self.stage_creation(|run| action(run, &|_| false))?;
+        let staged = self.rehearsed(self.each_member(each.clone()))?;
         pncad::workspace::Version::of(&staged.doc, self.tol)?;
         Ok(each)
+    }
+
+    /// **Whether a creation's press lands**: the whole run its `door`
+    /// answers, staged on a scratch copy, which is handed back.
+    fn rehearsed(
+        &self,
+        door: Result<Creating, Refusal>,
+    ) -> Result<Recorded<ProfileProgram>, Refusal> {
+        let action = door?;
+        let (staged, _) = self.stage_creation(|run| action(run, &|_| false))?;
+        Ok(staged)
+    }
+
+    /// **What the press of `op`, a creation, would be refused with**, or
+    /// `None` where it lands ([`Self::rehearsed`]): what a tool asks of
+    /// the op it holds before it offers a commit.
+    ///
+    /// A combine is asked by [`Self::combine_offer`] instead, whose answer
+    /// also reads what a free move draws.
+    ///
+    /// Kept per committed document and op, and per landed run where the
+    /// door reads one ([`Self::reads_the_run`]), since the panel asks
+    /// every frame: a value dragged elsewhere asks nothing again.
+    pub fn creation_refusal(&self, op: &SessionOp) -> Option<Arc<Refusal>> {
+        let run = self.reads_the_run(op).then(|| self.landed());
+        self.rehearsals
+            .get_or(self.standing, &(op.clone(), run.flatten()), || {
+                self.rehearsed(self.creation_door(op.clone()))
+                    .err()
+                    .map(Arc::new)
+            })
+    }
+
+    /// **Whether the door of `op` reads the landed run**: a plane picked on
+    /// a family's face is read in the member the run holds it on
+    /// ([`tool_plane`]). The other creations of the Combine menu read the
+    /// document alone, and any other op is said to read the run.
+    fn reads_the_run(&self, op: &SessionOp) -> bool {
+        match op {
+            SessionOp::AddSplit { plane, .. } | SessionOp::AddMirror { plane, .. } => {
+                tool_plane(self.committed_doc(), None, plane).is_err()
+            }
+            SessionOp::AddPattern { .. }
+            | SessionOp::AddFusedPattern { .. }
+            | SessionOp::AddPart { .. }
+            | SessionOp::AddBoolean { .. } => false,
+            _ => true,
+        }
     }
 
     /// **A subtract once per member of `family`**, carrying what brings
@@ -6253,24 +7785,66 @@ impl DocSession {
         let operands: Vec<_> = core::iter::once(pncad::document::BodyRead::plain(family.clone()))
             .chain(tool.iter().cloned())
             .collect();
-        let (relates, lands) =
-            self.bringing_together(&operands, |relates| self.landing(each(relates)).map(|_| ()));
+        let (relates, lands) = self.bringing_together(&operands, Makes::EachMember, |relates| {
+            self.landing(each(relates)).map(|_| ())
+        });
         lands.map(|()| each(&relates))
     }
 
+    /// **The spaces `operands` can come together in**, the one to choose
+    /// first.
+    ///
+    /// Of a cut they are the operands' own, in their order. A union or an
+    /// intersection has no first operand: it stands in the space of the body
+    /// whose place it takes, by the one rule that says which body gives its
+    /// place ([`Plan`]), so its spaces are those of the bodies that may, in
+    /// that rule's order. Where no list shows an operand, they are the
+    /// operands' own, that of the one made first in the document first.
+    fn homes(&self, operands: &[pncad::document::BodyRead<Formula>], makes: Makes) -> Vec<VarId> {
+        let doc = self.committed_doc();
+        let spaces = spaces_of(doc, operands);
+        if spaces.len() < 2 || !matches!(makes, Makes::Joined | Makes::Shared) {
+            return spaces;
+        }
+        let gives = |home: VarId| {
+            let plan = Takeover::of(doc, operands, makes, Some(home)).plan;
+            (plan.stands).filter(|(node, _)| doc.node_space(*node) == Some(home))
+        };
+        let mut given: Vec<_> = (spaces.iter())
+            .filter_map(|&home| gives(home).map(|body| (body, home)))
+            .collect();
+        if given.is_empty() {
+            let first_of = |home: VarId| {
+                let there = operands
+                    .iter()
+                    .filter(|operand| doc.operand_space(&operand.read) == Some(home));
+                there
+                    .filter_map(|operand| crate::world::read_output(doc, &operand.read))
+                    .map(|(node, _)| node)
+                    .min()
+            };
+            given = (spaces.iter())
+                .filter_map(|&home| first_of(home).map(|node| ((node, None), home)))
+                .collect();
+        }
+        given.sort_by_key(|(body, _)| *body);
+        given.into_iter().map(|(_, home)| home).collect()
+    }
+
     /// **What brings `operands` into one space, and whether it lands**
-    /// (`lands`): into the first operand's space where that leaves
-    /// nothing owed, else into the first of the others', in the
-    /// operands' order, that does. Where none lands, the relations into
-    /// the first operand's space and what is in the way there.
+    /// (`lands`): the first of [`Self::homes`] where that leaves nothing
+    /// owed, one that an operand is held out of ([`held_out_of`]) passed over
+    /// untried. Where none lands, the relations into the first and what is in
+    /// the way there.
     fn bringing_together(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
         lands: impl Fn(&[Relation]) -> Result<(), Refusal>,
     ) -> (Vec<Relation>, Result<(), Refusal>) {
         let doc = self.committed_doc();
         let into = |home| relations(doc, operands, home, self.tol);
-        let homes = spaces_of(doc, operands);
+        let homes = self.homes(operands, makes);
         let Some((&first, others)) = homes.split_first() else {
             return (Vec::new(), lands(&[]));
         };
@@ -6279,15 +7853,19 @@ impl DocSession {
             Ok(()) => return (relates, Ok(())),
             Err(refusal) => refusal,
         };
-        // Any other refusal is of the combine, whatever its space.
+        // Any other refusal is of the combine, whatever its space. What a
+        // list holds back is of the place too, and a space has its own.
         if matches!(
             refusal,
             Refusal::TargetHeld { .. }
+                | Refusal::ListedInOperand { .. }
+                | Refusal::StrandedPick { .. }
                 | Refusal::SpaceStillRead { .. }
                 | Refusal::DrawnElsewhere { .. }
                 | Refusal::Edit(_)
         ) && let Some(relates) = others
             .iter()
+            .filter(|&&home| !held_out_of(doc, operands, home))
             .map(|&home| into(home))
             .find(|relates| lands(relates).is_ok())
         {
@@ -6301,7 +7879,8 @@ impl DocSession {
     /// refused it: something the picture is seen through, the product or
     /// a `⊔`, reads an operand `relates` brings elsewhere, and the
     /// combine's result, which takes that operand's place there, would
-    /// stand in another space. Any other refusal as it is.
+    /// stand in another space. Of several, the first that `relates` brings,
+    /// the one made first in the document. Any other refusal as it is.
     fn in_the_way(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
@@ -6312,28 +7891,34 @@ impl DocSession {
             return refusal;
         }
         let doc = self.committed_doc();
-        operands
+        let node = |operand: &pncad::document::BodyRead<Formula>| {
+            crate::world::read_output(doc, &operand.read).map(|(node, _)| node)
+        };
+        relates
             .iter()
-            .filter(|operand| !operand.is_indexed())
-            .find_map(|operand| {
-                let (node, _) = crate::world::read_output(doc, &operand.read)?;
-                let (placement, into) = relates.iter().find_map(|relation| match relation {
-                    Relation::Move { placement, into } => {
-                        (*placement == node).then_some((Some(*placement), *into))
+            .find_map(|relation| {
+                let mut whole = operands.iter().filter(|operand| !operand.is_indexed());
+                let (operand, placement, into) = match relation {
+                    Relation::Move { placement, into } => (
+                        whole.find(|operand| node(operand) == Some(*placement))?,
+                        Some(*placement),
+                        *into,
+                    ),
+                    Relation::Place { body, into } => {
+                        (whole.find(|operand| *operand == body)?, None, *into)
                     }
-                    Relation::Place { body, into } => (body == operand).then_some((None, *into)),
-                })?;
-                let read = Takeover::of(doc, &operand.read);
-                let reader = if read.product {
+                };
+                let node = node(operand)?;
+                let read = Takeover::of(doc, [operand], Makes::Joined, None).plan;
+                let reader = if read.slot.is_some() {
                     in_the_product(doc, node)
                 } else {
-                    let &(reader, _) = read.operands.first()?;
-                    StillReads::Node(doc.spoken(reader))
+                    StillReads::Node(doc.spoken(read.lists.first()?.list))
                 };
                 Some(Refusal::SpaceStillRead {
                     copy: doc.spoken(node),
                     placement,
-                    into: Box::new(doc.spoken_space(into)),
+                    into: Box::new(Stands::at(doc, into)),
                     reader,
                 })
             })
@@ -6343,20 +7928,21 @@ impl DocSession {
     /// **A combine's operands brought into one space by `named`**, the
     /// relations its control says: the ones the operands need
     /// ([`relations`]) to share the space `named` brings them into, or
-    /// the first operand's where it names none, refused where one is not
+    /// the first of [`Self::homes`] where it names none, refused where one is not
     /// named, or where writing it would leave something owed that the
     /// document already shows. What only the finished run shows is
     /// [`Self::stage_creation`]'s.
     fn related(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
         named: &[Relation],
     ) -> Result<Vec<Relation>, Refusal> {
         let doc = self.committed_doc();
         let Some(home) = named
             .first()
             .map(Relation::into_space)
-            .or_else(|| spaces_of(doc, operands).first().copied())
+            .or_else(|| self.homes(operands, makes).first().copied())
         else {
             return Ok(Vec::new());
         };
@@ -6376,8 +7962,8 @@ impl DocSession {
             if !named.contains(relation) {
                 return Err(Refusal::OperandInAnotherSpace {
                     operand: doc.spoken(operand),
-                    space: Box::new(doc.spoken_space(space)),
-                    into: Box::new(doc.spoken_space(home)),
+                    space: Box::new(Stands::at(doc, space)),
+                    into: Box::new(Stands::at(doc, home)),
                 });
             }
             if let Relation::Move { placement, .. } = relation {
@@ -6405,11 +7991,9 @@ impl DocSession {
 
     /// **A combine's commit, as its control says it**: its words, naming
     /// every placement it writes ([`crate::combine::relating_words`]),
-    /// and the op that writes them, or what is in the way of it. A
-    /// combine of operands in one space writes no placement: its op as
-    /// it is, its kind judged at the press.
+    /// and the op that writes them, or what is in the way of it.
     ///
-    /// Kept per generation, spec, and which operands a free move draws
+    /// Kept per committed document, spec, and which operands a free move draws
     /// apart, the one thing it reads off the display: the op's whole run
     /// is staged to answer it, and the panel asks every frame.
     pub fn combine_offer(&self, spec: &BooleanSpec) -> CombineOffer {
@@ -6417,29 +8001,24 @@ impl DocSession {
         let reads = boolean_reads(doc, spec);
         let operands = reads.operands();
         let key = (spec.clone(), self.drawn_apart(&operands));
-        self.combines.get_or(self.generation, &key, || {
-            let homes = spaces_of(doc, &operands);
-            if homes.len() < 2 {
-                return CombineOffer {
-                    commit: None,
-                    spaces: None,
-                    op: Ok(SessionOp::AddBoolean {
-                        spec: spec.clone(),
-                        relates: Vec::new(),
-                    }),
-                };
-            }
-            let (relates, lands) = match self.combine_seats(&reads) {
-                Err(refusal) => (relations(doc, &operands, homes[0], self.tol), Err(refusal)),
-                Ok(()) => self.bringing_together(&operands, |relates| {
-                    self.combining(reads.clone(), relates)
-                        .and_then(|action| self.stage_creation(|run| action(run, &|_| false)))
+        self.combines.get_or(self.standing, &key, || {
+            let makes = makes_of(&reads);
+            let homes = self.homes(&operands, makes);
+            let (relates, lands) = match (self.combine_seats(&reads), homes.first()) {
+                (Err(refusal), Some(&home)) => {
+                    (relations(doc, &operands, home, self.tol), Err(refusal))
+                }
+                (Err(refusal), None) => (Vec::new(), Err(refusal)),
+                (Ok(()), _) => self.bringing_together(&operands, makes, |relates| {
+                    self.rehearsed(self.combining(reads.clone(), relates))
                         .map(|_| ())
                 }),
             };
             CombineOffer {
                 commit: crate::combine::relating_words(doc, spec.op(), &relates),
-                spaces: Some(crate::combine::in_spaces(doc, &operands, homes.len())),
+                spaces: Some(spaces_of(doc, &operands).len())
+                    .filter(|&spaces| spaces > 1)
+                    .map(|spaces| crate::combine::in_spaces(doc, &operands, spaces)),
                 op: lands.map_err(Arc::new).map(|()| SessionOp::AddBoolean {
                     spec: spec.clone(),
                     relates,
@@ -6480,13 +8059,19 @@ impl DocSession {
         }
     }
 
-    /// **The gate a placer's input asks**: a body, or a placement's
-    /// copies ([`moves_copies`]) — a pattern of an instance places its
-    /// copies, which the kernel's placer seat admits
-    /// (`SlotKind::Placeable`). Anything else is refused as a body seat
-    /// refuses, naming the body it wanted.
-    fn require_placeable(&self, read: &Operand) -> Result<(), Refusal> {
-        placeable(self.committed_doc(), read)
+    /// **The gate one placement's input asks**: one body, or one member of
+    /// a family, which is what a `Place` reads. A family read whole is
+    /// refused as several ([`Refusal::SeveralBodies`]), and anything else as
+    /// a body seat refuses, naming the body it wanted.
+    fn require_placeable(&self, read: &pncad::document::BodyRead<Formula>) -> Result<(), Refusal> {
+        let doc = self.committed_doc();
+        if read.is_indexed() {
+            return required_read(doc, &read.read, NodeKindWanted::Instances);
+        }
+        match several_bodies(doc, &read.read) {
+            Some(refusal) => Err(refusal),
+            None => required_read(doc, &read.read, NodeKindWanted::Body),
+        }
     }
 
     /// The node-kind gate every creation seat shares: the named node
@@ -6574,6 +8159,16 @@ impl DocSession {
                 doc.node(*node),
                 Some(Node::Assertion(claim)) if claim.shape() == *shape
             ),
+            // The match row's choice, against the match the loft has: the
+            // sections are the loft's own ([`loft_match_edit`]).
+            DocEdit::SetLoftSections {
+                node,
+                first,
+                then,
+                matching,
+                fresh,
+                ..
+            } => fresh.is_empty() && loft_stands(doc, *node, first, then, matching),
             // Every other edit submits. The structure of the recipe and
             // the shape of the product: a node inserted, deleted,
             // re-parented or re-pointed has no standing value of its
@@ -6581,7 +8176,6 @@ impl DocSession {
             DocEdit::InsertNode { .. }
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
-            | DocEdit::SetLoftSections { .. }
             | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
@@ -6651,9 +8245,15 @@ impl DocSession {
     }
 
     /// **The product set to `bodies`** ([`SessionOp::SetProduct`]), as
-    /// one action ([`write_product`]).
+    /// one action ([`crate::lists::write_product`]).
     fn set_product(&mut self, bodies: Vec<Operand>) -> OpOutcome {
-        self.commit_run(|run| write_product(run, &bodies))
+        self.commit_run(|run| {
+            let list = bodies
+                .into_iter()
+                .map(|read| crate::lists::Rewritten::new(run.doc(), read))
+                .collect();
+            crate::lists::write_product(run, list)
+        })
     }
 
     /// **Delete a node by continuation**, as one action and therefore
@@ -6907,21 +8507,26 @@ impl DocSession {
                 tool
             })
             .map_err(|error| Refusal::Draft(Box::new(error)))
-            .and_then(|tool| self.drafted(&tool));
+            .and_then(
+                |tool| match (self.drafted(&tool), tool.staged_reads(doc, self.tol)) {
+                    // Over a run that stopped, the document's own refusal of the
+                    // mate says why it is not made.
+                    (Err(Refusal::Stopped(_)), Err(error)) => {
+                        Err(Refusal::Edit(Box::new(error.respoken(doc))))
+                    }
+                    (drafted, _) => drafted,
+                },
+            );
         self.perform_bundle(op)
     }
 
     /// **The bundle the placement editor's draft `tool` writes**,
-    /// derived against the committed document and its evaluation.
+    /// derived against the committed document and its evaluation at the
+    /// nodes the draft reads.
     fn drafted(&self, tool: &crate::placement::PlacementEditor) -> Result<SessionOp, Refusal> {
         let doc = self.committed_doc();
-        let ev: Evaluation<f64> = pncad::document::evaluate(
-            doc,
-            None,
-            &pncad::document::CancelToken::new(),
-            &self.eval_options(),
-            self.tol,
-        );
+        let reads = tool.reads(doc, self.tol);
+        let ev = self.read_run(doc, self.evaluation(), &reads)?;
         tool.proposal(doc, &ev, self.tol)
             .map(|proposal| proposal.op())
             .map_err(|error| Refusal::Draft(Box::new(error)))
@@ -7049,10 +8654,16 @@ impl DocSession {
                 copy: doc.spoken(node),
             });
         }
+        // Asked of the body itself, since the one source that reads a
+        // family may be of one member of it.
+        self.require_placeable(&body.clone().into())?;
         let source = self.source_to_place(&body)?;
         let placed = match source {
-            Some(source) => Operand::Var(doc.through_sources(source).read),
-            None => body.clone(),
+            Some(source) => {
+                let through = doc.through_sources(source);
+                member_at(Operand::Var(through.read), &through.at)
+            }
+            None => body.clone().into(),
         };
         self.require_placeable(&placed)?;
         if let (Some(source), Some(_)) = (source, &name)
@@ -7062,7 +8673,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, &placed);
+        let takeover = Takeover::of(doc, [&placed], Makes::Joined, None);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -7125,7 +8736,8 @@ impl DocSession {
     /// stands every copy**, kept per generation and op, so the panel,
     /// the picture and the op's landing solve one change once.
     pub fn bundle_judgement(&self, op: &SessionOp) -> BundleJudgement {
-        self.bundles.get_or(self.generation, op, || match op {
+        let at = (self.generation, self.copies_settled());
+        self.bundles.get_or(at, op, || match op {
             SessionOp::SetBundle {
                 placement,
                 base,
@@ -7142,16 +8754,39 @@ impl DocSession {
     /// against the landed pair, kept per landed generation and the draft
     /// `tool` holds, so the panel's frames, the picture and the offer
     /// derive one draft state once; with the landed document it was
-    /// derived against. `None` before any run lands.
+    /// derived against. While the run goes on and has no result yet for a
+    /// node that the draft reads, it is the one last derived of the draft, and
+    /// of a draft changed since then the one derived against the last whole
+    /// run: what the panel lists does not go while the change before is
+    /// worked out.
+    /// `None` before any run lands, and where there is no such one.
     pub fn placement_proposal(
         &self,
         tool: &crate::placement::PlacementEditor,
     ) -> Option<crate::placement::LandedProposal<'_>> {
-        let landed = self.landed_generation()?;
-        let (doc, ev) = self.landed_pair()?;
-        let proposed = self.proposals.get_or(landed, &tool.proposal_inputs(), || {
-            Arc::new(tool.proposal(doc, ev, self.tol))
-        });
+        let landed = self.landed()?;
+        let run = self.derived.landed.as_ref()?;
+        let (doc, ev) = run.pair();
+        let inputs = tool.proposal_inputs();
+        let waits = run.goes_on()
+            && (self.draft_reads(tool, doc, run.generation).iter())
+                .any(|&node| run.owed(node).is_some());
+        let proposed = match waits {
+            true => match self.proposals.last(|kept| *kept == inputs) {
+                Some(proposed) => proposed,
+                None => {
+                    let (doc, ev) = self.derived.whole.as_ref()?;
+                    // One made since then is not in it to be read.
+                    (tool.door()).filter(|door| doc.node(door.placement).is_some())?;
+                    self.proposals.get_or(landed, &inputs, || {
+                        Arc::new(tool.proposal(doc, ev, self.tol))
+                    })
+                }
+            },
+            false => self.proposals.get_or(landed, &inputs, || {
+                Arc::new(tool.proposal(doc, ev, self.tol))
+            }),
+        };
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
@@ -7168,10 +8803,10 @@ impl DocSession {
         if self.gesture.held().is_some() {
             return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
-        if self.busy() {
+        if self.run_for_draft(tool).is_err() {
             return crate::one_mate::WayOut::default();
         }
-        let (Some(landed), Some((doc, ev))) = (self.landed_generation(), self.landed_pair()) else {
+        let (Some(landed), Some((doc, ev))) = (self.landed(), self.landed_pair()) else {
             return crate::one_mate::WayOut::default();
         };
         self.ways_out.get_or(landed, &key, || {
@@ -7189,19 +8824,21 @@ impl DocSession {
     }
 
     /// **Where the last `SetBundle` committed stands every copy, until
-    /// its run lands**: while no run of its generation or a later one has
-    /// landed, and the document still holds the bundle it wrote (an undo
+    /// its run is drawn**: while the copy that the picture draws is of a
+    /// run before its generation (`drawn` says of which, by the placement),
+    /// and the document still holds the bundle it wrote (an undo
     /// takes it out, a redo puts it back; any other change leaves it).
     /// It is the committed document's pose, so it holds whatever the
     /// editor does — closed, or on another placement — and a canceled
-    /// run keeps it until the next landing.
-    pub fn bundle_landing(&self) -> Option<Arc<Stood>> {
+    /// run keeps it until the next picture.
+    pub fn bundle_landing(
+        &self,
+        drawn: impl FnOnce(RecipeNodeId) -> Option<Generation>,
+    ) -> Option<Arc<Stood>> {
         let landing = self.landing.as_ref()?;
-        let unlanded = self
-            .landed_generation()
-            .is_none_or(|landed| landed < landing.made);
+        let undrawn = drawn(landing.placement).is_none_or(|drawn| drawn < landing.made);
         let held = held_placement(self.committed_doc(), landing.placement) == landing.holds;
-        (unlanded && held).then(|| Arc::clone(&landing.stood))
+        (undrawn && held).then(|| Arc::clone(&landing.stood))
     }
 
     /// **What would relate the bodies of the draft `tool` holds between
@@ -7214,11 +8851,11 @@ impl DocSession {
     /// committed one or a change is landing, when neither can be asked,
     /// and where nothing in the draft reads another space.
     pub fn relating(&self, tool: &crate::placement::PlacementEditor) -> Option<Arc<Relating>> {
-        let landed = self.landed_generation().filter(|_| !self.busy())?;
+        let landed = self.landed().filter(|_| !self.busy())?;
         if tool.landing().is_some() {
             return None;
         }
-        self.relating.get_or(landed, &tool.proposal_inputs(), || {
+        let related = self.relating.get_or(landed, &tool.proposal_inputs(), || {
             let (doc, ev) = self.landed_pair()?;
             let spaces: std::collections::BTreeSet<VarId> = tool
                 .off_target(doc, ev)
@@ -7227,13 +8864,18 @@ impl DocSession {
                 .collect();
             (!spaces.is_empty()).then(|| {
                 let mut relating = Relating::default();
+                let kept = self.kept.trying();
                 for space in spaces {
-                    self.try_into(tool, space, &mut relating);
+                    self.try_into(tool, space, &kept, &mut relating);
                 }
-                self.try_here(tool, &mut relating);
-                Arc::new(relating)
+                self.try_here(tool, &kept, &mut relating);
+                Related {
+                    acts: Arc::new(relating),
+                    _tried: kept,
+                }
             })
-        })
+        });
+        related.map(|related| related.acts)
     }
 
     /// **[`Self::relating`] as the panel shows it**: the answer, and
@@ -7247,7 +8889,7 @@ impl DocSession {
         if self.busy() || tool.landing().is_some() {
             let placement = tool.proposal_inputs().placement();
             let last = self.relating.last(|of| of.placement() == placement)?;
-            return Some((last?, false));
+            return Some((last?.acts, false));
         }
         Some((self.relating(tool)?, true))
     }
@@ -7258,6 +8900,7 @@ impl DocSession {
         &self,
         tool: &crate::placement::PlacementEditor,
         space: VarId,
+        kept: &KeptResults<f64>,
         relating: &mut Relating,
     ) {
         let Some((doc, ev)) = self.landed_pair() else {
@@ -7268,7 +8911,8 @@ impl DocSession {
         };
         let mut moved = tool.clone();
         moved.set_target(PlaceTarget::space(space));
-        match self.tried(moved, Recording::start(doc, self.tol), (doc, ev), from) {
+        let run = Recording::start(doc, self.tol);
+        match self.tried(moved, run, (doc, ev), from, kept) {
             Ok((_, Tried::Lands(leaves))) => {
                 relating.into.insert(space, leaves);
             }
@@ -7288,7 +8932,12 @@ impl DocSession {
     /// such act: a copy picked, a new space for a target, a body whose
     /// source is still to be named or chosen
     /// ([`crate::world::place_asks`]).
-    fn try_here(&self, tool: &crate::placement::PlacementEditor, relating: &mut Relating) {
+    fn try_here(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+        kept: &KeptResults<f64>,
+        relating: &mut Relating,
+    ) {
         let Some((doc, ev)) = self.landed_pair() else {
             return;
         };
@@ -7304,16 +8953,18 @@ impl DocSession {
         if crate::world::place_asks(doc, &body.read) != crate::world::PlaceAsks::Nothing {
             return;
         }
-        let tried = self.require_placeable(&body.read).and_then(|()| {
+        let read = body.read.clone().into();
+        let tried = self.require_placeable(&read).and_then(|()| {
             let mut run = Recording::start(doc, self.tol);
             let copy = place_in(&mut run, &body.read, into)
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
             let placed = run.doc().clone();
-            let stood = self.scratch_run(&placed, Some(ev));
+            // Whether or not a history could hold it.
+            let stood = self.try_out(&placed, kept).map_err(stopped)?;
             let seated = tool
                 .clone()
                 .seated_on_copy((&placed, &stood), body.node, copy);
-            let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space)?;
+            let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space, kept)?;
             Ok((copy, proposal, tried))
         });
         match tried {
@@ -7346,17 +8997,20 @@ impl DocSession {
     /// stands, the draft then holds nothing, and it raises no failure
     /// ([`Self::raised`]);
     /// what it leaves behind in `from` and what it breaks are read off
-    /// that same run.
+    /// that same run. It reads what every node of the document stands
+    /// for, since any may be one it breaks.
     ///
     /// # Errors
     ///
-    /// What the press would be refused with.
+    /// What the press would be refused with, and [`Refusal::Stopped`]
+    /// where its run left a node owed.
     fn tried(
         &self,
         mut draft: crate::placement::PlacementEditor,
         mut run: Recording<'_, ProfileProgram>,
         over: (&Doc<ProfileProgram>, &Evaluation<f64>),
         from: VarId,
+        kept: &KeptResults<f64>,
     ) -> Result<(crate::placement::PlacementProposal, Tried), Refusal> {
         let drafted = |error| Refusal::Draft(Box::new(error));
         let (doc, ev) = over;
@@ -7371,7 +9025,9 @@ impl DocSession {
         )
         .map_err(refused)?;
         let after = run.finish().map_err(refused)?;
-        let stood = self.stood(&after.doc, placement, Some(ev))?.evaluation;
+        savable(&after.doc, self.tol)?;
+        let ran = self.try_out(&after.doc, kept).map_err(stopped)?;
+        let stood = Self::standing_at(&after.doc, placement, ran, kept)?.evaluation;
         draft.land(proposal.op());
         let _ = draft.landed(&after.doc);
         let then = draft
@@ -7407,33 +9063,72 @@ impl DocSession {
         let Some(landed) = &self.derived.landed else {
             return crate::placement::Raised::default();
         };
-        let gather = landed.gather.as_ref().err().map(ProductError::kind);
-        product::Faults::of(doc, ev, self.tol).raised_since(&product::Faults::landed(
-            &landed.doc,
-            &landed.evaluation,
-            gather,
-        ))
+        let was = match &landed.gather {
+            Some(_) => product::Faults::landed(
+                &landed.doc,
+                &landed.evaluation,
+                landed.product_fault().map(ProductError::kind),
+            ),
+            // Its own gather is not in yet, so it is made here.
+            None => product::Faults::of(&landed.doc, &landed.evaluation, self.tol),
+        };
+        product::Faults::of(doc, ev, self.tol).raised_since(&was)
+    }
+
+    /// **`run` is the landed one**. What was tried on the state before it is
+    /// let go of ([`Self::let_go_of_trials`]) as the first part of another
+    /// document's run lands: a later part of one run is of the same document,
+    /// so an act tried on an earlier is pressed for nothing still.
+    fn stand(&mut self, run: LandedRun) {
+        if self.landed_generation() != Some(run.generation) {
+            self.let_go_of_trials();
+        }
+        self.derived.landed = Some(Arc::new(run));
+    }
+
+    /// The acts tried on the state before this one are offered no more: what
+    /// their trials used goes, but for what a run of the document used too.
+    fn let_go_of_trials(&mut self) {
+        self.trial_bench = None;
+        self.trying = self.kept.trying();
     }
 
     /// The landed evaluation, what a scratch run starts from.
-    fn landed_run(&self) -> Option<&Evaluation<f64>> {
+    fn landed_evaluation(&self) -> Option<&Evaluation<f64>> {
         self.landed_pair().map(|(_, ev)| ev)
     }
 
-    /// **A scratch document evaluated**, only what differs from the
-    /// document `prior` answers run again; all of it with none.
-    fn scratch_run(
+    /// [`try_out`] on this thread, which waits for it.
+    fn try_out(&self, doc: &Doc<ProfileProgram>, kept: &KeptResults<f64>) -> Ran {
+        let nobody = pncad::document::CancelToken::new();
+        try_out(doc, kept, (&self.eval_options(), &nobody), self.tol)
+    }
+
+    /// **`nodes` of a scratch document, and what they read, evaluated**
+    /// ([`editor_core::eval::evaluate_reads`]): what a trial that reads
+    /// them alone runs. The member budget is charged for those nodes
+    /// alone, so a family that they do not read leaves the trial as it is
+    /// in a document without it.
+    ///
+    /// # Errors
+    ///
+    /// How the run stopped before one of `nodes`: the trial is not known
+    /// to fail, it could not be made.
+    fn read_run(
         &self,
         doc: &Doc<ProfileProgram>,
         prior: Option<&Evaluation<f64>>,
-    ) -> Evaluation<f64> {
-        pncad::document::evaluate(
+        nodes: &[RecipeNodeId],
+    ) -> Result<Evaluation<f64>, pncad::document::Stopped> {
+        let read = editor_core::eval::evaluate_reads(
             doc,
-            prior,
+            nodes,
+            prior.map(|ev| ev as _),
             &pncad::document::CancelToken::new(),
             &self.eval_options(),
             self.tol,
-        )
+        )?;
+        Ok(read.into_evaluation())
     }
 
     /// A [`SessionOp::PlaceAndSetBundle`] judged as a `SetBundle` is, and
@@ -7491,12 +9186,14 @@ impl DocSession {
         }
         bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
         let staged = run.finish().map_err(refused)?;
-        let stood = self.stood(&staged.doc, *placement, self.landed_run())?;
+        let (prior, kept) = (self.landed_evaluation(), self.kept.trying());
+        let stood = self.stood(&staged.doc, *placement, prior, &kept)?;
         Ok((staged, stood))
     }
 
-    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved from
-    /// the landed run, so only what the bundle moves is worked out again.
+    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved over the
+    /// document's kept results, so only what the bundle moves is worked out
+    /// again.
     fn bundle_judged(
         &self,
         placement: RecipeNodeId,
@@ -7512,26 +9209,58 @@ impl DocSession {
         let mut run = Recording::start(doc, self.tol);
         bundle_run(&mut run, placement, target, constraints.to_vec())
             .map_err(|error| BundleRefusal::Edit(Box::new(error.respoken(doc))))?;
-        self.stood(run.doc(), placement, self.landed_run())
-            .map(Some)
+        let (prior, kept) = (self.landed_evaluation(), self.kept.trying());
+        self.stood(run.doc(), placement, prior, &kept).map(Some)
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// over the run `prior`; refused as its commit would be, where the
-    /// history cannot hold it, and where `placement`'s does not stand.
+    /// over the document's kept results; refused as its commit would be,
+    /// where the history cannot hold it, and where `placement`'s does not
+    /// stand. Of a run that stopped it is every copy that settled, and
+    /// `placement`'s in any case, run by itself, over the run `prior`, where
+    /// that run had not reached it. While the landed run is part of one it is
+    /// `placement`'s and the copies that it has: to run the rest here is to
+    /// work out what it is at.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
         prior: Option<&Evaluation<f64>>,
+        kept: &KeptResults<f64>,
     ) -> Result<Stood, BundleRefusal> {
-        let evaluation = run_as_committed(
-            doc,
-            prior,
-            (&self.eval_options(), &pncad::document::CancelToken::new()),
-            self.tol,
-        )
-        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
+        savable(doc, self.tol)?;
+        if let Some(run) = (self.derived.landed.as_ref()).filter(|run| !run.is_whole()) {
+            let settled = |copy: &RecipeNodeId| run.owed(*copy).is_none();
+            let mut copies: Vec<_> = doc.placements().into_iter().filter(settled).collect();
+            let prior = match settled(&placement) {
+                true => prior,
+                false => (self.derived.whole.as_ref()).map(|(_, evaluation)| &**evaluation),
+            };
+            copies.push(placement);
+            let evaluation = self.read_run(doc, prior, &copies);
+            return Self::standing_at(
+                doc,
+                placement,
+                evaluation.map_err(BundleRefusal::Stopped)?,
+                kept,
+            );
+        }
+        let evaluation = match self.try_out(doc, kept) {
+            Ok(whole) => whole,
+            Err(run) if run.owed(placement).is_none() => run.reads_settled().into_evaluation(),
+            Err(_) => (self.read_run(doc, prior, &[placement])).map_err(BundleRefusal::Stopped)?,
+        };
+        Self::standing_at(doc, placement, evaluation, kept)
+    }
+
+    /// Where `evaluation`, a run of `doc`, stands every copy it holds;
+    /// refused where `placement`'s does not stand.
+    fn standing_at(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+        evaluation: Evaluation<f64>,
+        kept: &KeptResults<f64>,
+    ) -> Result<Stood, BundleRefusal> {
         let solved = pncad::document::SolvedPoses::of(doc, &evaluation);
         match (solved.fault(placement), solved.relative(placement)) {
             (Some(fault), _) => Err(BundleRefusal::Fails {
@@ -7544,6 +9273,7 @@ impl DocSession {
                     .filter_map(|copy| Some((copy, (solved.space(copy)?, solved.relative(copy)?))))
                     .collect(),
                 evaluation: Arc::new(evaluation),
+                _tried: kept.clone(),
             }),
             (None, None) => Err(BundleRefusal::Fails { fault: None }),
         }
@@ -7634,7 +9364,7 @@ impl DocSession {
         Err(Refusal::SpaceStillRead {
             copy: doc.spoken(placement),
             placement: Some(placement),
-            into: Box::new(doc.spoken_space(into)),
+            into: Box::new(Stands::at(doc, into)),
             reader,
         })
     }
@@ -7642,12 +9372,11 @@ impl DocSession {
     /// **A staged run, recorded**: the whole run is one history state,
     /// so one user action is one undo.
     ///
-    /// `seed` is an evaluation the run of the recorded document may
-    /// start from ([`crate::evalseam::EvalRequest::seed`]).
+    /// `seed` is what the action evaluated of the document on the way.
     fn record_run(
         &mut self,
         staged: Recorded<ProfileProgram>,
-        seed: Option<crate::evalseam::Seed>,
+        seed: Option<pncad::document::Answered>,
     ) -> OpOutcome {
         let Recorded {
             doc,
@@ -7683,9 +9412,16 @@ impl DocSession {
         self.request_eval_from(None);
     }
 
-    /// [`Self::request_eval`], the run starting from `seed` where one is
-    /// given ([`EvalRequest::seed`]).
-    fn request_eval_from(&mut self, seed: Option<crate::evalseam::Seed>) {
+    /// [`Self::request_eval`], of a document there was
+    /// ([`Self::forward_from`]).
+    fn request_eval_back(&mut self) {
+        self.request_eval();
+        self.forward_from = self.generation;
+    }
+
+    /// [`Self::request_eval`], where `seed` is what the action that made
+    /// the document evaluated of it.
+    fn request_eval_from(&mut self, seed: Option<pncad::document::Answered>) {
         // **Every route that changes the shown document passes here**,
         // which is why the range run is stopped and its reading dropped
         // here: a commit, a gesture preview, an undo, an open, a new
@@ -7701,13 +9437,22 @@ impl DocSession {
         self.derived.range = None;
         self.ranger.stop();
         self.generation = self.generation.next();
+        if self.derived.scratch.is_none() {
+            self.standing = self.generation;
+        }
         self.exhausted = None;
-        // ONE clone of the shown document per request: into the
-        // `Arc` the session keeps, then out of it into the request the
-        // seam owns. The second is the seam's vocabulary (`EvalRequest`
-        // takes a value so a worker owns its copy) and is not a
-        // retained copy — the session keeps exactly one.
-        self.requested_doc = Arc::new(self.doc().clone());
+        self.told_to_stop = false;
+        self.on_its_way = None;
+        // The shown document itself, which the session and the request share.
+        let requested = Arc::clone(self.doc_shared());
+        // Another document's results serve this one nothing.
+        if self.kept_of != requested.id() {
+            self.kept_of = requested.id();
+            self.kept = KeptResults::default();
+            self.let_go_of_trials();
+            self.bundles = crate::generation::GenerationMemo::default();
+            self.relating = crate::generation::GenerationMemo::default();
+        }
         // A door's evaluation of this document answers the names that
         // followed its takeover until this run lands
         // ([`Self::name_run`]).
@@ -7715,12 +9460,11 @@ impl DocSession {
             // The door's run answers names of the shown document only
             // where it is a run of that document: a door whose last
             // round wrote rebinds, or a run the action went on past (a
-            // label, a combine's deletes), ran on an earlier one, which
-            // the run of this one only starts from.
-            Some(seed) if **seed.answers() == *self.requested_doc => {
+            // label, a combine's deletes), ran on an earlier one.
+            Some(seed) if **seed.doc() == *requested => {
                 self.derived.seeded = Some(SeededRun {
                     generation: self.generation,
-                    doc: Arc::clone(&self.requested_doc),
+                    doc: Arc::clone(&requested),
                     evaluation: Arc::clone(seed.evaluation()),
                 });
                 Names::Seeded
@@ -7729,7 +9473,7 @@ impl DocSession {
                 .derived
                 .landed
                 .as_ref()
-                .is_some_and(|run| *run.doc == *self.requested_doc) =>
+                .is_some_and(|run| *run.doc == *requested) =>
             {
                 Names::Landed
             }
@@ -7741,24 +9485,47 @@ impl DocSession {
         // which stays true if this request is cancelled in turn.
         // An act tried on the document this one replaces answers nothing.
         self.door.cancel();
+        self.door_asked = None;
         self.certifier.cancel();
         self.trials.cancel();
         if let Some(run) = self.derived.landed.as_mut()
             && matches!(run.clearances, Clearances::Certifying)
         {
+            let run = Arc::make_mut(run);
             run.clearances = Clearances::Stopped;
+            run.settled += 1;
         }
         self.eval.submit(EvalRequest {
             generation: self.generation,
-            doc: self.requested_doc.as_ref().clone(),
+            doc: Arc::clone(&requested),
             tol: self.tol,
             resolver: self.requested_resolver.clone(),
-            seed,
+            kept: (
+                self.kept.clone(),
+                match self.derived.scratch {
+                    Some(_) => RunOf::Preview,
+                    None => RunOf::Committed,
+                },
+            ),
         });
     }
 }
 
-/// **The one `SetProgram` [`SessionOp::EditProfile`] commits**, or
+/// `of` each node that `run` has no result for yet.
+fn of_each_owed<T>(
+    run: &pncad::document::Underway<f64>,
+    of: impl Fn(RecipeNodeId) -> Option<T>,
+) -> Arc<std::collections::BTreeMap<RecipeNodeId, T>> {
+    let owed = (run.order().iter()).filter(|&&id| run.owed(id).is_some());
+    Arc::new(owed.filter_map(|&id| Some((id, of(id)?))).collect())
+}
+
+/// Whether `run` finished a body of `node`, for a picture to draw.
+fn has_a_body(run: &Evaluation<f64>, node: RecipeNodeId) -> bool {
+    !pncad::select::NodePick::bodies(run, node).is_empty()
+}
+
+/// **The one `SetProgram` [`SessionOp::EditSteps`] commits**, or
 /// `None` when it would write nothing.
 fn set_program_of(
     doc: &Doc<ProfileProgram>,
@@ -7767,16 +9534,18 @@ fn set_program_of(
     loops: Vec<LoopProgram<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
-    require_kind(doc, node, NodeKindWanted::Profile)?;
-    let Some(Node::Profile(current)) = doc.node(node) else {
-        unreachable!("`require_kind` admitted node {} as a profile", node)
+    // A path is written in the same steps, and by the same door.
+    let Some((_, current)) = sketch::steps_of(doc, node) else {
+        return Err(Refusal::NoSteps {
+            node: doc.spoken(node),
+        });
     };
     // The editor's program is an edit OF the program it loaded;
     // over any other program it would be a guess about what the
     // person meant. Compared as written and by value, so a value
     // moved since the load refuses and a unit rewrite does not.
     if sketch::written_program(doc, current) != *base {
-        return Err(Refusal::ProfileEditStale {
+        return Err(Refusal::StepsEditStale {
             node: doc.spoken(node),
         });
     }
@@ -7895,7 +9664,7 @@ type Creating = Box<
 struct Made {
     node: RecipeNodeId,
     moved: pncad::document::Moved,
-    seed: Option<crate::evalseam::Seed>,
+    seed: Option<pncad::document::Answered>,
 }
 
 /// **What a creating door's action wrote** ([`taking_over`]): the node
@@ -7903,16 +9672,15 @@ struct Made {
 struct Wrote {
     /// The node the action made, answered as the creation.
     made: RecipeNodeId,
-    /// What replaces the taken body: what a copy of it copies, and what
-    /// the product slot reads where `whole` is `None`.
+    /// What replaces the taken body: what a copy of it copies.
     replacement: RecipeNodeId,
-    /// What the product slot reads where `replacement` is several (a
-    /// pattern's family): a `⊔` over them.
+    /// What the product slot reads where the action wrote a `⊔` over
+    /// what is `listed`; `None` for `listed` itself.
     whole: Option<RecipeNodeId>,
     /// The entries a `⊔` lists in the taken body's place: one for a body
     /// or a family, one for each half of a split. No `⊔` lists a `⊔` a
     /// feature wrote.
-    listed: Vec<pncad::document::Spell<pncad::document::BodyRead<Formula>>>,
+    listed: Results,
     /// The reads the action wrote that hold the taken body's entities
     /// as themselves (a split's halves): where the kernel's takeover
     /// looks for a successor beside the body (`Recording::take_over`).
@@ -7926,9 +9694,9 @@ impl Wrote {
             made: node,
             replacement: node,
             whole: None,
-            listed: vec![pncad::document::Spell::One(
+            listed: Results::One(vec![pncad::document::Spell::One(
                 pncad::document::BodyRead::plain(Operand::Node(node)),
-            )],
+            )]),
             intact: Vec::new(),
         }
     }
@@ -7987,6 +9755,19 @@ fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
     Node::datum(Operand::Var(space), pncad::document::stand().bundle())
 }
 
+/// Insert one path ([`SessionOp::AddPath`]): it reads no node, so there
+/// is no kind to refuse here, and its program is the insert door's to
+/// judge.
+fn add_path(chain: LoopProgram<Formula>) -> Creating {
+    creating(move |run| {
+        run.insert(Node::Path(ProfileProgram {
+            loops: vec![chain],
+            ids: Vec::new(),
+            on: None,
+        }))
+    })
+}
+
 /// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so
 /// nothing is checked before the insert.
 fn add_tube(
@@ -8024,10 +9805,10 @@ fn add_hollow_tube(
 /// `read` placed into the world by the identity bundle: its copy.
 fn placed_in_world(
     run: &mut Recording<'_, ProfileProgram>,
-    read: Operand,
+    read: pncad::document::BodyRead<Formula>,
 ) -> Result<VarId, EditError> {
     let placement = run.insert(Node::place(
-        pncad::document::BodyRead::plain(read),
+        read,
         Operand::Var(VarId::WORLD),
         editor_core::stand().bundle(),
     ))?;
@@ -8037,120 +9818,58 @@ fn placed_in_world(
     Ok(copy)
 }
 
-/// **The product slot written as `bodies`**: the one body, a `⊔` of
-/// several inserted first, or nothing; the `⊔` the slot read before,
-/// where nothing else reads it, deleted in the same run — the action
-/// says what the document makes, not one more thing beside it.
-fn write_product(
-    run: &mut Recording<'_, ProfileProgram>,
-    bodies: &[Operand],
-) -> Result<(), EditError> {
-    let doc = run.doc();
-    let held = crate::world::products_own_list(doc);
-    if let Some(id) = held {
-        run.apply(DocEdit::SetProduct { product: None })?;
-        run.apply(DocEdit::DeleteNode { id })?;
-    }
-    let product = match bodies {
-        [] => None,
-        [one] => Some(one.clone()),
-        several => {
-            // A family a binder yields is spliced in whole (D10
-            // `[repetition]`).
-            let binders = run.doc().binders();
-            let entry = |read: Operand| {
-                let var = match &read {
-                    Operand::Var(var) => Some(*var),
-                    Operand::Node(id) => run.doc().outputs(*id).first().copied(),
-                    Operand::Output { node, port } => run.doc().output(*node, *port),
-                    _ => None,
-                };
-                let read = pncad::document::BodyRead::plain(read);
-                match var {
-                    Some(var) => binders.spell(run.doc(), var, read),
-                    None => pncad::document::Spell::One(read),
-                }
-            };
-            let members =
-                pncad::document::Bodies::Spelled(several.iter().cloned().map(entry).collect());
-            Some(Operand::Node(run.insert(Node::Assemble { members })?))
-        }
-    };
-    run.apply(DocEdit::SetProduct { product }).map(drop)
-}
-
-/// **What a takeover re-points** (spec §5′.3 (a)): the reads of the
-/// body `taken` along a path the picture is seen through — a `⊔`
-/// operand and the product slot — read off the committed document
+/// **What a takeover re-points** (spec §5′.3 (a)): what shows the bodies
+/// an operation reads along a path the picture is seen through — a `⊔`'s
+/// entries and the product slot — read off the committed document
 /// before the gesture's own nodes exist; or, for the re-point a person
 /// accepts ([`SessionOp::RepointPlacements`]), the placements that read
 /// it. No feature gesture re-points a placement's source (Ev, PR 6353).
+///
+/// Which entries change, and where the result goes, is
+/// [`crate::lists::Plan`]'s.
 struct Takeover {
-    /// The body taken over.
-    taken: Option<VarId>,
+    /// What the lists become.
+    plan: Plan,
     /// The sources redefined onto the result: empty but for the
     /// accepted re-point ([`Takeover::source`]), which asks only
     /// [`Self::stranded_pick`] of it.
     sources: Vec<VarId>,
-    /// Each `⊔` operand reading `taken` whole, by node and seat.
-    operands: Vec<(RecipeNodeId, OperandSlot)>,
-    /// Whether the product slot reads `taken` itself.
-    product: bool,
     /// What the kernel's takeover reads the result's table under
-    /// ([`DocSession::unchecked_takeover`]).
+    /// ([`DocSession::takeover_of`]).
     reads: TakeoverReads,
-    /// Other bodies whose `⊔` seats the action drops once it has taken
-    /// these over: a combine's other operands, whose material is in the
-    /// result ([`DocSession::combine_in_world`]).
-    dropped: Vec<VarId>,
 }
 
 impl Takeover {
     /// The takeover of no body: it re-points nothing.
     fn nothing() -> Self {
         Self {
-            taken: None,
+            plan: Plan::default(),
             sources: Vec::new(),
-            operands: Vec::new(),
-            product: false,
             reads: TakeoverReads::default(),
-            dropped: Vec::new(),
         }
     }
 
-    /// The takeover of the body `read` names in `doc`.
-    fn of(doc: &Doc<ProfileProgram>, read: &Operand) -> Self {
-        Self::of_var(doc, crate::world::read_var(doc, read))
-    }
-
-    /// The takeover of `taken` in `doc`: its `⊔` seats and the product
-    /// slot.
-    fn of_var(doc: &Doc<ProfileProgram>, taken: Option<VarId>) -> Self {
-        let Some(var) = taken else {
-            return Self::nothing();
-        };
+    /// The takeover of the bodies `reads` read in `doc`, by an operation
+    /// that `makes` its result of them.
+    fn of<'r>(
+        doc: &Doc<ProfileProgram>,
+        reads: impl IntoIterator<Item = &'r pncad::document::BodyRead<Formula>>,
+        makes: Makes,
+        home: Option<VarId>,
+    ) -> Self {
         Self {
-            taken,
-            operands: assemble_seats(doc, var),
-            product: doc.product() == Some(var),
+            plan: Plan::of(doc, reads, makes, home),
             ..Self::nothing()
         }
     }
 
     /// **The redefinition of `source`**: the source to be redefined, and
     /// nothing else.
-    fn source(doc: &Doc<ProfileProgram>, source: VarId) -> Self {
+    fn source(source: VarId) -> Self {
         Self {
-            taken: Some(doc.through_sources(source).read),
             sources: vec![source],
             ..Self::nothing()
         }
-    }
-
-    /// Whether nothing reads the body along a seen path: it is drawn
-    /// itself, or not at all.
-    fn is_empty(&self) -> bool {
-        self.sources.is_empty() && self.operands.is_empty() && !self.product
     }
 
     /// **The takeover refuses where it would strand a pick**
@@ -8209,10 +9928,11 @@ impl Takeover {
             }
             copied.into_iter().chain(held.of.iter().copied()).collect()
         };
-        for &(union, _) in &self.operands {
+        for rewrite in &self.plan.lists {
+            let (union, taken) = (rewrite.list, &rewrite.changed);
             let outputs = doc.outputs(union);
             let through = picks.iter().find(|(_, held)| {
-                self.taken.is_some_and(|taken| held.of.contains(&taken))
+                taken.iter().any(|taken| held.of.contains(taken))
                     && reads(held).iter().any(|var| outputs.contains(var))
             });
             if let Some(&(pick, _)) = through {
@@ -8223,14 +9943,15 @@ impl Takeover {
     }
 
     /// **Re-point every reader to what the action `wrote`** (A10), in the
-    /// action that authored it: a `⊔` lists it in the body's place, each
-    /// body it became an entry of its own, and the product slot reads it,
-    /// through the slot door, the `whole` where there is one; and, for the accepted re-point alone, each placement
-    /// of the body copies `replacement` in its place through the kernel's
-    /// takeover (`Recording::take_over`), asked about the `intact` reads
-    /// beside the body, which rebinds what read the copy where the
-    /// result carries its names, and answers where they moved for the
-    /// picks `held` says are held outside the document.
+    /// action that authored it: each `⊔` lists it as the plan says, each
+    /// body it became an entry of its own, and the product slot reads
+    /// what is listed, or the `whole` where that is all it reads; and, for the
+    /// accepted re-point alone, each placement of the body copies
+    /// `replacement` in its place through the kernel's takeover
+    /// (`Recording::take_over`), asked about the `intact` reads beside the
+    /// body, which rebinds what read the copy where the result carries its
+    /// names, and answers where they moved for the picks `held` says are
+    /// held outside the document.
     ///
     /// The `⊔` and product re-points come first, so the takeover reads
     /// the document as the action leaves it.
@@ -8247,46 +9968,18 @@ impl Takeover {
             listed,
             intact,
         } = wrote;
-        let one = whole.unwrap_or(replacement);
-        match &listed[..] {
-            [pncad::document::Spell::One(entry)] => {
-                for (node, seat) in self.operands {
-                    run.apply(DocEdit::SetParam {
-                        node,
-                        slot: SlotId::Operand(seat),
-                        value: pncad::document::SlotValue::Read(entry.read.clone()),
-                        fresh: Vec::new(),
-                    })?;
-                }
-            }
-            several => {
-                let nodes: std::collections::BTreeSet<RecipeNodeId> =
-                    self.operands.iter().map(|&(node, _)| node).collect();
-                for node in nodes {
-                    let entries = editor_core::continuation::spelled(run.doc(), node)
-                        .unwrap_or_else(|| unreachable!("a seat of a spelled list"));
-                    let entries = entries
-                        .into_iter()
-                        .enumerate()
-                        .flat_map(|(i, (_, authored))| {
-                            if self.operands.contains(&(node, OperandSlot::Member(i))) {
-                                several.to_vec()
-                            } else {
-                                vec![authored]
-                            }
-                        })
-                        .collect();
-                    run.apply(DocEdit::SetMembers {
-                        node,
-                        members: pncad::document::Bodies::Spelled(entries),
-                    })?;
-                }
-            }
+        let alone = self.plan.slot_is_the_result();
+        for rewrite in self.plan.lists {
+            let members = crate::lists::written(rewrite.pieces, &listed);
+            crate::lists::set_list(run, rewrite.list, members)?;
         }
-        if self.product {
-            run.apply(DocEdit::SetProduct {
-                product: Some(one.into()),
-            })?;
+        if let Some(pieces) = self.plan.slot {
+            let listed = match whole.filter(|_| alone) {
+                Some(whole) => Results::One(vec![crate::lists::listing(run.doc(), whole.into())]),
+                None => listed,
+            };
+            let list = crate::lists::written(pieces, &listed);
+            crate::lists::write_product(run, list.into_iter().map(Into::into).collect())?;
         }
         let mut taken = run.take_over(
             &self.sources,
@@ -8298,16 +9991,10 @@ impl Takeover {
                 &crate::evalseam::options(&self.reads.resolver),
                 &pncad::document::CancelToken::new(),
             ),
-            self.reads.prior.as_deref(),
+            self.reads.kept.as_ref(),
             held,
         )?;
-        for var in self.dropped {
-            drop_seats(run, var)?;
-        }
-        // The door's run, which carries the document it ran on and the
-        // resolver it ran under: the seed the run of the recorded document
-        // starts from.
-        let seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        let seed = taken.evaluation.take();
         Ok(Made {
             node: made,
             moved: taken.moved,
@@ -8359,68 +10046,16 @@ fn spliced(
     })
 }
 
-/// **The `⊔` seats reading `var` whole**, by node and seat, in document
-/// order ([`editor_core::continuation::spelled`]).
-fn assemble_seats(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<(RecipeNodeId, OperandSlot)> {
-    doc.ids()
-        .into_iter()
-        .filter(|&id| matches!(doc.node(id), Some(Node::Assemble { .. })))
-        .filter_map(|id| Some((id, editor_core::continuation::spelled(doc, id)?)))
-        .flat_map(|(id, members)| {
-            members
-                .into_iter()
-                .enumerate()
-                .filter(|(_, (stored, _))| {
-                    matches!(stored, pncad::document::Spell::One(one)
-                        if one.read == var && !one.is_indexed())
-                })
-                .map(move |(i, _)| (id, OperandSlot::Member(i)))
-        })
-        .collect()
-}
-
-/// **Every `⊔` seat reading `var` whole dropped from its list**, the rest
-/// as written ([`DocEdit::SetMembers`]).
-fn drop_seats(run: &mut Recording<'_, ProfileProgram>, var: VarId) -> Result<(), EditError> {
-    let doc = run.doc();
-    let nodes: std::collections::BTreeSet<RecipeNodeId> = assemble_seats(doc, var)
-        .into_iter()
-        .map(|(node, _)| node)
-        .collect();
-    let written: Vec<_> = nodes
-        .into_iter()
-        .filter_map(|node| {
-            let kept = editor_core::continuation::spelled(doc, node)?
-                .into_iter()
-                .filter(|(stored, _)| {
-                    !matches!(stored, pncad::document::Spell::One(one)
-                        if one.read == var && !one.is_indexed())
-                })
-                .map(|(_, authored)| authored)
-                .collect();
-            Some((node, kept))
-        })
-        .collect();
-    for (node, members) in written {
-        run.apply(DocEdit::SetMembers {
-            node,
-            members: pncad::document::Bodies::Spelled(members),
-        })?;
-    }
-    Ok(())
-}
-
 /// **What a takeover reads the result's table under**: the session's
-/// evaluation options, and its landed run as the memo
-/// ([`DocSession::takeover`]). The default (no resolver, no memo) is a
+/// evaluation options, over the document's kept results
+/// ([`DocSession::takeover`]). The default (no resolver, no results) is a
 /// [`Takeover`]'s until the session gives it its own.
 #[derive(Default, Clone)]
 struct TakeoverReads {
     /// The resolver the door's evaluation runs under: its options are
-    /// this resolver's ([`crate::evalseam::options`]), and its seed
-    /// carries it ([`crate::evalseam::Seed`]).
+    /// this resolver's ([`crate::evalseam::options`]).
     resolver: Option<Arc<dyn PartResolver>>,
-    prior: Option<Arc<Evaluation<f64>>>,
+    kept: Option<KeptResults<f64>>,
 }
 
 /// **The body `node` defines, as a read**: its first `Body` output (a
@@ -8474,15 +10109,19 @@ fn insert_boolean(
 }
 
 /// **`made`'s outputs added to `binder`'s yields**, after what it yields
-/// already ([`DocEdit::yielding_more`]); answers `made`.
+/// already ([`DocEdit::yielding_more`]); answers `made`, each output a
+/// family a list splices in.
 fn yield_outputs(
     run: &mut Recording<'_, ProfileProgram>,
     binder: VarId,
     made: RecipeNodeId,
-) -> Result<RecipeNodeId, EditError> {
+) -> Result<Wrote, EditError> {
     let outputs = run.doc().outputs(made);
     run.apply(DocEdit::yielding_more(run.doc(), binder, &outputs))?;
-    Ok(made)
+    Ok(Wrote {
+        listed: Results::EachMember(outputs.into_iter().map(Operand::Var).collect()),
+        ..Wrote::one(made)
+    })
 }
 
 /// **The binder the family `read` reads is yielded from, and its
@@ -8494,9 +10133,32 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
+/// The edit that gives `var` the value `value`: an index's count is
+/// redefined, and a free variable's value written.
+fn value_edit(doc: &Doc<ProfileProgram>, var: VarId, value: SlotValue) -> DocEdit<ProfileProgram> {
+    let count = match value {
+        SlotValue::Count(count) => props::index_count_edit(doc, var, Formula::count(count)),
+        _ => None,
+    };
+    count.unwrap_or_else(|| props::variable_edit(var, value))
+}
+
+/// **The binder a pattern of `read` repeats in** ([`combine::KeyBinder`]): over
+/// the keys of the family that `read` reads, and over none for one body.
+pub(crate) fn keys_of(
+    doc: &Doc<ProfileProgram>,
+    read: &Operand,
+) -> Result<combine::KeyBinder, pncad::document::DimensionError> {
+    let indices = family_binder(doc, read).map(|(_, indices)| indices);
+    combine::KeyBinder::family(doc, &indices.unwrap_or_default())
+}
+
 /// **`read` at the member its binder's own `indices` name**, `xs[k]`;
 /// `read` as it is with none.
-fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Formula> {
+fn member_at(
+    read: Operand,
+    indices: &[impl pncad::pattern::IndexRead],
+) -> pncad::document::BodyRead<Formula> {
     if indices.is_empty() {
         pncad::document::BodyRead::plain(read)
     } else {
@@ -8504,7 +10166,7 @@ fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Form
             read,
             indices
                 .iter()
-                .map(|&at| Formula::var(at, pncad::document::Dimension::Count))
+                .map(pncad::pattern::IndexRead::count_read)
                 .collect(),
         )
     }
@@ -8566,7 +10228,7 @@ pub(crate) fn repoint_refusal(
             read: Box::new(onto),
         });
     };
-    Takeover::source(doc, source).stranded_pick(doc)?;
+    Takeover::source(source).stranded_pick(doc)?;
     doc.apply(
         &DocEdit::DefineVar {
             var: source.into(),
@@ -8587,23 +10249,12 @@ fn splice_families(
     doc: &Doc<ProfileProgram>,
     node: pncad::document::AuthoredNode,
 ) -> pncad::document::AuthoredNode {
-    type Entry = pncad::document::Spell<pncad::document::BodyRead<Formula>>;
-    let binders = doc.binders();
-    let spell = |entries: Vec<Entry>| -> Vec<Entry> {
+    let spell = |entries: Vec<crate::lists::Written>| -> Vec<crate::lists::Written> {
         entries
             .into_iter()
             .map(|entry| match entry {
                 pncad::document::Spell::One(read) if !read.is_indexed() => {
-                    let var = match &read.read {
-                        Operand::Var(var) => Some(*var),
-                        Operand::Node(id) => doc.outputs(*id).first().copied(),
-                        Operand::Output { node, port } => doc.output(*node, *port),
-                        _ => None,
-                    };
-                    match var {
-                        Some(var) => binders.spell(doc, var, read),
-                        None => pncad::document::Spell::One(read),
-                    }
+                    crate::lists::listing(doc, read.read)
                 }
                 other => other,
             })
@@ -8650,6 +10301,15 @@ pub(crate) fn as_body(doc: &Doc<ProfileProgram>, read: Operand) -> Operand {
     }
 }
 
+/// How a combine of `spec` makes its result of what it reads.
+fn makes_of(spec: &BooleanSpec) -> Makes {
+    match spec {
+        BooleanSpec::Union(_) => Makes::Joined,
+        BooleanSpec::Intersect(_) => Makes::Shared,
+        BooleanSpec::Subtract { .. } => Makes::Cut,
+    }
+}
+
 /// **The spaces `operands` stand in**, each once, in the operands'
 /// order. An operand in no space adds none.
 fn spaces_of(
@@ -8668,6 +10328,33 @@ fn spaces_of(
     spaces
 }
 
+/// **Whether bringing `operands` into the space `home` would move one
+/// that is held where it stands**, read off the document: a placement
+/// whose own bundle reads the space it would leave
+/// ([`target_change_held`]), or one that the product reads, which holds
+/// only bodies in the world. No combine of them lands in `home`.
+fn held_out_of(
+    doc: &Doc<ProfileProgram>,
+    operands: &[pncad::document::BodyRead<Formula>],
+    home: VarId,
+) -> bool {
+    operands
+        .iter()
+        .filter(|operand| {
+            doc.operand_space(&operand.read)
+                .is_some_and(|space| space != home)
+        })
+        .any(|operand| match combined(doc, operand) {
+            Combined::Moves(placement) => {
+                target_change_held(doc, placement, PlaceTarget::space(home)).is_err()
+                    || home != VarId::WORLD
+                        && crate::world::read_var(doc, &operand.read)
+                            .is_some_and(|read| crate::world::product_read_of(doc, read).is_some())
+            }
+            Combined::Body | Combined::Unread => false,
+        })
+}
+
 /// **The operands a subtract once per member relates**: the family
 /// whole, whose placement is what brings its members along, and the
 /// tools of `each`, the subtract of one member.
@@ -8684,8 +10371,10 @@ fn family_operands(
 /// `home`** (D10 `[placement.spaces]`): each copy or family standing in
 /// another space moved there, then each other operand still standing
 /// elsewhere placed there — after the moves, since a body built on a
-/// moved copy goes with it. An operand spelled twice is related once. An
-/// operand in no space is left as it is, for the edit door to refuse.
+/// moved copy goes with it. They are written in the order the operands were
+/// made in, not picked, so that a refusal names the same one whatever the
+/// picks. An operand spelled twice is related once. An operand in no space
+/// is left as it is, for the edit door to refuse.
 ///
 /// The one reading of what a press writes: the control names these and
 /// the door writes these.
@@ -8699,9 +10388,12 @@ fn relations(
         doc.operand_space(&operand.read)
             .is_some_and(|space| space != home)
     };
+    let mut operands: Vec<_> = operands.iter().collect();
+    operands
+        .sort_by_key(|operand| crate::world::read_output(doc, &operand.read).map(|(node, _)| node));
     let mut relates: Vec<Relation> = Vec::new();
     let mut moved = Recording::start(doc, tol);
-    for operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
+    for &operand in operands.iter().filter(|operand| elsewhere(doc, operand)) {
         if let Combined::Moves(placement) = combined(doc, operand) {
             let relation = Relation::Move {
                 placement,
@@ -8714,7 +10406,7 @@ fn relations(
             }
         }
     }
-    for operand in operands
+    for &operand in operands
         .iter()
         .filter(|operand| elsewhere(moved.doc(), operand))
     {
@@ -8788,8 +10480,7 @@ fn combined(doc: &Doc<ProfileProgram>, operand: &pncad::document::BodyRead<Formu
 fn in_the_product(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> StillReads {
     let held: Vec<RecipeNodeId> = crate::world::product_reads(doc)
         .into_iter()
-        .filter_map(|var| doc.defined_by(var))
-        .map(|(held, _)| held)
+        .filter_map(|var| doc.operation_of(var))
         .collect();
     let built = if held.contains(&node) {
         None
@@ -8837,7 +10528,7 @@ fn each_label(doc: &Doc<ProfileProgram>, each: &EachMember) -> String {
 pub struct CombineOffer {
     /// The control's words where the press writes placements, every one
     /// named; `None` where its operands share a space. Where nothing
-    /// lands, the words of the press into the first operand's space.
+    /// lands, the words of the press into the space it would choose first.
     pub commit: Option<String>,
     /// That the operands are in several spaces, where they are, each
     /// named.
@@ -8891,10 +10582,11 @@ fn target_change_held(
     Err(Refusal::TargetHeld {
         copy: doc.spoken(placement),
         placement,
-        space: Box::new(doc.spoken_space(space)),
+        space: Box::new(Stands::at(doc, space)),
         reading,
+        button: crate::spaces::remove_readers(doc, reading, space).into(),
         into: match target {
-            PlaceTarget::Space(into) => Some(Box::new(doc.spoken_space(into))),
+            PlaceTarget::Space(into) => Some(Box::new(Stands::at(doc, into))),
             PlaceTarget::NewSpace => None,
         },
         target,
@@ -9018,20 +10710,173 @@ pub(crate) fn retarget(
     Ok(())
 }
 
-/// **A scratch document evaluated as its commit would be**, over the run
-/// `prior`: what every act tried before it is offered is judged by.
+/// The loft [`SessionOp::AddLoft`] inserts.
+fn loft_node(
+    first: RecipeNodeId,
+    then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+    matching: pncad::document::LoftMatch<Formula>,
+    v_degree: Formula,
+) -> Node<ProfileProgram<Formula>, Formula> {
+    Node::Loft {
+        first: first.into(),
+        first_id: None,
+        then: then
+            .into_iter()
+            .map(|(profile, station)| pncad::document::LoftSection {
+                id: None,
+                profile: profile.into(),
+                station,
+            })
+            .collect(),
+        matching,
+        v_degree,
+    }
+}
+
+/// **The loft `node` re-stated with `matching`**
+/// ([`SessionOp::SetLoftMatch`]): each section and station as it is, by
+/// the variables it reads.
 ///
 /// # Errors
 ///
-/// The history's refusal, where it cannot hold `doc`.
-fn run_as_committed(
+/// The edit door's own, for a node that is no loft.
+fn loft_match_edit(
     doc: &Doc<ProfileProgram>,
-    prior: Option<&Evaluation<f64>>,
+    node: RecipeNodeId,
+    matching: pncad::document::LoftMatch<Formula>,
+) -> Result<DocEdit<ProfileProgram>, Refusal> {
+    use pncad::document::StationMove as M;
+    let Some(Node::Loft {
+        first,
+        first_id,
+        then,
+        ..
+    }) = doc.node(node)
+    else {
+        let node = doc.spoken(node);
+        let error = pncad::document::EditError::SetLoftSectionsOnNonLoft { node };
+        return Err(Refusal::Edit(Box::new(error)));
+    };
+    let then = then
+        .iter()
+        .map(|section| pncad::document::LoftSection {
+            id: section.id,
+            profile: Operand::Var(section.profile),
+            station: (section.station.iter())
+                .map(|step| match *step {
+                    M::Slide { along, by } => M::Slide {
+                        along,
+                        by: Formula::var(by, Dimension::Length),
+                    },
+                    M::Spin { about, by } => M::Spin {
+                        about,
+                        by: Formula::var(by, Dimension::Angle),
+                    },
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(DocEdit::SetLoftSections {
+        node,
+        first: Operand::Var(*first),
+        first_id: *first_id,
+        then,
+        matching,
+        fresh: Vec::new(),
+    })
+}
+
+/// Whether the loft `node` is as [`loft_match_edit`] re-stated it: the
+/// match it has, under the sections it has.
+fn loft_stands(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    first: &Operand,
+    then: &[pncad::document::LoftSection<Operand, Formula>],
+    matching: &pncad::document::LoftMatch<Formula>,
+) -> bool {
+    let has = crate::loftmatch::MatchDraft::of(doc, node).and_then(|has| has.stated(None).ok());
+    has.as_ref() == Some(matching)
+        && loft_match_edit(doc, node, matching.clone()).is_ok_and(|as_is| {
+            matches!(as_is, DocEdit::SetLoftSections { first: f, then: t, .. }
+                if f == *first && t == then)
+        })
+}
+
+/// Whether the history could hold `doc`, a scratch document, as the commit of
+/// what is tried on it asks.
+///
+/// # Errors
+///
+/// The history's refusal.
+fn savable(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
+    pncad::workspace::history::Version::of(doc, tol)
+        .map(drop)
+        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
+}
+
+/// **A scratch document run whole**, over the results that the document's runs
+/// keep ([`RunOf::Trial`]): what every act tried before it is offered is judged
+/// by. What it makes serves the act once it is pressed, for as long as `kept`
+/// is held ([`KeptResults::trying`]). The run is handed on as it ended, whole
+/// or stopped: whether a stop refuses the act is for what the act reads to
+/// say.
+fn try_out(
+    doc: &Doc<ProfileProgram>,
+    kept: &KeptResults<f64>,
     (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
     tol: Tol,
-) -> Result<Evaluation<f64>, pncad::workspace::WorkspaceError> {
-    pncad::workspace::history::Version::of(doc, tol)?;
-    Ok(pncad::document::evaluate(doc, prior, cancel, options, tol))
+) -> Ran {
+    let watch = pncad::document::RunWatch::new();
+    pncad::document::evaluate_kept(doc, (kept, RunOf::Trial), cancel, options, &watch, tol)
+}
+
+/// A scratch document's run, as it ended.
+type Ran = Result<Evaluation<f64>, pncad::document::Underway<f64>>;
+
+/// The refusal of a trial that reads every node of its document, of a run
+/// that stopped.
+fn stopped(run: pncad::document::Underway<f64>) -> Refusal {
+    Refusal::Stopped(run.into())
+}
+
+/// **What `node` of `scratch` reads of `doc`**, the document `scratch` was
+/// recorded over: the nodes it added are not of `doc`, and each stands
+/// for what it reads.
+fn reads_in(
+    doc: &Doc<ProfileProgram>,
+    scratch: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> Vec<RecipeNodeId> {
+    let mut reads = Vec::new();
+    let mut next = scratch.upstream(node);
+    while let Some(id) = next.pop() {
+        if doc.node(id).is_none() {
+            next.extend(scratch.upstream(id));
+        } else if !reads.contains(&id) {
+            reads.push(id);
+        }
+    }
+    reads
+}
+
+/// **What `placement` would read once it held `constraints` in
+/// `target`**, the bundle staged as the commit writes it
+/// ([`bundle_run`]).
+///
+/// # Errors
+///
+/// The document's refusal of the bundle.
+pub(crate) fn staged_reads(
+    doc: &Doc<ProfileProgram>,
+    placement: RecipeNodeId,
+    target: &PlaceTarget,
+    constraints: Vec<pncad::document::Constraint<Formula>>,
+    tol: Tol,
+) -> Result<Vec<RecipeNodeId>, EditError> {
+    let mut run = Recording::start(doc, tol);
+    bundle_run(&mut run, placement, target, constraints)?;
+    Ok(reads_in(doc, run.doc(), placement))
 }
 
 /// **One placement of what `read` reads into `into`, by the identity
@@ -9090,7 +10935,7 @@ pub struct SketchTrace {
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
-    /// Nothing has landed to read the trace against.
+    /// No run that names can be read against has landed, as while one goes on.
     Unevaluated,
     /// The trace's own refusal: the plane misses the face, the carrier
     /// has no closed form, or a read refused (the face drawn on is no
@@ -9098,6 +10943,8 @@ pub enum SketchTraceFault {
     Trace(Arc<pncad::trace::SketchTraceError>),
     /// A pick is read in no one body ([`Refusal::PickedMember`]).
     Picked(Arc<Refusal>),
+    /// The run that works out where the profile stands stopped before it.
+    Stopped(pncad::document::Stopped),
 }
 
 impl pncad::document::Say for SketchTraceFault {
@@ -9108,9 +10955,10 @@ impl pncad::document::Say for SketchTraceFault {
     ) -> core::fmt::Result {
         use pncad::document::{Said, say};
         match self {
-            Self::Unevaluated => say!(out, "the document has not been evaluated yet"),
+            Self::Unevaluated => say!(out, crate::nodes::Waits::RUN),
             Self::Trace(e) => say!(out, Said(&**e, by)),
             Self::Picked(refusal) => say!(out, refusal.said(by, None)),
+            Self::Stopped(stopped) => say!(out, Refusal::Stopped(*stopped).said(by, None)),
         }
     }
 }
@@ -9237,9 +11085,8 @@ pub(crate) fn read_selection(
         (true, true) => None,
         (false, _) => {
             let body = crate::combine::drawn_member(doc, reader, read, at)?;
-            let member = crate::world::members_of(doc, body.node())?
-                .into_iter()
-                .nth(usize::try_from(body.body()).ok()?)?
+            let (_, at) = crate::world::seat_member(doc, body.node(), body.body())?;
+            let member = at
                 .into_iter()
                 .map(|value| u32::try_from(value).ok())
                 .collect::<Option<Vec<u32>>>()?;
@@ -9278,6 +11125,16 @@ pub(crate) fn read_faces(
         Some((on, name))
     });
     combine::face_pair(doc, [a?, b?])
+}
+
+/// The operations whose bodies the faces of `pair` are on, a family's
+/// member by the operation that places it. A face on a read that no
+/// operation makes waits for none: its measure refuses it over any run.
+fn nodes_of(
+    doc: &Doc<ProfileProgram>,
+    pair: &combine::FacePair,
+) -> impl Iterator<Item = RecipeNodeId> {
+    (pair.iter()).filter_map(|(read, _)| doc.operation_of(*read))
 }
 
 /// Whether `var` is a family: read whole, it is every member.
@@ -9350,15 +11207,24 @@ pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32
 fn space_evaluation<'a>(derived: &'a Derived, history: &History) -> Option<&'a Evaluation<f64>> {
     let run = derived.landed.as_ref()?;
     let committed = history.doc();
-    let shown = derived.scratch.as_ref().unwrap_or(committed);
+    let shown = derived.scratch.as_deref().unwrap_or(committed);
     (*run.doc == *committed || *run.doc == *shown).then(|| run.evaluation.as_ref())
 }
 
-/// [`DocSession::require_placeable`], in `doc`.
-fn placeable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
-    let copies =
-        crate::world::read_output(doc, read).is_some_and(|(node, _)| moves_copies(doc, node));
-    if copies && admits_read(doc, read, NodeKindWanted::Instances) {
+/// The refusal of a family where one body is read; `None` where `read` reads
+/// none.
+fn several_bodies(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Refusal> {
+    let (node, _) = crate::world::read_output(doc, read)?;
+    admits_read(doc, read, NodeKindWanted::Instances).then(|| Refusal::SeveralBodies {
+        node: doc.spoken(node),
+    })
+}
+
+/// **The gate of what reads a family member by member**, as a pattern of it
+/// and the product's door do: one body, or any family, whatever made its
+/// members, since each is read by its keys ([`family_binder`]).
+fn repeatable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
+    if family_binder(doc, read).is_some() {
         return Ok(());
     }
     required_read(doc, read, NodeKindWanted::Body)
@@ -9402,6 +11268,21 @@ fn face_named(
     )?;
     let name = eval.table(read)?.name_of(&entity)?.clone();
     Some((read, entity, name))
+}
+
+/// **The report of a landing whose checks are not in**: no finding, and
+/// every check that is not off pending.
+fn owed_report(doc: &Doc<ProfileProgram>) -> ChecksReport {
+    let cfg = crate::evalseam::checks_config();
+    let (skipped, pending) = CheckId::ALL
+        .into_iter()
+        .partition(|&check| cfg.severity(check) == pncad::document::Severity::Off);
+    ChecksReport {
+        document: doc.id(),
+        findings: Vec::new(),
+        skipped,
+        pending,
+    }
 }
 
 /// **Whether a landed run holds a clearance requirement the certifying
@@ -9491,6 +11372,7 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
         | Node::Fillet { .. }
         | Node::Chamfer { .. }
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Subtract { .. }
@@ -9521,11 +11403,10 @@ pub enum Backing {
 /// a second time here.
 ///
 /// The `_` arms, one reason each: `tol` is `Tol(())`, a ZST with
-/// no content to print; `eval`, `door`, `certifier` and `ranger` are `dyn`
-/// services and implement no `Debug`; `requested_doc` is a whole recipe
-/// DAG; and `display` is
-/// not derived from the document, is as large as the document's hidden
-/// and moved sets, and has its own [`DocSession::display`] door to be
+/// no content to print; `eval`, `checker`, `door`, `certifier` and `ranger` are `dyn`
+/// services and implement no `Debug`; `kept_proofs` is every row's cut of
+/// the document; and `display` is not derived from
+/// the document, is as large as the document's hidden and moved sets, and has its own [`DocSession::display`] door to be
 /// dumped through.
 ///
 /// Three carried fields are summaries and each says so where it
@@ -9541,20 +11422,27 @@ impl core::fmt::Debug for DocSession {
             tol: _,
             gesture,
             eval: _,
+            retired: _,
+            checker: _,
             door: _,
+            kept_proofs: _,
             certifier: _,
             ranger: _,
             range_runs,
             generation,
             exhausted,
-            requested_doc: _,
+            told_to_stop,
             requested_resolver: _,
             derived,
+            kept,
+            trying: _,
+            kept_of: _,
             backing,
             display: _,
             landed_withdrawals: _,
             held_layout: _,
             landed_layout: _,
+            landed_inserts: _,
             inserts: _,
             presses: _,
             stepped: _,
@@ -9571,28 +11459,46 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             pairs: _,
             bundles: _,
+            standing: _,
             combines: _,
+            rehearsals: _,
+            steps: _,
+            draft_reads: _,
             proposals: _,
             trials: _,
             unanswered: _,
             trial_bench: _,
             product_acts: _,
             own_spaces: _,
+            lofts: _,
+            bends: _,
             into_world: _,
+            display_view: _,
+            graph: _,
+            toggles: _,
+            drawn_alike: _,
+            axis_lines: _,
             asked: _,
             ways_out: _,
             relating: _,
             landing: _,
+            forward_from: _,
+            door_asked: _,
+            on_its_way: _,
+            shows_part_way: _,
+            awaited: _,
         } = self;
         f.debug_struct("DocSession")
             .field("range_runs", range_runs)
             .field("generation", generation)
             .field("exhausted", exhausted)
+            .field("told_to_stop", told_to_stop)
             .field("states", &history.len())
             .field(
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
+            .field("kept", kept)
             .field("backing", backing)
             .field(
                 "resolver",
@@ -9620,8 +11526,8 @@ mod tests {
     use pncad::geom_core::Tol;
 
     /// **An action that swallows a refusal commits nothing.** The
-    /// action lands a square profile, has a degenerate one refused (a
-    /// zero-radius circle), ignores the refusal, lands a second square and
+    /// action lands a square profile, has another refused (a circle split
+    /// into one arc), ignores the refusal, lands a second square and
     /// answers success; the door still refuses the whole action, so
     /// neither square is committed. This reds if the run goes on past a
     /// refusal, which would commit the two squares around it.
@@ -9633,20 +11539,19 @@ mod tests {
         let before = session.history().len();
         let outcome = session.commit_run(|run| {
             run.insert(square())?;
-            // A chain that never closes: the lattice refuses it.
-            let degenerate = crate::sketch::path_program(
-                &[
-                    pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
-                    pncad::profile::Step::LineTo(pncad::profile::Target::Point(
-                        pncad::geom_core::Point2::new(0.01, 0.0),
-                    )),
-                ],
+            let one_arc = crate::sketch::path_program(
+                &[pncad::profile::Step::CircleSplit {
+                    centre: pncad::geom_core::Point2::origin(),
+                    radius: 0.01,
+                    n: 1,
+                    phase: 0.0,
+                }],
                 crate::props::Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("an unclosed chain lowers");
+            .expect("a split circle lowers");
             let _ = run.insert(Node::Profile(ProfileProgram {
-                loops: vec![degenerate],
+                loops: vec![one_arc],
                 ids: Vec::new(),
                 on: None,
             }));
@@ -9803,6 +11708,22 @@ mod tests {
         );
     }
 
+    /// **A verdict of the selection holds the document it was asked over**,
+    /// and copies none: one is taken in every frame.
+    ///
+    /// *Red if* judging the selection clones the document.
+    #[test]
+    fn judging_the_selection_copies_no_document() {
+        let tol = Tol::witness();
+        let doc = pncad::document::Doc::empty_derived("idle", tol);
+        let mut session = super::DocSession::inline(doc, tol);
+        session.pump();
+        session.pump();
+        let landed = Arc::clone(&session.derived.landed.as_ref().expect("landed").doc);
+        let (_, _, asked) = session.derived.verdict.as_ref().expect("a verdict");
+        assert!(Arc::ptr_eq(asked.as_ref().expect("a document"), &landed));
+    }
+
     /// **The hide admission is asked of the document the op reads, not
     /// of the one the graph is drawn from**: an instance deleted since
     /// the last landing still has a node row, and the answer for it is
@@ -9849,6 +11770,414 @@ mod tests {
             .to_string();
         assert_eq!(said, got);
         assert_eq!(said, "node is not in the document");
+    }
+
+    /// **A reader waits for the nodes it names, and for no other**: over
+    /// a run that has the result of one block of two, a reader of that
+    /// block is handed the run and a reader of the other waits. Red if the
+    /// door answers for the run as a whole, or hands out one that the
+    /// reader's own node is missing from.
+    #[test]
+    fn a_reader_waits_for_the_nodes_it_names_alone() {
+        use crate::nodes::Waits;
+        let tol = Tol::witness();
+        let (doc, [left, right], _) = crate::test_support::two_blocks_apart(tol);
+        let (mut session, paced) = held_at(doc, tol, right);
+        assert!(session.run_for([left]).is_ok(), "its result is in");
+        let waits = Some(Waits::Node {
+            node: right,
+            owed: pncad::document::Owed::Running,
+        });
+        assert_eq!(session.run_for([right]).err(), waits);
+        assert_eq!(session.run_for([left, right]).err(), waits);
+        assert_eq!(session.whole_waits(), waits, "so does a reader of them all");
+
+        paced.hold(None);
+        session.pump();
+        assert!(session.run_for([left, right]).is_ok(), "the whole run");
+        assert_eq!(session.whole_waits(), None);
+    }
+
+    /// **A draft that no frame changes is staged once**: to ask what it
+    /// reads is to apply its bundle to the whole document, and the panel
+    /// asks every frame, while a name is typed as well. Red if
+    /// [`DocSession::draft_reads`] stages it again for the same draft and
+    /// document, or keeps the answer past either.
+    #[test]
+    fn what_a_draft_reads_is_kept_while_nothing_changes() {
+        use crate::placement::PlacementEditor;
+        use editor_core::test_support::derivations;
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("draft-kept", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let space = session
+            .committed_doc()
+            .node_space(block)
+            .expect("in a space");
+        let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+        session.pump();
+        let seated = made.made.expect("a datum");
+        let mut tool = PlacementEditor::edit(session.committed_doc(), seated).expect("opens");
+        let staged = |session: &DocSession, tool: &PlacementEditor| {
+            derivations(|| assert!(session.run_for_draft(tool).is_ok())) > 0
+        };
+        assert!(staged(&session, &tool), "the premise");
+        assert!(!staged(&session, &tool), "asked again");
+        tool.add_mate(pncad::document::VarKind::Plane);
+        assert!(staged(&session, &tool), "the draft changed");
+        assert!(!staged(&session, &tool), "asked again");
+        let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+        assert!(made.refusal.is_none());
+        session.pump();
+        assert!(staged(&session, &tool), "the document changed");
+    }
+
+    /// A session on `doc` whose first run has come to `node`, and goes no
+    /// further until the evaluator lets it.
+    fn held_at(
+        doc: Doc<ProfileProgram>,
+        tol: Tol,
+        node: super::RecipeNodeId,
+    ) -> (DocSession, crate::test_support::PacedEvaluator) {
+        let paced = crate::test_support::PacedEvaluator::default();
+        paced.hold(Some(node));
+        let mut session = DocSession::new(doc, tol, Box::new(paced.clone()));
+        session.show_part_way(Some(crate::pickindex::LastDrawn::default()));
+        session.pump();
+        (session, paced)
+    }
+
+    /// **A placement draft reads the nodes it names and no other**: over
+    /// a run that holds those alone, with the boss beside them owed, it
+    /// proposes what it does over the whole run, in a new row picked on a
+    /// face, in the row as the bundle wrote it, and picked on a datum. Red
+    /// if [`crate::placement::PlacementEditor::reads`] misses a node that
+    /// the draft reads, or names every node.
+    #[test]
+    fn a_placement_draft_reads_the_nodes_it_names_alone() {
+        use crate::nodes::Waits;
+        use crate::placement::PlacementEditor;
+        use pncad::document::VarKind;
+        let tol = Tol::witness();
+        let (doc, block, boss) = crate::test_support::boss_on_block("draft-reads", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let datum = |session: &mut DocSession, of| {
+            let space = session.committed_doc().node_space(of).expect("in a space");
+            let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+            session.pump();
+            made.made.expect("a datum")
+        };
+        let [seated, beside] = [(); 2].map(|()| datum(&mut session, block));
+        let agrees = |session: &DocSession, tool: &PlacementEditor| {
+            let doc = session.committed_doc();
+            let reads = tool.reads(doc, tol);
+            let named = session
+                .read_run(doc, None, &reads)
+                .expect("nothing stops it");
+            assert!(
+                crate::world::is_owed(&named, boss),
+                "the premise: {reads:?}"
+            );
+            let whole = session.evaluation().expect("landed");
+            let of = |ev| tool.proposal(doc, ev, tol).expect("proposes");
+            assert_eq!(of(&named), of(whole));
+            of(whole).op()
+        };
+
+        let edit = |session: &DocSession| {
+            PlacementEditor::edit(session.committed_doc(), seated).expect("opens")
+        };
+        let mut tool = edit(&session);
+        tool.add_mate(VarKind::Plane);
+        let face = super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: block,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: block,
+            body: 0,
+        };
+        assert!(tool.pick(session.committed_doc(), face).is_none());
+        let op = agrees(&session, &tool);
+        assert!(session.perform(op).refusal.is_none(), "it lands");
+        session.pump();
+        agrees(&session, &edit(&session));
+
+        let mut tool = edit(&session);
+        tool.add_mate(VarKind::Frame);
+        tool.pick_datum(session.committed_doc(), beside);
+        assert!(tool.reads(session.committed_doc(), tol).contains(&beside));
+
+        let (session, _) = held_at(session.committed_doc().clone(), tol, beside);
+        let waits = Waits::Node {
+            node: beside,
+            owed: pncad::document::Owed::Running,
+        };
+        assert!(session.run_for([boss]).is_ok(), "the premise");
+        assert_eq!(session.run_for_draft(&tool).err(), Some(waits));
+    }
+
+    /// **A draft reads what a mate put in as written reads.** The one mate
+    /// offered for two (`OneMate::put`) is put in as it is written
+    /// (`PlacementEditor::add_written`): it holds no pick, and until the
+    /// bundle lands the placement does not read what it reads. Red if
+    /// [`crate::placement::PlacementEditor::reads`] lists picks alone: over
+    /// the nodes it names the copy's spin then reads as not measured.
+    #[test]
+    fn a_draft_reads_what_a_mate_put_in_as_written_reads() {
+        use crate::placement::PlacementEditor;
+        use pncad::document::VarKind;
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("review-10755", tol);
+        let mut session = DocSession::inline(doc, tol);
+        // Everything stands in the world, whose space no operation makes.
+        let world = pncad::document::VarId::WORLD;
+        let copy_of = |body| {
+            let doc = session.committed_doc();
+            (doc.ids().into_iter())
+                .find(|&id| {
+                    crate::world::copy_source(doc, id, 0).is_some_and(|s| s.operation == body)
+                })
+                .expect("a copy in the world")
+        };
+        let on = copy_of(block);
+        let made = session.perform(super::SessionOp::AddDatum {
+            space: world,
+            seat: None,
+        });
+        let seated = made.made.expect("a datum");
+        session.pump();
+        let doc = session.committed_doc();
+        let whole = session.evaluation().expect("landed");
+        let mut picked = PlacementEditor::edit(doc, seated).expect("opens");
+        picked.add_mate(VarKind::Plane);
+        let face = super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: block,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: on,
+            body: 0,
+        };
+        assert!(picked.pick(doc, face).is_none());
+        assert!(picked.reads(doc, tol).contains(&on), "a pick is named");
+        let proposed = picked.proposal(doc, whole, tol).expect("proposes");
+        let mate = proposed.mates[0].mate.clone();
+
+        let mut tool = PlacementEditor::edit(doc, seated).expect("opens");
+        tool.add_written(doc, &mate);
+        let reads = tool.reads(doc, tol);
+        let named = session.read_run(doc, None, &reads).expect("runs");
+        let of = |ev| tool.proposal(doc, ev, tol).expect("proposes").values;
+        assert_eq!(
+            of(&named),
+            of(whole),
+            "over the nodes it names, {reads:?}, and over the whole run"
+        );
+    }
+
+    /// **A draft names no node that it does not read**: over a run that
+    /// owes the body whose space it is put in, a draft with no mate, and
+    /// one mated to a datum there, each propose what they do over the whole
+    /// run. Red if the operation that makes the space is named: a placement
+    /// depends on its target by name alone (`Doc::read_ports`).
+    #[test]
+    fn a_draft_does_not_wait_for_the_body_whose_space_it_is_in() {
+        use crate::placement::PlacementEditor;
+        use pncad::document::VarKind;
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("draft-in-a-space", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let space = session.committed_doc().node_space(block).expect("a space");
+        let [seated, beside] = [(); 2].map(|()| {
+            let made = session.perform(super::SessionOp::AddDatum { space, seat: None });
+            made.made.expect("a datum")
+        });
+        session.pump();
+        let doc = session.committed_doc();
+        let bare = PlacementEditor::edit(doc, seated).expect("opens");
+        let mut mated = bare.clone();
+        mated.add_mate(VarKind::Frame);
+        mated.pick_datum(doc, beside);
+        let whole = session.evaluation().expect("landed");
+        for (tool, reads) in [(bare, vec![seated]), (mated, vec![seated, beside])] {
+            assert_eq!(tool.reads(doc, tol), reads);
+            let named = session.read_run(doc, None, &reads).expect("runs");
+            assert!(crate::world::is_owed(&named, block), "the premise");
+            let of = |ev| tool.proposal(doc, ev, tol).expect("proposes");
+            assert_eq!(of(&named), of(whole));
+        }
+    }
+
+    /// **What a draft proposes over the nodes it names is what it proposes
+    /// over the whole run**, its refusals too: rows struck, unfinished, with
+    /// two picks or an offset, its target changed, a value typed on no
+    /// mate. Red if `PlacementEditor::staged_reads` leaves out a row that
+    /// the proposal reads.
+    #[test]
+    fn drafts_propose_the_same_over_the_nodes_they_name() {
+        use crate::placement::PlacementEditor;
+        use crate::test_support::len;
+        use pncad::document::{Coord, VarKind};
+        let tol = Tol::witness();
+        let (doc, block, boss) =
+            crate::test_support::boss_on_block("drafts-over-the-nodes-they-name", tol);
+        let mut session = DocSession::inline(doc, tol);
+        let world = pncad::document::VarId::WORLD;
+        let copy_of = |session: &DocSession, body| {
+            let doc = session.committed_doc();
+            (doc.ids().into_iter())
+                .find(|&id| {
+                    crate::world::copy_source(doc, id, 0).is_some_and(|s| s.operation == body)
+                })
+                .expect("a copy in the world")
+        };
+        let (on_block, on_boss) = (copy_of(&session, block), copy_of(&session, boss));
+        let inner = session.committed_doc().node_space(block).expect("a space");
+        let [seated, beside] = [(); 2].map(|()| {
+            let made = session.perform(super::SessionOp::AddDatum {
+                space: world,
+                seat: None,
+            });
+            made.made.expect("a datum")
+        });
+        session.pump();
+        let face = |body, copy, end| super::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: body,
+                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+            },
+            node: copy,
+            body: 0,
+        };
+        use pncad::prelude::CapEnd;
+        let (top, bottom) = (
+            face(block, on_block, CapEnd::End),
+            face(boss, on_boss, CapEnd::Start),
+        );
+        let doc = session.committed_doc().clone();
+        let base = PlacementEditor::edit(&doc, seated).expect("opens");
+        let with = |change: &dyn Fn(&mut PlacementEditor)| {
+            let mut tool = base.clone();
+            change(&mut tool);
+            tool
+        };
+        let mated = |tool: &mut PlacementEditor, kind, face: &super::FaceSelection| {
+            tool.add_mate(kind);
+            let _ = tool.pick(&doc, face.clone());
+        };
+        let spin = Coord::Spin(None);
+        let centimetre = len(0.01);
+        let drafts: Vec<(&str, PlacementEditor)> = vec![
+            ("bare", base.clone()),
+            ("plane", with(&|t| mated(t, VarKind::Plane, &top))),
+            (
+                "offset",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_offset(0, Some(len(0.01)));
+                }),
+            ),
+            (
+                "struck",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.strike(0, true);
+                }),
+            ),
+            (
+                "struck beside one",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    mated(t, VarKind::Plane, &bottom);
+                    t.strike(0, true);
+                }),
+            ),
+            ("unfinished", with(&|t| t.add_mate(VarKind::Plane))),
+            (
+                "unfinished beside one",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.add_mate(VarKind::Frame);
+                }),
+            ),
+            (
+                "a kind that does not read it",
+                with(&|t| mated(t, VarKind::Axis, &top)),
+            ),
+            (
+                "two bodies",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    mated(t, VarKind::Plane, &bottom);
+                }),
+            ),
+            (
+                "a datum",
+                with(&|t| {
+                    t.add_mate(VarKind::Frame);
+                    t.pick_datum(&doc, beside);
+                }),
+            ),
+            (
+                "a value on no mate",
+                with(&|t| {
+                    t.type_value(Coord::Slide(None), centimetre.clone());
+                }),
+            ),
+            (
+                "a value of the wrong unit",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.type_value(spin.clone(), centimetre.clone());
+                }),
+            ),
+            (
+                "a slide",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.type_value(
+                        Coord::Slide(Some(pncad::document::TargetAxis::X)),
+                        centimetre.clone(),
+                    );
+                }),
+            ),
+            (
+                "into a body's space",
+                with(&|t| {
+                    t.set_target(crate::session::PlaceTarget::space(inner));
+                }),
+            ),
+            (
+                "into a body's space, mated outside it",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_target(crate::session::PlaceTarget::space(inner));
+                }),
+            ),
+            (
+                "into a new space",
+                with(&|t| {
+                    mated(t, VarKind::Plane, &top);
+                    t.set_target(crate::session::PlaceTarget::NewSpace);
+                }),
+            ),
+        ];
+        let whole = session.evaluation().expect("landed");
+        let mut unlike = Vec::new();
+        for (what, tool) in &drafts {
+            let reads = tool.reads(&doc, tol);
+            let named = session.read_run(&doc, None, &reads).expect("runs");
+            let of = |ev| format!("{:?}", tool.proposal(&doc, ev, tol));
+            let (a, b) = (of(&named), of(whole));
+            if a != b {
+                unlike.push(format!("{what}: {a}\nagainst {b}"));
+            }
+        }
+        assert!(unlike.is_empty(), "{}", unlike.join("\n"));
     }
 
     /// **No witness is named in a run its pair was not certified for**:
@@ -9944,6 +12273,7 @@ mod tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -9983,7 +12313,7 @@ mod tests {
                 .collect(),
             rest: versions[0].clone(),
         };
-        let evaluation = pncad::document::evaluate::<f64>(
+        let evaluation = editor_core::test_support::evaluate::<f64>(
             &asm,
             None,
             &pncad::document::CancelToken::new(),

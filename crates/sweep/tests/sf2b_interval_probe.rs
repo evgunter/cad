@@ -21,8 +21,8 @@
 //!
 //! Still unreached at this scalar, and said so rather than implied:
 //! `chart_motion`'s Zero arm (no interval row calls the door with a
-//! mixed set — that is `shell_open`'s lift, which these rows do not
-//! take), `latitude_tilt`'s and `seam_concentric`'s REFUSING arms, and
+//! mixed set — `shell_open`'s faces that hold still, which these rows do
+//! not have), `latitude_tilt`'s and `seam_concentric`'s REFUSING arms, and
 //! `pole_station`. Those are f64 rows in `sf2b_axial.rs` and the two
 //! review-probe files.
 //!
@@ -80,9 +80,14 @@ fn interval_offset_charts_together_sphere_zone() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the sphere-zone vase hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the sphere-zone vase hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 
     // The wall, as the difference of two spherical zones — the same
@@ -97,7 +102,7 @@ fn interval_offset_charts_together_sphere_zone() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("sphere-zone wall", got, want);
 }
 
@@ -141,9 +146,14 @@ fn interval_offset_charts_together_partial_wedge() {
         ]),
         Revolution::Partial(iv(core::f64::consts::FRAC_PI_2)),
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the quarter-revolve wedge hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the quarter-revolve wedge hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
 
     // The cavity's cross-section is the disc of radius `r − t` cut by
@@ -159,12 +169,12 @@ fn interval_offset_charts_together_partial_wedge() {
         .expect("props")
         .met()
         .expect("props")
-        .volume;
+        .volume_bracket();
     contains("wedge wall", got, want);
 }
 
 /// **The cone frustum at `T = Interval`** — the only fixture here whose
-/// corner reaches `offset_nappe` and `offset_axial_side`. The
+/// corner reaches `topo::OffsetNappeRead::Nappe` and `topo::OffsetAxialRead::Side`. The
 /// generator's branch is chosen from the corner's own side of the apex
 /// and the caller's distance is turned over for the mirror nappe, both
 /// DECIDED; at this scalar an ambiguous side escalates rather than
@@ -182,9 +192,14 @@ fn interval_offset_charts_together_cone_frustum() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the cone frustum hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cone frustum hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
     let frustum_v =
         |a: f64, b: f64, k: f64| core::f64::consts::PI * k * (a * a + a * b + b * b) / 3.0;
@@ -202,14 +217,14 @@ fn interval_offset_charts_together_cone_frustum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }
 
 /// **The drum at `T = Interval`** — the only fixture here with a
 /// CYLINDER generator seam, so the only one that reaches
-/// `offset_axial_seam_radial`. A partial revolve has no seam at all and
+/// `topo::OffsetAxialRead::SeamRadial`. A partial revolve has no seam at all and
 /// a sphere zone's seam is the concentric arc, not this.
 #[test]
 fn interval_offset_charts_together_drum() {
@@ -224,9 +239,14 @@ fn interval_offset_charts_together_drum() {
         ]),
         Revolution::Full,
     );
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol), iv(t), tol)
-        .expect("the drum hollows at the certified scalar")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        iv(t),
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the drum hollows at the certified scalar")
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer + cavity");
     let pi = core::f64::consts::PI;
     let want = pi * r * r * h - pi * (r - t) * (r - t) * (h - 2.0 * t);
@@ -236,7 +256,7 @@ fn interval_offset_charts_together_drum() {
             .expect("props")
             .met()
             .expect("props")
-            .volume,
+            .volume_bracket(),
         want,
     );
 }

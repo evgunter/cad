@@ -13,14 +13,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
-use editor_core::AuthoredNode;
+use editor_core::{AuthoredNode, ProgramArcData};
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
-    SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
+    SplitHalf, StableName, ValuePayload, VarName, apply,
 };
 use fixture::{ang, len};
 use geom_core::{Point3, Tol};
@@ -116,6 +117,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
             node: Box::new(Node::Extrude {
                 profile: outer_p.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -144,6 +146,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
                 node: Box::new(Node::Extrude {
                     profile: hole_p.into(),
                     distance: len(0.1),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -242,6 +245,7 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -306,6 +310,7 @@ fn coaxial_pair(bore_r: f64, pin_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNod
                 node: Box::new(Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.5),
+                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -793,6 +798,7 @@ fn the_same_division_in_a_slot_has_always_refused() {
                     Formula::named(VarName::from_static("s"), Dimension::Scalar),
                 )
                 .expect("Length / Scalar"),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -851,6 +857,7 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
             node: Box::new(Node::Extrude {
                 profile: square_p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -1095,7 +1102,7 @@ fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
     let (doc, measure, assertion) = plate_with_web();
     for (id, slots) in [(measure, vec![]), (assertion, vec![SlotId::Bound])] {
         let node = doc.node(id).expect("live");
-        assert_eq!(node.slots(), slots, "node {id:?}");
+        assert_eq!(node.own_slots(), slots, "node {id:?}");
         assert!(node.expr(SlotId::Distance).is_none());
     }
 }
@@ -1109,9 +1116,13 @@ fn cusp_lune() -> LoopProgram<Formula> {
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(0.0), len(0.0)])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(0.0), len(0.0)]),
+        }),
         ProgramStep::Cusp,
-        ProgramStep::TangentArcTo(ProgramTarget::Start),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Start,
+        }),
     ])
 }
 
@@ -1131,6 +1142,7 @@ fn cusp_extrude_doc(id: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1222,7 +1234,9 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     let crescent = LoopProgram::Chain(vec![
         ProgramStep::At([len(1.0), len(0.0)]),
         ProgramStep::Angle(ang(std::f64::consts::FRAC_PI_2)),
-        ProgramStep::TangentArcTo(ProgramTarget::Point([len(h), len(h)])),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point([len(h), len(h)]),
+        }),
         ProgramStep::Cusp,
         ProgramStep::Line(len(1.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -1288,6 +1302,7 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -1341,6 +1356,7 @@ fn a_cusp_extrude_notched_clear_of_its_strut_gathers() {
         Node::Extrude {
             profile: tool_profile.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     // The tool stands half way up the lune's own z.

@@ -9,7 +9,7 @@
 //! ellipse below lies in its own plane to 1e-16 m over the span, and
 //! every cone section lies on its cone to 1.3e-16 m over the edge's span.
 //! So a refusal on the own plane or the own cone, or
-//! `props_cone_ellipse_on_cone` read off or in band, is a false refusal;
+//! `geom_brep::ConeFaceRead::EllipseOnCone` read off or in band, is a false refusal;
 //! a certificate `30 ε` off would be a wrong one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -101,7 +101,7 @@ fn near_parabola_at(
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let q = Point3::new(alpha.sin(), 0.0, 1.0 + alpha.cos()) + off;
     let n = Vec3::new((alpha + delta).cos(), 0.0, (alpha + delta).sin());
@@ -167,7 +167,7 @@ fn against_moved_cone(
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
     Some(curved_face_loops(
@@ -209,9 +209,8 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
                 matches!(
                     against_moved_cone(delta, k),
                     Some(Err(PropsError::OffSurface {
-                        what: "props_cone_ellipse_on_cone"
-                    }))
-                ),
+                        what
+                    })) if what == geom_brep::ConeFaceRead::EllipseOnCone.key()),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
             );
@@ -357,26 +356,25 @@ fn the_plane_envelope_holds_the_carriers_distance_off_its_plane() {
     );
 }
 
-/// **The plane envelope charges the chart frame's rounding at the
-/// carrier's offset from the chart's origin**: the unit circle in
-/// a generic plane whose origin sits `L` away along the plane's `u`. Its image's
-/// heights are about that origin, so image and check form the same
-/// heights and the miss reads zero; the frame's rounding, charged at the
-/// offset's size, is what stands between that zero and the heights'
-/// rounding at `L`'s scale.
+/// **A far chart origin is read on the rotation its frame holds**: the
+/// unit circle in a generic plane whose origin sits `L` away along the
+/// plane's `u`. Its image's heights are about that origin, so image and
+/// check form the same heights and the miss reads zero.
 ///
-/// - At `f64` the jets are values, so the charge is the envelope's only
-///   term: at `L = 1e3` it certifies with an envelope of at least the
-///   frame's measured rounding times `L` (about 6e-13 m), at both ε. An
-///   envelope that dropped the charge would read zero.
-/// - At `Interval` the jets' own widths carry the rounding as well: at
-///   `L = 1e9` the envelope passes ε and does not certify.
+/// - At `f64` the stored axes are read as the rotation they hold
+///   (`geom_core`'s mint invariant), so nothing stands between that zero
+///   and the envelope: at `L = 1e3` it certifies, the envelope under the
+///   frame's own distance from its rotation levered by `L` (measured
+///   exactly, `polar_distance`), the term an envelope that charged the
+///   frame's rounding at the offset would carry.
+/// - At `Interval` the jets' own widths carry the heights' rounding at
+///   `L`'s scale: at `L = 1e9` the envelope passes ε and does not
+///   certify.
 #[test]
 #[allow(clippy::disallowed_methods)]
-fn the_plane_envelope_charges_a_far_chart_origins_rounding() {
+fn a_far_chart_origin_is_read_on_the_rotation_its_frame_holds() {
     let (m, w) = (0.7_f64, 0.1_f64);
-    // A generic frame, whose stored axes the frame's rounding measures
-    // off a rotation (an axis-aligned frame's is zero).
+    // A generic frame, its stored axes off the axis-aligned bits.
     let (n, u) = (
         Vec3::new(
             0.552_224_005_079_454_5,
@@ -402,18 +400,19 @@ fn the_plane_envelope_charges_a_far_chart_origins_rounding() {
     };
     let far = 1e3_f64;
     let plane = far_plane(far);
-    let Surface::Plane { frame } = plane else {
-        unreachable!("a plane")
-    };
-    let (d_w, d_seam) = frame.rounding();
-    let charge = (d_w + d_seam) * far;
     let envelope =
         geom_brep::PcurveCache::certify(image_on(&plane), m - w, m + w, &carrier, &plane, band())
             .map(|c| c.certificate().envelope)
             .unwrap_or_else(|e| panic!("L = {far:e}: certifies at f64: {e:?}"));
+    let Surface::Plane { frame } = plane else {
+        unreachable!("a plane")
+    };
+    let (d_axis, d_seam) = geom_core::test_support::polar_distance(&frame.motion());
+    let levered = (d_axis + d_seam) * far;
     assert!(
-        charge > 0.0 && envelope >= charge,
-        "L = {far:e}: the envelope {envelope:e} holds the frame's rounding at the offset, {charge:e}"
+        levered > 0.0 && envelope < levered,
+        "L = {far:e}: the envelope {envelope:e} carries no frame rounding at the offset, \
+         {levered:e}"
     );
     let plane = far_plane(1e9);
     let got = envelope_at_interval(&image_on(&plane), &carrier, &plane, (m, w));
@@ -451,11 +450,11 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
     let half = 0.5 / b.min(a);
     let embed = geom_core::lift::Embed;
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
-    let Surface::Cone { frame, half_angle } = cone.fixture_at(embed) else {
+    let Surface::Cone { frame, slope } = cone.fixture_at(embed) else {
         unreachable!("a cone")
     };
     let curve = section.fixture_at(embed);
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let (sin_a, cos_a) = slope.sin_cos();
     let arc: Vec<geom_core::Interval> = (0..=128)
         .map(|i| t - half + 2.0 * half * f64::from(i) / 128.0)
         .map(|s| {

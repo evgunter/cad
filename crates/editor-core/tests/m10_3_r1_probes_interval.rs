@@ -46,9 +46,10 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{
     BudgetKind, DriveConfig, MeasureAccounting, ReasonClass, RefusalReason, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
-    Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
+    Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName,
 };
 use geom_core::Tol;
 
@@ -95,6 +96,7 @@ fn slab_with(dist: Distribution, nominal: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -127,6 +129,7 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let p2 = r.insert(Node::Profile(ProfileProgram {
         loops: vec![unit_square()],
@@ -137,6 +140,7 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         profile: p2.into(),
         distance: Formula::sub(len(c), Formula::named(name("q"), Dimension::Length))
             .expect("length minus length"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -311,10 +315,11 @@ fn an_unsplittable_box_refuses_resolution_or_certifies_and_the_receipt_holds() {
         assert!(
             matches!(
                 leaf.reason,
-                RefusalReason::Budget {
-                    kind: BudgetKind::Resolution | BudgetKind::Depth { .. },
-                    ..
-                }
+                RefusalReason::Resolution(_)
+                    | RefusalReason::Budget {
+                        kind: BudgetKind::Depth { .. },
+                        ..
+                    }
             ),
             "unexpected refusal at the grid floor: {:?}",
             leaf.reason
@@ -486,6 +491,7 @@ fn evidence_only_e2e_consumer_walk() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         r.doc
     };

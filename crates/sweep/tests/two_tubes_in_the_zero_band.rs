@@ -169,12 +169,11 @@ fn every_op_in_both_orders(
 }
 
 /// Two walls tangent along the seam: the rims' two touches on it are
-/// recorded, and the seam's span in the other wall is not
-/// (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`).
+/// recorded, and the seam's span in the other wall as an edge–face pair.
 /// The census's cross-solid search leaves the wall pair, each wall
 /// against the other's cap, and the two solids undecided.
 const WALLS: Want = Want {
-    records: 2,
+    records: 3,
     findings: &[
         "undecided Cylinder / Cylinder",
         "undecided Cylinder / Plane",
@@ -329,11 +328,9 @@ fn a_rod_on_a_puck_with_its_seam_on_the_ruling() {
         (rod, PI * r * r * 3.0),
         &Want {
             records: 2,
-            findings: &[
-                "undecided Cylinder / Cylinder",
-                "undecided Cylinder / Plane",
-                "undecided Solid / Solid",
-            ],
+            // The rod's wall touches the top along its seam alone, which is
+            // on record.
+            findings: &["undecided Cylinder / Cylinder", "undecided Solid / Solid"],
         },
     );
     let in_faces: Vec<&String> = records

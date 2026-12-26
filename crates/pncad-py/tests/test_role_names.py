@@ -51,6 +51,7 @@ from pncad import (
     NamePat,
     Node,
     Open,
+    Pose2Def,
     SegPat,
     SegTag,
     Selector,
@@ -82,10 +83,7 @@ T, ROLL = 0.125, 0.125
 
 def axis_of():
     """The profile's own +y through its origin."""
-    return (
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
-    )
+    return Pose2Def.moved("y")
 
 
 def ring(doc):
@@ -94,7 +92,7 @@ def ring(doc):
     chain, legs = polygon([(RI, 0), (RO, 0), (RO, H), (RI, H)])
     profile = doc.insert(Node.profile(chain))
     return Scene(doc, profile, [legs]), doc.insert(
-        Node.revolve(profile, *axis_of(), Formula.angle_in(2 * math.pi, rad))
+        Node.revolve(profile, axis_of(), Formula.angle_in(2 * math.pi, rad))
     )
 
 
@@ -105,7 +103,7 @@ def frustum(doc):
     chain, legs = polygon([(0, 0), (R_BASE, 0), (R_TOP, H_F), (0, H_F)])
     profile = doc.insert(Node.profile(chain))
     return Scene(doc, profile, [legs]), doc.insert(
-        Node.revolve(profile, *axis_of(), Formula.angle_in(2 * math.pi, rad))
+        Node.revolve(profile, axis_of(), Formula.angle_in(2 * math.pi, rad))
     )
 
 
@@ -119,7 +117,7 @@ def holed_ring(doc):
     return Scene(doc, profile, [outer_legs, hole_legs]), doc.insert(
         Node.revolve(
             profile,
-            *axis_of(),
+            axis_of(),
             Formula.angle_in(2 * math.pi, rad),
         )
     )
@@ -283,28 +281,37 @@ class TestTheDoorAnswersTheKernelsOwnText(unittest.TestCase):
             pinned(body).volume, want, delta=1e-12 * want
         )
 
-    def test_carried_is_the_name_a_survivor_of_the_next_op_wears(self):
+    def test_what_a_shell_keeps_wears_the_name_it_had(self):
         doc = Doc()
         scene, node = ring(doc)
         # The top annulus opened: the other three bands survive the
-        # hollowing, and each wears its own name under the shell, keyed
-        # by the target read the shell takes them in through.
-        target = doc.output(node, 0)
-        hollow = doc.insert(Node.shell(target, Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        # hollowing, each under its own name.
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
         ev = evaluate(doc)
-        survivors = ev.select(
-            hollow,
+        kept = {band(node, scene.piece(0, seg)) for seg in (0, 1, 3)}
+        self.assertEqual(set(ev.all_faces(hollow)) & set(ev.all_faces(node)), kept)
+        for name in kept:
+            self.assertEqual(ev.resolve(hollow, name).status, "resolved")
+
+    def test_carried_is_the_name_a_gathered_face_wears(self):
+        doc = Doc()
+        _scene, node = ring(doc)
+        read = doc.output(node, 0)
+        union = doc.insert(Node.union([read]))
+        ev = evaluate(doc)
+        gathered = ev.select(
+            union,
             Selector.of(
                 NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.From))
             ),
         )
         self.assertEqual(
-            sorted(survivors),
-            sorted(carried(hollow, target, band(node, scene.piece(0, seg))) for seg in (0, 1, 3)),
+            sorted(gathered),
+            sorted(carried(union, read, face) for face in ev.all_faces(node)),
         )
         # The kind is the inner name's, never re-decided: a carried
         # face resolves as a face.
-        self.assertEqual(ev.resolve(hollow, carried(hollow, target, band(node, scene.piece(0, 0)))).status, "resolved")
+        self.assertEqual(ev.resolve(union, gathered[0]).status, "resolved")
 
     def test_text_that_is_not_a_name_refuses_at_the_boundary(self):
         doc = Doc()

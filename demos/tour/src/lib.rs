@@ -551,8 +551,9 @@ pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (AtRestBody<f64>, bool) {
         Ok(finished) => (finished, false),
         Err(e) if sb.at_rest => {
             println!(
-                "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
-                 finished as its solids alone"
+                "   [{label}] tier-3' at rest: the body does not finish with its records ({}); \
+                 finished as its solids alone",
+                e.render(pncad::geom_brep::recourse::Reading::AtRest)
             );
             (crate::booleans::at_rest(&sb.body, tol), true)
         }
@@ -682,13 +683,14 @@ fn run_body(
         // the exact one.
         pncad::topo::Stop::Floor | pncad::topo::Stop::Wall => {
             let enclosure = measured.enclosure.enclosure();
+            let enclosure_volume = enclosure.volume.expect("a certified volume");
             let slack = delta * mesh_area(&mesh);
             assert!(
-                v_mesh > enclosure.volume_lo - slack && v_mesh < enclosure.volume_hi + slack,
+                v_mesh > enclosure_volume.lo() - slack && v_mesh < enclosure_volume.hi() + slack,
                 "{label}: mesh signed volume {v_mesh} is outside the certified bracket \
                  [{}, {}] widened by the chordal slack {slack:e}",
-                enclosure.volume_lo,
-                enclosure.volume_hi
+                enclosure_volume.lo(),
+                enclosure_volume.hi()
             );
             println!(
                 "   [{label}] exact: V in [{:.6e}, {:.6e}] m^3, certified bracket \
@@ -696,8 +698,8 @@ fn run_body(
                  body's quadrature stops at, so it has no volume NUMBER to print), \
                  A = {:.6} m^2; mesh (delta = {:.0e}): {} triangles, \
                  V_mesh = {v_mesh:.6e} (inside the bracket, chordal slack ±{slack:.1e})",
-                enclosure.volume_lo,
-                enclosure.volume_hi,
+                enclosure_volume.lo(),
+                enclosure_volume.hi(),
                 enclosure.surface_area,
                 delta,
                 triangle_count(&mesh),
@@ -917,7 +919,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
         visit(&stop);
     }
 
-    println!("\n-- the Klein bottle: a non-orientable surface, two bodies deep --");
+    println!("\n-- the Klein bottle: a non-orientable surface, one body through itself --");
     for stop in klein::stops(tol) {
         visit(&stop);
     }

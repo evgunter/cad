@@ -170,7 +170,7 @@ where
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => d.u64(0),
+            Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => d.u64(0),
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
             Err(NodeStanding::Failed { .. }) => {
                 let e = crate::fixture::own_failure(ev, id).expect("its own error");
@@ -255,7 +255,29 @@ where
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);
                             d.sc(leg.to.y);
-                            d.sc(leg.length());
+                            match leg.segment {
+                                profile::ConstructedSegment::Line { stride } => {
+                                    d.sc(stride.length())
+                                }
+                                profile::ConstructedSegment::Arc { arc, .. } => {
+                                    d.sc(arc.radius * arc.sweep.abs())
+                                }
+                                // Its length is no closed form of what it stores, so what it stores is read.
+                                profile::ConstructedSegment::Ellipse { ellipse } => {
+                                    for x in [
+                                        ellipse.centre.x,
+                                        ellipse.centre.y,
+                                        ellipse.semi_u,
+                                        ellipse.semi_v,
+                                        ellipse.sweep,
+                                    ] {
+                                        d.sc(x);
+                                    }
+                                    let along = ellipse.principal.get();
+                                    d.sc(along.x);
+                                    d.sc(along.y);
+                                }
+                            }
                         }
                     }
                     // The measured quantity IS a lane value, so it is
@@ -493,6 +515,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let slab = r.insert(Node::Extrude {
         profile: plate.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let boss_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
@@ -502,6 +525,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let boss = r.insert(Node::Extrude {
         profile: boss_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
     let fused = r.insert(Node::Union {

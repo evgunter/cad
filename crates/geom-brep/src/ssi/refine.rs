@@ -11,7 +11,9 @@
 //! with one gap on each side of them, and the carrier is refitted and
 //! certified again. A new sample is the gap's midpoint settled onto the
 //! locus, kept only inside the domain, so it is a candidate like any
-//! marched state, and the certificate decides it.
+//! marched state, and the certificate decides it. So what limb 2 may spend
+//! before it refuses ([`super::certify::SSI_HULL_WORK`]) is part of the
+//! construction: a limb given more could certify an earlier fit.
 //!
 //! The neighbours are halved with the refused gap because the
 //! interpolating cubic's value over a gap moves with the samples beside
@@ -25,7 +27,7 @@
 //!
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where no selected gap can be
-//! halved, half of each falling in the band (`ssi_refine_halving`), its
+//! halved, half of each falling in the band (`MarchRead::RefineHalving`), its
 //! midpoint not settling, or settling outside the domain, and where the
 //! next round
 //! would give the branch more steps than its budget
@@ -49,13 +51,15 @@
 //! linear in the samples, and only the wall bounds the rounds
 //! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
+use crate::ssi::march::MarchRead;
 use geom::NurbsCurve3;
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, MarginDiag, Point3};
 
 use super::certify::{Limbs, Located, RefusedSpan, SsiLimb};
 use super::march::{
-    MarchContext, TransversalityData, decide_transversality, newton_refine, within,
+    MarchContext, Settle, TransversalityData, Unsettled, decide_transversality, newton_refine,
+    within,
 };
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
@@ -95,7 +99,7 @@ pub enum RefineStop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResidualTrend {
     /// It stopped falling: both rounds undecided in the band, or both
-    /// definite with the later bound no smaller.
+    /// past it with the later bound no smaller.
     Stalled,
     /// It fell, or no earlier round shows it did not: the branch's size.
     Falling,
@@ -118,9 +122,9 @@ pub struct RefusedRound {
 /// refusal's report only ([`MarginDiag`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RoundMargin {
-    /// A definite refusal: limb 2's bound over the whole carrier or its
-    /// value at a break, or limb 1's residual at the first sample that
-    /// refused.
+    /// Past the band: a miss measured by limb 1 at the first sample that
+    /// refused or by limb 2 at a break, or limb 2's bound over the whole
+    /// carrier, which shows none.
     Over(MarginDiag),
     /// Undecided: inside the band.
     InBand(MarginDiag),
@@ -132,9 +136,9 @@ pub enum RoundMargin {
 /// round's report is its [`RoundMargin`], which takes its arm from here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RefusedResidual {
-    /// A definite refusal: the upper end of the limb's residual
-    /// enclosure, in metres — limb 2's bound over the whole carrier, or
-    /// limb 1's foot distance at the first sample that refused.
+    /// Past the band: the upper end of the limb's residual enclosure, in
+    /// metres — limb 2's bound over the whole carrier, or limb 1's foot
+    /// distance at the first sample that refused.
     Over(f64),
     /// A definite refusal on a measured miss — limb 1's at a sample, or
     /// limb 2's value at a break of its composite: the LOWER end of the
@@ -146,7 +150,7 @@ pub(crate) enum RefusedResidual {
 }
 
 /// Whether the refused residual stopped falling over two consecutive
-/// rounds: both in the band, or both definite of one kind with the later
+/// rounds: both in the band, or both past it of one kind with the later
 /// no smaller. A round whose residual changed kind has not shown it. It
 /// decides when refinement asks limb 3 of the carrier, and the step
 /// budget's [`ResidualTrend`].
@@ -314,7 +318,7 @@ where
         match halve(sys, &pair[0], &pair[1], ctx, band) {
             Halving::Settled(mid) => finer.push(mid),
             Halving::InBand(_) => in_band += 1,
-            Halving::Unsettled => unsettled += 1,
+            Halving::Unsettled(_) => unsettled += 1,
             Halving::OffDomain => off_domain += 1,
             Halving::Tangent(tangent) => return Err(tangent),
         }
@@ -367,16 +371,19 @@ where
         // tangency refuses the fit. The refusal where none settles is a
         // census of every gap, so each is counted beside the ladder.
         let (mut halves_in_band, mut unsettled, mut off_domain) = (0usize, 0usize, 0usize);
+        let mut reading: Option<Box<BandVerdict>> = None;
         let round = climb(Answering::First, &gaps, |&i| {
             match halve(sys, &states[i], &states[i + 1], ctx, band) {
                 Halving::Settled(mid) => Rung::Answers(Ok((i, mid))),
                 Halving::Tangent(tangent) => Rung::Aborts(Err(tangent)),
                 Halving::InBand(verdict) => {
                     halves_in_band += 1;
+                    read_gap(&mut reading, &verdict);
                     Rung::InBand(verdict)
                 }
-                Halving::Unsettled => {
+                Halving::Unsettled(stopped) => {
                     unsettled += 1;
+                    read_gap(&mut reading, &stopped.verdict);
                     Rung::Passes
                 }
                 Halving::OffDomain => {
@@ -428,10 +435,23 @@ where
                 in_band: halves_in_band,
                 unsettled,
                 off_domain,
+                reading,
             },
         });
     }
     Ok(states)
+}
+
+/// A gap's reading kept for [`SsiError::MarchShortOfFit`]: the first
+/// undecided one, else the first read.
+fn read_gap(kept: &mut Option<Box<BandVerdict>>, read: &BandVerdict) {
+    let undecided = |v: &BandVerdict| matches!(v, BandVerdict::Undecided(_));
+    if kept
+        .as_deref()
+        .is_none_or(|k| !undecided(k) && undecided(read))
+    {
+        *kept = Some(Box::new(read.clone()));
+    }
 }
 
 /// What halving one gap gave.
@@ -441,8 +461,8 @@ enum Halving<const N: usize> {
     /// Half the gap's chord does not clear the band: the verdict on it.
     InBand(BandVerdict),
     /// The midpoint did not settle, the surfaces crossing clear of the
-    /// band at the gap's chord midpoint.
-    Unsettled,
+    /// band at the gap's chord midpoint: the value its settle stopped at.
+    Unsettled(Unsettled),
     /// The midpoint did not settle, and the transversality decision at
     /// at the gap's chord midpoint refused: the surfaces are near tangent
     /// there.
@@ -455,7 +475,7 @@ enum Halving<const N: usize> {
 /// where half the gap's chord clears the band.
 ///
 /// Where it does not settle, the march's transversality decision
-/// (`ssi_transversality`) is read at the gap's chord midpoint, the state
+/// (`MarchRead::Transversality`) is read at the gap's chord midpoint, the state
 /// Newton started from. Newton's last iterate is not read: where it
 /// stops is wherever its fixed iterations ran out, off the chart or far
 /// from the gap, where the decision's lever arm is not the gap's. A
@@ -473,19 +493,19 @@ where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
     let half = 0.5 * (sys.point(b) - sys.point(a)).norm();
-    if let Some(verdict) = band_verdict("ssi_refine_halving", Margin::of(half), band) {
+    if let Some(verdict) = band_verdict(MarchRead::RefineHalving, Margin::of(half), band) {
         return Halving::InBand(verdict);
     }
     let mid: [f64; N] = core::array::from_fn(|i| geom::mid_param(a[i], b[i]));
     match newton_refine(sys, mid, ctx.tol) {
-        Some(settled) if within(&settled, &ctx.domain) && settled != *a && settled != *b => {
-            Halving::Settled(settled)
+        Ok(Settle { state, .. }) if within(&state, &ctx.domain) && state != *a && state != *b => {
+            Halving::Settled(state)
         }
-        Some(_) => Halving::OffDomain,
-        None => {
+        Ok(_) => Halving::OffDomain,
+        Err(stopped) => {
             let sigma = Svd::<M, N>::new(sys.jacobian(&mid)).sigma_min();
             match decide_transversality(sys, &mid, sigma, ctx.extent, band) {
-                Ok(()) => Halving::Unsettled,
+                Ok(()) => Halving::Unsettled(stopped),
                 Err(tangent) => Halving::Tangent(tangent),
             }
         }
@@ -933,7 +953,7 @@ mod tests {
             assert_eq!(four.len(), 4, "{xs:?}: the cubic's four: {four:?}");
             assert!(
                 four.iter()
-                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.settling()),
+                    .all(|s| (s[1] - hairpin(s[0])[0]).abs() <= ctx.tol.meters()),
                 "{xs:?}: every sample on the locus: {four:?}"
             );
             assert!(
@@ -1126,6 +1146,7 @@ mod tests {
                 in_band: 0,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("across the hole: expected the march short of the fit, got {other:?}"),
         }
@@ -1140,6 +1161,7 @@ mod tests {
                 in_band: 1,
                 unsettled: 1,
                 off_domain: 0,
+                ..
             }) => {}
             other => panic!("one gap in the band, one across the hole: not short, got {other:?}"),
         }
@@ -1188,10 +1210,7 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let sys = crate::ssi::system::ImplicitChartR2 {
-            partner: &plane,
-            wall: &ramp,
-        };
+        let sys = crate::ssi::system::ImplicitChartR2::new(&plane, &ramp);
         let ctx = MarchContext::<2> {
             domain: [[0.0, 1.0]; 2],
             extent: 1.0,

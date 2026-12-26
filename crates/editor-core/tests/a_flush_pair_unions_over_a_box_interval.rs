@@ -1,18 +1,26 @@
-//! **A block flush inside another unions and intersects over a box on
-//! its slide**: the two blocks' long edges lie along each other at every
-//! member, so each end a line reads of the other lies on it at every
-//! width, and the build over the box records each such gap as the `f64`
-//! build does.
+//! **A body slid along another builds over a box on its slide as it does at
+//! its nominal**: every decision of the `f64` build, in its order, and none
+//! left open, which is what certifies a leaf. Each row boxes one variable,
+//! declared for the slide and written where the body slides.
 //!
-//! It is a build and not a certificate, and only the gap's readings
-//! (`CarrierRead::Gap`) are compared. Both nodes' records part from the
-//! `f64` build's at `point_in_loop_arm`, and the union leaves other
-//! questions undecided over the box (`curve_pair_meet_same`,
-//! `curve_pair_pose_parallel`).
+//! - A block flush inside another, slid along the edges they share: the
+//!   union and the intersection. Red if a closed foot's gap is read under
+//!   a bound that is an unknown over the box: it reads up to several of the
+//!   box's widths off zero.
+//! - A die's pip slid across its face: the section site's foot is a closed
+//!   one with no reach, so its residual is read alone and is zero at every
+//!   member. Red if it is read under such a bound: the `Subtract` refuses at
+//!   `SectionSiteRead::SiteFootAlong`.
 //!
-//! Red if a closed foot's gap is read under a bound: the gap then reads
-//! up to several of the box's widths off zero, and the node fails naming
-//! what it could not read (`HoldingsUnread`).
+//! - A disc standing on another of its radius, turned about their axis:
+//!   the union. Red if a re-chart drops the row of an edge it restates at
+//!   the box scalar alone: the faces the rows went from are minted again
+//!   later, and the two records part.
+//!
+//! The blocks are held off centre and centred. Centred, the middles of their
+//! long edges are one point at the nominal alone: red if the edges' shared
+//! run is read at both middles and not by its length, since whether the two
+//! are one point is then asked, and is open over the box.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,74 +30,181 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
 use editor_core::eval::NodeValue;
+use editor_core::test_support::evaluate;
 use editor_core::{
-    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, ProfileDoc, evaluate,
+    Bodies, CancelToken, Coord, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarDecl,
+    VarName,
 };
+use geom_core::k_stats::Role;
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
 use crate::blocks::{block, block_on};
-use crate::fixture::insert;
+use crate::fixture::{in_world_by, insert, len, step, turned_to, value_slot};
 
-/// The signs a node's record holds of the gaps it read, in order.
-fn gaps<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<Sign> {
-    let signs: Vec<Sign> = node
-        .verdicts
+/// A node's record: each decision's name, sign and role, in order.
+fn record<T: Decide + topo::AtRestPolicy>(
+    node: &NodeValue<T>,
+) -> Vec<(geom_core::Predicate, Sign, Role)> {
+    node.verdicts
         .iter()
-        .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
-        .map(|v| v.sign)
-        .collect();
-    assert!(!signs.is_empty(), "the node read a gap");
-    signs
+        .map(|v| (v.predicate, v.sign, v.role))
+        .collect()
 }
 
-#[test]
-fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
-    let doc = ProfileDoc::empty_derived("flush-pair-over-a-box", Tol::witness());
-    let (doc, a) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
-    let (doc, b) = block_on(doc, a, (0.5, 1.5), (0.0, 1.0), 0.0, 1.0);
-    let members = || Bodies::spelled(vec![a.into(), b.into()]);
-    let (doc, union) = insert(doc, Node::Union { members: members() });
-    let (doc, common) = insert(doc, Node::Intersect { members: members() });
+/// **Each of `nodes` over the box `±w` on the variable named `slide` holds
+/// the `f64` build's record**, whole and in order, and leaves nothing open.
+fn certifies_over_its_slide(doc: &ProfileDoc, slide: &str, nodes: &[(RecipeNodeId, &str)], w: f64) {
     let witness: Evaluation<f64> = evaluate(
-        &doc,
+        doc,
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let slide = doc
-        .free_vars()
-        .find_map(|(id, v)| matches!(v, FreeVar::Continuous { .. }).then_some(id))
-        .expect("the placement's slide");
-    let w = 1e-2;
-    let axes = BTreeMap::from([(slide, BoxAxis::Varying { lo: -w, hi: w })]);
+    let slide = doc.var_named(slide).expect("the slide's variable");
     let opts = EvalOptions {
-        param_box: Some(Arc::new(ParamBox::from_axes(axes))),
+        param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::from([(
+            slide,
+            BoxAxis::Varying { lo: -w, hi: w },
+        )])))),
         ..EvalOptions::default()
     };
     let dials = SymbolicDials::default();
     let (boxed, _) =
         geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-            evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts, Tol::witness())
+            evaluate::<Sym<Interval>>(doc, None, &CancelToken::new(), &opts, Tol::witness())
         });
-    for (node, what) in [(union, "union"), (common, "intersection")] {
-        let got = boxed.usable(node).unwrap_or_else(|standing| {
-            panic!(
-                "the {what}, slide ±{w:e}: {standing}: {:?}",
-                boxed.node_error(node)
-            )
-        });
-        let escalations = &got.escalations;
+    for &(node, what) in nodes {
+        let what = format!("the {what}, slide ±{w:e}");
+        let got = boxed
+            .usable(node)
+            .unwrap_or_else(|standing| panic!("{what}: {standing}: {:?}", boxed.node_error(node)));
         assert!(
-            !escalations
-                .iter()
-                .any(|e| e.source.predicate == Some(geom::CarrierRead::Gap.key())),
-            "the {what}, slide ±{w:e}, leaves a gap undecided: {escalations:?}"
+            got.escalations.is_empty(),
+            "{what}, leaves {} open: {:?}",
+            got.escalations.len(),
+            got.escalations.first()
         );
-        assert_eq!(
-            gaps(witness.usable(node).expect("the f64 build")),
-            gaps(got),
-            "the {what}, slide ±{w:e}, records each gap as the f64 build does"
+        let (at_f64, over_box) = (
+            record(witness.usable(node).expect("the f64 build")),
+            record(got),
+        );
+        let part = at_f64.iter().zip(&over_box).position(|(a, b)| a != b);
+        assert!(
+            part.is_none() && at_f64.len() == over_box.len(),
+            "{what}, records as the f64 build does: {} and {}, parting at {part:?} ({:?}, {:?})",
+            at_f64.len(),
+            over_box.len(),
+            part.map(|i| at_f64[i]),
+            part.map(|i| over_box[i]),
         );
     }
+}
+
+/// The block `[0, 2]` long with a block over `inner` flush inside it, the
+/// second slid along the first by a variable: the union and the intersection.
+fn a_flush_block_slides(inner: (f64, f64)) {
+    let doc = ProfileDoc::empty_derived("flush-pair-over-a-box", Tol::witness());
+    let (doc, a) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
+    let (doc, b) = block_on(doc, a, inner, (0.0, 1.0), 0.0, 1.0);
+    let name = || VarName::from_static("slide");
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name(),
+            def: VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 0.0,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: None,
+            }),
+        },
+    );
+    let slot = value_slot(&doc, b, Coord::slide(TargetAxis::X));
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetParam {
+            node: b,
+            slot,
+            value: Formula::named(name(), Dimension::Length).into(),
+            fresh: Vec::new(),
+        },
+    );
+    let members = || Bodies::spelled(vec![a.into(), b.into()]);
+    let (doc, union) = insert(doc, Node::Union { members: members() });
+    let (doc, common) = insert(doc, Node::Intersect { members: members() });
+    certifies_over_its_slide(
+        &doc,
+        "slide",
+        &[(union, "union"), (common, "intersection")],
+        1e-2,
+    );
+}
+
+#[test]
+fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() {
+    a_flush_block_slides((0.375, 1.5));
+}
+
+#[test]
+fn a_block_flush_inside_another_and_centred_on_it_does_too() {
+    a_flush_block_slides((0.5, 1.5));
+}
+
+#[test]
+fn a_dies_pip_subtracts_over_a_box_on_its_slide() {
+    let die = crate::corpus::die_pips::document_sliding_its_pip("slide");
+    let pip = die.result.expect("the die's pip");
+    certifies_over_its_slide(&die.doc, "slide", &[(pip, "pip")], 1e-3);
+}
+
+/// Two discs of one radius on one axis, the second standing on the first
+/// with its seams off the first's, turned by `spun`. The placement writes
+/// all six coordinates, so the turn is the only one with a variable.
+#[test]
+fn a_disc_standing_on_another_unions_over_a_box_on_its_turn() {
+    let disc = |doc: ProfileDoc, phase: f64| {
+        let (doc, profile) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::circle_split(0.0, 0.0, 1.0, 2, phase).unwrap()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+                slide: editor_core::straight(),
+            },
+        )
+    };
+    let doc = ProfileDoc::empty_derived("a-disc-on-a-disc", Tol::witness());
+    let (doc, a) = disc(doc, 0.0);
+    let (doc, b) = disc(doc, 0.7);
+    let name = || VarName::from_static("spun");
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name(),
+            def: VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Angle,
+                value: 0.0,
+                display_unit: UnitSym::canonical_for(Dimension::Angle),
+                distribution: None,
+            }),
+        },
+    );
+    let placed = |doc, disc: RecipeNodeId, spin: Formula, up: f64| {
+        let at = turned_to([0.0, 0.0, up], &[(TargetAxis::Z, spin)]);
+        in_world_by(doc, disc, at)
+    };
+    let (doc, a) = placed(doc, a, Formula::zero(Dimension::Angle), 0.0);
+    let (doc, b) = placed(doc, b, Formula::named(name(), Dimension::Angle), 1.0);
+    let members = Bodies::spelled(vec![a.into(), b.into()]);
+    let (doc, union) = insert(doc, Node::Union { members });
+    certifies_over_its_slide(&doc, "spun", &[(union, "union of the discs")], 1e-6);
 }

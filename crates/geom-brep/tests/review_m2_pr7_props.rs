@@ -80,14 +80,14 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let p = apex + axis * (v * ca) + radial * (v * sa);
             // ∂u×∂v = v·sinα·(radial·cosα − axis·sinα): normal flips
@@ -210,7 +210,7 @@ fn rim_edge(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -218,9 +218,9 @@ fn rim_edge(
                 carrier_frame.u_ref(),
             );
             (
-                apex + axis * (v * half_angle.cos()),
+                apex + axis * (v * slope.cos()),
                 axis,
-                (v * half_angle.sin()).abs(),
+                (v * slope.sin()).abs(),
                 // Lower nappe: the chart point at azimuth u lies along
                 // −radial(u) from the axis (v·sinα < 0), so the carrier's
                 // seam frame is negated to keep carrier param t ≡ chart u.
@@ -309,14 +309,14 @@ fn meridian_edge(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let (radial, _) = frame(axis, u_ref);
             let dir = axis * ca + radial * sa; // unit generator; p(v) = apex + dir·v
             (
@@ -431,7 +431,7 @@ fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_3 * 0.7),
     }
 }
 
@@ -479,8 +479,8 @@ fn cylinder_patch_matches_oracle_both_sides_and_flipped_carriers() {
 #[test]
 fn cone_patch_matches_oracle_on_both_nappes_and_sides() {
     let s = cone_s();
-    // Upper nappe (v > 0), lower nappe (v < 0): the "flux = apex·A⃗,
-    // no s_f" claim must hold for all four (nappe × side) cases.
+    // Upper nappe (v > 0), lower nappe (v < 0): the flux's sign must
+    // hold for all four (nappe × side) cases.
     for &rect in &[[0.3, 2.4, 0.5, 1.7], [0.3, 2.4, -1.7, -0.5]] {
         for &sigma in &[1.0, -1.0] {
             check_patch(
@@ -748,7 +748,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
 /// with the right radius and an axis-parallel carrier axis but an
 /// off-axis center (a curve nowhere on the cylinder) was accepted
 /// silently with a fabricated contribution. The fix adds the
-/// `props_rim_center_on_axis` / `props_rim_axis_parallel` /
+/// `geom_brep::RimRead::CenterOnAxis` / `geom_brep::RimRead::AxisParallel` /
 /// per-surface meridian incidence residuals; the off-axis rim now
 /// refuses typed, and since a cylinder's only on-surface circles are its
 /// cross-sections the premise is an INCIDENCE one, so the refusal is
@@ -784,9 +784,8 @@ fn off_surface_boundaries_must_refuse_typed() {
         matches!(
             curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()),
             Err(PropsError::OffSurface {
-                what: "props_cylinder_circle_off_axis"
-            })
-        ),
+                what
+            }) if what == geom_brep::CylinderFaceRead::CircleOffAxis.key()),
         "off-surface rim (center off the axis) must be a typed refusal, \
          not a silently fabricated contribution"
     );

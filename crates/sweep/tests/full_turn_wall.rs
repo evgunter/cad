@@ -41,7 +41,7 @@ impl Pose {
                 o,
                 Vec3::new(0.7, 0.3, -0.2),
                 Vec3::new(-0.1, 0.8, 0.55),
-                "full_turn_wall",
+                geom_core::test_support::StandIn::Reading,
                 band(),
             )
             .unwrap()
@@ -386,9 +386,13 @@ fn a_zone_merged_with_half_a_cap_is_not_a_full_turn() {
             he1: pole,
             he2: split,
         },
-        geom_brep::EdgeCurveSpec::arc_of_circle(meridian, 0.0, s30.acos())
-            .unwrap()
-            .at_rest_in_chart(sphere, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(meridian),
+            0.0,
+            s30.acos(),
+        )
+        .unwrap()
+        .at_rest_in_chart(sphere, false),
         topo::construction::FaceSurface::Inherit,
         Tol::witness(),
     )

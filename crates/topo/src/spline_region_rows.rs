@@ -3,12 +3,17 @@
 //! along every iso line (degree 1 both ways), so a face's sides are
 //! straight edges whose images are iso lines.
 
-use super::{Caps, Reading, Side, Trim, bezier_cells, read, read_capped};
+use super::{
+    Caps, ChartBands, Reading, Side, Trim, bezier_cells, read, read_capped, spline_chart_placement,
+};
 use crate::body::Body;
 use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::pcurves::RingMiss;
+use crate::spline_region::SplineRegionRead;
+use crate::spline_trim::SplineTrimRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
@@ -62,28 +67,99 @@ pub(crate) fn sheet(chart: &NurbsSurface<f64>, uv: &[(f64, f64)]) -> (Body<f64>,
     holed_sheet(chart, uv, &[])
 }
 
+/// [`sheet`] with a corner on a side of the chart that is a point: `turn`
+/// ends at another place of that side than it starts at, the same point of
+/// space.
+pub(crate) fn sheet_round_a_point(
+    chart: &NurbsSurface<f64>,
+    turn: &[(f64, f64)],
+) -> (Body<f64>, FaceKey) {
+    sheet_of_turns(chart, turn, &[])
+}
+
+/// A body of one vertex at `at` of `chart`, its face's surface that chart,
+/// and its loop.
+pub(crate) fn seeded<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    chart: NurbsSurface<T>,
+    at: (f64, f64),
+) -> (Body<T>, FaceKey, crate::LoopKey) {
+    let mut body = Body::<T>::new();
+    let from = chart.eval_at(at.0, at.1);
+    let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
+    let surface = FaceSurface::New {
+        surface: Surface::Nurbs(std::sync::Arc::new(chart)),
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    body.set_face_surface(seed.face, surface).unwrap();
+    (body, seed.face, seed.r#loop)
+}
+
+/// The sides of `turn`, grown in `face` from its first point at `site`
+/// round to its last, the same point of space, and closed into a new face
+/// on their right, `face` keeping their left: the new face, and what each
+/// side but the last made. `side` is a side's far end and its edge.
+pub(crate) fn round<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    turn: &[(f64, f64)],
+    mut site: MevSite,
+    side: impl Fn(&Body<T>, FaceKey, (f64, f64), (f64, f64)) -> (Point3<T>, EdgeCurveSpec<T>),
+) -> (FaceKey, Vec<crate::euler::MevCreated>) {
+    let (last, open) = turn.split_last().unwrap();
+    let mut made: Vec<crate::euler::MevCreated> = Vec::new();
+    for pair in open.windows(2) {
+        let (to, spec) = side(body, face, pair[0], pair[1]);
+        let grown = body.mev(site, to, spec, Tol::witness()).unwrap();
+        let he = grown.he_minus;
+        site = MevSite::Fan { he1: he, he2: he };
+        made.push(grown);
+    }
+    let ends = MefSite::Chords {
+        he1: made[made.len() - 1].he_minus,
+        he2: made[0].he_plus,
+    };
+    let (_, spec) = side(body, face, open[open.len() - 1], *last);
+    let shared = FaceSurface::Shared {
+        key: body.get_face(face).unwrap().surface,
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    let closed = body.mef(ends, spec, shared, Tol::witness()).unwrap();
+    (closed.face, made)
+}
+
 /// [`sheet`] with holes, the chart polygons `rings`, each planted through
 /// a strut from the outer polygon's third corner to the ring's first and
 /// killed (`kemr`), then closed round with its own sides (`mef`).
-fn holed_sheet(
+pub(crate) fn holed_sheet(
     chart: &NurbsSurface<f64>,
     uv: &[(f64, f64)],
     rings: &[&[(f64, f64)]],
 ) -> (Body<f64>, FaceKey) {
+    sheet_of_turns(chart, &[uv, &uv[..1]].concat(), rings)
+}
+
+/// [`holed_sheet`] whose outer sides are `outer`'s, first point to last.
+fn sheet_of_turns(
+    chart: &NurbsSurface<f64>,
+    outer: &[(f64, f64)],
+    rings: &[&[(f64, f64)]],
+) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let (u_lo, u_hi) = chart.knot_values_u().domain();
-    let at = |(u, v): (f64, f64)| chart.eval(u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
-    let key = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
+    let (v_lo, _) = chart.knot_values_v().domain();
+    let closed = (chart.eval(u_lo, v_lo) - chart.eval(u_hi, v_lo)).norm() < band().zero();
+    let within = |(u, v): (f64, f64)| {
+        if closed {
+            (u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v)
+        } else {
+            (u, v)
+        }
+    };
+    let at = |p: (f64, f64)| {
+        let (u, v) = within(p);
+        chart.eval(u, v)
+    };
+    let (mut body, seed, lone) = seeded(chart.clone(), within(outer[0]));
     // The iso lane's line limb reads the whole row or column, so a side
     // along a creased one, or off both iso directions, states its image
     // as a general degree-1 curve, which certifies over its own span.
@@ -92,9 +168,10 @@ fn holed_sheet(
         creased(chart.knot_values_u()),
         creased(chart.knot_values_v()),
     );
-    let side = |a: (f64, f64), b: (f64, f64)| {
+    let side = |body: &Body<f64>, face, a: (f64, f64), b: (f64, f64)| {
         let line = EdgeCurveSpec::line_between(at(a), at(b));
-        let (a, b) = if a.0.min(b.0) >= u_hi {
+        let to = at(b);
+        let (a, b) = if closed && a.0.min(b.0) >= u_hi {
             let p = u_hi - u_lo;
             ((a.0 - p, a.1), (b.0 - p, b.1))
         } else {
@@ -116,78 +193,27 @@ fn holed_sheet(
                 .unwrap(),
             ))
         };
-        EdgeCurveSpec {
+        let key = body.get_face(face).unwrap().surface;
+        let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, image),
             ..line
-        }
+        };
+        (to, spec)
     };
-    // A polygon round the empty loop `lp` at `poly[0]`, closed into a
-    // new face by its last side: the vertices in order.
-    let polygon = |body: &mut Body<f64>, lp, poly: &[(f64, f64)]| {
-        let first = body
-            .mev(
-                MevSite::Lone { r#loop: lp },
-                at(poly[1]),
-                side(poly[0], poly[1]),
-                tol,
-            )
-            .unwrap();
-        let mut made = vec![first];
-        for k in 2..poly.len() {
-            let last = made[made.len() - 1];
-            made.push(
-                body.mev(
-                    MevSite::Fan {
-                        he1: last.he_minus,
-                        he2: last.he_minus,
-                    },
-                    at(poly[k]),
-                    side(poly[k - 1], poly[k]),
-                    tol,
-                )
-                .unwrap(),
-            );
-        }
-        let (last, before) = (made[made.len() - 1], made[made.len() - 2]);
-        let owner = body.get_loop(lp).unwrap().face;
-        let he = body
-            .find_half_edge(owner, last.vertex, before.vertex)
-            .unwrap();
-        let face = body
-            .mef(
-                MefSite::Chords {
-                    he1: he,
-                    he2: first.he_plus,
-                },
-                side(poly[poly.len() - 1], poly[0]),
-                FaceSurface::Shared {
-                    key,
-                    sense: geom_brep::FaceSense::ALONG,
-                },
-                tol,
-            )
-            .unwrap()
-            .face;
-        (face, made.iter().map(|m| m.vertex).collect::<Vec<_>>())
-    };
-    let (face, corners) = polygon(&mut body, seed.r#loop, uv);
+    let turn = |poly: &[(f64, f64)]| [poly, &poly[..1]].concat();
+    let site = MevSite::Lone { r#loop: lone };
+    let (face, made) = round(&mut body, seed, outer, site, side);
     for ring in rings {
-        // `corners[k]` is `uv[k + 1]`: the strut leaves `uv[2]`.
-        let from = corners[1];
-        let he = [corners[2], corners[0]]
-            .into_iter()
-            .find_map(|to| body.find_half_edge(face, from, to))
-            .unwrap();
+        // `made[k]` ends at `outer[k + 1]`: the strut leaves `outer[2]`, on
+        // the new face's half back to `outer[1]`.
+        let he = made[1].he_minus;
+        let (to, spec) = side(&body, face, outer[2], ring[0]);
         let strut = body
-            .mev(
-                MevSite::Fan { he1: he, he2: he },
-                at(ring[0]),
-                side(uv[2], ring[0]),
-                tol,
-            )
+            .mev(MevSite::Fan { he1: he, he2: he }, to, spec, tol)
             .unwrap();
         let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        polygon(&mut body, kill.ring, ring);
+        let site = MevSite::Lone { r#loop: kill.ring };
+        round(&mut body, face, &turn(ring), site, side);
     }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, face)
@@ -256,7 +282,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(super::SPLINE_REGION_CARRIER),
+        Some(SplineRegionRead::Carrier.erased()),
         "{diag:?}"
     );
 }
@@ -287,7 +313,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -295,6 +321,18 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     assert!(matches!(deep, Side::In), "past the band inside: {deep:?}");
     let past = trim.place(&cells, super::Rect::point(0.75 + 1e-3, 0.5), b);
     assert!(matches!(past, Side::Out), "past the band outside: {past:?}");
+}
+
+/// The `u` of the point of `chart` on `v = ½` inside the side `u = ¾` by `off`
+/// metres as a trim meters them there ([`crate::spline_trim::window_arms`]).
+fn inside_the_side(chart: &NurbsSurface<f64>, off: f64) -> f64 {
+    let about = super::Rect {
+        u: (0.75 - 1e-3, 0.75 + 1e-3),
+        v: (0.5 - 1e-3, 0.5 + 1e-3),
+    };
+    let cells = bezier_cells(chart).unwrap();
+    let (arm, _) = crate::spline_trim::window_arms(&cells, about, band()).unwrap();
+    0.75 - off / arm.get()
 }
 
 /// **A trim a fit bounds is read clear of the boundary the fit stands
@@ -312,9 +350,8 @@ fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     let b = band();
     let cells = bezier_cells(&chart).unwrap();
     let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
-    // Past the band's escalation less the read's own charges, within it
-    // once padded by its zero.
-    let u = 0.75 - (b.escalate() + 1.8 * b.zero());
+    // Past the band's escalation, and within it once padded by its zero.
+    let u = inside_the_side(&chart, b.escalate() + 0.5 * b.zero());
     let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
     assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
     // The ring door reads the cover charged by a fit on the ring as on
@@ -368,7 +405,8 @@ fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
     let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
     // One allowance further in than the point a stated trim places and a
     // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
-    let start = super::Rect::point(0.75 - (b.escalate() + 2.8 * b.zero()), 0.5);
+    let off = b.escalate() + 1.5 * b.zero();
+    let start = super::Rect::point(inside_the_side(&chart, off), 0.5);
     let fit = Some(geom_brep::FitAllowance::of(b));
     let ring = trim.ring_shift(&cells, (start, fit), b);
     assert!(ring.is_ok(), "past the ring's allowance: {ring:?}");
@@ -852,7 +890,7 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     assert!(
         matches!(
             capped,
-            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work))
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_)))
         ),
         "one piece: {capped:?}"
     );
@@ -889,9 +927,228 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
         "the way out of the window is in the band: {near:?}"
     );
+}
+
+/// The trim the polygon `corners` bounds on the unit domain, its channels
+/// closed with `periods`.
+fn stated(corners: &[[f64; 2]], periods: [Option<f64>; 2]) -> Trim<f64> {
+    let p: Vec<_> = corners.iter().copied().map(super::Piece::vertex).collect();
+    let n = p.len();
+    let chain = (0..n)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % n]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    Trim::from_pieces(chain, unit, [0.0; 2], periods, Caps::READ.pieces).unwrap()
+}
+
+/// **A closed chart's seam is no edge**: a point and an outline slid
+/// together round a chart closed in one channel or both, wherever its seams
+/// then fall, read as they do away from them, as a query and as a ring's
+/// start. The slides put the point on each seam, a float and half a band to
+/// either side, and on the corner of both. The chart runs at one speed a
+/// channel, so nothing else tells one slide from another. One outline is
+/// longer than a period, and one stands within a hundredth of a period of
+/// its own next copy.
+///
+/// *Breaks if* a window is clipped at a closed channel's seam.
+#[test]
+fn a_point_on_a_closed_charts_seam_reads_as_it_does_off_it() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let square = |lo: f64, hi: f64| vec![[lo, 0.3], [hi, 0.3], [hi, 0.7], [lo, 0.7]];
+    let shelves = vec![
+        [0.1, 0.1],
+        [1.4, 0.1],
+        [1.4, 0.8],
+        [0.7, 0.8],
+        [0.7, 0.4],
+        [0.1, 0.4],
+    ];
+    // One metre per unit of `v`, two per unit of `u`.
+    let near = 0.3 + 0.5 * b.escalate();
+    let cases = [
+        ("inside", square(0.3, 0.7), [0.5, 0.5], "In"),
+        ("outside", square(0.3, 0.7), [0.8, 0.5], "Out"),
+        ("in the band", square(0.3, 0.7), [0.5, near], "Near"),
+        ("in a wide one", square(0.005, 0.995), [0.5, 0.5], "In"),
+        ("over the shelf", shelves.clone(), [0.5, 0.6], "Out"),
+        ("on the shelf's lap", shelves, [0.2, 0.6], "In"),
+    ];
+    let name = |side: &Side| match side {
+        Side::In => "In",
+        Side::Out => "Out",
+        Side::Near(_) => "Near",
+    };
+    let half = 0.5 * b.escalate();
+    for (what, outline, q, want) in &cases {
+        for closed in [[true, false], [false, true], [true, true]] {
+            // The longer outline laps itself where only `v` closes.
+            if *what == "on the shelf's lap" && !closed[0] {
+                continue;
+            }
+            let slides = |k: usize| -> Vec<f64> {
+                if !closed[k] {
+                    return vec![0.0];
+                }
+                let on = [0.0, 1.0].map(|seam| seam - q[k]);
+                let by = [0.0, half, -half, 1e-16, -1e-16, 0.03];
+                // On a chart closed both ways, the seams and half a band
+                // past them alone: the slides multiply.
+                let by = &by[..if closed == [true, true] { 2 } else { 6 }];
+                (on.into_iter())
+                    .flat_map(|s| by.iter().map(move |b| s + b))
+                    .chain([0.0])
+                    .collect()
+            };
+            for du in slides(0) {
+                for dv in slides(1) {
+                    let moved: Vec<_> = outline.iter().map(|p| [p[0] + du, p[1] + dv]).collect();
+                    let trim = stated(&moved, closed.map(|c| c.then_some(1.0)));
+                    let at = super::Rect::point(q[0] + du, q[1] + dv);
+                    let slid = format!("{what}, closed {closed:?}, slid ({du:e}, {dv:e})");
+                    let ring = trim.ring_shift(&cells, (at, None), b);
+                    let placed = match ring {
+                        Ok(_) => "In",
+                        Err(RingMiss::NoShift) => "Out",
+                        Err(RingMiss::Undecided(ChainSideUnread::InBand(_))) => "Near",
+                        Err(_) => "refused",
+                    };
+                    assert_eq!(placed, *want, "{slid}, as a ring's start: {ring:?}");
+                    // A chart closed both ways has more copies of a point
+                    // than one reading takes.
+                    if closed != [true, true] {
+                        let side = trim.place(&cells, at, b);
+                        assert_eq!(name(&side), *want, "{slid}: {side:?}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A window over a seam is metered by the cells on both sides of it.**
+/// The chart crawls along `v` just past its seam, where the outline's side
+/// stands a tenth of the band from the point, along the chart, and runs a
+/// metre a half period before the seam.
+///
+/// *Breaks if* the part of a window past a seam is read from the cells
+/// before it, or not read.
+#[test]
+fn a_window_over_a_seam_reads_the_slower_side() {
+    let b = band();
+    let crawl = b.escalate();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (crawl, 0.0), (1.0, 0.0)])).unwrap();
+    let past = stated(
+        &[[0.2, 1.05], [0.8, 1.05], [0.8, 1.4], [0.2, 1.4]],
+        [None, Some(1.0)],
+    );
+    let side = past.place(&cells, super::Rect::point(0.5, 1.0 - 1e-12), b);
+    assert!(matches!(side, Side::Near(_)), "{side:?}");
+}
+
+/// **A window with no arm on one side of a seam has none**: the chart's
+/// last third before its seam has no length, and the point, just past the
+/// seam, is a third of the zero band along the chart from the outline's
+/// side, which stands in that third.
+///
+/// *Breaks if* a part of a window that has no arm is passed over for the
+/// others.
+#[test]
+fn a_window_with_no_arm_past_a_seam_has_none() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 0.0)])).unwrap();
+    let before = stated(
+        &[[0.2, 0.8], [0.8, 0.8], [0.8, 0.999], [0.2, 0.999]],
+        [None, Some(1.0)],
+    );
+    // Six metres per unit of `v` in the first third.
+    let past = b.zero() / 18.0;
+    let side = before.place(&cells, super::Rect::point(0.5, past), b);
+    assert!(
+        matches!(
+            side,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow))
+        ),
+        "{side:?}"
+    );
+}
+
+/// **A seam where the chart's speed changes reads as a knot where it
+/// does**: a window over either is metered at the slower side's speed. The
+/// chart runs along `v` at three metres a unit up to `v = ½` and at one
+/// from there to its seam, and the outline stands in the slow half with a
+/// side on the knot or on the seam. A point on the fast side is in the band
+/// until it clears it at the slow speed.
+///
+/// *Breaks if* a window is clipped at the seam, or is metered on one side
+/// of it.
+#[test]
+fn a_seam_reads_as_a_knot_where_the_speed_changes() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.5, 0.0), (2.0, 0.0)])).unwrap();
+    let outline = |lo: f64, hi: f64| {
+        stated(
+            &[[0.2, lo], [0.8, lo], [0.8, hi], [0.2, hi]],
+            [None, Some(1.0)],
+        )
+    };
+    let (knot, seam) = (outline(0.5, 0.8), outline(0.7, 1.0));
+    for (bands, near) in [(0.5, true), (1.1, true), (2.9, true), (3.1, false)] {
+        let off = bands * b.escalate() / 3.0;
+        for (what, side) in [
+            (
+                "the knot",
+                knot.place(&cells, super::Rect::point(0.5, 0.5 - off), b),
+            ),
+            (
+                "the seam",
+                seam.place(&cells, super::Rect::point(0.5, off), b),
+            ),
+        ] {
+            let read = match side {
+                Side::Near(ChainSideUnread::InBand(_)) => near,
+                Side::Out => !near,
+                _ => false,
+            };
+            assert!(read, "{bands} bands from {what}: {side:?}");
+        }
+    }
+}
+
+/// **A closed channel's seam opens beside a collapsed end**: on a chart
+/// that is a point at `v = 1`, closed in `u`, a point on the seam is placed
+/// a twentieth of the chart short of that end, and `v`'s own end still
+/// clips.
+#[test]
+fn a_point_on_the_seam_is_placed_up_to_a_collapsed_end() {
+    let b = band();
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+    ];
+    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&point).unwrap();
+    let trim = stated(
+        &[[0.6, 0.1], [1.4, 0.1], [1.4, 1.0], [0.6, 1.0]],
+        [Some(1.0), None],
+    );
+    for v in [0.5, 0.9, 0.95] {
+        for u in [0.0, 1.0] {
+            let side = trim.place(&cells, super::Rect::point(u, v), b);
+            assert!(matches!(side, Side::In), "({u}, {v}): {side:?}");
+        }
+    }
+    let end = trim.place(&cells, super::Rect::point(1.0, 1.0), b);
+    assert!(matches!(end, Side::Near(_)), "{end:?}");
 }
 
 /// **A ring is placed by its whole first node, not by that node's
@@ -965,7 +1222,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (side, held, raised)
     };
-    let name = super::SPLINE_TRIM_SIDE;
+    let name = SplineTrimRead::Side.erased();
     let (side, held, raised) = read(0.45, 0.37);
     assert!(matches!(side, Side::In), "{side:?}");
     assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
@@ -982,8 +1239,8 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
 }
 
 /// **A trim's step in band leaves the record where something decided past
-/// it**: a window's arm, at a narrower window's, on a chart that narrows to
-/// a point at `v = 1`; and a copy of the query, half a band above one shelf
+/// it**: a window's way out, at a wider window's, on a chart a few hundred
+/// bands long; and a copy of the query, half a band above one shelf
 /// of an outline longer than a period, at the copy a period on, which is
 /// inside.
 #[test]
@@ -1009,31 +1266,12 @@ fn a_trims_step_in_band_is_decided_past() {
         assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
     };
 
-    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let control = vec![
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.5, 1.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-        Point3::new(0.5, 1.0, 0.0),
-    ];
-    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
-    let cells = bezier_cells(&point).unwrap();
-    // The first window is a sixteenth of the domain round the query.
-    let room = 1.0 / 16.0;
-    let v = 1.0 - room - 0.5 * b.escalate();
-    let window = super::Rect {
-        u: (0.5 - room, 0.5 + room),
-        v: (v - room, v + room),
-    };
-    assert!(
-        matches!(
-            crate::spline_trim::window_arms(&cells, window, b),
-            Err(Some(_))
-        ),
-        "the first window's arm is in band"
-    );
-    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.98], [0.1, 0.98]], None);
-    read(&square, &cells, (0.5, v));
+    // The narrowest window is a five hundred and twelfth of the domain round the
+    // query: three quarters of the band long in `v`, and the next twice that.
+    let short = 0.75 * 512.0 * b.escalate();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (short, 0.0)])).unwrap();
+    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], None);
+    read(&square, &cells, (0.5, 0.5));
 
     let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
     let shelves = trim(
@@ -1051,10 +1289,189 @@ fn a_trims_step_in_band_is_decided_past() {
     read(&shelves, &cells, (0.2, 0.4 + 0.5 * b.escalate()));
 }
 
+/// **A point's window reads the cells beside the point, and not a share of the
+/// chart's**: one of a net's 199 at a cell's middle and two at a knot, whether
+/// the point is in the trim or outside it.
+///
+/// Red where the widest window is tried first: it reads twenty-five.
+#[test]
+fn a_points_window_reads_the_cells_beside_it() {
+    let rows: Vec<_> = (0..200).map(|k| (f64::from(k) / 199.0, 0.0)).collect();
+    let chart = ruled(&rows);
+    let (body, face) = sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)));
+    let bands = ChartBands {
+        chart: band(),
+        clear: None,
+    };
+    let cell = |k: f64| k / 199.0;
+    for (v, want, cells) in [
+        (cell(99.5), FaceContainment::In, 1),
+        (cell(100.0), FaceContainment::In, 2),
+        (cell(5.5), FaceContainment::Out, 1),
+    ] {
+        let read = || spline_chart_placement(&body, face, (0.5, v), bands);
+        let (got, read) = crate::spline_trim::probe::cells_read_by(read);
+        assert_eq!((got.unwrap(), read), (Some(want), cells), "at v = {v}");
+    }
+}
+
+/// A flat strip `u ∈ [0, 1]`, two metres across, on the `v` domain `[0, long]`
+/// of `n` even cells at a metre for each unit, of degree `p` in `v`.
+fn even_strip(n: usize, long: f64, p: usize) -> NurbsSurface<f64> {
+    let mut kv = vec![0.0; p + 1];
+    kv.extend((1..n).map(|i| long * (i as f64 / n as f64)));
+    kv.extend(vec![long; p + 1]);
+    // The Greville places, so that `y` is `v`.
+    let y: Vec<_> = (0..n + p)
+        .map(|i| kv[i + 1..=i + p].iter().sum::<f64>() / p as f64)
+        .collect();
+    let control = [-1.0, 1.0]
+        .into_iter()
+        .flat_map(|x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
+        .collect();
+    NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(kv, p).unwrap(),
+        control,
+        vec![1.0; 2 * (n + p)],
+    )
+    .unwrap()
+}
+
+/// The trim from `[lo, lo·long]` to `[hi, hi·long]` of such a strip, closed in
+/// `u` where `period` says.
+fn strip_trim<S: geom_core::Decide<Value = S>>(
+    (lo, hi): (f64, f64),
+    long: f64,
+    period: Option<f64>,
+) -> Trim<S> {
+    let p =
+        [(lo, lo), (hi, lo), (hi, hi), (lo, hi)].map(|(u, v)| super::Piece::vertex([u, v * long]));
+    let chain = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let domain = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, long),
+    };
+    let origin = [S::from_f64(0.0); 2];
+    let periods = [period.map(S::from_f64), None];
+    Trim::from_pieces(chain, domain, origin, periods, Caps::READ.pieces).unwrap()
+}
+
+/// The arms of a strip of 256 cells over `[0, 0.7]`, at `S`, over windows that
+/// end one ulp and two past a knot: two metres and one for each unit, to a
+/// thousandth.
+fn slivers_read_as_their_cell<S: geom_core::Decide<Value = S>>(chart: &NurbsSurface<S>) {
+    let cells = bezier_cells(chart).unwrap();
+    for k in 60..90 {
+        let knot = 0.7 * (f64::from(k) / 256.0);
+        for past in [knot.next_up(), knot.next_up().next_up()] {
+            let window = super::Rect {
+                u: (0.4, 0.6),
+                v: (knot - 1e-3, past),
+            };
+            let arms = crate::spline_trim::window_arms(&cells, window, band());
+            let (u, v) = arms.unwrap_or_else(|e| panic!("no arms past knot {k}: {e:?}"));
+            for (arm, want) in [(u.get(), 2.0), (v.get(), 1.0)] {
+                let off = (arm - S::from_f64(want)).abs();
+                let off = off.structure_ends().unwrap().hi();
+                assert!(off < 1e-3 * want, "past knot {k}: {arm:?} of {want}");
+            }
+        }
+    }
+}
+
+/// **A window that ends an ulp past a knot reads the next cell's speed, and
+/// not its rounding.** Red where a part is cut as thin as the window leaves
+/// it: the difference of two control points an ulp apart gives an arm of
+/// nothing at `f64`, and one in band at `Interval`.
+#[test]
+fn a_window_an_ulp_past_a_knot_reads_the_cells_speed() {
+    for degree in [1, 2] {
+        let chart = even_strip(256, 0.7, degree);
+        slivers_read_as_their_cell(&chart);
+        slivers_read_as_their_cell(&chart.fixture_at(lift));
+    }
+}
+
+/// The middle of each cell of [`slivers_read_as_their_cell`]'s strip, well
+/// inside the trim, is placed there.
+fn middles_are_inside<S: geom_core::Decide<Value = S>>(chart: &NurbsSurface<S>) {
+    let cells = bezier_cells(chart).unwrap();
+    let trim = strip_trim::<S>((0.1, 0.9), 0.7, None);
+    for k in 51..111 {
+        let v = 0.7 * ((f64::from(k) + 0.5) / 256.0);
+        let side = trim.place(&cells, super::Rect::point(0.37, v), band());
+        assert!(matches!(side, Side::In), "the middle of cell {k}: {side:?}");
+    }
+}
+
+/// **A cell's middle is placed where its narrowest window ends at a knot but
+/// for rounding.** Red where a window with no arms ends the search and a part
+/// is cut as thin as the window leaves it; each alone places them all.
+#[test]
+fn a_cells_middle_is_placed_though_its_window_ends_at_a_knot() {
+    for degree in [1, 2] {
+        let chart = even_strip(256, 0.7, degree);
+        middles_are_inside(&chart);
+        middles_are_inside(&chart.fixture_at(lift));
+    }
+}
+
+/// **A small cell beside an end of the chart that is a point is placed**: on a
+/// flat triangle whose side `v = 0` or `v = 1` is its corner, a cell of 2⁻¹²
+/// of the domain, that far off the corner, at fine bands.
+///
+/// Red where the part a window takes is widened by a share of the chart's
+/// cell: it then reaches the corner, where the chart has no arm.
+#[test]
+fn a_small_cell_beside_a_pole_is_placed() {
+    let trim = strip_trim::<f64>((0.1, 0.9), 1.0, None);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let (tip, a, b) = (
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let s = 1.0 / 4096.0;
+    for (net, v) in [
+        (vec![tip, a, tip, b], (s, 2.0 * s)),
+        (vec![a, tip, b, tip], (1.0 - 2.0 * s, 1.0 - s)),
+    ] {
+        let cells = bezier_cells(&NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap());
+        let q = super::Rect {
+            u: (0.5, 0.5 + s),
+            v,
+        };
+        for eps in [1e-10, 1e-11, 1.37e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            let side = trim.place(cells.as_ref().unwrap(), q, band);
+            assert!(matches!(side, Side::Out), "v {v:?}, ε {eps:e}: {side:?}");
+        }
+    }
+}
+
+/// **A point on a closed channel's seam reads the cell on each side of it**,
+/// in one window, and is placed. Red where the seam is a way out of the
+/// window, and where a wider window is tried.
+#[test]
+fn a_point_on_a_seam_reads_the_cell_on_each_side() {
+    let cells = bezier_cells(&even_strip(199, 1.0, 1)).unwrap();
+    let trim = strip_trim::<f64>((0.1, 0.9), 1.0, Some(1.0));
+    for u in [0.0, 0.1 * band().escalate()] {
+        let q = super::Rect::point(u, 100.5 / 199.0);
+        let read = || trim.place(&cells, q, band());
+        let (side, read) = crate::spline_trim::probe::cells_read_by(read);
+        assert!(matches!(side, Side::Out), "{side:?}");
+        assert_eq!(read, 2, "at u = {u:e}");
+    }
+}
+
 /// **A query off the chart is undecided on the arm in band its wider
-/// window met**, and not on having no window: the first window round it
-/// reaches the chart, where the `u` arm is half a band long, and the next
-/// does not.
+/// window met**, and not on having no window: the widest window round it
+/// reaches the chart, where the `u` arm is half a band long, and no narrower
+/// one does.
 #[test]
 fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
     let b = band();
@@ -1247,10 +1664,14 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
 #[test]
 fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     use super::spline_chart_placement;
+    let whole = |band| crate::spline_trim::ChartBands {
+        chart: band,
+        clear: None,
+    };
     let b = band();
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
-    let at = |uv| spline_chart_placement(&body, face, uv, b);
+    let at = |uv| spline_chart_placement(&body, face, uv, whole(b));
     assert!(
         matches!(at((0.5, 0.5)), Ok(Some(FaceContainment::In))),
         "inside the trim"
@@ -1273,12 +1694,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
         CurvedPlacement::Trim(Some(FaceContainment::In)),
         "the upper-half point, in space, reads in through the lower sheet"
     );
-    let upper = spline_chart_placement(&body, face, (0.5, 0.8), b);
+    let upper = spline_chart_placement(&body, face, (0.5, 0.8), whole(b));
     assert!(
         matches!(upper, Ok(Some(FaceContainment::Out))),
         "the upper-half meeting is out of the lower-half face: {upper:?}"
     );
-    let lower = spline_chart_placement(&body, face, (0.5, 0.2), b);
+    let lower = spline_chart_placement(&body, face, (0.5, 0.2), whole(b));
     assert!(
         matches!(lower, Ok(Some(FaceContainment::In))),
         "the lower-half meeting under it is in: {lower:?}"
@@ -2266,7 +2687,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     let mut cells = bezier_cells(&chart(lift(0.7))).unwrap();
     let q = Point3::new(0.5, 0.5, 9.0).map(lift);
     let floor = |cell: &super::Patch<Interval>| {
-        crate::validate::decide(super::SPLINE_REGION_CARRIER, cell.floor(q), tight_band())
+        crate::validate::decide(SplineRegionRead::Carrier, cell.floor(q), tight_band())
     };
     assert!(
         matches!(floor(&cells[0]), Ok(geom_core::Sign::Positive)),
@@ -2286,7 +2707,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     .unwrap();
     plain[0].net[1][3] = -0.7;
     let at_f64 = crate::validate::decide(
-        super::SPLINE_REGION_CARRIER,
+        SplineRegionRead::Carrier,
         plain[0].floor(Point3::new(0.5, 0.5, 9.0)),
         tight_band(),
     );
@@ -2449,6 +2870,94 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         let log = bracket.finish();
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         assert!(placed.is_none(), "{what}");
-        assert_eq!(raised, [Some("ring_place_unread")], "{what}");
+        assert_eq!(
+            raised,
+            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
+            "{what}"
+        );
     }
+}
+
+/// **A ball is clear of a face where no point of the face lies in it, nor
+/// within the band past it**, whatever the carrier does there: the half
+/// `u ≤ ½` of the twisted patch, asked at the other half's points, on the
+/// carrier and in the band's gap off it. Red where the walk takes a cell
+/// it cannot place for one outside the trim, where it reads the ball's
+/// centre alone, where it asks the carrier, and where a ball not shown
+/// clear leaves no word of the reading the band left undecided, or one
+/// shown clear leaves any.
+#[test]
+fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
+    let chart = twisted(0.3);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.5), (0.0, 1.0)));
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+    let eps = band().zero();
+    let clear = |u: f64, off: f64, r: f64| {
+        let q = chart.eval_at(u, 0.4) + Vec3::new(0.0, 0.0, off);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let clear = super::none_within(&cells, &trim, (q, r), band());
+        let log = bracket.finish();
+        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let left = log.escalations.iter().any(|e| e.source.predicate == ball);
+        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        assert!(!decided && !(clear && left), "the ball's tests are route");
+        (clear, left)
+    };
+    let gap = clear(0.3, 5.0 * eps, 0.0);
+    assert_eq!(
+        gap,
+        (false, true),
+        "it refuses on what the band left undecided"
+    );
+    let clear = |u, off, r| clear(u, off, r).0;
+    for off in [0.0, 5.0 * eps] {
+        // The face's edge lies `0.1` away, along the chart's flat rows.
+        assert!(clear(0.6, off, 0.0), "off {off:e}");
+        assert!(clear(0.6, off, 0.05), "off {off:e}");
+        for r in [0.11, 1.0, f64::NAN] {
+            assert!(!clear(0.6, off, r), "off {off:e}, a ball of {r}");
+        }
+        assert!(clear(0.5 + 1e3 * eps, off, 0.0), "off {off:e}");
+        for beside in [0.5, 1.0, 3.0] {
+            assert!(
+                !clear(0.5 + beside * eps, off, 0.0),
+                "{beside}, off {off:e}"
+            );
+        }
+        assert!(!clear(0.3, off, 0.0), "over the face, off {off:e}");
+    }
+    assert!(clear(0.3, 0.2, 0.1), "over the face, past the ball");
+}
+
+/// **A ball whose visits run out is not shown clear**: a flat face in more
+/// cells than a walk may visit, asked of a ball at the cell the walk comes
+/// to last. Asked far off every cell it is not shown clear either, and with
+/// visits to spare the same ball is. The walk is asked alone, its cells cut
+/// by hand: no solid of the tests has a spline wall of so many. Red where
+/// the visits spent read as clear.
+#[test]
+fn a_ball_whose_visits_run_out_is_not_shown_clear() {
+    let chart = ruled(&[(0.0, 0.0), (1.0, 0.0)]);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.9), (0.0, 1.0)));
+    let clear = |cuts: usize, q: Point3<f64>| {
+        let mut cells = bezier_cells(&chart).unwrap();
+        for _ in 0..cuts {
+            let quarters = cells.iter().map(super::Patch::quartered);
+            cells = quarters.flat_map(|((a, b), (c, d))| [a, b, c, d]).collect();
+        }
+        let first = cells[0].rect.centre();
+        let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+        let ball = chart.eval_at(first.0, first.1) + (q - Point3::origin());
+        (
+            cells.len(),
+            super::none_within(&cells, &trim, (ball, 0.0), band()),
+        )
+    };
+    let (on, off) = (Point3::origin(), Point3::new(0.0, 0.0, 1.0));
+    let (many, reached) = clear(6, on);
+    assert!(many > super::BALL_VISITS);
+    assert!(!reached, "on the first cell, visited last");
+    assert!(!clear(6, off).1, "off every cell, the visits spent");
+    assert!(clear(3, off).1, "off every cell, with visits to spare");
 }

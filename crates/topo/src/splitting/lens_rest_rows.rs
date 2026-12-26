@@ -168,7 +168,10 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
             pair: SurfacePair::new(a, b),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: crate::region::fixture_spline_of_conic(&carrier, (t0, t1)),
+        carrier: geom_brep::StatedCurve::new(crate::region::fixture_spline_of_conic(
+            &carrier,
+            (t0, t1),
+        )),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -236,6 +239,7 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
         found.expect("the section").0
     };
     let level = crate::clearance::head_level(band());
+    let least = crate::clearance::head_least(band()) / level;
     let (sin, cos) = LEAN.sin_cos();
     let (out, up) = (Vec3::new(cos, 0.0, sin), Vec3::new(-sin, 0.0, cos));
     for (what, body) in [("ellipse", body.clone()), ("spline", on_a_spline(&body))] {
@@ -260,7 +264,7 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
                     }
                 }
                 assert!(
-                    (0.99 * lo..=lo + 10.0 * ROUNDING).contains(&head.reached),
+                    (0.999 * least * lo..=lo + 10.0 * ROUNDING).contains(&head.reached),
                     "{what}, sine {q}, lifted {lift}: the head reached {:e} of a leave at {lo:e}: \
                      {head:?}",
                     head.reached

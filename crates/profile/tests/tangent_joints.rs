@@ -23,8 +23,8 @@ use common::{
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
-    ConstructedLoop, ConstructedProfile, JointCarriers, Open, PathError, ProfileError, ProfileLoop,
-    SketchPlane, Start, ValidatedProfile,
+    ConstructedLoop, ConstructedProfile, End, JointCarriers, Open, PathError, ProfileError,
+    ProfileLoop, SketchPlane, Start, ValidatedProfile,
 };
 
 /// The bracket chain hand-authored as a table: exact line/arc tangency
@@ -583,10 +583,15 @@ fn lune() -> profile::ClosedLoop<f64> {
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol())
+        .arc_to(End { p: Start }, tol())
         .unwrap()
 }
 
@@ -650,8 +655,9 @@ fn the_cusp_junction_is_exact_and_the_two_carriers_oppose() {
 #[test]
 fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
     // Row 9, the two arc-mode legs, covers verbs rather than a region:
-    // its loop crosses itself.
-    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple")];
+    // its loop crosses itself. Row 19 has ellipse arcs, whose pairs are
+    // not read yet.
+    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple"), (19, "EllipsePairUnbuilt")];
     let mut refused = Vec::new();
     for (i, closed) in common::coverage_corpus().into_iter().enumerate() {
         let vp = match constructed(vec![closed.loop_]) {
@@ -692,6 +698,7 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
             t,
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             profile::Radius {
                 r,
@@ -802,11 +809,11 @@ fn an_arc_extension_is_its_own_segment_with_a_constructed_tip_joint() {
             ..
         }) => {
             assert_eq!(
-                (a.segment_index, b.segment_index, gate.key()),
+                (a.segment_index, b.segment_index, gate.erased()),
                 (
                     (tip + segs - 1) % segs,
                     tip,
-                    profile::Gate::CarrierCirclesIdentity.key()
+                    profile::Gate::CarrierCirclesIdentity.erased()
                 ),
                 "the tip pair's carrier identity escalates"
             );

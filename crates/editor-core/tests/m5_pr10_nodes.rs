@@ -13,9 +13,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
-    RecipeNodeId, SlotId, evaluate, load, save,
+    RecipeNodeId, SlotId, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -60,6 +61,7 @@ fn lofted(profiles: &[RecipeNodeId], v_degree: Formula) -> editor_core::Authored
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree,
         first_id: None,
     }
@@ -102,7 +104,7 @@ fn loft_inputs_are_its_profiles_in_order() {
     let node = doc.node(loft).expect("the loft node");
     assert_eq!(doc.upstream(loft), profiles);
     assert_eq!(
-        node.slots(),
+        node.own_slots(),
         vec![
             SlotId::StationSlide {
                 section: 1,
@@ -131,7 +133,7 @@ fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
     let (doc, sweep) = insert(doc, swept(profile, path));
     let node = doc.node(sweep).expect("the sweep node");
     assert_eq!(doc.upstream(sweep), vec![profile, path]);
-    assert_eq!(node.slots(), vec![SlotId::Heading]);
+    assert_eq!(node.own_slots(), vec![SlotId::Heading]);
     assert!(node.expr(SlotId::Heading).is_some());
 }
 
@@ -318,7 +320,7 @@ fn mismatched_sections_refuse_before_the_frontier() {
             assert!(
                 matches!(
                     **error,
-                    sweep::SkinError::SectionShapeMismatch { section: 1, .. }
+                    sweep::SkinError::Match(sweep::MatchError::VertexCounts { .. })
                 ),
                 "{error}"
             );
@@ -385,6 +387,7 @@ fn a_non_profile_input_refuses_typed() {
         Node::Extrude {
             profile: profiles[0].into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = fixture::insert_refused(&doc, lofted(&[profiles[0], body], count(1)));

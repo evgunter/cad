@@ -10,9 +10,9 @@
 //! (`MarginSample::reads_sign_only`) has no scale, so only its verdicts
 //! are compared (`geom_core::test_support::twins` reads both). A bare
 //! cosine/sine (the audited class
-//! (c) defects fixed in this unit: `bool_join_facing`,
-//! `germ_order`, `plane_eq_orient`, `pm_census_ee_parallel`,
-//! `point_in_loop_arm`, `split_join_frame_arm`) is scale-INVARIANT
+//! (c) defects fixed in this unit: `topo::GermJoinRead::Facing`,
+//! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `topo::CensusRead::EdgesParallel`,
+//! `topo::LoopRead::PolygonArm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
 //!
@@ -24,24 +24,13 @@
 //! reported, and any new nonconformer fails the suite (a finding, not
 //! noise).
 //!
-//! # The F4 flip — THIS UNIT is the one the old comments promised
+//! # F4, which way a loop turns
 //!
-//! This suite's ε-row structure used to encode a deferred finding. It
-//! is now FIXED, and the pin moved with it:
-//!
-//! - **F4** (`bool_ring_run_winding`): the mm twin's ring-winding AREA
-//!   margins (measured 2e-6/6e-6/8e-6 here) landed INSIDE
-//!   `Band{ε, Kε}` on coarse rows, and at ε = 1e-6 the pocket subtract
-//!   REFUSED typed — a real mm-scale boolean refusal on a hosted CI
-//!   row, which this suite pinned as F4's live signature with a
-//!   three-outcome match. The predicate now decides `2A/P` (the run's
-//!   MEAN WIDTH, a length) at all three of its sites, so at mm scale
-//!   those margins are 5e-4 / 7.5e-4 / 1e-3 m (measured here) —
-//!   decisively out of every band in the matrix, and at the mm twin's
-//!   own feature scale instead of quadratically below it. The refusal
-//!   arm and the `Option` return that carried it are GONE: the pocket
-//!   subtract computes on every row, and `bool_ring_run_winding` is
-//!   pinned LINEAR below.
+//! - **F4** (`topo::LoopTurnRead`): a loop's turn is a sign, read off a point the
+//!   loop winds round or off its area for the sign alone
+//!   (`topo`'s `loop_winding::turn`), so no margin of it is held to a
+//!   band and none scales. The mm pocket subtract computes on every ε
+//!   row, where an area held to the band would refuse it at 1e-6.
 //!
 //! **The nightly executes this suite; the PR gate only builds it.** It is
 //! rostered in `scripts/gates/probe-suite-census.sh` (`RUN_FLOOR`) and run
@@ -72,25 +61,27 @@ use topo::{BooleanResult, subtract};
 /// until they were levered by the selection's reach. These bricks have no curved wall, so the wall arm's two rungs
 /// are pinned by `sweep`'s `ray_wall_margin_twins`, on a pipe.
 const KNOWN_NONLINEAR: &[&str] = &[
-    // A length against the fixed session-box extent, not the model's
-    // geometry (`docs/predicate-dimension-audit.md` note N10).
-    "session_box_reach",
+    // Lengths against a fixed extent, the session box's and the scaled
+    // box's that a stored carrier is held to, not the model's geometry
+    // (`docs/predicate-dimension-audit.md` note N10).
+    geom_brep::SessionBoxRead::Reach.key(),
+    geom_brep::SessionBoxRead::StoredReach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    "bool_departure_sense",
+    topo::SectorPairRead::DepartureSense.key(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
 /// EMPTY since the F3 fix: the only entry was
-/// `witness_at_mid_parameter`, whose 102-vs-103 mismatch was not its
+/// `geom_brep::CertifyRead::WitnessAtMid`, whose 102-vs-103 mismatch was not its
 /// own — it was the volume backstop's bypassed decisions riding under
 /// its name (module docs). With the bypass routed through the funnel,
 /// every predicate's twin counts must match, and a mismatch is a
 /// finding.
-const KNOWN_SCALE_DEPENDENT_COUNTS: &[&str] = &[];
+const KNOWN_SCALE_DEPENDENT_COUNTS: &[geom_core::Predicate] = &[];
 
 fn box_at<F: Fn(f64) -> f64>(
     s: &F,
@@ -128,13 +119,13 @@ fn margins_at(scale: f64) -> Streams {
     };
     // The pseudomanifold census over the result (empty declarations):
     // the pm_census_* sweeps — including the fixed
-    // `pm_census_ee_parallel` — decide every entity pair.
+    // `topo::CensusRead::EdgesParallel` — decide every entity pair.
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("corner census");
     // The pocket is the configuration whose mm twin refused in-band on
-    // F4's area comparand at ε = 1e-6; with the winding metered to a
-    // mean width it computes at every ε row, so ANY refusal here is now
-    // a finding.
+    // F4's area comparand at ε = 1e-6. Which way a loop turns is read
+    // wherever ε cannot reverse it, so it computes at every ε row, and ANY
+    // refusal here is a finding.
     match subtract(&a2, &b2, Tol::witness()) {
         Ok(BooleanResult::Body(_)) => {}
         Ok(other) => panic!("pocket: expected a body, got {other:?}"),
@@ -163,11 +154,11 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         "the twins must fire the same predicate set"
     );
     let mut nonconforming: Vec<String> = Vec::new();
-    for (pred, mm_list) in &mm {
-        let m_list = &m[pred];
+    for (&pred, mm_list) in &mm {
+        let m_list = &m[&pred];
         if mm_list.len() != m_list.len() {
             assert!(
-                KNOWN_SCALE_DEPENDENT_COUNTS.contains(pred),
+                KNOWN_SCALE_DEPENDENT_COUNTS.contains(&pred),
                 "{pred}: the twins decided different numbers of times \
                  ({} vs {}) and the predicate is not a documented \
                  search-lane loop",
@@ -215,8 +206,8 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with("bool_departure_sense")),
-        "bool_departure_sense scales with the model now: take it off \
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
+        "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );
     // The fixed class-(c) sites this suite exists to pin: they must
@@ -224,32 +215,27 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     // refactor stops one from firing, the pin goes vacuous — fail
     // loudly instead so the pin moves with the code.
     //
-    // `bool_ring_run_winding` (F4) is on this list BECAUSE of this
-    // unit: its presence here is what makes its absence from
-    // KNOWN_NONLINEAR a claim rather than a silence — it fires, and it
-    // scales. So is
-    // `bool_point_in_solid_denom` (F2): the plane arm's cosine, levered
-    // by the selection's reach.
+    // `topo::SolidPointRead::Denom` (F2) is the plane arm's cosine,
+    // levered by the selection's reach.
     //
-    // `bool_join_chord` is here for the ASSIGNMENT, not the metering:
+    // `topo::GermJoinRead::Chord` is here for the ASSIGNMENT, not the metering:
     // it decides the germ-chord LENGTH, so its samples are the join
-    // family's model-scale distances, while `bool_join_nearest`
+    // family's model-scale distances, while `topo::GermJoinRead::Nearest`
     // decides a DIFFERENCE of two such lengths and on these fixtures
     // every incumbent comparison ties at exactly 0. Swap the two names
     // and the nonzero-margin assertion below goes red.
     for fixed in [
-        "bool_join_chord",
-        "bool_join_facing",
-        "pm_census_ee_parallel",
-        "bool_ring_run_winding",
-        "bool_point_in_solid_denom",
+        topo::GermJoinRead::Chord.erased(),
+        topo::GermJoinRead::Facing.erased(),
+        topo::CensusRead::EdgesParallel.erased(),
+        topo::SolidPointRead::Denom.erased(),
     ] {
         assert!(
-            mm.contains_key(fixed),
+            mm.contains_key(&fixed),
             "{fixed}: expected to fire in the twin booleans (pin vacuous)"
         );
         assert!(
-            mm[fixed]
+            mm[&fixed]
                 .iter()
                 .any(|s| !s.reads_sign_only() && s.margin != 0.0),
             "{fixed}: expected a nonzero margin to pin the metering"

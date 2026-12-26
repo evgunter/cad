@@ -1,5 +1,5 @@
 //! Review probes for a line edge's span lying in a face (the sweep's
-//! `reduce::settle_in_plane`) and the carry of an edge-edge record
+//! `reduce::settle_in_face`) and the carry of an edge-edge record
 //! onto the reduction's split pieces (`ops::carried`): poses that stress
 //! a span's bounds, printed one line per run so base and head diff. Run
 //! with `--ignored --nocapture`.
@@ -26,10 +26,7 @@ fn zprism(pts: &[(f64, f64, f64)], z: (f64, f64)) -> topo::Body<f64> {
     let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     extrude(
         &p,
-        Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

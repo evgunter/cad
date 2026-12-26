@@ -14,7 +14,7 @@
 //! What a document shows of a stored crossing, and this row compares:
 //!
 //! - **the admission**: the dual admits the crossing where its record
-//!   does, by the base's side of its door (`conic_stored_root_on`, in the
+//!   does, by the base's side of its door (`geom_brep::StoredRootRead::ConicOn`, in the
 //!   node's verdict log);
 //! - **the value**: the extrusion's copy-out stores the record's numbers
 //!   bit for bit;
@@ -34,18 +34,19 @@
 
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DrawnOn, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName, evaluate,
-    evaluate_recorded,
+    ProgramTarget, RecipeNodeId, TraceCrossing, TracePassage, ValuePayload, VarName,
 };
 use geom_core::{ArcSweep, Dual64, Tol};
 
 use crate::fixture::{self, len, len2};
 
 /// The admission a conic's bisected root is stored by.
-const ADMITTED: &str = "conic_stored_root_on";
+const ADMITTED: geom_core::Predicate = geom_brep::StoredRootRead::ConicOn.erased();
 
 /// The tube's radius.
 const R: f64 = 0.5;
@@ -124,6 +125,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     )
 }

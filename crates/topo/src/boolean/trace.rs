@@ -31,17 +31,24 @@ use geom_brep::Nappe;
 use geom_brep::curve_face::{CrossRefusal, CrossWhy, OnSpan, Pose, PoseRefusal, cross};
 use geom_brep::curve_pair::{MeetKind, Span, SpanEnd};
 use geom_brep::roots::Unsettled;
+use geom_core::k_stats::{Pick, steer_at};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::validate::decide;
 
-/// The funnel row a crossing's sense is decided on: the cosine between
-/// the piece's direction and the outward normal, levered by the piece's
-/// reach.
-pub const TRACE_CROSSING_SENSE: &str = "trace_crossing_sense";
-/// The funnel row a plane's lead is decided on ([`plane_misses`]): how
-/// far it turns off parallel to a plane or a cylinder's axis.
-pub const TRACE_PLANE_LEAD: &str = "trace_plane_lead";
+geom_core::decisions! {
+    /// How a section's piece crosses the planes of its cells.
+    pub enum TraceRead {
+        /// Which way a piece crosses.
+        CrossingSense,
+        /// A circle's frame has a length.
+        CircleFrame,
+        /// A plane misses the carrier.
+        PlaneMisses,
+        /// Which side of a cone's apex a meeting lies.
+        ConeNappe,
+    }
+}
 
 /// Which way a piece passes a face's carrier at a crossing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -157,7 +164,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
     use geom_brep::curve_pair::MeetFault;
     let window = refusal.leading();
     match window.why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => TraceFault::Escalated(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Unbuilt(_)) => TraceFault::Unsupported {
             carrier: surface.kind(),
         },
@@ -172,6 +179,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("the curve × face pose faulted: {what}")
         }
+        CrossWhy::End { diag, .. } => TraceFault::Escalated(diag),
         CrossWhy::Method { fault, .. } => match (fault, fault.kind()) {
             (_, MeetKind::Escalated(diag)) => TraceFault::Escalated(diag),
             (_, MeetKind::Touch(_)) | (MeetFault::Unsettled(Unsettled::Tangency), _) => {
@@ -293,7 +301,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 
 /// **Whether `point`, a meeting with `surface`, is on the nappe a cone
 /// face holds**: its station along the axis from the apex decided at
-/// `trace_cone_nappe`, positive on [`Nappe::Opening`] and negative on
+/// [`TraceRead::ConeNappe`], positive on [`Nappe::Opening`] and negative on
 /// [`Nappe::Mirror`]. Every point of any other carrier, or of a cone
 /// whose face names no nappe, is held.
 ///
@@ -311,7 +319,7 @@ fn on_nappe<T: Decide>(
         return Ok(true);
     };
     let station = (point - frame.origin()).dot(frame.axis());
-    match sign_as("trace_cone_nappe", Margin::of(station), band)? {
+    match sign_as(TraceRead::ConeNappe, Margin::of(station), band)? {
         Sign::Zero => Err(TraceFault::Apex),
         Sign::Positive => Ok(nappe == Nappe::Opening),
         Sign::Negative => Ok(nappe == Nappe::Mirror),
@@ -393,12 +401,12 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
     }
 }
 
-fn sign_as(
-    name: &'static str,
+fn sign_as<N: geom_core::decision::Names>(
+    name: N,
     margin: Margin<impl Decide>,
     band: Band,
 ) -> Result<Sign, TraceFault> {
-    decide(name, margin, band).map_err(TraceFault::Escalated)
+    decide(name, margin, band).map_err(|e| TraceFault::Escalated(N::erase(e)))
 }
 
 /// **The crossings of `ray` with `surface`**, nearest first, each ahead of
@@ -437,6 +445,10 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
 /// The halvings of a run a piece's taken crossing is searched past a
 /// refusal over ([`taken_over`]): enough to close a run of the session
 /// box to well under the band.
+///
+/// All of them run, and the longest prefix they reach a reading at is the
+/// one the crossing is taken from.
+// work-bound: unspendable — every halving is made, and the prefix that the crossing is taken from turns on how many
 const TAKEN_HALVINGS: u32 = 64;
 
 /// **The crossings a piece reads up to the one it takes, and no
@@ -546,7 +558,7 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
 }
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
-/// decided a direction at `trace_circle_frame`, the axis over its length
+/// decided a direction at `TraceRead::CircleFrame`, the axis over its length
 /// and the seam's part square to it over its own, and the frame is the
 /// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
@@ -561,14 +573,20 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
-        .map(|motion| geom::Frame::of_motion(&motion))
-        .map_err(|refusal| match refusal.error {
-            // An in-band length is the band's, as every other sign the trace
-            // cannot call is: one spelling of undecided.
-            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-            _ => TraceFault::Frame(refusal),
-        })
+    geom_core::RigidMotion::from_axis_and_reference(
+        center,
+        axis,
+        u_ref,
+        TraceRead::CircleFrame,
+        band,
+    )
+    .map(|motion| geom::Frame::of_motion(&motion))
+    .map_err(|refusal| match refusal.error {
+        // An in-band length is the band's, as every other sign the trace
+        // cannot call is: one spelling of undecided.
+        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+        _ => TraceFault::Frame(refusal),
+    })
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
@@ -678,7 +696,7 @@ fn crossing<T: Decide>(
 ) -> Result<Crossing<T>, TraceFault> {
     let outward = crate::face_normal::surface_outward_normal(surface, point, sense).vec();
     let passage = match sign_as(
-        TRACE_CROSSING_SENSE,
+        TraceRead::CrossingSense,
         Margin::levered(outward.dot(velocity) / outward.norm(), lever),
         band,
     )? {
@@ -694,57 +712,87 @@ fn crossing<T: Decide>(
     })
 }
 
-/// The funnel row a plane's miss of a carrier is decided on: how far the
-/// plane stands beyond the carrier, past its support on the plane's
-/// nearer side, or off a plane or a cylinder it is parallel to.
-pub const TRACE_PLANE_MISSES: &str = "trace_plane_misses";
+/// **By how much a plane is past any meeting with a plane carrier in the
+/// session box**: the carrier through `frame`'s origin `o` with normal `n`,
+/// against the plane through `point` with unit `normal`.
+///
+/// If the two meet at `x`, then `(o − point)·n = (x − point)·n`, and
+/// `x − point` is square to `normal`, so only the part of `n` square to
+/// `normal`, `|n × normal|` long, counts in it:
+/// `|(o − point)·n| ≤ |n × normal|·|x − point|`. For an `x` in the box
+/// `|x − point|` is at most [`swing`]'s arm, so past that the two do not
+/// meet there. Positive is past it.
+///
+/// It does not move with where the carrier stores `o` along itself, for
+/// `(o − point)·n` does not.
+fn past_plane<T: Decide>(frame: &geom::Frame<T>, point: Point3<T>, normal: Vec3<T>) -> T {
+    let n = frame.axis();
+    geom::plane_offset(frame.origin(), n, point).abs() - swing(n.cross(normal).norm(), point)
+}
+
+/// **[`past_plane`], of a cylinder** of radius `r` about the line through
+/// `frame`'s origin along its axis `a`.
+///
+/// A point of it is `x = point + q + t a + r u`, where `q` runs from
+/// `point` to the axis square to it and `u` is a unit vector square to
+/// `a`. Both are square to `a`, so `t = (x − point)·a` and
+/// `|t| ≤ |x − point|`. If the plane holds `x`, then
+/// `q·normal = −t(a·normal) − r(u·normal)`, so
+/// `|q·normal| ≤ |a·normal|·|x − point| + r`.
+fn past_cylinder<T: Decide>(
+    frame: &geom::Frame<T>,
+    radius: geom::Radius<T>,
+    point: Point3<T>,
+    normal: Vec3<T>,
+) -> T {
+    let (origin, axis) = (frame.origin(), frame.axis());
+    let lean = axis.dot(normal);
+    let foot = geom::plane_offset(point, normal, origin) - (origin - point).dot(axis) * lean;
+    foot.abs() - radius.get() - swing(lean.abs(), point)
+}
+
+/// What a lean of sine `lean` about `point` covers over the session box:
+/// it, over the farthest any point of the box is from `point`
+/// ([`geom_core::Lever::session_box_from`]).
+fn swing<T: Decide>(lean: T, point: Point3<T>) -> T {
+    Margin::levered(lean, geom_core::Lever::session_box_from(point)).value()
+}
 
 /// **Whether the plane through `point` with unit `normal` is shown to
-/// miss `surface`**: `true` grants that its trace is empty, and `false`
-/// grants nothing (the crossings a caller computes next decide for
-/// themselves). The plane is shown to miss a parallel plane off it, a
-/// sphere or a torus it passes beyond (past the support of the carrier's
-/// cover along the normal on the plane's side, [`Surface::cover`]), and a
-/// cylinder whose axis it is parallel to and passes beyond. It is never
-/// shown to miss a cone, whose carrier is double whichever nappe the face
-/// holds, or a cylinder it tilts across: a plane that misses a face's
-/// nappe reads no crossing on it.
+/// miss `surface`**: `true` grants that they do not meet in the session
+/// box, and `false` grants nothing.
+///
+/// It is asked for the reason of a refusal, once a piece is read to take no
+/// crossing of the carrier, and never in place of that reading. So it is
+/// read off the log ([`geom_core::k_stats::steer_at`], ledger row F90).
+///
+/// A plane or a cylinder is missed past every meeting the box could hold
+/// ([`past_plane`], [`past_cylinder`]), and a sphere or a torus where the
+/// plane stands past the carrier's cover ([`Surface::cover`]) along the
+/// normal. A cone is never shown to be missed: its carrier is double
+/// whichever nappe the face holds.
+///
+/// **The box is the one of the coordinates `surface` and `point` are
+/// written in**, a body's own, which a map may carry elsewhere in its
+/// space. That is enough for what it words: a piece is certified in its
+/// sketch's own coordinates, inside the box there, so it ends within `√2`
+/// of the box's half side of the sketch's origin, which is `point`. The
+/// arm here is at least `√3` of it, wherever `point` is.
 ///
 /// # Errors
 ///
-/// [`TraceFault::Unsupported`] for a carrier with no closed form;
+/// [`TraceFault::Unsupported`] for a carrier with no closed form, and
 /// [`TraceFault::Unbounded`] for a sphere or a torus whose data bounds no
-/// region; [`TraceFault::Escalated`] where the band cannot call the miss.
+/// region.
 pub fn plane_misses<T: Decide>(
     surface: &Surface<T>,
     point: Point3<T>,
     normal: Vec3<T>,
     band: Band,
 ) -> Result<bool, TraceFault> {
-    let unsupported = || TraceFault::Unsupported {
-        carrier: surface.kind(),
-    };
-    let beyond =
-        |gap: T| sign_as(TRACE_PLANE_MISSES, Margin::of(gap), band).map(|s| s == Sign::Positive);
-    // How far the plane stands off a parallel carrier reaching `reach`
-    // from `anchor` across it.
-    let off = |anchor: Point3<T>, reach: T| beyond((anchor - point).dot(normal).abs() - reach);
-    match *surface {
-        Surface::Plane { frame, .. } => {
-            let (origin, n) = (frame.origin(), frame.axis());
-            // A tilted plane meets it; a parallel one misses it off it.
-            let tilt = n.cross(normal).norm();
-            match sign_as(
-                TRACE_PLANE_LEAD,
-                // Unsourced lever: the plane carrier's stored origin's
-                // distance from `point`, a carrier term and no extent.
-                Margin::levered(tilt, geom_core::Lever::unsourced((origin - point).norm())),
-                band,
-            )? {
-                Sign::Zero => off(origin, T::zero()),
-                Sign::Positive | Sign::Negative => Ok(false),
-            }
-        }
+    let past = match surface {
+        Surface::Plane { frame } => past_plane(frame, point, normal),
+        Surface::Cylinder { frame, radius } => past_cylinder(frame, *radius, point, normal),
         Surface::Sphere { .. } | Surface::Torus { .. } => {
             let cover = surface.cover().map_err(|refusal| {
                 let (_, what) = refusal.unknowns()[0];
@@ -753,26 +801,92 @@ pub fn plane_misses<T: Decide>(
                     what,
                 }
             })?;
-            let level = (point - Point3::origin()).dot(normal);
-            let (lo, hi) = cover.range_along(normal);
-            let (above, below) = (level - hi, lo - level);
-            beyond(above.max(below))
+            let (lo, hi) = cover.range_along(point, normal);
+            (T::zero() - hi).max(lo)
         }
-        // A tilted cylinder runs across the plane; one parallel to it
-        // misses it beyond its radius.
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            match sign_as(
-                TRACE_PLANE_LEAD,
-                Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
-                band,
-            )? {
-                Sign::Zero => off(origin, radius.get()),
-                Sign::Positive | Sign::Negative => Ok(false),
-            }
+        Surface::Cone { .. } => return Ok(false),
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            return Err(TraceFault::Unsupported {
+                carrier: surface.kind(),
+            });
         }
-        Surface::Cone { .. } => Ok(false),
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(unsupported()),
+    };
+    Ok(steer_at(TraceRead::PlaneMisses, Margin::of(past), "F90", band) == Pick::Positive)
+}
+
+#[cfg(test)]
+mod past_meeting_rows {
+    //! The admission floor's family at a plane's distance past a
+    //! meeting (the geom-core
+    //! README, "Float rounding"), on the harness and draws of
+    //! [`crate::admission_family_rows`].
+    use super::{past_cylinder, past_plane};
+    use crate::admission_family_rows::{admits, floor, point, vector};
+    use geom::Surface;
+    use geom_core::test_support::RawEnds;
+    use geom_core::{Decide, Interval, Vec3};
+    use test_utils::admission::{
+        Draw, Held, Reading, at_corners, family, in_the_box, up_to_the_box,
+    };
+
+    /// **By how much a sketch's plane is past any meeting with a plane and
+    /// with a cylinder** ([`past_plane`], [`past_cylinder`]): the carrier
+    /// through `q` along `b` (the cylinder of radius `l0`), the plane
+    /// through `p` with normal `a`.
+    fn past_meetings<T: Decide>(d: &Draw) -> Vec<T> {
+        let axis = Vec3::new(d.b[0], d.b[1], d.b[2]);
+        let frame = geom::Frame::new(point::<f64>(d.q), axis, axis.orthonormal_basis().0);
+        let wall: Surface<T> = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(d.lengths[0], geom_core::Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Stated(T::from_f64));
+        let Surface::Cylinder { frame, radius } = &wall else {
+            unreachable!("a cylinder restated is one")
+        };
+        let (at, normal) = (point(d.p), vector(d.a));
+        vec![
+            past_plane(frame, at, normal),
+            past_cylinder(frame, *radius, at, normal),
+        ]
+    }
+
+    /// **The family holds the floor at the diagonal**, so a far cylinder's
+    /// distance less its radius, two lengths of the carrier's own size that
+    /// cancel where the plane grazes the wall, is read on the right side of
+    /// the band for every carrier the session-box door admits.
+    #[test]
+    fn the_past_meeting_family_holds_its_reading_within_the_floor_at_the_diagonal() {
+        let f = floor();
+        let lengths = |rng: &mut test_utils::fuzz::Rng| [rng.log_uniform(1e-3, 1e3), 0.0, 0.0];
+        let radii = |[radius, _, _]: [f64; 3]| [0.0, radius];
+        let held = |d: &Draw| -> Vec<Reading> {
+            past_meetings::<f64>(d)
+                .into_iter()
+                .zip(past_meetings::<Interval>(d))
+                .map(|(value, e)| Reading {
+                    value,
+                    lo: e.lo(),
+                    hi: e.hi(),
+                })
+                .collect()
+        };
+        family(
+            &f,
+            "past a meeting in the box",
+            Held::ToTheBudget,
+            lengths,
+            |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
+            held,
+        );
+        family(
+            &f,
+            "past a meeting in the box, in the box",
+            Held::ToTheBudget,
+            up_to_the_box(lengths),
+            |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
+            held,
+        );
     }
 }
 
@@ -843,7 +957,7 @@ mod nappe_rows {
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         }
     }
 

@@ -174,6 +174,7 @@ pub fn leaf_keys(
         },
         tol,
     )
+    .expect("nothing stops the replay")
     .keys
 }
 
@@ -241,6 +242,15 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Pose2(def) => {
+                let Ok(lowered) = def.try_map(&mut |_, f| {
+                    Ok::<_, core::convert::Infallible>(
+                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
+                            .expect("a line's number lowers as given"),
+                    )
+                });
+                crate::edit::line_into(&mut doc.borrow_mut(), lowered)
+            }
             crate::Operand::Pose(def) => {
                 let lowered = def
                     .try_map(
@@ -249,7 +259,10 @@ pub fn stored_reading(
                             // singleton of its names' entity kind, as a
                             // distance reference mints one.
                             let at = match pose_read {
-                                crate::pose::PoseRead::Face | crate::pose::PoseRead::Of => {
+                                crate::pose::PoseRead::Face
+                                | crate::pose::PoseRead::Edge
+                                | crate::pose::PoseRead::Vertex
+                                | crate::pose::PoseRead::Of => {
                                     crate::OperandSlot::Measured(crate::MeasureVerb::Distance, 0)
                                 }
                                 _ => slot,
@@ -291,7 +304,7 @@ pub fn as_written(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> crate::Autho
     let lost = doc.written_would_not_reproduce();
     // Written expands each anonymous definition, so a lost variable is
     // read through the definitions the node's slots reach as well.
-    let mut reached: Vec<crate::VarId> = node.exprs().into_iter().copied().collect();
+    let mut reached: Vec<crate::VarId> = doc.node_exprs(node).into_iter().copied().collect();
     let mut at = 0;
     while let Some(&var) = reached.get(at) {
         if doc.var_name(var).is_none() {
@@ -557,8 +570,7 @@ pub fn placed_against_in(
 ) -> crate::Placed {
     use crate::pose::{PoseDef, PoseRole, RoleRead};
     use crate::{Coord, TargetAxis};
-    let ev: crate::Evaluation<f64> =
-        crate::evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // The first planar face by id on the body's own xy: its name, the
     // sign of its outward normal's z there, and its outward normal and a
     // point of it where the body stands in its space, which is where a
@@ -739,7 +751,7 @@ pub fn plane_on(
     use crate::pose::{PoseDef, PoseRole, RoleRead};
     use geom_core::linalg::{Point3, Vec3 as V};
     let body = body.into();
-    let ev: crate::Evaluation<f64> = crate::evaluate(
+    let ev: crate::Evaluation<f64> = evaluate(
         doc,
         None,
         &crate::CancelToken::new(),
@@ -883,8 +895,7 @@ pub fn frame_on_in(
     use crate::{FrameMove, TargetAxis};
     use geom_core::UnitVec3;
     let band = geom_core::predicate::Band::linear(tol).expect("a band");
-    let ev: crate::Evaluation<f64> =
-        crate::evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // A copy's body is its source's, in the source's coordinates.
     let (node, framed, table, _) =
         crate::mate::corner::read_of(doc, &ev, body).expect("the body has a value");
@@ -898,20 +909,20 @@ pub fn frame_on_in(
         )
         .then_some(())?;
         let line = topo::readback::edge_pose(solid, edge).ok()?;
-        let dir = UnitVec3::new(line.axis, topo::query::POSE_UNIT_NORM, band).ok()?;
+        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm, band).ok()?;
         let edge_name = name(EntityKey::Edge(edge))?;
         solid.vertices().find_map(|(vertex, _)| {
             let point = topo::readback::vertex_point(solid, vertex).ok()?;
             let off = point - line.origin;
             let across = off - dir.get() * off.dot(dir.get());
-            UnitVec3::new(across, "frame_vertex_off_the_line", band).ok()?;
+            UnitVec3::new(across, geom_core::test_support::StandIn::Reading, band).ok()?;
             let vertex_name = name(EntityKey::Vertex(vertex))?;
             let foot = line.origin + dir.get() * off.dot(dir.get());
             let frame = geom_core::RigidMotion::from_aim_and_reference(
                 foot,
                 dir,
                 off,
-                topo::query::POSE_UNIT_NORM,
+                topo::PoseQueryRead::UnitNorm,
                 band,
             )
             .ok()?;
@@ -950,8 +961,32 @@ pub fn frame_on_in(
     crate::moved_frame(base, &spins.chain(slides).collect::<Vec<_>>())
 }
 
+/// A plane [`plane_on`] reads, its flip taken off, and whether it had one.
+fn looking_out(
+    plane: crate::pose::RoleRead<crate::Operand>,
+) -> (crate::pose::RoleRead<crate::Operand>, bool) {
+    use crate::pose::{PoseDef, RoleRead};
+    let crate::Operand::Pose(def) = &plane.read else {
+        return (plane, false);
+    };
+    match &**def {
+        PoseDef::Flip { pose } => (pose.clone(), true),
+        PoseDef::Slide { pose, along, by } => {
+            let (pose, turned) = looking_out(pose.clone());
+            let slid = PoseDef::Slide {
+                pose,
+                along: along.clone(),
+                by: by.clone(),
+            };
+            let read = crate::Operand::Pose(Box::new(slid));
+            (RoleRead::plain(read), turned)
+        }
+        _ => (plane, false),
+    }
+}
+
 /// **The axis through `origin` along `dir`, read off two faces of
-/// `body`** (both in `body`'s own coordinates): the meet of the planes
+/// `body`** (both in `body`'s own coordinates): the line of the planes
 /// through `origin` across `dir` along the two coordinate axes it is
 /// not ([`plane_on`]), so a coordinate axis of the body is written
 /// with no turn. A pattern's axis or an axis target where a test
@@ -969,7 +1004,7 @@ pub fn axis_on(
     dir: [f64; 3],
     tol: geom_core::Tol,
 ) -> crate::pose::RoleRead<crate::Operand> {
-    use crate::pose::{PoseDef, RoleRead};
+    use crate::pose::{PoseDef, PoseRole, RoleRead};
     let body = body.into();
     // The two coordinate axes across `dir`, in the order whose cross
     // product is `dir`.
@@ -979,9 +1014,14 @@ pub fn axis_on(
         [0.0, y, 0.0] if y != 0.0 => ([0.0, 0.0, 1.0], [y.signum(), 0.0, 0.0]),
         _ => panic!("{dir:?} is a coordinate axis"),
     };
-    let a = plane_on(doc, body.clone(), origin, a, tol);
-    let b = plane_on(doc, body, origin, b, tol);
-    RoleRead::plain(crate::Operand::Pose(Box::new(PoseDef::Meet { a, b })))
+    // Each plane as its face looks out, and the cut's two the other way
+    // round where that turned one of them: no flip is left for a mate's
+    // sense to be said twice by.
+    let (a, a_turned) = looking_out(plane_on(doc, body.clone(), origin, a, tol));
+    let (b, b_turned) = looking_out(plane_on(doc, body, origin, b, tol));
+    let (pose, by) = if a_turned == b_turned { (a, b) } else { (b, a) };
+    let cut = PoseDef::Cut { pose, by };
+    RoleRead::through(crate::Operand::Pose(Box::new(cut)), PoseRole::Line)
 }
 
 // --- recipes ---------------------------------------------------------
@@ -1024,6 +1064,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: crate::straight(),
         },
     );
     let tool = plane_on_frame(&doc, ext, [0.0, 0.2, 0.0], [0.0, 1.0, -1.0], tol);
@@ -1119,6 +1160,10 @@ pub enum VerbatimKind {
     Intact,
     /// `VerbatimEdge::Reflected`: a mirror's image.
     Reflected,
+    /// `VerbatimEdge::Drafted`: a drafted body's cells.
+    Drafted,
+    /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
+    Continued,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1133,11 +1178,13 @@ pub enum VerbatimKind {
 /// (`tests/names_verbatim_edge_evaluator.rs`). The match has no
 /// wildcard, so an edge kind added to `VerbatimEdge` does not compile
 /// until it is mirrored here.
-pub fn verbatim_kind<P>(node: &Node<P>) -> Option<VerbatimKind> {
+pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<VerbatimKind> {
     use crate::names::VerbatimEdge;
-    Some(match crate::names::verbatim_edge(node)? {
+    Some(match crate::names::verbatim_edge(doc, node)? {
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
+        VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
+        VerbatimEdge::Continued { .. } => VerbatimKind::Continued,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }
@@ -1355,7 +1402,7 @@ pub fn beside_past_the_bundle_rule(
     };
     crate::mate::solve::admit_mate(&out, crate::MateRef::new(placement, id), data)
         .unwrap_or_else(|e| panic!("the door admits the mate on its own: {e}"));
-    match out.nodes.get_mut(&placement) {
+    match out.nodes_mut().get_mut(&placement) {
         Some(Node::Place { constraints, .. } | Node::InstantiatePart { constraints, .. }) => {
             constraints.push(written);
         }
@@ -1574,7 +1621,7 @@ pub fn assemble_world_copies_edits(
         });
     // A product already the world's copies is kept as it is, so a
     // document written twice is the one document.
-    let binders = doc.binders();
+    let binders = doc.binders().clone();
     let world: Vec<crate::VarId> = doc
         .copies()
         .into_iter()
@@ -1597,7 +1644,7 @@ pub fn assemble_world_copies_edits(
             copies
                 .iter()
                 .map(|&copy| match entry(&doc, copy) {
-                    crate::Spell::All(_) => crate::Spell::All(crate::BodyRead::plain(copy)),
+                    crate::Spell::All { .. } => crate::Spell::all(copy),
                     crate::Spell::One(_) => crate::Spell::One(crate::BodyRead::plain(copy)),
                 })
                 .collect(),
@@ -1748,8 +1795,66 @@ pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
-    let record = crate::evaluate::<T::Record>(doc, None, cancel, &opts.of_record(), tol);
-    crate::eval::evaluate_recorded(doc, prior, &record, cancel, opts, tol)
+    let record = evaluate::<T::Record>(doc, None, cancel, &opts.of_record(), tol);
+    evaluate_recorded(doc, prior, &record, cancel, opts, tol)
+}
+
+/// **[`crate::evaluate`], of a run nothing stops**: the door a test that
+/// is not about stopping reads.
+///
+/// # Panics
+///
+/// Where the run stopped, saying how.
+pub fn evaluate<T: crate::eval::OwnRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&crate::Evaluation<T>>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
+    crate::evaluate(doc, prior, cancel, opts, tol).unwrap_or_else(|run| stopped(&run))
+}
+
+/// **[`crate::evaluate`], of a run that stops**: the run as far as it got.
+///
+/// # Panics
+///
+/// Where nothing stopped the run.
+pub fn evaluate_to_a_stop<T: crate::eval::OwnRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&dyn crate::PriorRun<T>>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Underway<T> {
+    match crate::evaluate(doc, prior, cancel, opts, tol) {
+        Err(run) => run,
+        Ok(_) => panic!("nothing stopped the run"),
+    }
+}
+
+/// **[`crate::evaluate_recorded`], of a run nothing stops**, as
+/// [`evaluate`] is.
+///
+/// # Panics
+///
+/// As [`evaluate`].
+pub fn evaluate_recorded<T: crate::eval::BoundToRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&crate::Evaluation<T>>,
+    record: &crate::Evaluation<T::Record>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
+    crate::eval::evaluate_recorded(doc, prior, record, cancel, opts, tol)
+        .unwrap_or_else(|run| stopped(&run))
+}
+
+pub(crate) fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(run: &crate::Underway<T>) -> ! {
+    panic!("the run stopped: {:?}", run.halted())
 }
 
 /// **A dual evaluation bound to no record** (`eval::evaluate_unbound`):
@@ -1761,7 +1866,7 @@ pub fn evaluate_unbound<T: crate::eval::BoundToRecord>(
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
-    crate::eval::evaluate_unbound(doc, cancel, opts, tol)
+    crate::eval::evaluate_unbound(doc, cancel, opts, tol).unwrap_or_else(|run| stopped(&run))
 }
 
 // The scalar-generic test doors live at the evaluation-service seam
@@ -1890,6 +1995,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
                     crate::VarName::from_static("depth"),
                     crate::Dimension::Length,
                 ),
+                slide: crate::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -2071,6 +2177,54 @@ pub fn lanes_at_the_nominal(
     .expect("an unstopped replay runs to its end")
     .0;
     Ok(lanes)
+}
+
+/// **How many times `ask` derives something of a whole document**, on
+/// this thread: builds one of the tables a document keeps, orders its
+/// definitions, or binds an environment of its variables whole. A
+/// question of one node that does either makes a reader of every node
+/// cost the square of the document. A plain loop over the nodes or the
+/// variables is not counted.
+pub fn derivations(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::derivations();
+    ask();
+    crate::kept::derivations() - before
+}
+
+// --- names ----------------------------------------------------------
+
+/// The nodes a name's derivation passes through: its minting node,
+/// every embedded operand name's nodes (recursively) and every
+/// discriminator partner's nodes, whoever spelled each — the localization set of N7 ("an edit
+/// renames nothing outside derivation paths that actually pass through
+/// the edited node").
+///
+/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
+/// variable, not a node: [`derivation_reads`] lists those.
+pub fn derivation_nodes(name: &crate::StableName) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut nodes = std::collections::BTreeSet::from([name.node]);
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        nodes.insert(inner.node);
+    });
+    nodes
+}
+
+/// **The reads a name's derivation passes through**: every read a
+/// segment of the name, or of a name it embeds, carries in its own
+/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
+/// input each names, and a read is an id rather than a name, so a walk
+/// that only visits embedded names would leave it out of every id check
+/// built on [`derivation_nodes`].
+pub fn derivation_reads(name: &crate::StableName) -> std::collections::BTreeSet<crate::VarId> {
+    let mut reads: std::collections::BTreeSet<crate::VarId> = name
+        .path
+        .iter()
+        .filter_map(crate::names::read_edge)
+        .collect();
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
+    });
+    reads
 }
 
 #[cfg(test)]

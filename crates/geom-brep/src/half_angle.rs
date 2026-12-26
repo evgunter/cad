@@ -85,7 +85,8 @@
 
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::decide;
+use geom_core::decision::Escalation;
+use geom_core::k_stats::{Wanting, decide};
 use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
@@ -94,8 +95,23 @@ use crate::piece::{Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
+geom_core::decisions! {
+    /// What the half-angle ladder reads of its own bisections and roots.
+    pub enum HalfAngleRead {
+        /// A root's own slope has room to place it by.
+        SlopeRoom,
+        /// The residual's side at a halving of a root's bracket.
+        BisectedSide,
+        /// The slope's side at a halving towards a touch's turn.
+        TurnSlope,
+        /// A piece that was refused lies off the arc asked about.
+        RefusedOffArc,
+    }
+}
+
 /// The highest degree [`certified_subdivision`] reads: a conic against a
 /// torus ([`crate::ConicTorusForm`]).
+// work-bound: unspendable — no loop: a degree
 pub const MAX_DEGREE: usize = 4;
 
 /// What [`certified_subdivision`] answers about a residual round the
@@ -231,16 +247,9 @@ pub enum LocalJet<'a, T> {
 /// and trim decisions the caller makes on the root are made on the wrong
 /// point; an unreadable reading refuses too. A first-order bound, as the
 /// running bound is.
-///
-/// **No row registry, and why**: its `row` is one name, passed in by its caller beside the residual it reads. It carries a name minted
-/// elsewhere (a caller's parameter, a closed decision's `predicate()`, a
-/// shared site's const) rather than minting its own, so it is a plain site
-/// in a wrapper, not a row bundle; a crate's `rows` registry holds bundles
-/// alone. Plain sites' uniqueness is the tree-wide census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-pub struct RootSlack<'a, T> {
+pub struct RootSlack<'a, N, T> {
     /// The row the slack is decided under.
-    pub row: &'static str,
+    pub row: N,
     /// The surface's residual, with a running bound on its rounding.
     pub residual: &'a dyn Fn(T) -> Rounded<T>,
     /// The ceiling on `|F| / |residual|` near the surface.
@@ -255,6 +264,9 @@ pub struct Touching<T> {
     pub roots: TrigRoots<T>,
     /// The touches, each with its spread.
     pub touches: Vec<Touch<T>>,
+    /// Whether these are the turn's, or only the arc's `[t0, t1]`: a piece
+    /// that lies clear of the arc was refused, and nothing is said of it.
+    pub whole: bool,
 }
 
 /// **A touch the subdivision placed** ([`certified_subdivision_touching`]):
@@ -278,6 +290,21 @@ pub struct Touch<T> {
     pub at: T,
     /// How far in metres the reported point can lie from the extremum's.
     pub spread: T,
+    /// The parameters either side of the touch where the residual reads
+    /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
+    /// where it does not reach that. The piece holds no other touch or root.
+    /// They are on the turn the subdivision walked, which can be a whole
+    /// turn from [`Self::at`]'s, so a reader names them about `at` first.
+    pub clear: (T, T),
+    /// Whether the residual is positive off the touch, and not negative.
+    pub above: bool,
+}
+
+/// How far apart two touching curves stand where they are read as parted
+/// (`curve_pair::Parting`): twice the band's escalation, so that a decision
+/// of the gap there is clear of the band's edge.
+pub(crate) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
+    band.escalate_width().at::<T>() * T::integer(2)
 }
 
 /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
@@ -331,6 +358,7 @@ const POLE_CONDITIONING: f64 = 1.0 / 16.0;
 /// How many evenly spaced poles round the carrier the anchor search may
 /// try (module docs: 32 is what makes some candidate always pass
 /// [`POLE_CONDITIONING`]).
+// work-bound: unspendable — every pole is tried before the search gives up, and which quartic is read turns on how many
 const POLE_CANDIDATES: u32 = 32;
 
 /// [`half_angle_roots_past`]'s ladder: the quartic in the tangent half-angle
@@ -338,11 +366,11 @@ const POLE_CANDIDATES: u32 = 32;
 /// quartic's count and roots are not read, and [`certified_subdivision`]
 /// decides the roots in the residual's own metres.
 #[allow(clippy::too_many_lines)] // the anchor search and the quartic, one walk
-fn ladder_roots<T: Decide>(
+fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
     f: &geom::ConicPoly<T>,
     residual: &impl Fn(T) -> T,
     frame: &HalfAngleFrame<'_, T>,
-    rows: &HalfAngleRows,
+    rows: &HalfAngleRows<N>,
     band: Band,
 ) -> Result<(), Indeterminate> {
     let HalfAngleFrame {
@@ -455,6 +483,7 @@ fn ladder_roots<T: Decide>(
 
 /// The pieces the whole turn is cut into before [`certified_subdivision`]
 /// starts.
+// work-bound: unspendable — every piece is read, and where the halving starts from turns on how many
 pub(crate) const SUBDIVISION_START: u32 = 16;
 
 /// Where a piece may be split, as shares of its width, tried in order
@@ -481,6 +510,12 @@ pub(crate) const SUBDIVISION_START: u32 = 16;
 ///   `0.88` of its piece: `k` levels down, a piece is at most `0.88ᵏ` of
 ///   a sixteenth of the turn, and the width row is reached in a number
 ///   of levels logarithmic in the band.
+///
+/// `curve_pair`'s reading of two spans past a shared end cuts at them too
+/// (`curve_pair::beside`), at a share that reads clear of the other span.
+/// There a piece with no such share is read as one stretch, so an answer
+/// does depend on where they fall: what a stretch may hold between them is
+/// that module's to state and to bound.
 pub(crate) const SPLITS: [geom_core::Lit; 9] = [
     geom_core::lit!(0.472_135_954_999_579_4),
     geom_core::lit!(0.3),
@@ -492,14 +527,6 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
     geom_core::lit!(0.12),
     geom_core::lit!(0.88),
 ];
-
-/// The row a metered root's own slope is read under
-/// ([`Rounded::divisor`]), which picks its lever's arm ([`RootSlack`]).
-const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
-/// The residual's sign at a halving of a conic's root's bracket, proved.
-const BISECTED_SIDE: &str = "half_angle_bisected_side";
-/// `G′`'s sign at a halving towards a touch's turn, proved.
-const TURN_SLOPE: &str = "half_angle_turn_slope";
 
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
@@ -585,12 +612,12 @@ const TURN_SLOPE: &str = "half_angle_turn_slope";
 /// own rows pass as `None`), and the meterless walks are the ruling
 /// charts' uncharged reading, which only chooses a refusal's row, and
 /// the rows.
-pub fn certified_subdivision<T: Decide>(
+pub fn certified_subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, false, band)
@@ -611,17 +638,18 @@ pub fn certified_subdivision<T: Decide>(
 ///
 /// As [`certified_subdivision`], for the turn as a whole: no first cut,
 /// the piece budget, or an impossible count where every piece was read.
-pub fn certified_subdivision_past<T: Decide>(
+pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
         brackets: walk.brackets,
+        touched: walk.touched,
         refused: walk.refused,
     })
 }
@@ -640,12 +668,12 @@ pub fn certified_subdivision_past<T: Decide>(
 ///
 /// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
 /// [`certified_subdivision_past`] refuses for the turn as a whole.
-pub fn half_angle_roots_past<T: Decide>(
+pub fn half_angle_roots_past<N: geom_core::decision::Names, T: Decide>(
     f: &geom::ConicPoly<T>,
     residual: impl Fn(T) -> T,
     frame: HalfAngleFrame<'_, T>,
-    rows: &HalfAngleRows,
-    slack: &RootSlack<'_, T>,
+    rows: &HalfAngleRows<N>,
+    slack: &RootSlack<'_, N, T>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     ladder_roots(f, &residual, &frame, rows, band)?;
@@ -722,21 +750,134 @@ pub struct ReadPast<T> {
     pub roots: Vec<T>,
     /// Each root's bracket, in the roots' order.
     pub brackets: Vec<Bisected<T>>,
+    /// **Whether the walk read a point of the turn on the surface**: a cut
+    /// whose residual decided zero, so zero at every member. It says nothing of
+    /// where: on the span, off it, or in a window. A root is not one: its
+    /// bracket's ends read off the surface, on either side.
+    pub touched: bool,
     /// The windows, each with what refused it and, where it is one
     /// root's slack about it, that root ([`Located`]).
-    pub refused: Vec<Refused<T>>,
+    pub refused: Vec<UnsettledPiece<T>>,
 }
 
-/// A window of [`ReadPast`]: where its meetings lie, why the walk
-/// refused it, and the root it holds where it is that root's slack.
-pub type Refused<T> = ((T, T), RootRefusal, Option<Located<T>>);
+/// **What a refused window says beside why it was refused**, off the record.
+#[derive(Clone, Copy, Debug)]
+#[must_use = "a refused window holds what its piece left undecided"]
+pub(crate) struct Left {
+    /// What the walk left undecided on the way to it.
+    open: Wanting,
+    /// **The one side the curve keeps to in it**, to within the band's zero, at
+    /// every member: the residual's sign there. A member may tell two roots
+    /// apart in the window only by a cut decided on the other side, and there is
+    /// none. `None` where that is not shown.
+    side: Option<Sign>,
+}
+
+impl Left {
+    /// A window, or a refusal, that says no more than its reason: what it left
+    /// undecided, if anything, is on the record.
+    pub(crate) fn on_the_record() -> Self {
+        Self::open(Wanting::default())
+    }
+
+    /// What a refusal rests on, and no side.
+    pub(crate) fn open(open: Wanting) -> Self {
+        Self { open, side: None }
+    }
+
+    /// One window over what two held: a side only where both keep to it.
+    pub(crate) fn then(self, later: Self) -> Self {
+        Self {
+            open: self.open.then(later.open),
+            side: self.side.filter(|_| self.side == later.side),
+        }
+    }
+
+    /// The window with a meeting taken in: it keeps to no side.
+    pub(crate) fn crossed(self) -> Self {
+        Self::open(self.open)
+    }
+
+    /// These readings, in a window that keeps to `side`.
+    #[cfg(test)]
+    pub(crate) const fn keeping(self, side: Sign) -> Self {
+        Self {
+            side: Some(side),
+            ..self
+        }
+    }
+
+    /// The side the curve keeps to in the window.
+    #[cfg(test)]
+    pub(crate) const fn keeps_to(&self) -> Option<Sign> {
+        self.side
+    }
+
+    /// The first reading that a refusal rests on, still off the record.
+    #[cfg(test)]
+    pub(crate) fn undecided(&self) -> Option<Indeterminate> {
+        self.open.undecided()
+    }
+
+    /// A refusal on the window: what it left undecided goes on the record.
+    pub(crate) fn rests(self) {
+        let _ = self.open.rests();
+    }
+
+    /// **A reader steps over the window and answers that the curve leaves
+    /// `to` past it**: its answer rests on the window, but where the window
+    /// keeps to that side.
+    pub(crate) fn stepped_over(self, to: Option<Sign>) {
+        if to.is_none() || self.side != to {
+            self.rests();
+        }
+    }
+}
+
+/// **A piece that the walk could not settle, as a window of [`ReadPast`]**:
+/// where its meetings lie, why the walk refused it, the root it holds where it
+/// is that root's slack, and what else it says ([`Left`]).
+#[derive(Clone, Debug)]
+#[must_use = "an unsettled piece holds what the walk left undecided"]
+pub struct UnsettledPiece<T> {
+    pub(crate) window: (T, T),
+    pub(crate) why: RootRefusal,
+    pub(crate) located: Option<Located<T>>,
+    left: Left,
+}
+
+impl<T> UnsettledPiece<T> {
+    /// What the window rests on, for its next holder.
+    #[must_use = "what a refusal on the window rests on"]
+    pub(crate) fn left(self) -> Left {
+        self.left
+    }
+}
+
+/// `F` read to be positive on `side`.
+fn facing<F: core::ops::Neg<Output = F>>(side: Sign, f: F) -> F {
+    if side == Sign::Positive { f } else { -f }
+}
+
+/// **The least that `F`, [`facing`] a side, bends over a piece**: its second
+/// derivative at the middle, `bend` or more, less the most that it moves over the
+/// piece. A lower bound where it is positive, the one place it is read.
+fn least_bend<T: Real>(bend: T, piece: &Taylor<T>) -> T {
+    bend - piece.bend_drift
+}
+
+/// A piece of [`subdivision`]'s walk: its two ends with the residual's sign
+/// at each, and what the walk left undecided on the way to it.
+type Piece<T> = (((T, Sign), (T, Sign)), Wanting);
 
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
 struct Walk<T> {
     roots: Vec<T>,
     brackets: Vec<Bisected<T>>,
+    /// Whether a cut read on the surface ([`ReadPast::touched`]).
+    touched: bool,
     touches: Vec<Touch<T>>,
-    refused: Vec<Refused<T>>,
+    refused: Vec<UnsettledPiece<T>>,
 }
 
 /// **A root the walk located and its slack meter refused**
@@ -757,6 +898,17 @@ struct Walk<T> {
 pub struct Located<T> {
     root: T,
     slack: Bisected<T>,
+}
+
+#[cfg(test)]
+impl Located<f64> {
+    /// A root located at `root` to within `slack` on a curve of unit speed.
+    pub(crate) const fn stated(root: f64, slack: f64) -> Self {
+        Self {
+            root,
+            slack: Bisected::stated(root - slack, root + slack, 1.0),
+        }
+    }
 }
 
 impl<T: Real> Located<T> {
@@ -786,6 +938,7 @@ impl<T: Real> Walk<T> {
             roots: Roots::of(&self.roots)
                 .unwrap_or_else(|| unreachable!("at most 2N roots, within the capacity")),
             touches: self.touches,
+            whole: true,
         }
     }
 }
@@ -832,34 +985,121 @@ impl<T: Real> Walk<T> {
 /// that reads convex can also settle on a touch, or refuse where the
 /// plain walk would cut on.
 ///
+/// **A piece refused off the arc refuses nothing on it.** Every piece ends
+/// where the residual is definite, so no stretch in the band runs out of one,
+/// and what a piece clear of the arc holds is no part of a meeting on it. So
+/// the walk is read past such a piece, and answers for the arc alone
+/// ([`Touching::whole`]). The turn's parity and degree, which count what is
+/// in that piece, are then not read, and what the piece left undecided is not on
+/// the record.
+///
 /// # Errors
 ///
 /// As [`certified_subdivision`], and [`RootRefusal::Touch`] where the
 /// stretch's bound reads in the band's gap.
-pub fn certified_subdivision_touching<T: Decide>(
+pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    touch: &TouchRows,
+    rows: &SubdivisionRows<N>,
+    touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, None, Some(touch), false, band).map(Walk::held)
+    let walk = |past| subdivision(terms, residual, frame, rows, None, Some(touch), past, band);
+    let (first, open) = Wanting::reading(
+        "a refusal that the walk is read past is no part of the answer",
+        || walk(false),
+    );
+    let why = match first {
+        Ok(walk) => return Ok(walk.held()),
+        Err(why) => why,
+    };
+    let (t0, t1) = (frame.t0, frame.t1);
+    let past = |by: T| {
+        geom_core::k_stats::proved(
+            HalfAngleRead::RefusedOffArc,
+            Margin::sign_of(by),
+            "the piece is read as on the arc",
+        )
+    };
+    // A piece is reported with its middle within half a turn of the arc's. One
+    // past an end there and on the arc a turn round would have its middle past
+    // that half turn, so the one place is asked.
+    let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
+    let read = walk(true)?;
+    if !read.refused.iter().all(|piece| off_arc(piece.window)) {
+        let _ = open.rests();
+        return Err(why);
+    }
+    Ok(Touching {
+        roots: Roots::of(&read.roots).ok_or(RootFault::ImpossibleCount)?,
+        touches: read.touches,
+        whole: false,
+    })
 }
+
+/// Why a walk's own readings are off the record ([`subdivision`]).
+const ROUTE: &str = "a proof: each piece settled is settled at every member by a bound over the whole \
+                     piece, wherever the cuts fell";
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
 /// given ([`certified_subdivision_touching`]).
-#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one walk: the cut, the pieces, the bisection
-fn subdivision<T: Decide>(
+///
+/// **What it leaves on the record: nothing of an answer.** A root or a touch is
+/// handed on only where its residual reads zero, so that reading says no more
+/// than the root does. Where the walk cuts, and which test settles a piece, are
+/// its route (DESIGN `[verdicts.consumers]`): a member of the box may cut
+/// elsewhere, and what the walk hands on holds there all the same.
+/// - A piece settled holds no root, by a bound over the whole piece.
+/// - A root's enclosure holds each member's one root on a piece shown monotone.
+/// - Outside the windows there is no other root. The walk goes round the whole
+///   turn, so a member may read one past the span where the box refuses a window.
+/// - A touch parts from no member as roots or as nothing. Over its piece `±F` is
+///   convex and its residual nowhere past the zero band below, at every member,
+///   so no member cuts there on the other side and none has a sign change. A
+///   member's piece that holds the extremum is not monotone, its slope being
+///   zero inside, and not clear, its residual there being in the zero band. So
+///   the member places the touch too, or refuses.
+///
+/// **What a refusal rests on.** A piece refused keeps what was left
+/// undecided on the way to it: at the cuts that made it, in every piece it
+/// was cut from, and in it. Read past, that goes with its window
+/// ([`UnsettledPiece`]); else the walk refuses, and it is put to rest here. A
+/// refusal of the whole turn rests on all that the walk left undecided.
+#[allow(clippy::too_many_arguments)] // `walk_the_turn`'s
+fn subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
-    touch: Option<&TouchRows>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
+    touch: Option<&TouchRows<N>>,
     past: bool,
     band: Band,
 ) -> Result<Walk<T>, RootRefusal> {
+    // What a refusal rests on is taken in the walk's own frames.
+    let (walk, _route) = Wanting::reading(ROUTE, || {
+        walk_the_turn(terms, residual, frame, rows, slack, touch, past, band)
+    });
+    walk.map_err(|refused| {
+        let (why, left) = *refused;
+        left.rests();
+        why
+    })
+}
+
+/// [`subdivision`]'s walk, a refusal beside what it rests on.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one walk: the cut, the pieces, the bisection
+fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
+    terms: Terms<'_, T>,
+    residual: &impl Fn(T) -> T,
+    frame: &SubdivisionFrame<T>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
+    touch: Option<&TouchRows<N>>,
+    past: bool,
+    band: Band,
+) -> Result<Walk<T>, Box<(RootRefusal, Left)>> {
     let SubdivisionFrame {
         t0,
         t1,
@@ -892,7 +1132,10 @@ fn subdivision<T: Decide>(
             ..
         }) => {
             if slack.is_some() || touch.is_some() {
-                return Err(RootFault::UnchargedJet.into());
+                return Err(Box::new((
+                    RootFault::UnchargedJet.into(),
+                    Left::on_the_record(),
+                )));
             }
             Some(read)
         }
@@ -931,12 +1174,16 @@ fn subdivision<T: Decide>(
     // The first reading in the band's gap at a cut the walk tried: what a
     // walk that can cut nowhere definite refuses on.
     let first_in_gap = core::cell::Cell::new(None);
+    let touched = core::cell::Cell::new(false);
     let side = |t: T| match decide(rows.side(), Margin::of(residual(t)), band) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
-        Ok(Sign::Zero) => None,
+        Ok(Sign::Zero) => {
+            touched.set(true);
+            None
+        }
         Err(diag) => {
             if first_in_gap.get().is_none() {
-                first_in_gap.set(Some(diag));
+                first_in_gap.set(Some(N::erase(diag)));
             }
             None
         }
@@ -954,27 +1201,46 @@ fn subdivision<T: Decide>(
     let n = SUBDIVISION_START;
     let piece = turn.length() / T::integer(n);
     let base = (t0 + t1) / two - turn.half();
-    let mut ends: Vec<(T, Sign)> = (0..n)
-        .filter_map(|k| {
-            let from = base + piece * T::integer(k);
+    //
+    // Each end carries what its own sixteenth left undecided, and what
+    // those left since the end before it.
+    let mut all = Wanting::default();
+    let mut since = Wanting::default();
+    let mut ends: Vec<((T, Sign), Wanting, Wanting)> = Vec::new();
+    for k in 0..n {
+        let from = base + piece * T::integer(k);
+        let (cut, open) = Wanting::reading(ROUTE, || {
             SPLITS.iter().find_map(|&share| {
                 let t = from + piece * T::lit(share);
                 side(t).map(|s| (t, s))
             })
-        })
-        .collect();
-    let Some(&(first, first_side)) = ends.first() else {
-        return Err(uncut());
+        });
+        all = all.then(open);
+        since = since.then(open);
+        if let Some(end) = cut {
+            ends.push((end, since, open));
+            since = Wanting::default();
+        }
+    }
+    let Some(&((first, first_side), leading, _)) = ends.first() else {
+        return Err(Box::new((uncut(), Left::open(all))));
     };
     // The walk closes one turn on.
-    ends.push((first + turn.length(), first_side));
+    ends.push((
+        (first + turn.length(), first_side),
+        since.then(leading),
+        Wanting::default(),
+    ));
     // The pieces are walked left to right ([`geom_core::bisect`]), so the
     // bisection's raw midpoints come out in order; the reported roots do
     // not, since one in the walk's tail past `mid + π` re-centres to the
     // front, and no reader relies on the order (the type is documented
     // unordered). A walk past the core's piece budget answers
     // [`Unsettled::Exhausted`].
-    let pieces: Vec<((T, Sign), (T, Sign))> = ends.windows(2).map(|w| (w[0], w[1])).collect();
+    let pieces: Vec<Piece<T>> = ends
+        .windows(2)
+        .map(|w| ((w[0].0, w[1].0), w[0].2.then(w[1].1)))
+        .collect();
     // A root or a touch is reported within `π` of the arc's midpoint, so
     // a caller compares it with `[t0, t1]` directly: the first cut's ends
     // are moved along their pieces, so the last piece runs past the
@@ -990,6 +1256,59 @@ fn subdivision<T: Decide>(
     let mut roots: Vec<T> = Vec::new();
     let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
+    // **The side a refused piece keeps to** ([`Left::side`]). `G = ±F` is
+    // positive at the piece's ends. With `c` the least `G″` over the piece,
+    // positive, `G ≥ G(m) − G′(m)²/2c` on it, and that over the floor on
+    // `|F|` per metre bounds the residual where it is negative. Every number is
+    // read over the box: `m` and the jet there are enclosures of every member's,
+    // `c` is `G″(m)` less the most that it moves over the piece, and both tests
+    // hold of the whole enclosure or are not shown. A walk with a
+    // ceiling per piece states no floor (the torus's quartic), and shows none.
+    let one_side = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| -> Option<Sign> {
+        let half = (r - l) / two;
+        let m = l + half;
+        let fourth = match top {
+            Fourth::Everywhere {
+                bound,
+                per_metre: None,
+            } => bound,
+            Fourth::Everywhere {
+                per_metre: Some(_), ..
+            } => return None,
+            Fourth::PerPiece(cell) => (cell.over)(m, half)?,
+        };
+        if sl != sr {
+            return None;
+        }
+        // `G`, the size of its slope and its bend at the middle, on the jet as
+        // the door reads it.
+        let (value, slope, bend, piece) = match read {
+            Some(read) => {
+                let jet = read(m);
+                let piece = Taylor::of_values(jet, fourth, half);
+                (facing(sl, jet[0]), jet[1].abs(), facing(sl, jet[2]), piece)
+            }
+            None => {
+                let jet = taylor(m);
+                let piece = Taylor::over(jet, fourth, half);
+                let value = facing(sl, jet[0]).lower_end();
+                let bend = facing(sl, jet[2]).toward_zero();
+                (value, jet[1].magnitude(), bend, piece)
+            }
+        };
+        let curve = least_bend(bend, &piece);
+        if !geom_core::k_stats::prove_one_sided(rows.side(), Margin::of(curve), ROUTE)
+            .prunes(geom_core::SizedPass::Positive)
+            .is_some()
+        {
+            return None;
+        }
+        let least = value - slope.powi(2) / (two * curve);
+        match decide(rows.side(), Margin::of(least / f_per_metre), band) {
+            Ok(Sign::Zero | Sign::Positive) => Some(sl),
+            Ok(Sign::Negative) | Err(_) => None,
+        }
+    };
     // A piece neither settled nor refused: cut at a share whose sign is
     // definite, until its arc length is inside the band.
     let cut_piece = |l: T, sl: Sign, r: T, sr: Sign| {
@@ -1053,13 +1372,20 @@ fn subdivision<T: Decide>(
             // a graze `|F′|` is small enough that their rounding
             // moves `F`'s sign change along the arc by more than the band.
             let close = |l: T, r: T| {
-                let side =
-                    |t: T| geom_core::k_stats::prove(BISECTED_SIDE, Margin::sign_of(residual(t)));
+                let side = |t: T| {
+                    geom_core::k_stats::prove(
+                        HalfAngleRead::BisectedSide,
+                        Margin::sign_of(residual(t)),
+                    )
+                };
                 let start = match side(l) {
                     Ok(s @ (Sign::Positive | Sign::Negative)) => s,
                     _ => sl,
                 };
-                sign_change(&|t| Side::of(side(t), start), (l, r))
+                sign_change(
+                    &|t| Side::of(side(t).map_err(Escalation::erased), start),
+                    (l, r),
+                )
             };
             let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
@@ -1083,11 +1409,17 @@ fn subdivision<T: Decide>(
             let bracket = Bisected { lo, hi, speed_hi };
             match decide(rows.side(), Margin::of(residual(root)), band) {
                 Ok(Sign::Zero) => {}
-                Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
                 // Definitely off beside a sign change: the residual's
                 // step between adjacent scalars is past the band.
                 Ok(Sign::Positive | Sign::Negative) => {
-                    return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
+                    return Step::Stop((
+                        None,
+                        Unsettled::Meter {
+                            row: rows.side().predicate(),
+                        }
+                        .into(),
+                    ));
                 }
             }
             if let Some(meter) = slack {
@@ -1096,16 +1428,18 @@ fn subdivision<T: Decide>(
                 // that far ([`RootSlack`]).
                 let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
                 let at_root = taylor(root);
-                let lever = at_root[1]
-                    .divisor(ROOT_SLOPE_ROOM)
-                    .map_or(least_slope, |_| {
-                        // Any width will do: `reach ≤ window · w` below is
-                        // what admits the window's slope. The room is the one
-                        // the divisor just read positive.
-                        let w = (two * reach / at_root[1].room()).min(half);
-                        let window = Taylor::over(at_root, fourth_hi, w).least_slope;
-                        (reach - window * w).select_le_zero(window.max(least_slope), least_slope)
-                    });
+                let lever =
+                    at_root[1]
+                        .divisor(HalfAngleRead::SlopeRoom)
+                        .map_or(least_slope, |_| {
+                            // Any width will do: `reach ≤ window · w` below is
+                            // what admits the window's slope. The room is the one
+                            // the divisor just read positive.
+                            let w = (two * reach / at_root[1].room()).min(half);
+                            let window = Taylor::over(at_root, fourth_hi, w).least_slope;
+                            (reach - window * w)
+                                .select_le_zero(window.max(least_slope), least_slope)
+                        });
                 let arc = speed_hi * reach / lever;
                 match decide(meter.row, Margin::of(arc), band) {
                     Ok(Sign::Zero | Sign::Negative) => {}
@@ -1121,7 +1455,10 @@ fn subdivision<T: Decide>(
                                     speed_hi,
                                 },
                             }),
-                            Unsettled::Meter { row: meter.row }.into(),
+                            Unsettled::Meter {
+                                row: meter.row.predicate(),
+                            }
+                            .into(),
                         ));
                     }
                 }
@@ -1134,11 +1471,9 @@ fn subdivision<T: Decide>(
             && sl == sr
         {
             // `G = ±F`, positive at the piece's ends.
-            let oriented = |r: Rounded<T>| if sl == Sign::Positive { r } else { -r };
+            let oriented = |r: Rounded<T>| facing(sl, r);
             let exactly = |x: T| geom_core::k_stats::prove(touch.convex(), Margin::of(x)).ok();
-            // A lower bound on `G″` over the piece where it is positive,
-            // the one place it is read.
-            let curve = oriented(taylor(m)[2]).toward_zero() - piece.bend_drift;
+            let curve = least_bend(oriented(taylor(m)[2]).toward_zero(), &piece);
             // Locates `θ*` and bounds nothing: the spread charges `F′`'s
             // bound, and the end signs are proved past it below.
             let slope = |t: T| oriented(taylor(t)[1]).value;
@@ -1150,7 +1485,11 @@ fn subdivision<T: Decide>(
                 let (lo, hi) = sign_change(
                     &|t| {
                         Side::of(
-                            geom_core::k_stats::prove(TURN_SLOPE, Margin::sign_of(slope(t))),
+                            geom_core::k_stats::prove(
+                                HalfAngleRead::TurnSlope,
+                                Margin::sign_of(slope(t)),
+                            )
+                            .map_err(Escalation::erased),
                             Sign::Negative,
                         )
                     },
@@ -1171,13 +1510,32 @@ fn subdivision<T: Decide>(
                         + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
+                            let level = clear_of_a_touch::<T>(band);
+                            let past = |t: T, start: Sign| {
+                                let r = residual(t);
+                                let r = if sl == Sign::Positive { r } else { -r };
+                                Side::of(
+                                    geom_core::k_stats::prove(
+                                        HalfAngleRead::BisectedSide,
+                                        Margin::sign_of(r - level),
+                                    )
+                                    .map_err(Escalation::erased),
+                                    start,
+                                )
+                            };
+                            // The outer end of each bracket, where the
+                            // residual is still past the level.
+                            let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
+                            let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
                             touches.push(Touch {
                                 at: reported(at),
                                 spread: speed_hi * slope_hi / curve,
+                                clear: (from, to),
+                                above: sl == Sign::Positive,
                             });
                             return Step::Settled;
                         }
-                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
                         Ok(Sign::Positive | Sign::Negative) => {}
                     }
                 }
@@ -1192,18 +1550,35 @@ fn subdivision<T: Decide>(
     // window is the piece, or a root's slack, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
-    let mut refused: Vec<Refused<T>> = Vec::new();
-    let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
-        let ((l, _), (r, _)) = piece;
-        match (visit(piece), past) {
+    let mut refused: Vec<UnsettledPiece<T>> = Vec::new();
+    let walk = bisect(pieces, |(ends, before): Piece<T>| {
+        let ((l, _), (r, _)) = ends;
+        let (step, here) = Wanting::reading(ROUTE, || visit(ends));
+        all = all.then(here);
+        let open = before.then(here);
+        match (step, past) {
             (Step::Settled, _) => Step::Settled,
-            (Step::Halve(halves), _) => Step::Halve(halves),
-            (Step::Stop((_, why)), false) => Step::Stop(why),
-            (Step::Stop((window, why)), true) => {
+            (Step::Halve(halves) | Step::HalveWanting(halves, _), _) => {
+                Step::Halve(halves.map(|half| (half, open)))
+            }
+            (Step::Stop((_, why)), false) => Step::Stop(Box::new((why, Left::open(open)))),
+            (Step::Stop((located, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                let at = window.map_or((l - moved, r - moved), |w| w.ends());
-                refused.push((at, why, window));
+                // A root's slack is about a crossing, and keeps to no side. A side
+                // left undecided leaves nothing: where nothing on the way to the
+                // piece is open, every member cut in the same places and refused
+                // the same piece, and steps over it to the same side.
+                let (side, _undecided) = match located {
+                    Some(_) => (None, Wanting::default()),
+                    None => Wanting::reading(ROUTE, || one_side(ends)),
+                };
+                refused.push(UnsettledPiece {
+                    window: located.map_or((l - moved, r - moved), |w| w.ends()),
+                    why,
+                    located,
+                    left: Left { open, side },
+                });
                 Step::Settled
             }
         }
@@ -1211,14 +1586,16 @@ fn subdivision<T: Decide>(
     match walk {
         Ok(None) => {}
         Ok(Some(why)) => return Err(why),
-        Err(_) => return Err(Unsettled::Exhausted.into()),
+        Err(_) => return Err(Box::new((Unsettled::Exhausted.into(), Left::open(all)))),
     }
+    let touched = touched.get();
     if !refused.is_empty() {
         // The count inside a window is unknown: the turn's parity and
         // degree are not read.
         return Ok(Walk {
             roots,
             brackets,
+            touched,
             touches,
             refused,
         });
@@ -1230,11 +1607,15 @@ fn subdivision<T: Decide>(
     // `2N` is more than a degree-`N` polynomial has. Either way a root was
     // lost or invented, and nothing is certified.
     if roots.len() + 2 * touches.len() > 2 * n_deg || roots.len() % 2 == 1 {
-        return Err(RootFault::ImpossibleCount.into());
+        return Err(Box::new((
+            RootFault::ImpossibleCount.into(),
+            Left::open(all),
+        )));
     }
     Ok(Walk {
         roots,
         brackets,
+        touched,
         touches,
         refused,
     })
@@ -1259,7 +1640,8 @@ mod subdivision_guard_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(
         f: &TrigPoly<f64>,
@@ -1610,7 +1992,7 @@ mod subdivision_guard_rows {
             residual_reach: None,
         };
         let residual = |t: f64| Rounded::exact((t - a).sin());
-        let walk = |slack: Option<&RootSlack<'_, f64>>| {
+        let walk = |slack: Option<&RootSlack<'_, _, f64>>| {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Read(&read),
@@ -1628,7 +2010,7 @@ mod subdivision_guard_rows {
             )
         };
         let meter = RootSlack {
-            row: "half_angle_guard_root_slack",
+            row: crate::ConicQuadricRead::ConeRootSlack,
             residual: &residual,
             f_per_metre_hi: 1.0,
         };
@@ -1681,7 +2063,7 @@ mod subdivision_guard_rows {
                 &frame,
                 &ROWS,
                 Some(&RootSlack {
-                    row: "half_angle_guard_root_slack",
+                    row: crate::ConicQuadricRead::ConeRootSlack,
                     residual: &residual,
                     f_per_metre_hi: 1.0,
                 }),
@@ -1696,9 +2078,8 @@ mod subdivision_guard_rows {
             matches!(
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }
@@ -1751,7 +2132,7 @@ mod subdivision_guard_rows {
             &frame,
             &ROWS,
             Some(&RootSlack {
-                row: "half_angle_guard_root_slack",
+                row: crate::ConicQuadricRead::ConeRootSlack,
                 residual: &residual,
                 f_per_metre_hi: 1.0,
             }),
@@ -1761,9 +2142,8 @@ mod subdivision_guard_rows {
             matches!(
                 got,
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "{got:?}: a slack of two bands on the piece's slope is certified"
         );
     }
@@ -1818,7 +2198,7 @@ mod subdivision_guard_rows {
                 &frame,
                 &ROWS,
                 Some(&RootSlack {
-                    row: "half_angle_guard_root_slack",
+                    row: crate::ConicQuadricRead::ConeRootSlack,
                     residual: &residual,
                     f_per_metre_hi: Interval::one(),
                 }),
@@ -1833,9 +2213,8 @@ mod subdivision_guard_rows {
             matches!(
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }
@@ -1940,7 +2319,8 @@ mod review_5993_recut_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(f: &TrigPoly<f64>, eps: f64) -> Result<TrigRoots<f64>, RootRefusal> {
         let frame = SubdivisionFrame {
@@ -2132,7 +2512,8 @@ mod review3_fault_rows {
     use super::fixture::DegreeTwo;
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     #[test]
     #[ignore = "review probe"]

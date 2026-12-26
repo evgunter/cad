@@ -185,8 +185,11 @@ which is a rule of the kernel, held by a test.
   greatest relative width among those the first undecided node reads. If
   it reads none, no split can help, and the leaf refuses naming the
   node.
-- **A sliver is refused, never refined**: an enclosure wholly inside
-  `(ε, Kε)` stays there however small the leaf.
+- **A leaf is refused as a sliver, and not split, only where no smaller
+  leaf could decide its question.** Under a bound that may shrink with the
+  box (a reach, a pad) that is only where the reading alone lies in the band, and
+  under one that a smaller box may move either way it is nowhere
+  (`geom_core::Margin::less`, `less_unsettled`).
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
@@ -362,7 +365,8 @@ apart.
   moves when its expression contains a parameter whose bracket is wider
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
-  own interval with an enclosure of the expression. A zero found this
+  own interval with an enclosure of the expression. (The one exception is
+  the last item below.) A zero found this
   way is measured, not proven. An expression that contains a value found
   by iteration (below) gives no enclosure, so the value is read on its
   interval alone, and a read concludes only what that value's admission
@@ -376,6 +380,12 @@ apart.
   yet:* a certificate for such a quantity over a box
   (`work/tier/param-box-certification-of-implicit-quantities.md`). Until
   then its refusal is typed and priced.
+- **A margin whose number is a bound, and whose expression is another
+  real, is read on its number alone.** Past that, only a zero that the
+  identity test proves settles it: as an enclosure, the expression says
+  nothing of the number. A value computed from such a margin has its
+  number and no more, for the expression's zero is no zero of it. Today
+  that is the margin of `Decide::free_identity`.
 
 ### The identity test
 
@@ -393,7 +403,8 @@ the box excludes 0, the margin is no identity, and the test stops.
 
 **The two channels are checked where an answer is returned.** A symbolic
 zero is a theorem over the reals, so a debug build asserts that the
-certified enclosure contains 0. Whether the algebra would have claimed a
+certified enclosure contains 0. (Not of a margin whose number bounds
+another real than its expression, above.) Whether the algebra would have claimed a
 zero that the numbers decided against is a question about the kernel,
 and a test instrument asks it.
 
@@ -447,7 +458,7 @@ as rational functions of `X` and `sqrt(1 + X²)`, which the range of
   parameter (`work/tier/real-margin-dependency-widening.md`);
 - **an identity the algebra does not yet reach**: a form past the term
   budget, or with a coefficient outside the exact ring
-  (`work/tier/symbolic-tier-census.md`).
+  (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md`).
 
 ## Open
 

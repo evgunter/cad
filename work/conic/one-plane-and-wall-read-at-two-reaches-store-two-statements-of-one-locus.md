@@ -44,3 +44,12 @@ wrong (P1) or refuses where one statement builds (P2).
 
 Either the anchor is a function of the locus alone (a choice every
 reach makes alike), or the consumers compare loci, not statements.
+
+## The split's instance is cured (PR 10682, 2026-12-24)
+
+A split's chords on one wall face now take the section that its pairing
+read over the whole face, where each chord read it again over the face as
+earlier chords had left it. In the 1,152-split scan all 111 cap cuts with two
+arcs store one statement. What is left is the rest of this row: two readers
+of one plane and wall that share no reading (the Boolean's chords, two
+faces on one wall, two operations).

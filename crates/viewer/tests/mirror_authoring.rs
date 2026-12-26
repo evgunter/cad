@@ -498,6 +498,7 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
         Node::Extrude {
             profile,
             distance: common::len(BLOCK[2]),
+            slide: pncad::document::straight(),
         },
     );
     let mut session = common::inline_without_door(doc, tol);
@@ -777,11 +778,14 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );

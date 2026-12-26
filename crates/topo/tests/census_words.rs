@@ -7,26 +7,60 @@
 use std::collections::BTreeSet;
 
 use geom_core::Tol;
-use topo::Body;
-use topo::test_support::{CylFrame, cyl_wall_sheet, holed_block, seamless_drum, straddle_seat};
+use geom_core::decision::Decision as _;
+use topo::test_support::{
+    CylFrame, crossed_blocks_on_one_top, cyl_wall_sheet, holed_block, prism_z, seamless_drum,
+    straddle_seat,
+};
+use topo::{Body, CensusRead, CensusSpeedRead, LineWedgeRead, PointTouchRead};
 
-/// The `pm_census_*` predicates tier 3′ logs over `body`, its census
+/// Whether `predicate` is a decision of a census pass. The containment
+/// backstop's two readings are no pass's.
+fn census_pass(predicate: geom_core::Predicate) -> bool {
+    CensusRead::of(predicate).is_some_and(|read| {
+        !matches!(
+            read,
+            CensusRead::BackstopGap | CensusRead::BackstopContainment
+        )
+    }) || CensusSpeedRead::of(predicate).is_some()
+        || LineWedgeRead::of(predicate).is_some()
+        || PointTouchRead::of(predicate).is_some()
+}
+
+/// The census passes' predicates tier 3′ logs over `body`, its census
 /// among them.
-fn logged(body: &Body<f64>) -> BTreeSet<&'static str> {
+fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
     let tol = Tol::witness();
     let (_, log) = geom_core::k_stats::detached(|| {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
     });
     let names = log.recorded().verdicts.iter().map(|v| v.predicate);
-    names.filter(|p| p.starts_with("pm_census_")).collect()
+    names.filter(|&p| census_pass(p)).collect()
 }
 
-/// **Each `pm_census_*` predicate tier 3′ logs over a seat straddling a
-/// post, a holed block, a drum and a cylinder wall has words.**
+/// Two blocks of one body, the second over `z`, narrower than the first:
+/// resting on its top or driven through it.
+fn block_on_block(z: (f64, f64)) -> Body<f64> {
+    let tol = Tol::witness();
+    let block = |(lo, hi): (f64, f64), (z0, z1)| {
+        prism_z::<f64>(&[(lo, lo), (hi, lo), (hi, hi), (lo, hi)], z0, z1, tol).body
+    };
+    let mut body = block((0.0, 1.0), (0.0, 1.0));
+    topo::graft_disjoint(&mut body, &block((0.25, 0.75), z)).expect("the graft");
+    body
+}
+
+/// **Each census predicate tier 3′ logs over a seat straddling a
+/// post, a holed block, a drum, a cylinder wall, a block resting on
+/// another and driven through it, and two crossed on one plane record has
+/// words.** The last three hold pairs that stand: a pair the census decides
+/// clear leaves no predicate on the log. The crossed ones' edges are read by
+/// the chain that two edges on one plane record take.
 ///
 /// Red where the census logs a predicate `decision_words` has no words
-/// for, or (the anti-vacuity half) where it no longer logs the edge–face
-/// residual and the parallel read the gate's flip moved diagnoses onto.
+/// for, or (the anti-vacuity half) where it no longer logs one of those
+/// named here, the edge–face residual and the parallel read the gate's
+/// flip moved diagnoses onto among them.
 #[test]
 fn every_census_predicate_on_the_log_has_words() {
     let tol = Tol::witness();
@@ -43,15 +77,28 @@ fn every_census_predicate_on_the_log_has_words() {
         holed_block::<f64>(4.0, &[1.0, 3.0], tol),
         seamless_drum::<f64>(0.8125, 1.0, tol),
         wall,
+        block_on_block((1.0, 2.0)),
+        block_on_block((0.5, 2.0)),
+        crossed_blocks_on_one_top(tol),
     ];
-    let logged: BTreeSet<&str> = bodies.iter().flat_map(logged).collect();
-    for p in ["pm_census_ef_residual", "pm_census_ee_parallel"] {
-        assert!(logged.contains(p), "the census logs no {p}: {logged:?}");
+    let logged: BTreeSet<geom_core::Predicate> = bodies.iter().flat_map(logged).collect();
+    for p in [
+        CensusRead::ConfinedCarrier,
+        CensusRead::EdgeFace,
+        CensusRead::EdgesCross,
+        CensusRead::EdgesParallel,
+        CensusRead::PierceLever,
+        CensusRead::RaysNear,
+        CensusRead::RaysRound,
+    ]
+    .map(|read| read.erased())
+    {
+        assert!(logged.contains(&p), "the census logs no {p}: {logged:?}");
     }
-    let wordless: Vec<&str> = logged
+    let wordless: Vec<geom_core::Predicate> = logged
         .iter()
         .copied()
-        .filter(|p| topo::decision_words(p).is_none())
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
     assert!(
         wordless.is_empty(),
@@ -59,68 +106,20 @@ fn every_census_predicate_on_the_log_has_words() {
     );
 }
 
-/// **Every `pm_census_*` name topo's production sources spell has
-/// words**: each string literal naming a census predicate outside a
-/// test item, in any file but the words table itself, read by
-/// `topo::decision_words`. The row above is what a run logs; this one
-/// is every name a run could log, whether or not a fixture reaches it.
-///
-/// Red where a census predicate is spelled with no words for it, or
-/// (the anti-vacuity half) where the scan finds fewer names than the
-/// census's passes spell.
-///
-/// Blind to a name assembled at runtime, which no literal spells, and
-/// to a literal with `//` before it on its own line (read as a comment,
-/// though a string such as `"a//b"` can put it there).
+/// **Every decision a census pass takes has words**, whether or not a
+/// fixture reaches it: the row above is what a run logs, this one is
+/// every variant a run could log.
 #[test]
-fn every_census_name_spelled_has_words() {
-    use test_utils::source::{balanced_end, code_only, repo_root, rust_sources};
-    let root = repo_root(env!("CARGO_MANIFEST_DIR"));
-    let table = root.join("crates/topo/src/boolean/mod.rs");
-    let mut names = BTreeSet::new();
-    for path in rust_sources(&root.join("crates/topo/src")) {
-        if path == table {
-            continue;
-        }
-        let text = std::fs::read_to_string(&path).expect("a readable source");
-        if !text.contains("\"pm_census_") {
-            continue;
-        }
-        let bare = code_only(&text);
-        // Each `#[cfg(test)]` item: to its `;`, or its body's `}`.
-        let tests: Vec<std::ops::RangeInclusive<usize>> = bare
-            .match_indices("#[cfg(test)]")
-            .map(|(at, _)| {
-                let open = at + bare[at..].find(['{', ';']).expect("an item");
-                let end = match bare.as_bytes()[open] {
-                    b'{' => balanced_end(&bare, open).expect("a closed item"),
-                    _ => open,
-                };
-                at..=end
-            })
-            .collect();
-        // A literal: blank in the code view, past no `//` on its line,
-        // and in no test item.
-        for (at, _) in text.match_indices("\"pm_census_") {
-            let line = &text[text[..at].rfind('\n').map_or(0, |i| i + 1)..at];
-            if bare.as_bytes()[at] != b' '
-                || line.contains("//")
-                || tests.iter().any(|t| t.contains(&at))
-            {
-                continue;
-            }
-            let name: String = text[at + 1..].chars().take_while(|c| *c != '"').collect();
-            names.insert(name);
-        }
-    }
-    assert!(
-        names.len() > 40,
-        "the scan found {} census names: {names:?}",
-        names.len()
-    );
-    let wordless: Vec<&String> = names
+fn every_census_decision_has_words() {
+    let passes = CensusRead::ALL
         .iter()
-        .filter(|p| topo::decision_words(p).is_none())
+        .map(|read| read.erased())
+        .filter(|&p| census_pass(p))
+        .chain(CensusSpeedRead::ALL.iter().map(|read| read.erased()))
+        .chain(LineWedgeRead::ALL.iter().map(|read| read.erased()))
+        .chain(PointTouchRead::ALL.iter().map(|read| read.erased()));
+    let wordless: Vec<geom_core::Predicate> = passes
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
-    assert!(wordless.is_empty(), "spelled with no words: {wordless:?}");
+    assert!(wordless.is_empty(), "decided with no words: {wordless:?}");
 }

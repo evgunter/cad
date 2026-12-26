@@ -9,7 +9,7 @@
 //! not the zero form, the tier discharges the rest of the identity
 //! population and the macroscopic box still refuses — measured on
 //! `m10_3_driver_interval`'s slab at a ±0.05 band: 945 identities
-//! discharged, `carrier_endpoint_end` still indeterminate at `[0, 0.21]`.)
+//! discharged, `geom_brep::CertifyRead::EndpointEnd` still indeterminate at `[0, 0.21]`.)
 //!
 //! **Every form is in LOWEST TERMS** (ERROR-DESIGN E12's identity test):
 //! its denominator is a product of monic, square-free KEYS ([`Keys`](form::Keys))
@@ -470,6 +470,7 @@ impl Poly {
 
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
+// work-bound: unspendable — no loop: a larger product is sorted once, to the same form
 const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
@@ -1378,6 +1379,7 @@ std::thread_local! {
 }
 
 /// The entries [`SETTLE_GCDS`] holds before it is emptied.
+// work-bound: unspendable — no loop: the size of a memo, past which the same gcd is taken again
 const SETTLE_GCDS_CAP: usize = 1 << 14;
 
 /// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd reads

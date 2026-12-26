@@ -232,7 +232,7 @@ fn cone_rim_a_still_winding_reads_its_drift_once() {
     let h = 15.0 * zero();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let carrier = circle(Point3::new(0.0, 0.0, h), Vec3::unit_z(), d, Vec3::unit_x());
     let image = chart_pcurve(&carrier, &cone, band()).unwrap();
@@ -292,7 +292,7 @@ fn the_torus_parallels_still_winding_reads_its_drift_once() {
         1.0,
         &mut terms,
     );
-    let drift = terms.0[EnvelopeTerm::Drift.slot()];
+    let drift = terms.0[EnvelopeTerm::Drift.slot()].hi();
     assert!(
         (drift - d).abs() <= 4.0 * f64::EPSILON * d,
         "torus: drift {drift:e} for a radial circle of {d:e}"
@@ -310,7 +310,7 @@ fn a_tilted_parallel_reads_its_tilt_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -384,7 +384,7 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let tilt: f64 = 0.5;
     let side = Vec3::unit_y();
@@ -625,7 +625,7 @@ fn a_tilt_in_the_band_decides_no_class() {
     let half_angle: f64 = 0.45;
     let cone = Surface::Cone {
         frame: geom::Frame::new(center, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(center, axis, u_ref),
@@ -742,7 +742,11 @@ fn the_closed_forms_are_the_sampled_sup() {
         ("scalar", harmonic_sup_scalar(fuzz, fuzz)),
     ] {
         assert_eq!(
-            decide("harmonic_sup_rows", Margin::of(value), band()),
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(value),
+                band()
+            ),
             Ok(Sign::Zero),
             "{what}: a rounding-width pair decides Zero"
         );
@@ -844,7 +848,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
 
 /// **An in-band class on the sphere takes the projected lane** (D3's lane
 /// choice): a circle exactly on the sphere, tilted off a parallel so its
-/// axial reading (`pcurve_sphere_chart_axial`) sits mid-band, is neither
+/// axial reading (`ChartClass::SphereAxial`) sits mid-band, is neither
 /// decided a parallel on that margin nor refused: the incidence test
 /// reads it on the sphere, and it takes the general lane, the projected
 /// image, which certifies over the turn, at `f64` and at `Interval`. Three

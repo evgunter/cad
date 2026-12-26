@@ -19,7 +19,8 @@
 use crate::common;
 use pncad::document::Bodies;
 
-use pncad::document::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions};
 use pncad::geom_core::Tol;
 use viewer::frame::Tone;
 use viewer::nodes::{self, RowStatus};
@@ -121,6 +122,7 @@ fn an_independent_subgraph_completes_beside_a_failure() {
         pncad::document::Node::Extrude {
             profile: other_profile.into(),
             distance: common::len(0.005),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -150,22 +152,30 @@ fn rows_before_the_first_result_read_as_unevaluated_rather_than_ok() {
 }
 
 #[test]
-fn a_canceled_runs_missing_tail_reads_as_unevaluated() {
-    // A canceled evaluation carries the completed PREFIX only, so
-    // nodes past it have no entry at all. The graph must show that as
-    // an absence rather than as success.
+fn a_node_added_since_the_run_reads_as_unevaluated() {
+    // The run on screen is of the document before the edit, so it has no
+    // entry for the new node. The graph shows that as an absence, not as
+    // success, and leaves the rows the run answers as they were.
     let tol = Tol::witness();
-    let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let evaluation = evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), tol);
+    let (doc, _profile, extrude) = common::parametric_plate(tol);
+    let evaluation = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let (doc, added) = common::square_profile(&doc, 0.02, tol);
     let rows = nodes::rows(
         &doc,
         Some(&evaluation),
         &viewer::parts::PartFiles::default(),
     );
-    assert!(!rows.is_empty());
-    assert!(rows.iter().all(|row| row.status == RowStatus::Unevaluated));
+    assert_eq!(common::row_of(&rows, added).status, RowStatus::Unevaluated);
+    assert_ne!(
+        common::row_of(&rows, extrude).status,
+        RowStatus::Unevaluated
+    );
     assert!(!nodes::has_faults(&rows));
 }
 
@@ -797,6 +807,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.02),
+                slide: pncad::document::straight(),
             },
             tol,
         )
@@ -1094,7 +1105,7 @@ fn relation_edges(
     let index = doc.read_index();
     let (mut reads, mut read_by) = (Vec::new(), Vec::new());
     for node in doc.ids() {
-        let related = viewer::relations::relations(doc, &index, node, &files);
+        let related = viewer::relations::relations(doc, index, node, &files);
         for row in related.reads {
             for entry in &row.entries {
                 if let Some(Selection::Node(at)) = entry.selects() {
@@ -1183,6 +1194,7 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(depth),
+                slide: pncad::document::straight(),
             },
             tol,
         )

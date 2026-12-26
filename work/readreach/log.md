@@ -88,3 +88,12 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 ## 2026-12-23 22:25Z: PR 9946 has merged; PR 9980 targets main (READREACH orchestrator)
 
 PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's row and `topo/src/props.rs`). Nothing outside the unit blocks it now: what is left is the fix pass and its checks.
+- 2026-12-24: From EMBEDSMOOTH (PR 10606), a change to a door in this program's `sym.rs` and `sym/read.rs`. `Decide::hull_bound_within` stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure; its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).
+- 2026-12-24: From EMBEDSMOOTH, a fix in this program's `sym.rs` and `sym/read.rs`. A value from `Decide::free_identity` is marked as one whose number is not its node's value (`Sym::apart`), as is every value computed from it, and past the number only a zero the identity test proves settles it. The read door used to meet that number with the node's enclosure, two readings of different reals, and could read a `Zero` where neither is 0: a line up to 1e-4 below its plane over a box read as lying on it (`work/embedsmooth/a-line-off-its-plane-over-a-box-is-read-within-it.md`).
+
+## 2026-12-26 07:30Z: PR 9980's fix pass is done and accepted; two days of main to merge (READREACH orchestrator)
+
+- **The lane finished at 2026-12-24 07:02Z** (head `e188f2a2b5`). Usage ran out, so the report was read today. Nothing declined.
+- **Accepted: `same_number` stays its own question**, asked alone at its four sites. At `Sym` over a box it says yes for one node, one point, or equal brackets whose difference is proven zero. That picks one of two spellings of one real, inside E12's structural question.
+- **Cost, on a plate of round holes, release build**: about 2 % at 64 moving parameters, 5 to 10 % where one hole's centre reaches 21 of them. The growth is filed as `the-read-doors-cost-a-node-grows-with-the-parameters-its-expression-reaches`. No fix now.
+- **Main has 19 files in conflict with the branch**, some in substance (bounds that say their side, places, the tilted cut's own re-pins). The lane merges, says which of the unit's changes main made unnecessary, and takes the leaf table again against today's main.

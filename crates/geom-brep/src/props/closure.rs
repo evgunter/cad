@@ -40,6 +40,23 @@ use super::bracket::{AbsEnclosure, lo_or_refuse, mid, pt, tau_bracket};
 use super::{PropsCheck, PropsError};
 use crate::dihedral::decide;
 
+geom_core::decisions! {
+    /// Whether a face's loops close on its chart and turn about it as a
+    /// boundary does.
+    pub enum ChartLoopRead {
+        /// A junction's gap is zero.
+        JunctionClosed,
+        /// A circle stands clear of the axis it is carried to.
+        AxisInside,
+        /// A loop is a whole number of turns.
+        LoopWhole,
+        /// How many turns a loop makes, by the half-turn marks.
+        LoopTurns,
+        /// Which way a loop turns.
+        LoopSense,
+    }
+}
+
 /// Each carrier's end lies within the run's ε of the vertex it ends
 /// at, so two meet there within `2ε`: in the chart metric, `3ε`. The
 /// corpus needs it: on the geom-brep, topo and sweep suites at
@@ -61,15 +78,6 @@ pub(super) fn excess<T: Decide>(gap: T, slack: T) -> T {
     (gap - slack).max(T::zero())
 }
 
-/// A junction's chart gap, less whole periods, in excess of its stated
-/// slack (metres; `0` within it): read high, for the closed decision,
-/// and low, for the open one. A lane whose gap is one value hands the
-/// same margin twice.
-pub(super) struct JunctionExcess<T, A = ()> {
-    pub(super) hi: Margin<T, A>,
-    pub(super) lo: Margin<T, A>,
-}
-
 fn escalated(cause: geom_core::Indeterminate) -> PropsError {
     PropsError::Escalated {
         cause,
@@ -77,29 +85,25 @@ fn escalated(cause: geom_core::Indeterminate) -> PropsError {
     }
 }
 
-/// **One junction closes** (`props_chart_junction_closed`,
-/// `props_chart_junction_open`), with the band `(ε, Kε)`:
+/// **One junction closes** (`ChartLoopRead::JunctionClosed`): `gap` is
+/// the junction's chart gap, less whole periods, in excess of its stated
+/// slack (metres; `0` within it), read with the band `(ε, Kε)`:
 ///
-/// - **closed** when the high excess is under `ε` — every gap the
-///   reading admits is within the slack and `ε`;
-/// - **open** ([`PropsError::ChartLoopOpen`]) when the high excess is
-///   beyond `Kε` and so is the low one, through the funnel's positive
-///   gate — no gap the reading admits is within the slack and `Kε`;
+/// - **closed** when it is zero: every gap the reading admits is within
+///   the slack and `ε`;
+/// - **open** ([`PropsError::ChartLoopOpen`]) when it is positive: no gap
+///   the reading admits is within the slack and `Kε`;
 /// - **escalated** otherwise. A junction the reading cannot decide is
 ///   never measured.
 pub(super) fn require_junction_closed<T: Decide, A: geom_core::MarginTerms>(
-    gap: JunctionExcess<T, A>,
+    gap: Margin<T, A>,
     band: Band,
 ) -> Result<(), PropsError> {
-    if decide("props_chart_junction_closed", gap.hi, band).map_err(escalated)? == Sign::Zero {
-        return Ok(());
+    match decide(ChartLoopRead::JunctionClosed, gap, band).map_err(|e| escalated(e.erased()))? {
+        Sign::Zero => Ok(()),
+        Sign::Positive => Err(PropsError::ChartLoopOpen),
+        Sign::Negative => unreachable!("an excess is never negative ([`excess`])"),
     }
-    Err(
-        match geom_core::k_stats::decide_positive("props_chart_junction_open", gap.lo, band) {
-            Ok(()) => PropsError::ChartLoopOpen,
-            Err(cause) => escalated(cause),
-        },
-    )
 }
 
 /// **A face's loops wind its chart as a boundary does**
@@ -159,10 +163,10 @@ pub(super) struct IntervalJunction<const N: usize> {
 ///
 /// At each junction each coordinate's gap is taken less the whole number
 /// `m` of periods the caller read off it, and the junction's gap is
-/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. Its upper
-/// bound's excess over the slack `S` (the ends' own and
-/// [`VERTEX_SLACK`]`·ε`) is the closed reading, its lower bound's the
-/// open one ([`require_junction_closed`]). A loop's chart images are
+/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. Its two
+/// bounds' excesses over the slack `S` (the ends' own and
+/// [`VERTEX_SLACK`]`·ε`) are the two ends of the one decision
+/// ([`require_junction_closed`]). A loop's chart images are
 /// continuous along each edge, so once every junction is closed its
 /// turns are the sum of its junctions' `m`.
 pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
@@ -179,10 +183,10 @@ pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
         }
         let slack = j.slack + VERTEX_SLACK * band.zero();
         require_junction_closed(
-            JunctionExcess {
-                hi: Margin::<T>::bound_of(Margin::of(excess(certified_hi(gap), slack))),
-                lo: Margin::<T>::bound_of(Margin::of(excess(lo_or_refuse(gap), slack))),
-            },
+            Margin::<T>::between(
+                excess(lo_or_refuse(gap), slack),
+                excess(certified_hi(gap), slack),
+            ),
             band,
         )?;
         // `m` is finite here: a refused enclosure reads `NaN` in the gap
@@ -265,7 +269,11 @@ impl<T: Real> EdgeTurn<T> {
     /// A circle's turn about the unit `axis` (through `origin`) between
     /// its traversal ends `(a, b)`: `own`, its stored turn about its own
     /// `centre` in the traversal's sense, carried to the axis at each
-    /// end ([`about_axis`]). Its miss is `own`'s against the ends about
+    /// end by the turn from the end's offset from the centre to its
+    /// offset from the axis. That turn is read clear of the branch cut
+    /// while the axis passes inside the circle, less than a quarter turn
+    /// from any point of it: decided for the face by
+    /// [`require_axis_inside`]. Its miss is `own`'s against the ends about
     /// the centre, since the carry adds to the sweep exactly what it adds
     /// to the ends' turn and cancels. Read about the axis instead, the
     /// miss carries the width of the ends' place against the axis's
@@ -279,27 +287,30 @@ impl<T: Real> EdgeTurn<T> {
         (a, b): (Point3<T>, Point3<T>),
         lever: T,
     ) -> Self {
+        let from = (a - centre, b - centre);
+        let carry = |from, p: Point3<T>| turn_about(axis, from, p - origin);
         Self {
-            sweep: own + about_axis(axis, centre, origin, b) - about_axis(axis, centre, origin, a),
-            ..Self::new(own, turn_arms(axis, a - centre, b - centre), lever)
+            sweep: own + carry(from.1, b) - carry(from.0, a),
+            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
         }
     }
-}
 
-/// How much farther round the unit `axis` (through `origin`) the point
-/// `p` sits than round a circle's own centre `center`: the turn from
-/// `p − center` to `p − origin`. A stored turn about the circle's centre
-/// plus its value at the end less its value at the start is the turn
-/// about the axis. It is read clear of the branch cut while the axis
-/// passes inside the circle, less than a quarter turn from any point of
-/// it: decided for the face by [`require_axis_inside`].
-pub(super) fn about_axis<T: Real>(
-    axis: Vec3<T>,
-    center: Point3<T>,
-    origin: Point3<T>,
-    p: Point3<T>,
-) -> T {
-    turn_about(axis, p - center, p - origin)
+    /// [`Self::carried`] of a circle whose centre stands `off` the axis,
+    /// `from` its ends' offsets from the centre: each end is carried over
+    /// that one step ([`turn_over`]), so the axis is read at the centre
+    /// alone.
+    pub(super) fn carried_over(
+        axis: Vec3<T>,
+        own: T,
+        from: (Vec3<T>, Vec3<T>),
+        off: Vec3<T>,
+        lever: T,
+    ) -> Self {
+        Self {
+            sweep: own + turn_over(axis, from.1, off) - turn_over(axis, from.0, off),
+            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
+        }
+    }
 }
 
 /// The signed angle about the unit `axis` from the offset `a` to the
@@ -308,6 +319,18 @@ pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (dot, cross) = turn_arms(axis, a, b);
     // atan2: turn — the angle between two directions, atan2(cross, dot)
     cross.atan2(dot)
+}
+
+/// The signed angle about the unit `axis` from the offset `a` to
+/// `a + step`: [`turn_about`] of the two, with its sine arm read as
+/// `(axis × a)·step`. So a short step's turn is as wide as the step, and
+/// neither end's own reading against the axis enters it.
+pub(super) fn turn_over<T: Real>(axis: Vec3<T>, a: Vec3<T>, step: Vec3<T>) -> T {
+    let across = a - axis * a.dot(axis);
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
+    axis.cross(across)
+        .dot(step)
+        .atan2(across.norm_squared() + across.dot(step))
 }
 
 /// [`turn_about`]'s cosine and sine arms: the dot and cross products about
@@ -345,6 +368,39 @@ pub(super) fn turn_arms<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> (T, T
     (dot, cross)
 }
 
+/// A two-way choice of a vector by a value's sign
+/// ([`Real::select_le_zero`]).
+pub(super) fn pick<T: Real>(by: T, le: Vec3<T>, gt: Vec3<T>) -> Vec3<T> {
+    Vec3::new(
+        by.select_le_zero(le.x, gt.x),
+        by.select_le_zero(le.y, gt.y),
+        by.select_le_zero(le.z, gt.z),
+    )
+}
+
+/// **`Δu − Δsin u` of an edge**, `u` its azimuth about the unit `k` from
+/// the direction `e` (any length), off its traversal ends' offsets `from`
+/// and `to` from a point of the axis and its turn `du`: `g(u₁) − g(u₀)`, `g(t) = t − sin t`
+/// ([`Real::less_sin`]), where both ends stand on `e`'s side of the axis
+/// and it turns under a half, so that a thin face's cube of the turn is
+/// no cancellation; elsewhere as written, `sin u` read off the ends'
+/// arms, where nothing cancels. Read the other way, its exact negative.
+pub(super) fn turn_less_sine<T: Decide>(
+    k: Vec3<T>,
+    e: Vec3<T>,
+    (from, to): (Vec3<T>, Vec3<T>),
+    du: T,
+) -> T {
+    let (c0, s0) = turn_arms(k, e, from);
+    let (c1, s1) = turn_arms(k, e, to);
+    let sin = |c: T, s: T| s / (c.powi(2) + s.powi(2)).sqrt();
+    let front = c0.min(c1).min(T::pi() - du.abs());
+    // atan2: turn — each end arm's angle from `e`, atan2(cross, dot)
+    let ahead = s1.atan2(c1).less_sin() - s0.atan2(c0).less_sin();
+    let past = du - (sin(c1, s1) - sin(c0, s0));
+    front.select_le_zero(past, ahead)
+}
+
 /// One closed-form loop: its edges' turns and its joints, in loop order.
 pub(super) struct ChartLoop<T, const N: usize> {
     pub(super) edges: Vec<[EdgeTurn<T>; N]>,
@@ -352,15 +408,15 @@ pub(super) struct ChartLoop<T, const N: usize> {
 }
 
 /// **A closed form's circle sits clear of the axis it is carried to**
-/// (`props_chart_axis_inside`): `radius`, the circle's radius about the
+/// (`ChartLoopRead::AxisInside`): `radius`, the circle's radius about the
 /// axis (the core circle), is definitely positive, at least `Kε`. The
 /// parse holds the circle's centre within `ε` of the axis (the core
 /// circle), so the axis then passes inside the circle: seen from any
 /// point of it, the circle's centre and the axis are less than a quarter
 /// turn apart, and the turn carrying the circle's stored turn to the
-/// axis ([`about_axis`] and the tube's analogue) is read clear of
+/// axis ([`EdgeTurn::carried`] and the tube's analogue) is read clear of
 /// its branch cut. `Kε` is also the least radius the parse's axis class
-/// admits a rim at (`props_circle_axis_class`, `r_c·|n_c·â|` definite),
+/// admits a rim at (`FaceRead::CircleAxisClass`, `r_c·|n_c·â|` definite),
 /// so a call at a circle's own radius refuses nothing the parse admits:
 /// the torus decides it at each parallel's own, and at its minor radius
 /// for its meridians; the cylinder once, at its least rim's radius (not
@@ -369,13 +425,14 @@ pub(super) struct ChartLoop<T, const N: usize> {
 /// narrower than `Kε` is within its own band, and this closed form has
 /// no reading of it ([`PropsError::NotIsoRectangle`]).
 pub(super) fn require_axis_inside<T: Decide>(radius: T, band: Band) -> Result<(), PropsError> {
-    if decide("props_chart_axis_inside", Margin::of(radius), band).map_err(escalated)?
+    if decide(ChartLoopRead::AxisInside, Margin::of(radius), band)
+        .map_err(|e| escalated(e.erased()))?
         == Sign::Positive
     {
         Ok(())
     } else {
         Err(PropsError::NotIsoRectangle {
-            what: "props_chart_axis_inside",
+            what: ChartLoopRead::AxisInside.key(),
         })
     }
 }
@@ -414,7 +471,7 @@ pub(super) fn closed_form_windings<T: Decide, const N: usize>(
 ///   then sit up to `≈ 2ε/R` farther or less far round the axis than
 ///   that turn says, arc by arc, and that does not cancel across
 ///   carriers. So the caller carries the stored turn to the axis at each
-///   end ([`about_axis`], and the tube's analogue);
+///   end ([`EdgeTurn::carried`], and the tube's analogue);
 /// - an edge that nominally turns nothing in a coordinate (a ruling, a
 ///   meridian's azimuth, a parallel's tube angle) is read as the short
 ///   turn between its ends: a ruling certified axial may still turn by
@@ -425,7 +482,7 @@ pub(super) fn closed_form_windings<T: Decide, const N: usize>(
 /// clear by `π` times any radius.
 ///
 /// **Whether `W` is that whole number is decided edge by edge**
-/// (`props_chart_loop_whole`). Each edge's sweep carries its start's
+/// (`ChartLoopRead::LoopWhole`). Each edge's sweep carries its start's
 /// direction onto its end's up to a whole number of turns, and the angle
 /// by which it misses ([`EdgeTurn::new`]) is metered at the least radius
 /// the edge is read at: summed over the loop, against
@@ -482,11 +539,11 @@ pub(super) fn closed_loop_turns<'a, T: Decide + 'a, const N: usize>(
                 continue;
             }
             if decide(
-                "props_chart_loop_whole",
+                ChartLoopRead::LoopWhole,
                 Margin::of(excess(off[c], slack)),
                 band,
             )
-            .map_err(escalated)?
+            .map_err(|e| escalated(e.erased()))?
                 != Sign::Zero
             {
                 return Err(PropsError::LoopsWindChart);
@@ -516,32 +573,32 @@ pub(super) fn require_joints_closed<T: Decide, const N: usize>(
 /// **A closed form's junction closes**, its gap `gap` (m) one value read
 /// against [`VERTEX_SLACK`]`·ε` ([`require_junction_closed`]).
 pub(super) fn require_gap_closed<T: Decide>(gap: T, band: Band) -> Result<(), PropsError> {
-    let over = Margin::of(excess(gap, vertex_slack(band)));
-    require_junction_closed(JunctionExcess { hi: over, lo: over }, band)
+    require_junction_closed(Margin::of(excess(gap, vertex_slack(band))), band)
 }
 
 /// **A closed loop's whole turns** from its total angle `W` (rad),
-/// metered at `lever` (`props_chart_loop_turns`, `props_chart_loop_sense`):
+/// metered at `lever` (`ChartLoopRead::LoopTurns`, `ChartLoopRead::LoopSense`):
 /// `0` when `|W|` is short of a half turn, `±1` when it is past one and
 /// short of three, `±2` for any more. A whole number of turns is clear of
 /// each threshold by `π·lever`; a `W` in the band of one is no whole
 /// number, so the loop does not close. Whether `W` is that whole number
 /// is the caller's decision ([`closed_form_windings`]).
 fn loop_turns<T: Decide>(w: T, lever: T, band: Band) -> Result<i64, PropsError> {
-    let classify_as = |name, margin| decide(name, margin, band).map_err(escalated);
+    let classify_as =
+        |name: ChartLoopRead, margin| decide(name, margin, band).map_err(|e| escalated(e.erased()));
     let half = |halves: T| Margin::metered(T::pi() * halves - w.abs(), InfSpeed::new(lever));
-    match classify_as("props_chart_loop_turns", half(T::one()))? {
+    match classify_as(ChartLoopRead::LoopTurns, half(T::one()))? {
         Sign::Positive => return Ok(0),
         Sign::Zero => return Err(PropsError::ChartLoopOpen),
         Sign::Negative => {}
     }
-    let k = match classify_as("props_chart_loop_turns", half(T::from_f64(3.0)))? {
+    let k = match classify_as(ChartLoopRead::LoopTurns, half(T::from_f64(3.0)))? {
         Sign::Positive => 1,
         Sign::Negative => 2,
         Sign::Zero => return Err(PropsError::ChartLoopOpen),
     };
     match classify_as(
-        "props_chart_loop_sense",
+        ChartLoopRead::LoopSense,
         Margin::metered(w, InfSpeed::new(lever)),
     )? {
         Sign::Positive => Ok(k),
@@ -576,7 +633,7 @@ mod tests {
     }
 
     /// **A loop whose total turn is off a whole number of turns refuses**
-    /// (`props_chart_loop_whole`), at `f64` and at the interval scalar:
+    /// (`ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar:
     /// within the loop's `3ε` it reads its turns; past it by `2Kε` it is
     /// no boundary ([`PropsError::LoopsWindChart`]); past it by `2ε`, in
     /// the band, it escalates.
@@ -656,8 +713,9 @@ mod tests {
     /// `1.2`, carried to the axis, sweeps the ends' turn about the axis
     /// and misses nothing; an own turn `1e-3` long sweeps `1e-3` past it
     /// and misses by `−1e-3`, each within the ends' own rounding
-    /// (`u·|p|`, a kilometre out). At the interval scalar each enclosure
-    /// is under `1e-12` wide.
+    /// (`u·|p|`, a kilometre out). Carried over the centre's one offset
+    /// ([`EdgeTurn::carried_over`]) it reads the same. At the interval
+    /// scalar each enclosure is under `1e-12` wide.
     #[test]
     fn a_short_turn_misses_nothing_and_a_carried_turn_misses_by_its_own() {
         fn rows<T: Decide>(read: impl Fn(T) -> (f64, f64), scalar: &str) {
@@ -681,16 +739,44 @@ mod tests {
             let ends = (at(0.2), at(1.4));
             let about = turn_about(axis, ends.0 - origin, ends.1 - origin);
             for (off, what) in [(0.0, "its ends' turn"), (1e-3, "a turn 1e-3 long")] {
-                let turn = EdgeTurn::carried(axis, origin, centre, lit(1.2 + off), ends, T::one());
-                let (lo, hi) = read(turn.miss);
+                let own = lit(1.2 + off);
+                let from = (ends.0 - centre, ends.1 - centre);
+                for turn in [
+                    EdgeTurn::carried(axis, origin, centre, own, ends, T::one()),
+                    EdgeTurn::carried_over(axis, own, from, centre - origin, T::one()),
+                ] {
+                    let (lo, hi) = read(turn.miss);
+                    assert!(
+                        lo <= -off + 1e-13 && -off - 1e-13 <= hi && hi - lo < 1e-12,
+                        "the carried miss of {what} at {scalar}: [{lo}, {hi}]"
+                    );
+                    let (lo, hi) = read(turn.sweep - about);
+                    assert!(
+                        lo <= off + 1e-13 && off - 1e-13 <= hi && hi - lo < 1e-12,
+                        "the carried sweep of {what} at {scalar}: [{lo}, {hi}]"
+                    );
+                }
+            }
+        }
+        rows::<f64>(|x| (x, x), "f64");
+        rows::<Interval>(|x| (x.lo(), x.hi()), "the interval scalar");
+    }
+
+    /// **A step's turn is the angle it goes round, with its sign**, for
+    /// steps to either side, short and past a quarter turn, from an offset
+    /// with a part along the axis, at `f64` and at the interval scalar.
+    #[test]
+    fn a_step_turns_by_the_angle_it_goes_round() {
+        fn rows<T: Decide>(read: impl Fn(T) -> (f64, f64), scalar: &str) {
+            let lit = T::from_f64;
+            let z = Vec3::new(T::zero(), T::zero(), T::one());
+            let at = |r: f64, u: f64, h: f64| Vec3::new(lit(r * u.cos()), lit(r * u.sin()), lit(h));
+            for by in [-2.5, -0.5, -1e-6, 1e-6, 0.5, 2.5] {
+                let from = at(2.0, 0.3, 5.0);
+                let (lo, hi) = read(turn_over(z, from, at(0.7, 0.3 + by, -1.0) - from));
                 assert!(
-                    lo <= -off + 1e-13 && -off - 1e-13 <= hi && hi - lo < 1e-12,
-                    "the carried miss of {what} at {scalar}: [{lo}, {hi}]"
-                );
-                let (lo, hi) = read(turn.sweep - about);
-                assert!(
-                    lo <= off + 1e-13 && off - 1e-13 <= hi && hi - lo < 1e-12,
-                    "the carried sweep of {what} at {scalar}: [{lo}, {hi}]"
+                    lo <= by + 2e-15 && by - 2e-15 <= hi && hi - lo < 1e-13,
+                    "a step of {by} at {scalar}: [{lo}, {hi}]"
                 );
             }
         }

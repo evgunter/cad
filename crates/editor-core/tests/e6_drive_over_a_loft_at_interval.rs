@@ -85,6 +85,7 @@ fn loft_doc(
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -174,7 +175,6 @@ fn assert_certified_in_one_leaf(label: &str, (receipt, reasons): (Receipt, Vec<R
 }
 
 #[test]
-#[ignore = "disabled red: work/isotail/a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test"]
 fn a_point_polygon_loft_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("point", drive_loft(|| rect(len(1.0)), [1.0, 0.0, 0.0]));
 }
@@ -186,7 +186,6 @@ fn an_arc_loft_refuses_the_root_under_a_box_elsewhere() {
 }
 
 #[test]
-#[ignore = "disabled red: work/isotail/a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test"]
 fn a_loft_placed_on_a_rotated_frame_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("rotated", drive_loft(|| rect(len(1.0)), [0.6, 0.8, 0.0]));
 }
@@ -201,7 +200,7 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
     use geom_core::Interval;
     use sweep::SkinError;
     let run = |doc: &editor_core::ProfileDoc| {
-        editor_core::evaluate::<Interval>(
+        editor_core::test_support::evaluate::<Interval>(
             doc,
             None,
             &editor_core::CancelToken::new(),

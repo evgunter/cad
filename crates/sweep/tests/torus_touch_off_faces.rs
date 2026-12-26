@@ -267,28 +267,35 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(b, &geom_core::test_support::rigid(turn, Tol::witness())).unwrap()
 }
 
-/// **A touch along a whole parallel keeps R-tan, its faces off it or
-/// not**: a hub flush with the ring's top (a rod of radius 1 along the
-/// axis, its top `y = 0.5` on the top parallel's plane), and a sleeve
-/// above the widest circle (its inner wall coaxial and tangent along the
-/// outer equator, `y ∈ [0.2, 1]`). The near band about a parallel is one
-/// annulus, but in a pose the band admits, the axis moved or tilted, the
-/// partner dips into the tube on one side only, and the edges that part
+/// **A touch along a whole parallel refuses where the faces hold it**: a
+/// hub flush with the ring's top (a rod of radius 1 along the axis, its top
+/// `y = 0.5` on the top parallel's plane). The near band about a parallel
+/// is one annulus, but in a pose the band admits, the axis moved or tilted,
+/// the partner dips into the tube on one side only, and the edges that part
 /// the dip from a point read off the exact pose stand outside the solid,
 /// where the line × torus door is silent
 /// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
-/// The glue door glues neither circle (`glue::decided_glue`): the hub's
-/// lies on the donut's own top seam, and the sleeve's bottom rim stands
-/// within one parting radius of the equator.
+/// The glue door does not glue the circle (`glue::decided_glue`): it lies
+/// on the donut's own top seam.
 #[test]
-fn a_touch_along_a_parallel_refuses_off_its_face() {
-    let d = donut(1.0);
-    assert_every_op_refuses("hub", &d, &rod_y(1.0, (0.0, 0.0), (-1.0, 0.5)), tangent);
-    assert_every_op_refuses(
+fn a_touch_along_a_parallel_refuses_on_both_faces() {
+    let hub = rod_y(1.0, (0.0, 0.0), (-1.0, 0.5));
+    assert_every_op_refuses("hub", &donut(1.0), &hub, tangent);
+}
+
+/// **A wall tangent along a parallel that its face does not reach builds**:
+/// a sleeve above the widest circle, its inner wall coaxial with the donut
+/// and tangent along the outer equator, over `y ∈ [0.2, 1]`. Where the face
+/// begins the donut has drawn `0.04` in from it. The interior-loop guard
+/// reads the two faces, and the two surfaces' tangency is on neither.
+#[test]
+fn a_touch_along_a_parallel_off_the_faces_builds() {
+    assert_every_op(
         "sleeve",
-        &d,
+        &donut(1.0),
         &sleeve(2.5, (0.2, 1.0), Revolution::Full),
-        tangent,
+        (DONUT_VOLUME, PI * (2.8 * 2.8 - 2.5 * 2.5) * 0.8),
+        Pose::Apart,
     );
 }
 
@@ -450,6 +457,29 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// their volume check, and only the intersections' catch it.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
+    // Pinned red at the default and the least ε: since PR 10833 the whole
+    // ball sunk 100 ε into the donut refuses its union on a spent section
+    // search (200,000 cells), where the row holds a crossed pose's refusals
+    // to `FallbackExtentUnsupported`; at 1e-6 it answers as the row asks
+    // (`work/scalar/the-torus-near-misses-whole-ball-runs-out-of-section-cells-since-pr-10833.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9, test_utils::least_eps()],
+        "the torus near misses",
+        &[
+            "whole ball, δ = -",
+            "Union A·B: got GermSectionUnbuilt",
+            "b_kind: Sphere",
+            "section_search_cells",
+            "spent: 200000",
+        ],
+        near_misses_answer_by_the_closed_form_distance_row,
+    );
+}
+
+/// The row [`near_misses_answer_by_the_closed_form_distance`] runs, under
+/// its pin.
+fn near_misses_answer_by_the_closed_form_distance_row() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
@@ -712,15 +742,15 @@ fn the_rods_lens_is_the_slicing_oracles_intersection() {
 #[test]
 fn the_off_face_touches_build_at_every_scale() {
     // Pinned red at 1e-12: a touch at ×250 escalates its union's
-    // tangent locus at `st_critical_gap`, ahead of the rod's pins
+    // tangent locus at `geom_brep::TorusPairRead::SphereGap`, ahead of the rod's pins
     // (`work/orbit/the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the off-face touches at every scale",
         &[
             "Union refused: Escalated { decision: Coincidence(TangentLocus, Moot)",
-            "predicate: Some(\"st_critical_gap\")",
+            "predicate: Some(\"geom_brep::TorusPairRead::SphereGap\")",
         ],
         the_off_face_touches_build_at_every_scale_row,
     );

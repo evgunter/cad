@@ -10,6 +10,7 @@
 //! an eccentric bounded one (inf `1`, sup `16`), each multiple read
 //! against both rates; and the inf arms per chart kind.
 
+use crate::pcurve_cache::projected::ProjectedRead;
 use core::f64::consts::TAU;
 
 use geom::Surface;
@@ -42,7 +43,7 @@ fn band() -> Band {
 /// **The oracle**: check 2's gate as it was spelled, at the sup arm.
 fn old_gate<T: Decide>(extent: T, arm: SupSpeed<T>, band: Band) -> Outcome {
     match decide(
-        "pcurve_azimuth_period",
+        ProjectedRead::AzimuthPeriod,
         Margin::metered_sup(T::tau() - extent, arm),
         band,
     ) {
@@ -187,7 +188,7 @@ fn the_azimuth_inf_arm_is_a_floor_per_kind() {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     assert_eq!(inf(&cone, 1.0, 2.0), 0.5_f64.sin(), "a cone off its apex");
     assert_eq!(
@@ -232,7 +233,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
         (
             Surface::Cone {
                 frame: geom::Frame::new(o, z, x),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             |v: f64| v.abs() * 0.5_f64.sin(),
             (-3.0, 3.0),
@@ -286,7 +287,7 @@ fn the_inf_arm_is_a_floor_at_f64_and_interval() {
                     Vec3::new(f(0.0), f(0.0), f(1.0)),
                     Vec3::new(f(1.0), f(0.0), f(0.0)),
                 ),
-                half_angle: geom::HalfAngle::fixture(f(0.5)),
+                slope: geom::ConeSlope::fixture_half_angle(f(0.5)),
             },
         };
         for (v0, v1) in [

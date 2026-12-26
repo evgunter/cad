@@ -136,7 +136,12 @@ fn cut_ball() -> Body<f64> {
 }
 
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
-    UnitVec3::new(v, "a row's axis", Band::linear(Tol::witness()).unwrap()).unwrap()
+    UnitVec3::new(
+        v,
+        geom_core::test_support::StandIn::Reading,
+        Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap()
 }
 
 /// The pose every row reads its bodies in: a turn about an axis off
@@ -181,6 +186,7 @@ fn at_rest(body: &Body<f64>) -> (topo::RecordedAtRest, topo::FlushAtRest) {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     let band = Band::linear(Tol::witness()).unwrap();
     let flush = <f64 as topo::AtRestPolicy>::flush_at_rest(
@@ -272,7 +278,7 @@ fn assert_one_same_side(label: &str, body: &Body<f64>, flush_rows: usize) -> top
     );
     assert!(
         recorded.rows.is_empty() && flush.findings.is_empty(),
-        "{label}: an overlapping pair records nothing: {:?} {flush:?}",
+        "{label}: the two rest nowhere, so nothing is recorded: {:?} {flush:?}",
         recorded.rows
     );
     recorded

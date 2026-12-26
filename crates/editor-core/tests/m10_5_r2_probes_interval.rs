@@ -47,8 +47,7 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::clearance::{
     Budgets, CellReceipt, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceRefusal,
     ClearanceReport, ClearanceVerdict, EngineRefusal, FaceScope, MonotoneOracle, NoTangents,
-    Pruning, SELF_INTERSECTION_GAP, Selection, Which, clearance_at_dials, clearance_over_at_dials,
-    self_intersection,
+    Pruning, Selection, Which, clearance_at_dials, clearance_over_at_dials, self_intersection,
 };
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
@@ -121,6 +120,7 @@ fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -503,7 +503,7 @@ fn the_combs_violation_witness_re_verifies_from_its_own_points() {
 /// its pin.**
 ///
 /// The engine used to have two thresholds for "strictly positive", not
-/// one. The funnel's is the band: `SELF_INTERSECTION_GAP` classifies a
+/// one. The funnel's is the band: `ClearanceRead::SelfGap` classifies a
 /// separation `d` with `|d| ≤ ε` as `Sign::Zero`, and the site's own
 /// doc says a definite `Zero` *is the violation the check exists to
 /// find*. The BVH's was a raw `separation_lo(query) > pad` with
@@ -524,11 +524,11 @@ fn a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
     // What the engine's OWN funnel says about a separation of ε/2 at
     // the strictly-positive site: it is a violation.
-    assert_eq!(
-        decide(SELF_INTERSECTION_GAP, Margin::of(eps / 2.0), band),
-        Ok(Sign::Zero),
+    assert!(
+        decide(topo::ClearanceRead::SelfGap, Margin::of(eps / 2.0), band)
+            .is_ok_and(|sign| sign == Sign::Zero),
         "the funnel classifies a sub-ε separation as a coincidence, and \
-         SELF_INTERSECTION_GAP reads a definite Zero as the violation"
+         ClearanceRead::SelfGap reads a definite Zero as the violation"
     );
 
     // Gap 0: the boxes touch, `separation_lo` is 0, and the pair
@@ -583,7 +583,7 @@ fn a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation() {
 /// **R2's second falsification, FIXED — this row is now its pin.**
 ///
 /// The strictly-positive VIOLATION arm used to have no reachable path.
-/// The margin at `SELF_INTERSECTION_GAP` is `d − 0`, and `d` is an
+/// The margin at `ClearanceRead::SelfGap` is `d − 0`, and `d` is an
 /// interval NORM, so its enclosure is never negative: `Sign::Negative`
 /// — the arm every other bound reaches a violation through — cannot
 /// occur. The only remaining route was `Sign::Zero`, which at
@@ -691,8 +691,9 @@ fn self_intersection_over_a_sound_body_examines_every_face_pair() {
 /// finding.** The comb asked with no depth to split in: the first
 /// touching pair that would split refuses, naming its two faces, and
 /// the question ends there, one cell pair refused and the rest
-/// abandoned. Red where the walk reads on past a refusal: every
-/// touching pair refuses in its turn and nothing is abandoned.
+/// abandoned. The refusal says the depth budget stopped it. Red where the
+/// walk reads on past a refusal: every touching pair refuses in its turn
+/// and nothing is abandoned.
 #[test]
 fn self_intersection_ends_at_its_first_refusal() {
     let (doc, minted, _placed) = comb();
@@ -712,9 +713,12 @@ fn self_intersection_ends_at_its_first_refusal() {
     let report = clearance_at_dials(&doc, &box_of(&doc, "place"), &of, &of, &query);
     match report.verdict() {
         ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Uncertified { a, b, .. },
+            refusal: EngineRefusal::Uncertified { a, b, spent, .. },
             ..
-        }) => assert_ne!(a, b, "two faces"),
+        }) => {
+            assert_ne!(a, b, "two faces");
+            assert_eq!(*spent, Some(0));
+        }
         other => panic!("the first touching pair refuses, got {other:?}"),
     }
     let r = report.receipt();
@@ -1364,9 +1368,9 @@ fn a_violation_outranks_a_refusal_and_the_receipt_shows_both() {
 /// a metre and a half.
 ///
 /// What a budget still buys is the FRONTIER, measured as the last point
-/// of this row: a bound sitting on the pair's own closest approach
-/// straddles at every depth, and that is the run that exhausts the dial
-/// and refuses, priced.
+/// of this row: a bound the pair's own closest approach is past by a
+/// length in the sliver band is undecided at every depth, and that is the
+/// run that exhausts the dial and refuses, priced.
 #[test]
 fn the_cost_curve_is_flat_where_the_bound_is_broken() {
     let (doc, minted, _placed) = comb();
@@ -1400,15 +1404,21 @@ fn the_cost_curve_is_flat_where_the_bound_is_broken() {
          of more than thirty to one: {costs:?}"
     );
 
-    // The frontier: `c` ON the pair's closest approach. Nothing is ever
-    // definitely under it, nothing ever definitely clears it, and the
-    // run spends the whole dial before refusing, priced.
-    let frontier = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(0.5, cfg(65_536, 40)));
+    // At the closest approach itself the bound holds, in one cell.
+    let kept = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(0.5, cfg(65_536, 40)));
+    assert_eq!(kept.verdict(), &ClearanceVerdict::Holds);
+    assert_eq!(kept.receipt().splits, 0, "{}", kept.render());
+
+    // The frontier: the pair's closest approach past `c` by a length in
+    // the band. Nothing is ever definitely under it, nothing ever clears
+    // it, and the run spends the whole dial before refusing, priced.
+    let c = crate::m10_5_clearance_interval::in_doubt_from(0.5);
+    let frontier = clearance_at_dials(&doc, &leaf, &left, &right, &at_least(c, cfg(65_536, 40)));
     let fr = frontier.receipt();
     assert!(fr.holds(), "{fr:?}");
     let frontier_cells = fr.discharged + fr.violated + fr.refused;
     println!(
-        "[r2 limit] the frontier at c = 0.5: cells = {frontier_cells}, splits = {}, \
+        "[r2 limit] the frontier at c = {c}: cells = {frontier_cells}, splits = {}, \
          widths = {:?}",
         fr.splits,
         frontier.widths()

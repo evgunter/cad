@@ -142,10 +142,10 @@ fn the_d_rod_cap_holds_the_lune_point() {
 }
 
 /// The same question through the census, the public door that asks it:
-/// a brick standing on the D-rod's top cap over the lune. Its bottom
-/// vertices lie in the cap's plane and inside the cap, which is a
-/// contact the census must report; read from the vertex polygon they
-/// were outside the cap, and the body passed as a clean one.
+/// a brick standing on the D-rod's top cap over the lune. Its foot lies in
+/// the cap's plane and inside the cap, which is a contact the census must
+/// report; read from the vertex polygon it is outside the cap, and the
+/// body passes as a clean one.
 #[test]
 fn the_census_sees_a_brick_standing_in_the_lune() {
     let mut body = filleted_bored_d_rod();
@@ -161,16 +161,13 @@ fn the_census_sees_a_brick_standing_in_the_lune() {
             matches!(
                 e,
                 ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::VertexOnFace { face, .. },
+                    contact: topo::CensusContact::ConformalPatch { finding },
                     ..
-                } if *face == cap
+                } if [finding.pair.a, finding.pair.b].contains(&cap)
             )
         })
         .count();
-    assert_eq!(
-        on_cap, 4,
-        "each of the brick's four bottom vertices lies inside the cap: {errors:?}"
-    );
+    assert_eq!(on_cap, 1, "the brick's foot rests on the cap: {errors:?}");
 }
 
 /// A slot (two semicircular ends) and a rounded rectangle (four quarter
@@ -247,7 +244,7 @@ fn a_slot_and_a_rounded_rectangle_answer_their_regions() {
 /// **`contfp` reads `q` against each edge once.** Its pre-pass places `q`
 /// off every edge, and the loop walk after it takes those readings rather
 /// than deciding them again: each of the slot's two arcs is read once,
-/// under the point-on-span question's row (`curve_pair_span_on`).
+/// under the point-on-span question's row (`geom_brep::SpanRead::On`).
 /// The walk's ray rows still decide its crossings. The probes
 /// include points on an arc's carrier beyond the arc, where a ray meets
 /// the carrier at the point itself and no crossing of the arc.
@@ -285,7 +282,7 @@ fn contfp_reads_each_edge_once() {
         let read = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "curve_pair_span_on")
+            .filter(|v| v.predicate == geom_brep::SpanRead::On.erased())
             .count();
         assert_eq!(
             read, 2,
@@ -449,7 +446,7 @@ fn the_census_reads_a_corner_on_an_ellipse_edge_without_a_minted_margin() {
     let errors = topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol())
         .expect_err("a corner on the section's edge is a contact");
     for e in &errors {
-        if let ValidationError::CensusEscalated { cause } = e {
+        if let ValidationError::CensusEscalated { cause, .. } = e {
             assert!(
                 !cause.margin.is_invalid(),
                 "a census escalation over a margin nothing metred: {e:?}"

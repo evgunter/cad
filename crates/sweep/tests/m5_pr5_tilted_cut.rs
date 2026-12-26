@@ -41,10 +41,7 @@ fn disc() -> ValidatedProfile<f64> {
 fn cylinder_body() -> Body<f64> {
     extrude(
         &disc(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -318,10 +315,7 @@ mod interval {
             .unwrap();
         let body = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: iv(1.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -720,23 +714,15 @@ fn even_crossing_belly_cut_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
     .body;
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     // The tilted-belly even-crossing configuration (both rims crossed
-    // twice + both seams once). Axis-parallel even-crossing planes put
-    // crossing-vertex PAIRS at equal in-plane u (vertically aligned),
-    // and at Interval the join's exact-band order comparator then
-    // escalates typed (`split_join_order_u` — the honest
-    // subdivision-refusal posture for enclosure-width ties), so the
-    // interval row uses the tilted variant, the same belly class with
-    // all six section vertices order-distinct.
+    // twice + both seams once), all six section vertices apart in every
+    // coordinate.
     let nv = Vec3::new(0.3, 2.0, 1.0).normalize();
     let plane = topo::test_support::split_plane(
         p3(0.03, 0.11, 0.47),
@@ -815,7 +801,7 @@ fn even_crossing_belly_cut_at_interval() {
 // M3 fix rows: end-to-end trilean arms of the conic crossing lane
 // ---------------------------------------------------------------------
 
-/// The span's end-chord (`curve_pair_span_end_chord`) Zero arm, end to end: the y = 0 plane's
+/// The span's end-chord (`geom_brep::SpanRead::EndChord`) Zero arm, end to end: the y = 0 plane's
 /// rim roots land EXACTLY on the profile corners — nothing is
 /// inserted (the vertex sweep owns them), and the ON set is exactly
 /// the four original corners.
@@ -855,7 +841,7 @@ fn definite_roots_mint_four_crossings() {
     }
 }
 
-/// `curve_face_pose_belly_graze` in-band, end to end: a plane 3ε shy of
+/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a plane 3ε shy of
 /// the rim apex is an ill-conditioned graze — CrossingEscalated, with
 /// the predicate named and the shared recourse riding the payload.
 #[test]
@@ -871,7 +857,7 @@ fn near_graze_escalates_typed() {
     let err = split(&body, &plane, Tol::witness()).unwrap_err();
     let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        format!("{err:?}").contains("curve_face_pose_belly_graze"),
+        format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.key()),
         "{err:?}"
     );
     // One recourse, the split's own: a split takes no declaration.

@@ -64,6 +64,7 @@ use crate::interval::certification::Certification;
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
 /// a non-square polynomial from being chased term by term.
+// work-bound: construction — a polynomial whose root has more terms stays under its `sqrt`; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const ROOT_TERMS: usize = 64;
 
 /// Every indeterminate id of `p`, sorted.
@@ -217,6 +218,7 @@ fn pi_bracket() -> Interval {
 /// candidate norms of a tilted frame add two more; past that the cost
 /// of one node's read is the cost of a sub-tree, and declining is the
 /// conservative direction.
+// work-bound: unsettled — a sign nested deeper is left unread, and whether reading it can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ENCLOSE_DEPTH: usize = 8;
 
 fn ring_abs(x: Interval) -> Interval {
@@ -263,7 +265,7 @@ fn enclose_indet(
     }
     if let Places::Read(sess) = places
         && let Some(node) = sess.node_of(super::SymId(id))
-        && node.op == SymOp::Place
+        && matches!(node.op, SymOp::Numbered(_))
         && let Some(x) = node.held_number()
     {
         return Some(Interval::from_bounds(x, x));
@@ -373,7 +375,7 @@ pub(super) fn enclose_form(f: &Form, sess: &Session) -> Option<Interval> {
     enclose_form_deep(f, &sess.params, &sess.atoms, Places::Read(sess), 0)
 }
 
-/// Whether an enclosure reads a place ([`SymOp::Place`]) as its number:
+/// Whether an enclosure reads a place ([`SymOp::Numbered`]) as its number:
 /// the read door's form enclosure does, finding the node by its
 /// indeterminate (the node's id) in the session's expression table, which
 /// the drive's memo serves too; the decision read, which the identity

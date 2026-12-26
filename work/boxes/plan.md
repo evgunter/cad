@@ -16,18 +16,20 @@ reads less than the home already knows.
 
 The home is named (`[one-way.places]`, "The region a carrier, an edge or a
 face can occupy": its cover) and gated (`scripts/gates/cover-kind-match.sh`).
-What is left at P1 is arms and readers that do not yet use it. The three
-units share no premise, so they run at once:
+The units of 2026-12-23 and 2026-12-24 landed (PRs 10001, 10046, 10081,
+10437, 10726; `log.md`), and no P0 or P1 row is left. In order of worth:
 
-1. `a-face-reaches-a-box-wall-by-its-support`: a reach along one direction
-   is a support, read in one place.
-2. `sphere-and-spindle-faces-read-the-one-chart-window`: every periodic arm
-   starts from the one window.
-3. `the-narrow-phases-axis-key-...`: one axis set at every scalar.
-
-Units 1 and 2 both edit `cover.rs`, in different functions.
+1. `a-face-cover-is-read-again-for-every-direction`: one read per face per
+   operation. It wins back the time that reading a tilted cut's window
+   costs, and most of what the reads cost before it.
+2. The faces that still cover their whole carrier: a circle through a pole,
+   a net's image, a spline face, a face with no stored rows.
+3. The P3 and P4 rows, most of them a second spelling of one reading.
+   `a-conic-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc`
+   comes first: it is the one reason that a circle's nearest distance
+   (`cover::arc_nearest`) is not read off its cover.
 
 ## Review posture
 
-Units 1 and 3: single FULL review. Unit 2: dual, because some 25 readers
-take the face cover and a cover too tight is a silent wrong answer.
+Dual, for the reason unit 2's was: some 25 readers take the face cover, and
+a cover too tight is a silent wrong answer.

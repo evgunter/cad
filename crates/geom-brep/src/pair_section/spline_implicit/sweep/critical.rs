@@ -24,7 +24,7 @@
 //! The point found is then decided:
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
-//!   against the band (`spline_critical_value`): decided zero, the point
+//!   against the band (`NurbsSectionRead::CriticalValue`): decided zero, the point
 //!   is a tangency decided Zero; past the band, it is no section point
 //!   and the sweep reads on; in band, it is not decided and the sweep
 //!   declines;
@@ -116,12 +116,50 @@ pub(in crate::pair_section) struct NodeFrame {
     /// 0, from `+lines[0]` to `+lines[1]`.
     pub wall_above: bool,
     /// The widest coordinate of `S(b)`, in metres: the node is placed
-    /// within the band where this is within its zero ([`NODE_BOX`]).
+    /// within the band where this is within its zero (`NurbsSectionRead::NodeBox`).
     pub width: f64,
+    /// `S(b)`, enclosed: the box the node lies in, `point` its middle.
+    pub image: crate::ssi::enclose::Box3,
+}
+
+impl NodeFrame {
+    /// **The frame placed on the world's grid about `grid`** (`ssi::pose`,
+    /// the write-back rule): its box widened outward to the grid
+    /// ([`crate::ssi::pose::Anchor::snapped_box`]), its point that box's
+    /// middle on the grid, which the box still holds, and its width the
+    /// box's; `None` where the box lies outside the anchor's reach. The
+    /// world's own anchor moves nothing.
+    pub(in crate::pair_section) fn on_grid(self, grid: crate::ssi::pose::Anchor) -> Option<Self> {
+        if grid.is_world() {
+            return Some(self);
+        }
+        let image = grid.snapped_box(self.image)?;
+        let point = grid.snapped(geom_core::Point3::new(
+            mid(image.x),
+            mid(image.y),
+            mid(image.z),
+        ))?;
+        Some(Self {
+            point,
+            width: width_of(image),
+            image,
+            ..self
+        })
+    }
+}
+
+/// The widest side of `image`, in metres; NaN (which `listed` refuses,
+/// `NurbsSectionRead::NodeBox`) unless every side certifies: the rational net's point
+/// divides by its weight sum.
+fn width_of(image: crate::ssi::enclose::Box3) -> f64 {
+    let coords = [image.x, image.y, image.z];
+    coords.iter().map(|i| i.width()).fold(0.0, max_bound)
 }
 
 impl PartialEq for NodeFrame {
-    /// Bit for bit.
+    /// Bit for bit, on what the frame reads: its point, normal, lines,
+    /// side and width. Its `image` is the box those were read from and is
+    /// no part of the reading, so it is not compared.
     fn eq(&self, other: &Self) -> bool {
         let bits = |f: &Self| {
             let Self {
@@ -130,6 +168,7 @@ impl PartialEq for NodeFrame {
                 lines: [l0, l1],
                 wall_above,
                 width,
+                image: _,
             } = *f;
             (
                 [
@@ -143,10 +182,6 @@ impl PartialEq for NodeFrame {
         bits(self) == bits(other)
     }
 }
-
-/// Why a node's frame is not read: its point not placed within the band
-/// (C5: "placed … or enclosed alone in a certified box").
-pub(in crate::pair_section) const NODE_BOX: &str = "spline_node_box";
 
 /// **`φ` along a crease line**, over the stretch `(u, v)` of it (one of
 /// the two a point): `φ` there in metres, a floor on its distance,
@@ -284,6 +319,7 @@ pub(super) fn decide(
 /// The most times the region's half-width is halved from its cap (D9, a
 /// fixed rule): enough to carry it from the cap to a box a few ulps of a
 /// unit chart wide, the width a point is contracted to at ε 1e-12.
+// work-bound: construction — the box reached is the point's region
 const REGION_ROUNDS: u32 = 64;
 
 /// The widest a region's half-width is, as a fraction of its piece's
@@ -387,15 +423,12 @@ fn node_frame(
     let along = sign(phi.gradient(phi.framed(box3)).dot(n))?;
     let point = geom_core::Point3::new(mid(jet.point.x), mid(jet.point.y), mid(jet.point.z));
     let f64_unit = |w: Vec3<Interval>| Vec3::new(mid(w.x), mid(w.y), mid(w.z)).normalize();
-    // NaN (which `listed` refuses, `NODE_BOX`) unless every coordinate of
-    // `S(b)` certifies: the rational net's point divides by its weight sum.
-    let coords = [jet.point.x, jet.point.y, jet.point.z];
-    let width = coords.iter().map(|i| i.width()).fold(0.0, max_bound);
     Some(NodeFrame {
         point,
         normal: f64_unit(n),
         lines: [f64_unit(unit[first]), f64_unit(unit[second])],
         wall_above: sector == along,
-        width,
+        width: width_of(box3),
+        image: box3,
     })
 }

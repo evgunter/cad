@@ -40,9 +40,10 @@ use crate::m10_8_harness::head;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymRules, Tol};
 
@@ -218,6 +219,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 0.5,
@@ -225,6 +227,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let placed = seated(&mut r, boss, cap_plane(cube, cube, CapEnd::End));
     (r.doc, boss_p, placed)
@@ -243,6 +246,7 @@ pub(crate) fn boss_on_widened_authored_frame(half: f64) -> (ProfileDoc, RecipeNo
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let z0 = Formula::named(VarName::from_static("z0"), Dimension::Length);
     let placed = seated_raised(&mut r, boss, z0);
@@ -264,6 +268,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let lift = Formula::named(VarName::from_static("lift"), Dimension::Length);
     let lifted = seated_raised(&mut r, cube, lift);
@@ -273,6 +278,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     // The lifted copy stands upended, so its end cap faces down, the way
     // the boss's start cap does: the boss stands as it is drawn.
@@ -395,7 +401,7 @@ fn measured_replay(label: &str, doc: &ProfileDoc, box_: &ParamBox, rules: SymRul
     }
     println!("unnoted {}", profile.unnoted());
     // The first blocked residual of each predicate, with its chain.
-    let mut seen: std::collections::BTreeSet<&str> = Default::default();
+    let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
     for s in &shapes {
         if matches!(
             s.outcome,
@@ -535,7 +541,7 @@ fn m10_the_derived_frame_extrude_agrees_with_its_authored_twin_below_that_width(
 /// certifies at `5e-2`: on the sign-hull construction the gate's
 /// residual is a plain THEOREM — the opaque `Select` atoms of an
 /// axis-aligned frame cancel as `X − X` — and the boss's side plane,
-/// whose `newell_plane_residual` was a clause-1 `Invalid` while the
+/// whose `geom_brep::NewellRead::PlaneResidual` was a clause-1 `Invalid` while the
 /// placement's map widened its cross-sum to zero, is decided under D's
 /// placement solve. With every rule off, the plain tier freezes no form
 /// and refuses nothing: a copy shares its source's body under its
@@ -548,7 +554,7 @@ fn m10_the_derived_frame_extrude_agrees_with_its_authored_twin_below_that_width(
 /// CONSTANTS — and A0 decides those exactly now
 /// (`work/decide/a0-leaves-max-and-min-of-constants-opaque`).
 ///
-/// The `none` rung read `newell_plane_residual` with nothing frozen
+/// The `none` rung read `geom_brep::NewellRead::PlaneResidual` with nothing frozen
 /// while the profile's loops were the `f64` elaboration lifted as
 /// constants; elaborated at the lane, the loops carry the box's
 /// unknowns into the gate, and the rung is the attachment gate's
@@ -657,9 +663,9 @@ fn sym5_phase1_the_newell_refusal_at_5e_2() {
 /// blocked residual's plain form with its atom census (no early walk
 /// runs at either rung, so the plain form is the whole of what the
 /// tier held). What it showed on the sign-hull construction: under
-/// `none` the attachment gate's `carrier_endpoint_start` is 32
+/// `none` the attachment gate's `geom_brep::CertifyRead::EndpointStart` is 32
 /// THEOREMS and the first refusal is the boss's side plane's
-/// `newell_plane_residual`, a clause-1 `Invalid` the tier is never
+/// `geom_brep::NewellRead::PlaneResidual`, a clause-1 `Invalid` the tier is never
 /// asked about; under A0 (replacing) the gate's residual freezes
 /// (`sqrt` over three frozen kids, frozen 10) and refuses numerically,
 /// because A0 folds `sqrt`/`abs` of a constant and not `max`/`min` of
@@ -709,7 +715,7 @@ fn sym10_phase1_the_derived_frame_rows_refusal_rendered() {
         for f in &fails {
             println!("      {}", head(f, 400));
         }
-        let mut seen: std::collections::BTreeSet<&str> = Default::default();
+        let mut seen: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
         for s in &shapes {
             if matches!(
                 s.outcome,

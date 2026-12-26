@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -591,7 +591,7 @@ impl Real for Interval {
         Self(DInterval::point(x))
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::from_f64(x)
     }
@@ -600,6 +600,10 @@ impl Real for Interval {
     /// geometry's exact value at that point.
     fn from_place(x: f64) -> Self {
         Self(DInterval::point(x))
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self(DInterval::point(b.get()))
     }
 
     /// The enclosure's ends; an empty or ill-formed one does not read.
@@ -727,6 +731,9 @@ impl Real for Interval {
     /// - so `|R − (M − ½·M·G)|ᵢⱼ ≤ ρᵢⱼ = (3/8)/(1 − η)·aᵢ·cⱼ`, with
     ///   `aᵢ = Σₗ |Mᵢₗ|·rₗ`.
     ///
+    /// (`geom-brep`'s `ssi::compensated::rotation` reads the same bound in
+    /// double-double arithmetic.)
+    ///
     /// Each entry is answered `(M − ½·M·G)ᵢⱼ ± ρᵢⱼ`, all of it in this
     /// outward rounded arithmetic, so it encloses `Rᵢⱼ`. For a rounded
     /// rigid frame `aᵢ` and `cⱼ` are each a few `u`, so `ρᵢⱼ` is of order
@@ -851,6 +858,9 @@ impl Real for Interval {
     /// Kept for a bare `Interval`, which has no expression to read: `Sym`
     /// has no centered form and squares by the plain formula.
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        if let Some(stated) = stated_frame(w, u) {
+            return Some(stated);
+        }
         let x: [Self; 6] = [w[0], w[1], w[2], u[0], u[1], u[2]];
         if !x.iter().all(|e| e.is_finite_enclosure()) {
             return None;
@@ -908,6 +918,230 @@ impl Real for Interval {
             return plain();
         }
         enclose_expansion(&e, 0.0)
+    }
+
+    /// `m`, which encloses the rotation.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        m
+    }
+
+    /// `v`, which encloses the unit vector.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        v
+    }
+
+    /// **The exact foot at the inputs' middles, and each input's width once.**
+    /// At the middles the exact expansions are enclosed
+    /// ([`stated_axis_foot`]), which is the whole reading where every
+    /// input is a stated point. Elsewhere each input's distance from its
+    /// middle is added through the foot's derivatives (the mean value
+    /// theorem): with `s = (w·k)/|k|²`, `P` the projection across `k` and
+    /// `e = δw − s·δk`,
+    ///
+    /// ```text
+    /// radial = radial₀ + P·e − k·(radial·δk)/|k|²
+    /// offset = offset₀ + n·e − δr,    n = radial/|radial|
+    /// ```
+    ///
+    /// each met with the plain enclosure. The derivatives are read over
+    /// the inputs' boxes, so each middle stands in its box. So the foot is
+    /// as wide as the point, the radius, and the axis's direction levered
+    /// by the distance `s` along it, and rounds nothing at that distance.
+    ///
+    /// The plain enclosure is read alone where an input has no middle the
+    /// expansions keep: one unbounded, one whose middle is past `2^100`,
+    /// and one whose middle is nearer zero than `2^-100` while its box
+    /// holds no zero (a box that holds zero takes zero for its middle).
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let plain = crate::real::plain_axis_foot(at, by, o, k, r);
+        // A point of the box the expansions keep; a stated point's is
+        // itself.
+        let mid = |x: Self| -> Option<f64> {
+            if !x.is_finite_enclosure() {
+                return None;
+            }
+            stated_point(x).or_else(|| {
+                let m = crate::mid_param(x.0.lo(), x.0.hi());
+                if m.abs() >= 2f64.powi(-100) {
+                    return Some(m);
+                }
+                (x.0.lo() <= 0.0 && x.0.hi() >= 0.0).then_some(0.0)
+            })
+        };
+        let mids = |v: [Self; 3]| Some([mid(v[0])?, mid(v[1])?, mid(v[2])?]);
+        let Some((pts, r_at)) = (|| Some(([mids(at)?, mids(by)?, mids(o)?, mids(k)?], mid(r)?)))()
+        else {
+            return plain;
+        };
+        let Some(centre) = stated_axis_foot(pts, r_at) else {
+            return plain;
+        };
+        let stated = |x: &Self| stated_point(*x).is_some();
+        if [at, by, o, k].iter().flatten().all(stated) && stated(&r) {
+            return centre;
+        }
+        let off = |x: Self, m: f64| x - Self::from_bounds(m, m);
+        let [at_m, by_m, o_m, k_m] = pts;
+        let w: [Self; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
+        let dot = |a: [Self; 3], b: [Self; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let big_k = k[0].powi(2) + k[1].powi(2) + k[2].powi(2);
+        let s = dot(w, k) / big_k;
+        let dk: [Self; 3] = core::array::from_fn(|i| off(k[i], k_m[i]));
+        let e: [Self; 3] = core::array::from_fn(|i| {
+            off(at[i], at_m[i]) + off(by[i], by_m[i]) - off(o[i], o_m[i]) - s * dk[i]
+        });
+        let across: [Self; 3] = core::array::from_fn(|i| w[i] - s * k[i]);
+        let turned = dot(across, dk);
+        let radial: [Self; 3] = core::array::from_fn(|i| {
+            let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+            // `P`'s row: `1 − kᵢ²/|k|²` on the diagonal, read as the other
+            // two squares over `|k|²`.
+            let kept = (k[j].powi(2) + k[l].powi(2)) / big_k * e[i]
+                - k[i] / big_k * (k[j] * e[j] + k[l] * e[l]);
+            centre.radial[i] + (kept - k[i] / big_k * turned)
+        });
+        let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+        let unit = Self::from_bounds(-1.0, 1.0);
+        let n = radial.map(|x| {
+            let d = x / rho;
+            if d.is_finite_enclosure() {
+                Self::from_bounds(d.0.lo().max(-1.0), d.0.hi().min(1.0))
+            } else {
+                unit
+            }
+        });
+        let offset = centre.offset + (dot(n, e) - off(r, r_at));
+        // The plain offset of a box about the axis takes the root of a sum
+        // its rounding may carry past zero, and is then not certified;
+        // this one is, since every input is.
+        let met = |p: Self, q: Self| match (q.is_finite_enclosure(), p.is_certified()) {
+            (true, true) => Self::meet_readings(p, || q),
+            (true, false) => q,
+            (false, _) => p,
+        };
+        crate::AxisFoot {
+            radial: core::array::from_fn(|i| met(plain.radial[i], radial[i])),
+            offset: met(plain.offset, offset),
+        }
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::cone_foot`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        slope: Self,
+    ) -> crate::ConeFoot<Self> {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stated = || {
+            let pts = [points(at)?, points(by)?, points(apex)?, points(k)?];
+            let slope = stated_point(slope)?;
+            crate::real::cone_foot_in_range(pts, slope)
+                .then(|| crate::exact::cone_foot(pts, slope, &|e| enclose_expansion(e, 0.0)))
+                .flatten()
+        };
+        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, slope))
+    }
+
+    /// The sine rises with the slope and the cosine falls with its size,
+    /// so each is read at the ends alone ([`slope_end`]). The decoration
+    /// is the plain enclosure's, and a poison's pair is it.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = crate::real::plain_slope_sin_cos(self);
+        let (lo, hi) = (self.0.lo(), self.0.hi());
+        let least = if lo > 0.0 { lo } else { (-hi).max(0.0) };
+        let read = |plain: Self, ends: Option<(f64, f64)>| {
+            ends.map_or(plain, |(lo, hi)| {
+                Self(cap_decoration(
+                    DInterval::from_bounds(lo, hi),
+                    plain.0.decoration(),
+                ))
+            })
+        };
+        let sines = || Some((slope_end(lo)?.0.0, slope_end(hi)?.0.1));
+        let cosines = || Some((slope_end(hi.max(-lo))?.1.0, slope_end(least)?.1.1));
+        (read(sin, sines()), read(cos, cosines()))
+    }
+
+    /// The exact expansion enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::sphere_offset`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stand = || {
+            let (at, o, r) = (points(at)?, points(o)?, stated_point(r)?);
+            crate::real::axis_foot_in_range([at, o, [0.0; 3], [0.0; 3]], r)
+                .then(|| crate::exact::sphere_offset(at, o, r))?
+        };
+        let Some(stand) = stand() else {
+            return crate::real::plain_sphere_offset(at, o, r);
+        };
+        let w: [Self; 3] = core::array::from_fn(|i| at[i] - o[i]);
+        let rho = (w[0].powi(2) + w[1].powi(2) + w[2].powi(2)).sqrt();
+        enclose_expansion(&stand, 0.0) / (rho + r)
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::tube_stand`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let exact = (|| {
+            let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+                Some([
+                    stated_point(v[0])?,
+                    stated_point(v[1])?,
+                    stated_point(v[2])?,
+                ])
+            };
+            let [at, o, k, radii] = [
+                points(at)?,
+                points(o)?,
+                points(k)?,
+                points([rho, major, minor])?,
+            ];
+            if !crate::real::axis_foot_in_range([at, o, k, radii], 0.0) {
+                return None;
+            }
+            let [rho, big, small] = radii;
+            let (square, past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
+            let big_k = enclose_expansion(&big_k, 0.0);
+            // An exact square's enclosure: zero is the point zero, and any
+            // other is far above the least normal number.
+            let reach = (enclose_expansion(&square, 0.0) / big_k).sqrt();
+            Some(enclose_expansion(&past, 0.0) / big_k / (reach + minor))
+        })();
+        exact.unwrap_or_else(|| crate::real::plain_tube_stand(rho, at, o, k, major, minor))
     }
 
     /// The exact expansions enclosed where every coefficient is a stated
@@ -1202,6 +1436,10 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
+    fn left_out(self) -> Self {
+        self * Self::from_bounds(-1.0, 1.0)
+    }
+
     /// An enclosure at every `self`. An enclosure wholly within the
     /// series' reach is the series with its dropped tail enclosed (each
     /// dropped term is smaller than the one before and of the other
@@ -1308,6 +1546,10 @@ impl Bounds for Interval {
         self.is_certified()
             .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
             .flatten()
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
@@ -1444,20 +1686,20 @@ impl crate::spline::SpanLocate for Interval {
         ))
     }
 
-    fn restrict_window(
-        window: &[Self],
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
         span: crate::spline::Span<'_>,
         held: &[Self],
         ends: (f64, f64),
         _held_ends: (Self, Self),
-    ) -> Vec<Self> {
+    ) -> [Vec<Self>; N] {
         // The certified restriction reads the knots' `f64` vector (C6's
         // interim), which a carrier's point knots have; the held values
         // are checked for length only, as at every scalar.
         if held.len() != span.structure().len() {
-            return vec![Self::from_f64(f64::NAN); span.degree() + 1];
+            return core::array::from_fn(|_| vec![Self::from_f64(f64::NAN); span.degree() + 1]);
         }
-        crate::spline::blossom::restrict_window(window, span, ends)
+        span.bernstein_rows(windows, ends)
     }
 
     fn point_value(self) -> Option<f64> {
@@ -1487,7 +1729,7 @@ impl crate::spline::SpanLocate for Interval {
 }
 
 /// Certified sign classification of an enclosure `[lo, hi]` against a
-/// [`Band`] — the interval instantiation of the single door from numbers
+/// [`Band`](crate::Band) — the interval instantiation of the single door from numbers
 /// to decisions.
 ///
 /// **Poison first**: a decoration below [`Decoration::Def`] refuses to
@@ -1507,6 +1749,10 @@ impl crate::spline::SpanLocate for Interval {
 ///   [`Sign::Zero`];
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
+/// - of what is left, against a claim's band ([`Against`]),
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`],
+///   and asked whether it lies past the band, `−escalate < lo` and `hi < escalate` — no
+///   enclosed value is past the band — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
@@ -1518,23 +1764,36 @@ impl crate::spline::SpanLocate for Interval {
 /// reading in `crate::predicate`'s module docs), so certifying the point
 /// changes nothing.
 ///
-/// **Driver termination rule.** The second consequence generalizes: an
-/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly inside one open sliver band**
-/// `(zero, escalate)` — or its mirror `(-escalate, -zero)` — is
-/// **terminal**. No subdivision refines it: the band is semantically
-/// indeterminate at *any* width, down to a point, so the driver escalates
-/// it as a genuine D4 ¶3 sliver, never retries it as a resolution
-/// failure. [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
+/// **Driver termination rule.** The second consequence generalizes: a
+/// refusal is **terminal** where no smaller box could decide it, and the
+/// driver then escalates it as a genuine D4 ¶3 sliver, never retries it as
+/// a resolution failure. A plain reading's
+/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly
+/// inside one open sliver band** `(zero, escalate)`, or its mirror
+/// `(-escalate, -zero)`, is one: a smaller box's lies inside it, and the
+/// band is semantically indeterminate at *any* width, down to a point.
+/// That is what this impl classifies. A margin less a bound can still
+/// leave the band as the bound shrinks, so its decision asks more
+/// ([`Indeterminate::terminal_sliver`],
+/// [no smaller bound decides it](crate::Allowance::no_smaller_bound_decides)).
+/// [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
 /// domain-clamp `Invalid` (`Trv` from partial clamping) may cure under
 /// subdivision — the violating sub-box shrinks away — while a NaI
 /// `Invalid` never cures.
 impl Decide for Interval {
+    /// The certified upper end, which no member passes.
+    fn reach_over(self) -> crate::solved::Reach {
+        crate::solved::Reach::metres(self.enclosure_probe().map_or(f64::NAN, |(_, hi)| hi))
+    }
+
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         use crate::real::CertifiedEnclosure as _;
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band();
         if !self.is_certified() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -1551,11 +1810,12 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
+        } else if against.answered_over(lo, hi) {
+            Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver
-            // band, no subdivision decides it.
-            let (zero, escalate) = (band.zero(), band.escalate());
-            let terminal_sliver = (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero);
+            // band, no subdivision decides a plain reading.
+            let terminal_sliver = margin.in_one_sliver(band);
             return Err(Indeterminate {
                 margin,
                 band,
@@ -1822,6 +2082,31 @@ impl KinkJacobian for Interval {
     }
 }
 
+/// **The frame two directions that are certified points name**: the
+/// columns `[u, v, w]` that [`crate::RigidMotion::squared`] mints from them
+/// at `f64`, read by [`Real::enclose_rotation`] as a stored frame is.
+/// `None` where an entry is no point.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stated frame is the raw door's own mint at `f64`, enclosed"
+)]
+fn stated_frame(w: [Interval; 3], u: [Interval; 3]) -> Option<[[Interval; 3]; 3]> {
+    let at = |[x, y, z]: [Interval; 3]| {
+        Some(crate::Vec3::new(
+            stated_point(x)?,
+            stated_point(y)?,
+            stated_point(z)?,
+        ))
+    };
+    let minted = crate::RigidMotion::<f64>::squared(crate::Point3::origin(), at(w)?, at(u)?);
+    let column = |d: crate::UnitVec3<f64>| {
+        let c = d.get();
+        // from_f64: concrete — a frame minted at f64 is a choice, held as the f64s it is
+        [c.x, c.y, c.z].map(Interval::from_f64)
+    };
+    Interval::enclose_rotation([column(minted.u()), column(minted.v()), column(minted.w())])
+}
+
 /// The stated entries of `m` as `f64`s, where every one is a certified
 /// finite point no product of two of which leaves the normal range
 /// ([`Interval::enclose_rotation`]'s exact arm); `None` otherwise.
@@ -1845,6 +2130,59 @@ fn stated_points(m: &[[Interval; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 fn stated_point(x: Interval) -> Option<f64> {
     let (lo, hi) = (x.0.lo(), x.0.hi());
     (x.is_certified() && lo.to_bits() == hi.to_bits() && lo.is_finite()).then_some(lo)
+}
+
+/// The exact foot of stated inputs ([`crate::exact::axis_foot`]),
+/// enclosed and divided in interval arithmetic; `None` where one is past
+/// `2^±100` or an expansion is not finite.
+fn stated_axis_foot([at, by, o, k]: [[f64; 3]; 4], r: f64) -> Option<crate::AxisFoot<Interval>> {
+    if !crate::real::axis_foot_in_range([at, by, o, k], r) {
+        return None;
+    }
+    let (radial, big_k, stand) = crate::exact::axis_foot(at, by, o, k, r)?;
+    let big_k = enclose_expansion(&big_k, 0.0);
+    let radial = radial.map(|e| enclose_expansion(&e, 0.0) / big_k);
+    // A sum of squares is no less than zero, which its outward rounding
+    // may cross for a point on the axis.
+    let squares = radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2);
+    let rho = squares.max(<Interval as Real>::zero()).sqrt();
+    // from_f64: concrete — the stated radius
+    let r = <Interval as Real>::from_f64(r);
+    Some(crate::AxisFoot {
+        radial,
+        offset: enclose_expansion(&stand, 0.0) / (big_k * (rho + r)),
+    })
+}
+
+/// The lower and upper ends of the sine and of the cosine at the slope
+/// `k`: the double-double's head ([`crate::exact::slope_sin_cos`]) and the
+/// `f64` beside it on each side its tail and the double-double's error
+/// reach; past its range, the `f64`s beside the limit
+/// ([`crate::real::slope_limit`]). No end is past one. `None` for NaN;
+/// zero is exact.
+fn slope_end(k: f64) -> Option<((f64, f64), (f64, f64))> {
+    if k == 0.0 {
+        return Some(((0.0, 0.0), (1.0, 1.0)));
+    }
+    let within = |(lo, hi): (f64, f64), least: f64| (lo.max(least), hi.min(1.0));
+    let (sin, cos) = if let Some((sin, cos)) = crate::exact::slope_sin_cos(k) {
+        let ends = |x: crate::exact::Dd| {
+            let slack = x.hi().abs() * crate::exact::SLOPE_ERROR;
+            let (down, up) = (x.lo() - slack < 0.0, x.lo() + slack > 0.0);
+            (
+                if down { x.hi().next_down() } else { x.hi() },
+                if up { x.hi().next_up() } else { x.hi() },
+            )
+        };
+        (ends(sin), ends(cos))
+    } else if k.is_nan() {
+        return None;
+    } else {
+        let (sin, cos) = crate::real::slope_limit(k);
+        let beside = |x: f64| (x.next_down(), x.next_up());
+        (beside(sin), beside(cos))
+    };
+    Some((within(sin, -1.0), within(cos, 0.0)))
 }
 
 /// An exact expansion's value, widened by `±slack`, enclosed: every
@@ -1874,6 +2212,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::predicate::Band;
     use crate::real::powi_by_squaring;
 
     // Global-state discipline (see `crate::tolerance`'s test module): all

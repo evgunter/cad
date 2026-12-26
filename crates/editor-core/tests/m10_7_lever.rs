@@ -41,10 +41,11 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
     MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
-    Selector, SitedRef, ValuePayload, apply, evaluate, select,
+    Selector, SitedRef, ValuePayload, apply, select,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -141,6 +142,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(THICKNESS),
+                slide: editor_core::straight(),
             },
         );
         doc = next;
@@ -321,7 +323,7 @@ fn a_large_tilt_still_refuses_typed() {
     let e = measures(10.0e-3, std::f64::consts::FRAC_PI_4)
         .expect_err("two planes at 45 degrees are not parallel");
     assert!(
-        e.contains("carrier_pose_planes_parallel"),
+        e.contains(geom_brep::PoseRead::PlanesParallel.key()),
         "the refusal names the predicate that decided it: {e}"
     );
 }
@@ -370,7 +372,7 @@ fn a_tilt_only_the_extent_can_decide_is_decided() {
         ),
     };
     assert!(
-        e.contains("carrier_pose_planes_parallel"),
+        e.contains(geom_brep::PoseRead::PlanesParallel.key()),
         "the refusal names the predicate that decided it: {e}"
     );
 }
@@ -389,7 +391,10 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     let editor_core::NodeErrorKind::MeasureEscalated { source } = kind else {
         panic!("a tilt inside the band escalates at the measure door: {kind:?}");
     };
-    assert_eq!(source.predicate, Some("carrier_pose_planes_parallel"));
+    assert_eq!(
+        source.predicate,
+        Some(geom_brep::PoseRead::PlanesParallel.erased())
+    );
     let shown = kind.to_string();
     assert_eq!(
         shown,

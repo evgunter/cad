@@ -44,7 +44,7 @@ fn posture_over(
     surface: &geom::Surface<f64>,
 ) -> CoveredPosture {
     let span = Span::new(carrier, span);
-    covered_posture(cross(&span, surface, band()), !carrier.is_curved())
+    covered_posture(&cross(&span, surface, band()), !carrier.is_curved())
 }
 
 /// The covered posture of `carrier`'s whole turn against `surface`.
@@ -156,7 +156,7 @@ fn a_meter_refusal_is_the_frontier() {
 fn a_covered_cone_reads_its_pose() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let circle = |radius: f64| {
         Curve3::circle(
@@ -182,14 +182,14 @@ fn a_covered_cone_reads_its_pose() {
 /// plane touching the generator `x = z` of the cone of half-angle `π/4`
 /// from outside at `(1, 0, 1)`. Its form has a second harmonic, so the
 /// pose hands it to the ladder, whose walk reads its side in band at the
-/// touch (`conic_quadric_sub_side`); under the cover, which rules out a
+/// touch (`geom_brep::ConicQuadricRead::SubSide`); under the cover, which rules out a
 /// crossing, that is a touch, read by the covered rung's ends and interior.
 /// Mutant: a method's sign in band read as the coincidence's refusal, red.
 #[test]
 fn a_method_sign_in_band_is_the_zero_posture() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let out = Vec3::new(1.0, 0.0, -1.0).normalize();
     let touching = Curve3::circle(
@@ -205,8 +205,9 @@ fn a_method_sign_in_band_is_the_zero_posture() {
 /// The covered posture of a refusal with the one window `why`.
 fn refused(why: geom_brep::curve_face::CrossWhy) -> CoveredPosture {
     covered_posture::<f64>(
-        Err(geom_brep::curve_face::CrossRefusal {
+        &Err(geom_brep::curve_face::CrossRefusal {
             beside_ends: Vec::new(),
+            open_end: false,
             found: Vec::new(),
             windows: vec![geom_brep::curve_face::Undecided {
                 window: (0.0, 0.1),
@@ -240,7 +241,7 @@ fn a_methods_unsettled_tangency_is_the_zero_posture_and_its_meter_the_frontier()
     ));
     assert!(matches!(
         refused(method(MeetFault::Unsettled(Unsettled::Meter {
-            row: "a row"
+            row: geom_core::test_support::StandIn::Reading.erased()
         }))),
         CoveredPosture::Frontier
     ));
@@ -254,23 +255,25 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let gap = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_gap",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of((b.zero() + b.escalate()) / 2.0),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a reading in the gap is undecided"));
     let rung = |diag| {
         CrossWhy::Pose(PoseRefusal::InBand {
             rung: PoseRung::Extreme,
-            diag,
+            diag: geom_brep::curve_face::PoseMargin::fixture(diag),
         })
     };
     assert!(matches!(
@@ -336,7 +339,7 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
 fn a_covered_span_through_a_cones_apex_is_the_frontier() {
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let through = Curve3::circle(
         Point3::new(0.5, 0.0, 0.0),
@@ -367,8 +370,9 @@ fn a_refusal_is_read_by_every_window_and_its_found_crossing() {
     let limit = method(MeetFault::Unsettled(Unsettled::Exhausted));
     let read = |whys: &[geom_brep::curve_face::CrossWhy], found: Vec<Meeting<f64>>| {
         covered_posture::<f64>(
-            Err(CrossRefusal {
+            &Err(CrossRefusal {
                 beside_ends: Vec::new(),
+                open_end: false,
                 found,
                 windows: whys
                     .iter()
@@ -473,7 +477,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         tol,
     );
     if let Err(e) = swept {
@@ -546,24 +550,32 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     use geom_brep::curve_pair::MeetFault;
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let cone = geom::Surface::Cone {
         frame: frame(Point3::origin()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let apex_in_zero_band = CrossWhy::Pose(PoseRefusal::InBand {
         rung: PoseRung::Apex,
-        diag: zero,
+        diag: geom_brep::curve_face::PoseMargin::fixture(zero),
     });
     let unsupported = method(MeetFault::Unsupported {
         pose: "a row's pose",
     });
-    let edge = |why| super::crossing_refused(why, &ring(), &cone, &|_, _| Err(frontier()));
+    let edge = |why| {
+        super::crossing_refused(
+            why,
+            (&ring(), super::EdgeEnds::unnamed()),
+            &cone,
+            &|_, _| Err(frontier()),
+        )
+    };
     assert!(
         matches!(edge(apex_in_zero_band), Ok(Verdict::AtApex)),
         "{:?}",

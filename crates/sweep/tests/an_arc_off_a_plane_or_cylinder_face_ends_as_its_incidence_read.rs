@@ -10,7 +10,7 @@
 //! Each row re-describes one edge of an extruded body through
 //! `set_edge_curve` as a sketch arc through the edge's own endpoints:
 //! - a cylinder's seam as an arc in a plane holding the axis, bowed into
-//!   the solid (the meridian arm, `pcurve_chart_radial_moving` Zero);
+//!   the solid (the meridian arm, `geom_brep::ChartClass::RadialMoving` Zero);
 //! - a cylinder's rim half as the half circle through the same ends,
 //!   tilted off the rim's plane (the moving arm, its radial part winding
 //!   once);
@@ -172,7 +172,7 @@ fn check<T: Decide + AtRestPolicy + Bounds>() {
     for (what, mut body, edge, carrier, chart) in rows::<T>() {
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(chart),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: T::from_f64(0.0),
             param_end: T::from_f64(core::f64::consts::PI),
         };

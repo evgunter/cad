@@ -48,6 +48,7 @@ fn annulus_validates_at_interval_with_roles_and_turns() {
             match s.kind {
                 SegmentKind::Arc { turn, .. } => assert_eq!(turn, want),
                 SegmentKind::Line { .. } => panic!("annulus segments are arcs"),
+                SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
             }
         }
     }
@@ -78,7 +79,7 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.key())
+                Some(profile::Gate::CarrierCirclesInternal.erased())
             );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Enclosure { lo, hi } => {
@@ -137,7 +138,7 @@ fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() 
             let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops)
                 .validate(tol())
                 .expect("a square with a circle hole over a radius box validates");
-            let escalations: Vec<&'static str> = bracket
+            let escalations: Vec<geom_core::Predicate> = bracket
                 .finish()
                 .escalations
                 .iter()

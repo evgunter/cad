@@ -21,7 +21,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
     "crates/geom-brep/src/extent.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::{Curve3, Surface};
@@ -43,7 +45,7 @@ fn w3(v: Vec3<f64>) -> P3 {
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = *cone
     else {
@@ -51,12 +53,7 @@ fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(
-        p3(apex),
-        w3(axis),
-        half_angle.get(),
-        (p3(origin), w3(normal)),
-    )
+    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
 }
 
 /// A served pair's stored lines.
@@ -106,7 +103,7 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -392,7 +389,7 @@ fn a_span_from_the_vertex_reads_the_vertex() {
     let (lo, hi) = out(1.0);
     let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
         "from the vertex: got {got:?}"
     );
     let (lo, hi) = out(10.0);
@@ -467,7 +464,7 @@ fn a_window_at_the_apex_alone_reads_the_nearer_start() {
     let c = cone(axis, u_ref, alpha);
     let got = plane_cone_section(&p, &c, &window(&c, 0.0, 0.0, 1.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
         "got {got:?}"
     );
 }
@@ -513,12 +510,13 @@ fn a_plane_square_to_a_flat_cones_axis_reads_its_traces_rounding() {
 /// cone (`α = 1.56698`) whose `u_ref` leans `−7.6e-15` along its axis,
 /// cut through its apex by a plane leaning `s = 0.0168` off the axis
 /// toward `axis × u_ref`, where the lean turns the lines' azimuth most:
-/// `τ·|a·n|/s`. Read off the seam as stored, that turn moved the served
-/// pair `2.7·ε` off the section over a span out to `6` from the apex at
-/// `ε = 1e-12`. The pair is served, within ε of the section. The spans
-/// stop at `6`: at `10` the arm's own bound on the pair, step 5's
-/// rounding charges for the squared frame among it, reaches past the
-/// zero band, and the arm escalates rather than serves.
+/// `τ·|a·n|/s`. Read off the seam as it was stated, that turn moved the
+/// served pair `2.7·ε` off the section over a span out to `6` from the
+/// apex at `ε = 1e-12`; `Frame::new` squares the seam at the mint, and the
+/// arm reads the stored seam, so the pair is served, within ε of the
+/// section. The spans stop at `6`: at `10` the arm's own bound on the
+/// pair, step 5's rounding charges for the frame's seam among it, reaches
+/// past the zero band, and the arm escalates rather than serves.
 #[test]
 fn a_seam_off_square_to_the_axis_does_not_turn_the_pair() {
     let e = 1e-12;
@@ -564,7 +562,7 @@ fn a_span_is_read_at_its_distance_from_the_apex_no_farther() {
     let (lo, hi) = from(0.3);
     let got = plane_cone_section(&p, &c, &window(&c, lo, hi, 2.0), band);
     assert!(
-        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some("pn_apex_pair_reach")),
+        matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased())),
         "from start/0.3: got {got:?}"
     );
     let (lo, hi) = from(0.15);

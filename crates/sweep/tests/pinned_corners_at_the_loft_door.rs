@@ -49,28 +49,26 @@ fn turn(at: [f64; 3], about: [f64; 3], angle: f64) -> Affine3<f64> {
     )
 }
 
-/// Whether `out` is tier 3's refusal of an edge whose faces turn from a
-/// crease to a smooth join, or from convex to concave, along it
-/// (`MixedDihedral`), and of nothing else.
-fn refused_mixed<B>(out: &Result<B, LoftError>) -> bool {
-    matches!(out, Err(LoftError::NotFinished { findings })
-    if findings.as_slice().iter().all(|f| {
-        matches!(f, topo::ValidationError::MixedDihedral { .. })
-    }))
+/// How many edges of `built` end where their two faces turn from convex to
+/// concave.
+fn parted<B>(built: &sweep::Lofted<f64, B>) -> usize {
+    let seams = built.seam_edges.iter().flatten().flatten();
+    let joints = built.joint_edges.iter().flatten().flatten().flatten();
+    let rims = built.rim_edges.iter().flatten().flatten().flatten();
+    let own = seams.chain(joints).filter_map(sweep::Seam::own);
+    own.chain(rims.flatten())
+        .filter(|run| run.is_parted())
+        .count()
 }
 
-/// `out` passes where `mixed` is false and refuses `MixedDihedral` where
-/// it is true.
-fn builds_unless_mixed<B>(out: &Result<B, LoftError>, mixed: bool, what: &str) {
-    if mixed {
-        assert!(
-            refused_mixed(out),
-            "{what}: refuses its mixed edge: {:?}",
-            out.as_ref().err()
-        );
-    } else {
-        assert!(out.is_ok(), "{what}: {:?}", out.as_ref().err());
-    }
+/// `out` builds, and an edge of it ends where its two faces turn from
+/// convex to concave exactly where `turns`.
+fn builds<B>(out: &Result<sweep::Lofted<f64, B>, LoftError>, turns: bool, what: &str) {
+    let Ok(built) = out else {
+        panic!("{what}: {:?}", out.as_ref().err())
+    };
+    let parted = parted(built);
+    assert_eq!(parted > 0, turns, "{what}: {parted} edges are parted");
 }
 
 fn lift(z: f64) -> Affine3<f64> {
@@ -103,7 +101,7 @@ fn a_full_turns_pinned_vertex_builds() {
         turn([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5),
     ];
     let ps = places(&ms, tol);
-    let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, 1, tol)
+    let lofted = loft_body::<f64>(&vec![circle(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol)
         .unwrap_or_else(|e| panic!("the full turn with a pinned vertex lofts: {e:?}"));
     assert!(
         lofted.side_faces[0][0]
@@ -115,7 +113,7 @@ fn a_full_turns_pinned_vertex_builds() {
     assert_eq!(lofted.side_faces[0][0].len(), 4, "four quarter walls");
     assert_eq!(
         lofted.seam_edges[0][0],
-        [None],
+        [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -166,7 +164,7 @@ fn a_corner_pinned_in_one_slab_only_refuses_naming_it() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(LoftError::PinnedCorner {
             loop_index: 0,
             at: PinnedSite::Corner(0),
@@ -201,7 +199,7 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![dee(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![dee(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(LoftError::PinnedCorner {
             loop_index: 0,
             at:
@@ -214,15 +212,15 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
         }) => {}
         other => panic!("expected PinnedCorner naming the semicircle's joint, got {other:?}"),
     }
-    let lofted = loft_body::<f64>(&vec![dee(); 3], &ps, 1, tol)
+    let lofted = loft_body::<f64>(&vec![dee(); 3], &ps, &sweep::LoftMatch::InOrder, 1, tol)
         .unwrap_or_else(|e| panic!("at v-degree 1 each slab is its own wall: {e:?}"));
     assert_eq!(
         lofted.joint_edges[0][1][0],
-        [None, lofted.joint_edges[0][1][0][1]],
+        [sweep::Seam::Pinned, lofted.joint_edges[0][1][0][1].clone()],
         "no strut at the joint in the pinning slab"
     );
     assert!(
-        lofted.joint_edges[0][1][0][1].is_some(),
+        lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
@@ -249,7 +247,7 @@ fn a_corner_in_band_escalates_naming_it() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 3], &ps, 2, tol) {
+    match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, 2, tol) {
         Err(
             e @ LoftError::CornerEscalated {
                 loop_index: 0,
@@ -258,10 +256,13 @@ fn a_corner_in_band_escalates_naming_it() {
                 source,
             },
         ) => {
-            assert_eq!(source.predicate, Some(sweep::LoftRead::CornerPinned.key()));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::LoftRead::CornerPinned.erased())
+            );
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
-                msg.contains("whether loft sections 1 and 2 hold corner 0 of loop 0 at one point"),
+                msg.contains("whether loft sections 1 and 2 hold the strut that starts wall 0 of loop 0 at one point"),
                 "{msg}"
             );
         }
@@ -300,7 +301,7 @@ fn sections_that_meet_beyond_their_pinned_corners_refuse_naming_the_segments() {
         ("slid hinge", 3, &slid, 2, [seg(0), seg(0)]),
         ("crossing sections", 2, &crossing, 1, [seg(1), seg(1)]),
     ] {
-        match loft_body::<f64>(&vec![square(); n], ps, v, tol) {
+        match loft_body::<f64>(&vec![square(); n], ps, &sweep::LoftMatch::InOrder, v, tol) {
             Err(
                 e @ LoftError::SectionsTouch {
                     slab: 0,
@@ -337,7 +338,13 @@ fn a_lens_turned_about_its_chord_stacks_against_itself() {
         let two = places(&[Affine3::identity(), about(0.8)], tol);
         for (what, ps, v) in [("three sections", &three, 2), ("a wedge", &two, 1)] {
             for (ridge, keel) in [(0.8, 0.3), (0.5, 0.5)] {
-                match loft_body::<f64>(&vec![lens(ridge, keel); ps.len()], ps, v, tol) {
+                match loft_body::<f64>(
+                    &vec![lens(ridge, keel); ps.len()],
+                    ps,
+                    &sweep::LoftMatch::InOrder,
+                    v,
+                    tol,
+                ) {
                     Err(LoftError::ReversedStacking { slab: 0 }) => {}
                     other => panic!(
                         "lens ({ridge}, {keel}) turned {sense}, {what}: expected \
@@ -379,6 +386,7 @@ fn an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start() {
             let out = loft_body::<f64>(
                 &vec![circle(1.0, start.to_radians()); n],
                 &places(&ms, tol),
+                &sweep::LoftMatch::InOrder,
                 v,
                 tol,
             );
@@ -387,8 +395,8 @@ fn an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start() {
     }
 }
 
-/// **A tilted D whose arc rows step back builds unless its arc wall
-/// turns through its cap.** A D (the line x = 0 from (0, −1) to (0, 1),
+/// **A tilted D whose arc rows step back builds, and its rim ends where
+/// its arc wall turns through its cap.** A D (the line x = 0 from (0, −1) to (0, 1),
 /// a semicircle through (±1, 0)) tilted about y with its arc side down,
 /// then moved by (1.2, 0, h). Every ruling stays at its own y, and each
 /// y-slice is a simple quad, so the body is embedded; the arc's mid
@@ -397,15 +405,17 @@ fn an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start() {
 /// rulings cross it: along the base arc the wall leaves the cap convex
 /// at the D's corners and concave where the rulings point down (probed
 /// at θ 0.3, h 0.1: `(n_cap × n_wall)·τ̂` is +1 at the corner and −0.17
-/// at the arc's crown), so tier 3 refuses the edge `MixedDihedral`.
+/// at the arc's crown). The wall and the cap lie flat where that changes,
+/// so the rim is parted there (DESIGN `[topology.conventions]`).
 #[test]
-fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_cap() {
+fn a_tilted_d_whose_arc_rows_step_back_builds_with_its_rim_ended_where_its_wall_turns() {
     let mixed = [
         (0.3, 0.1),
         (0.3, 0.2),
         (0.5, 0.1),
         (0.5, 0.2),
         (0.5, 0.3),
+        (0.7, 0.1),
         (0.7, 0.2),
         (0.7, 0.3),
     ];
@@ -425,8 +435,9 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
                     ],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![d.clone(); 2], &ps, 1, tol);
-                builds_unless_mixed(
+                let out =
+                    loft_body::<f64>(&vec![d.clone(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
+                builds(
                     &out,
                     bulge > 0.0 && mixed.contains(&(th, h)),
                     &format!("bulge {bulge}, θ {th}, h {h}"),
@@ -437,23 +448,16 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
 }
 
 /// **A tilted D whose crease turns between a vertex and its first
-/// station leaves that edge unmarked, and creases its straight base
-/// edge.** The D of the row above at θ 0.7, h 0.1, arc side down. The
-/// quarter of its base arc leaving the D's corner at `(0, −1)` reads one
-/// crease at every one of its stations and the other turn at the
-/// corner, so the edge is mixed between its vertex and its first
-/// station, where no station sees it. The wall's normal bound over
-/// that span does not carry the first station's reading back to the
-/// vertex, so the edge escalates there (`WedgeRung::Span`, at its first
-/// station) and the body builds with it `Unmarked`: no false `Crease`,
-/// though tier 3 does not see the mix either. The other quarter, from
-/// the crown to `(0, 1)`, hides the turn by the D's other corner, and
-/// escalates at a span the same way. The straight base edge,
-/// between the base and the flat wall the D's straight side lofts, has
-/// one dihedral all along it, and the bound carries its stations' convex
-/// crease over every span.
+/// station ends that edge there.** The D of the row above at θ 0.7,
+/// h 0.1, arc side down. The quarter of its base arc leaving the D's
+/// corner at `(0, −1)` reads one crease at every one of its stations and
+/// the other turn at the corner, so no station sees where it turns; the
+/// other quarter, from the crown to `(0, 1)`, hides the turn by the D's
+/// other corner. The contact reader reads each quarter whole (its row
+/// against the base plane, C7), so each is parted at the turn the
+/// stations miss, into a convex piece at the corner and a concave one.
 #[test]
-fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() {
+fn a_tilted_d_with_a_crease_hidden_between_stations_ends_that_edge_there() {
     let tol = Tol::witness();
     let d = vec![bulge_loop(vec![
         (Point2::new(0.0, -1.0), 0.0),
@@ -466,98 +470,42 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() 
         ],
         tol,
     );
-    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
-    let marks = topo::contact_marks(&built.body, tol).expect("valid");
-    let rest = topo::geometric(&built.body, tol).expect("valid");
-    let carrier = |edge| {
-        built
-            .body
-            .edge(edge)
-            .and_then(|e| e.certified())
-            .map(|c| (c.carrier().clone(), c.params()))
-            .expect("a certified edge")
-    };
-    let base: Vec<_> = built
-        .body
-        .edges()
-        .map(|(edge, _)| edge)
-        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
+    let out = loft_body::<f64>(&vec![d; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
+    let built = out.expect("the tilted D builds");
+    let base: Vec<_> = built.rim_edges[0]
+        .iter()
+        .flatten()
+        .filter_map(|rims| rims[0].as_ref())
         .collect();
-    let (arc, straight): (Vec<_>, Vec<_>) = base
+    use geom_brep::Convexity::{Concave, Convex};
+    let ways: Vec<Vec<_>> = base
         .iter()
-        .partition(|&&edge| !matches!(carrier(edge).0, geom::Curve3::Line(_)));
-    assert_eq!((arc.len(), straight.len()), (2, 1), "the base: {base:?}");
-    let corner = Point3::new(0.0, -1.0, 0.0);
-    let hiding = arc
-        .iter()
-        .copied()
-        .find(|&edge| {
-            let (curve, (t0, t1)) = carrier(edge);
-            (curve.eval(t0) - corner).norm() < 1e-9 || (curve.eval(t1) - corner).norm() < 1e-9
-        })
-        .expect("an arc quarter leaves the D's corner at (0, -1)");
-    let band = geom_core::Band::linear(tol).expect("a band");
-    match topo::edge_wedge(&built.body, hiding, band) {
-        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
-            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
-            assert_eq!(stop.station(), Some(1), "the corner's span: {stop:?}");
-        }
-        other => panic!("the hiding quarter escalates at its corner's span: {other:?}"),
-    }
+        .map(|run| run.turns().map(|turn| turn.to).collect())
+        .collect();
     assert_eq!(
-        marks.get(hiding),
-        Some(&topo::ContactMark::Unmarked),
-        "{hiding:?}"
-    );
-    assert_eq!(
-        rest.facts().class(hiding),
-        None,
-        "{hiding:?} certifies no class"
-    );
-    let other = arc
-        .iter()
-        .copied()
-        .find(|&edge| edge != hiding)
-        .expect("the other arc quarter");
-    match topo::edge_wedge(&built.body, other, band) {
-        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
-            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
-        }
-        verdict => panic!("the other quarter escalates at a span: {verdict:?}"),
-    }
-    assert_eq!(marks.get(other), Some(&topo::ContactMark::Unmarked));
-    assert_eq!(
-        rest.facts().class(other),
-        None,
-        "{other:?} certifies no class"
-    );
-    let straight = straight[0];
-    assert_eq!(
-        marks.get(straight),
-        Some(&topo::ContactMark::Transverse),
-        "{straight:?}"
-    );
-    assert_eq!(
-        rest.facts().class(straight),
-        Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
-        "{straight:?} is a convex crease"
+        ways,
+        [vec![Concave], vec![Convex], vec![]],
+        "each quarter as the loop is walked, and the straight side"
     );
 }
 
 /// **A blend reads a spline-beside crease the walls' bound classes.**
-/// The tilted D's straight base edge, between the base and the flat
-/// lofted wall, earns its convex crease from the walls' normal bound
-/// (the row above), so a fillet of it no longer stops at the wedge
+/// The tilted D of the row above with its arc side up, which builds
+/// (the arc wall does not turn through its cap): its straight base edge,
+/// between the base and the flat lofted wall, earns its crease from the
+/// walls' contact, so a fillet of it no longer stops at the wedge
 /// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
 /// where it refuses on kind: no arm pairs a plane with a spline wall,
-/// so the refusal names the edge and measures nothing. Should a
+/// so the refusal names the edge and measures nothing. The base's edges
+/// are read whole first: the straight one and both arc quarters are
+/// `Transverse` convex creases (C7: a wall's row against the plane). Should a
 /// plane–spline arm land, this row is where its first edge reads.
 #[test]
 fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
     let tol = Tol::witness();
     let d = vec![bulge_loop(vec![
         (Point2::new(0.0, -1.0), 0.0),
-        (Point2::new(0.0, 1.0), -1.0),
+        (Point2::new(0.0, 1.0), 1.0),
     ])];
     let ps = places(
         &[
@@ -566,20 +514,37 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         ],
         tol,
     );
-    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
-    let straight = built
+    let built = loft_body::<f64>(&vec![d; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol)
+        .expect("the tilted D builds");
+    let base: Vec<_> = built
         .body
         .edges()
         .map(|(edge, _)| edge)
-        .find(|&edge| {
-            topo::edge_faces(&built.body, edge).contains(&built.bottom)
-                && built
-                    .body
-                    .edge(edge)
-                    .and_then(|e| e.certified())
-                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
-        })
-        .expect("the straight base edge");
+        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
+        .collect();
+    let (straight, arcs): (Vec<_>, Vec<_>) = base.iter().copied().partition(|&edge| {
+        built
+            .body
+            .edge(edge)
+            .and_then(|e| e.certified())
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
+    });
+    assert_eq!((straight.len(), arcs.len()), (1, 2), "the base: {base:?}");
+    let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    let rest = topo::geometric(&built.body, tol).expect("valid");
+    for &edge in &base {
+        assert_eq!(
+            marks.get(edge),
+            Some(&topo::ContactMark::Transverse),
+            "{edge:?}"
+        );
+        assert_eq!(
+            rest.facts().class(edge),
+            Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+            "{edge:?} is a convex crease"
+        );
+    }
+    let straight = straight[0];
     let operand = sweep::test_support::at_rest(&built.body, tol);
     let filleted = sweep::blend::fillet_edges(&operand, &[straight], 0.05, tol);
     let err = filleted
@@ -600,17 +565,18 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
     );
 }
 
-/// **A tight-bend tube sweeps whatever vertex its circle starts at,
-/// unless a ruled bend's arc spans both sides of the bend.** A circle of
+/// **A tight-bend tube sweeps whatever vertex its circle starts at, a
+/// ruled bend's arc that spans both sides of the bend ending where it
+/// turns.** A circle of
 /// radius up to 0.9 swept along a radius-1 quarter circle, its vertices
 /// toward the bend's axis or 45° off it. At v-degree 1 the wall is ruled
 /// between stations and creases at the middle station: convex on the
 /// bend's outside, concave inside, smooth where the circle crosses the
 /// bend's binormal. Started 45° off, an arc there runs from the outside
 /// to the inside (probed at r 0.3: `(n₁ × n₂)·τ̂` from −0.54 through 0 at
-/// the arc's middle to +0.54), so tier 3 refuses it `MixedDihedral`.
+/// the arc's middle to +0.54), so that side is parted there.
 #[test]
-fn a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns() {
+fn a_tight_bend_tube_sweeps_from_any_start() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -632,7 +598,7 @@ fn a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns() {
             let profile = circle(r, toward - shift.to_radians());
             for (stations, v) in [(3usize, 2usize), (5, 2), (3, 1)] {
                 let out = sweep_body::<f64>(&profile, place, &path, stations, v, tol);
-                builds_unless_mixed(
+                builds(
                     &out,
                     shift > 0.0 && (stations, v) == (3, 1),
                     &format!("r {r}, shift {shift}, {stations} stations, v {v}"),
@@ -657,9 +623,9 @@ fn a_step_in_band_escalates_on_the_base_normal() {
         ],
         tol,
     );
-    match loft_body::<f64>(&vec![square(); 2], &ps, 1, tol) {
+    match loft_body::<f64>(&vec![square(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol) {
         Err(LoftError::StackingEscalated { slab: 0, source }) => {
-            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.key()));
+            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.erased()));
         }
         other => panic!("expected StackingEscalated on slab 0, got {other:?}"),
     }
@@ -687,7 +653,13 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
         ]
     };
     let ps = places(&[Affine3::identity(), Affine3::identity()], tol);
-    match loft_body::<f64>(&[ring(-2.0), ring(2.0)], &ps, 1, tol) {
+    match loft_body::<f64>(
+        &[ring(-2.0), ring(2.0)],
+        &ps,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(LoftError::DegenerateStacking { slab: 0 }) => {}
         other => panic!("expected DegenerateStacking, got {other:?}"),
     }
@@ -775,7 +747,8 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
                     ],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![d_east(); 2], &ps, 1, tol);
+                let out =
+                    loft_body::<f64>(&vec![d_east(); 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
                 assert!(
                     out.is_ok(),
                     "tilt {tilt}, turn {angle}, d {d}: {:?}",
@@ -792,28 +765,37 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
 /// the rims are apart by at least 16 ε (at the default ε, 1.6e-8 to
 /// 4e-6, the review's triple), past the band, and the caps are apart.
 /// The reader's in-band or unsettled readings near the touch decide
-/// nothing, so no clearance in this range refuses at the door. Tilted
-/// and turned far enough, the wall's rulings near the axis are short and
-/// turn the wall through the cap: along a cap's rim arc the wall leaves
-/// it convex, then concave (probed at tilt 0.3, turn 1.2, d 300 ε:
-/// `(n_cap × n_wall)·τ̂` from +0.41 through −0.27), so tier 3 refuses the
-/// rim `MixedDihedral` at every clearance there.
+/// nothing, so no clearance in this range refuses at the door.
+///
+/// A wall's corner with a cap turns where its ruling crosses the cap's
+/// plane: the sine is the ruling's part along the cap's normal, over its
+/// part square to the rim. Round the circle that part is
+/// `a·(cos θ − 1 − d) + b·sin θ`, with `a` and `b` how far the turn takes
+/// `x̂` and `ŷ` along the normal, so it changes sign exactly where
+/// `hypot(a, b) > |a|·(1 + d)`: never in the plane of the circle, and at
+/// the default ε at every tilt (−0.025 at the least, tilt 1.0 and turn
+/// 0.1). There a tilted elbow's rims are parted, where the wall and the cap
+/// lie flat.
 #[test]
-fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns() {
-    let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
+fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
     let tol = Tol::witness();
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
             for d in [300.0, 1000.0, 3000.0].map(|m| m * tol.eps()) {
                 let axis = [0.0, tilt.cos(), tilt.sin()];
-                let ps = places(
-                    &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
+                let turned = turn([1.0 + d, 0.0, 0.0], axis, angle);
+                let [a, b] = [Vec3::unit_x(), Vec3::unit_y()].map(|v| turned.transform_vec(v).z);
+                let ps = places(&[Affine3::identity(), turned], tol);
+                let out = loft_body::<f64>(
+                    &vec![circle(1.0, 45f64.to_radians()); 2],
+                    &ps,
+                    &sweep::LoftMatch::InOrder,
+                    1,
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol);
-                builds_unless_mixed(
+                builds(
                     &out,
-                    mixed.contains(&(tilt, angle)),
+                    a.hypot(b) > a.abs() * (1.0 + d),
                     &format!("tilt {tilt}, turn {angle}, d {d}"),
                 );
             }
@@ -834,30 +816,20 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
 ///
-/// The elbows asked are those the loft builds: one the loft refuses is
-/// not a body, and which refuse is the row above's. At least the 21 that
-/// build today are asked.
-///
-/// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
-/// departure arm across their rim edge
-/// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`):
-/// below `1e-10` that refusal, `Uncertified { a: 1v1, b: 6v1, shared:
-/// Edge(12v1), arm: Departure }`, and no other, passes on a tilted pose.
+/// Every one of the 36 elbows builds, and is asked. Where a wall turns
+/// through a cap, their rim is two edges, and the certificate has no arm
+/// for the departure where they end
+/// (`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`):
+/// there `Uncertified { arm: Departure }`, of a cap against a wall, passes
+/// too, and no other refusal.
 #[test]
 fn a_circle_elbows_pinched_wall_is_embedded() {
     use topo::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        embedded,
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
     };
-    // A key as the refusal prints it: `1v1`, or wrapped in its type.
-    fn is(key: impl core::fmt::Debug, name: &str) -> bool {
-        let key = format!("{key:?}");
-        key == name || key.ends_with(&format!("({name})"))
-    }
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
     let mut wrong = Vec::new();
-    let mut asked = 0;
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
             for m in [300.0, 1000.0, 3000.0] {
@@ -867,12 +839,14 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let Ok(out) =
-                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-                else {
-                    continue;
-                };
-                asked += 1;
+                let out = loft_body::<f64>(
+                    &vec![circle(1.0, 45f64.to_radians()); 2],
+                    &ps,
+                    &sweep::LoftMatch::InOrder,
+                    1,
+                    tol,
+                )
+                .expect("the elbow builds");
                 let of = out.body.geometric();
                 let faces = of.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(
@@ -888,16 +862,19 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     "[pinched elbow] tilt {tilt}, turn {angle}, d {m} ε: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let cap_against_wall = tilt > 0.0
-                    && tol.eps() < 1e-10
+                let plane = |face| {
+                    let surface = of.body().face_surface(face);
+                    matches!(surface, Ok(geom::Surface::Plane { .. }))
+                };
+                let cap_against_wall = parted(&out) > 0
                     && matches!(
                         report.verdict,
                         Embedding::Refused(EngineRefusal::Uncertified {
                             a,
                             b,
-                            shared: SharedCell::Edge(ref e),
                             arm: CertificateArm::Departure,
-                        }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
+                            ..
+                        }) if plane(a) != plane(b)
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
                     wrong.push(format!(
@@ -908,7 +885,6 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
             }
         }
     }
-    assert!(asked >= 21, "the 21 elbows that build are asked: {asked}");
     assert!(
         wrong.is_empty(),
         "the valid elbows are embedded: {wrong:#?}"
@@ -918,10 +894,11 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
 /// **An elbow's verdict does not depend on its spelling.** The unit
 /// circle turned about an axis outside it, in its plane or tilted
 /// 0.3 rad out of it, authored from every 45° and in both senses: every
-/// spelling builds, or every spelling refuses. Tilted 0.3 and turned
-/// 1.2 about an axis within 0.02 of the circle, the wall turns through
-/// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
-/// through −0.26), and every spelling refuses it `MixedDihedral`.
+/// spelling builds, and every one turns or none does. Tilted, the corner's
+/// sine along a rim (as the row above reads it) falls below zero at three
+/// poses: −0.42 and −0.0027 turned 1.2 about the axis at 1.001 and 1.02,
+/// and −0.048 turned 0.4 about the axis at 1.001. Every spelling parts the
+/// rim there.
 #[test]
 fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
@@ -941,10 +918,11 @@ fn an_elbow_reads_alike_from_every_spelling() {
                             (p(a), bulge),
                             (p(a + core::f64::consts::PI), bulge),
                         ])];
-                        let out = loft_body::<f64>(&vec![c; 2], &ps, 1, tol);
-                        builds_unless_mixed(
+                        let out =
+                            loft_body::<f64>(&vec![c; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
+                        builds(
                             &out,
-                            tilt > 0.0 && off < 1.05 && angle > 1.0,
+                            tilt > 0.0 && (off < 1.05 && angle > 1.0 || off < 1.01 && angle > 0.3),
                             &format!(
                                 "tilt {tilt}, axis at {off}, turn {angle}, start {start}, \
                                  bulge {bulge}"
@@ -977,7 +955,13 @@ fn two_lines_leaving_a_shared_corner_along_one_ray_touch() {
         &[Affine3::identity(), turn([0.0; 3], [1.0, 0.0, 0.0], 0.5)],
         tol,
     );
-    match loft_body::<f64>(&[tri(2.0, 1.0), tri(1.0, 1.0)], &ps, 1, tol) {
+    match loft_body::<f64>(
+        &[tri(2.0, 1.0), tri(1.0, 1.0)],
+        &ps,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    ) {
         Err(
             e @ LoftError::SectionsTouch {
                 slab: 0,
@@ -1018,7 +1002,7 @@ fn the_earliest_slab_names_the_refusal() {
         tol,
     );
     for v in [1, 2] {
-        match loft_body::<f64>(&vec![square(); 3], &ps, v, tol) {
+        match loft_body::<f64>(&vec![square(); 3], &ps, &sweep::LoftMatch::InOrder, v, tol) {
             Err(LoftError::ReversedStacking { slab: 0 }) => {}
             other => panic!("v {v}: expected ReversedStacking at slab 0, got {other:?}"),
         }

@@ -391,9 +391,14 @@ fn the_elbow_hollows_to_its_measured_volume() {
     let elbow = klein_elbow_of_disc(r);
     let theta = core::f64::consts::FRAC_PI_2;
     for t in [0.02, 0.1] {
-        let hollow = topo::shell(&finished("the operand", elbow.clone(), tol()), t, tol())
-            .unwrap_or_else(|e| panic!("the elbow hollows at {t}, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", elbow.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("the elbow hollows at {t}, got {e:?}"))
+        .body;
         assert_hollow_volume(
             &format!("the klein elbow at {t}"),
             &hollow,
@@ -418,9 +423,14 @@ fn the_sectioned_vessel_hollows_to_its_measured_volume() {
     let quarter = vessel_quarter();
     assert_eq!(topo::validate_geometric(&quarter, tol()), Ok(()));
     let t = 1.0 / 128.0;
-    let hollow = topo::shell(&finished("the operand", quarter.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("the sectioned vessel hollows, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", quarter.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the sectioned vessel hollows, got {e:?}"))
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer boundary + cavity");
     assert_hollow_volume("the sectioned vessel", &hollow, vessel_hollow_volume(t));
 }
@@ -1100,7 +1110,7 @@ mod interval_rows {
         assert_eq!(n, 2, "two spiric rims at the certified scalar");
 
         // **Row 9 at the certified scalar.** Every new `decide` site
-        // executed to get here — the mint's `pcurve_spiric_chart_axis`
+        // executed to get here — the mint's `geom_brep::SpiricImageRead::ChartAxis`
         // and check 1's four scalar gates — and the wall's identity
         // compare ran at BRACKETED fields: the image's three scalars
         // are the carrier's own brackets, endpoint for endpoint, which
@@ -1171,21 +1181,26 @@ mod interval_rows {
                 // so check 1's admitted-drift term reads the bracket's
                 // own width instead of a bit-zero difference
                 // (`EnvelopeStatement::SpiricIdentity`'s per-scalar
-                // paragraph). The f64 twin's row pins the exact zero;
-                // what this row pins is that the bracket's price stays
-                // at rounding level rather than growing into a claim.
-                // The gate is at ROUNDING LEVEL, not at ε: the measured
-                // bracket is `[-1.5e-323, 2.84e-15]` and ε is 1e-9, so a gate at ε could not see the price
-                // growing by four orders. The lower end is only required
-                // to straddle zero — outward rounding may put it a
-                // denormal below.
+                // paragraph), and the record holds its upper end. The
+                // f64 twin's row pins the exact zero; what this row pins
+                // is that the bracket's price stays at rounding level
+                // rather than growing into a claim. The gate is at
+                // ROUNDING LEVEL, not at ε: the upper end has measured
+                // `1.5e-16` to `2.84e-15` and ε is 1e-9, so a gate at ε
+                // could not see the price growing by four orders.
                 assert!(
-                    cert.envelope.lo() <= 0.0
-                        && cert.envelope.lo() >= -1e-300
-                        && cert.envelope.hi() <= 1e-13,
+                    (0.0..=1e-13).contains(&cert.envelope),
                     "the bracket's own width, metered, is at rounding level \
-                     (measured [-1.5e-323, 2.84e-15]): {:?}",
+                     (measured at most 2.84e-15): {:?}",
                     cert.envelope
+                );
+                // That end alone would pass an image certainly off its
+                // carrier by less. The bracket of the sampled miss reaches
+                // down to nothing, but for a denormal of outward rounding.
+                assert!(
+                    (-1e-300..=0.0).contains(&cert.max_residual.lo()),
+                    "no sample is certainly off the carrier: {:?}",
+                    cert.max_residual
                 );
             }
         }

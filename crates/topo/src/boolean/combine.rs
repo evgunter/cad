@@ -223,7 +223,7 @@ pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
 
 /// The scalar's edge door as a graft's re-certifying bridge runs it,
 /// under the graft's [`crate::policy_lane::Origin`], reading the source
-/// edge's certificate's locus where the copy keeps its support.
+/// edge's certificate's locus where it covers the copy.
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the source's certificate
 fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
@@ -232,7 +232,7 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
-    kept: &[&T::Carries<geom_brep::Certificate<T>>],
+    kept: &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
     crate::policy_lane::attach(origin, spec, start, end, surfaces, reach, band, None, kept)
@@ -246,7 +246,7 @@ pub(crate) type GraftDoor<T> = fn(
     &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
-    &[&<T as geom_core::Real>::Carries<geom_brep::Certificate<T>>],
+    &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -947,7 +947,7 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
             &surfaces,
             reach,
             band,
-            &[curve.certificate()],
+            &[geom_brep::Kept::of_edge(curve)],
         )
         .map_err(BooleanError::GraftRecertify)?;
         *proven_mut(&mut dst.curves, dk, GeomRef::Curve) = CurveGeom::Certified(recert);
@@ -1015,9 +1015,9 @@ mod recertify_door_tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5)),
             },
-            carrier: Curve3::Nurbs(Arc::new(
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(kv, vec![p0, p1], vec![1.0, 1.0]).unwrap(),
-            )),
+            ))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -1112,7 +1112,7 @@ mod placed_rows {
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 2.0), (0.0, 0.5), tol);
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            "a turn off every axis",
+            geom_core::test_support::StandIn::Reading,
             band,
         )
         .unwrap();
@@ -1173,6 +1173,56 @@ mod placed_rows {
         assert_eq!(placed_log, today_log, "and the two logs are one");
     }
 
+    /// **A graft of many arrivals sweeps tier 1 once, however many it
+    /// takes** ([`crate::Assembling`]): the sweeps from the first arrival
+    /// to the close (`validate::TIER1_DERIVATIONS`) are one more than the
+    /// arrivals' own moves run, at three arrivals as at six, the aggregate
+    /// is what grafting them one door at a time makes, to the bit, and it
+    /// comes back with no scope open. Red for a graft that sweeps as each
+    /// arrival joins, and for a close that sweeps nothing.
+    #[test]
+    fn a_graft_of_many_arrivals_sweeps_tier_1_once() {
+        let sweeps = || crate::validate::TIER1_DERIVATIONS.with(core::cell::Cell::get);
+        let tol = Tol::witness();
+        let (source, _) = placed_source(tol);
+        let finished = crate::finish(crate::Built::of(source), tol).unwrap();
+        for arrivals in [3_u8, 6] {
+            let motions: Vec<_> = (0..arrivals)
+                .map(|i| geom_core::Vec3::new(2.0 * f64::from(i), 0.0, 0.0))
+                .map(|by| geom_core::RigidMotion::translation(by).unwrap())
+                .collect();
+            let before = sweeps();
+            let mut apart = crate::Assembled::<f64>::new();
+            for &motion in &motions {
+                apart.graft_finished(&finished, Some(motion), tol).unwrap();
+            }
+            let one_by_one = sweeps() - before;
+            let before = sweeps();
+            let mut together = crate::Assembling::<f64>::new();
+            for &motion in &motions {
+                together
+                    .graft_finished(&finished, Some(motion), tol)
+                    .unwrap();
+            }
+            let grafting = sweeps() - before;
+            let together = together.close();
+            let closing = sweeps() - before - grafting;
+            // Each door grafted through alone sweeps at its own end, so
+            // what a move runs is what is left of them.
+            let moves = one_by_one - usize::from(arrivals);
+            let scalpel = cfg!(feature = "per-op-postcondition");
+            let each = if scalpel { usize::from(arrivals) } else { 0 };
+            assert_eq!(grafting, moves + each, "{arrivals} arrivals grafted");
+            assert_eq!(closing, 1, "{arrivals} arrivals closed");
+            assert_eq!(
+                deep_snapshot(together.body()),
+                deep_snapshot(apart.body()),
+                "{arrivals} arrivals"
+            );
+            assert_eq!(together.body().open_surgery_scopes(), 0);
+        }
+    }
+
     /// **A placed leaf's ask is held off the log at `f64`**, as the
     /// image's leaf finish a leaf's move runs there is
     /// ([`crate::LeafBody::MOVE_LOGS_ITS_ASK`]); a refusal is logged
@@ -1205,7 +1255,7 @@ mod placed_rows {
                 .finish()
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == crate::session_box::SESSION_BOX_REACH),
+                .any(|v| v.predicate == geom_brep::SessionBoxRead::Reach.erased()),
             "the refusal is logged"
         );
     }

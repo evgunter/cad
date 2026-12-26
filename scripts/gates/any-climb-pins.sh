@@ -5,7 +5,7 @@
 # home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (work/onecopy/door-searches-left-on-the-hand-rolled-ladder.md,
-# closed into work/onecopy/t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer.md).
+# closed into work/standing/t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer.md).
 # An `Any` ladder answers past a reading it kept in band, and records that
 # run superseded. That path is the port's whole reason, and a first-refusal
 # loop put back in its place passes every test that never keeps a reading
@@ -62,8 +62,8 @@ gate() {
   # The ladder's entry points (`gate_ladder_entry_points`, the one list):
   # one that takes an `Answering` supersedes kept rungs only under `Any`,
   # so its sites are the `Answering::Any` it is called with; one that
-  # takes none (`climb_agreeing`, `climb_differing`) supersedes them on
-  # every answer, so each call of it is a site.
+  # takes none (`climb_agreeing`, `climb_differing`) may supersede one on
+  # any answer, so each call of it is a site.
   gate_ladder_entry_points
   local unanswered
   unanswered=$(GATE_ENTRIES="$GATE_LADDER_ENTRY_POINTS" python3 - "$HOME_FILE" <<'PY'
@@ -78,7 +78,7 @@ print("|".join(out))
 PY
 )
   local site='Answering::Any\b'
-  [ -n "$unanswered" ] && site="$site|(^|[^A-Za-z_0-9:]|::)($unanswered)[[:space:]]*\("
+  [ -n "$unanswered" ] && site="$site|(^|[^A-Za-z_0-9:]|::)($unanswered)(::<[^;{]*>)?[[:space:]]*\("
   local lines=$GATE_VIEW_FILE.any-lines sites=$GATE_VIEW_FILE.any-sites list=$GATE_VIEW_FILE.any-files
   printf '%s\n' "${files[@]}" > "$list"
   gate_rust_code --skip-cfg-test "${files[@]}" > "$lines"
@@ -143,6 +143,11 @@ plant_differing_unregistered() {
   printf 'pub fn mixed() {\n    match climb_differing(xs, f, g) {}\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+plant_differing_with_its_types_named() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn mixed() {\n    match climb_differing::<T, _, _>(xs, f, g) {}\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 plant_differing_on_a_row() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn mixed() {\n    // any-climb: row — carrier\n    match climb_differing(xs, f, g) {}\n}\n' > "$1/crates/planted/src/lib.rs"
@@ -170,13 +175,14 @@ gate_selftest() {
   gate_selftest_case "$want" plant_unknown_class
   gate_selftest_case "$want" plant_stale_marker
   gate_selftest_case "$want" plant_differing_unregistered
+  gate_selftest_case "$want" plant_differing_with_its_types_named
   gate_selftest_case "$want" plant_proof_unstated
   gate_selftest_passes "a ladder with its proof stated" plant_proved
   gate_selftest_passes "a differing ladder on a row" plant_differing_on_a_row
   gate_selftest_passes "a pinned ladder" plant_pinned
   gate_selftest_passes "a ladder on a row" plant_on_a_row
   gate_selftest_passes "a ladder in a test module" plant_in_a_test_module
-  printf '%s selftest OK: passes a clean tree, a pinned ladder, one on a row, one with its proof stated and one in a test module; fires on an unmarked ladder, a pin or row that names nothing, a pin that names a fn that is no test, a second ladder under no marker of its own, an unknown class, a marker with no ladder under it, a call of an entry point that takes no Answering (read off ladder.rs) left unmarked, a proof with no reason, and stays RED when grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a pinned ladder, one on a row, one with its proof stated and one in a test module; fires on an unmarked ladder, a pin or row that names nothing, a pin that names a fn that is no test, a second ladder under no marker of its own, an unknown class, a marker with no ladder under it, a call of an entry point that takes no Answering (read off ladder.rs) left unmarked, with its types named or not, a proof with no reason, and stays RED when grep cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

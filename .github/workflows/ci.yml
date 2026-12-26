@@ -1,4 +1,8 @@
 name: CI
+# A draft's run is over in a minute, having run nothing. Its name says so, and
+# the latency alarm (scripts/ci-busy.py, which reads the words off this line)
+# leaves runs of that name out.
+run-name: ${{ github.event.pull_request.draft && format('draft, nothing runs - {0}', github.event.pull_request.title) || '' }}
 
 # The per-PR gate is sized for latency: the account has one ceiling on jobs
 # running at once, across every open PR (40, measured 2026-12-22), so a run's
@@ -83,6 +87,7 @@ jobs:
       run_mesh_budget: ${{ steps.paths.outputs.mesh_budget }}
       run_demos: ${{ steps.paths.outputs.demos }}
       run_tools: ${{ steps.paths.outputs.tools }}
+      run_font_readers: ${{ steps.paths.outputs.font_readers }}
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
@@ -223,8 +228,16 @@ jobs:
             # imports, and the member graph (a manifest edit is TIER=all).
             flag filter_selftest "touched '^scripts/(ci-filter|slow_set)\.py$'"
             # k-lint's predicate roster reads its MINT_SOURCES as text, so an
-            # edit there is the roster's own subject too.
-            flag tools "touched '^(tools/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # edit there is the roster's own subject too. The committed sweeps
+            # under docs/ are read the same way, by tess-lint's baseline
+            # census and k-lint's threshold provenance.
+            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # What a font reader's bytes and its answers are made from. The
+            # root's own files are here for the interpreter that they pin, which
+            # native-check pins again, and for its toolchain and its lints.
+            # Nothing else reaches the readers or their answers, so TIER=all
+            # does not run this row.
+            if [ "$DRAFT" != true ] && touched '^(font-readers|crates/text-outlines|\.cargo)/|^(Cargo|rust-toolchain|clippy)\.toml$|^Cargo\.lock$|^\.github/workflows/font-readers\.yml$'; then echo "font_readers=true"; else echo "font_readers=false"; fi
             # THE EXTRA EPS ROWS: scripts/ci-filter.py's EPS_EXTRA (whole
             # crates, and the rows of the test files this diff changes).
             # Every row runs at every eps nightly.
@@ -306,6 +319,7 @@ jobs:
         run: |
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
+          python3 scripts/cut-self-edges.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
       # `cargo tree` only, no compile. A drift costs every build after it and
       # nothing else shows it (crates/dev-externals/Cargo.toml).
@@ -513,6 +527,9 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -587,7 +604,7 @@ jobs:
           retention-days: 4
           if-no-files-found: ignore
           overwrite: true
-      - name: test (eps 1e-6, 1e-12 — the eps-sensitive crates and test files this diff touches)
+      - name: test (eps 1e-6 and the least eps — the eps-sensitive crates and test files this diff touches)
         if: '!cancelled() && needs.filter.outputs.eps_extra != '''''
         env:
           TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
@@ -595,7 +612,8 @@ jobs:
         run: |
           expr="($EPS_EXTRA)${TEST_FILTER:+ & ($TEST_FILTER)}"
           rc=0
-          for eps in 1e-6 1e-12; do
+          # The least ε the rows run at is named once, in .config/least-eps.
+          for eps in 1e-6 "$(cat .config/least-eps)"; do
             echo "::group::eps=$eps: $EPS_EXTRA"
             r=0
             CAD_TOLERANCE_EPS=$eps cargo nextest run --tests --profile ci \
@@ -679,6 +697,9 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         uses: ./.github/actions/install-nextest
         with:
@@ -843,7 +864,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: filter
     # These rows ask what the kernel does with its debug assertions compiled
-    # out, and nearly all of the job is building topo twice. So it builds at
+    # out, and nearly all of the job is building topo. So it builds at
     # opt-level 0, and the nightly's copy of this job is the one that runs the
     # same rows optimized.
     if: needs.filter.outputs.run_topo_release == 'true'
@@ -858,6 +879,10 @@ jobs:
         with:
           shared-key: topo-release-opt0
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # After rust-cache, which hashes the manifests this edits. The rows are
+      # all in the harness, so topo's library is not built at all.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
       - name: corrupt-input suites, release profile
         # Set here and not on the job, whose env rust-cache hashes into its
         # key. cache-prime-pr-only fills that key and spells the two profile
@@ -944,11 +969,17 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       # The `ci` profile leaves out the slow set, as the test job does: the
-      # nightly's `dev-budget` row runs the whole suite under this feature.
+      # nightly's `dev-budget` row runs the whole suite under this feature,
+      # and clippy under it alone, which the lint job's --all-features pass
+      # covers here. The tests take seconds and the kernel under them minutes
+      # to build, so every workspace crate builds at opt-level 0. This env is
+      # the step's because rust-cache would hash the job's into its key.
       - name: mesh --features budget
-        run: |
-          cargo clippy -p mesh --all-targets --features budget -- -D warnings
-          cargo nextest run --tests -p mesh --features budget --profile ci
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+          CAD_OPT0_MEMBERS: "1"
+          RUST_MIN_STACK: "8388608"
+        run: cargo nextest run --tests -p mesh --features budget --profile ci
 
   step-import:
     name: step export fixtures (freecad)
@@ -1016,11 +1047,11 @@ jobs:
       # tour rows that run only nightly. The `ci-tour` cargo profile is
       # release at opt-level 1, with its assertions still armed; its header
       # in demos/tour/Cargo.toml has the measurement. The scene walk at
-      # eps 1e-12 runs in `demos-walk` below, beside this suite.
+      # the least eps (.config/least-eps) runs in `demos-walk` below, beside this suite.
       - name: demos tour suite
-        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast -E 'not test(=eps_regression::tour_runs_green_at_eps_1e_12)'
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-fail-fast -E 'not test(=eps_regression::tour_runs_green_at_the_least_eps)'
 
-  # The tour's scene walk at eps 1e-12 (`eps_regression`), split out of
+  # The tour's scene walk at the least eps (`eps_regression`), split out of
   # `demos` because it takes longer than everything else in that job put
   # together: 814 s alone on a hosted runner (2026-12-10). Inside the suite
   # it shared the runner's four cores with the other 98 tests, and both the
@@ -1031,7 +1062,7 @@ jobs:
   # build plus 814 s. Same profiles, same test. `--no-tests=fail` makes a
   # renamed test red rather than silently gone.
   demos-walk:
-    name: demos (tour walk at eps 1e-12)
+    name: demos (tour walk at the least eps)
     runs-on: ubuntu-latest
     needs: filter
     if: needs.filter.outputs.run_demos == 'true'
@@ -1053,8 +1084,8 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the tour's scene walk at eps 1e-12
-        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-tests=fail -E 'test(=eps_regression::tour_runs_green_at_eps_1e_12)'
+      - name: the tour's scene walk at the least eps
+        run: cd demos/tour && cargo nextest run --cargo-profile ci-tour --profile ci --no-tests=fail -E 'test(=eps_regression::tour_runs_green_at_the_least_eps)'
 
   tools:
     name: tools (k-lint, tess-lint, tess-meter)
@@ -1082,6 +1113,15 @@ jobs:
             (cd "tools/$t" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
           done
 
+  font-readers:
+    name: font readers
+    needs: filter
+    if: needs.filter.outputs.run_font_readers == 'true'
+    uses: ./.github/workflows/font-readers.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.filter.outputs.sha }}
   interval:
     name: interval
     needs: filter
@@ -1201,7 +1241,7 @@ jobs:
   gate-ok:
     name: gate ok
     if: always() && !cancelled() && github.event_name != 'push' && github.event.action != 'closed'
-    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
+    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, font-readers, interval]
     runs-on: ubuntu-latest
     steps:
       - name: every job that ran is green

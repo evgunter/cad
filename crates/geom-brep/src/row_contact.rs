@@ -11,8 +11,8 @@
 //! exists to exclude, so neither class is ever read off sampled feet: the
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
-//! along a line or conic row, or of two spline charts' nets along a row
-//! they share.
+//! along a line or conic row, or the angle two spline charts leave the
+//! edge at along a row of both.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
@@ -122,8 +122,8 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     match *wall {
         Surface::Cone { .. } => {
             let v = |t: T| -> Result<Sign, CertifyError> {
-                Ok(side("shared_row_apex", image.eval(t).y)
-                    .map_err(escalated)?
+                Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
+                    .map_err(|e| escalated(e.erased()))?
                     .sign)
             };
             let start = v(t0)?;
@@ -160,18 +160,12 @@ pub fn analytic_row_contact<T: Decide>(
     let [(ka, a, ca), (kb, b, cb)] = walls;
     row_clear_of_singularities(ka, a, ca.pcurve(), span, band)?;
     row_clear_of_singularities(kb, b, cb.pcurve(), span, band)?;
-    row_contact(
-        [(a, ca.pcurve()), (b, cb.pcurve())],
-        carrier,
-        span,
-        extent,
-        band,
-    )
-    .unwrap_or(Err(CertifyError::Unimplemented))
+    row_contact([(a, ca), (b, cb)], carrier, span, extent, band)
+        .unwrap_or(Err(CertifyError::Unimplemented))
 }
 
 /// **A shared row's contact class over the whole row**, its walls each
-/// with its row image of `carrier` over `span`, by the one reader of an
+/// with its certified row image of `carrier` over `span`, by the one reader of an
 /// edge's contact ([`crate::contact`]) at `extent`. `None` where no
 /// identity of that reader reaches the row.
 ///
@@ -182,7 +176,7 @@ pub fn analytic_row_contact<T: Decide>(
 /// [`CertifyError::Escalated`] ([`crate::CertCheck::Transversality`])
 /// where the reader decides neither over a stretch.
 pub(crate) fn row_contact<T: Decide>(
-    walls: [(&Surface<T>, &Pcurve<T>); 2],
+    walls: [(&Surface<T>, &PcurveCache<T>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     extent: Lever<T>,

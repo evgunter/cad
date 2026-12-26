@@ -159,7 +159,14 @@ fn check_walls(
 #[test]
 fn a_described_nurbs_walled_body_maps_to_its_exact_image() {
     let (sections, places) = walled_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft builds");
     let body = lofted.body;
     let map = quarter_turn_aside();
 
@@ -186,18 +193,22 @@ fn a_described_nurbs_walled_body_maps_to_its_exact_image() {
 /// The row that can actually catch a Euclidean/homogeneous storage
 /// confusion, under a map with nothing exactly representable in it.
 ///
-/// **Deliberately no tier-3 assertion here.** The arc-profile loft's
-/// certified enclosure misses its quadrature budget away from the
-/// origin — including when the body is AUTHORED at the offset with no
-/// transform involved at all, so it is nothing this door does. That is
-/// `work/exch/rational-patch-flux-quadrature-budget.md` (#390), and
-/// pinning it here would attach an unrelated program's open dial to
-/// this door's regression surface.
+/// **Deliberately no tier-3 assertion here.** What this door owes is the
+/// image's geometry. A rational wall's volume enclosure is the measure
+/// door's question, whether the body was mapped to the offset or
+/// AUTHORED there, and pinning it here would attach that door to this
+/// one's regression surface.
 #[test]
 fn a_rational_walled_body_maps_to_its_exact_image() {
     let (sections, places) = rational_sections();
-    let lofted =
-        loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the arc loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the arc loft builds");
     let body = lofted.body;
     let map = awkward();
 
@@ -217,7 +228,14 @@ fn a_rational_walled_body_maps_to_its_exact_image() {
 #[test]
 fn a_nurbs_carrier_maps_to_its_exact_image() {
     let (sections, places) = walled_sections();
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft builds");
     let body = lofted.body;
     let map = quarter_turn_aside();
     let moved = topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, Tol::witness()))

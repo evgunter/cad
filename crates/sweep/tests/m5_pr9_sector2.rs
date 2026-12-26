@@ -37,10 +37,7 @@ fn cylinder_body() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -67,7 +64,11 @@ fn the_tangent_graze_resolves_past_first_order() {
     let out = split(&body, &plane, Tol::witness());
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
-    for name in ["conic_bend", "conic_bend_side", "tangent_sector_osculation"] {
+    for name in [
+        geom_brep::ConicBendRead::Bend.erased(),
+        geom_brep::ConicBendRead::Side.erased(),
+        topo::SplitRuleRead::Osculation.erased(),
+    ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
             "{name} never reached the funnel (recorded: {:?})",
@@ -77,10 +78,11 @@ fn the_tangent_graze_resolves_past_first_order() {
         );
     }
     // The pipeline runs all the way through: the walls' convexity
-    // (`wall_bend_order2`) sends the seam with its material, and the
+    // (`geom_brep::EntersRead::WallBend`) sends the seam with its material, and the
     // whole cylinder lands Below.
     assert!(
-        v.iter().any(|x| x.predicate == "wall_bend_order2"),
+        v.iter()
+            .any(|x| x.predicate == geom_brep::EntersRead::WallBend.erased()),
         "the wall's convexity was never read"
     );
     let r = out.expect("a tangent plane lands a convex body whole on its material's side");
@@ -139,10 +141,7 @@ fn filleted_block() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -219,7 +218,7 @@ fn the_must_carry_fires_when_the_description_is_conventional() {
                 vec: dir.get() * (t1 - t0),
             },
         )),
-        carrier: geom::Curve3::Line(geom::Line { origin, dir }),
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Line(geom::Line { origin, dir })),
         param_start: t0,
         param_end: t1,
     }

@@ -67,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -233,9 +233,8 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 ///
 /// Both texts here are real faults' own renderings, not
 /// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard
-/// `work/view/joined-notices-nest-their-own-separator.md` records as
-/// mechanical and present — and `NotShown` writes an em-dash.
+/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
+/// tree and not supposed — and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///
@@ -377,12 +376,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.
@@ -879,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                 }),
                 None,
                 NO_REQUIREMENT,
+                true,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1073,6 +1073,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         Node::Extrude {
             profile: healthy_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1083,6 +1084,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             profile: broken_profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1291,12 +1293,18 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         }],
         refused: None,
     };
+    let moved = SessionOp::PreviewVariableGesture {
+        var: pncad::document::VarId::WORLD,
+        value: 1.0,
+    };
     let issued: Vec<frame::Subject> = [
         frame::fold_status(&clean),
         frame::cursor_status(IdStep::Void),
         frame::cursor_status(IdStep::Ask { serial: 7 }),
         frame::cursor_status(IdStep::Hold),
         frame::tool_status(None, Some(viewer::tools::ToolKind::Boolean)),
+        frame::drag_status(&[moved]),
+        frame::drag_status(&[SessionOp::CancelGesture]),
         frame::tool_status(
             Some(viewer::tools::ToolKind::Boolean),
             Some(viewer::tools::ToolKind::Boolean),
@@ -1431,10 +1439,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 12, "the badge family");
+    assert_eq!(badge_doors, 13, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -1538,7 +1546,7 @@ fn findings_never_make_the_checks_badge_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT, true);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1549,7 +1557,12 @@ fn findings_never_make_the_checks_badge_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
+    let refused = frame::checks_badge(
+        None,
+        Some("the tolerance forms no band"),
+        NO_REQUIREMENT,
+        true,
+    );
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1564,6 +1577,7 @@ fn findings_never_make_the_checks_badge_loud() {
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
             Some("stale"),
             NO_REQUIREMENT,
+            true
         )
         .label(),
         "checks: clear",
@@ -1657,7 +1671,7 @@ fn the_checks_badge_counts_requirements_first_and_by_name() {
             undecided,
             pending,
         };
-        let badge = frame::checks_badge(report, refused, count);
+        let badge = frame::checks_badge(report, refused, count, true);
         assert_eq!(badge.label(), words);
         let tone = if broken > 0 {
             frame::Tone::Actionable
@@ -1689,7 +1703,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
         "a store that keeps preferences says nothing about keeping them"
     );
     assert_eq!(
-        frame::profiles_badge(0),
+        frame::outlines_badge(0),
         None,
         "every committed profile drew, or there are none — the same zero"
     );
@@ -1772,18 +1786,18 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
 /// document's.** One and two are the two nouns; the subject is the
 /// document because no camera move brings an undrawable point back.
 #[test]
-fn the_profiles_badge_counts_what_it_could_not_draw() {
+fn the_outlines_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
-            "profiles: 1 profile with a point the viewport cannot draw",
+            "outlines: 1 outline with a point the viewport cannot draw",
         ),
         (
             2,
-            "profiles: 2 profiles with a point the viewport cannot draw",
+            "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
-        let badge = frame::profiles_badge(undrawn).expect("something went undrawn");
+        let badge = frame::outlines_badge(undrawn).expect("something went undrawn");
         assert_eq!(badge.label(), label);
         assert_eq!(badge.subject(), frame::Subject::Document);
         assert_eq!(
@@ -1850,13 +1864,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1864,11 +1878,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1933,7 +1947,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT, true);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2322,6 +2336,7 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };
@@ -2734,6 +2749,7 @@ fn two_placements(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -2835,6 +2851,10 @@ impl IndexService for CountingIndexer {
     fn submit(&mut self, request: IndexRequest) {
         self.submits.fetch_add(1, Ordering::Relaxed);
         self.inner.submit(request);
+    }
+
+    fn builds(&self, run: viewer::generation::Generation) -> bool {
+        self.inner.builds(run)
     }
 
     fn poll(&mut self) -> Option<IndexDone> {
@@ -3279,6 +3299,80 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
     );
 }
 
+/// **An index overtaken by a later run is handed out once, to be drawn**: it answers no pick, and one
+/// from before a document was replaced is handed out nowhere.
+#[test]
+fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
+    let tol = Tol::witness();
+    let (mut session, extrude) = plate_session(tol);
+    let delta = Some(common::plate_delta());
+    let mut cache = PickCache::inline();
+    let mut overtaken = |cache: &mut PickCache, thickness: f64| {
+        let first = session.landed_generation().expect("a generation");
+        cache.sync(session.index_inputs(), delta);
+        assert_eq!(cache.pump(), vec![IndexLanding::Built]);
+        session.perform(SessionOp::SetSlot {
+            node: extrude,
+            slot: SlotId::Distance,
+            value: SlotValue::Continuous(PLATE_EXTENT[2] * thickness),
+        });
+        session.pump();
+        assert_eq!(
+            cache.sync(session.index_inputs(), delta),
+            CacheStep::Submitted
+        );
+        assert!(cache.index().is_none(), "no pick reads it");
+        first
+    };
+
+    let first = overtaken(&mut cache, 1.5);
+    let handed = cache.take_arrived().expect("nothing is drawn yet");
+    assert_eq!(handed.generation(), first);
+    assert!(cache.take_arrived().is_none(), "once");
+
+    overtaken(&mut cache, 1.7);
+    cache.sync(None, delta);
+    assert!(
+        cache.take_arrived().is_none(),
+        "the document it is of is gone"
+    );
+}
+
+/// **The cache says that an index of a run may still come only while one
+/// may** (second look at PR 10425): what waits for one holds the run, and
+/// with it its evaluation. A δ moved away and back while its build runs is
+/// one answer to two requests.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn review_no_index_is_expected_once_the_seam_is_at_rest() {
+    let tol = Tol::witness();
+    let (session, _extrude) = plate_session(tol);
+    let run = session.landed_generation().expect("a generation");
+    let (one, other) = (
+        common::plate_delta(),
+        common::plate_delta().scaled(2.0).expect("a positive delta"),
+    );
+    // Whether the worker is still at the first build when the third request
+    // comes is a race, so it is run until it was.
+    for _ in 0..50 {
+        let seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
+        let mut cache = PickCache::new(Box::new(seam));
+        for delta in [one, other, one] {
+            cache.sync(session.index_inputs(), Some(delta));
+        }
+        let begun = std::time::Instant::now();
+        while cache.index().is_none() || cache.indexing() {
+            cache.pump();
+            assert!(begun.elapsed().as_secs() < 60, "the index comes");
+            std::thread::yield_now();
+        }
+        // Whatever else the seam still has is in by now, or is not coming.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cache.pump();
+        assert!(!cache.builds(run), "nothing is being built");
+    }
+}
+
 /// The same refusal on the sharper half of the key: the document is
 /// RIGHT and only the δ is wrong, so a check that compared generations
 /// alone would install this one without complaint.
@@ -3648,6 +3742,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -4200,7 +4295,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),
@@ -4306,7 +4401,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
         (
-            FormKind::EditProfile,
+            FormKind::EditSteps,
             "edit profile: the distance is not a number",
         ),
         (FormKind::Label, "label: the distance is not a number"),

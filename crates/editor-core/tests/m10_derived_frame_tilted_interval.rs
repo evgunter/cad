@@ -22,9 +22,10 @@ use crate::fixture::{self, Recorder, len, scl};
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 
@@ -101,6 +102,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let (under, end) = if derived {
         let p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
@@ -109,6 +111,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         let cube = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         (cube, CapEnd::End)
     } else {
@@ -188,7 +191,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
 /// row says what those rules do not have to do.
 ///
 /// At a half-width of `5e-2` the derived boss used to refuse on the
-/// stored interval's own span (`interval_span_forward`, the class
+/// stored interval's own span (`geom_brep::IntervalSpan::Forward`, the class
 /// `work/frame/a-widened-derived-placement-normalises-a-straddling-newell-sum`
 /// carries); it certifies there now, and the width joins the parity
 /// list.
@@ -278,6 +281,7 @@ fn boss_on_spun(
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let (under, cube_at, mate_spin) = match by {
         SpunBy::Cube => {
@@ -308,6 +312,7 @@ fn boss_on_spun(
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let top =
         editor_core::Operand::select(under, vec![fixture::fname(cube, RoleSeg::Cap(CapEnd::End))]);

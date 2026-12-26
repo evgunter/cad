@@ -20,7 +20,7 @@ use super::{carried_site_refusal, site_refusal};
 use crate::chord_join::SectionEndReading;
 use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
 use crate::{Body, FaceKey, JoinError};
-use geom_brep::SiteRefusal;
+use geom_brep::{SiteMargin, SiteQuestion, SiteRefusal};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
 /// A face of a body.
@@ -122,13 +122,23 @@ fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
     reader.finish()
 }
 
-fn escalated(predicate: &'static str, margin: MarginDiag, terminal_sliver: bool) -> SiteRefusal {
-    SiteRefusal::Escalated(Indeterminate {
+fn escalated(
+    predicate: geom_core::Predicate,
+    margin: MarginDiag,
+    terminal_sliver: bool,
+) -> SiteRefusal {
+    let about = if predicate == geom::CarrierRead::Gap.erased() {
+        SiteQuestion::CarrierGap
+    } else {
+        SiteQuestion::Place
+    };
+    let reading = Indeterminate {
         margin,
         terminal_sliver,
         band: band(),
         predicate: Some(predicate),
-    })
+    };
+    SiteRefusal::Escalated(SiteMargin::fixture(reading, about))
 }
 
 /// What `refusal` reads as on the pair `a`, `b`: the face a
@@ -165,7 +175,7 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
     let (cyl, wall) = wall();
     let gap = || {
         escalated(
-            geom::CarrierRead::Gap.key(),
+            geom::CarrierRead::Gap.erased(),
             MarginDiag::value(1.0000000272e-9),
             false,
         )
@@ -196,7 +206,7 @@ fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
     let (ring, torus) = torus();
     let gap = || {
         escalated(
-            geom::CarrierRead::Gap.key(),
+            geom::CarrierRead::Gap.erased(),
             MarginDiag::value(1.0728716e-9),
             false,
         )
@@ -233,18 +243,18 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
     for (what, refusal, typed) in [
         (
             "an enclosure straddling the band",
-            escalated(geom::CarrierRead::Gap.key(), straddle, false),
+            escalated(geom::CarrierRead::Gap.erased(), straddle, false),
             false,
         ),
         (
             "a poisoned gap",
-            escalated(geom::CarrierRead::Gap.key(), MarginDiag::INVALID, false),
+            escalated(geom::CarrierRead::Gap.erased(), MarginDiag::INVALID, false),
             false,
         ),
         (
             "the gap's bounds straddling",
             escalated(
-                geom::CarrierRead::Straddle.key(),
+                geom::CarrierRead::Straddle.erased(),
                 MarginDiag::value(2e-9),
                 false,
             ),
@@ -252,22 +262,34 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         ),
         (
             "the foot's bend",
-            escalated("section_site_foot_bend", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteFootBend.erased(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "the foot along",
-            escalated("section_site_foot_along", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteFootAlong.erased(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "the distance from a node",
-            escalated("section_site_at_node", MarginDiag::value(2e-9), false),
+            escalated(
+                geom_brep::SectionSiteRead::SiteAtNode.erased(),
+                MarginDiag::value(2e-9),
+                false,
+            ),
             false,
         ),
         (
             "a terminal sliver",
-            escalated(geom::CarrierRead::Gap.key(), sliver, true),
+            escalated(geom::CarrierRead::Gap.erased(), sliver, true),
             true,
         ),
     ] {

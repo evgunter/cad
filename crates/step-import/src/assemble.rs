@@ -112,11 +112,11 @@ const STRUT_OFFSET: f64 = 1.0;
 /// kernel's vocabulary where the reader owes one about the file. The
 /// question is whether the difference is zero, so it is
 /// [`geom_core::Point3::equals_exactly`]: `0.0` and `-0.0` are one point
-/// (a parsed coordinate is never `-0.0`, [`crate::signed_zero`]), and a
-/// NaN cannot arrive (a Part 21 real token has no spelling for one).
-/// An infinity can (`1E999`), and two equal infinities are one point,
-/// which withholds the strut. It is exact, not toleranced: the
-/// certificate refuses a zero-span chord, not a short one.
+/// (a parsed coordinate is never `-0.0`, [`crate::signed_zero`]), and
+/// neither a NaN nor an infinity can arrive (a Part 21 real token spells
+/// neither, and one that overflows refuses where it is parsed). It is
+/// exact, not toleranced: the certificate refuses a zero-span chord, not
+/// a short one.
 fn strut_endpoint(p: geom_core::Point3<f64>) -> Option<geom_core::Point3<f64>> {
     let offset = geom_core::Point3::new(p.x + STRUT_OFFSET, p.y, p.z);
     (!offset.equals_exactly(p)).then_some(offset)
@@ -172,7 +172,7 @@ impl Target {
                     });
                 }
                 loops.push(seq);
-                if lp.outer {
+                if lp.role == crate::entities::BoundRole::Outer {
                     outer_id = loop_idx;
                 } else {
                     ring_ids.push(loop_idx);
@@ -927,12 +927,19 @@ pub(crate) fn build_one_solid(
     tol: Tol,
     file: FileCoincidence,
 ) -> Result<Built, StepImportError> {
-    let (mut body, mut joins, mut held) = build_one_shell(&record.outer, tol, file)?;
+    // A shell's miss offers an ε_in for the shells after it too.
+    let one = |shell: &SolidSpec, later: &[SolidSpec]| {
+        build_one_shell(shell, tol, file).map_err(|refused| {
+            let later = later.iter().map(|shell| (shell, file.eps_in()));
+            crate::build::widened(refused, later, tol)
+        })
+    };
+    let (mut body, mut joins, mut held) = one(&record.outer, &record.voids)?;
     let Some((keeper, _)) = body.solids().next() else {
         unreachable!("an assembled shell stands under the solid its mvfs minted")
     };
-    for void in &record.voids {
-        let (cavity, void_joins, void_held) = build_one_shell(void, tol, file)?;
+    for (at, void) in record.voids.iter().enumerate() {
+        let (cavity, void_joins, void_held) = one(void, &record.voids[at + 1..])?;
         joins.extend(void_joins);
         held.extend(void_held);
         let donor = topo::graft_disjoint(&mut body, &cavity).unwrap_or_else(|e| {

@@ -275,7 +275,7 @@ fn four_winding_rims_bound_no_single_face() {
     }
 }
 
-/// **A loop's turns count every edge's own turn** (`props_chart_loop_whole`),
+/// **A loop's turns count every edge's own turn** (`geom_brep::ChartLoopRead::LoopWhole`),
 /// at `f64` and at the interval scalar. On a cylinder of radius `100ε`, a
 /// zig-zag of 400 rulings, each certified axial (`0.9ε` sideways, under
 /// `ε`), turns the axis by `3.6` rad between them, and a rim swept back
@@ -599,8 +599,8 @@ fn a_seam_cut_wall_with_arcs_off_the_axis_measures() {
 /// a parallel on the outer equator swept back closes it: the loop turns
 /// zero times. Read with its meridians as no azimuth turn, it turned a
 /// whole turn back, and beside a whole parallel turning the other way
-/// the face measured. Counted whole, the zig-zag alone measures and with
-/// a whole parallel either way refuses ([`PropsError::LoopsWindChart`]).
+/// the face measured. Counted whole, the zig-zag alone bounds nothing and
+/// with a whole parallel either way refuses ([`PropsError::LoopsWindChart`]).
 #[test]
 fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
     fn parallel<T: geom_core::Decide>(
@@ -703,16 +703,18 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             "with a whole parallel (up: {up}) at the interval scalar"
         );
     }
-    assert_eq!(measure::<f64>(None), Ok(()), "the zig-zag alone at f64");
+    // Alone it closes, and bounds nothing.
+    let nothing = Err(PropsError::DegenerateFace);
+    assert_eq!(measure::<f64>(None), nothing, "the zig-zag alone at f64");
     assert_eq!(
         measure::<geom_core::Interval>(None),
-        Ok(()),
+        nothing,
         "the zig-zag alone at the interval scalar"
     );
 }
 
 /// **A torus loop's turns count every parallel's own tube turn**
-/// (`props_chart_loop_whole`), at `f64` and at the interval scalar, as
+/// (`geom_brep::ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar, as
 /// [`a_torus_loop_of_many_meridians_turns_by_their_own_turns`] counts a
 /// meridian's azimuth. On a torus of radii `100ε` and `50ε`, a zig-zag of
 /// 400 parallel arcs across `u ∈ [0, 1]`, each a circle through three
@@ -840,7 +842,9 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                 "with a whole meridian (up: {up}) at {scalar}"
             );
         }
-        assert_eq!(f(None), Ok(()), "the zig-zag alone at {scalar}");
+        // Alone it closes, and bounds nothing.
+        let nothing = Err(PropsError::DegenerateFace);
+        assert_eq!(f(None), nothing, "the zig-zag alone at {scalar}");
     };
     let span = (v_start, v_end);
     run("f64", &|m| measure::<f64>(&arcs, (rr, r0), span, m));
@@ -945,7 +949,7 @@ fn torus_chains_of_arcs_off_centre_measure() {
 /// **Circles just past the axis class's threshold measure** at `f64`
 /// and at the interval scalar: the parse admits a rim on a periodic
 /// chart once its radius about the axis is definite (`Kε`,
-/// `props_circle_axis_class`), and the closed forms read every circle it
+/// `geom_brep::FaceRead::CircleAxisClass`), and the closed forms read every circle it
 /// admits. A cylinder rectangle and band of radius `10.5ε` and `11.5ε`,
 /// a thin torus of that minor radius, and spindle and horn tori whose
 /// parallel near the axis has that radius all measure, each its closed
@@ -1110,7 +1114,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 fn cone<T: geom_core::Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(T::from_f64(0.5)),
+        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.5)),
     }
 }
 
@@ -1306,7 +1310,7 @@ impl SkewCone {
                 v3(self.a[0], self.a[1], self.a[2]),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
         }
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {
@@ -1756,11 +1760,11 @@ fn a_metre_spindle_torus_near_its_axis_measures_its_closed_form() {
 /// point to `≈ 1e-12` here, so two readings that subtracted such points
 /// escalated a legal face:
 ///
-/// - the generators' incidence (`props_meridian_on_surface`), whose
+/// - the generators' incidence (`geom_brep::MeridianRead::OnSurface`), whose
 ///   radial sag formed `ℓ − δ` as a difference of two norms, though a
 ///   generator's ends are radially parallel and its sag is rounding
 ///   squared;
-/// - the loop's whole turns (`props_chart_loop_whole`), which read each
+/// - the loop's whole turns (`geom_brep::ChartLoopRead::LoopWhole`), which read each
 ///   edge's miss about the axis — a generator's short turn and a rim's
 ///   carried turn read back against the very ends they were read off.
 #[test]

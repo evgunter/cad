@@ -64,7 +64,7 @@ pub(crate) fn revalued_at(
     });
     let (found, _) = with_session(budget, || {
         let (out, decided) = run(p[0]);
-        let names = |d: &[geom_core::sym::revalue::Decision]| -> Vec<&'static str> {
+        let names = |d: &[geom_core::sym::revalue::Decision]| -> Vec<geom_core::Predicate> {
             d.iter().map(|x| x.predicate).collect()
         };
         assert_eq!(
@@ -85,9 +85,11 @@ pub(crate) fn revalued_at(
         let mut found = Revalued::default();
         let nodes = decided
             .iter()
-            .map(|d| (d.node, value(d)))
-            .chain(out.iter().map(|x| (x.node(), x.value())));
+            .map(|d| ((!d.bounds_another_real).then_some(d.node), value(d)))
+            .chain(out.iter().map(|x| (Some(x.node()), x.value())));
         let wants = decided1.iter().map(value).chain(values1.iter().copied());
+        // A bound beside an identity's node re-values to nothing.
+        let revalue = |node: Option<_>, at: &dyn Fn(ParamSymbol) -> Option<f64>| revalue(node?, at);
         for ((node, own), want) in nodes.zip(wants) {
             assert!(
                 revalue(node, &at(p[0])).is_none_or(|r| same(r, own)),

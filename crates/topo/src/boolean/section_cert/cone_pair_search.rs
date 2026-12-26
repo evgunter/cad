@@ -65,9 +65,11 @@ test_utils::gated_to![
     "crates/geom-core/src/tolerance.rs",
     "crates/geom-core/src/real.rs",
     "crates/geom-core/src/linalg/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
-use super::cone_search::{Class, Frame, Traced, random_cone, trace};
+use super::cone_search::{Class, Frame, Traced, own_sin_cos, random_cone, trace};
 use super::search_kit::{band, matched, offset, region_cut, unit_vec};
 use super::*;
 use core::f64::consts::{FRAC_PI_2, TAU};
@@ -199,11 +201,14 @@ fn slop_of(carrier: &Surface<f64>) -> Slop {
 /// magnitudes.
 fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([f64; 3], [f64; 3]) {
     let (w0, n, k, r2) = match *partner {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            (b - apex, axis.normalize(), half_angle.cos().powi(2), 0.0)
+            (
+                b - apex,
+                axis.normalize(),
+                own_sin_cos(slope).1.powi(2),
+                0.0,
+            )
         }
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
@@ -524,7 +529,7 @@ fn cone(k: Frame) -> Partner {
     Partner {
         surface,
         line: Box::new(move |u| {
-            let (s, c) = k1.alpha.sin_cos();
+            let (s, c) = k1.sin_cos();
             geom::Line {
                 origin: k1.apex,
                 dir: geom::stated_direction(k1.a * c + k1.radial(u) * s),
@@ -537,7 +542,7 @@ fn cone(k: Frame) -> Partner {
     }
 }
 
-fn frame(apex: Point3<f64>, a: Vec3<f64>, alpha: f64, scale: f64) -> Frame {
+fn frame(apex: Point3<f64>, a: Vec3<f64>, slope: geom::ConeSlope<f64>, scale: f64) -> Frame {
     let (e1, e2) = a.orthonormal_basis();
     Frame {
         scale,
@@ -545,7 +550,7 @@ fn frame(apex: Point3<f64>, a: Vec3<f64>, alpha: f64, scale: f64) -> Frame {
         a,
         e1,
         e2,
-        alpha,
+        slope,
     }
 }
 
@@ -578,7 +583,7 @@ fn generic_cylinder(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let sc = k.scale;
     let beta = rng.range(0.1, FRAC_PI_2);
     let d = leaning(rng, k, beta);
-    if (d.dot(k.a).acos() - k.alpha).abs() < 0.05 {
+    if (d.dot(k.a).acos() - k.alpha()).abs() < 0.05 {
         return None;
     }
     let o = k.apex + unit_vec(rng) * (sc * rng.range(0.0, 1.5));
@@ -631,27 +636,27 @@ fn cylinder_near_tangent(rng: &mut Rng, k: &Frame) -> Option<Pose> {
 fn cylinder_near_aperture(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let sc = k.scale;
     let lean = offset(rng) * 0.2;
-    let d = leaning(rng, k, k.alpha + lean);
+    let d = leaning(rng, k, k.alpha() + lean);
     let o = k.apex + unit_vec(rng) * (sc * rng.range(0.0, 1.5));
     let r = sc * rng.range(0.1, 1.5);
     let lever = 4.0 * reach_of(k).ball().radius();
     Some(Pose {
         what: format!("cylinder near the aperture (lean {lean}) o {o:?} d {d:?} r {r}"),
         partner: cylinder(o, d, r, sc),
-        margin: Some(lean * lever * k.alpha.sin()),
+        margin: Some(lean * lever * k.sin_cos().0),
     })
 }
 
-/// A half-angle, log-uniform from a needle to a near-plane.
-fn aperture(rng: &mut Rng) -> f64 {
-    rng.range(0.05f64.ln(), 1.45f64.ln()).exp()
+/// A slope whose half-angle is log-uniform from a needle to a near-plane.
+fn aperture(rng: &mut Rng) -> geom::ConeSlope<f64> {
+    geom::ConeSlope::fixture_half_angle(rng.range(0.05f64.ln(), 1.45f64.ln()).exp())
 }
 
 /// The search's cone: [`random_cone`]'s pose at any [`aperture`].
 fn random_frame(rng: &mut Rng) -> Frame {
     let k = random_cone(rng);
     Frame {
-        alpha: aperture(rng),
+        slope: aperture(rng),
         ..k
     }
 }
@@ -660,18 +665,18 @@ fn generic_cone(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let sc = k.scale;
     let a2 = unit_vec(rng);
     let apex = k.apex + unit_vec(rng) * (sc * rng.range(0.2, 2.0));
-    let alpha = aperture(rng);
+    let slope = aperture(rng);
     Some(Pose {
-        what: format!("tilted cone apex {apex:?} a {a2:?} α {alpha}"),
-        partner: cone(frame(apex, a2, alpha, sc)),
+        what: format!("tilted cone apex {apex:?} a {a2:?} slope {slope:?}"),
+        partner: cone(frame(apex, a2, slope, sc)),
         margin: None,
     })
 }
 
 fn parallel_cone(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let sc = k.scale;
-    let alpha = aperture(rng);
-    if (alpha.tan() - k.alpha.tan()).abs() < 0.1 {
+    let slope = aperture(rng);
+    if (slope.get() - k.slope.get()).abs() < 0.1 {
         return None;
     }
     let apex = k.apex
@@ -679,8 +684,8 @@ fn parallel_cone(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         + k.a * (sc * rng.range(-1.5, 1.5));
     let a2 = k.a * sign(rng);
     Some(Pose {
-        what: format!("parallel cone apex {apex:?} a {a2:?} α {alpha}"),
-        partner: cone(frame(apex, a2, alpha, sc)),
+        what: format!("parallel cone apex {apex:?} a {a2:?} slope {slope:?}"),
+        partner: cone(frame(apex, a2, slope, sc)),
         margin: None,
     })
 }
@@ -695,7 +700,7 @@ fn parallel_twin(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let a2 = k.a * sign(rng);
     Some(Pose {
         what: format!("parallel twin apex {apex:?} a {a2:?}"),
-        partner: cone(frame(apex, a2, k.alpha, sc)),
+        partner: cone(frame(apex, a2, k.slope, sc)),
         margin: None,
     })
 }
@@ -705,11 +710,11 @@ fn cone_near_apex(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let (q, n) = on_cone(rng, k);
     let shift = sc * offset(rng);
     let apex = q + n * shift;
-    let alpha = aperture(rng);
+    let slope = aperture(rng);
     let a2 = unit_vec(rng);
     Some(Pose {
-        what: format!("cone near the apex {apex:?} a {a2:?} α {alpha}"),
-        partner: cone(frame(apex, a2, alpha, sc)),
+        what: format!("cone near the apex {apex:?} a {a2:?} slope {slope:?}"),
+        partner: cone(frame(apex, a2, slope, sc)),
         margin: Some(shift * 0.5),
     })
 }
@@ -722,25 +727,26 @@ fn cone_near_tangent(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         return None;
     }
     let g = g / g.norm();
-    let alpha = aperture(rng);
-    let a2 = g * alpha.cos() + n * (alpha.sin() * sign(rng));
+    let slope = aperture(rng);
+    let (s, c) = own_sin_cos(slope);
+    let a2 = g * c + n * (s * sign(rng));
     let shift = sc * offset(rng);
     let apex = q - g * (sc * rng.range(0.3, 2.0) * sign(rng)) + n * shift;
     Some(Pose {
-        what: format!("cone tangent at {q:?}, apex {apex:?} a {a2:?} α {alpha}"),
-        partner: cone(frame(apex, a2, alpha, sc)),
+        what: format!("cone tangent at {q:?}, apex {apex:?} a {a2:?} slope {slope:?}"),
+        partner: cone(frame(apex, a2, slope, sc)),
         margin: Some(shift * 0.5),
     })
 }
 
 fn cone_near_asymptote(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let sc = k.scale;
-    let alpha = aperture(rng);
+    let slope = aperture(rng);
     let lean = offset(rng) * 0.2;
     let beta = if rng.unit() < 0.5 {
-        k.alpha + alpha
+        k.alpha() + slope.half_angle()
     } else {
-        (k.alpha - alpha).abs()
+        (k.alpha() - slope.half_angle()).abs()
     } + lean;
     if !(0.05..core::f64::consts::PI - 0.05).contains(&beta) {
         return None;
@@ -749,8 +755,10 @@ fn cone_near_asymptote(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let apex = k.apex + unit_vec(rng) * (sc * rng.range(0.2, 2.0));
     let lever = 4.0 * reach_of(k).ball().radius();
     Some(Pose {
-        what: format!("cone near the asymptote (lean {lean}) apex {apex:?} a {a2:?} α {alpha}"),
-        partner: cone(frame(apex, a2, alpha, sc)),
+        what: format!(
+            "cone near the asymptote (lean {lean}) apex {apex:?} a {a2:?} slope {slope:?}"
+        ),
+        partner: cone(frame(apex, a2, slope, sc)),
         margin: Some(lean * lever * 0.05),
     })
 }
@@ -773,19 +781,17 @@ fn traceable(k: &Frame, partner: &Surface<f64>) -> bool {
     match *partner {
         Surface::Cylinder { frame, .. } => {
             let axis = frame.axis();
-            (axis.dot(k.a).abs().acos() - k.alpha).abs() > 0.05
+            (axis.dot(k.a).abs().acos() - k.alpha()).abs() > 0.05
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             if !clear(&k.surface(), apex) {
                 return false;
             }
             let beta = axis.dot(k.a).clamp(-1.0, 1.0).acos();
             [beta, core::f64::consts::PI - beta].iter().all(|&b| {
-                (b - (k.alpha + half_angle.get())).abs() > 0.05
-                    && (b - (k.alpha - half_angle.get()).abs()).abs() > 0.05
+                (b - (k.alpha() + slope.half_angle())).abs() > 0.05
+                    && (b - (k.alpha() - slope.half_angle()).abs()).abs() > 0.05
             })
         }
         _ => true,
@@ -820,7 +826,9 @@ enum Outcome {
     Answered,
     /// Answered, and no grid within the budget resolves the section.
     Untraced,
-    Refused(&'static str),
+    Refused(geom_core::Predicate),
+    /// Out of the named cap's work.
+    Spent(&'static str),
 }
 
 /// How far from every degeneracy, in units of [`must_answer`]'s scale,
@@ -852,14 +860,16 @@ pub(super) fn must_answer(scale: f64) -> f64 {
 /// levered by four reach radii. Read from the carriers, not the arm.
 fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
     let lever = 4.0 * reach_of(k).ball().radius();
-    let off_cone = |apex: Point3<f64>, a: Vec3<f64>, alpha: f64, q: Point3<f64>| {
-        let (h, rho) = geom::Line {
-            origin: apex,
-            dir: geom::stated_direction(a),
-        }
-        .height_and_distance(q);
-        (rho * alpha.cos() - h.abs() * alpha.sin()).abs()
-    };
+    let off_cone =
+        |apex: Point3<f64>, a: Vec3<f64>, slope: geom::ConeSlope<f64>, q: Point3<f64>| {
+            let (h, rho) = geom::Line {
+                origin: apex,
+                dir: geom::stated_direction(a),
+            }
+            .height_and_distance(q);
+            let (s, c) = own_sin_cos(slope);
+            (rho * c - h.abs() * s).abs()
+        };
     match *partner {
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
@@ -871,43 +881,36 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
             .distance(k.apex)
                 - radius.get())
             .abs();
-            let aperture = (d.dot(k.a).abs().acos() - k.alpha).abs() * lever;
+            let aperture = (d.dot(k.a).abs().acos() - k.alpha()).abs() * lever;
             apex.min(aperture)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let a2 = axis.normalize();
-            let apexes = off_cone(k.apex, k.a, k.alpha, apex).min(off_cone(
-                apex,
-                a2,
-                half_angle.get(),
-                k.apex,
-            ));
+            let apexes =
+                off_cone(k.apex, k.a, k.slope, apex).min(off_cone(apex, a2, slope, k.apex));
             let beta = a2.dot(k.a).clamp(-1.0, 1.0).acos();
             let directions = if a2.cross(k.a).norm() < 1e-12 {
-                if half_angle.get() == k.alpha {
+                if slope.get() == k.slope.get() {
                     f64::INFINITY
                 } else {
-                    (half_angle.get() - k.alpha).abs() * lever
+                    (slope.half_angle() - k.alpha()).abs() * lever
                 }
             } else {
                 [beta, core::f64::consts::PI - beta]
                     .iter()
                     .flat_map(|&b| {
                         [
-                            (b - (k.alpha + half_angle.get())).abs(),
-                            (b - (k.alpha - half_angle.get()).abs()).abs(),
+                            (b - (k.alpha() + slope.half_angle())).abs(),
+                            (b - (k.alpha() - slope.half_angle()).abs()).abs(),
                         ]
                     })
                     .fold(f64::INFINITY, f64::min)
                     * lever
             };
-            let planes =
-                off_asymptotic_planes((k.apex, k.a, k.alpha), (apex, a2, half_angle.get())).min(
-                    off_asymptotic_planes((apex, a2, half_angle.get()), (k.apex, k.a, k.alpha)),
-                );
+            let planes = off_asymptotic_planes((k.apex, k.a, k.slope), (apex, a2, slope)).min(
+                off_asymptotic_planes((apex, a2, slope), (k.apex, k.a, k.slope)),
+            );
             apexes.min(directions).min(planes)
         }
         _ => f64::INFINITY,
@@ -925,12 +928,12 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
 /// doubly. Parallel axes give no such direction but at one aperture, the
 /// plane conic.
 fn off_asymptotic_planes(
-    (ax, a, alpha): (Point3<f64>, Vec3<f64>, f64),
-    (ay, b, beta): (Point3<f64>, Vec3<f64>, f64),
+    (ax, a, alpha): (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>),
+    (ay, b, beta): (Point3<f64>, Vec3<f64>, geom::ConeSlope<f64>),
 ) -> f64 {
     let (e1, e2) = a.orthonormal_basis();
-    let (sa, ca) = alpha.sin_cos();
-    let (sb, cb) = beta.sin_cos();
+    let (sa, ca) = own_sin_cos(alpha);
+    let (sb, cb) = own_sin_cos(beta);
     // `v(θ)·b = c0 + r·cos(θ − φ)` round `x`'s generators.
     let c0 = ca * a.dot(b);
     let (x1, x2) = (sa * e1.dot(b), sa * e2.dot(b));
@@ -959,12 +962,6 @@ fn off_asymptotic_planes(
 /// only its value with [`CHART_ROUNDING`].
 pub(super) const DECIDED_SLACK: f64 = 64.0;
 
-/// A chart's precision floor: the representation, not the band, cannot
-/// resolve the pose, and any pose may refuse it.
-fn precision_floor(row: &str) -> bool {
-    row.ends_with("_precision")
-}
-
 /// A partner's ruling chart, read off its carrier.
 fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
     match *surface {
@@ -974,11 +971,11 @@ fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-            cone(frame(apex, axis.normalize(), half_angle.get(), scale))
+            cone(frame(apex, axis.normalize(), slope, scale))
         }
         _ => unreachable!("the search's partners are cylinders and cones"),
     }
@@ -996,14 +993,14 @@ pub(super) fn traced_mismatches(
 ) -> Vec<String> {
     let &Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone
     else {
         unreachable!("the first carrier is a cone")
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let k = frame(apex, axis.normalize(), half_angle.get(), scale);
+    let k = frame(apex, axis.normalize(), slope, scale);
     against_the_trace(&k, &partner_of(partner, scale), parts, single).unwrap_or_else(|| {
         vec!["no grid within the budget resolves the section on both charts".to_owned()]
     })
@@ -1019,7 +1016,7 @@ fn against_the_trace(
 ) -> Option<Vec<String>> {
     let mut bad = Vec::new();
     let cone = k.surface();
-    let (s, c) = k.alpha.sin_cos();
+    let (s, c) = k.sin_cos();
     let mine = ruled(
         (
             &|u| geom::Line {
@@ -1120,11 +1117,26 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
     let mut bad = Vec::new();
     let (parts, single) = match &sec {
         Section::Components { parts, single } => (parts.clone(), *single),
-        Section::Tangent(name) => {
-            if !matches!(back, Section::Tangent(_)) {
+        // A sweep out of cells is owed an answer where a tangency is ruled
+        // out, as a refusal at the band is.
+        Section::Spent(cap) => {
+            let name = cap.cap().name();
+            if !matches!(back, Section::Tangent(_) | Section::Spent(_)) {
+                bad.push(format!("one order R-spent, the other {back:?}"));
+            }
+            if clear >= must_answer(k.scale) {
+                bad.push(format!(
+                    "{clear:.3e} m off every degeneracy ({:.1e} of the must-answer floor), out of {name}",
+                    clear / must_answer(k.scale)
+                ));
+            }
+            return (Outcome::Spent(name), bad);
+        }
+        &Section::Tangent(name) => {
+            if !matches!(back, Section::Tangent(_) | Section::Spent(_)) {
                 bad.push(format!("one order R-tan, the other {back:?}"));
             }
-            if clear >= must_answer(k.scale) && !precision_floor(name) && !region_cut(name) {
+            if clear >= must_answer(k.scale) && !region_cut(name) {
                 bad.push(format!(
                     "{clear:.3e} m off every degeneracy ({:.1e} of the must-answer floor), refused {name}",
                     clear / must_answer(k.scale)
@@ -1162,7 +1174,12 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
             }
             return (Outcome::Answered, bad);
         }
-        other => return (Outcome::Refused("other"), vec![format!("{other:?}")]),
+        other => {
+            return (
+                Outcome::Refused(geom_core::UNNAMED_PREDICATE),
+                vec![format!("{other:?}")],
+            );
+        }
     };
     match &back {
         Section::Components {
@@ -1235,7 +1252,7 @@ fn the_general_pose_cone_rows_agree_with_the_traced_section() {
     let mut failures = Vec::new();
     for (name, poser) in ARMS {
         let mut tally = std::collections::BTreeMap::<String, usize>::new();
-        let mut farthest = std::collections::BTreeMap::<&str, f64>::new();
+        let mut farthest = std::collections::BTreeMap::<geom_core::Predicate, f64>::new();
         let mut done = 0;
         while done < fuzz::scaled(12) {
             let k = random_frame(&mut rng);
@@ -1247,6 +1264,7 @@ fn the_general_pose_cone_rows_agree_with_the_traced_section() {
             let key = match outcome {
                 Outcome::Answered => "answered".to_owned(),
                 Outcome::Untraced => "answered, untraced".to_owned(),
+                Outcome::Spent(cap) => format!("R-spent {cap}"),
                 Outcome::Refused(row) => {
                     // The farthest a refusal stood off every degeneracy,
                     // as a share of the must-answer floor.
@@ -1262,8 +1280,8 @@ fn the_general_pose_cone_rows_agree_with_the_traced_section() {
             *tally.entry(key).or_default() += 1;
             for b in bad {
                 failures.push(format!(
-                    "{name}: cone apex {:?} axis {:?} α {} scale {}; {}, margin {:?}: {b}",
-                    k.apex, k.a, k.alpha, k.scale, pose.what, pose.margin
+                    "{name}: cone apex {:?} axis {:?} slope {:?} scale {}; {}, margin {:?}: {b}",
+                    k.apex, k.a, k.slope, k.scale, pose.what, pose.margin
                 ));
             }
         }
@@ -1290,15 +1308,13 @@ fn json_vec(v: Vec3<f64>) -> String {
 
 fn json_surface(s: &Surface<f64>) -> String {
     match *s {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             format!(
-                r#"{{"kind": "cone", "apex": {}, "axis": {}, "half_angle": {:e}}}"#,
+                r#"{{"kind": "cone", "apex": {}, "axis": {}, "slope": {:e}}}"#,
                 json_point(apex),
                 json_vec(axis),
-                half_angle.get()
+                slope.get()
             )
         }
         Surface::Cylinder { frame, radius, .. } => {
@@ -1340,6 +1356,7 @@ pub(super) fn dump_line(
             format!(r#"{{"parts": [{}], "single": {single}}}"#, parts.join(", "))
         }
         Section::Tangent(name) => format!("\"R-tan {name}\""),
+        Section::Spent(cap) => format!("\"R-spent {}\"", cap.cap().name()),
         other => format!("\"{}\"", format!("{other:?}").replace('"', "")),
     };
     format!(
@@ -1403,7 +1420,12 @@ fn agrees(k: &Frame, pose: &Pose) -> Outcome {
 /// witnesses — and which refuses at some `ε`: [`agrees`], and a
 /// refusal at this run's says so by name.
 fn answers_or_stands_down(k: &Frame, pose: &Pose) {
-    if let Outcome::Refused(row) = agrees(k, pose) {
+    let stood = match agrees(k, pose) {
+        Outcome::Refused(row) => Some(row.to_string()),
+        Outcome::Spent(cap) => Some(cap.to_owned()),
+        Outcome::Answered | Outcome::Untraced => None,
+    };
+    if let Some(row) = stood {
         test_utils::vacuity::stood_down(
             &pose.what,
             &format!(
@@ -1432,13 +1454,13 @@ fn a_parallel_needle_pokes_a_loop_narrower_than_a_column() {
     let k = frame(
         Point3::new(-1.2242364198117168, 2.6908604663467344, 2.2697869874119023),
         Vec3::new(-0.7766578854319418, 0.6257266832420425, 0.07258544534062752),
-        0.9780387075993603,
+        geom::ConeSlope::fixture_half_angle(0.9780387075993603),
         3.480389269348853,
     );
     let partner = cone(frame(
         Point3::new(3.1463864208946175, 3.8911479163575393, -1.0672946609789895),
         k.a,
-        0.0547163656830942,
+        geom::ConeSlope::fixture_half_angle(0.0547163656830942),
         k.scale,
     ));
     answers_or_stands_down(&k, &generic("parallel cone (0x9241…)", partner));
@@ -1457,13 +1479,13 @@ fn an_antiparallel_wide_cone_takes_a_loop_narrower_than_a_column() {
             -0.8366754476210794,
             0.41251911655316803,
         ),
-        0.0641900968100325,
+        geom::ConeSlope::fixture_half_angle(0.0641900968100325),
         2.0304779108234405,
     );
     let partner = cone(frame(
         Point3::new(0.07693663316657151, 2.32856615980017, -3.306580468032254),
         k.a * -1.0,
-        1.0732269008406512,
+        geom::ConeSlope::fixture_half_angle(1.0732269008406512),
         k.scale,
     ));
     answers_or_stands_down(&k, &generic("parallel cone (0xc70e…)", partner));
@@ -1481,13 +1503,13 @@ fn a_tilted_needle_pokes_a_loop_narrower_than_a_column() {
             0.3281324536304198,
             -0.8121798518451596,
         ),
-        0.9443691848509118,
+        geom::ConeSlope::fixture_half_angle(0.9443691848509118),
         1.01447310159946,
     );
     let partner = cone(frame(
         Point3::new(-0.8756810204060506, -0.2863071260418617, 0.5783643361779968),
         Vec3::new(0.6388220151868295, -0.6278931744885514, 0.44458586835765235),
-        0.08454365565732458,
+        geom::ConeSlope::fixture_half_angle(0.08454365565732458),
         k.scale,
     ));
     answers_or_stands_down(&k, &generic("tilted cone (0x36a1…)", partner));
@@ -1507,7 +1529,7 @@ fn a_needle_through_a_wall_cuts_a_loop_thinner_than_a_row() {
             0.026245568556438097,
             -0.8759574884833591,
         ),
-        0.07597174100034275,
+        geom::ConeSlope::fixture_half_angle(0.07597174100034275),
         114.1474179272722,
     );
     let partner = cylinder(
@@ -1534,7 +1556,7 @@ fn a_wall_near_the_aperture_refuses_no_fold_past_the_floor() {
             -0.6852549429731327,
             -0.655250282691121,
         ),
-        0.27630426497190785,
+        geom::ConeSlope::fixture_half_angle(0.27630426497190785),
         29.79211117877402,
     );
     let partner = cylinder(
@@ -1567,7 +1589,7 @@ fn a_wall_nearer_the_aperture_refuses_its_representation_not_a_fold() {
     let k = frame(
         Point3::new(0.9220795969198994, -3.8241686060474565, 4.924470233870227),
         Vec3::new(0.5665416119527679, -0.49198096939102726, 0.6610486575759947),
-        0.8782954678083735,
+        geom::ConeSlope::fixture_half_angle(0.8782954678083735),
         6.214184894696136,
     );
     let partner = cylinder(
@@ -1598,7 +1620,7 @@ fn a_wide_cone_near_the_aperture_refuses_its_representation_not_a_fold() {
             -0.3147809720688025,
             -0.9487398889221541,
         ),
-        1.1995092385461592,
+        geom::ConeSlope::fixture_half_angle(1.1995092385461592),
         18.981826263359,
     );
     let partner = cylinder(
@@ -1625,7 +1647,7 @@ fn a_flat_cone_past_the_aperture_refuses_its_representation_not_a_fold() {
     let k = frame(
         Point3::new(-5.404455156173022, 6.3323224617304055, -0.7173140731405656),
         Vec3::new(0.7861875149531873, -0.3410594955141161, -0.515351930093784),
-        1.3018342060975998,
+        geom::ConeSlope::fixture_half_angle(1.3018342060975998),
         6.406465737516798,
     );
     let partner = cylinder(
@@ -1654,13 +1676,13 @@ fn an_apex_by_a_tangent_plane_at_infinity_refuses_the_asymptote() {
     let k = frame(
         Point3::new(-23.1811895614227, 36.55607444236934, 31.611920273293805),
         Vec3::new(0.3979800335094433, 0.36674621230039406, 0.8408977991950847),
-        0.17576210990764,
+        geom::ConeSlope::fixture_half_angle(0.17576210990764),
         68.12699269259281,
     );
     let partner = cone(frame(
         Point3::new(-84.12143124448805, -37.638052089923974, 18.760784823979204),
         Vec3::new(0.7541113454665372, 0.5683166465450292, -0.32913867578645545),
-        1.3624890584925424,
+        geom::ConeSlope::fixture_half_angle(1.3624890584925424),
         k.scale,
     ));
     let clear = clear_of(&k, &partner.surface);
@@ -1683,7 +1705,7 @@ fn a_wall_by_a_generator_with_a_close_fold_pair_refuses_its_representation() {
     let k = frame(
         Point3::new(-2.609741815146366, 3.2782193258260204, 3.2082599255876882),
         Vec3::new(-0.7253581497355058, 0.20710007646723827, 0.6564793316925884),
-        1.0661581755130216,
+        geom::ConeSlope::fixture_half_angle(1.0661581755130216),
         10.093963919997702,
     );
     let partner = cylinder(
@@ -1724,13 +1746,13 @@ fn a_needle_by_an_apex_with_a_root_past_the_half_turn_refuses_its_representation
             -0.36045557775128784,
             0.6568802088328505,
         ),
-        0.42807173332581183,
+        geom::ConeSlope::fixture_half_angle(0.42807173332581183),
         6.385682302301973,
     );
     let partner = cone(frame(
         Point3::new(-3.254792372349779, -2.8168292596737783, 8.469314693292194),
         Vec3::new(0.10084839967860032, -0.4412079243489156, 0.8917203416845366),
-        0.05318633425268832,
+        geom::ConeSlope::fixture_half_angle(0.05318633425268832),
         k.scale,
     ));
     agrees(
@@ -1759,7 +1781,7 @@ fn far_loops_along_a_generator_are_witnessed_on_both_carriers() {
             0.18085875974150137,
             -0.7300342338175412,
         ),
-        0.1976598600240478,
+        geom::ConeSlope::fixture_half_angle(0.1976598600240478),
         10.095503538065289,
     );
     let partner = cylinder(
@@ -1793,7 +1815,7 @@ fn a_needle_by_a_tangent_wall_reads_one_loop_once_its_strips_are_certified() {
     let k = frame(
         Point3::new(1.6746122268362504, 2.3879445553066465, 2.2105850668630107),
         Vec3::new(-0.5090458070579811, 0.5273353750005444, -0.6802865341822694),
-        0.05682130246444809,
+        geom::ConeSlope::fixture_half_angle(0.05682130246444809),
         2.8132633005687366,
     );
     let q = Point3::new(1.1502064488726855, 2.940870688940655, 1.4186465344299397);
@@ -1828,7 +1850,7 @@ fn turned(about: &Frame, x: &Frame, angle: f64) -> Frame {
     frame(
         about.apex + turn(x.apex - about.apex),
         turn(x.a),
-        x.alpha,
+        x.slope,
         x.scale,
     )
 }
@@ -1846,13 +1868,13 @@ fn turned_needles_put_their_loops_between_columns() {
     let wide = frame(
         Point3::new(-1.2242364198117168, 2.6908604663467344, 2.2697869874119023),
         Vec3::new(-0.7766578854319418, 0.6257266832420425, 0.07258544534062752),
-        0.9780387075993603,
+        geom::ConeSlope::fixture_half_angle(0.9780387075993603),
         3.480389269348853,
     );
     let needle = frame(
         Point3::new(3.1463864208946175, 3.8911479163575393, -1.0672946609789895),
         wide.a,
-        0.0547163656830942,
+        geom::ConeSlope::fixture_half_angle(0.0547163656830942),
         wide.scale,
     );
     let n = turned(&wide, &needle, column / 24.0);
@@ -1866,13 +1888,13 @@ fn turned_needles_put_their_loops_between_columns() {
     let wide = frame(
         Point3::new(0.07693663316657151, 2.32856615980017, -3.306580468032254),
         a * -1.0,
-        1.0732269008406512,
+        geom::ConeSlope::fixture_half_angle(1.0732269008406512),
         2.0304779108234405,
     );
     let needle = frame(
         Point3::new(1.7607851645201547, 0.6830273125948181, -1.406044550949951),
         a,
-        0.0641900968100325,
+        geom::ConeSlope::fixture_half_angle(0.0641900968100325),
         wide.scale,
     );
     let n = turned(&wide, &needle, column * 6.0 / 24.0);
@@ -1885,13 +1907,13 @@ fn turned_needles_put_their_loops_between_columns() {
             0.3281324536304198,
             -0.8121798518451596,
         ),
-        0.9443691848509118,
+        geom::ConeSlope::fixture_half_angle(0.9443691848509118),
         1.01447310159946,
     );
     let needle = frame(
         Point3::new(-0.8756810204060506, -0.2863071260418617, 0.5783643361779968),
         Vec3::new(0.6388220151868295, -0.6278931744885514, 0.44458586835765235),
-        0.08454365565732458,
+        geom::ConeSlope::fixture_half_angle(0.08454365565732458),
         wide.scale,
     );
     let n = turned(&wide, &needle, column * 9.0 / 24.0);
@@ -1908,13 +1930,13 @@ fn a_needle_by_an_apex_pokes_a_loop_narrower_than_a_column() {
     let k = frame(
         Point3::new(7.007927717132548, 5.935038939797888, 1.0683566068835955),
         Vec3::new(0.11787840712768272, 0.9498930025192974, 0.28949605333737183),
-        0.8074463415124604,
+        geom::ConeSlope::fixture_half_angle(0.8074463415124604),
         8.895543835409493,
     );
     let partner = cone(frame(
         Point3::new(12.195667561631637, 12.158543985662424, 11.593116202396011),
         Vec3::new(0.4762337488272966, -0.7122064037179582, 0.5157164482358809),
-        0.06739976359492808,
+        geom::ConeSlope::fixture_half_angle(0.06739976359492808),
         k.scale,
     ));
     answers_or_stands_down(
@@ -1936,7 +1958,7 @@ fn a_needle_by_a_wall_pokes_a_loop_between_its_columns() {
     let k = frame(
         Point3::new(-1.9565185656439894, 9.341628564204072, -7.691738381156591),
         Vec3::new(-0.5671111761686662, 0.40442484612043345, 0.717513385035468),
-        0.061487051760289235,
+        geom::ConeSlope::fixture_half_angle(0.061487051760289235),
         9.784580737670684,
     );
     let partner = cylinder(
@@ -1964,7 +1986,7 @@ fn a_needle_by_a_wall_pokes_a_loop_narrower_than_a_column_at_the_tightest_band()
     let k = frame(
         Point3::new(4.02766137773561, 3.3345851995018396, 4.44327040420503),
         Vec3::new(0.7720196820782566, -0.05865340811414651, 0.6328865523933837),
-        0.05343852982314742,
+        geom::ConeSlope::fixture_half_angle(0.05343852982314742),
         4.880615277204269,
     );
     let partner = cylinder(
@@ -1995,7 +2017,7 @@ fn a_root_past_the_half_turn_is_read_where_it_is_reported() {
     let k = frame(
         Point3::new(30.85256699820465, 33.399133183417774, -0.896160576511555),
         Vec3::new(-0.6589461467203804, 0.223172319273962, 0.7183203266177587),
-        0.05136207766015525,
+        geom::ConeSlope::fixture_half_angle(0.05136207766015525),
         48.06445289585905,
     );
     let partner = cylinder(
@@ -2022,7 +2044,7 @@ fn a_root_past_the_half_turn_of_a_wide_cone_is_read_where_it_is_reported() {
     let k = frame(
         Point3::new(5.461730655310266, -0.16590273772749597, -1.2234041130359126),
         Vec3::new(-0.0861167243402746, 0.4366901588111214, -0.895480661425147),
-        0.4771665364737431,
+        geom::ConeSlope::fixture_half_angle(0.4771665364737431),
         8.683318541542752,
     );
     let partner = cylinder(
@@ -2056,7 +2078,7 @@ fn two_wall_loops_passing_within_a_cell_each_hold_a_witness() {
             0.44248548073086597,
             -0.1711387471484936,
         ),
-        1.4466280477228333,
+        geom::ConeSlope::fixture_half_angle(1.4466280477228333),
         756.9589479493708,
     );
     let partner = cylinder(

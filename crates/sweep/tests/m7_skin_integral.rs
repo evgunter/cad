@@ -6,7 +6,7 @@
 //! with a non-unit weight is bitwise RATIONAL, and when this suite was
 //! written `speed_lower_bound` poisoned for ANY rational carrier (the
 //! derivative of a rational B-spline is not a convex combination of any
-//! control net), so the `nurbs_span_meter` margin came back `Invalid`
+//! control net), so the `geom_brep::CertifyRead::NurbsSpanMeter` margin came back `Invalid`
 //! and the body refused at assembly. The measured blast radius was
 //! everything the uniform lane hid: `sweep_body` with ANY curved path
 //! had zero successful callers in the tree, and `loft_body` refused ANY
@@ -21,7 +21,7 @@
 //!
 //! **M7 (rational span meter): Pin 4 has flipped.** The meter grew a
 //! rational arm — a quotient-rule assembly over the homogeneous control
-//! net — so a rational wall no longer refuses at `nurbs_span_meter` on
+//! net — so a rational wall no longer refuses at `geom_brep::CertifyRead::NurbsSpanMeter` on
 //! account of being rational. Pin 4 below now asserts the positive
 //! statement its own retirement condition specified. The drift fix the
 //! first three pins hold is untouched and still the right fix: a
@@ -62,8 +62,23 @@ fn square(h: f64) -> Section {
 /// A loft's walls at the loft's own parameters (v-degree 2), as
 /// `loft_body` builds them.
 fn lofted_geometry(sections: &[Section], places: &[SketchPlane<f64>]) -> LoftGeometry {
-    let params = loft_parameters(sections, places, 2, Tol::witness()).expect("parameters");
-    loft_geometry(sections, places, 2, &params, Tol::witness()).expect("geometry")
+    let params = loft_parameters(
+        sections,
+        places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("parameters");
+    loft_geometry(
+        sections,
+        places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        Tol::witness(),
+    )
+    .expect("geometry")
 }
 
 /// Every weight of every wall, bit-exactly `1.0` — the integral lane's
@@ -377,8 +392,14 @@ fn the_uniform_loft_is_bitwise_unchanged() {
 fn nonuniform_prism_loft_body_matches_the_derived_volume() {
     let sections = [square(1.0), square(1.0), square(1.0)];
     let places = stacked_at(&[0.0, 1.0, 3.0]);
-    let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the non-uniform loft builds");
+    let lofted = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the non-uniform loft builds");
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(
         topo::validate_closed(&lofted.body),
@@ -415,8 +436,14 @@ fn nonuniform_trapezoid_loft_body_is_tier3_valid() {
         &lofted_geometry(&loft_prism_sections(), &places),
         "non-uniform trapezoid loft",
     );
-    let lofted =
-        loft_body::<f64>(&loft_prism_sections(), &places, 2, Tol::witness()).expect("builds");
+    let lofted = loft_body::<f64>(
+        &loft_prism_sections(),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("builds");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(
         topo::validate_geometric(&lofted.body, Tol::witness()),
@@ -525,7 +552,7 @@ fn curved_path_sweep_body_builds_validates_and_brackets_pappus() {
 /// The seam carriers of that swept body are the thing that used to
 /// poison: NURBS iso-curves off the wall. Pinned directly — every one
 /// of them yields a POSITIVE speed lower bound, which is exactly the
-/// `nurbs_span_meter` input that came back `Invalid` before.
+/// `geom_brep::CertifyRead::NurbsSpanMeter` input that came back `Invalid` before.
 #[test]
 fn the_swept_bodys_seam_carriers_meter_positively() {
     let swept = sweep_body::<f64>(
@@ -583,7 +610,7 @@ fn circle_section(r: f64) -> Section {
 /// on its own merits — an arc's weights are not an artifact to be
 /// removed, they *are* the arc — skinned to a genuinely rational wall,
 /// whose seam carrier's `speed_lower_bound` returned the documented
-/// poison, so `nurbs_span_meter` had no metre-per-parameter and
+/// poison, so `geom_brep::CertifyRead::NurbsSpanMeter` had no metre-per-parameter and
 /// escalated at `CertCheck::ParamSpan`.
 ///
 /// The span meter carries a rational arm (a quotient-rule assembly

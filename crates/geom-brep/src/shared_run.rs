@@ -50,11 +50,17 @@
 
 use geom::Line;
 use geom::cover::{Around, Core, Cover};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-/// The predicate the run is decided on, as its refusal names it.
-pub const SHARED_RUN: &str = "contact_tangent_shared_run";
+geom_core::decisions! {
+    /// Whether two faces that touch share a run.
+    pub enum SharedRunRead {
+        /// The faces share a run of some length.
+        Run,
+    }
+}
 
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite
@@ -214,13 +220,14 @@ impl<T: Real> FaceRun<T> {
 }
 
 impl<T: Decide> FaceRun<T> {
-    /// A face's support either way along `dir` from `base`, the locus's
-    /// coordinate along it: a plane's run across a line it holds, or a
+    /// A face's support either way along `dir` from `at`, a point of the
+    /// locus: a plane's run across a line it holds, or a
     /// cylinder's along the axis from a coaxial circle. Exact, so its
     /// enclosure is a point and it states no allowance.
     #[must_use]
-    pub fn of_support(cover: &Cover<T>, dir: Vec3<T>, base: T) -> Self {
-        let (with, against) = (cover.support(dir) - base, cover.support(-dir) + base);
+    pub fn of_support(cover: &Cover<T>, at: Point3<T>, dir: Vec3<T>) -> Self {
+        let (lo, with) = cover.range_along(at, dir);
+        let against = T::zero() - lo;
         Self {
             toward: dir,
             runs: ((with, with), (against, against)),
@@ -1187,9 +1194,9 @@ fn run_on<T: Decide>(
     };
     let (near, near_raw) = at_end(|x| x.0, -T::one());
     let (far, far_raw) = at_end(|x| x.1, T::one());
-    let near = decide_reported("contact_tangent_shared_run", Margin::of(near), band);
-    let far = decide_reported("contact_tangent_shared_run", Margin::of(far), band);
-    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
+    let near = decide_reported(SharedRunRead::Run, Margin::of(near), band);
+    let far = decide_reported(SharedRunRead::Run, Margin::of(far), band);
+    let zero_run = |d: &Result<geom_core::Decided, Escalation<SharedRunRead>>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
         _ if zeros == (true, true) => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),
@@ -1197,7 +1204,7 @@ fn run_on<T: Decide>(
             near: crate::extent::shared_run_lever(near_raw),
             far: crate::extent::shared_run_lever(far_raw),
         })),
-        (Err(_), Err(diag)) => SharedRun::InBand(diag),
+        (Err(_), Err(diag)) => SharedRun::InBand(diag.erased()),
         _ => SharedRun::Straddles,
     }
 }
@@ -2233,8 +2240,8 @@ mod tests {
         let t = across.across;
         shared_run(
             (
-                FaceRun::of_support(a, t, 0.0),
-                FaceRun::of_support(b, t, 0.0),
+                FaceRun::of_support(a, Point3::origin(), t),
+                FaceRun::of_support(b, Point3::origin(), t),
             ),
             &across,
             band(),
@@ -2288,8 +2295,8 @@ mod tests {
         let sides = |a: &Cover<f64>, b: &Cover<f64>| {
             shared_run_by_side(
                 (
-                    FaceRun::of_support(a, t, 0.0),
-                    FaceRun::of_support(b, t, 0.0),
+                    FaceRun::of_support(a, Point3::origin(), t),
+                    FaceRun::of_support(b, Point3::origin(), t),
                 ),
                 &locus,
                 band(),
@@ -2322,8 +2329,8 @@ mod tests {
         );
         let pair = shared_run(
             (
-                FaceRun::of_support(&a, t, 0.0),
-                FaceRun::of_support(&b, t, 0.0),
+                FaceRun::of_support(&a, Point3::origin(), t),
+                FaceRun::of_support(&b, Point3::origin(), t),
             ),
             &locus,
             band(),

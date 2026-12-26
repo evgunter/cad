@@ -49,3 +49,9 @@ explicit optional argument. Then fold `TurnInBand` onto `LeveredTurn`
 (or onto a `T`-generic core of it) once the `Copy` question is
 measured.
 
+## The declarations agree now (2026-12-25, `smooth/recourses`)
+
+Each of the four says "continue smoothly (`tangent`)", or for the seam
+"ending the last step at Start, arriving tangent (`arrives_tangent`)", and
+spells no call. The quotations above are of the old text. The skeleton is
+still written out four times.

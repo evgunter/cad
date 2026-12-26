@@ -37,10 +37,12 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
     VarDecl,
     VarName,
+    Pose2Def,
     PoseDef,
     Radius,
     RoleRead,
@@ -54,6 +56,7 @@ from pncad import (
     Via,
     circle,
     CapEnd,
+    End,
     band,
     band_rim,
     circle_split,
@@ -163,11 +166,8 @@ class TestChute(unittest.TestCase):
         doc = Doc()
         profile = doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in poly]))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        chute = doc.insert(Node.revolve(profile, *axis, Formula.angle_in(270, deg)))
+        axis = Pose2Def.moved("y")
+        chute = doc.insert(Node.revolve(profile, axis, Formula.angle_in(270, deg)))
 
         expected = (1287.0 / 2048.0) * math.pi
         self.assertAlmostEqual(volume_of(doc, chute), expected, delta=1e-12)
@@ -548,14 +548,10 @@ class TestPlateParam(unittest.TestCase):
 
 def y_axis():
     """The profile's own +y through its origin, as a revolve's axis:
-    the `(axis_through, axis_heading)` pair a revolve writes in its
-    profile's own coordinates, splatted into `Node.revolve`. An axis
-    written there cannot leave the profile's plane.
+    a line in the profile's own coordinates, which cannot leave its
+    plane.
     """
-    return (
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
-    )
+    return Pose2Def.moved("y")
 
 
 class TestBracket(unittest.TestCase):
@@ -678,7 +674,7 @@ class TestVase(unittest.TestCase):
         vase = doc.insert(
             Node.revolve(
                 doc.insert(Node.profile(outline)),
-                *y_axis(),
+                y_axis(),
                 Formula.angle_in(360, deg),
             )
         )
@@ -714,7 +710,7 @@ class TestSheave(unittest.TestCase):
         sheave = doc.insert(
             Node.revolve(
                 doc.insert(Node.profile(outline)),
-                *y_axis(),
+                y_axis(),
                 Formula.angle_in(360, deg),
             )
         )
@@ -794,7 +790,7 @@ class TestSnowman(unittest.TestCase):
             .line_to(Start)
         )
         profile = doc.insert(Node.profile(semicircle))
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def waist_height(self):
         return (self.D**2 + self.R1**2 - self.R2**2) / (2 * self.D)
@@ -902,17 +898,16 @@ class TestSnowman(unittest.TestCase):
         self.assertEqual(len(bands), 1)
         pose = ev.face_frame(rolled, bands[0])
         ox, oy, oz = (c.meters for c in pose.origin)
-        # The axis's heading is a quarter turn, whose cosine rounds to
-        # 6.1e-17 rather than 0: the band's centre, at height `oy` on the
-        # axis, sits off it by `cos(turn/4)·|oy|` plus an ulp of `|oy|`.
-        off = (6.2e-17 + sys.float_info.epsilon) * max(abs(oy), 1.0)
+        # The band's centre, at height `oy` on the axis, sits off it by at
+        # most an ulp of `|oy|`: the profile's own y axis is exact.
+        off = sys.float_info.epsilon * max(abs(oy), 1.0)
         for c in (ox, oz):
             self.assertAlmostEqual(c, 0.0, delta=off, msg="the band is centred on the axis")
         self.assertAlmostEqual(oy, self.roll_centre()[1], delta=1e-12)
-        # The axis's direction is the heading's unit vector, each
-        # component within `cos(turn/4)` and an ulp of 1 of the y axis.
+        # The axis's direction is the profile's y axis, each component
+        # within an ulp of 1.
         for got, want in zip((pose.axis[0], abs(pose.axis[1]), pose.axis[2]), (0.0, 1.0, 0.0), strict=True):
-            self.assertAlmostEqual(got, want, delta=6.2e-17 + sys.float_info.epsilon)
+            self.assertAlmostEqual(got, want, delta=sys.float_info.epsilon)
 
 
 # ------------------------------------------------------------------
@@ -941,7 +936,7 @@ def prism_loft(doc, heights):
         (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in pts])), z)
         for pts, z in zip([PRISM_SQUARE, PRISM_TRAPEZOID, PRISM_SQUARE], heights, strict=True)
     ]
-    return doc.insert(Node.loft(*stacked(sections), Formula.count(2)))
+    return doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(2)))
 
 
 def stacked(sections):
@@ -990,7 +985,7 @@ class TestLoftPrism(unittest.TestCase):
             (doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in PRISM_SQUARE])), z)
             for z in (0.0, 1.0, 2.0)
         ]
-        loft = doc.insert(Node.loft(*stacked(sections), Formula.count(3)))
+        loft = doc.insert(Node.loft(*stacked(sections), LoftMatch.in_order(), Formula.count(3)))
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(loft)
         self.assertEqual(caught.exception.kind, "count_out_of_range")
@@ -1620,11 +1615,8 @@ class DieScene:
         )
         sketch = doc.insert(Node.profile(half))
         # The pole axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(sketch, *axis, Formula.angle_in(2.0 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(sketch, axis, Formula.angle_in(2.0 * math.pi, rad)))
 
     def pipped_die(self, doc):
         """The pipped cube: cube ∖ (21 fused balls), one subtract."""
@@ -1949,11 +1941,11 @@ class TestRocker(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(self.BLEND, Center(self.BOSS_C, ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .fillet_arc(self.BLEND, Center(self.HUB_C, ArcSweep.Ccw, (-2.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
             .at((3.0 * m, -1.75 * m))
             .toward(2.0, -0.5)
             .fillet(self.KNEE)
@@ -2085,7 +2077,7 @@ class TestRocker(unittest.TestCase):
         the seam sits on the keel, where `.to(Start)` retrims the entry
         anchor away."""
         self.assertEqual(self.outline().vertex_count, 12)
-        self.assertEqual(self.outline().step_count, 12)
+        self.assertEqual(self.outline().step_count, 14)
 
 
 class TestTable(unittest.TestCase):
@@ -2231,11 +2223,8 @@ class TestHollowring(unittest.TestCase):
             )
         )
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(360, deg)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(360, deg)))
 
     def test_hollowring_matches_the_torus_closed_forms(self):
         doc = Doc()
@@ -2283,7 +2272,7 @@ class TestSDuct(unittest.TestCase):
     the S, at 13 stations, and its note derives the volume it approaches:
     A*L = (2h)^2 * 2R * pi/2, the section's centroid on a planar path
     and the section symmetric about it. The document sweeps along the S
-    itself, two `tangent_arc_to` legs, so that number is the body's
+    itself, two `arc_to(End(...))` legs, so that number is the body's
     exactly (Pappus, leg by leg)."""
 
     H: ClassVar[float] = 0.25
@@ -2298,9 +2287,9 @@ class TestSDuct(unittest.TestCase):
         s = (
             Open.at((0 * m, 0 * m))
             .angle(0 * deg)
-            .tangent_arc_to((r * m, r * m))
+            .arc_to(End((r * m, r * m)))
             .tangent()
-            .tangent_arc_to((2 * r * m, 2 * r * m))
+            .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
         duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -2325,17 +2314,16 @@ class TestKlein(unittest.TestCase):
     the non-orientable stop, as the honest 3-D stand-in — a thin
     3-manifold whose midsurface is the classic immersed Klein bottle.
 
-    Both bodies are here. The scene's top loop is ONE `sweep_body` of
-    an annulus along an interpolant of two tangent arcs; the document
-    sweeps the same annulus along the two arcs themselves, a
-    `Node.path` of two `tangent_arc_to` legs, so its walls are exact
-    tori where the scene's are NURBS through stations.
+    Both bodies are here. The scene's top loop is ONE `path_sweep` of
+    an annulus along two tangent arcs; the document sweeps the same
+    annulus along a `Node.path` of two `arc_to(End(...))` legs, so its
+    walls are the same exact tori.
 
     The bulb is one FULL revolve of one meridian band, and that band
     is the reason this row is interesting: it walks the neck down,
     blends, flares, turns through the wide rim, comes back up the
     inner tube and closes — `.toward`/`.fillet`/`.to`/`.tangent`/
-    `.tangent_arc_to`/`.line` — and every one of those verbs is on the
+    `.arc_to(End(...))`/`.line` — and every one of those verbs is on the
     bound lattice, in an order the lattice admits.
 
     Oracle: the bulb carries no closed form, so this row asserts the
@@ -2388,13 +2376,13 @@ class TestKlein(unittest.TestCase):
             .toward(md["dir"][0], md["dir"][1])
             .to(p(md["g_in"]))
             .tangent()
-            .tangent_arc_to(p(md["h_from_in"]))
+            .arc_to(End(p(md["h_from_in"])))
             .tangent()
             .line((md["z_tube"] - md["rim_z"]) * m)
             .line_to((md["ri"] * m, md["z_tube"] * m))
             .line_to(p(md["h_from_out"]))
             .tangent()
-            .tangent_arc_to(p(md["g_out"]))
+            .arc_to(End(p(md["g_out"])))
             .tangent()
             .fillet((self.RF - half) * m)
             .toward(0.0, 1.0)
@@ -2407,11 +2395,8 @@ class TestKlein(unittest.TestCase):
         md = self.meridian()
         band = doc.insert(Node.profile(self.band(md)))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(band, *axis, Formula.angle_in(2 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(band, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def annulus(self, doc):
         md = self.meridian()
@@ -2425,8 +2410,8 @@ class TestKlein(unittest.TestCase):
         the bottle's axis on a 90 degree one bending right, each of
         radius RLOOP. `legs` is how many of the two to draw."""
         r = self.RLOOP
-        over = Open.at((0 * m, 0 * m)).angle(0 * deg).tangent_arc_to((-r * m, r * m))
-        return over.end() if legs == 1 else over.tangent().tangent_arc_to((-2 * r * m, 0 * m)).end()
+        over = Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((-r * m, r * m)))
+        return over.end() if legs == 1 else over.tangent().arc_to(End((-2 * r * m, 0 * m))).end()
 
     def loop(self, doc, legs=2):
         """The annulus swept along the spine. Heading `0` puts the
@@ -2542,11 +2527,8 @@ class TestBudfillet(unittest.TestCase):
         )
         profile = doc.insert(Node.profile(meridian))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        axis = Pose2Def.moved("y")
+        return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
     def test_three_curved_rims_roll_in_the_scenes_two_calls(self):
         doc = Doc()
@@ -2650,7 +2632,7 @@ def teapot_axis():
 def fully_revolved(doc, axis, meridian):
     """One full turn of `meridian` about `axis`."""
     profile = doc.insert(Node.profile(meridian))
-    return doc.insert(Node.revolve(profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+    return doc.insert(Node.revolve(profile, axis, Formula.angle_in(2 * math.pi, rad)))
 
 
 # The slow set: rows that run at the nightly (CAD_PY_SLOW=1) and not on
@@ -2959,7 +2941,7 @@ class TestTeapot(unittest.TestCase):
                 )
             )
         (first, _), then = profiles[0], profiles[1:]
-        return doc.insert(Node.loft(first, then, Formula.count(3)))
+        return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
     def mouth_segment(self, ev, node, bands):
         """The mouth disc's index among the revolve's `Band` faces,
@@ -3010,7 +2992,7 @@ class TestTeapot(unittest.TestCase):
 
         # ---- the vessel: one revolve, two hollows ----
         vessel = doc.insert(Node.profile(self.vessel_meridian()))
-        pot = doc.insert(Node.revolve(vessel, *axis, Formula.angle_in(2 * math.pi, rad)))
+        pot = doc.insert(Node.revolve(vessel, axis, Formula.angle_in(2 * math.pi, rad)))
         ev = evaluate(doc)
         bands = self.in_program_order(
             doc, vessel, pot, band, self.seg_faces(ev, pot, SegTag.Band)
@@ -3029,7 +3011,7 @@ class TestTeapot(unittest.TestCase):
 
         # ---- the lid: three rims, by name ----
         lid_profile = doc.insert(Node.profile(self.lid_meridian()))
-        sharp = doc.insert(Node.revolve(lid_profile, *axis, Formula.angle_in(2 * math.pi, rad)))
+        sharp = doc.insert(Node.revolve(lid_profile, axis, Formula.angle_in(2 * math.pi, rad)))
         ev = evaluate(doc)
         rims = self.in_program_order(doc, lid_profile, sharp, band_rim, self.rim_edges(ev, sharp))
         self.assertEqual(len(rims), 6, "an annular profile mints one rim per vertex")
@@ -3701,11 +3683,8 @@ class TestMeshCrossCheck(unittest.TestCase):
         doc = Doc()
         profile = doc.insert(Node.polygon([(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in poly]))
         # The axis is the profile's own +y.
-        axis = (
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
-        )
-        chute = doc.insert(Node.revolve(profile, *axis, Formula.angle_in(270, deg)))
+        axis = Pose2Def.moved("y")
+        chute = doc.insert(Node.revolve(profile, axis, Formula.angle_in(270, deg)))
 
         body = evaluate(doc).value(chute).body()
         body.validate()
@@ -4102,7 +4081,8 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
                 "assemble", "assertion", "bolt_circle", "chamfer",
-                "circular_pattern", "clearance", "datum", "drawn_profile",
+                "circular_pattern", "clearance", "datum", "draft",
+                "drawn_profile",
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
@@ -4229,7 +4209,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
             # joined it at LIB-G17 for the same reason: the recipe door
             # crossed as `Node.shell` (`tests/test_shell.py` is the
             # positive form), the two plain-body kernel verbs did not.
-            "chamfer_edges", "shell", "shell_open",
+            #
+            # `draft_faces` stands with them: the recipe door is
+            # `Node.draft` (`tests/test_draft.py`), and the plain-body
+            # verb does not cross.
+            "chamfer_edges", "draft_faces", "shell", "shell_open",
         ]:
             with self.subTest(door=door):
                 self.assertFalse(hasattr(pncad, door), f"{door} is now bound")
@@ -4255,9 +4239,11 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # positive form. `member_budget` joined with the run's member
         # budget, the one `EvalOptions` field besides the seam that a
         # caller states: running out is `Evaluation.exhausted`.
+        # `work_factor` is what each question may spend, and a node
+        # that ran out says so on `EvaluationError.capped`.
         self.assertEqual(
             list(inspect.signature(evaluate).parameters),
-            ["doc", "resolver", "prior", "cancel", "member_budget"],
+            ["doc", "resolver", "prior", "cancel", "member_budget", "work_factor"],
         )
         with self.assertRaises(TypeError):
             evaluate(Doc(), None)

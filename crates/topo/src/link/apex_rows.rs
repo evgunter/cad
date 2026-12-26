@@ -362,6 +362,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                     circle: false,
                     bend: Vec3::zero(),
                 },
+                ends: None,
             };
             FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
                 .expect("a half-plane")
@@ -428,6 +429,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
             along: UnitVec3::squared(a),
             reach: ex(0.2),
             edge: lip,
+            ends: None,
         };
         FaceSector::tangent(surface, sense, m, p, fan, band()).expect("a half-plane")
     };
@@ -819,7 +821,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2], spur| {
             TangentPiece::Apex(ApexLobe {
                 cone: crate::sector_face::ConeApex {
-                    half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
                     ..cone(p, geom_brep::FaceSense::AGAINST)
                 },
                 carrier: k,

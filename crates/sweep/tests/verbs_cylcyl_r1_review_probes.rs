@@ -27,10 +27,7 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -233,30 +230,30 @@ fn externally_tangent_walls_touch_at_every_op() {
     );
 }
 
-/// **Each answering crossed pose's guards**, `(ε, half-width)`: four
+/// **Each answering crossed pose's guards**, `(ε row, half-width)`: four
 /// times the widest volume half-width its three ops measured at each ε.
 /// A regression guard, not a soundness claim: the resolution's ceiling
 /// is hundreds of times wider or more. The no-edge-event lens refuses at the
 /// frontier, so it has none, and an answer there is held to the ceiling
 /// alone.
 ///
-/// | pose | 1e-6 | 1e-9 | 1e-12 |
+/// | pose | 1e-6 | 1e-9 | least ε |
 /// |---|---|---|---|
 /// | perpendicular unequal radii | 2.1e-6 | 3.5e-9 | 4.0e-11 |
-/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 5.6e-11 |
-/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 4.1e-12 |
-const CROSSED_GUARDS: &[(&str, &[(f64, f64)])] = &[
+/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 4.7e-11 |
+/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 3.6e-12 |
+const CROSSED_GUARDS: &[(&str, &[(&str, f64)])] = &[
     (
         "perpendicular unequal radii",
-        &[(1e-6, 8.6e-6), (1e-9, 1.5e-8), (1e-12, 1.7e-10)],
+        &[("1e-6", 8.6e-6), ("1e-9", 1.5e-8), ("least", 1.7e-10)],
     ),
     (
         "skew axes, crossing walls",
-        &[(1e-6, 2.0e-5), (1e-9, 3.5e-8), (1e-12, 2.3e-10)],
+        &[("1e-6", 2.0e-5), ("1e-9", 3.5e-8), ("least", 1.9e-10)],
     ),
     (
         "tall thin through short fat",
-        &[(1e-6, 2.4e-6), (1e-9, 7.0e-10), (1e-12, 1.7e-11)],
+        &[("1e-6", 2.4e-6), ("1e-9", 7.0e-10), ("least", 1.5e-11)],
     ),
 ];
 
@@ -609,18 +606,21 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
         .unwrap()
         .to(Point2::new(w, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(-1.0, 0.0, tol)
         .unwrap()
         .to(Point2::new(w / 2.0, h), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(0.0, -1.0, tol)
         .unwrap()
         .to(Point2::new(0.0, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .to(profile::Start, tol)
@@ -629,17 +629,10 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let prof = Profile::new(plane, vec![outline.into()])
         .validate(tol)
         .unwrap();
-    extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: thick,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&prof, Extrusion::straight(thick, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// The D5 trap stays closed through the PUBLIC boolean door: the

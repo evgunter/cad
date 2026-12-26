@@ -17,6 +17,17 @@ use pncad::geom_core::{Band, Lever, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use pncad::profile::SketchPlane;
 
 const TURNS: f64 = 0.4;
+
+pncad::geom_core::decisions! {
+    /// What this program decides itself: a refusal names the variant.
+    enum Asked {
+        /// A tangent has a direction.
+        Tangent,
+        /// The start frame turns onto its tangent.
+        Start,
+    }
+}
+
 fn main() {
     let tol = Tol::witness();
     // Every volume below is read at 1.024e-6 m — 1024·ε at this
@@ -37,14 +48,14 @@ fn main() {
     // 1. The start frame, as a user writes it: the world frame at the
     // path's start, turned onto its start tangent by the least turn.
     let band = Band::linear(tol).expect("band");
-    let unit = |v: Vec3<f64>| UnitVec3::new(v, "example_tangent", band);
+    let unit = |v: Vec3<f64>| UnitVec3::new(v, Asked::Tangent, band);
     let (p, tau) = path.ders1(t0);
     let place = SketchPlane::from_frame(
         RigidMotion::axes_xy(p)
             .turned_onto(
                 unit(tau).expect("a tangent"),
                 Lever::session_box(),
-                "example_start",
+                Asked::Start,
                 band,
                 tol,
             )
@@ -89,7 +100,7 @@ fn main() {
             .turned_onto(
                 -UnitVec3::exact_z(),
                 Lever::session_box(),
-                "example_start",
+                Asked::Start,
                 band,
                 tol
             )
@@ -106,7 +117,7 @@ fn main() {
         .turned_onto(
             -UnitVec3::exact_z(),
             Lever::session_box(),
-            "example_start",
+            Asked::Start,
             band,
             tol
         )
@@ -119,7 +130,7 @@ fn main() {
         let r = world.turned_onto(
             unit(t).expect("a tangent"),
             Lever::session_box(),
-            "example_start",
+            Asked::Start,
             band,
             tol,
         );
@@ -156,7 +167,14 @@ fn main() {
         })
         .collect();
     let sections: Vec<_> = (0..stations).map(|_| section.clone()).collect();
-    let loft = pncad::sweep::loft_body::<f64>(&sections, &places, 3, tol).expect("loft");
+    let loft = pncad::sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        3,
+        tol,
+    )
+    .expect("loft");
     let ml = pncad::topo::mass_properties(
         &pncad::topo::finish(topo::Built::of(pncad::topo::Body::clone(&loft.body)), tol)
             .expect("the measured body passes tier 3"),

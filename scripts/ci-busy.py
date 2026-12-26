@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""CI's mode, `normal`, `mindful` or `busy`: the switch, and what says to move it.
+"""CI's mode, `normal`, `mindful` or `busy`: the switch, and what says to move it;
+and the alarm on how long a pull request's gate takes.
 
     scripts/ci-busy.py status [--stdin]        print the mode, of this checkout's
                                                closure.yml or of one on stdin
@@ -9,13 +10,16 @@
                                                the runners asked for, and what nobody
                                                holding back would have asked for (24 h)
     scripts/ci-busy.py nightly                 the nightly's alarm on a mode left on
+    scripts/ci-busy.py latency --limit M [--hours H]
+                                               red if the PR runs that did work took
+                                               more than M minutes at the median (24 h)
     scripts/ci-busy.py --selftest
 
-What programs do in each mode is in `memories/orchestration-model.md`, "CI's
-mode". Of the workflows only `closure.yml` reads it: in busy mode it runs
-nothing. The switch is one word in the `if:` of its test job, because GitHub
-decides that `if:` before the job has a runner: a file of its own could only
-be read by a job that had already waited for one. A `pull_request` run takes
+What programs do in each mode is in `docs/prompts/ci-and-merging.md`, "Runners".
+Of the workflows only `closure.yml` reads it: in busy mode it runs nothing.
+The switch is one word in the `if:` of its test job, because GitHub decides
+that `if:` before the job has a runner: a file of its own could only be read
+by a job that had already waited for one. A `pull_request` run takes
 the workflow from the PR's merge with its base, so a flip on main reaches
 every run created after it, with no merge of main into the branch. A run
 created before the flip reads main's word again once it has a runner, and
@@ -34,6 +38,13 @@ runs that were skipped or stood down, each at the mean of those that ran. It
 cannot see a change verified locally instead of on CI, and reads low by those.
 `merge-ref.yml` is left out (nearly half of all runs, and 2 runner-hours a day),
 and so is a workflow that this checkout does not have.
+
+`latency` reads the runs of `ci.yml` that ended green or red, from creation to
+their last update, the wait for runners included. A draft PR's run does nothing
+and ends in a minute; `ci.yml`'s `run-name` marks it, and it is left out. A run
+that a push cancelled is left out too, so the median reads a little low. A PR
+that changes only docs runs only `lint`, so a day of many such PRs reads low as
+well.
 """
 
 import argparse
@@ -49,14 +60,16 @@ import sys
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "evgunter/cad")
 WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github/workflows/closure.yml"
+GATE = WORKFLOW.with_name("ci.yml")
+# How GATE names a draft's run: the words before the pull request's title.
+DRAFT_NAME_RE = re.compile(r"^run-name: .*\.draft && format\('([^'{]+)\{0\}', ", re.M)
 WORDS = ("normal", "mindful", "busy")
 SWITCH_RE = re.compile(rf"^(    if: .*&& ')({'|'.join(WORDS)})(' != 'busy')$", re.M)
 
-# The nightly's bar: with nine jobs in ten on a runner inside this many
-# minutes over the last day, nothing was queueing and the mode is only
-# costing coverage. p90 and not the median, so that one bad evening in an
-# otherwise quiet day still counts as a queue.
-LIGHT_P90_MIN = 10
+# With nine jobs in ten on a runner inside this many minutes, nothing queues.
+# While anything does, a mode stays on. p90 and not the median, so that one bad
+# evening in an otherwise quiet day still counts as a queue.
+NO_QUEUE_P90_MIN = 2
 # Runs read, evenly spaced over the window: one API call each, and an Actions
 # token has 1,000 an hour for the whole repository.
 SAMPLE = 120
@@ -120,22 +133,31 @@ def p90(waits: list[float]) -> float:
     return sorted(waits)[min(len(waits) - 1, int(0.9 * len(waits)))]
 
 
+def queued(waits: list[float]) -> bool:
+    """Whether PR jobs queued at all, at the minute that `summary` prints."""
+    return bool(waits) and round(p90(waits)) > NO_QUEUE_P90_MIN
+
+
 def busy_verdict(waits: list[float]) -> tuple[int, str]:
     """The nightly's exit code and line in busy mode, from a day's waits."""
     if not waits:
         return 1, "CI is in busy mode and no PR CI job ran in the last day: go to mindful"
     line = f"CI is in busy mode; {summary(waits)}"
-    if p90(waits) < LIGHT_P90_MIN:
-        return 1, f"{line}. That is no queue (p90 under {LIGHT_P90_MIN} min): go to mindful"
+    if not queued(waits):
+        return 1, f"{line}. That is no queue (p90 of {NO_QUEUE_P90_MIN} min or less): go to mindful"
     return 0, f"{line}. Closure tests are not running on PRs"
 
 
-def mindful_verdict(asked: float, wanted: float) -> tuple[int, str]:
-    """The same in mindful mode, from the day's demand."""
+def mindful_verdict(asked: float, wanted: float, read_waits) -> tuple[int, str]:
+    """The same in mindful mode, from the day's demand and, only where the
+    runners would have kept up with that, its waits."""
     line = f"CI is in mindful mode; {demand_summary(asked, wanted)}"
-    if round(wanted) <= KEEPS_UP:
-        return 1, f"{line}. The runners keep up with that ({KEEPS_UP} or fewer): go to normal"
-    return 0, f"{line}. The runners keep up with {KEEPS_UP}"
+    if round(wanted) > KEEPS_UP:
+        return 0, f"{line}. The runners keep up with {KEEPS_UP}"
+    line += f". The runners keep up with that ({KEEPS_UP} or fewer)"
+    if queued(waits := read_waits()):
+        return 0, f"{line}, but {summary(waits)}: stay while anything queues"
+    return 1, f"{line} and nothing queued: go to normal"
 
 
 def summary(waits: list[float]) -> str:
@@ -281,6 +303,39 @@ def measured_demand(hours: int, until: dt.datetime) -> tuple[dt.datetime, float,
     return start + dt.timedelta(hours=LOOKBACK_H + first), used, wanted
 
 
+def draft_name(text: str) -> str:
+    found = DRAFT_NAME_RE.findall(text)
+    if len(found) != 1:
+        raise SystemExit(f"ci-busy: {GATE.name}'s run-name no longer marks a draft's run")
+    return found[0]
+
+
+def latency_verdict(runs: list[dict], draft: str, limit: float, hours: float) -> tuple[int, str]:
+    """The alarm's exit code and line, from every run of GATE in the window."""
+    ended = [r for r in runs if r["event"] == "pull_request"
+             and r["conclusion"] in ("success", "failure")]
+    worked = [(when(r["updated_at"]) - when(r["created_at"])).total_seconds() / 60
+              for r in ended if not r["display_title"].startswith(draft)]
+    empty = len(ended) - len(worked)
+    if not worked:
+        return 0, f"no PR run did any work in the last {hours:g} h ({empty} drafts' runs left out)"
+    line = (f"PR runs that did work took {statistics.median(worked):.1f} min at the median, "
+            f"p90 {p90(worked):.1f}, over the last {hours:g} h (n={len(worked)}, "
+            f"{empty} drafts' runs left out); the limit is {limit:g}")
+    return int(statistics.median(worked) > limit), line
+
+
+def latency(hours: float, limit: float) -> int:
+    now = dt.datetime.now(dt.timezone.utc)
+    runs = listed(GATE.name, now - dt.timedelta(hours=hours), now)
+    code, line = latency_verdict(runs, draft_name(GATE.read_text()), limit, hours)
+    print(f"::{'error' if code else 'notice'} title=PR CI latency::{line}")
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a") as f:
+            f.write(line + "\n")
+    return code
+
+
 def selftest() -> None:
     normal = "    if: github.event.pull_request.draft != true && 'normal' != 'busy'\n"
     busy = with_mode(normal, "busy")
@@ -314,11 +369,38 @@ def selftest() -> None:
     assert busy_verdict([1.0] * 100)[0] == 1
     # A bad evening in a quiet day: the median is light and the mode is earned.
     assert busy_verdict([1.0] * 80 + [45.0] * 20)[0] == 0
-    assert mindful_verdict(20, KEEPS_UP)[0] == 1
-    assert mindful_verdict(20, KEEPS_UP + 1)[0] == 0
+    assert busy_verdict([0.0] * 80 + [4.0] * 20)[0] == 0
+    assert mindful_verdict(20, KEEPS_UP, lambda: [1.0] * 100)[0] == 1
+    assert mindful_verdict(20, KEEPS_UP, lambda: [])[0] == 1
+    assert mindful_verdict(20, KEEPS_UP, lambda: [0.0] * 80 + [4.0] * 20)[0] == 0
+    assert mindful_verdict(20, KEEPS_UP + 1, lambda: [])[0] == 0
 
     selftest_demand()
+    selftest_latency()
     print("ci-busy selftest OK")
+
+
+def selftest_latency() -> None:
+    draft = draft_name(GATE.read_text())
+    try:
+        draft_name("run-name: ${{ github.event.pull_request.title }}\n")
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("read a draft's mark off a run-name without one")
+
+    def run(minutes: int, title: str = "A title", **more) -> dict:
+        return {"event": "pull_request", "conclusion": "success", "display_title": title,
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": f"2026-01-01T00:{minutes:02}:00Z"} | more
+
+    worked = [run(10), run(30, conclusion="failure"), run(50)]
+    others = [run(1, draft + "A title")] * 9 + [
+        run(2, conclusion="cancelled"), run(2, conclusion=None), run(2, event="push")]
+    code, line = latency_verdict(worked + others, draft, 20, 24)
+    assert code == 1 and "took 30.0 min" in line and "(n=3, 9 drafts'" in line
+    assert latency_verdict(worked + others, draft, 30, 24)[0] == 0
+    assert latency_verdict(others, draft, 20, 24)[0] == 0
 
 
 def selftest_demand() -> None:
@@ -388,7 +470,8 @@ def nightly(word: str) -> int:
     if word == "busy":
         code, line = busy_verdict(measured_waits(24))
     elif word == "mindful":
-        code, line = mindful_verdict(*measured_demand(24, dt.datetime.now(dt.timezone.utc))[1:])
+        code, line = mindful_verdict(*measured_demand(24, dt.datetime.now(dt.timezone.utc))[1:],
+                                     lambda: measured_waits(24))
     else:
         code, line = 0, "CI is in normal mode"
     level = "error" if code else "notice" if word == "normal" else "warning"
@@ -403,8 +486,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?",
-                    choices=["status", *WORDS, "queue", "demand", "nightly"])
-    ap.add_argument("--hours", type=float, help="queue: default 2; demand: whole hours, default 24")
+                    choices=["status", *WORDS, "queue", "demand", "nightly", "latency"])
+    ap.add_argument("--hours", type=float,
+                    help="queue: default 2; demand: whole hours, default 24; latency: default 24")
+    ap.add_argument("--limit", type=float, help="latency: the median, in minutes, to be red over")
     ap.add_argument("--until", type=when, default=dt.datetime.now(dt.timezone.utc),
                     help="demand: the window's end, as 2026-01-31T06:00:00Z (default now)")
     ap.add_argument("--stdin", action="store_true", help="status: read closure.yml from stdin")
@@ -415,6 +500,10 @@ def main() -> int:
         return 0
     if args.command is None:
         ap.error("a command, or --selftest")
+    if args.command == "latency":
+        if args.limit is None:
+            ap.error("latency needs --limit")
+        return latency(args.hours or 24, args.limit)
     if args.command == "status":
         print(mode(sys.stdin.read() if args.stdin else WORKFLOW.read_text()))
     elif args.command in WORDS:

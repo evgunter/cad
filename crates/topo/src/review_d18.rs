@@ -3451,7 +3451,7 @@ fn an_empty_loop_write_panics_at_a_broken_cycle_before_a_collision() {
 /// body as stale: such a key resolves, so the miss was a record's and
 /// had to panic (D2 row 4).
 #[cfg(not(debug_assertions))]
-const READ_DOORS: [&str; 20] = [
+const READ_DOORS: [&str; 19] = [
     "face_carrier_desc",
     "carrier_pair_relation",
     "carrier_pair_decided",
@@ -3470,25 +3470,22 @@ const READ_DOORS: [&str; 20] = [
     "contfp",
     "curved_face_containment",
     "classify_neighborhood",
-    "face_azimuth_window_traces",
     "revert",
 ];
 
 /// The doors the read sweep floors on a premise panic: the split, which
 /// reads every face, edge and vertex before it builds, the containment
-/// and neighborhood doors and the azimuth window walk, whose walks a
-/// torn loop or orbit reaches, the carrier doors, which a dropped
+/// and neighborhood doors, whose walks a torn loop or orbit reaches, the carrier doors, which a dropped
 /// surface reaches, and `revert`, which follows every `next` and every
 /// mate.
 #[cfg(not(debug_assertions))]
-const PREMISE_DOORS: [&str; 8] = [
+const PREMISE_DOORS: [&str; 7] = [
     "split_reduce",
     "contfp",
     "classify_neighborhood",
     "face_carrier_desc",
     "carrier_pair_decided",
     "flush_pair_relation",
-    "face_azimuth_window_traces",
     "revert",
 ];
 
@@ -3714,7 +3711,10 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     // to judge.
     for (l, _) in body.loops() {
         judge_read(capture, &mut census, "planar_loop_winding", || {
-            Ok(body.planar_loop_winding(l, Vec3::unit_z(), band).is_some())
+            Ok(matches!(
+                body.planar_loop_winding(l, Vec3::unit_z(), band),
+                crate::loop_winding::LoopWinding::Wound(_)
+            ))
         });
     }
     let q = Point3::new(0.5, 0.5, 0.0);
@@ -3751,15 +3751,6 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         });
         judge_read(capture, &mut census, "curved_face_containment", || {
             contain(crate::contain::curved_face_containment(body, face, q, band).map(|_| true))
-        });
-        // The window walk: the face is the caller's key; a record past
-        // it that does not resolve had to panic.
-        judge_read(capture, &mut census, "face_azimuth_window_traces", || {
-            use crate::chart_window::ChartWindowError;
-            match crate::chart_window::face_azimuth_window_traces(body, face, band) {
-                Err(e @ ChartWindowError::Stale(_)) => Err(e.to_string()),
-                answer => Ok(answer.is_ok()),
-            }
         });
     }
     // The split plane crosses every fixture; the side map holds a

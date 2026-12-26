@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::walk::PairWalkRead;
 use std::sync::Arc;
 
 use geom::curves::one_foot::{HeldEnd, Settled};
@@ -12,9 +13,11 @@ use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Vec3};
 
-use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
+use super::{
+    Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings, Sense, Span, SpanEnd, meet,
+};
 
 type Boxed = Sym<Interval>;
 type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
@@ -74,9 +77,7 @@ fn is_a_run<T: StoresFoot>(met: &Met<T>, label: &str) {
     };
     assert_eq!(met.shared, Some(Sense::Same), "{label}: one curve");
     assert!(
-        met.points
-            .iter()
-            .any(|m| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))),
+        met.points.iter().any(|m| m.inside_both()),
         "{label}: a witness lies inside both spans: {:?}",
         met.points
     );
@@ -132,7 +133,7 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     else {
         panic!("a difference in the band's gap escalates")
     };
-    assert_eq!(diag.predicate, Some("curve_pair_walk_one_spline"));
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
     let moved = against(&s_curve(0.5, 1.0)).unwrap();
     assert_eq!(moved.shared, None, "a moved net: no one curve");
     assert_eq!(moved.points.len(), 3, "a moved net: {:?}", moved.points);
@@ -214,6 +215,36 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
                 assert!(off.norm().hi() < 1e-8, "{label}: the crossing: {m:?}");
             }
         }
+    }
+}
+
+/// **Where a part comes back to its cut is recorded once, and none of how**
+/// ([`super::walk`]'s runs). The self-crossing cubic cut at its crossing's
+/// first parameter comes back at the second: at `f64` and over a box of no
+/// width the record says that the run returns, inside it. Red where the
+/// foot's gap, its admission or the carrier's reading is on the record
+/// beside it.
+#[test]
+fn a_parts_return_to_its_cut_is_recorded_once() {
+    use super::walk::return_records;
+    use geom_core::Sign;
+    let l = 0.5 + 0.1875_f64.sqrt();
+    let want = [
+        (PairWalkRead::Return.erased(), Sign::Zero),
+        (PairWalkRead::ReturnEnd.erased(), Sign::Zero),
+    ];
+    let e = 1.0 - l;
+    for (what, records) in [
+        ("f64", return_records(&loop_of(0.0), (e, 0.99))),
+        (
+            "a box",
+            return_records(
+                &loop_of(0.0),
+                (Interval::from_f64(e), Interval::from_f64(0.99)),
+            ),
+        ),
+    ] {
+        assert_eq!(records, vec![(true, want.to_vec())], "{what}");
     }
 }
 
@@ -425,7 +456,7 @@ fn a_foot_at_a_boxed_rails_end_is_that_end() {
         )
     });
     assert!(
-        matches!(settled, Settled::End(HeldEnd::Lo)),
+        matches!(settled, Ok(Settled::End(HeldEnd::Lo))),
         "the rail's start: {settled:?}"
     );
 }
@@ -542,7 +573,7 @@ fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
         else {
             panic!("a loop at some members only refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert!(beside.is_empty(), "no member is answered for: {beside:?}");
     }
@@ -611,7 +642,7 @@ fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
     }
     let refused = |read: Result<bool, MeetFault>, label: &str| match read {
         Err(MeetFault::Escalated(diag)) => {
-            assert_eq!(diag.predicate, Some("curve_pair_walk_part"), "{label}");
+            assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
         }
         other => panic!("{label}: refused on the part's reading: {other:?}"),
     };
@@ -688,22 +719,25 @@ fn a_part_whose_middle_lies_at_its_cut_is_a_part() {
     }
 }
 
+/// A [`wire`] with a loop at either end of its middle leg: one reaching
+/// the band's edge at the leg's start, one well past it at its stop.
+const LOOPS_EITHER_SIDE: [[f64; 2]; 8] = [
+    [0.0, 0.0],
+    [-9.8, 2.94],
+    [-9.8, -2.94],
+    [0.0, 0.0],
+    [100.0, 0.0],
+    [140.0, 12.0],
+    [140.0, -12.0],
+    [100.0, 0.0],
+];
+
 /// **A part refused keeps the other part's crossing.** One loop reaches the
 /// band's edge at the run's start, and one well past it closes at the run's
 /// stop. Red where the first part's refusal ends the reading.
 #[test]
 fn a_refused_part_keeps_the_other_parts_crossing() {
-    let loops = [
-        [0.0, 0.0],
-        [-9.8, 2.94],
-        [-9.8, -2.94],
-        [0.0, 0.0],
-        [100.0, 0.0],
-        [140.0, 12.0],
-        [140.0, -12.0],
-        [100.0, 0.0],
-    ];
-    let (c, copy) = (wire(&loops), wire(&loops));
+    let (c, copy) = (wire(&LOOPS_EITHER_SIDE), wire(&LOOPS_EITHER_SIDE));
     let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
     for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
         let Err(MeetRefusal {
@@ -715,21 +749,21 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
         else {
             panic!("a loop at the band's edge refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
     }
 }
 
-/// **A small loop is no kernel fault under any `K`**, the ratio of the band's
-/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above one.
+/// **A small loop is no kernel fault under any admitted `K`**, the ratio of
+/// the band's escalation to its zero ([`geom_core::tolerance::K_FLOOR`]).
 /// Below three a piece's floor can lie in the zero while its ceiling lies past
 /// the edge: a reading left open, and no contradiction. Red where the floor is
 /// held to be in the gap.
 #[test]
 fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     let mut faults = Vec::new();
-    for k in [1.5, 2.0, 2.5, 3.0, 10.0] {
+    for k in [2.1, 2.5, 3.0, 10.0] {
         let narrow = Band::new(1e-9, k * 1e-9).unwrap();
         for step in 1..=60 {
             let far = 1.3 * k * f64::from(step) / 60.0;
@@ -753,4 +787,435 @@ fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     }
     let n = faults.len();
     assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
+}
+
+/// A cubic of six control points on uneven knots, so that neither its net
+/// nor its knots read alike from both ends.
+fn uneven() -> Curve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.45, 1.0, 1.0, 1.0, 1.0];
+    let control = [
+        [0.0, 0.0, 0.0],
+        [0.2, 0.5, 0.1],
+        [0.6, 0.4, 0.0],
+        [0.9, -0.3, 0.2],
+        [1.4, 0.1, 0.3],
+        [2.0, 0.0, 0.0],
+    ];
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(knots, 3).unwrap()),
+            control.into_iter().map(at).collect(),
+            vec![1.0; 6],
+        )
+        .unwrap(),
+    ))
+}
+
+/// Holds `got`, read against a copy run back, to `want`, read against the
+/// copy: meeting for meeting, each parameter on the copy negated and each
+/// end of it the other one. Answers how many ends and how many parameters
+/// it compared.
+fn is_the_copys_turned(
+    got: &[super::Meeting<f64>],
+    want: &[super::Meeting<f64>],
+    label: &str,
+) -> (usize, usize) {
+    let turned = |hit: Hit<f64>| match hit {
+        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
+        Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
+    };
+    let (mut ends, mut places) = (0, 0);
+    assert_eq!(got.len(), want.len(), "{label}: {got:?} for {want:?}");
+    for (m, w) in got.iter().zip(want) {
+        assert!(
+            (m.point - w.point).norm() < 1e-9,
+            "{label}: {m:?} for {w:?}"
+        );
+        for (hit, want) in [(m.on_a, w.on_a), (m.on_b, turned(w.on_b))] {
+            match (hit, want) {
+                (Hit::End(x), Hit::End(y)) => {
+                    assert_eq!(x, y, "{label}: {m:?} for {w:?}");
+                    ends += 1;
+                }
+                (Hit::On { t: x, .. }, Hit::On { t: y, .. }) => {
+                    assert!((x - y).abs() < 1e-8, "{label}: {m:?} for {w:?}");
+                    places += 1;
+                }
+                _ => panic!("{label}: {m:?} for {w:?}"),
+            }
+        }
+    }
+    (ends, places)
+}
+
+/// **A copy run back is read as the copy is, run the other way**: two
+/// halves of a cut hold its edge on one net, each running its own way.
+/// Whatever a spline and its copy read, the spline and that copy run back
+/// read too, meeting for meeting: the run [`Sense::Opposite`], each
+/// parameter on the copy negated, each end of it the other one. Over the
+/// whole edge, over parts that overlap, and, on the cubic that crosses
+/// itself, beside the run and at its ends. Either order.
+#[test]
+fn a_copy_run_back_reads_as_the_copy_does_the_other_way() {
+    let cubic = loop_of(0.0);
+    let r = 0.1875_f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    let (mut ends, mut places) = (0, 0);
+    for (c, s, t) in [
+        (&uneven(), (0.0, 1.0), (0.0, 1.0)),
+        (&uneven(), (0.0, 0.7), (0.2, 1.0)),
+        (&cubic, (0.0, 0.6), (0.4, 1.0)),
+        (&cubic, (0.0, 1.0), (0.5, 1.0)),
+        (&cubic, (e, 1.0), (l, 1.0)),
+        (&cubic, (0.0, l), (0.0, e)),
+    ] {
+        for (s, t) in [(s, t), (t, s)] {
+            let label = format!("{s:?} against {t:?}");
+            let back = c.reversed();
+            let a = Span::new(c, s);
+            let copy = meet(&a, &Span::new(c, t), band()).unwrap();
+            let met = meet(&a, &Span::new(&back, (-t.1, -t.0)), band())
+                .unwrap_or_else(|r| panic!("{label}: read as the copy is: {r:?}"));
+            assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
+            assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
+            for (got, want) in [
+                (&met.points[..], &copy.points[..]),
+                (&met.beside[..], &copy.beside[..]),
+            ] {
+                let (n, m) = is_the_copys_turned(got, want, &label);
+                (ends, places) = (ends + n, places + m);
+            }
+        }
+    }
+    assert!(
+        ends > 0 && places > 0,
+        "both kinds: {ends} ends, {places} places"
+    );
+}
+
+/// **A copy run back that refuses keeps what the copy keeps, run the other
+/// way**: the wire of [`a_refused_part_keeps_the_other_parts_crossing`],
+/// one part of it refused at the band's edge. The run's witnesses and the
+/// far loop's crossing are the copy's, meeting for meeting.
+#[test]
+fn a_refused_copy_run_back_keeps_its_meetings_the_other_way() {
+    let c = wire(&LOOPS_EITHER_SIDE);
+    let back = c.reversed();
+    let (whole, part) = ((0.0, 1.0), (3.0 / 7.0, 4.0 / 7.0));
+    for (s, t) in [(whole, part), (part, whole)] {
+        let label = format!("{s:?} against {t:?}");
+        let a = Span::new(&c, s);
+        let Err(copy) = meet(&a, &Span::new(&c, t), band()) else {
+            panic!("{label}: the copy refuses")
+        };
+        let Err(met) = meet(&a, &Span::new(&back, (-t.1, -t.0)), band()) else {
+            panic!("{label}: the copy run back refuses")
+        };
+        let MeetFault::Escalated(diag) = &met.fault else {
+            panic!("{label}: a loop at the band's edge escalates: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+        assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
+        assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
+        assert!(
+            !copy.found.is_empty() && !copy.beside.is_empty(),
+            "{label}: both lists hold a meeting: {copy:?}"
+        );
+        is_the_copys_turned(&met.found, &copy.found, &label);
+        is_the_copys_turned(&met.beside, &copy.beside, &label);
+    }
+}
+
+/// **A copy run back with one control point moved off is no run**: past
+/// the escalation it is read piece by piece, and in the band's gap the
+/// pair escalates on the net's own reading.
+#[test]
+fn a_copy_run_back_on_another_net_is_no_run() {
+    let forward = uneven();
+    let moved = |by: f64| {
+        let Curve3::Nurbs(net) = forward.reversed() else {
+            unreachable!("a spline run back")
+        };
+        let mut control = net.control().to_vec();
+        control[2].z += by;
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(net.knot_values().clone(), control, net.weights().to_vec()).unwrap(),
+        ))
+    };
+    let read = |by: f64| {
+        let back = moved(by);
+        let met = meet(
+            &Span::new(&forward, (0.0, 1.0)),
+            &Span::new(&back, (-1.0, 0.0)),
+            band(),
+        );
+        met.map(|m| m.shared).map_err(|r| r.fault)
+    };
+    assert_eq!(
+        read(0.5e-9).unwrap(),
+        Some(Sense::Opposite),
+        "within the zero"
+    );
+    let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
+        panic!("in the gap: {:?}", read(4e-9))
+    };
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
+    assert!(
+        !matches!(read(0.3), Ok(Some(_))),
+        "moved clear: {:?}",
+        read(0.3)
+    );
+}
+
+/// The hyperbola `(b·cosh t, b·sinh t, lift)` over `e^t ∈ [2⁻ⁿ, 2ⁿ]`: one
+/// quadratic on simple knots at the powers of four, whose speed ranges
+/// over `4ⁿ` between its ends.
+fn hyperbola(b: f64, n: i32, lift: f64) -> Curve3<f64> {
+    let breaks: Vec<f64> = (0..=n).map(|i| 2.0_f64.powi(2 * i - n)).collect();
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let flat: Vec<f64> = ([first; 2].into_iter())
+        .chain(breaks)
+        .chain([last; 2])
+        .collect();
+    let (control, weights) = (flat[1..flat.len() - 1].windows(2))
+        .map(|w| {
+            let (pq, sum) = (w[0] * w[1], w[0] + w[1]);
+            let on = |x: f64| b * x / sum;
+            (Point3::new(on(pq + 1.0), on(pq - 1.0), lift), sum / 2.0)
+        })
+        .unzip();
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(flat, 2).unwrap()),
+            control,
+            weights,
+        )
+        .unwrap(),
+    ))
+}
+
+/// **Two spans that run slowly at one end and fast at the other are read
+/// at each piece's own speed and bend**: a hyperbola 1 cm wide and over a
+/// metre long beside its copy a millimetre off, and beside the line of its
+/// far limb a millimetre off, clear of each other and in either order. Red
+/// where a piece reads the whole carrier's `|C″|`, or the two pieces are
+/// halved in turn: the walk then spends its budget.
+#[test]
+fn spans_of_uneven_speed_beside_each_other_read_clear() {
+    let curve = hyperbola(1e-2, 8, 0.0);
+    let copy = hyperbola(1e-2, 8, 1e-3);
+    // The limb from the vertex to the fast end, and its own chord lifted.
+    let stop = 2.0_f64.powi(8);
+    let (p, q) = (curve.eval(16.0), curve.eval(stop));
+    let line = Curve3::line(
+        p + Vec3::unit_z() * 1e-3,
+        geom_core::UnitVec3::squared(q - p),
+    );
+    let limb = Span::new(&line, (0.0, (q - p).norm()));
+    let over = |c| Span::new(c, (1.0 / stop, stop));
+    for (label, a, b) in [
+        ("its copy", over(&curve), over(&copy)),
+        ("its chord", over(&curve), limb),
+    ] {
+        for (label, met) in [(label, meet(&a, &b, band())), (label, meet(&b, &a, band()))] {
+            let met = met.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            assert!(met.points.is_empty(), "{label}: {:?}", met.points);
+        }
+    }
+}
+
+/// A clamped spline in the plane `z = 0` on the breakpoints `breaks`, each
+/// simple, from its points and weights.
+fn flat_on(d: usize, breaks: &[f64], points: &[[f64; 2]], weights: &[f64]) -> Curve3<f64> {
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let knots = std::iter::repeat_n(first, d)
+        .chain(breaks.iter().copied())
+        .chain(std::iter::repeat_n(last, d));
+    let knots = KnotVector::clamped(knots.collect(), d).unwrap();
+    let points = points.iter().map(|&[x, y]| Point3::new(x, y, 0.0));
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(Knots::from(knots), points.collect(), weights.to_vec()).unwrap(),
+    ))
+}
+
+/// The meetings of the whole of `a` with the whole of `b`, which reads the
+/// same count in either order.
+fn whole_pair(a: &Curve3<f64>, b: &Curve3<f64>, label: &str) -> Vec<Meeting<f64>> {
+    fn over(c: &Curve3<f64>) -> Span<'_, f64> {
+        match c {
+            Curve3::Nurbs(n) => Span::new(c, n.domain()),
+            _ => unreachable!("the rows' curves are splines"),
+        }
+    }
+    let (a, b) = (over(a), over(b));
+    let read = |x, y| meet(x, y, band()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+    let (there, back) = (read(&a, &b), read(&b, &a));
+    assert_eq!(there.points.len(), back.points.len(), "{label}");
+    there.points
+}
+
+/// **A size to stop at that lies in the band's gap stops a piece**: three
+/// pairs of splines of uneven speed that cross once, square enough to tell
+/// (sines 0.97, 0.68 and 0.19), whose bounds on their bend put the tangency
+/// floor at 6.7, 4.2 and 7.1 nanometres at a band of 1 and 10. Red where a
+/// piece stops under the floor alone; the last is red where it stops only
+/// once its reach is in the band's zero. No bound clears the pieces within
+/// 10 nanometres of the meeting, and the walk spends its budget on them.
+#[test]
+fn a_floor_in_the_bands_gap_stops_the_walk() {
+    let first = flat_on(
+        3,
+        &[
+            0.0,
+            5.992601397532415,
+            6.5450795978586145,
+            7.591431629523677,
+            16.1287851545031,
+        ],
+        &[
+            [-0.6704099369936535, -0.26902223053157925],
+            [-0.6183682946962911, -0.2794583761227727],
+            [-0.5914660578626328, -0.298198178404512],
+            [-0.45433922558088724, -0.41132577959872096],
+            [-0.45385034974024013, -0.41130205349621896],
+            [-0.42606911672808423, -0.4777500080032562],
+            [-0.4244860619261629, -0.47731180928127104],
+        ],
+        &[
+            0.3013526684432622,
+            0.4175504172387863,
+            0.07384595805438104,
+            8.583384470329918,
+            0.1624553894844565,
+            0.3732622040918216,
+            1.6001609932134142,
+        ],
+    );
+    let second = flat_on(
+        2,
+        &[0.0, 0.44989678213089324],
+        &[
+            [-0.46521934531434345, -0.4823890380657615],
+            [-0.43915006509323146, -0.4755436383055265],
+            [-0.4227651965714398, -0.47332268066480854],
+        ],
+        &[16.202105330563132, 0.09310252408189441, 18.94139126168088],
+    );
+    let third = flat_on(
+        4,
+        &[0.0, 0.017501518945515496],
+        &[
+            [-0.6631694269427053, 0.3409535836570535],
+            [-0.6625950626684288, 0.34011619676470106],
+            [-0.6620706753728309, 0.3404290167857545],
+            [-0.6607246185689386, 0.34040245289555376],
+            [-0.6605180296046814, 0.3400816162386655],
+        ],
+        &[
+            8.649955909273732,
+            0.5290357109968339,
+            2.669770551625797,
+            0.799406159138208,
+            0.060972048662901124,
+        ],
+    );
+    let fourth = flat_on(
+        3,
+        &[0.0, 2.5123805644877506],
+        &[
+            [-0.7416817336031261, 0.3035223961922191],
+            [-0.5224482867725276, 0.4059358650278448],
+            [-0.3201422637898619, 0.49683817495403404],
+            [-0.31990224184256644, 0.49724198877183967],
+        ],
+        &[
+            2.599356304753195,
+            5.141129038637987,
+            0.6766029859688869,
+            0.7873964190562863,
+        ],
+    );
+    let fifth = flat_on(
+        3,
+        &[0.0, 0.059840900366840324],
+        &[
+            [-0.0731578352299368, -0.10492653807927665],
+            [-0.07190815862865005, -0.10436968248343156],
+            [-0.016680044488414203, -0.11868030989778008],
+            [-0.012436888068601527, -0.11434477886295732],
+        ],
+        &[
+            0.14305892890939217,
+            9.348473363979924,
+            0.08585594212701235,
+            0.47542922889675554,
+        ],
+    );
+    let sixth = flat_on(
+        2,
+        &[0.0, 3.435344331415571, 3.4476078403594093],
+        &[
+            [-0.1412767440318306, -0.10981447284786539],
+            [-0.02425351493100175, -0.10617547694226076],
+            [-0.01121948635240938, -0.10664312587495406],
+            [-0.010216649480978446, -0.10663349854814907],
+        ],
+        &[
+            0.6135335528851734,
+            0.32320442313099174,
+            0.25007208784376816,
+            1.7104294378459537,
+        ],
+    );
+    for (label, a, b, at) in [
+        (
+            "7.1 nm",
+            &fifth,
+            &sixth,
+            [-0.05501708441409522, -0.1073555415523164],
+        ),
+        (
+            "6.7 nm",
+            &first,
+            &second,
+            [-0.4261926780765223, -0.4740509694349463],
+        ),
+        (
+            "4.2 nm",
+            &third,
+            &fourth,
+            [-0.6623351303107333, 0.3405725898443027],
+        ),
+    ] {
+        let found = whole_pair(a, b, label);
+        let [one] = found[..] else {
+            panic!("{label}: they cross once: {found:?}")
+        };
+        assert!(
+            matches!(one.kind, MeetingKind::Crossing),
+            "{label}: {one:?}"
+        );
+        let off = one.point - Point3::new(at[0], at[1], 0.0);
+        assert!(off.norm() < 1e-9, "{label}: {one:?}");
+    }
+}
+
+/// **A touch on a flat stretch is cut to the flat stretch's size**, however
+/// sharply the curve turns elsewhere: a line touched by a parabola of 10 m
+/// radius that runs on into a turn of a tenth of a millimetre. Red where
+/// the size to stop at is read off the whole carrier's bend: the walk then
+/// cuts the touch's arc three hundred times finer and spends its budget.
+#[test]
+fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
+    // `y = x²/20` over `x ∈ [−1, 1]`, then a hook whose first leg carries
+    // the tangent on.
+    let curve = flat_on(
+        2,
+        &[0.0, 1.0, 1.1],
+        &[[-1.0, 0.05], [0.0, -0.05], [1.0, 0.05], [1.0, 0.0501]],
+        &[1.0; 4],
+    );
+    let line = flat_on(1, &[0.0, 1.0], &[[-1.3, 0.0], [1.7, 0.0]], &[1.0; 2]);
+    let _ = whole_pair(&curve, &line, "a flat touch");
 }

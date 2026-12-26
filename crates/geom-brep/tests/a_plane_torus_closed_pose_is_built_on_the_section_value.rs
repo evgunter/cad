@@ -4,7 +4,7 @@
 //! lists the closed form's curves as components, each the whole of its
 //! closed curve (`ClassCarrier::Closed`) and winding about the torus
 //! alone; the cap's tangent circle is the tangency's locus
-//! (`ClassCarrier::Tangent`) under the decided `pt_cap_gap`; past the cap
+//! (`ClassCarrier::Tangent`) under the decided `geom_brep::SectionPoseRead::PlaneTorusCap`; past the cap
 //! the section is empty. The carried section takes no lane, and a site on
 //! each curve reads its foot on the one component it lies on, seated
 //! about that foot.
@@ -46,7 +46,7 @@ enum Listed {
 /// `R − r = 1.5`), the tangent circle (`z = r`) and the miss (`z = 0.9`).
 /// Each whole loop, and the tangent circle (a parallel of the tube's top),
 /// winds about the torus and not the plane, in the order asked; the
-/// tangent circle stands under `pt_cap_gap`'s tangency and no other pose
+/// tangent circle stands under `geom_brep::SectionPoseRead::PlaneTorusCap`'s tangency and no other pose
 /// decides one. A closed pose that reads elsewhere, lists another count
 /// or carrier, or claims a winding on the plane or none: red.
 #[test]
@@ -127,7 +127,8 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
             let row = section.tangency().map(|z| z.decision.name());
             assert_eq!(
                 row,
-                (listed == Listed::Tangent).then_some("pt_cap_gap"),
+                (listed == Listed::Tangent)
+                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.erased()),
                 "{what}, plane first {plane_first}: the decided tangency"
             );
         }
@@ -179,10 +180,10 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
                 "{what}: two components carried"
             );
             for (k, component) in carried.components().iter().enumerate() {
-                let (lo, hi) = component.span;
+                let (lo, hi) = component.span();
                 for at in [0.05, 0.3, 0.7] {
                     let t = lo + at * (hi - lo);
-                    let p = component.carrier.eval(t);
+                    let p = component.carrier().eval(t);
                     let foot = match carried.site(p, b) {
                         Ok(SiteReading::OnArc(foot)) => foot,
                         other => panic!(
@@ -202,11 +203,11 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
                         .seat(component, foot.t)
                         .unwrap_or_else(|e| panic!("{what}, component {k}: seated, got {e:?}"));
                     assert!(
-                        (seated.span.0 - foot.t).abs() < 1e-12
-                            && ((seated.span.1 - seated.span.0) - (hi - lo)).abs() < 1e-12,
+                        (seated.span().0 - foot.t).abs() < 1e-12
+                            && ((seated.span().1 - seated.span().0) - (hi - lo)).abs() < 1e-12,
                         "{what}, component {k}: seated a whole turn from the foot at {at}, \
                          got {:?}",
-                        seated.span
+                        seated.span()
                     );
                 }
             }

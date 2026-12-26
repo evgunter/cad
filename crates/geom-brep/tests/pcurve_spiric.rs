@@ -518,7 +518,7 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (
@@ -786,11 +786,11 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
         got.as_ref().err().and_then(geom_brep::IncidenceRead::of),
         Some(geom_brep::IncidenceRead::Undecided(
             geom_core::Indeterminate {
-                predicate: Some("pcurve_torus_chart_incident"),
+                predicate: Some(read),
                 ..
             }
-        ))
-    ) {
+        )) if read == geom_brep::ChartIncidence::Torus.erased())
+    {
         wrong.push(format!(
             "control: the mirror with only its major radius in band escalates on the read: {got:?}"
         ));

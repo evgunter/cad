@@ -1,7 +1,7 @@
 ---
 id: unsourced-levers-await-a-source
 kind: issue
-title: 74 lever arms fit none of the three sources and are pinned unsourced, awaiting Ev's ruling or a re-posing
+title: Lever arms that fit none of the three sources are pinned unsourced, awaiting Ev's ruling or a re-posing
 status: open
 opened: 2026-11-02
 priority: P1
@@ -160,3 +160,56 @@ The `topo::boolean::ops` entry above (`SphereRecut` holds `arm` alone) is gone: 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `boolean::join` `off_conic_slack` is gone.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+The `topo::solid_contain` entry is gone: `latitude_after`,
+`latitude_extremes` and `sphere_chart_trim` are deleted.
+
+## Evidence (2026-12-25): `plane_misses` answers a wrong `true`
+
+Worked by hand from the text of `topo::boolean::trace::plane_misses`
+(`crates/topo/src/boolean/trace.rs`, the `Surface::Plane` arm). **Not
+run.** The note above says one plane stored with two origins gives two
+verdicts. One of the two is a decided wrong answer, not a refusal.
+
+At the default band (zero at 1e-9, escalating at 1e-8), take the frame's
+plane through `point` with normal `n`, and a plane face tilted 5e-5 rad
+to it:
+
+- **Origin stored 1e-5 from `point`, along `n`.** The tilt is levered at
+  1e-5, so its margin is 5e-5 × 1e-5 = 5e-10, which reads `Zero`. The
+  arm then asks `off(origin, 0)`, whose gap is 1e-5, past the band. It
+  returns `Ok(true)`: the plane misses.
+- **The same plane, origin stored 1 away along itself.** The margin is
+  5e-5 × 1 = 5e-5, which reads `Positive`. It returns `Ok(false)`: the
+  planes meet.
+
+The second is right: the planes meet in a line about 1e-5 / 5e-5 = 0.2
+from `point`. On the first, editor-core's `traced`
+(`crates/editor-core/src/trace.rs`) refuses `TraceStepFault::NoTrace`
+for a face that has a trace. Whether that line lies on the face depends
+on the face's extent, which this reading does not consult.
+
+## `plane_misses` answers over the session box (2026-12-25, `lever/plane-misses`)
+
+The defect above was run, on a document and at the kernel's door, and is
+fixed. The cylinder's arm had it too: a pin leant 0.5ε/r, its wall 20ε
+off, is met 40·r along, and was shown to be missed.
+
+- **What it reads now**: by how much the plane is past any meeting with
+  the carrier in the session box, the distance between the two at the
+  sketch's own point less the sine of the lean levered at the box's far
+  distance from that point (`geom_core::Lever::session_box_from`). No tilt
+  is a verdict of its own, so `TraceRead::PlaneLead` and its unsourced arm
+  are gone.
+- **When it is asked**: for the reason of a refusal, once a piece is read
+  to take no crossing of the carrier, for every carrier it reads
+  (`docs/predicate-dimension-audit.md`, F90). A crossing that exists is
+  taken, so neither a tilt in the band nor a trace past the box refuses.
+- **The count.** `Unsourced lever` markers under `crates` go from 22 to
+  21, by `grep -rn 'Unsourced lever' crates`. The title no longer holds a
+  count: the 74 it had was the count at the row's filing.
+- `boolean::trace` is off the list in family 3: its `ray_crossings` and
+  line piece read the run's cover before this change, and `plane_misses`
+  held its last pin.

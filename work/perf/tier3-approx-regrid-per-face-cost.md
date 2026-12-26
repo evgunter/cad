@@ -6,7 +6,7 @@ status: open
 opened: 2026-08-26
 refs: [1012, 1048]
 priority: P4
-cost: D
+cost: M
 ---
 
 ## From GitHub issue 1019
@@ -57,3 +57,13 @@ So the grid cost stays measured only on OFF-C's four-wall prism (≈0.15 s per f
 ## Home
 
 PERF's charter is the standing register of unbuilt performance work that ranks open cost centers by payoff, confidence and effort — this issue is exactly the cost box O5's ruling named.
+
+## In release, on one fitted band (2026-12-24, CANAL, `canal/fitted-volume`)
+
+`recertify_approx_at` on a bicubic fit of 75 × 7 control points at
+ε 1e-6: 5.1 to 6.5 s, of which about 80% is `meter_patch`
+(`patch_bound::integral_cells_on`). A 4-core cloud container, with builds
+beside it. A finish reads the certificate on the slot and does not pay
+this. A moved body does, once: its finish takes 15 s where the unmoved
+body's takes 9 s. It is now the largest single cost of a fitted face,
+above its volume's 3 to 4 s.

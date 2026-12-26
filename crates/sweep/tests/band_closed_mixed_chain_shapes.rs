@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
-use profile::{SketchPlane, test_support::bulge_loop};
+use profile::{End, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
@@ -311,8 +311,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 fn counts<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
@@ -428,7 +429,7 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
 /// `Interval` at ε = 1e-12, the row where a mixed chain can still refuse
 /// at the certified scalar ([`Tightest`]).
 pub(crate) fn tightest_interval<T>() -> bool {
-    core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
+    core::any::type_name::<T>().contains("Interval") && tol().eps() == test_utils::least_eps()
 }
 
 /// What a chain's fillet does at `Interval` at ε = 1e-12
@@ -481,7 +482,7 @@ fn touch_encloses(text: &str, hi: f64) -> bool {
         .split_once("Enclosure { lo: 0.0, hi: ")
         .and_then(|(_, rest)| rest.split_once(','))
         .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: Some(\"contact_touch\")")
+    text.contains("predicate: Some(\"geom_brep::ContactRead::Touch\")")
         && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
 }
 
@@ -505,10 +506,11 @@ fn at_the_tightest(what: &str) -> Tightest {
 /// enclosure's upper end at `hi` ([`touch_encloses`]).
 pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
+    let band = format!("{:?}", Band::linear(tol()).expect("a linear band"));
     for piece in [
         "surgery contact edge",
         "Escalated { check: Transversality",
-        "Band { zero: 1e-12, escalate: 1e-11 }",
+        &band,
     ] {
         assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
     }
@@ -732,12 +734,13 @@ fn a_hole_beside_the_rim_builds_where_it_clears_the_strips() {
 }
 
 /// **A crease at one corner**: the arc between the same feet sweeps `δ`
-/// short of the turn. A definite crease refuses at predicate 4; one well
-/// below the run's band (a hundredth of its ε, at every eps row) is the
-/// input's tolerance, and builds.
+/// short of the turn, well below the run's band (a hundredth of its ε, at
+/// every eps row): the input's tolerance, and the rim builds as one chain.
+/// A definite crease is a corner of its own
+/// (`band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`).
 #[test]
-fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
-    for delta in [0.2, tol().eps() * 1e-2, tol().eps() * 1e-4] {
+fn a_corner_creased_below_the_band_builds() {
+    for delta in [tol().eps() * 1e-2, tol().eps() * 1e-4] {
         let o = rounded(
             &[(-1.0, -0.6), (1.0, -0.6), (1.0, 0.6), (-1.0, 0.6)],
             &[0.3; 4],
@@ -746,17 +749,9 @@ fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
         let body = prism::<f64>(&o, 0.0, 0.5);
         let rim = rim_where(&body, 0.5, |_| true);
         let got = fillet_edges(&at_rest(&body, tol()), &rim, 0.1, tol());
-        if delta > 1e-3 {
-            assert!(
-                matches!(&got, Err(e) if matches!(e.error, BlendError::ChainNotG1 { .. })),
-                "δ = {delta}: a definite crease refuses at predicate 4, got {:?}",
-                got.as_ref().map(|_| ()).map_err(|e| &e.error)
-            );
-        } else {
-            let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
-            validate_geometric(&out.body, tol())
-                .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
-        }
+        let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
+        validate_geometric(&out.body, tol())
+            .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
     }
 }
 
@@ -772,25 +767,35 @@ fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }
@@ -818,10 +823,7 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
     .expect("the lattice outline lifts onto the scalar");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(T::from_f64(h), sweep::ExtrudeSide::Along),
         tol(),
     )
     .expect("the lattice outline extrudes")
@@ -1424,7 +1426,7 @@ fn rounded_outlines_at_their_limits_chamfer_whole() {
     let gap = 1e-7;
     let in_band = tol().eps() >= gap;
     let what = "s = R − 1e-7";
-    let tightest = tol().eps() <= 1e-12;
+    let tightest = tol().eps() <= test_utils::least_eps();
     if in_band {
         assert_screen_refuses(what, &o, 0.3 - gap);
     } else if tightest {

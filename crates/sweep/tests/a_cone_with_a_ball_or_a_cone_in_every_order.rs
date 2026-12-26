@@ -35,9 +35,10 @@
 //! builds, its intersection held to an oracle where one is written; with
 //! the node's rays on `K`'s seams the seam refuses first, at its touch;
 //! with `K` moved and the rod's axis off its own, the section's ruling
-//! read escalates before any pierce. A ball centred on `K`'s axis meets
-//! it in circles the section value reads elsewhere, and the apex corner
-//! refuses typed.
+//! read escalates before any pierce. A ball centred on `K`'s axis through
+//! its apex meets it in a circle and touches it at the apex, which the
+//! pair's door lists on the value, and the circle's germs refuse typed
+//! at the touch, which carries nothing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -425,54 +426,23 @@ type ApexPose = (
     Option<(f64, f64)>,
 );
 
-/// The one pose through the apex that stops short of building, and only
-/// at ε 1e-12: the ball within one face mirrored through the apex, `K`
-/// moved, with the cone first. Its section edge's rung-3 tube probe is
-/// silent at every rung, so the join refuses the minted edge's
-/// description, before any pcurve is minted
-/// (`work/sectcone/a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12.md`);
-/// the other order builds. The same three runs refuse the same way with
-/// the cone's stated apex ends switched off, main's reading before the
-/// apex image (measured by PR 9745's review), so the wall is not the
-/// image's.
-const TUBE_SILENT: &str = "Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: \
-    AnalyticRung3(Tube(ProbeSilent { rungs: 20, refused: 20 })) })))";
-
-/// Each run's pinned outcome of the pose `what` through the apex at the
-/// run's ε: [`PINNED`], but [`TUBE_SILENT`]'s pose at 1e-12.
-fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
-    if what == "the ball within one face, mirrored, moved" && tol.eps() <= 1e-12 {
-        [
-            TUBE_SILENT,
-            TUBE_SILENT,
-            TUBE_SILENT,
-            "built",
-            "built",
-            "built",
-        ]
-    } else {
-        PINNED
-    }
-}
-
-/// **Every op and order of each pose through the apex reaches its pin**
-/// ([`apex_pins`]; `every_order`, its volumes closed where an order
-/// builds), and the intersection, in each order that builds it, is the
-/// oracle's within its pad and ten times the oracle's error estimate.
+/// **Every op and order of each pose through the apex builds**
+/// ([`PINNED`]; `every_order`, its volumes closed), and the intersection,
+/// in each order, is the oracle's within its pad and ten times the
+/// oracle's error estimate.
 fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
     for (what, k, other, v_other, oracle) in poses {
-        let pins = apex_pins(what, tol);
-        every_order(what, (k, other), *v_other, pins, (tol, apex_pad_floor(tol)));
+        every_order(
+            what,
+            (k, other),
+            *v_other,
+            PINNED,
+            (tol, apex_pad_floor(tol)),
+        );
         let Some((want, error)) = *oracle else {
             continue;
         };
-        for (name, a, b, pin) in [
-            ("the cone first", k, other, pins[1]),
-            ("the other first", other, k, pins[4]),
-        ] {
-            if pin != "built" {
-                continue;
-            }
+        for (name, a, b) in [("the cone first", k, other), ("the other first", other, k)] {
             let r = topo::intersect(a, b, tol)
                 .unwrap_or_else(|e| panic!("{what}, {name}: ∩ builds: {e:?}"));
             let out = r
@@ -559,9 +529,7 @@ fn a_ball_through_the_cones_apex_builds_in_every_order() {
 
 /// **The same four balls build with `K` moved off every axis**
 /// ([`moved`]), as
-/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them,
-/// but for one pose's one order at ε 1e-12, which refuses typed at the
-/// join ([`TUBE_SILENT`]) and is pinned there.
+/// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them.
 #[test]
 fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
     let tol = Tol::witness();
@@ -612,7 +580,7 @@ fn a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
 /// `(cos −0.5, sin −0.5, 0)`: the wall's tangent plane there cuts `K` in
 /// two rulings, a node, as in the rod above. Every run stops before any
 /// pierce, on the section: whether the ruling's branch straddles the
-/// cut is read in band (`ruling_branch_cut_straddle`), so the apex's node
+/// cut is read in band (`geom_brep::RulingRead::BranchStraddle`), so the apex's node
 /// is never reached. A desync, a broken invariant or a misbuilt body is
 /// red; so is a run that gets past that read, which this row then no
 /// longer describes.
@@ -642,13 +610,16 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
             ("∖", topo::subtract(a, b, tol)),
         ] {
             let label = format!("{name}, {op}");
-            match r {
-                Err(topo::BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some("ruling_branch_cut_straddle") => {}
-                other => {
-                    let (_, shown) = outcome(&label, other, tol, 0.0);
-                    panic!("{label}: {shown}, not the ruling's straddle read in band");
-                }
+            let straddles = r
+                .as_ref()
+                .err()
+                .and_then(topo::BooleanError::escalated)
+                .is_some_and(|(_, diag)| {
+                    diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased())
+                });
+            if !straddles {
+                let (_, shown) = outcome(&label, r, tol, 0.0);
+                panic!("{label}: {shown}, not the ruling's straddle read in band");
             }
         }
     }
@@ -658,10 +629,14 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
 /// refuses typed in every op and order**; so does a second cone whose
 /// side holds the apex, `K` moved up one of its own rulings. The ball of
 /// radius `0.4` about `(0, 1.6, 0)`, with `K` in place and moved as
-/// above: the sphere meets `K` in circles about the axis, which the
-/// section value reads elsewhere (a closed form), so no node of a carried
-/// section lists the apex, and its pierce refuses
-/// `CurvedBooleanUnsupported` on the sphere, the face the apex stands on
+/// above: the sphere meets `K` in a circle about the axis and touches it
+/// at the apex, which the section value reads elsewhere and the pair's
+/// door lists on the value (`geom_brep::ClosedDoor::on_the_value`): the
+/// circle, and the apex a touch with no carrier, so the section carries
+/// nothing and the circle's germs refuse `GermSectionUnbuilt` naming the
+/// touch (`work/sectcone/a-coaxial-ball-through-a-cones-apex-carries-neither-its-circle-nor-its-touch.md`).
+/// Before the door listed it, the table held nothing for the pair and the
+/// apex's pierce refused `CurvedBooleanUnsupported` on the sphere
 /// (`topo::boolean::node::apex_node`). The second cone, `K` moved `0.5`
 /// up its ruling at azimuth `0.7`, has `K`'s aperture on a parallel axis,
 /// a pair the value leaves unclassified; it shares that ruling with `K`,
@@ -688,9 +663,9 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
             ("the ball", &ball, true),
             ("the parallel cone", &parallel, false),
         ] {
-            for (name, a, b, other_op) in [
-                ("the cone first", &k, other, topo::Operand::B),
-                ("the other first", other, &k, topo::Operand::A),
+            for (name, a, b) in [
+                ("the cone first", &k, other),
+                ("the other first", other, &k),
             ] {
                 for (op, r) in [
                     ("∪", topo::union(a, b, tol)),
@@ -699,14 +674,13 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
                 ] {
                     let label = format!("{what} {where_}, {name}, {op}");
                     match r {
-                        Err(topo::BooleanError::CurvedBooleanUnsupported {
-                            operand,
-                            kind: geom::SurfaceKind::Sphere,
+                        Err(topo::BooleanError::GermSectionUnbuilt {
+                            why:
+                                topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
+                                    geom_brep::NoCarrier::ApexTouch,
+                                )),
                             ..
-                        }) if sphere => assert_eq!(
-                            operand, other_op,
-                            "{label}: the apex stands on the ball's face"
-                        ),
+                        }) if sphere => {}
                         Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if !sphere => {}
                         other => {
                             let (_, shown) = outcome(&label, other, tol, 0.0);

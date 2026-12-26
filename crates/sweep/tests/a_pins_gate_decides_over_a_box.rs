@@ -41,10 +41,7 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
     let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![outline])
         .validate(tol())
         .expect("the profile validates over the box");
-    let depth = Extrusion::Distance {
-        depth,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(depth, ExtrudeSide::Along);
     let leaf = extrude(&profile, depth, tol()).expect("it extrudes").body;
     topo::take::<Boxed>(&Arc::new(leaf), tol()).expect("it finishes in its own frame")
 }
@@ -54,7 +51,7 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
 fn undecided(
     (radius, height): (Boxed, Boxed),
     cube: Option<[Boxed; 3]>,
-) -> Result<Vec<&'static str>, String> {
+) -> Result<Vec<geom_core::Predicate>, String> {
     let half = Segment::Arc(Arc2 {
         centre: Point2::new(f(0.0), f(0.0)),
         radius,
@@ -134,8 +131,14 @@ fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
         undecided(pin, Some([f(0.7), f(-0.1), f(0.9)]))
     });
     let left = left.expect("the gate answers, its readings left undecided");
-    for contact in ["pm_census_ef_residual", "bool_pair_gap"] {
+    for contact in [
+        topo::CensusRead::EdgeFace.erased(),
+        topo::SeparatingRead::Gap.erased(),
+    ] {
         assert!(left.contains(&contact), "{contact} was decided: {left:?}");
     }
-    assert!(!left.contains(&"curve_pair_pose_one_curve"), "{left:?}");
+    assert!(
+        !left.contains(&geom_brep::EdgePairPose::OneCurve.erased()),
+        "{left:?}"
+    );
 }

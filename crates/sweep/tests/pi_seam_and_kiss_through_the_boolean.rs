@@ -88,16 +88,9 @@ fn rod_z(r: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the rod", rod, tol)
 }
 
@@ -417,7 +410,8 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// sphere face's reach stands in band of the tube's seam ruling
 /// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
 /// reads the ruling's side at the rim by its departure, which no band
-/// verdict settles, and refuses typed in both orders, while ∖ and ∩
+/// verdict settles, and refuses typed in both orders (cap first, at the
+/// stretch's middle, its far end standing in the band's gap), while ∖ and ∩
 /// part the two. Further apart it builds: the hemisphere is one sphere
 /// face, so the tube's seam ruling ends on that face's own rim rather
 /// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
@@ -464,27 +458,39 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     assert_eq!(c, rims, "{label}: F, E, V, shells");
                 }
                 Expect::RimDoor => {
-                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                    let Some((_, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                         panic!("{label}: the rim routing escalates: {r:?}");
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some("seam_cover_order"),
-                        "{label}: the seam cover's order: {r:?}"
+                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        "{label}: the seam cover's places: {r:?}"
                     );
                 }
                 Expect::Departure => {
+                    // Tube first, the departure reads the stretch's free far
+                    // end, the reach. Cap first, that end stands in the
+                    // band's gap and owes a meeting (C5's end rule), so
+                    // its window stops the stretch the escalation short of
+                    // it, and the stretch's middle is read: on the parabola
+                    // the ruling leaves by, `(1 − escalate/apart)²` of a
+                    // quarter of the reach.
                     let reach = apart * apart / (2.0 * R);
+                    let reach = if order == "tube ∪ cap" {
+                        reach
+                    } else {
+                        reach / 4.0 * (1.0 - escalate / apart.abs()).powi(2)
+                    };
                     assert!(
                         matches!(
-                            &r,
-                            Err(BooleanError::Escalated {
-                                decision: topo::BooleanDecision::Coincidence(
+                            r.as_ref().err().and_then(BooleanError::escalated),
+                            Some((
+                                topo::BooleanDecision::Coincidence(
                                     topo::Coincide::SectorSide,
                                     _
                                 ),
                                 diag,
-                            }) if diag.predicate == Some("curve_face_departure")
+                            )) if diag.predicate == Some(topo::SectorPairRead::FaceDeparture.erased())
                                 && matches!(
                                     diag.margin.diagnostic_f64_for_error_text(),
                                     geom_core::ErrorTextReading::Value(m)
@@ -507,13 +513,13 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     ("tube ∩ cap", topo::intersect(&tube, &hemi, tol)),
                     ("cap ∩ tube", topo::intersect(&hemi, &tube, tol)),
                 ] {
-                    let Err(BooleanError::Escalated { diag, .. }) = &r else {
+                    let Some((_, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                         panic!("{label}, {op}: the rim routing escalates: {r:?}");
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some("seam_cover_order"),
-                        "{label}, {op}: the seam cover's order: {r:?}"
+                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        "{label}, {op}: the seam cover's places: {r:?}"
                     );
                 }
             }
@@ -689,17 +695,17 @@ fn lens_turned(turn: LensTurn) -> LensArm {
     {
         let label = format!("turned {deg}°, order {order}, rim vertices {gap:e} apart, {arm:?}");
         if arm == LensArm::InBand {
-            let Err(BooleanError::Escalated { decision, diag }) = &r else {
+            let Some((decision, diag)) = r.as_ref().err().and_then(BooleanError::escalated) else {
                 panic!("{label}: the rim vertices' reading refuses: {r:?}");
             };
             assert_eq!(
                 (decision, diag.predicate),
                 (
-                    &topo::BooleanDecision::Containment {
+                    topo::BooleanDecision::Containment {
                         decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
                         escalation: topo::Escalation::Margin,
                     },
-                    Some("bool_contact_vertex")
+                    Some(topo::ContainRead::Vertex.erased())
                 ),
                 "{label}: the vertex reading on the loop's boundary"
             );
@@ -1049,16 +1055,9 @@ fn the_stadium_answers_every_op() {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let rod = finished("the rod", rod, tol);
     let half = PI / 8.0;
     for (what, got, want) in [
@@ -1178,16 +1177,9 @@ fn a_d_bar_on_the_slab_builds_as_a_line_seam() {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let dbar = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let dbar = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let dbar = finished("the D-bar", dbar, tol);
     let half_rod = PI * 0.25 / 2.0;
     let v = topo::test_support::pinned_volume("the measured body", &dbar, tol).volume;
@@ -1616,16 +1608,9 @@ fn quartered_tube() -> AtRestBody<f64> {
     let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(H, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quartered tube", rod, tol)
 }
 
@@ -1921,16 +1906,9 @@ fn quarter_rod_of(side: f64, len: f64, tol: Tol) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quarter rod", rod, tol)
 }
 
@@ -1972,16 +1950,9 @@ fn a_line_seam_is_read_where_the_faces_leave_the_line() {
         let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(tol)
             .unwrap();
-        let plate = extrude(
-            &p,
-            Extrusion::Distance {
-                depth: 0.25,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body;
+        let plate = extrude(&p, Extrusion::straight(0.25, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body;
         let plate = finished("the plate", plate, tol);
         let rod = quarter_rod(1.0, tol);
         for (x, y) in [(&plate, &rod), (&rod, &plate)] {

@@ -109,13 +109,27 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use slotmap::SecondaryMap;
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, linked, proven};
 use crate::offset_restate::chart_moves;
 use crate::replace_face::ReplaceFaceError;
+
+geom_core::decisions! {
+    /// What an offset of planes together reads of its corners.
+    pub enum OffsetTogetherRead {
+        /// An edge's end is at its corner.
+        EdgeAgreement,
+        /// A plane is asked to move.
+        Request,
+        /// Three planes meet at an angle at the corner.
+        Corner,
+        /// A corner is on every plane that meets there.
+        Concurrence,
+    }
+}
 
 /// One chart's move: the faces wearing it, and the signed distance
 /// along its stored normal.
@@ -192,7 +206,10 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_planes_together`], ending with the join where `join` is set. Unset, the
@@ -308,13 +325,19 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                     at.push(p);
                 }
             }
-            arms.extend(corner_arms(body, *vertex)?);
+            arms.extend(corner_arms(body, *vertex).map_err(|edge| {
+                ReplaceFaceError::CarrierLaneUnsupported {
+                    edge,
+                    what: "it has no curve to lever its corner by",
+                }
+            })?);
         }
         let planes: Vec<(Vec3<T>, Point3<T>)> = at.iter().map(|p| (p.normal, p.at)).collect();
         let anchor = anchor.unwrap_or_else(|| {
             unreachable!("a group `group_by_point` answers holds the vertex it was asked about")
         });
-        solve_planar_corner(group[0], anchor, &planes, &arms, band)
+        solve_planar_corner(anchor, &planes, &arms, band)
+            .map_err(|miss| miss.at_an_offset(group[0], planes.len()))
     };
     let mut moved: Vec<(Vec<VertexKey>, Point3<T>)> = Vec::new();
     let mut work = crate::replace_face::group_by_point(body, asked);
@@ -347,7 +370,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     let point_at = |v: VertexKey| placed.get(v).copied();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
@@ -415,10 +438,14 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
             let moved = geom::Line { origin, dir };
             let t1 = moved.param(p_end);
             let gap = moved.foot(p_end).distance(p_end);
-            match decide("offset_together_edge_agreement", Margin::of(gap), band) {
+            match decide(OffsetTogetherRead::EdgeAgreement, Margin::of(gap), band) {
                 Ok(Sign::Zero) => {}
                 Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             (Curve3::Line(moved), moved.param(p_start), t1)
         };
@@ -459,7 +486,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         let (sa, sb) = (moved(pa), moved(pb));
         specs.push((
             edge,
-            EdgeCurveSpec {
+            Redescription::TakesCurve(EdgeCurveSpec {
                 description: crate::offset_restate::restate(
                     description,
                     authority,
@@ -503,10 +530,10 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                         )
                     },
                 )?,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
-            },
+            }),
         ));
     }
 
@@ -563,16 +590,65 @@ fn asked_to_move<T: Decide>(
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
     let requested = at.iter().fold(T::zero(), |acc, p| acc + p.delta.norm());
-    match decide("offset_together_request", Margin::of(requested), band) {
+    match decide(OffsetTogetherRead::Request, Margin::of(requested), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
+    }
+}
+
+/// **Why planes give a corner no point** ([`solve_planar_corner`]): the
+/// fact alone, which each door that places a corner says in its own
+/// words, since an offset's planes translate and a draft's turn.
+pub(crate) enum CornerMiss {
+    /// Fewer than three distinct planes meet at the corner.
+    TooFewPlanes,
+    /// No three of the planes resolve a point against the edges that end
+    /// at the corner: they share a line or a plane.
+    Unresolved,
+    /// Three of the planes resolve a point, and another plane of the
+    /// corner misses it.
+    NotConcurrent,
+    /// A margin of the solve is in the band.
+    Undecided(geom_core::Indeterminate),
+}
+
+impl CornerMiss {
+    /// The miss as an offset door's refusal at `vertex`, where `planes`
+    /// distinct planes meet.
+    pub(crate) fn at_an_offset<T: Real>(
+        self,
+        vertex: VertexKey,
+        planes: usize,
+    ) -> ReplaceFaceError<T> {
+        let what = match self {
+            Self::TooFewPlanes => {
+                "fewer than three distinct planes meet here, so no point is determined"
+            }
+            Self::Unresolved => {
+                "no triple of the planes here resolves this corner against the edges that end at \
+                 it — they share a line or a plane"
+            }
+            Self::NotConcurrent => {
+                "the planes meeting here do not concur after the offset, so this corner has no \
+                 offset point"
+            }
+            Self::Undecided(source) => return ReplaceFaceError::Escalated { source },
+        };
+        ReplaceFaceError::TogetherCorner {
+            vertex,
+            planes,
+            what,
+        }
     }
 }
 
 /// The corner solve itself, over planes given as `(n̂, a point of the
 /// plane)` — shared with the axial door, whose all-planar corners are
-/// exactly this problem.
+/// exactly this problem, and with the draft door ([`crate::draft`]),
+/// whose planes turn rather than translate.
 ///
 /// The system is solved for the corner's offset from `anchor` (the
 /// corner before the move), so each right-hand side `n · (q − anchor)`
@@ -583,21 +659,13 @@ fn asked_to_move<T: Decide>(
 /// what motion was asked for, and metering a motion of zero here would
 /// call a stationary body's every corner singular.
 pub(crate) fn solve_planar_corner<T: Decide>(
-    vertex: VertexKey,
     anchor: Point3<T>,
     at: &[(Vec3<T>, Point3<T>)],
     arms: &[geom_core::Lever<T>],
     band: Band,
-) -> Result<Point3<T>, ReplaceFaceError<T>> {
-    let non_simple = |what: &'static str| ReplaceFaceError::TogetherCorner {
-        vertex,
-        planes: at.len(),
-        what,
-    };
+) -> Result<Point3<T>, CornerMiss> {
     if at.len() < 3 {
-        return Err(non_simple(
-            "fewer than three distinct planes meet here, so no point is determined",
-        ));
+        return Err(CornerMiss::TooFewPlanes);
     }
     // The first well-conditioned triple in ORBIT order (the order
     // `Body::faces_of_vertex_linked` walks the vertex's own fan, which makes
@@ -622,7 +690,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                 let mut resolvable = true;
                 for &arm in arms {
                     match decide(
-                        "offset_together_corner",
+                        OffsetTogetherRead::Corner,
                         Margin::levered(det.abs(), arm),
                         band,
                     ) {
@@ -631,7 +699,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
                             resolvable = false;
                             break;
                         }
-                        Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                        Err(source) => return Err(CornerMiss::Undecided(source.erased())),
                     }
                 }
                 if resolvable {
@@ -642,26 +710,16 @@ pub(crate) fn solve_planar_corner<T: Decide>(
             }
         }
     }
-    let point = solved.ok_or_else(|| {
-        non_simple(
-            "no triple of the planes here resolves this corner against the edges that end at \
-             it — they share a line or a plane",
-        )
-    })?;
+    let point = solved.ok_or(CornerMiss::Unresolved)?;
     // Any further plane is VERIFIED, never assumed: a valence-past-3
     // corner whose planes do not concur has no offset point at all,
     // and guessing one is how a wrong body gets built.
     for p in at {
         let residual = p.0.dot(point - p.1);
-        match decide("offset_together_concurrence", Margin::of(residual), band) {
+        match decide(OffsetTogetherRead::Concurrence, Margin::of(residual), band) {
             Ok(Sign::Zero) => {}
-            Ok(_) => {
-                return Err(non_simple(
-                    "the planes meeting here do not concur after the offset, so this corner has \
-                     no offset point",
-                ));
-            }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Ok(_) => return Err(CornerMiss::NotConcurrent),
+            Err(source) => return Err(CornerMiss::Undecided(source.erased())),
         }
     }
     Ok(point)
@@ -687,12 +745,12 @@ fn cramer<T: Real>(a: &(Vec3<T>, T), b: &(Vec3<T>, T), c: &(Vec3<T>, T), det: T)
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::CarrierLaneUnsupported`] for an edge with no
-/// certified curve, whose reach no cover bounds.
-fn corner_arms<T: Decide>(
+/// The edge, where one has no certified curve: no cover bounds its
+/// reach.
+pub(crate) fn corner_arms<T: Decide>(
     body: &Body<T>,
     vertex: VertexKey,
-) -> Result<Vec<geom_core::Lever<T>>, ReplaceFaceError<T>> {
+) -> Result<Vec<geom_core::Lever<T>>, EdgeKey> {
     let here = body.point_of(vertex, proven(&body.vertices, vertex, EntityId::Vertex));
     body.vertex_orbit_linked(vertex)
         .into_iter()
@@ -702,10 +760,7 @@ fn corner_arms<T: Decide>(
             // cover-reader: two-sided — each edge's reach from the corner, from below, levers the corner's determinant, which resolves only on a definite sign: on a line edge the cover is the reach itself, so a looser one lengthens the arm and resolves a corner sooner
             crate::cover::edge_reach_bounds(body, edge, here)
                 .map(geom_brep::LeverBounds::below)
-                .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-                    edge: key,
-                    what: "it has no curve to lever its corner by",
-                })
+                .ok_or(key)
         })
         .collect()
 }
@@ -1367,7 +1422,6 @@ mod corner_solve {
     #![allow(clippy::expect_used)]
 
     use super::solve_planar_corner;
-    use crate::entity::VertexKey;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **A corner far from the origin is solved to its own size.** Three
@@ -1389,7 +1443,8 @@ mod corner_solve {
         ]
         .map(|n| (n, want));
         let arms = [geom_core::test_support::fixture_lever(1.0)];
-        let got = solve_planar_corner(VertexKey::default(), before, &planes, &arms, band)
+        let got = solve_planar_corner(before, &planes, &arms, band)
+            .ok()
             .expect("three transversal planes meet in a point");
         let off = (got - want).norm();
         assert!(

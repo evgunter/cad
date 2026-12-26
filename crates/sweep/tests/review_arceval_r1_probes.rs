@@ -8,7 +8,7 @@
 //!   cutter). The crossing insertion splits the ball's seam meridians,
 //!   which are `MappedCurve` over `Arc`, so the split rides
 //!   `MappedCurve::restrict`/`eval` end-to-end and re-certifies
-//!   against `carrier_matches_mapped_source`. The row asserts the
+//!   against `geom_brep::CertifyRead::MappedSource`. The row asserts the
 //!   subtraction decides definitely at the certified scalar and that
 //!   the volume enclosure contains the closed form (ball minus a
 //!   spherical cap).
@@ -80,7 +80,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             vol.lo() <= closed && closed <= vol.hi(),
             "volume enclosure [{}, {}] must contain {closed}",

@@ -871,7 +871,8 @@ mod review_probes {
                 })
                 .enclosure
                 .enclosure();
-            let (lo, hi) = (e.volume_lo, e.volume_hi);
+            let e_volume = e.volume.expect("a certified volume");
+            let (lo, hi) = (e_volume.lo(), e_volume.hi());
             assert!(
                 lo <= skin_v - skin_err && skin_v + skin_err <= hi,
                 "{name}: the skin's own V = {skin_v} (± {skin_err:e}) outside the certified \
@@ -1499,7 +1500,7 @@ mod review_probes {
         // Measured while re-deriving this probe, and worth knowing
         // before anyone reads the four-station row as the whole story:
         // at four, five, six and eight stations the blade meets a
-        // DIFFERENT wall first — `nurbs_span_meter` escalating inside
+        // DIFFERENT wall first — `geom_brep::CertifyRead::NurbsSpanMeter` escalating inside
         // the Euler assembly (#222's meter) — from 3.0 rad upward, so
         // the build side of the per-slab wall is not reachable at the
         // same station count as its refusal side in this scene. Both
@@ -1559,9 +1560,7 @@ mod verbs_gate_r1_probes {
         let mut zone = None;
         for (k, _) in lant.faces() {
             match lant.face_surface(k) {
-                Ok(&Surface::Cone {
-                    frame, half_angle, ..
-                }) if pucker.contains(&k) => {
+                Ok(&Surface::Cone { frame, slope, .. }) if pucker.contains(&k) => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     let mut v_lo = f64::INFINITY;
                     let mut v_hi = f64::NEG_INFINITY;
@@ -1591,7 +1590,7 @@ mod verbs_gate_r1_probes {
                         let (px, py) = (h0 + t * dx, r0 + t * dy);
                         ((h - px).powi(2) + (rad - py).powi(2)).sqrt()
                     };
-                    let ta = half_angle.tan();
+                    let ta = slope.get();
                     let d = seg(v_lo, v_lo.abs() * ta, v_hi, v_hi.abs() * ta) - br;
                     min_frustum_gap = min_frustum_gap.min(d);
                 }
@@ -1907,10 +1906,7 @@ mod verbs_gate_r1_probes {
             if !faces.contains(&k) {
                 continue;
             }
-            let Ok(&Surface::Cone {
-                frame, half_angle, ..
-            }) = lant.face_surface(k)
-            else {
+            let Ok(&Surface::Cone { frame, slope, .. }) = lant.face_surface(k) else {
                 continue;
             };
             let (apex, axis) = (frame.origin(), frame.axis());
@@ -1931,7 +1927,7 @@ mod verbs_gate_r1_probes {
                     v_hi = v_hi.max(h);
                 }
             }
-            let ta = half_angle.tan();
+            let ta = slope.get();
             let h0 = v_lo.max(0.0).min(v_hi);
             let comp = |ai: f64, oi: f64| {
                 let k = ta * (1.0 - ai * ai).max(0.0).sqrt();

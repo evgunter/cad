@@ -58,11 +58,11 @@ fn flattening() {
     );
 }
 
-/// A name said ([`Speaker::name`]), for [`Sentence::name`]: the one
+/// A name said ([`crate::SiteSpeaker::name`]), for [`Sentence::name`]: the one
 /// spelling of a name in words ([`crate::LeafRole`]), [`crate::SpokenName`]'s
 /// and [`StableName`]'s too.
 #[must_use]
-pub struct SaidName<'a>(pub(super) &'a StableName, pub(super) Speaker<'a>);
+pub struct SaidName<'a>(pub(super) &'a StableName, pub(super) super::SiteSpeaker<'a>);
 
 /// **A node as a sentence says it** ([`Speaker::node`],
 /// [`Speaker::node_as`], [`Speaker::mention`]), for [`Sentence::node`]:
@@ -225,6 +225,8 @@ pub enum ByTag {
     /// A loft section the speaker's document does not place, by its tag
     /// (`the loft section <tag>`).
     Section(crate::node::SectionId),
+    /// A strut of a loft's match, by its tag (`the loft strut <tag>`).
+    Strut(crate::node::StrutId),
     /// A variable's id as an aside, ` (<id>)`, where the sentence has
     /// already said which variable by another word (the name it
     /// holds): a reader that keeps ids out of plain view says nothing
@@ -242,6 +244,7 @@ impl ByTag {
             Self::Body(_) => "body",
             Self::Step(_) => "the profile step",
             Self::Section(_) => "the loft section",
+            Self::Strut(_) => "the loft strut",
             Self::Aside(_) => "",
         }
     }
@@ -259,6 +262,7 @@ impl ByTag {
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
             Self::Section(section) => write!(f, "the loft section {section}"),
+            Self::Strut(strut) => write!(f, "the loft strut {strut}"),
             Self::Var(noun, var) => write!(f, "{noun} {var}"),
         }
     }
@@ -428,7 +432,10 @@ impl Sentence {
     /// None; a sentence's write cannot fail.
     pub fn name(&mut self, said: SaidName<'_>) -> fmt::Result {
         let SaidName(name, by) = said;
-        saying(|| crate::names::LeafRole(name).say(self, by))
+        saying(|| {
+            self.append(crate::names::said_at(name, by));
+            Ok(())
+        })
     }
 
     /// Writes `value`'s sentence, each node said by `by`.

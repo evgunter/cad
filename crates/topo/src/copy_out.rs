@@ -36,13 +36,14 @@
 //!
 //! Its callers in the kernel are a dual's finish, leaf and flush
 //! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
-//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
+//! role read ([`crate::props::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
 //! certification that first made them (a move carries every certificate
 //! as data and drops the locus, which the copy derives; a remap keeps a
-//! locus over its pair as it was ordered), so a
+//! locus over its pair as it was ordered; an edge cut from another keeps
+//! the proof of the whole curve), so a
 //! copy is compared with a plain build in two parts: every stored number
 //! but a certificate-kind field (an edge's certificate and locus, a row's
 //! certificate and support) bit for bit against the plain body, and the
@@ -312,13 +313,15 @@ where
     // The arena is read raw, not through the edge view: the rebuild keeps
     // every slot at its version, and a curve no edge names is refused by
     // name, neither of which a per-edge view offers.
+    let mut images = geom_brep::Restated::default();
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
         CurveGeom::NoCarrier(none) => Ok(CurveGeom::NoCarrier(*none)),
         CurveGeom::Certified(stored) => {
             let edge = *edge_of
                 .get(curve)
                 .ok_or(CopyOutError::OrphanCurve { curve })?;
-            edge_earned(body, &base, &wedges, edge, stored, band).map(CurveGeom::Certified)
+            edge_earned(body, &base, &wedges, edge, (stored, &mut images), band)
+                .map(CurveGeom::Certified)
         }
     })?;
     base.curves = curves;
@@ -367,7 +370,10 @@ fn edge_earned<'w, T>(
     base: &Body<T::Value>,
     wedges: &crate::wedge_reach::WedgeReach<'w, T>,
     edge: EdgeKey,
-    curve: &geom_brep::EdgeCurve<T>,
+    (curve, images): (
+        &geom_brep::EdgeCurve<T>,
+        &mut geom_brep::Restated<T, T::Value>,
+    ),
     band: Band,
 ) -> Result<geom_brep::EdgeCurve<T::Value>, CopyOutError>
 where
@@ -381,7 +387,11 @@ where
         base.resolve_vertex_point(start, crate::live::Proven)
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
-    let spec = MapScalar::projected(curve);
+    let mut spec = MapScalar::projected(curve);
+    let Ok((carrier, ())) = images.image(curve.stored_carrier(), |curve| {
+        Ok::<_, core::convert::Infallible>((MapScalar::projected(curve), ()))
+    });
+    spec.carrier = carrier;
     let stated = curve
         .description()
         .resting_pair()

@@ -223,7 +223,7 @@
 //! the iso rows there (it does reach a
 //! carried `General` row, which the pass re-derives bit for bit). And
 //! the trimmed quadrature lane refuses a carried `General` child's
-//! sub-range typed.
+//! sub-range typed where the image's weights vary.
 //!
 //! **[`crate::Body::revert`] carries the map, re-stated with the
 //! frames.** Not a fifth posture: the four this section names classify the
@@ -368,16 +368,19 @@ mod site;
 mod tier3;
 
 pub(crate) use complete::{complete_faces, complete_pcurves};
+pub use decision::PcurveJointRead;
 pub use decision::*;
 pub use lift::*;
+pub use mint::PcurveMintRead;
 pub use mint::*;
+pub use site::PcurveSiteRead;
 pub use site::*;
 pub use tier3::*;
 
 #[path = "pcurves_rings.rs"]
 mod rings;
 pub use crate::chain_parity::{ChainSideStop, ChainSideUnread};
-pub use rings::{FaceLift, PlacedRing, RingPlacementError, SplineTrimGap};
+pub use rings::{FaceLift, PlacedRing, RingPlaceRead, RingPlacementError, SplineTrimGap};
 pub(crate) use rings::{
     HALVINGS, PIECE_VISITS, RingMiss, SHIFTS, Shift, WINDOW_SHARE, face_lift, face_lift_as,
     place_ring, placed, recorded, unread,
@@ -473,6 +476,10 @@ mod villarceau_joint_tests;
 mod row_space_tests;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod measured_line_rows;
+
+#[cfg(test)]
 mod from_computed_rows;
 
 /// **A net's own periods at its joints** (PCERT unit C's review rows):
@@ -486,4 +493,10 @@ mod net_period_rows;
 #[cfg(test)]
 mod collapsed_side_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod joint_past_a_seam_rows;
+#[cfg(test)]
 mod singular_set_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod slow_side_joint_rows;

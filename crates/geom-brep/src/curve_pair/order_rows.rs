@@ -11,6 +11,7 @@ test_utils::gated_to![
     "crates/geom/src/carrier_speed.rs",
 ];
 
+use crate::curve_pair::pose::EdgePairPose;
 use core::f64::consts::{PI, TAU};
 
 use geom::Curve3;
@@ -18,12 +19,16 @@ use geom_core::{Band, Point3, Vec3};
 use test_utils::fuzz;
 
 use super::meet_rows::{band, circle, ellipse, line, shallow_circles, touching_circles, u_for};
-use super::{Hit, MeetFault, MeetRefusal, Meetings, Pose, Span, meet, pose};
+use super::spans_apart_rows::left_by_the_stage;
+use super::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, Pose, Span, meet, pose};
 
 type Read = Result<Meetings<f64>, MeetRefusal<f64>>;
 
 /// Two spans, each a carrier over its parameters.
 type Pair = [(Curve3<f64>, (f64, f64)); 2];
+
+/// A span as [`read`] takes one.
+type Spanned<'c> = (&'c Curve3<f64>, (f64, f64));
 
 fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64)), band: Band) -> Read {
     meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band)
@@ -51,17 +56,20 @@ fn same_hit(
     }
 }
 
-/// **One answer read in two orders**, `a` and `b` the carriers of
-/// `got`'s first and second spans. Both orders may refuse: two
+/// **One answer read in two orders**, `a` and `b` `got`'s first and
+/// second spans. Both orders may refuse: two
 /// refusals agree whatever they name, since neither is an answer
 /// (D4). One order deciding where the other refuses is a disagreement,
 /// as is any difference in the shared run or the meetings: each of
 /// `got`'s meetings must have a partner in `back` within the band's
 /// escalation, sitting at the same place on each span, its parameter
 /// within a thousand escalations (a turn's worth on a closed carrier).
+/// Along a shared run the point is a witness the reader picked, the first
+/// span's before the second's: the two orders may name the run at two places,
+/// each held to lie inside both spans.
 fn agree(
     label: &str,
-    (a, b): (&Curve3<f64>, &Curve3<f64>),
+    ((a, sa), (b, sb)): (Spanned<'_>, Spanned<'_>),
     got: &Read,
     back: &Read,
     band: Band,
@@ -71,12 +79,32 @@ fn agree(
         (Ok(g), Ok(b)) => (g, b),
         _ => return Some(format!("{label}: one order decides\n  {got:?}\n  {back:?}")),
     };
-    if got.shared != back.shared || got.points.len() != back.points.len() {
+    if got.shared != back.shared
+        || got.shares_a_run() != back.shares_a_run()
+        || got.points.len() != back.points.len()
+    {
         return Some(format!("{label}: answers differ\n  {got:?}\n  {back:?}"));
     }
     let e = band.escalate();
     let slack = 1e3 * e;
-    for p in &got.points {
+    let runs = got.shares_a_run();
+    let is_the_witness = |m: &Meeting<f64>| runs && m.inside_both();
+    let inside = |(c, (t0, t1)): Spanned<'_>, hit: &Hit<f64>, m: &Meeting<f64>| match hit {
+        Hit::On { t, .. } => {
+            let at = c.period().map_or(*t, |p| p.at_or_above(*t, t0 - slack));
+            t0 - slack <= at && at <= t1 + slack && (c.eval(*t) - m.point).norm() <= e
+        }
+        Hit::End(_) => false,
+    };
+    for (m, on_a, on_b) in (got.points.iter().map(|m| (m, m.on_a, m.on_b)))
+        .chain(back.points.iter().map(|m| (m, m.on_b, m.on_a)))
+        .filter(|(m, ..)| is_the_witness(m))
+    {
+        if !(inside((a, sa), &on_a, m) && inside((b, sb), &on_b, m)) {
+            return Some(format!("{label}: the run's witness is off a span: {m:?}"));
+        }
+    }
+    for p in got.points.iter().filter(|p| !is_the_witness(p)) {
         let partner = back.points.iter().any(|q| {
             (p.point - q.point).norm() <= e
                 && same_hit(&p.on_a, &q.on_b, a.period(), slack)
@@ -96,7 +124,7 @@ fn every(pairs: &[(String, Pair)], band: Band) -> Vec<String> {
         .filter_map(|(label, [(a, sa), (b, sb)])| {
             agree(
                 label,
-                (a, b),
+                ((a, *sa), (b, *sb)),
                 &read((a, *sa), (b, *sb), band),
                 &read((b, *sb), (a, *sa), band),
                 band,
@@ -304,7 +332,14 @@ fn a_great_circle_crosses_a_tiny_rim_in_either_order() {
                 }
             }
             assert!(
-                agree(&label, (&ray, &rim), &got, &back, band).is_none(),
+                agree(
+                    &label,
+                    ((&ray, (0.0, TAU)), (&rim, (0.0, TAU))),
+                    &got,
+                    &back,
+                    band
+                )
+                .is_none(),
                 "{label}: orders differ"
             );
         }
@@ -343,7 +378,14 @@ fn a_meridian_meets_a_parallel_by_the_tubes_top_once() {
             );
         }
         assert!(
-            agree(&label, (&meridian, &parallel), &got, &back, band()).is_none(),
+            agree(
+                &label,
+                ((&meridian, (0.0, TAU)), (&parallel, (0.0, TAU))),
+                &got,
+                &back,
+                band()
+            )
+            .is_none(),
             "{label}: orders differ"
         );
     }
@@ -370,7 +412,7 @@ fn a_gap_swing_beside_a_level_conic_reads_one_answer_in_either_order() {
             "dx {dx}: a level conic beside a gap swing decides: {got:?}"
         );
         assert!(
-            agree(&format!("dx {dx}"), (&a, &b), &got, &back, band()).is_none(),
+            agree(&format!("dx {dx}"), ((&a, s), (&b, s)), &got, &back, band()).is_none(),
             "{got:?}\n{back:?}"
         );
     }
@@ -381,7 +423,7 @@ fn a_gap_swing_beside_a_level_conic_reads_one_answer_in_either_order() {
 /// symmetrically, at `Interval`: the two `(A² − c₀²)/r²` tie, so their
 /// difference straddles zero. The choice is between two sound readings,
 /// taken off the log (ledger row F33); logged, it put
-/// `curve_pair_pose_across` in the escalation record on every run.
+/// `EdgePairPose::Across` in the escalation record on every run.
 #[test]
 fn a_tied_across_choice_records_no_escalation() {
     use geom_core::{Interval, k_stats::Bracket};
@@ -408,7 +450,7 @@ fn a_tied_across_choice_records_no_escalation() {
     assert!(
         rec.escalations
             .iter()
-            .all(|e| e.predicate() != "curve_pair_pose_across"),
+            .all(|e| e.predicate() != EdgePairPose::Across.erased()),
         "the across choice recorded an escalation: {got:?}"
     );
 }
@@ -491,7 +533,7 @@ fn meet_reads_one_answer_in_either_order_over_random_near_parallel_pairs() {
         let (a, b, label) = near_pair(&mut rng, k);
         let got = read((&a, sa), (&b, sb), bd);
         let back = read((&b, sb), (&a, sa), bd);
-        if let Some(why) = agree(&label, (&a, &b), &got, &back, bd) {
+        if let Some(why) = agree(&label, ((&a, sa), (&b, sb)), &got, &back, bd) {
             bad.push(why);
         }
     }
@@ -617,7 +659,7 @@ fn conics_tangent_at_a_shared_end_meet_once_in_either_order() {
             "{order}: the meeting is both spans' end: {m:?}"
         );
     }
-    assert_eq!(agree("needle", (&a, &b), &got, &back, at), None);
+    assert_eq!(agree("needle", ((&a, sa), (&b, sb)), &got, &back, at), None);
 }
 
 /// `v` turned by `t` about the unit `k`.
@@ -685,7 +727,7 @@ fn the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order() {
             if !matches!(&got, Ok(m) if m.points.len() == 1) {
                 bad.push(format!("{label}: not one meeting: {got:?}"));
             }
-            bad.extend(agree(&label, (&a, &b), &got, &back, at));
+            bad.extend(agree(&label, ((&a, sa), (&b, sb)), &got, &back, at));
         }
     }
     for (n, k) in [tangent, normal, tangent.cross(normal).normalize()]
@@ -708,58 +750,83 @@ fn the_needle_spun_about_its_shared_end_reads_one_answer_in_either_order() {
                     bad.push(format!("{label}, {order}: not one meeting: {r:?}"));
                 }
             }
-            bad.extend(agree(&label, (&a, &b), &got, &back, at));
+            bad.extend(agree(&label, ((&a, sa), (&b, sb)), &got, &back, at));
         }
     }
     assert!(bad.is_empty(), "{} poses:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// **A plane root with no meeting found is read through its window**
-/// (`pose`'s module docs, "A crossing of the other's plane"). The
-/// near-circle turned about the long ellipse's far vertex, `3.2·10⁻⁷` off
-/// it, parts the shared end by about `5.5·10⁻⁵` per radian. At three
-/// tilts the parts are past the band's escalation ([`span_gap`]), and the
-/// near-circle's plane root, beside no found meeting, reads off past the
-/// escalation throughout its window: no meeting, in both orders. Red
-/// where a window with no ring is not read, and the root goes to a polish
-/// whose basin the near-parallel tangents leave unproved. Turned about
-/// the normal by `10⁻⁶`, the long ellipse's arc there passes within the
-/// band's gap of the near-circle's carrier past its span ([`span_gap`]
-/// against the whole carrier, `2.5·10⁻¹²`), and reads off only against
-/// the span.
-#[test]
-fn the_needle_tilted_about_its_far_vertex_reads_no_meeting_where_the_window_is_off() {
-    let [(a, sa), (b, sb)] = needle_pair();
+/// The needle with its near-circle turned about the long ellipse's far
+/// vertex, `3.2·10⁻⁷` off the shared end, by `t` about the vertex's
+/// `(tangent, cross, normal)` axis that `about` names: past the band's
+/// escalation apart by the oracle ([`span_gap`]), it reads no meeting in
+/// both orders. `on` has each arc run on for 5 rad from the shared end, so
+/// that neither span's cover parts the two and the pose's window reads
+/// them.
+fn the_tilted_needle_reads_no_meeting(about: usize, t: f64, on: bool) {
+    let [(a, mut sa), (b, mut sb)] = needle_pair();
     let at = needle_band();
     let vertex = a.eval(sa.0);
     let (_, tangent) = a.conic().unwrap().jet_at(sa.0);
     let tangent = tangent.normalize();
     let normal = a.conic().unwrap().frame().axis();
     let cross = tangent.cross(normal).normalize();
-    let mut bad = Vec::new();
-    for (label, k, t) in [
-        ("about the tangent by -1e-4", tangent, -1e-4),
-        ("about the cross by -1e-6", cross, -1e-6),
-        ("about the cross by -1e-5", cross, -1e-5),
-        ("about the normal by 1e-6", normal, 1e-6),
-    ] {
-        let b = spun(&b, vertex, k, t);
-        let gap = span_gap(&a, sa, &b, sb);
-        if gap <= at.escalate() {
-            bad.push(format!(
-                "{label}: the oracle's gap {gap:e} is not past the band"
-            ));
-        }
-        for (order, r) in [
-            ("first first", read((&a, sa), (&b, sb), at)),
-            ("second first", read((&b, sb), (&a, sa), at)),
-        ] {
-            if !matches!(&r, Ok(m) if m.points.is_empty()) {
-                bad.push(format!("{label}, {order}: not apart: {r:?}"));
-            }
-        }
+    let b = spun(&b, vertex, [tangent, cross, normal][about], t);
+    if on {
+        (sa.1, sb.1) = (sa.0 + 5.0, sb.0 + 5.0);
     }
-    assert!(bad.is_empty(), "{} poses:\n{}", bad.len(), bad.join("\n"));
+    assert_eq!(
+        left_by_the_stage((&a, sa), (&b, sb), at),
+        on,
+        "whether the window reads them"
+    );
+    let gap = span_gap(&a, sa, &b, sb);
+    assert!(
+        gap > at.escalate(),
+        "the oracle's gap {gap:e} is not past the band"
+    );
+    for (order, r) in [
+        ("first first", read((&a, sa), (&b, sb), at)),
+        ("second first", read((&b, sb), (&a, sa), at)),
+    ] {
+        assert!(
+            matches!(&r, Ok(m) if m.points.is_empty()),
+            "{order}: not apart: {r:?}"
+        );
+    }
+}
+
+/// **A plane root with no meeting found is read through its window**
+/// (`pose`'s module docs, "A crossing of the other's plane"). The tilted
+/// needle ([`the_tilted_needle_reads_no_meeting`]) parts its shared end by
+/// about `5.5·10⁻⁵` per radian, and the near-circle's plane root, beside
+/// no found meeting, reads off past the escalation throughout its window.
+/// Red where a window with no ring is not read, and the root goes to a
+/// polish whose basin the near-parallel tangents leave unproved.
+#[test]
+fn the_needle_tilted_about_its_tangent_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(0, -1e-4, true);
+}
+
+/// The same, turned about the cross direction by `10⁻⁶`.
+#[test]
+fn the_needle_tilted_about_its_cross_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(1, -1e-6, true);
+}
+
+/// The same, turned about the cross direction by `10⁻⁵`.
+#[test]
+fn the_needle_tilted_further_about_its_cross_reads_no_meeting_where_the_window_is_off() {
+    the_tilted_needle_reads_no_meeting(1, -1e-5, true);
+}
+
+/// **The needle turned about its normal is apart on its spans alone**: by
+/// `10⁻⁶`, the long ellipse's arc passes within the band's gap of the
+/// near-circle's carrier past its span ([`span_gap`] against the whole
+/// carrier, `2.5·10⁻¹²`), and the spans' covers part.
+#[test]
+fn the_needle_turned_about_its_normal_reads_no_meeting_on_its_spans() {
+    the_tilted_needle_reads_no_meeting(2, 1e-6, false);
 }
 
 /// **A near-miss in the band's gap, beside no found meeting, escalates**
@@ -953,7 +1020,7 @@ fn conics_tangent_at_a_shared_end_read_one_answer_in_either_order() {
         let (got, back) = (read((&a, sa), (&b, sb), at), read((&b, sb), (&a, sa), at));
         bad.extend(agree(
             &format!("draw {k}: {a:?} {sa:?} / {b:?} {sb:?}"),
-            (&a, &b),
+            ((&a, sa), (&b, sb)),
             &got,
             &back,
             at,
@@ -1009,7 +1076,7 @@ fn the_leaning_rims_tangent_at_a_shared_end_meet_once_in_either_order() {
             "{order}: one meeting, at both ends: {met:?}"
         );
     }
-    assert_eq!(agree("lean", (&a, &b), &got, &back, at), None);
+    assert_eq!(agree("lean", ((&a, sa), (&b, sb)), &got, &back, at), None);
 }
 
 /// **Two thin ellipses tangent at a shared vertex meet once, in either
@@ -1092,7 +1159,10 @@ fn thin_ellipses_tangent_at_a_vertex_meet_once_on_the_local_distance() {
             "{order}: one meeting, at both ends: {met:?}"
         );
     }
-    assert_eq!(agree("thin", (&small, &long), &got, &back, at), None);
+    assert_eq!(
+        agree("thin", ((&small, sa), (&long, sb)), &got, &back, at),
+        None
+    );
 }
 
 /// **A height's extreme in the band's gap, beside no meeting, reads
@@ -1232,7 +1302,7 @@ fn the_needle_tilted_on_a_half_decade_grid_reads_its_oracle_in_either_order() {
 /// circle's distance is read from the ellipse's harmonics posed about the
 /// circle's centre: their rounding charge, `ε·((|w| + a + b)² + r²)` with
 /// `|w| ≈ 10²`, is past the zero band per metre of the unit radius, and
-/// every piece about the touch refuses (`curve_pair_coplanar_sub_side`).
+/// every piece about the touch refuses (`EdgePairPose::CoplanarSubSide`).
 #[test]
 fn a_thin_ellipse_and_a_small_circle_touching_at_its_vertex_meet_once() {
     let at = needle_band();
@@ -1265,7 +1335,13 @@ fn a_thin_ellipse_and_a_small_circle_touching_at_its_vertex_meet_once() {
             );
         }
         assert_eq!(
-            agree(&format!("moved {off}"), (&e, &c), &got, &back, at),
+            agree(
+                &format!("moved {off}"),
+                ((&e, se), (&c, sc)),
+                &got,
+                &back,
+                at
+            ),
             None
         );
     }
@@ -1394,13 +1470,16 @@ fn a_line_beside_a_circle_or_a_line_far_from_the_origin_reads_as_at_it() {
 /// 3 m apart, the line 4 m from the centre) it reads apart; where it
 /// touches in the plane (centres 2 m apart, the line over the rim) the
 /// height is the pair's gap and it escalates; at half a zero width it
-/// meets once. In both orders. Red where a height in the gap escalates on
+/// meets once. Inside an ellipse of `(2, 1)`, where neither span's cover
+/// parts the two, a smaller ellipse and a segment off its rim read apart.
+/// In both orders. Red where a height in the gap escalates on
 /// its own, the swing-zero arm's and the router's level offset.
 #[test]
 fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
     let at = needle_band();
     let z = at.zero();
     let c = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
+    let thin = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
     let axis = Vec3::new(1e-14, 0.0, 1.0).normalize();
     let whole = (-PI, PI);
     let mut bad = Vec::new();
@@ -1418,6 +1497,31 @@ fn a_height_in_the_gap_beside_a_definite_gap_in_the_plane_reads_apart() {
         for x in [1.0, 4.0] {
             let l = line([x, 0.0, k * z], [0.0, 1.0, 0.0]);
             pairs.push((format!("line {x} m off"), l, (-2.0, 2.0)));
+        }
+        let small = ellipse(
+            [0.2, 0.0, k * z],
+            [1e-14, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            0.5,
+            0.25,
+        );
+        let short = line([0.3, 0.0, k * z], [0.0, 1.0, 0.0]);
+        for (label, b, sb) in [
+            ("an ellipse", small, whole),
+            ("a segment", short, (-0.3, 0.3)),
+        ] {
+            assert!(
+                left_by_the_stage((&thin, whole), (&b, sb), at),
+                "{label} inside at {k} zero widths is the arms' to read"
+            );
+            for (order, r) in [
+                ("first first", read((&thin, whole), (&b, sb), at)),
+                ("second first", read((&b, sb), (&thin, whole), at)),
+            ] {
+                if !matches!(&r, Ok(m) if m.points.is_empty()) {
+                    bad.push(format!("{label} inside at {k} zero widths, {order}: {r:?}"));
+                }
+            }
         }
         for (label, b, sb) in pairs {
             let touches = label.starts_with("circle 2 ") || label.starts_with("line 1 ");
@@ -1475,4 +1579,222 @@ fn two_circles_overlapping_by_a_lens_read_it_by_its_depth() {
         }
     }
     assert!(bad.is_empty(), "{} lenses:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// **[`agree`] is red on a run read one way round only, and on a witness
+/// past a span**: two arcs of one circle whose run one order reads, handed
+/// back with the run's witness said to be an end, and with it moved along
+/// the circle past both arcs.
+#[test]
+fn two_orders_that_part_on_a_run_do_not_agree() {
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let (a, b) = ((&c, (0.0, 1.0)), (&c, (0.4, 0.8)));
+    let got = read(a, b, band());
+    let back = read(b, a, band());
+    assert_eq!(agree("the run", (a, b), &got, &back, band()), None);
+    let moved = |to: &dyn Fn(&mut Meeting<f64>)| {
+        let mut met = back.clone().unwrap();
+        met.points
+            .iter_mut()
+            .filter(|m| m.inside_both())
+            .for_each(to);
+        Ok(met)
+    };
+    let no_run = moved(&|m| m.on_a = Hit::End(super::SpanEnd::Start));
+    let past = moved(&|m| {
+        m.point = c.eval(3.0);
+        for hit in [&mut m.on_a, &mut m.on_b] {
+            if let Hit::On { t, .. } = hit {
+                *t = 3.0;
+            }
+        }
+    });
+    for (what, back) in [("no run", no_run), ("past both", past)] {
+        assert!(agree(what, (a, b), &got, &back, band()).is_some(), "{what}");
+    }
+}
+
+/// **Two conics' crossings are listed in one order, whichever is read
+/// across the other's plane** (ledger row F33): the one toward
+/// `n_a × n_b` along the planes' common line first.
+///
+/// Each conic is an ellipse through two points `±h` of that line, its
+/// centre a drawn way off it in its own plane, so the pair meets at both
+/// whatever the offsets are and the offsets alone say which is the
+/// steeper. Drawn on both sides of that tie, planes, normals' ways round
+/// and frame alike. Red where the second conic's reading keeps its own
+/// order: its draws list the two the other way round.
+#[test]
+fn two_conics_crossings_come_in_one_order_on_either_side_of_the_tie() {
+    let mut rng = fuzz::start("curve_pair conic-conic order across the tie");
+    let mut sides = [0usize; 2];
+    for k in 0..fuzz::scaled(200) {
+        let draw = |rng: &mut fuzz::Rng| {
+            Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            )
+        };
+        let (m, along) = (
+            Point3::origin() + draw(&mut rng) * 3.0,
+            draw(&mut rng).normalize(),
+        );
+        let h = rng.range(0.3, 2.0);
+        let first = turned(u_for(along), along, rng.range(0.0, TAU));
+        let conic = |rng: &mut fuzz::Rng, off: Vec3<f64>| {
+            // Across the line `b`, along it as long as the two points ask.
+            let b = h * rng.range(1.0, 2.0);
+            let d = b * rng.range(0.0, 0.7);
+            let a = h / (1.0 - (d / b).powi(2)).sqrt();
+            let n = along.cross(off) * if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+            let c = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(m + off * d, n, off),
+                geom_core::Size::fixture(b),
+                geom_core::Size::fixture(a),
+            ));
+            // The gap of the span is the far side of the centre.
+            ((c, (0.1, TAU - 0.1)), n, 1.0 - (d / b).powi(2))
+        };
+        let second = turned(first, along, rng.range(0.3, PI - 0.3));
+        let ((a, sa), na, flat_a) = conic(&mut rng, first);
+        let ((b, sb), nb, flat_b) = conic(&mut rng, second);
+        // The steepness of each over the other's plane, but for the size
+        // it is taken over.
+        let over = |flat: f64, c: &Curve3<f64>| {
+            let (p, q) = c.conic().unwrap().semi_axes();
+            flat * (q.min(p) / p.max(q)).powi(2).max(0.0)
+        };
+        sides[usize::from(over(flat_b, &b) > over(flat_a, &a))] += 1;
+        let met = read((&a, sa), (&b, sb), band())
+            .unwrap_or_else(|e| panic!("draw {k} ({}): refused {e:?}", fuzz::replay()));
+        let way = na.cross(nb).normalize();
+        let want = [m + way * h, m - way * h];
+        assert_eq!(
+            met.points.len(),
+            2,
+            "draw {k} ({}): {met:?}",
+            fuzz::replay()
+        );
+        for (got, want) in met.points.iter().zip(want) {
+            let miss = got.point.distance(want);
+            assert!(
+                miss < 1e-12,
+                "draw {k} ({}): {:?} where {want:?} is listed, {miss:e} off",
+                fuzz::replay(),
+                got.point
+            );
+        }
+    }
+    println!("which is the steeper, by draw: {sides:?}");
+}
+
+/// **Two stretches whose order a box leaves open escalate**, in whichever
+/// order the meetings are listed. Three stand along the `x` axis, and the
+/// other curve can be halfway between two of them alone:
+/// - in `[1.1, 1.6]`, in `[1, 1.2]` and at 5, of three stretches, the first
+///   and the third asked. They are next to each other where the second comes
+///   first. Red where two in an open order are put in either;
+/// - in `[1, 5]`, in `[2, 3]` and at 4, the first two of one stretch, the
+///   first and the third asked. The first can stand past the third, which the
+///   second never does. Red where a meeting is not asked against each one
+///   before it.
+#[test]
+fn an_order_that_a_box_leaves_open_is_never_taken_for_one() {
+    use super::{MeetingKind, stretches};
+    use geom_core::{Interval, Real as _, UnitVec3};
+    let at = Interval::from_f64;
+    let from = |x: f64| Point3::new(at(x), at(0.0), at(0.0));
+    let on = |t| Hit::On {
+        t,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let axis = Curve3::line(from(0.0), UnitVec3::exact_x());
+    let a = Span::new(&axis, (at(0.0), at(10.0)));
+    for (places, of, crossed) in [
+        ([(1.1, 1.6), (1.0, 1.2), (5.0, 5.0)], [0, 1, 2], 3.22),
+        ([(1.0, 5.0), (2.0, 3.0), (4.0, 4.0)], [0, 0, 2], 4.3),
+    ] {
+        let other = Curve3::line(from(crossed), UnitVec3::exact_y());
+        let b = Span::new(&other, (at(-1.0), at(1.0)));
+        let points = places.map(|(lo, hi)| {
+            let t = Interval::from_bounds(lo, hi);
+            Meeting {
+                point: axis.eval(t),
+                on_a: on(t),
+                on_b: on(at(0.0)),
+                kind: MeetingKind::Crossing,
+            }
+        });
+        let asked = |list: &[usize]| {
+            let listed: Vec<_> = list.iter().map(|&k| points[k]).collect();
+            let first = |&k: &usize| list.iter().position(|&l| of[l] == of[k]).unwrap();
+            let stands: Vec<_> = list.iter().map(first).collect();
+            stretches(&a, &b, (&listed, &stands), band())
+        };
+        assert!(
+            asked(&[1, 2]).is_ok(),
+            "the second and the third are parted"
+        );
+        assert!(asked(&[0, 2]).is_err(), "the first and the third are not");
+        for list in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let got = asked(&list);
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(d)) if d.predicate == Some(super::MeetRead::Order.erased())),
+                "{places:?} in {list:?}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A meeting at a whole circle's seam is asked against the same neighbours
+/// at either of its two parameters**: the circle has no end there, so the
+/// last meeting is next to the first across it. Two meetings, one at the
+/// seam, part the circle into two arcs, and a curve through the middle of
+/// either leaves the two undecided. Red where only neighbours along the
+/// span are asked, and where the arc across the seam is halved off it.
+#[test]
+fn a_meeting_at_a_whole_circles_seam_reads_the_same_at_either_end() {
+    use super::{MeetingKind, stretches};
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let a = Span::new(&c, (-PI, PI)).endless();
+    let on = |t| Hit::On {
+        t,
+        margin: geom_core::MarginDiag::value(0.0),
+    };
+    let other = 1.0;
+    // Where the other curve crosses the circle, and whether the two meetings
+    // are then told apart: the middle of each arc between them, and neither.
+    for (through, parted) in [
+        ((other + PI) / 2.0, false),
+        ((other - PI) / 2.0, false),
+        (0.3, true),
+    ] {
+        let out = c.eval(through);
+        let ray = Curve3::line(out, geom_core::UnitVec3::checked(out - Point3::origin()));
+        let b = Span::new(&ray, (-0.5, 0.5));
+        for seam in [-PI, PI] {
+            for places in [[seam, other], [other, seam]] {
+                let points = places.map(|t| Meeting {
+                    point: c.eval(t),
+                    on_a: on(t),
+                    on_b: on(0.0),
+                    kind: MeetingKind::Crossing,
+                });
+                let got = stretches(&a, &b, (&points, &[0, 1]), band());
+                assert_eq!(
+                    got.is_ok(),
+                    parted,
+                    "{places:?}, through {through}: {got:?}"
+                );
+            }
+        }
+    }
 }

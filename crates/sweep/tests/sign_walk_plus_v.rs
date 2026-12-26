@@ -42,6 +42,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -129,6 +130,7 @@ fn strip_unit() -> Option<f64> {
                 strip_section(s, 0.1 * s, false),
             ],
             &stacked(&[0.0, 1.0], s),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         ),
@@ -156,6 +158,7 @@ fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
             strip_section(s, delta, reversed),
         ],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -185,7 +188,8 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
     let truth = 2.0 * s * delta * s;
     let asked = topo::Settle::AtMost {
         bound: truth,
-        name: "sign_walk_plus_v_undecided",
+        tolerance: 0.0,
+        name: geom_core::test_support::StandIn::Reading.erased(),
     }
     .within(topo::test_support::pinned_budget());
     // Raw door: the relation's run-out is the measurement's own refusal, the subject.
@@ -222,7 +226,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 ///
 /// **The invariant, in one line:** a body tier 3 ADMITS while a
 /// target-level reading of it is REFUSED must have had its sign
-/// decided — `volume_lo > 0`. Nothing else is asserted about which
+/// decided — its volume's low end above zero. Nothing else is asserted about which
 /// bodies land where, because that is the fixture's property and not
 /// the kernel's.
 ///
@@ -272,7 +276,13 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
-                    measured.enclosure.enclosure().volume_lo > 0.0,
+                    measured
+                        .enclosure
+                        .enclosure()
+                        .volume
+                        .expect("a certified volume")
+                        .lo()
+                        > 0.0,
                     "{label}: a sign the question settles is decided: {measured:?}"
                 ),
                 Err(topo::MassPropsError::Undecided {
@@ -304,6 +314,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                 panic!("{label}: within the kernel's constant tier 3 admits the strip: {errors:?}")
             });
             let e = cert.enclosure();
+            let e_volume = e.volume.expect("a certified volume");
             let measured = cert
                 .measure(crate::common::unit_resolution(unit))
                 .unwrap_or_else(|refusal| {
@@ -319,11 +330,11 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                  measured: {measured:?}"
             );
             assert!(
-                e.volume_lo > 0.0,
+                e_volume.lo() > 0.0,
                 "{label}: tier 3 admitted a body whose number is open and whose volume \
                  enclosure [{}, {}] does not exclude zero — an undecided sign is not a pass",
-                e.volume_lo,
-                e.volume_hi
+                e_volume.lo(),
+                e_volume.hi()
             );
             admitted += 1;
         }
@@ -357,18 +368,19 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // THE LEVEL: the certificate is a BRACKET. A definite sign is
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
+        let enclosure_volume = enclosure.volume.expect("a certified volume");
         assert!(
-            enclosure.volume_lo <= enclosure.volume_hi,
+            enclosure_volume.lo() <= enclosure_volume.hi(),
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
         assert!(
-            enclosure.volume_lo > 0.0,
+            enclosure_volume.lo() > 0.0,
             "LEVEL {label}: tier 3 admitted it, so its volume enclosure excludes zero from \
              above: [{}, {}]",
-            enclosure.volume_lo,
-            enclosure.volume_hi
+            enclosure_volume.lo(),
+            enclosure_volume.hi()
         );
 
         // The continuation, and the measurement door beside it.
@@ -468,12 +480,12 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
                 // round its sign became certain, contains the value
                 // the reporting door eventually computed.
                 assert!(
-                    enclosure.volume_lo <= m.enclosure.volume
-                        && m.enclosure.volume <= enclosure.volume_hi,
+                    enclosure_volume.lo() <= m.enclosure.volume
+                        && m.enclosure.volume <= enclosure_volume.hi(),
                     "AGREEMENT {label}: the sign-level bracket [{}, {}] must contain the \
                      reported volume {}",
-                    enclosure.volume_lo,
-                    enclosure.volume_hi,
+                    enclosure_volume.lo(),
+                    enclosure_volume.hi(),
                     m.enclosure.volume
                 );
                 assert!(
@@ -583,6 +595,7 @@ fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
         ],
         &[0.0, 1.0]
             .map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -602,7 +615,7 @@ fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
 /// Two copies grafted as two solids are one check-7 walk over the solids
 /// ([`topo::validate_geometric_certificate`]). Each solid is refined, and
 /// its role read, only while its own sign is open, so the pair records
-/// exactly the two singles' role reads under `positive_volume_exact`
+/// exactly the two singles' role reads under `topo::AtRestRead::VolumeExact`
 /// (an escalation each round its sign is open, a verdict when it is
 /// decided): a
 /// walk that left one solid waiting while another refined would read the
@@ -625,7 +638,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
         }
         // A round that leaves the sign open records an escalation, the
         // round that decides it a verdict: both are reads.
-        let name = "positive_volume_exact";
+        let name = topo::AtRestRead::VolumeExact.erased();
         recorded
             .verdicts
             .iter()
@@ -656,7 +669,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 
 /// **A DECIDING PREDICATE WALKS A QUADRATURE FACE PAST ROUND 0** — the
 /// measurement door (`[tolerance.measure]`, through
-/// [`topo::test_support::measure_to`]) asked a relation of the two-section
+/// [`topo::test_support::measure_to`]) asked a claim of the two-section
 /// arc loft at `1e7·ε`, whose rational wall is a quadrature face. The
 /// posture is the scale's alone, so it holds at every ε.
 ///
@@ -665,23 +678,26 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// - A bound `1e-5` of the volume above it straddles at round 0, so the
 ///   walk REFINES, and then settles `≤` as holding on a narrower
 ///   enclosure.
-/// - The volume itself, its closed form `(3 + π/2)·s³`, is the
-///   threshold: the walk refines while the enclosure straddles the band
-///   and STOPS IN IT (`Stop::Band`) on a narrower enclosure, where no
-///   narrower one decides it. (A measured midpoint is no threshold: an
-///   enclosure narrower than the one it was read from can lie wholly on
-///   one side of it.)
+/// - The volume itself, its closed form `(3 + π/2)·s³`, held to within
+///   nothing, is what the model does not determine: the walk refines
+///   while a narrower enclosure could decide the claim and refuses
+///   `Undetermined` on a narrower one than round 0's, with what a move of
+///   less than ε changes and no stop, since refining further decides
+///   nothing. (A measured midpoint is no threshold: an enclosure narrower
+///   than the one it was read from can lie wholly on one side of it.)
+/// - The same claim at the tolerance the refusal names HOLDS.
 ///
 /// Each ask is recorded under the relation's name, so the walks that
 /// refine record more of it than the one that settles at round 0.
 #[test]
-fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
+fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     use topo::{Settle, SettleVerdict, Stop};
     let tol = Tol::witness();
     let s = 1.0e7 * tol.get().eps;
     let body = loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
@@ -693,11 +709,20 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
         tol,
     )
     .volume;
-    let name = "sign_walk_plus_v_relation";
-    let ask = |bound: f64| {
+    let name = geom_core::test_support::StandIn::Reading.erased();
+    let count = |bound: f64, tolerance: f64| {
         let bracket = geom_core::k_stats::Bracket::open();
-        let measured = topo::test_support::measure_to(&body, Settle::AtMost { bound, name }, tol)
-            .unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
+        let settle = Settle::AtMost {
+            bound,
+            tolerance,
+            name,
+        };
+        // Raw door: the refusal is a subject of the row.
+        let measured = topo::test_support::measure_unvalidated(
+            &body,
+            tol,
+            settle.within(topo::test_support::pinned_budget()),
+        );
         let recorded = bracket.finish();
         let asked = recorded
             .verdicts
@@ -709,16 +734,23 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
                 .iter()
                 .filter(|e| e.predicate() == name)
                 .count();
-        let (stop, e) = measured;
-        (stop, e.volume_hi - e.volume_lo, asked)
+        (measured, asked)
     };
-    let (stop, round_zero, asked_once) = ask(10.0 * v);
+    let ask = |bound: f64, tolerance: f64| {
+        let (measured, asked) = count(bound, tolerance);
+        let measured =
+            measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
+        let e = measured.enclosure.enclosure();
+        let e_volume = e.volume.expect("a certified volume");
+        (measured.stop, e_volume.hi() - e_volume.lo(), asked)
+    };
+    let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),
         "a bound ten times over"
     );
-    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5));
+    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5), 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),
@@ -728,15 +760,25 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
         near < round_zero,
         "it refined past round 0: width {near:e} against round 0's {round_zero:e}"
     );
-    let (stop, at, asked_at) = ask((3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3));
+    let truth = (3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3);
+    let (measured, asked_at) = count(truth, 0.0);
+    let (at, least) = match measured {
+        Err(topo::MassPropsError::Undetermined {
+            volume: (lo, hi),
+            holds_at: topo::HoldsAt::Tolerance(least),
+            ..
+        }) => (hi - lo, least),
+        other => panic!("the volume itself is decided by no enclosure: {other:?}"),
+    };
+    let (stop, ..) = ask(truth, least);
     assert_eq!(
         stop,
-        Stop::Band,
-        "the volume itself is decided by no enclosure"
+        Stop::Settled(SettleVerdict::Holds(true)),
+        "within what it is told"
     );
     assert!(
         at < round_zero,
-        "it refined past round 0 before stopping in the band: width {at:e} against \
+        "it refined past round 0 before it gave the claim up: width {at:e} against \
          round 0's {round_zero:e}"
     );
     assert!(

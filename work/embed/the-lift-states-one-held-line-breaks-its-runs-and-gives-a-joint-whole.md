@@ -4,8 +4,8 @@ kind: unit
 title: the lift states one held line (a harmonic image with a constant channel is a coordinate line), breaks its runs at a singular joint and at a reversal, and gives each joint whole
 status: parked
 opened: 2026-12-05
-priority: P1
-cost: H
+priority: P3
+cost: E
 branch: embed/joint-lift
 rides_with: a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it
 blocked_on: [a-vertexs-reading-on-an-edge-is-spelled-privately-by-each-reader-that-joins-at-it]
@@ -145,3 +145,13 @@ against them when the certificate's row dispatches it:
   `crates/topo/src/pcurves/lift.rs`) reads a joint as the per-axis hull
   of its meet and both images' values. `JointWhole` builds on it, or is
   absorbed by it; it does not spell a second joint point.
+
+## 2026-12-24: what of it is still wanted
+
+The probes on main (the certificate's row, "the three probes run on main")
+leave one piece of this unit with a reader: `Lift::runs` breaks where the way
+along the line reverses, with `HeldRun`'s doc and the rows of
+`joint_kind_rows` that hold it. In the probe that alone was enough at a pole.
+`LiftJoints`, `JointWhole` and the band they take are not wanted:
+`Lift::joint_reading` and Ev's answer on PR 8697 overtook them. So the row is
+P3 and easy, and goes with the certificate's second step.

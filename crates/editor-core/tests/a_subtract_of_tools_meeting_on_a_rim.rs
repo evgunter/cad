@@ -18,10 +18,11 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopProgram, Node,
-    OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, evaluate,
+    OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
 };
 use geom_core::Tol;
 
@@ -74,6 +75,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         Node::Extrude {
             profile: rod_section.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let cap = StableName {
@@ -96,8 +98,12 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         drawn.doc,
         Node::Revolve {
             profile: drawn.profile.into(),
-            axis_through: [len(3.0), len(0.0)],
-            axis_heading: ang(-FRAC_PI_2),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(3.0), len(0.0)],
+                ang(-FRAC_PI_2),
+            )
+            .into(),
             angle: ang(-FRAC_PI_2),
         },
     );
@@ -107,6 +113,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         Node::Extrude {
             profile: block_section.into(),
             distance: len(9.0),
+            slide: editor_core::straight(),
         },
     );
     // The block in the rod's space, from z = -1: it holds the rod, the

@@ -265,45 +265,73 @@ cannot move until its blocker closes, so a P0 parked on a P2 would be
 dispatched in P2's turn. The part of the blocker that stands in the
 way is therefore work of the parked row's band. (This is not the guard
 case: a guard sits on P0 ground without standing between anyone and
-P0 work.) Lint refuses a `parked` row that names a live blocker of a
-lower band, and there are three ways to clear the error:
+P0 work.) A row in flight that names a live blocker waits on it in the
+same way, and its band can rise after it was dispatched. Lint refuses a
+row, `parked` or in flight, that names a live blocker of a lower band,
+and there are three ways to clear the error:
 
 - **re-band the blocker**, when fixing it as described is what
   unblocks the parked row;
 - **split it**, when only part of the fix does: file the unblocking
   part as its own row at the parked row's band, re-park the parked row
   on it, and leave the remainder at its own band;
-- **open the parked row**, when it was waiting on the blocker for
-  convenience rather than need.
+- **open the parked row**, or drop the entry from the row in flight,
+  when it was waiting on the blocker for convenience rather than need.
 
 A chain settles one link at a time: a blocker re-banded upward brings
 its own blockers under the rule. A program carries no band, so naming
 one as a blocker is not checked, and neither is a number in
-`blocked_on`. Raising a parked row's band can red `main`
+`blocked_on`. Raising a waiting row's band can red `main`
 for a blocker on another program; the answer is to fix the blocker's
 band, not to soften the check.
 
-**A program's place on the board is computed from its rows.**
-`STATUS.md` orders the Programs table by each track's dispatchable
-rows (`open` or `spec`), compared band by band from P0 down: one
-dispatchable P0 outranks any number of P1s, and between two tracks
-whose best rows share a band, the one with more of them ranks first.
-Rows in flight, parked or deferred only break ties, because nobody can
-pick them up next. The `top` column is the best dispatchable band.
-When a program's last P0 closes it drops down the board, and filing a
-P0 on a quiet track raises it. To move a program, re-band its rows.
+**A program's place on the board is computed from its rows and from
+what they unblock**, so that work which opens up other work comes ahead
+of work which opens up nothing. `STATUS.md` counts each track's
+dispatchable rows (`open` or `spec`) together with every live row, in
+any program, that waits on one of them, directly or through a chain of
+`blocked_on`. Each row counts once per track. The counts are compared
+band by band from P0 down: one P0 outranks any number of P1s, and
+between two tracks whose best rows share a band, the one with more of
+them ranks first.
+
+- **A row with several blockers counts in full for each of them**,
+  since none of them can be skipped.
+- **A row that is not dispatchable lends its track nothing**, neither
+  itself nor what waits on it: nobody can pick it up next. A track's own
+  live rows only break ties.
+- **Only what `blocked_on` records is counted**, and only where it names
+  a row: a program or a number there credits nobody. A dependency that
+  is only in a row's prose does not move the board.
+
+The `top` column is the best dispatchable band, and `unblocks` counts
+the waiting rows by band, for the track and for each of its rows. Within
+a band, a program's section lists the rows that unblock most first. None
+of this changes a row's own band. To move a program, re-band its rows,
+or record what waits on them.
 
 ## Track size
 
 **A track is sized to about one orchestrator session** (Ev, in chat,
-2026-09-20). The measure is a weighted count of the rows a sitting
-will actually dispatch: the dispatchable rows (`open` or `spec`) at P0
-or P1. A row in flight, not-now or closed is not a claim on the next
-sitting's attention, and while a sitting in general dispatches only P0
-and P1 rows (a sitting ends when they are done,
-`memories/orchestration-model.md`), neither is a row at P2 or below
-(Ev, in chat, 2026-11-02). So a track may carry any tail behind a
-P0 and P1 slate within budget; if the sitting rule changes, the
+2026-09-20). The measure is a weighted count of the P0 and P1 rows that
+the track will come to without waiting on anyone else (in chat,
+2026-12-24):
+
+- the dispatchable rows (`open` or `spec`);
+- the `parked` rows that the track's own work will unblock: every live
+  blocker is a row of the same program that is dispatchable, in flight,
+  or itself such a parked row. Finishing the first rows is certain to
+  make these dispatchable, so they are part of the same slate.
+
+Whatever the track cannot finish by itself is taken to stay as it is, so
+a row parked on another program's row, a program, a PR number, a
+deferred row or an open ruling is not counted, and neither is a row that
+waits on one of those through a chain. A row in flight, deferred or
+closed is not a claim on the next sitting's attention, and while a
+sitting in general dispatches only P0 and P1 rows (a sitting ends when
+they are done, `memories/orchestration-model.md`), neither is a
+row at P2 or below (Ev, in chat, 2026-11-02). So a track may carry any
+tail behind a P0 and P1 slate within budget; if the sitting rule changes, the
 measure changes with it (`SITTING_BANDS` in `scripts/work.py`). An
 unbanded row is counted, for the reason an unpriced one is charged
 as medium:
@@ -382,10 +410,16 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   cover, goes on the slate of the live program whose charter it fits
   best** (Ev, 2026-11-03). If that program disagrees, it re-homes the
   item by moving it.
-- **Claiming moves the file.** A program claiming another's item
-  MOVES it into its own directory with
-  `git mv` in the PR that claims it, keeps the id, and sets `parent:`
-  to the unit that carries it.
+- **Whoever works on an item holds the program that it sits in**, so
+  that the board shows who has it, and nobody picks it up twice. An
+  orchestrator that takes on another program's work does one of two
+  things, before it dispatches any of it:
+  - **move the item to its own program**: `git mv` it into its own
+    directory, keep the id, and set `parent:` if a unit of its own
+    carries it;
+  - **take on the other program as well**, where no orchestrator holds
+    it: set that program `active`, and say in its log who has it. It
+    then hands that program back like its own.
 - **A rides-along is its own file**, with `rides_with:` naming its
   carrier. Closing the carrier does not close the passenger; lint
   refuses a live passenger on a closed carrier.
@@ -490,7 +524,7 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
 - **No plan or log outside `work/`.** `docs/*-PLAN.md` and
   `docs/*-LOG.md` are lint errors. The exemptions are the experiment
   logs `docs/DUAL-REVIEW-LOG.md`, `docs/DESIGN-FORK-LOG.md` and
-  `docs/REVIEWER-COMPARE-LOG.md`
+  `docs/OPUS-FIRST-LOG.md`
   (`memories/experiments.md`); each leaves
   `docs/` when its experiment concludes.
 - **A spec lives only as long as its unit.** `docs/<ID>-SPEC.md` binds
@@ -532,11 +566,14 @@ each check-in and before bringing main into its branch.
 `work/STATUS.md`, top to bottom:
 
 - **Programs** — one row per program, in board order (Priority). The
-  band columns count live rows; `load` is the weight of the track's
-  dispatchable P0, P1 and unbanded rows against its budget, bold when over
-  (Track size); the status columns count
-  rows per item status; `status` is the program's own.
-- **One section per program** — its live rows, by band.
+  band columns count live rows; `unblocks` counts the rows that wait on
+  the program's dispatchable ones (Priority); `load` is the weight of
+  the track's P0, P1 and unbanded rows that are dispatchable, or that
+  its own work will unblock, against its budget, bold when over (Track
+  size); the status columns count rows per item status; `status` is the program's
+  own.
+- **One section per program** — its live rows, by band, and within a band
+  by what they unblock.
 - **Blocked** — every live row with a `blocked_on`, and what it
   waits on.
 - **Untouched for 14+ days** — live rows whose file has not changed in

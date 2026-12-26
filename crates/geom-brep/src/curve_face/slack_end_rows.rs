@@ -13,6 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::carrier_distance::EndRunRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -320,21 +321,18 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
 }
 
 /// **An arc whose end stands in the band's gap past a shallow crossing
-/// reads its run to that end as not joined**
-/// (`carrier_distance::run_within_reading`, the
-/// arm naming the open half of
-/// `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`).
-/// The near-Villarceau circle on R 1 / r 0.25 and the ellipse on
-/// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 1 m past it
-/// or stopping as far before it, where the exact oracle stands that end
-/// in the gap (ε 1e-9 to 1e-8). The end decides nothing, and an
-/// uncertified run to it reads as not joined: no meeting at that end,
-/// and no refusal over it, each answer passing
-/// `conic_oracle::settled_meetings` (which owes no meeting to an end in
-/// the gap). What an end in the gap is owed is the issue's open question;
-/// this row pins that it is read as not joined, not an answer to it.
+/// refuses over that end** (C5: an end the band reads in its gap owns no
+/// meeting, and a run with a point in the gap joins neither way;
+/// `Span::place_root`). The near-Villarceau circle on R 1 / r 0.25 and the
+/// ellipse on R 100 / r 0.01, every crossing, the arc starting 1e-2 to
+/// 1 m past it or stopping as far before it, where the exact oracle
+/// stands that end in the gap (ε 1e-9 to 1e-8). The crossing's run to
+/// the end reads that end in the gap, so the root's place turns on it:
+/// each arc refuses with a window over that end, escalated on the run's
+/// question whether its end is off. Red where such an arc answers, or
+/// refuses elsewhere or on another reading.
 #[test]
-fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
+fn an_arc_ending_in_the_bands_gap_refuses_there() {
     let cases = [
         (
             "the circle on R 1 / r 0.25",
@@ -347,7 +345,8 @@ fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
             torus(100.0, 0.01),
         ),
     ];
-    let mut read_in_gap = [0usize; 2];
+    // Ends in the gap at the start and the stop, and how many refused.
+    let (mut read_in_gap, mut refused) = ([0usize; 2], [0usize; 2]);
     for (name, carrier, surface) in &cases {
         let exact = truth(carrier, surface);
         for &root in &exact.roots {
@@ -364,19 +363,21 @@ fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
                     if off <= band().zero() || off > band().escalate() {
                         continue;
                     }
-                    read_in_gap[usize::from(end == SpanEnd::Stop)] += 1;
+                    let side = usize::from(end == SpanEnd::Stop);
+                    read_in_gap[side] += 1;
                     let what =
                         format!("{name} at {root}, {end:?} {past:e} past, the end {off:e} off");
-                    let found = match cross(&Span::new(carrier, params), surface, band()) {
-                        Ok(found) => found.meetings,
-                        Err(refusal) => panic!("{what}: refused, {:?}", refusal.windows),
+                    let Err(refusal) = cross(&Span::new(carrier, params), surface, band()) else {
+                        panic!("{what}: refused over the end");
                     };
                     assert!(
-                        found.iter().all(|m| m.on_span.end() != Some(end)),
-                        "{what}: no meeting at that end, got {found:?}"
+                        refusal
+                            .escalated_over(at, super::carrier_distance::EndRunRead::Off.erased()),
+                        "{what}: refused over the end, escalated on the run's question \
+                         whether its end is off, got {:?}",
+                        refusal.windows
                     );
-                    super::conic_oracle::settled_meetings(&found, &exact, params, band().zero())
-                        .unwrap_or_else(|why| panic!("{what}: {why}"));
+                    refused[side] += 1;
                 }
             }
         }
@@ -386,6 +387,7 @@ fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
         [50, 50],
         "ends in the gap, at the start and the stop"
     );
+    assert_eq!(refused, [50, 50], "refused, at the start and the stop");
 }
 
 /// **A root inside the span whose runs to both ends are neither on nor
@@ -450,29 +452,180 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
         "the middle stands in the gap, {middle:e} m off"
     );
     let read = run_reading(&surface, &carrier, Run { root: r0, end: r1 }, band);
+    // The diagnosis quoted is the widest piece's: the whole run's middle.
+    let at_middle = super::carrier_distance::distance(
+        &surface,
+        carrier.eval(geom::mid_param(r0.min(r1), r0.max(r1))),
+    )
+    .map(|(dist, ..)| {
+        geom_core::k_stats::decide(EndRunRead::At, geom_core::Margin::of(dist), band)
+            .map_err(geom_core::Escalation::erased)
+    });
+    let Some(Err(widest)) = at_middle else {
+        panic!("the run's middle reads in the gap, got {at_middle:?}")
+    };
+    assert_eq!(
+        read,
+        RunReading::Uncertified(Some(widest)),
+        "the run reads uncertified, quoting its middle's diagnosis"
+    );
+}
+
+/// **A run reads alike along its carrier and along the carrier turned
+/// end for end.** The circle of radius 1 near a Villarceau circle of the
+/// torus R 1 / r 0.25, ε 1e-9: the run's first middle stands 2.26ε off,
+/// in the gap, its left half within 10.6ε, and its right half reaches 41ε
+/// off. Read from either end the run is off.
+#[test]
+fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
+    use super::carrier_distance::{Run, RunReading, run_reading};
+    let band = band();
+    let surface = torus(1.0, 0.25);
+    let circle = |turn: f64| {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(
+                    -5.394_822_480_091_442e-12,
+                    0.249_999_999_223_397_77,
+                    2.550_715_758_550_252_7e-8,
+                ),
+                Vec3::new(0.249_999_985_296_826_57, 0.0, 0.968_245_840_348_197_2) * turn,
+                Vec3::new(
+                    -0.242_349_996_994_912_8,
+                    -0.968_168_844_457_555_6,
+                    0.062_574_496_228_794_44,
+                ),
+            ),
+            geom_core::Size::fixture(0.999_999_996_775_222_9),
+        ))
+    };
+    let (a, b) = (3.581_415_678_010_538, 9.817_477_041_295_106);
+    let there = run_reading(&surface, &circle(1.0), Run { root: a, end: b }, band);
+    let back = run_reading(&surface, &circle(-1.0), Run { root: -a, end: -b }, band);
+    assert_eq!(back, RunReading::Off, "read from the far end");
+    assert_eq!(there, back, "the same run, its carrier turned");
+}
+
+/// **A span that leaves the surface between two of its points reads so
+/// from either point** (`carrier_distance::between`), the level walk's
+/// answer and not the order its pieces are met in. A circle near a
+/// Villarceau circle of the torus R 2.90 / r 1.01, ε 1e-9: both ends of
+/// the run within ε, its middle in the gap, and its far stretch 34ε off
+/// on a dense sample. A depth-first walk read it leaving from one end
+/// and undecided from the other.
+#[test]
+fn a_span_leaving_past_a_stretch_in_the_gap_leaves_from_either_point() {
+    use super::carrier_distance::{Between, Root, between, distance};
+    let band = band();
+    let surface = torus(2.898_661_985_419_954_2, 1.007_148_398_540_184_6);
+    let circle = |turn: f64| {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(
+                    7.613_150_953_685_19e-9,
+                    1.007_148_392_464_656_5,
+                    -8.118_614_451_508_048e-9,
+                ),
+                Vec3::new(
+                    0.347_452_853_866_303_76,
+                    -8.148_784_138_271_647e-9,
+                    0.937_697_453_521_209_6,
+                ) * turn,
+                Vec3::new(
+                    0.937_697_453_521_209_6,
+                    -4.462_670_279_281_467e-9,
+                    -0.347_452_853_866_303_87,
+                ),
+            ),
+            geom_core::Size::fixture(2.898_661_991_996_392),
+        ))
+    };
+    let (a, b) = (1.876_830_340_537_840_8, 7.762_361_845_090_937);
+    let off = |t: f64| {
+        distance(&surface, circle(1.0).eval(t)).map_or(f64::INFINITY, |(dist, ..)| dist.abs())
+    };
     assert!(
-        matches!(read, RunReading::Uncertified(Some(_))),
-        "the run reads uncertified by the gap, got {read:?}"
+        off(a) <= band.zero() && off(b) <= band.zero(),
+        "both ends within the zero"
+    );
+    let middle = off(geom::mid_param(a, b));
+    assert!(
+        middle > band.zero() && middle < band.escalate(),
+        "the middle in the gap, {middle:e}"
+    );
+    let peak = (0..=1000)
+        .map(|i| off(a + (b - a) * f64::from(i) / 1000.0))
+        .fold(0.0, f64::max);
+    assert!(peak > band.escalate(), "the run passes Kε, {peak:e}");
+    let there = between(&surface, &circle(1.0), (a, b), Root::Held, band);
+    let back = between(&surface, &circle(-1.0), (-b, -a), Root::Held, band);
+    assert!(
+        matches!((there, back), (Between::Leaves, Between::Leaves)),
+        "leaves from either point, got {there:?} and {back:?}"
+    );
+}
+
+/// **A run whose first middle stands in the band's gap but which leaves
+/// the surface reads off** (`carrier_distance::run_reading`): a point
+/// decided off answers the run, wherever the walk meets it. The circle of
+/// radius √2 about `(0, 0, 1)` in the `xz` plane against the wall of
+/// radius `1 + 0.9ε`, at ε 1e-9: the run from the carrier's root near
+/// `(−1, 0, 0)` to its point `(1, 0, 2)` holds both ends within the zero,
+/// and its middle lands beside the carrier's crossing near `(1, 0, 0)`,
+/// 1.35ε inside, in the gap. The run passes `(√2, 0, 1)`, 0.41 m off.
+/// The arc from the circle's top to `(1, 0, 2)`, a dome's meridian on a
+/// tube flush within ε, answers.
+#[test]
+fn a_run_reaching_off_past_a_middle_in_the_gap_reads_off() {
+    use super::carrier_distance::{Run, RunReading, run_reading};
+    use core::f64::consts::{FRAC_PI_4, PI};
+    let band = band();
+    let radius = 1.0 + 0.9 * band.zero();
+    let surface = wall(radius);
+    let carrier = Curve3::Circle(geom::Circle::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_z()),
+        geom_core::Size::fixture(2.0_f64.sqrt()),
+    ));
+    let off = |t: f64| {
+        let p = carrier.eval(t);
+        p.x.hypot(p.y) - radius
+    };
+    let (end, root) = (FRAC_PI_4, 1.25 * PI + 0.9 * band.zero());
+    let middle = off(0.5 * (end + root));
+    assert!(
+        off(end).abs() <= band.zero() && off(root).abs() <= band.zero(),
+        "both ends within the zero, {:e} and {:e}",
+        off(end),
+        off(root)
+    );
+    assert!(
+        middle.abs() > band.zero() && middle.abs() < band.escalate(),
+        "the run's middle in the gap, {middle:e}"
+    );
+    let reading = run_reading(&surface, &carrier, Run { root, end }, band);
+    assert_eq!(reading, RunReading::Off, "the run reaches 0.41 m off");
+    let (meetings, refused) = read(&carrier, &surface, (0.0, FRAC_PI_4));
+    assert!(
+        !refused,
+        "the meridian against the wall answers: {meetings:?}"
     );
 }
 
 /// **An end on the surface held by a near root, beside a far root whose
-/// run to it reads in the band's gap, refuses typed** (`cross::
-/// place_by_runs`). The near-Villarceau ellipse on R 10 / r 1, ε 1e-9,
-/// every crossing, the arc of two radians starting 1e-6 to 2e-3 m past it
-/// or stopping as far before it, the end within ε by the exact oracle. A
-/// near root's run to the end reads on, and the end has its meeting; a
-/// second root 1.57 rad along has a run to the same end whose middle
-/// stands just under Kε, in the gap, so whether that root joins the end
-/// turns on a run the band does not read, and the arc refuses over it,
-/// escalated, the end's meeting among what it found: a two-valued reading
-/// of that run, as not joined, answered these arcs. Every arc answered
-/// passes `conic_oracle::settled_meetings`.
+/// run to it leaves the surface, keeps only the near root's meeting**
+/// (`cross::place_by_runs`). The near-Villarceau ellipse on R 10 / r 1,
+/// ε 1e-9, every crossing, the arc of two radians starting 1e-6 to 2e-3 m
+/// past it or stopping as far before it, the end within ε by the exact
+/// oracle. A near root's run to the end reads on, and the end has its
+/// meeting. A second root 1.57 rad along has a run to the same end whose
+/// first middle stands just under Kε, in the gap, and which reaches past
+/// Kε further along: the run reads off, that root does not join the end,
+/// and every arc answers, passing `conic_oracle::settled_meetings`.
 #[test]
-fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
+fn a_far_roots_run_leaving_the_surface_beside_a_held_end_reads_off() {
     let (carrier, surface) = (near_villarceau_ellipse(10.0, 1.0), torus(10.0, 1.0));
     let exact = truth(&carrier, &surface);
-    let (mut answered, mut refused) = (0usize, 0usize);
+    let mut answered = 0usize;
     for &root in &exact.roots {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
             for past in [1e-6, 1e-5, 1e-4, 1e-3, 2e-3] {
@@ -487,38 +640,19 @@ fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
                     "the end is on the surface"
                 );
                 let what = format!("at {root}, {end:?} {past:e} past");
-                match cross(&Span::new(&carrier, params), &surface, band()) {
-                    Ok(found) => {
-                        super::conic_oracle::settled_meetings(
-                            &found.meetings,
-                            &exact,
-                            params,
-                            band().zero(),
-                        )
-                        .unwrap_or_else(|why| panic!("{what}: {why}"));
-                        answered += 1;
-                    }
-                    Err(refusal) => {
-                        assert!(
-                            refusal.found.iter().any(|m| m.on_span.end() == Some(end)),
-                            "{what}: the end's meeting is among what the refusal found"
-                        );
-                        assert!(
-                            refusal.windows.iter().all(|w| matches!(
-                                w.why,
-                                super::cross::CrossWhy::Method {
-                                    fault: crate::curve_pair::MeetFault::Escalated(diag),
-                                    ..
-                                } if diag.predicate == Some("curve_face_end_run_at")
-                            )),
-                            "{what}: refused, escalated on the run's reading in the gap, got {:?}",
-                            refusal.windows
-                        );
-                        refused += 1;
-                    }
-                }
+                let found = cross(&Span::new(&carrier, params), &surface, band())
+                    .unwrap_or_else(|refusal| panic!("{what}: answers, got {refusal:?}"));
+                super::conic_oracle::settled_meetings(
+                    &found.meetings,
+                    &exact,
+                    &carrier,
+                    params,
+                    band(),
+                )
+                .unwrap_or_else(|why| panic!("{what}: {why}"));
+                answered += 1;
             }
         }
     }
-    assert_eq!((answered, refused), (37, 23), "(answered, refused)");
+    assert_eq!(answered, 60, "every crossing, both ends, five offsets");
 }

@@ -67,3 +67,64 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   - Two slow-set reds the lane met on main are on GREEN's slate already.
     Ten more topo slow tests failed with the meter on and were not re-run
     without it.
+- 2026-12-23 (orchestrator): **the line contact is built** (PR 10042; rows
+  1a). A union records a straight edge that lies in another solid's curved
+  face, and the census confirms the record with the sides of the walls. The
+  chain's row 2 now waits on the head and on HELDRECORDS' rim row.
+  - The lane ran `scripts/gates/` without `GATE_BASE`, so the counting gates
+    compared nothing and read clean, and hosted lint was red on three.
+  - Left open: the planar and curved readings of a wall's side are two
+    rules (`a-walls-side-beside-an-edge-in-a-face-has-two-rules`, P3).
+- 2026-12-23 (orchestrator): `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only`
+  went to P1 with the topo README's *Not yet* and is dispatched, stacked on
+  PR 10042, tier single FULL. The row's measurement already picks its
+  second shape (the touch set certified from the cover's own locus), so it
+  is no fork.
+- 2026-12-24 (orchestrator): PR 10293 (a covered curve's inner touch) is
+  built, and its review found one rule that still drops a touch in silence,
+  so it is in a fix pass. It meets a second row: the census confirms the
+  recorded touch by a double root and escalates, so the union refuses. That
+  row moves here from CENSUSREAD at P1 and is dispatched beside the fix
+  pass. The reviewer comparison concluded on 2026-12-24, so single reviews
+  run without a draw.
+- 2026-12-24 (orchestrator): what confirms an edge–face record that ends a
+  glued line touch: the face–face record beside it, with the tangent line
+  derived from the two carriers on this body. The lane found that such a
+  record does not cite the glue's decision, and asked for a ruling. C3
+  already gives it (the curve comes from the two surfaces, and a record at
+  each end bounds it), so it did not go to Ev. Not taken: deriving the
+  tangency with no recorded touch beside it, which decides from the band
+  alone; and giving the census the decision rows, which is the open
+  question of `a-touch-along-a-glued-tangency-cites-no-tangency-decision`.
+- 2026-12-24 (orchestrator): two decisions on PR 10459's review.
+  - **C3's `κ_rel` rule stands as ratified.** The first version read the
+    two faces' curvature for the edge's record, which was an exception to
+    it. The reading now asks the edge's own as well. Not taken: the
+    exception, which is Ev's, and is
+    `a-rim-tangent-to-a-tangent-line-refuses-in-band` (P3).
+  - **PR 10459 waits for the cut's record.** It lets bodies build that a
+    subtract then cuts with no record at the new end, where they had
+    refused. So it merges back to back with PR 10618, which writes those
+    records. Not taken: merging it alone with the gap filed at P1.
+- 2026-12-24 (orchestrator): PR 10618 found the same silent loss in a split
+  that merges a seam away (P1). It is dispatched, stacked on it, to the lane
+  that found it.
+- 2026-12-24 (orchestrator): PRs 10459, 10618 and 10656 merged, on single
+  FULL reviews. A boolean and a split now record a line touch at each end
+  they cut, or refuse typed. The refusal that is left is
+  `a-split-of-a-cap-on-a-walls-seam-refuses-once-the-seam-merges-away`. It
+  went from P3 to P1 on its measured reach (10 of 15 planes) and is
+  dispatched. A hosted run of the whole slow set was not taken on the merged
+  form; the nightly is its first.
+- 2026-12-24 (orchestrator): PR 10779 closes the last P1 row that could be
+  dispatched. Its single FULL review showed that the check it added (do the
+  wall and the cap confirm as touching faces?) refused 42 cuts through a
+  touch's end that build correctly without it. So the carry reads a rim
+  beside every two faces that a row's cells became, unasked: the reading
+  derives the line itself and asks both trims, so a pair that does not touch
+  gives no record. Not taken: keeping the check and asking the uncut touch
+  instead, which guards against nothing that a pose or a reading found.
+- 2026-12-24 (orchestrator): the sitting ends and the track goes back as
+  `ready`. What is open is P3 and P4. The census chain (P0) waits on
+  EMBEDGATE and HELDRECORDS, and the plate document (P1) on TALLY.
+- 2026-12-24 — **From SECT:** a SECT lane (`sect/clear-loops-skipped`) stops the region walk behind `contain::cycle_side` from crossing a path exactly with edges that a certified box shows to be clear of it (`work/sect/each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole.md`: a third of a ten-pin union, growing as the square of the holes). Answers and refusals do not change. (SECT orchestrator)

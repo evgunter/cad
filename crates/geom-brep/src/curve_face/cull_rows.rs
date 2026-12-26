@@ -1,4 +1,4 @@
-//! **The ball cull's rows** ([`super::pose::culled`], `curve_face_pose_clearance`):
+//! **The ball cull's rows** ([`super::pose::culled`], `EdgeFacePose::Clearance`):
 //! the cull decides `Apart` only where the exact oracle
 //! ([`crate::curve_face::conic_oracle::exact::truth`], double-double on the
 //! stored data) finds no crossing and no point of the conic within the
@@ -12,7 +12,7 @@ use core::f64::consts::TAU;
 use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::pose::{Pose, culled, pose};
+use super::pose::{Pose, pose, shown_clear};
 use crate::curve_face::conic_oracle::exact::truth;
 use crate::curve_face::conic_oracle::{ellipse, unit};
 use crate::curve_pair::Span;
@@ -55,7 +55,7 @@ fn surface(
         },
         Kind::Cone => geom::Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(draw(0.2, 1.3)),
+            slope: geom::ConeSlope::fixture_half_angle(draw(0.2, 1.3)),
         },
         Kind::Torus => {
             let big = draw(1.2, 3.0);
@@ -118,7 +118,7 @@ fn the_cull_never_decides_apart_where_the_conic_meets_the_band() {
         let Some(conic) = carrier.conic() else {
             unreachable!("an ellipse is a conic")
         };
-        if !culled(&span, conic, &s, b) {
+        if !shown_clear(&span, conic, &s, b) {
             continue;
         }
         culls[case % 4] += 1;
@@ -222,7 +222,7 @@ fn a_definite_clearance_answers_apart_where_the_closed_rungs_refuse() {
 fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
     let b = band();
     let far = 1e6;
-    if Tol::witness().rounding_reach() < 2.0 * far {
+    if Tol::witness().rounding_reach().get() < 2.0 * far {
         test_utils::vacuity::stood_down(
             "the 1e6 m lever",
             "the band's rounding reach does not cover a 1e6 m lever at this ε",
@@ -256,7 +256,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
         .conic()
         .unwrap_or_else(|| unreachable!("a circle is a conic"));
     assert!(
-        culled(&span, conic, &sphere, b),
+        shown_clear(&span, conic, &sphere, b),
         "clear by {g:e}: the cull decides"
     );
     let ulp = f64::EPSILON * far;
@@ -273,7 +273,7 @@ fn a_circle_far_from_its_spheres_centre_reads_its_stored_gap() {
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
         assert!(
-            !culled(&span, conic, &sphere, b),
+            !shown_clear(&span, conic, &sphere, b),
             "crossing by {depth:e}: culled"
         );
     }
@@ -374,7 +374,7 @@ fn a_large_circle_grazing_a_wall_within_the_escalation_is_not_culled() {
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
         assert!(
-            !culled(&span, conic, &wall, b),
+            !shown_clear(&span, conic, &wall, b),
             "radius {radius}, clear by {:e} inside Kε: culled",
             t.residual_depth
         );
@@ -440,7 +440,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
                 let alpha = rng.range(0.2, 1.3);
                 let s = geom::Surface::Cone {
                     frame: frame(o, axis),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 };
                 // Along a generator, a distance past the circle's radius
                 // from the apex, then off it outward in the meridian
@@ -474,7 +474,7 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
         let conic = circle
             .conic()
             .unwrap_or_else(|| unreachable!("a circle is a conic"));
-        if !culled(&span, conic, &s, b) {
+        if !shown_clear(&span, conic, &s, b) {
             kept[case % 4] += 1;
             continue;
         }
@@ -503,4 +503,89 @@ fn at_the_boxs_scale_the_cull_never_decides_apart_within_k_eps() {
     for (kind, (&c, &h)) in culls.iter().zip(&kept).enumerate() {
         assert!(c > 20 && h > 20, "kind {kind}: {c} culled, {h} handed on");
     }
+}
+
+/// What [`crate::curve_face::cross`] of the circle of radius `r` about
+/// `(x, 0, 0)` in the plane `z = 0` against the unit sphere at the origin
+/// answers and leaves on the record: its pose, how many meetings, the
+/// verdicts, and the escalations' names.
+fn crossed<T: crate::ScalarLanes + geom::StoresFoot>(
+    x: T,
+    r: T,
+) -> (&'static str, usize, Vec<String>, Vec<String>) {
+    let k = T::from_f64;
+    let up = Vec3::new(k(0.0), k(0.0), k(1.0));
+    let along = Vec3::new(k(1.0), k(0.0), k(0.0));
+    let sphere = geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), up, along),
+        radius: geom::Radius::fixture(k(1.0), Tol::witness()),
+    };
+    let centre = Point3::new(x, k(0.0), k(0.0));
+    let circle = Curve3::circle(centre, up, geom_core::Size::fixture(r), along);
+    let span = Span::new(&circle, (k(0.0), k(TAU)));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let read = crate::curve_face::cross(&span, &sphere, band());
+    let record = bracket.finish();
+    let (pose, meetings) = match &read {
+        Ok(found) => (
+            match found.pose {
+                Pose::Lies(_) => "lies",
+                Pose::Apart => "apart",
+                Pose::Tangent(_) => "tangent",
+                Pose::Through(_) => "through",
+                Pose::Isolated(_) => "isolated",
+            },
+            found.meetings.len(),
+        ),
+        Err(refusal) => ("refused", refusal.found.len()),
+    };
+    let verdicts = record.verdicts.iter();
+    let verdicts = verdicts.map(|v| format!("{}:{:?}", v.predicate, v.sign));
+    let open = record.escalations.iter();
+    (
+        pose,
+        meetings,
+        verdicts.collect(),
+        open.map(|e| e.predicate().to_string()).collect(),
+    )
+}
+
+/// **The cull leaves nothing where the circle meets the sphere, and `Apart`
+/// is one verdict whoever shows it**, at `f64` and over an enclosure.
+///
+/// - A great circle lies on the sphere, and its bound is `−Kε`, the edge of
+///   the band's own gap: the cull is in band at every member, and the pose
+///   answers. Red (one escalation) where the cull is a decision.
+/// - A circle crossing it: as above.
+/// - A circle standing `1.5 Kε` off it is past the band, and the cull's bound
+///   is `0.5 Kε`, in the gap at every member too. The rungs show it apart.
+///   Red (an escalation, or the rungs' verdicts) where their answer is not
+///   the cull's.
+/// - A circle far off, which the cull shows: the same record.
+#[test]
+fn the_cull_leaves_one_answer_or_none() {
+    fn hold<T: crate::ScalarLanes + geom::StoresFoot>(lane: &str) {
+        let k = T::from_f64;
+        let off = 1.5 + 1.5 * band().escalate();
+        let clear = "geom_brep::EdgeFacePose::Clearance";
+        for (what, x, r, pose, meetings) in [
+            ("on it", 0.0, 1.0, "lies", 0),
+            ("across it", 1.0, 1.0, "isolated", 2),
+            ("just off it", off, 0.5, "apart", 0),
+            ("far off it", 9.0, 0.5, "apart", 0),
+        ] {
+            let what = format!("{what}, {lane}");
+            let (got, met, verdicts, open) = crossed(k(x), k(r));
+            assert_eq!((got, met), (pose, meetings), "{what}: {open:?}");
+            assert_eq!(open, Vec::<String>::new(), "{what}: nothing left open");
+            let culls = verdicts.iter().filter(|v| v.starts_with(clear));
+            if pose == "apart" {
+                assert_eq!(verdicts, [format!("{clear}:Positive")], "{what}");
+            } else {
+                assert_eq!(culls.count(), 0, "{what}: {verdicts:?}");
+            }
+        }
+    }
+    hold::<f64>("f64");
+    hold::<geom_core::Interval>("Interval");
 }

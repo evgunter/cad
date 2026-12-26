@@ -29,7 +29,8 @@ fn subdivided(x0: f64) -> Vec<ProgramStep<Formula>> {
     vec![
         ProgramStep::At(len2([x0, 0.0])),
         ProgramStep::LineTo(to(x0 + 1.0, 0.0)),
-        ProgramStep::ContinueTo(to(x0 + 2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(x0 + 2.0, 0.0)),
         ProgramStep::LineTo(to(x0 + 2.0, 2.0)),
         ProgramStep::LineTo(to(x0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -55,6 +56,7 @@ fn extruded(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -272,7 +274,9 @@ fn d_of_two_arcs(x0: f64) -> Vec<ProgramStep<Formula>> {
             b: scl((std::f64::consts::PI / 8.0).tan()),
         }),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(to(x0, 1.0)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: to(x0, 1.0),
+        }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
 }
@@ -474,7 +478,7 @@ fn arc_run_names_agree_across_scalars() {
             None => extruded(d_of_two_arcs(x0)),
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),

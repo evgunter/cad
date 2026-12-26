@@ -94,10 +94,10 @@ fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
         for t0 in (-40..40).map(|k| stepped(0.37, k)) {
             assert!(t0 < ROOT.0, "the span from {t0} holds the root");
             let walked = walk(&fx, (t0, 1.0), band);
-            for (window, fault, _) in &walked.windows {
+            for (window, of, _) in &walked.windows {
                 assert!(
                     holds(*window, ROOT),
-                    "ε {zero:e}, start {t0}: the window {window:?} ({fault:?}) misses the root \
+                    "ε {zero:e}, start {t0}: the window {window:?} ({of:?}) misses the root \
                      {ROOT:?}"
                 );
             }
@@ -135,9 +135,9 @@ fn a_start_short_of_its_crossing_answers_it_by_bracket_arc_or_window() {
 /// **Each of the end's other refusing readings holds the root**, at a
 /// start a fixture of review PR 9249's census reaches it from:
 ///
-/// - `past_the_end`, the end's `ROOT_ON` in the gap: a 1 km cylinder at
+/// - `past_the_end`, the end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at
 ///   the sine `10⁻⁴`, far from the origin, at `2·10⁻¹³`;
-/// - `settle`, an end's `ROOT_ON` in the gap: a 1 km cylinder at the sine
+/// - `settle`, an end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at the sine
 ///   `10⁻²`, far from the origin, at `2·10⁻¹³`, the root eleven bands
 ///   inside the span.
 ///
@@ -176,10 +176,10 @@ fn a_refused_starts_window_holds_the_root_at_each_refusing_reading() {
             !walked.windows.is_empty(),
             "{site}: the start refuses, the row's mode"
         );
-        for (window, fault, _) in &walked.windows {
+        for (window, of, _) in &walked.windows {
             assert!(
                 holds(*window, root),
-                "{site}: the window {window:?} ({fault:?}) misses the root {root:?}"
+                "{site}: the window {window:?} ({of:?}) misses the root {root:?}"
             );
         }
     }
@@ -217,7 +217,7 @@ fn a_span_stopped_short_of_a_shallow_crossing_answers_its_root() {
             holds((lo, hi), root)
                 || (lo == stop && hi == stop && (fx.0.eval(stop) - at_root).norm() <= band.zero())
         });
-        let refused = walked.windows.iter().any(|&(w, _, _)| holds(w, root));
+        let refused = walked.windows.iter().any(|&(w, ..)| holds(w, root));
         assert!(
             read || refused,
             "stop {k} ({stop:e}): the crossing {root:?} is neither read nor refused: held {:?}, \
@@ -248,7 +248,7 @@ fn a_span_stopped_past_the_band_refuses_its_root_over_a_window_that_holds_it() {
     let band = Band::linear_at(Tol::witness(), 2e-13).unwrap();
     let walked = walk(&fx, (0.0, 0.3715), band);
     assert!(
-        walked.windows.iter().any(|&(w, _, _)| holds(w, root)),
+        walked.windows.iter().any(|&(w, ..)| holds(w, root)),
         "the stop refuses over a window holding the crossing {root:?}: held {:?}, windows {:?}",
         walked.held.iter().map(bracket).collect::<Vec<_>>(),
         walked.windows

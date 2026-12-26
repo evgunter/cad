@@ -40,6 +40,7 @@ use geom_core::linalg::Affine3;
 use geom_core::{Decide, Real};
 
 use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
+use super::reach::Reached;
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
@@ -82,6 +83,12 @@ pub trait SolveScalar: Decide {
     /// refusals.
     fn upper(self) -> f64;
 
+    /// **An `f64` lower bound of it**: [`Self::upper`]'s other end, the
+    /// same number at `f64`.
+    fn lower(self) -> f64 {
+        -(-self).upper()
+    }
+
     /// **The solve's two-argument arctangent**: the angle a spin chart
     /// reads off the copy's turn about the target's direction. A box
     /// scalar and a scalar recording its expression read the angle
@@ -109,9 +116,28 @@ pub trait SolveScalar: Decide {
         false
     }
 
+    /// **Values read to be `exact`, moving as `read` moves**: a
+    /// tightening of the value alone, for a reading whose value
+    /// [`Self::exactly_zero`] or [`Self::zero_everywhere`] settled. A
+    /// scalar with no tangent is `exact`, and `read` is not run; a dual
+    /// takes `exact`'s value and `read`'s tangent, of which no reading of
+    /// a value says anything. A scalar wrapping one with a tangent and no
+    /// door to it alone is `read`, untightened. Each scalar states its
+    /// own: a default of `exact` would drop a tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// Whether this scalar carries a tangent, itself or in what it wraps
+    /// ([`Self::read_exactly`]).
+    fn holds_a_tangent() -> bool;
+
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
-    /// dual whose value and derivative both are; at `Sym`, its box
+    /// dual whose value is, whatever its tangent (a selection is taken on
+    /// the value alone, DL5.3, and the construction it takes carries the
+    /// tangent); at `Sym`, its box
     /// lane's point zero alone (never at `Sym<f64>`, whose symbols range
     /// over every value). It chooses a branch that changes what is built
     /// (`mate::turn::aligned`), so it answers for the whole of what the
@@ -129,12 +155,16 @@ pub trait SolveScalar: Decide {
 /// near the negative `x` axis reads one formula on both sides of it and
 /// its enclosure stays narrow.
 ///
-/// **The spin is read only through its sine and cosine** (`turn_to`, the
-/// one reader at these scalars), which the two formulas enclose alike, so
-/// the cut side is a renaming between names of one angle: decided at
-/// `Band::least` outside the log, as `Azimuth::near`'s is (F31). This is
-/// the invariant's one home; the predicate audit's F31 entry and the
-/// trait's header point here.
+/// **The spin is read only through its sine and cosine**, which the two
+/// formulas enclose alike, **and, where it is exactly zero, for how it
+/// moves** (`turned_origin`, which carries the copy's origin back at that
+/// rate): the two names of an angle differ by a whole turn, a constant,
+/// so they move alike. The value chart's turns (`turn_to`,
+/// `turned_origin`) are the readers at these scalars. So the cut side is a
+/// renaming between names of one angle: decided at `Band::least` outside
+/// the log, as `Azimuth::near`'s is (F31). This is the invariant's one
+/// home; the predicate audit's F31 entry and the trait's header point
+/// here.
 ///
 /// A point direction reads its angle however small its length, as
 /// `Azimuth::near` reads one: an exact zero one names every angle alike and
@@ -145,14 +175,16 @@ pub trait SolveScalar: Decide {
 /// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
 /// chart reads at its pole; no decision is asked of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
-/// gives subnormal dust, so `turn_to` undoes it as nothing.
+/// gives subnormal dust, so the spin leaves no turn to undo; it moves as
+/// `y/x` does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
 )]
 pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
     if y.exactly_zero() && x.structure_positive() {
-        return T::zero();
+        let [zero] = T::read_exactly([T::zero()], || [y / x]);
+        return zero;
     }
     let azimuth = geom::Azimuth::of(y, x);
     if !geom_core::structure_nonzero(azimuth.length()) {
@@ -178,6 +210,14 @@ impl SolveScalar for f64 {
         self
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
         // atan2: user — an angle the user states or reads
@@ -195,6 +235,14 @@ impl SolveScalar for geom_core::Probe {
 
     fn upper(self) -> f64 {
         self.0
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -430,14 +478,30 @@ pub use crate::eval::solve_document_at;
 /// **A direction two of whose coordinates are exactly zero is the
 /// third axis**, its sign the third coordinate's: the unit it is, read
 /// exactly, where a box lane's normalisation of a length it cannot
-/// cancel against itself leaves the third coordinate wider than one.
+/// cancel against itself leaves the third coordinate wider than one. At
+/// a dual it still moves as `d` does.
 pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_core::UnitVec3<T> {
-    on_an_axis(d.get()).unwrap_or(d)
+    let Some(axis) = on_an_axis(d.get()) else {
+        return d;
+    };
+    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+}
+
+/// [`SolveScalar::read_exactly`] of a vector's three coordinates.
+pub(crate) fn read_exactly<T: SolveScalar>(
+    exact: geom_core::linalg::Vec3<T>,
+    read: impl FnOnce() -> geom_core::linalg::Vec3<T>,
+) -> geom_core::linalg::Vec3<T> {
+    let flat = |v: geom_core::linalg::Vec3<T>| [v.x, v.y, v.z];
+    let [x, y, z] = T::read_exactly(flat(exact), || flat(read()));
+    geom_core::linalg::Vec3::new(x, y, z)
 }
 
 /// **The axis a direction two of whose coordinates are exactly zero
 /// is**, its sign the third coordinate's where its bounds decide it
-/// with no band, read exactly: `None` for any other direction.
+/// with no band, read exactly: `None` for any other direction. The axis
+/// is a constant, so a dual's tangent is the caller's to carry
+/// ([`on_its_axis`]).
 pub(crate) fn on_an_axis<T: SolveScalar>(
     v: geom_core::linalg::Vec3<T>,
 ) -> Option<geom_core::UnitVec3<T>> {
@@ -467,6 +531,10 @@ pub(crate) fn tightened<T: SolveScalar>(pose: PoseValue<T>) -> PoseValue<T> {
         PoseValue::Plane { normal, offset } => PoseValue::Plane {
             normal: on_its_axis(normal),
             offset,
+        },
+        PoseValue::Pivot { point, dir } => PoseValue::Pivot {
+            point,
+            dir: on_its_axis(dir),
         },
         other => other,
     }
@@ -566,11 +634,14 @@ pub(crate) struct ReadMate<T: Real> {
     pub(crate) on: PoseValue<T>,
     /// The pose it is equated with.
     pub(crate) to: PoseValue<T>,
+    /// Whether `to` runs against the target's own direction
+    /// ([`super::value::against`]).
+    pub(crate) against: bool,
 }
 
 /// **A pose's frame**: a rigid map carrying the pose of its kind at the
-/// origin (a point at the origin, a direction or an axis or a plane's
-/// normal along `z`, the identity frame) onto it. Which map is a
+/// origin (a point at the origin, a direction, an axis, a pivot or a
+/// plane's normal along `z`, the identity frame) onto it. Which map is a
 /// representative: two differ by an element of the kind's own
 /// symmetry, so a coset built through either is the same coset.
 ///
@@ -595,6 +666,8 @@ fn frame_of<T: SolveScalar>(
         PoseValue::Direction { dir } => aimed(geom_core::linalg::Point3::origin(), dir),
         PoseValue::Axis(line) => aimed(line.foot(), line.dir()),
         PoseValue::Plane { normal, offset } => aimed(PoseValue::plane_foot(normal, offset), normal),
+        PoseValue::Pivot { point, dir } => aimed(point, dir),
+        PoseValue::Flag(flag) => Ok(flag.frame()),
         PoseValue::Frame(f) => Ok(f),
     }
 }
@@ -607,6 +680,8 @@ pub(crate) fn pose_origin<T: SolveScalar>(pose: &PoseValue<T>) -> geom_core::lin
         PoseValue::Direction { .. } => geom_core::linalg::Point3::origin(),
         PoseValue::Axis(line) => line.foot(),
         PoseValue::Plane { normal, offset } => PoseValue::plane_foot(normal, offset),
+        PoseValue::Pivot { point, .. } => point,
+        PoseValue::Flag(flag) => flag.line().foot(),
         PoseValue::Frame(f) => f.origin(),
     }
 }
@@ -755,7 +830,7 @@ fn independent(mates: &[(crate::node::ConstraintId, SubgroupFamily)]) -> bool {
 /// written chain about the target space's own axes: no mate, or a lone
 /// point mate.
 pub(crate) fn chained(left: SubgroupFamily) -> bool {
-    left.frees_every_rotation()
+    left.turns() == 3
 }
 
 /// **Whether the mates' residual `left` leaves `coord`** (D10
@@ -771,16 +846,23 @@ pub(crate) fn chained(left: SubgroupFamily) -> bool {
 ///   it frees ([`slides_left`]); which of them the mate takes is the
 ///   source's geometry's to say, decided once where the chart is read
 ///   ([`super::NoChartWhy::SlidesDoNotSpan`]).
+/// - Every turn fixed, by a flag: the slide along its line, or along a
+///   read direction, and no carried axis, since no least turn carries
+///   one.
 pub(crate) fn leaves<R>(left: SubgroupFamily, coord: &super::Coord<R>) -> bool {
     use super::Coord;
-    use SubgroupFamily as F;
     match coord {
         Coord::Spin(Some(_)) | Coord::SpinAbout(_) => chained(left),
-        Coord::Spin(None) => {
-            !chained(left) && matches!(left, F::Planar | F::Cylindrical | F::Parallel | F::Revolute)
-        }
-        Coord::Slide(None) => !chained(left) && matches!(left, F::Cylindrical | F::Parallel),
-        Coord::Slide(Some(_)) | Coord::SlideAlong(_) => slides_left(left) > 0,
+        Coord::Spin(None) => left.fixes_one_direction(),
+        // One slide left is along the mated line, two are across the
+        // mated direction, and three beside its turn include it.
+        Coord::Slide(None) => match slides_left(left) {
+            1 => true,
+            3 => left.fixes_one_direction(),
+            _ => false,
+        },
+        Coord::Slide(Some(_)) => slides_left(left) > 0 && left.turns() > 0,
+        Coord::SlideAlong(_) => slides_left(left) > 0,
     }
 }
 
@@ -1014,6 +1096,29 @@ fn slide_beside_a_ball(
         .map(|(id, _)| id)
 }
 
+/// **A slide along a target axis beside a flag mate**, where the bundle
+/// writes no slide that the mate leaves: the first such value. The mate
+/// fixes every turn, so nothing carries the target's axes; the slide is
+/// the one the author meant, on an axis there is none of, so it refuses
+/// [`super::NoChartWhy::NoCarriedAxis`], not as an overconstraint.
+fn axis_beside_a_flag(
+    bundle: &[(crate::node::ConstraintId, Equations)],
+) -> Option<crate::node::ConstraintId> {
+    let mates = mates_of(bundle);
+    let left = residual(&mates);
+    let values = values_of(bundle);
+    if !independent(&mates)
+        || left.turns() > 0
+        || values.iter().any(|(_, c)| c.is_slide() && leaves(left, c))
+    {
+        return None;
+    }
+    values
+        .into_iter()
+        .find(|(_, coord)| slides_left(left) > 0 && matches!(coord, super::Coord::Slide(Some(_))))
+        .map(|(id, _)| id)
+}
+
 /// **The bundle rule** (FORK-S3O): `placement`'s constraints, read as
 /// equations, refuse [`MateFault::Overconstrained`] where any of them
 /// fixes an equation the others already fix, pinned or not, naming
@@ -1043,9 +1148,22 @@ pub(crate) fn overconstrained(
             why: super::NoChartWhy::SlideTurnsABall,
         }));
     }
+    if let Some(value) = axis_beside_a_flag(bundle) {
+        return Err(Box::new(MateFault::NoChart {
+            value: MateRef {
+                placement,
+                id: value,
+            },
+            why: super::NoChartWhy::NoCarriedAxis,
+        }));
+    }
+    // A pair that makes a finer pose shares an equation, so where there is
+    // one mate for them all, what is named is the mates.
+    let finer = super::finer::order_of(&mates_of(bundle));
     Err(Box::new(MateFault::Overconstrained {
         placement,
         constraints: named,
+        finer,
         free: 6 - codimension(bundle),
     }))
 }
@@ -1163,6 +1281,12 @@ pub(crate) fn fold_bundle<T: SolveScalar>(
             crate::NodeErrorKind::Mate(Box::new(MateFault::Overconstrained {
                 placement,
                 constraints: mates.iter().map(|m| m.mate.id).collect(),
+                finer: super::finer::order_of(
+                    &mates
+                        .iter()
+                        .map(|m| (m.mate.id, m.to.symmetry().family()))
+                        .collect::<Vec<_>>(),
+                ),
                 free: 6 - met,
             }))
         })
@@ -1208,7 +1332,7 @@ pub(crate) enum Folded<T: Real> {
 /// ask, over the recipe alone. A loaded or rebound bundle no edit door
 /// saw can fail it; the solve then refuses the placement, and what the
 /// bundle's mates say is no statement.
-pub(crate) fn admits<P>(
+pub(crate) fn admits<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     bundle: &[super::Constraint],
@@ -1224,7 +1348,8 @@ pub(crate) fn admits<P>(
 }
 
 /// **One placement's bundle, solved.** `band` is the band a bundle with
-/// no mate decides its read directions' independence in. `equations` are the bundle's,
+/// no mate decides its read directions' independence in, and a flag mate
+/// whether a read direction runs along its line. `equations` are the bundle's,
 /// read once off its definitions ([`equations_of`]) — the reading the
 /// edit doors ask the rule of, so the door and the solve decide over
 /// one value. The bundle rule ([`overconstrained`]) refuses a
@@ -1233,8 +1358,9 @@ pub(crate) fn admits<P>(
 /// its copy ([`unpinned`]). A bundle with no mate, or with a lone point
 /// mate, places its copy by the motion its values compose; any other
 /// folds its mates, and the values place the copy inside what they
-/// leave ([`super::value::settle`]) on the chart of the one mate fixing
-/// a direction.
+/// leave: on the chart of the one mate fixing a direction
+/// ([`super::value::settle`]), or along a flag mate's line
+/// ([`super::value::FlagSlide`]).
 ///
 /// # Errors
 ///
@@ -1270,6 +1396,17 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
         _ => {}
     }
     let coset = fold_bundle(placement, mates)?;
+    if let [
+        ReadMate {
+            to: PoseValue::Flag(to),
+            against,
+            ..
+        },
+    ] = mates
+    {
+        let slide = super::value::FlagSlide::new(coset.representative, to, *against);
+        return Ok(Folded::Pinned(slide.settle(values, band)?));
+    }
     Ok(Folded::Pinned(super::value::settle(coset, values, chart)?))
 }
 
@@ -1286,7 +1423,7 @@ pub(crate) fn solve_bundle<T: SolveScalar>(
 /// [`MateFault::Unleverable`] carrying [`super::LeverRefusal::OutOfRange`]
 /// against the first mate.
 pub(crate) fn bundle_arm<T: SolveScalar>(
-    reach: f64,
+    reach: Reached,
     mates: &[ReadMate<T>],
     values: &[super::value::ReadValue<T>],
 ) -> Result<Arm, Box<MateFault>> {
@@ -1305,11 +1442,14 @@ pub(crate) fn bundle_arm<T: SolveScalar>(
 /// naming no mate: what a placement's fold and a face's chart
 /// ([`super::value::FaceChart`]) both lever their chart over.
 ///
+/// Each term is read at both of its ends, so over a box the arm knows the
+/// least of any member and the longest ([`geom_core::ArmEnds`]).
+///
 /// # Errors
 ///
 /// [`super::LeverRefusal::OutOfRange`].
 pub(crate) fn arm_of<'a, T: SolveScalar, A>(
-    reach: f64,
+    reach: Reached,
     mates: impl IntoIterator<Item = (&'a PoseValue<T>, &'a PoseValue<T>)>,
     values: &[super::value::ReadValue<T, A>],
 ) -> Result<Arm, super::LeverRefusal> {
@@ -1321,35 +1461,37 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
                 super::Coord::Slide(_) | super::Coord::SlideAlong(_)
             )
         })
-        .map(|v| v.by.abs().upper())
-        .fold(0.0_f64, |sum, l| sum + l);
+        .map(|v| Reached::of(v.by.abs()))
+        .fold(Reached::NOWHERE, core::ops::Add::add);
     // Each pose's foot, its norm spelled out rather than read through
     // [`distance_from`], so a distance whose square overflows reaches
     // `Arm::of` not finite and refuses as out of range.
     let from_origin = |pose: &PoseValue<T>| {
         let o = pose_origin(pose) - geom_core::linalg::Point3::origin();
-        (o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt().upper()
+        Reached::of((o.x.powi(2) + o.y.powi(2) + o.z.powi(2)).sqrt())
     };
     let datum = mates
         .into_iter()
         .map(|(on, to)| from_origin(on) + from_origin(to))
-        .fold(0.0_f64, f64::max);
-    Arm::of(reach + slid, datum)
+        .fold(Reached::NOWHERE, Reached::max);
+    Arm::over(reach + slid, datum)
 }
 
 /// **How far a pose stands from `about`**, a point of its space, from
 /// above: to its point, its line or its plane
 /// ([`crate::pose::pose_distance`], unsigned), or to its frame's origin;
 /// a direction stands nowhere. A lever reads where the pose stands, so a
-/// frame is its origin here, where a selection's offset reads it as its
-/// `xy` plane.
+/// frame is its origin and a flag its line here, where a selection's
+/// offset reads each as its plane.
 pub(crate) fn distance_from<T: SolveScalar>(
     pose: &PoseValue<T>,
     about: geom_core::linalg::Point3<T>,
-) -> f64 {
+) -> Reached {
     match pose {
-        PoseValue::Frame(f) => (about - f.origin()).norm().upper(),
-        _ => crate::pose::pose_distance(pose, about).map_or(0.0, |d| d.abs().upper()),
+        PoseValue::Frame(f) => Reached::of((about - f.origin()).norm()),
+        PoseValue::Flag(flag) => distance_from(&PoseValue::Axis(flag.line()), about),
+        _ => crate::pose::pose_distance(pose, about)
+            .map_or(Reached::NOWHERE, |d| Reached::of(d.abs())),
     }
 }
 
@@ -1366,7 +1508,7 @@ pub(crate) fn bundle_of<P, S: crate::Slot>(node: &Node<P, S>) -> Option<&[super:
 /// exemption, the content key's, and the split between the reads an
 /// evaluation resolves before its op and those it resolves against the
 /// copy before placement. The one spelling every such reader asks.
-pub(crate) fn own_copy_side<P>(
+pub(crate) fn own_copy_side<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     seat: crate::OperandSlot,
@@ -1413,7 +1555,7 @@ pub(crate) fn reads_own_frame(
 /// ([`reads_own_frame`] is its rule). A read that reaches nothing live
 /// (its body deleted) is stranded, which is the evaluation's to refuse
 /// (N5), never this door's.
-pub(crate) fn on_reads_the_copy<P>(
+pub(crate) fn on_reads_the_copy<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     on: crate::VarId,
@@ -1440,7 +1582,7 @@ pub(crate) fn on_reads_the_copy<P>(
 /// # Errors
 ///
 /// The first of those faults.
-pub(crate) fn admit_mate<P>(
+pub(crate) fn admit_mate<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     mate: MateRef,
     data: &super::Mate,
@@ -1462,8 +1604,8 @@ pub(crate) fn admit_mate<P>(
 }
 
 /// **Whether a mate holds a sense and an orientation as its kind
-/// does**: a plane, an axis or a direction mate holds them, and a point
-/// or a frame mate neither ([`super::holds_sense`]). Asked by
+/// does**: a plane, an axis, a pivot or a direction mate holds them, and
+/// a point, a flag or a frame mate neither ([`super::holds_sense`]). Asked by
 /// [`admit_mate`], and where the bundle evaluates, which reads the sense
 /// of a mate whose kind holds one.
 ///
@@ -1484,7 +1626,7 @@ pub(crate) fn held_as_kind<P>(
 }
 
 /// **A sensed mate's sides, admitted** (D10 `[placement.mates]`): no
-/// side reads its plane, axis or direction reversed
+/// side reads its plane, axis, pivot or direction reversed
 /// ([`super::reversed_side`], [`MateFault::Reversed`]). Asked by the edit
 /// door of a mate being written, by [`admits`], and where the bundle
 /// evaluates, since a definition rewritten after the mate was written
@@ -1501,15 +1643,13 @@ pub(crate) fn admit_sides<P>(
     data: &super::Mate,
 ) -> Result<(), Box<MateFault>> {
     match super::reversed_side(doc, data) {
-        Some((side, both, write)) => Err(Box::new(MateFault::Reversed {
+        Some(how) => Err(Box::new(MateFault::Reversed {
             mate,
-            side,
-            var: match side {
+            var: match how.side {
                 super::MateSide::On => data.on.read,
                 super::MateSide::To => data.to.read,
             },
-            both,
-            write,
+            how,
         })),
         None => Ok(()),
     }
@@ -1554,6 +1694,126 @@ mod tests {
         }
     }
 
+    /// **The evaluator's own refusal of mates that do not meet names the one
+    /// mate too**, as the door's does: two planes' is a flag.
+    #[test]
+    fn mates_that_do_not_meet_are_named_one_mate_where_they_evaluate() {
+        use crate::VarKind as K;
+        use geom_core::linalg::{UnitVec3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("a band");
+        let read = |k: u32, n: [f64; 3]| {
+            let normal = Vec3::new(n[0], n[1], n[2]);
+            let pose = crate::PoseValue::Plane {
+                normal: UnitVec3::new(normal, crate::mate::MateRead::AxesParallel, band)
+                    .expect("a unit"),
+                offset: 0.0,
+            };
+            super::ReadMate {
+                mate: crate::MateRef {
+                    placement: RecipeNodeId::WORLD,
+                    id: id(k),
+                },
+                on: pose.clone(),
+                to: pose,
+                against: false,
+            }
+        };
+        let mates = [read(3, [0.0, 0.0, 1.0]), read(5, [1.0, 0.0, 0.0])];
+        let refused = super::fold_bundle(RecipeNodeId::WORLD, &mates);
+        let Err(crate::NodeErrorKind::Mate(fault)) = refused else {
+            panic!("{refused:?}")
+        };
+        let MateFault::Overconstrained { finer, free, .. } = *fault else {
+            panic!("{fault:?}")
+        };
+        let finer = finer.expect("the one mate");
+        assert_eq!((finer.kind, free), (K::Flag, 1));
+        assert_eq!(finer.order, [(id(3), K::Plane), (id(5), K::Plane)]);
+    }
+
+    /// **The one mate is named in the first order that makes it**: a flag is
+    /// held before the plane written ahead of it.
+    #[test]
+    fn the_one_mate_is_named_in_an_order_that_makes_it() {
+        use crate::VarKind as K;
+        let named = |bundle: &[(ConstraintId, Equations)]| {
+            let refused = overconstrained(RecipeNodeId::WORLD, bundle).expect_err("refused");
+            let MateFault::Overconstrained { finer, .. } = *refused else {
+                panic!("{refused:?}")
+            };
+            finer
+        };
+        let mate = |k, family| (id(k), Equations::Mate(family));
+        for (bundle, kind, order) in [
+            (
+                [mate(1, F::Planar), mate(2, F::Prismatic)],
+                K::Frame,
+                [(id(2), K::Flag), (id(1), K::Plane)],
+            ),
+            (
+                [mate(1, F::Spherical), mate(2, F::Cylindrical)],
+                K::Frame,
+                [(id(2), K::Axis), (id(1), K::Point)],
+            ),
+        ] {
+            let finer = named(&bundle).expect("one mate");
+            assert_eq!((finer.kind, finer.order), (kind, order.to_vec()));
+        }
+    }
+
+    /// **Where a refusal names one mate, the constraints it names are the
+    /// mates that one mate stands for**, all of them and no value: over
+    /// every bundle of two or three mates, with no value and with each.
+    #[test]
+    fn a_refusal_that_names_one_mate_names_every_mate_and_no_value() {
+        let kinds = [
+            F::Trivial,
+            F::Planar,
+            F::Cylindrical,
+            F::Parallel,
+            F::Spherical,
+            F::Revolute,
+            F::Prismatic,
+        ];
+        let values = [
+            None,
+            Some(Coord::Slide(None)),
+            Some(Coord::Slide(Some(TargetAxis::X))),
+            Some(Coord::Spin(None)),
+        ];
+        let mut said = 0;
+        for a in kinds {
+            for b in kinds {
+                for c in kinds.into_iter().map(Some).chain([None]) {
+                    for by in values {
+                        let mates = [Some(a), Some(b), c].into_iter().flatten();
+                        let mates = (1..)
+                            .zip(mates)
+                            .map(|(k, family)| (id(k), Equations::Mate(family)));
+                        let mut bundle: Vec<_> = mates.collect();
+                        let all: Vec<_> = bundle.iter().map(|&(id, _)| id).collect();
+                        bundle.extend(by.map(|coord| value(1, coord)));
+                        let Err(refused) = overconstrained(RecipeNodeId::WORLD, &bundle) else {
+                            continue;
+                        };
+                        if let MateFault::Overconstrained {
+                            constraints,
+                            finer: Some(finer),
+                            ..
+                        } = *refused
+                        {
+                            said += 1;
+                            assert_eq!(constraints, all, "{bundle:?}");
+                            assert_eq!(finer.order.len(), all.len(), "{bundle:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(said > 20, "premise: {said} name one");
+    }
+
     /// **No slide the rule admits sits beside a second mate** — the
     /// premise `value::settle` moves each slide along its own chart's
     /// axis on. A slide is its own only beside mates that free every
@@ -1575,11 +1835,14 @@ mod tests {
             F::Cylindrical,
             F::Parallel,
             F::Spherical,
+            F::Revolute,
+            F::Prismatic,
         ];
         // A slide each kind's chart leaves, where it leaves one.
         let slide = |f: F| match f {
             F::Planar | F::Parallel => Some(Coord::slide(TargetAxis::X)),
             F::Cylindrical => Some(Coord::slide(TargetAxis::Z)),
+            F::Prismatic => Some(Coord::Slide(None)),
             _ => None,
         };
         for a in kinds {

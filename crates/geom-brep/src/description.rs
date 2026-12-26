@@ -61,6 +61,16 @@ pub use crate::keys::SurfacePair;
 use crate::mapped::MappedCurve;
 use crate::pcurve_cache::Pcurve;
 
+geom_core::decisions! {
+    /// Whether a row's image is a plain chart line, channel by channel.
+    pub enum RowChannel {
+        /// The channel has no harmonic part.
+        Harmonic,
+        /// The channel does not move over the span.
+        Slope,
+    }
+}
+
 /// U2's ONE conventional description form: a chart surface and the
 /// edge's image in that chart (module docs).
 ///
@@ -76,7 +86,8 @@ pub struct ChartCurve<T: Real> {
     /// lineage-scoped per Q1 — see [`crate::keys`]).
     pub surface: SurfaceKey,
     /// The edge's image in that chart, on the carrier's parameter.
-    pub pcurve: Pcurve<T>,
+    /// Behind a box, as in [`EdgeDescriptionSpec::Chart`].
+    pub pcurve: Box<Pcurve<T>>,
     /// D1's **wrap edge**: both halves of this edge bound one face,
     /// across which that face's chart closes in one of its periodic
     /// directions — read off the carrier's chart class (a meridian
@@ -192,16 +203,46 @@ impl<T: Real> CurveSelector<T> {
         };
         Ok((new, selector))
     }
+
+    /// This selector, one of `pair`'s, with each image it states replaced
+    /// by `f`'s, in the pair's key order; a witness states none and stands.
+    ///
+    /// **The one walk for a selector whose surfaces' charts or whose
+    /// carrier's parameter changed**: an image is a function of both, so
+    /// a door that changes either restates each image by its rule for the
+    /// change ([`Pcurve::run_back`], [`Pcurve::stretched`]).
+    ///
+    /// # Errors
+    ///
+    /// `f`'s, and `no_row`'s where a shared row's new image is no row
+    /// ([`SharedRow::new`]).
+    pub fn try_map_images<E>(
+        &self,
+        pair: SurfacePair,
+        mut f: impl FnMut(SurfaceKey, &Pcurve<T>) -> Result<Pcurve<T>, E>,
+        no_row: impl FnOnce() -> E,
+    ) -> Result<Self, E> {
+        Ok(match self {
+            CurveSelector::Witness(p) => CurveSelector::Witness(*p),
+            CurveSelector::Structural(Structural::SharedRow(row)) => {
+                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+                let (a, b) = (f(lo, a)?, f(hi, b)?);
+                let row = SharedRow::new(pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
+                CurveSelector::Structural(Structural::SharedRow(row))
+            }
+        })
+    }
 }
 
 impl<T: geom_core::SpanLocate> CurveSelector<T> {
     /// **This selector over `carrier`'s interval `(t0, t1)`**: the one door
-    /// for an edge whose interval moved (a split child, a join, a
-    /// re-anchored end, a mapped carrier). A witness is re-pinned at the
+    /// for an edge whose interval moved along its carrier's own parameter (a
+    /// split child, a join, a re-anchored end, a mapped carrier). A witness is re-pinned at the
     /// carrier's mid-parameter point, the point its certificate's
     /// mid-parameter pin reads. A structural selector is kept: its images
     /// are functions of the carrier's own parameter, and its certificate
-    /// decides that the new interval still lies in each wall's row.
+    /// decides that the new interval still lies in each wall's row. Where
+    /// the parameter itself changed, [`CurveSelector::try_map_images`].
     #[must_use]
     pub fn repinned(&self, carrier: &geom::Curve3<T>, t0: T, t1: T) -> Self {
         match self {
@@ -302,7 +343,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
 /// That the image MOVES is not read here: an iso line whose rate is zero
 /// holds its line like any other, and this admits it. It is the image's
 /// certificate that decides the moving channel moves over the span
-/// (`pcurve_iso_axis_u`/`_v`, check 4), and refuses one that does not as
+/// (`IsoImageRead::AxisU`/`_v`, check 4), and refuses one that does not as
 /// a degenerate iso line, so every stored row this reads has moved.
 ///
 /// It is [`Pcurve::held_line`] with an arc rim held to rows: an arc rim
@@ -365,9 +406,12 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
         Slides,
         Neither,
     }
-    let zero = |name, x: T| -> Result<bool, geom_core::Indeterminate> {
+    let zero = |name: RowChannel, x: T| -> Result<bool, geom_core::Indeterminate> {
         let margin = geom_core::Margin::of(x);
-        Ok(crate::dihedral::decide_reported(name, margin, band)?.sign == geom_core::Sign::Zero)
+        Ok(crate::dihedral::decide_reported(name, margin, band)
+            .map_err(geom_core::decision::Escalation::erased)?
+            .sign
+            == geom_core::Sign::Zero)
     };
     let read = |c: &Channel<T>| -> Result<Reads, geom_core::Indeterminate> {
         Ok(match *c {
@@ -377,9 +421,9 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             // A conic's coordinate moves with its harmonic: no row.
             Channel::Along(_) => Reads::Neither,
             Channel::Free { a, b, l, .. } => {
-                if !(zero("row_channel_harmonic", a)? && zero("row_channel_harmonic", b)?) {
+                if !(zero(RowChannel::Harmonic, a)? && zero(RowChannel::Harmonic, b)?) {
                     Reads::Neither
-                } else if zero("row_channel_slope", l * (t1 - t0))? {
+                } else if zero(RowChannel::Slope, l * (t1 - t0))? {
                     Reads::Held
                 } else {
                     Reads::Slides
@@ -619,7 +663,7 @@ impl<T: Real> EdgeDescription<T> {
                 let ([lo, hi], [a, b]) = (pair.keys(), row.images());
                 [Some((lo, a)), Some((hi, b))]
             }
-            EdgeDescription::Chart(c) => [Some((c.surface, &c.pcurve)), None],
+            EdgeDescription::Chart(c) => [Some((c.surface, &*c.pcurve)), None],
             EdgeDescription::Intersection {
                 selector: CurveSelector::Witness(_),
                 ..
@@ -645,28 +689,16 @@ impl<T: Real> EdgeDescription<T> {
         no_row: impl FnOnce() -> E,
     ) -> Result<Self, E> {
         Ok(match self {
-            EdgeDescription::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::SharedRow(row)),
-            } => {
-                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
-                let (a, b) = (f(lo, a)?, f(hi, b)?);
-                let row = SharedRow::new(*pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
-                EdgeDescription::Intersection {
-                    pair: *pair,
-                    selector: CurveSelector::Structural(Structural::SharedRow(row)),
-                }
-            }
+            EdgeDescription::Intersection { pair, selector } => EdgeDescription::Intersection {
+                pair: *pair,
+                selector: selector.try_map_images(*pair, f, no_row)?,
+            },
             EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
                 surface: c.surface,
-                pcurve: f(c.surface, &c.pcurve)?,
+                pcurve: Box::new(f(c.surface, &c.pcurve)?),
                 wrap: c.wrap,
             }),
-            EdgeDescription::Intersection {
-                selector: CurveSelector::Witness(_),
-                ..
-            }
-            | EdgeDescription::TangentIntersection { .. }
+            EdgeDescription::TangentIntersection { .. }
             | EdgeDescription::OnPair { .. }
             | EdgeDescription::Scaffold(_) => self.clone(),
         })
@@ -761,7 +793,11 @@ pub enum EdgeDescriptionSpec<T: Real> {
         /// ([`crate::chart_pcurve`]), the one place chart images are
         /// derived anywhere in this kernel. The certified form that
         /// comes back carries an image either way.
-        image: Option<crate::pcurve_cache::Pcurve<T>>,
+        ///
+        /// Behind a box: an image is larger than everything else an edge
+        /// is described by together, and a spec is passed by value down
+        /// the calls that mint an edge.
+        image: Option<Box<crate::pcurve_cache::Pcurve<T>>>,
         /// D1's wrap edge ([`ChartCurve::wrap`]).
         wrap: bool,
         /// The authority record this construction states (U2 Q3):
@@ -816,7 +852,10 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
                 // of a spline carrier on a spline chart, the crossed one
                 // ends `NoGeneralLane`, which names the lane and not the
                 // stated fit.
-                image: image.as_ref().and_then(|image| image.walk(lift)),
+                image: image
+                    .as_ref()
+                    .and_then(|image| image.walk(lift))
+                    .map(Box::new),
                 wrap: *wrap,
                 declared: M::walked(declared, lift),
             },
@@ -873,7 +912,7 @@ impl<T: Real> EdgeDescriptionSpec<T> {
     pub fn chart_image(surface: SurfaceKey, image: crate::pcurve_cache::Pcurve<T>) -> Self {
         EdgeDescriptionSpec::Chart {
             surface,
-            image: Some(image),
+            image: Some(Box::new(image)),
             wrap: false,
             declared: None,
         }

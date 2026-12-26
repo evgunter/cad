@@ -22,10 +22,7 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> AtRestBody<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let cyl = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -99,7 +96,7 @@ fn r1_the_steinmetz_seam_residual_is_a_nonnegative_parabola() {
 ///
 /// `side_code` decides a sector bound against the pierced face's
 /// TANGENT plane at `p`, with no curvature term anywhere in
-/// `enters_material` (its margin is `d̂·n̂ · arm`). On a HOLE wall — the
+/// `geom_brep::EntersRead::Enters` (its margin is `d̂·n̂ · arm`). On a HOLE wall — the
 /// material OUTSIDE the cylinder, so the outward normal points at the
 /// axis — a bound direction that first-order says leaves the material
 /// can be inside it at the sector's own lever arm, by the sagitta

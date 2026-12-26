@@ -24,7 +24,7 @@ blames the operand gate for letting it through:
 - `crates/topo/src/boolean/join.rs` `germ_section_frame` (on-edge arm,
   :1036): `JoinDesync("an OnEdge germ's edge is neither a line nor a
   conic (the operand gates refuse the kinds)")`;
-- `crates/topo/src/boolean/join.rs` `ring_run_ccw` (:1902):
+- `crates/topo/src/boolean/join.rs` `ring_run_turn` (:1902):
   `SectionInvariant("the ring lane reached a spiric or spline run edge
   (the operand gates refuse the kinds)")`;
 - `crates/topo/src/chord_join.rs` the run-edge reading (:2430):
@@ -68,7 +68,7 @@ and is raised:
 - by the germ frame (`join::germ_section_loops`, `GermFrame`), for a
   spiric or a spline, naming the edge's split root and the germ's face
   on its own solid;
-- by the ring run (`join::ring_run_ccw`, `RingRun`), for a spline run
+- by the ring run (`join::ring_run_turn`, `RingRun`), for a spline run
   edge, before any closing reads it — planar, wall chart or quadric;
 - by both crossing arms (`PlanarCrossing`, `CurvedCrossing`).
 
@@ -91,5 +91,5 @@ Witnesses, each red with its fix reverted (measured by mutation):
 
 - `boolean::join::join_carrier_site_rows::a_germ_along_a_curved_edge_refuses_at_the_germ_frame`;
 - `…::a_ring_run_along_a_spline_edge_refuses_at_the_ring_run`;
-- `chord_join::run_edge_carrier_rows::a_curved_run_edge_refuses_naming_itself`;
+- `chord_join::run_edge_carrier_rows::a_curved_run_edge_is_read_by_its_middle_and_its_reach`;
 - the crossing arms' existing `boolean::reduce::planar_lane_carrier_rows`, which now pin the site too.

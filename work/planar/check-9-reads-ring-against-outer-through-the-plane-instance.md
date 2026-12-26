@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P1
 cost: H
-blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms]
+blocked_on: [the-plane-instance-refuses-plain-crossings-at-interval-and-a-fine-band]
 ---
 
 
@@ -86,7 +86,7 @@ constructor to add.
 
 Closes `check-9-drops-the-one-circle-escalation` and
 `check-9-lines-meet-escalates-an-in-band-side-before-its-collinear-arm`
-(claimed from RESTFRONT, `parent:` this unit); with
+(both merged here); with
 `profile-validation-reads-its-pairs-through-the-plane-instance`, closes
 `check-9-arm-5-is-a-second-copy-of-seg-planar-edge-pair-intersector`.
 Changes RESTFRONT's `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
@@ -105,3 +105,26 @@ and SHELL's logs.
 
 **Dual**, difficulty **H**: the at-rest validator's acceptance moves,
 arm 2's trim changes reading, and a wrong "disjoint" blesses a body.
+
+## 2026-12-23 (from SECTARMS): one more private call to swap
+
+Check 9 has a sixth arm, `validate::spans_meet`: on a planar face, a pair
+of edges of two loops with an ellipse in it (and, once
+`validate::reads_carrier` names them, a spiric, spline or periodic
+edge) goes to `geom_brep::curve_pair::meet`. It closed a P0 while the plane
+instance does not exist
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+C5 hands no such pair to `meet` once the instance does, so this unit
+swaps that one call with arms 4 and 5, and the ellipse half that it was to
+close is a change of reader and not of answer.
+
+- 2026-12-24 — From OVOID's plane instance (PR 10462): its door takes a plane face's edges as lying in the plane, and does not measure whether they do. An edge that stands definitely off its face is refused by tier 3 (`ValidationError::PlanarBoundaryResidual`), and by nothing in the door. Read in the code, not run: inside the at-rest battery, check 5 (`edge_on_plane`) refuses such a body whatever check 9 says. Two callers of this reader stand outside the battery, `shell.rs` (`ring_outer_contact`, twice) and `splitting/section_loops.rs` (`ring_outer_contact_about_as`), and nothing found orders check 5 before them. This unit shows what holds the edge on its plane at those two. A spline or a spiric edge has no arm there and is refused by name.
+
+- 2026-12-26 — From BOXFINISH's PR 11199: **the arm of two whole circles is gone**, and with it
+  `contain::loop_circle`, `ContainDecision::OneCircle`, `RingContact::Circles` and the Python word
+  `circle_circle`. So what this page calls arm 5 (`segments_meet` and `lines_meet`) is arm 4 in the code
+  now, and the sixth (`spans_meet`) is arm 5; `circles_of` and `circle_pair` stay, read by `segments_meet`.
+  This unit takes out arm 4 and swaps arm 5's call. "Two arcs of nearly one circle" under *Done when*
+  is read arc by arc already, with rows (`validate::loops_meet_arc_rows`). Whether two loops meet is one
+  question now (`whether_loops_meet`), so the instance's readings go inside it, and what one goes past
+  while undecided is dropped where it is gone past.

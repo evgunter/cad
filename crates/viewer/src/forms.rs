@@ -14,9 +14,9 @@
 //! behind the enum beside it. A vocabulary the KERNEL owns is not
 //! mirrored at all: the boolean operations, the path verbs, the arc
 //! modes and the target forms are drawn from the kernel's own `ALL`
-//! and only their words are written here, at an exhaustive match (the
-//! verbs' phrases at `crate::sketch::verb_phrase`, beside the other
-//! words a profile's rows say). What
+//! and only the words of the first are written here, at an exhaustive
+//! match (the profile's are the kernel's too, `profile::Verb::phrase`
+//! and its siblings, which its own refusals say). What
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, ReadAs, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -72,16 +72,19 @@ impl PatternLayoutChoice {
 }
 
 pub(crate) use crate::combine::boolean_op_label;
-pub(crate) use crate::nodes::split_half_label;
 
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop
     /// starts as (`crate::drafts::template_steps`) — one complete-loop
-    /// step, a circle or a rectangle, or a chain of verbs to edit.
+    /// step, a circle, an ellipse or a rectangle, or a chain of verbs to edit.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum ShapeKind {
         /// A circle.
         Circle = "circle",
+        /// A whole ellipse. *Not yet:* beside another loop it draws and
+        /// the profile refuses it, naming the pair
+        /// (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+        Ellipse = "ellipse",
         /// A centred rectangle.
         Rectangle = "rectangle",
         /// A chain of authoring verbs — the whole PATHS vocabulary.
@@ -92,34 +95,73 @@ vocabulary! {
     pub(crate) const ALL;
 }
 
-/// The word the arc-mode picker shows for a mode of the KERNEL's
-/// [`ArcMode`], whose `ALL` the picker offers.
-///
-/// **A match, not a table**, for the reason [`boolean_op_label`] is
-/// one: a mode the vocabulary gains reaches the picker from
-/// `ArcMode::ALL` with no membership edit here, and its word from
-/// this match.
-/// The verbs' phrases are the same kind of match,
-/// `crate::sketch::verb_phrase`: `profile::Verb`'s own `Display` is the
-/// method name, for API readers.
-pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
+/// What a mode's choice says on hover: what the arc is given by.
+pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
     match mode {
-        ArcMode::Radius => "radius",
-        ArcMode::Bulge => "bulge",
-        ArcMode::Via => "via",
-        ArcMode::Center => "centre",
-        ArcMode::Sweep => "sweep",
-        ArcMode::ArcLen => "arc length",
+        ArcMode::Radius => {
+            "By its radius and which way it bends, along the path's direction where they meet."
+        }
+        ArcMode::Bulge => {
+            "By where it ends and how far it stands off the straight line there: 1 is a half \
+             circle bending left, -1 one bending right."
+        }
+        ArcMode::Via => "By where it ends and a point it passes through.",
+        ArcMode::Center => "By its centre, where it ends and which way round it goes.",
+        ArcMode::Sweep => {
+            "By its radius, which way it bends and the angle it turns through: where it ends \
+             follows."
+        }
+        ArcMode::ArcLen => {
+            "By its radius, which way it bends and its length along the curve: where it ends \
+             follows."
+        }
+        ArcMode::End => {
+            "By where it ends alone: it leaves along the path's direction, and how it bends \
+             follows."
+        }
     }
 }
 
-/// The word a target control shows for a form of the KERNEL's
-/// [`TargetKind`] — [`arc_mode_label`]'s rule, one level down.
-pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
+/// **A mode's choice on hover**: what it means ([`arc_mode_meaning`]), and
+/// in a path, for an arc given by its end alone, what an edit of an earlier
+/// leg does to it: a path's other steps go along with that leg, and this
+/// end is a point of its own.
+pub(crate) fn arc_mode_hover(mode: ArcMode, read: ReadAs) -> String {
+    let meaning = arc_mode_meaning(mode);
+    match (mode, read) {
+        (ArcMode::End, ReadAs::Path) => format!("{meaning}\n{END_STAYS}"),
+        _ => meaning.to_owned(),
+    }
+}
+
+/// See [`arc_mode_hover`].
+const END_STAYS: &str = "Its end stays where it is when an earlier leg moves, so its bend \
+     changes. \"Add bend\" makes one that keeps its radius and its turn.";
+
+/// What a target's choice says on hover: where the step ends.
+pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
     match kind {
-        TargetKind::Point => "point",
-        TargetKind::Start => crate::sketch::START_LABEL,
-        TargetKind::StartArriving => "Start, arriving tangent",
+        TargetKind::Point => "Ends at a point, given by its x and y.",
+        TargetKind::Start => "Ends where the loop starts, which closes it.",
+        TargetKind::StartArriving => {
+            "Ends where the loop starts and runs on smoothly into its first step: no corner there."
+        }
+    }
+}
+
+/// The word a side picker shows for the way an arc of `side` bends.
+pub(crate) fn side_label(side: ArcSide) -> &'static str {
+    match side {
+        ArcSide::Left => "bends left",
+        ArcSide::Right => "bends right",
+    }
+}
+
+/// The word a winding picker shows.
+pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
+    match winding {
+        ArcSweep::Ccw => "counterclockwise",
+        ArcSweep::Cw => "clockwise",
     }
 }
 
@@ -200,5 +242,87 @@ impl FieldWriting {
     /// crosses `props` is canonical.
     pub fn authored(self, shown: f64) -> f64 {
         props::authored_in(self.unit, shown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use pncad::geom_core::{Point2, Tol};
+    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, ReadAs, Step, Target};
+
+    use super::{arc_mode_hover, arc_mode_meaning, side_label, winding_label};
+
+    /// **A path's arc given by its end alone says that the end stays**, and
+    /// names the button that makes a bend which goes along. No other mode
+    /// says it, and in a profile none does.
+    #[test]
+    fn an_arc_given_by_its_end_says_in_a_path_that_the_end_stays() {
+        for &mode in ArcMode::ALL {
+            let hover = |read| arc_mode_hover(mode, read);
+            assert_eq!(hover(ReadAs::Loops), arc_mode_meaning(mode));
+            let path = hover(ReadAs::Path);
+            let says = path.contains("stays where it is") && path.contains("\"Add bend\"");
+            assert_eq!(says, mode == ArcMode::End, "{mode:?}: {path}");
+        }
+    }
+
+    /// Which way the path turns that leaves the origin by `heading`, runs
+    /// along `arc` and closes straight: over zero where it turns left.
+    fn turned(heading: Option<f64>, arc: ArcData<f64>) -> f64 {
+        let start = [Step::At(Point2::origin())];
+        let steps = (start.into_iter())
+            .chain(heading.map(Step::Angle))
+            .chain([Step::ArcTo(arc), Step::LineTo(Target::Start)])
+            .collect();
+        let plane = crate::sketch::profile_plane();
+        let drawn = crate::sketch::preview(plane, &[steps], Tol::witness(), 1.0e-5)
+            .expect("the path draws");
+        let points = &drawn.loops[0].points;
+        let next = points.iter().cycle().skip(1);
+        (points.iter().zip(next))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum()
+    }
+
+    /// **An arc's words are the way that it turns**, by its side, its
+    /// winding and the sign of its bulge. Red where any pair is swapped.
+    #[test]
+    fn an_arcs_words_are_the_way_it_turns() {
+        for side in [ArcSide::Left, ArcSide::Right] {
+            let angle = core::f64::consts::FRAC_PI_2;
+            let left = turned(
+                Some(0.0),
+                ArcData::Sweep {
+                    r: 0.01,
+                    side,
+                    angle,
+                },
+            ) > 0.0;
+            let word = if left { "bends left" } else { "bends right" };
+            assert_eq!(side_label(side), word);
+        }
+        let target = Target::Point(Point2::new(0.02, 0.0));
+        for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+            let c = Point2::new(0.01, 0.0);
+            let left = turned(None, ArcData::Center { c, winding, target }) > 0.0;
+            let word = if left {
+                "counterclockwise"
+            } else {
+                "clockwise"
+            };
+            assert_eq!(winding_label(winding), word);
+        }
+        let meaning = arc_mode_meaning(ArcMode::Bulge);
+        for (b, says) in [
+            (1.0, "1 is a half circle bending "),
+            (-1.0, "-1 one bending "),
+        ] {
+            let left = turned(None, ArcData::Bulge { target, b }) > 0.0;
+            let way = if left { "left" } else { "right" };
+            assert!(meaning.contains(&format!("{says}{way}")), "{b}: {meaning}");
+        }
     }
 }

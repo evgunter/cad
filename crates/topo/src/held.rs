@@ -10,16 +10,23 @@
 //! reading leaves it not definitely off. Each constructor names that
 //! premise, and the placement checks it where debug assertions are on
 //! (this workspace's release profile included) rather than deciding it
-//! again: a probe of every
-//! trusting site over topo, sweep and editor-core at both ε read none
-//! of about 51,000 calls off its carrier, `Interval` among them
-//! (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`), so
-//! a decision would add samples and no information, and where a held
-//! point's enclosure is too wide to read `Zero` ([`Held::check`]) it
-//! could only refuse a point the construction holds.
+//! again. Deciding it moves outcomes, and is
+//! `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+//! question.
+//!
+//! A premise with a margin has a second reader, in every build: the
+//! record of the point on the face stores that margin ([`Held::cited`]).
 
 use geom::Surface;
 use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
+
+geom_core::decisions! {
+    /// Whether a face held in place is still on its carrier.
+    pub enum HeldRead {
+        /// A point of the face is on the carrier.
+        OnCarrier,
+    }
+}
 
 /// **A point held on a face's carrier**, with the premise that holds it
 /// ([`Held::constructed`], [`Held::decided`], [`Held::in_band`]).
@@ -36,16 +43,18 @@ enum Premise {
     Constructed(&'static str),
     /// The caller decided the point's margin from the carrier `Zero`.
     Decided(MarginDiag),
-    /// A reading of the caller's leaves the point not definitely off.
-    InBand,
+    /// A reading of the caller's leaves the point not definitely off: the
+    /// margin of the quantity it decided, where a record cites one.
+    InBand(Option<MarginDiag>),
 }
 
 impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
-    /// `by` names that construction ("a vertex of this face", "the foot
-    /// of the ball on the face's carrier"), and the call says why it
-    /// holds. Not for a point found near the face, which is not held, nor
-    /// for a point of another cell that touches it
+    /// `by` names that construction ("a station of the face's own chart",
+    /// "the foot of the ball on the face's carrier"). Not for a point found
+    /// near the face, which is not held, nor for a point of another cell
+    /// that touches it, or of a curve read lying on it, or a stored vertex
+    /// of the face, each on the carrier only as closely as a reading put it
     /// ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
@@ -54,8 +63,11 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// A point whose margin from the face's carrier the caller decided
-    /// `Zero`, the margin it decided on beside it.
+    /// A point whose implicit residual against the face's own carrier, the
+    /// one [`Held::check`] reads, the caller decided `Zero` at `margin`,
+    /// which the point's record stores ([`Held::cited`]) and the check's
+    /// message names. Not for a margin decided on another quantity, a
+    /// levered offset or another face's plane ([`Held::in_band_by`]).
     pub(crate) fn decided(at: Point3<T>, margin: MarginDiag) -> Self {
         Self {
             at,
@@ -68,7 +80,8 @@ impl<T: Decide> Held<T> {
     ///
     /// - that residual itself, read in band; or
     /// - another quantity, decided `Zero`: the gap to another cell, one
-    ///   carrier against another. At the zero edge the two part on their
+    ///   carrier against another, a curve's pose on the carrier, a root's
+    ///   slack along its curve. At the zero edge the two part on their
     ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
     ///   off a wall of radius `r`), so the residual need not read `Zero`;
     ///   it stands a few `ε` off at most, short of the escalate edge `k·ε`
@@ -77,16 +90,46 @@ impl<T: Decide> Held<T> {
     /// Not for a point whose other quantity was only read in band: at the
     /// escalate edge the same excess carries the residual definitely off.
     /// Such a point is placed unheld, its `OffCarrier` a reading.
+    ///
+    /// The point's record on the face stores no margin: for a point whose
+    /// reading left one, [`Held::in_band_by`] keeps it.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
-            premise: Premise::InBand,
+            premise: Premise::InBand(None),
+        }
+    }
+
+    /// [`Held::in_band`], by a quantity decided `Zero` at `margin`, which
+    /// the point's record on the face stores ([`Held::cited`]).
+    pub(crate) fn in_band_by(at: Point3<T>, margin: MarginDiag) -> Self {
+        Self {
+            at,
+            premise: Premise::InBand(Some(margin)),
+        }
+    }
+
+    /// The margin a record of the point on the face stores: the one the
+    /// caller decided, where the premise carries one.
+    pub(crate) fn cited(self) -> Option<MarginDiag> {
+        match self.premise {
+            Premise::Constructed(_) => None,
+            Premise::Decided(margin) => Some(margin),
+            Premise::InBand(margin) => margin,
         }
     }
 
     /// The point.
     pub(crate) fn point(self) -> Point3<T> {
         self.at
+    }
+
+    /// The point on the value channel, its premise kept.
+    pub(crate) fn value(self) -> Held<T::Value> {
+        Held {
+            at: self.at.map(T::without_tangent),
+            premise: self.premise,
+        }
     }
 
     /// **The premise, checked where debug assertions are on**: the point's
@@ -110,12 +153,8 @@ impl<T: Decide> Held<T> {
     ///   rounding, which grows with the coordinates and is bounded by the
     ///   session box (D4 ¶4, [`geom_core::tolerance::SESSION_BOX_EXTENT`],
     ///   1e3 m) at about `1e3 · 2⁻⁵²` m, 2e-13, below the zero band at
-    ///   every ratified ε, so it reads `Zero`. A decided point's margin is
-    ///   the same offset from the same frame, re-read: bit for bit at
-    ///   `vtxfac`'s two arms and `reduce`'s curved one (up to its sign), and
-    ///   by another evaluation at `reduce`'s planar arm
-    ///   ([`geom::plane_offset`]), whose margin decided within the two
-    ///   evaluations' rounding of `±zero` can re-read just past it.
+    ///   every ratified ε, so it reads `Zero`. A decided point's residual
+    ///   is its caller's, re-read bit for bit up to its sign.
     /// - An enclosure (`Interval`) holds the true offset, but its width is
     ///   not that rounding. The point and the carrier are enclosures of one
     ///   construction (a station is the carrier's own frame carried through
@@ -152,28 +191,31 @@ impl<T: Decide> Held<T> {
         if residual.is_poison() {
             return;
         }
-        let read = geom_core::k_stats::check_unlogged(
-            "held_on_carrier",
-            Margin::of(residual).value(),
-            band,
-            "F38",
-        );
+        // Under a frame of its own: inside an attempt of the reader door an
+        // undecided check goes to the frame around it, and a build with this
+        // assertion would refuse a leaf that one without it certifies.
+        let checked = |band| {
+            geom_core::k_stats::unlogged("F38", || {
+                geom_core::k_stats::check_unlogged(
+                    HeldRead::OnCarrier,
+                    Margin::of(residual).value(),
+                    band,
+                    "F38",
+                )
+            })
+        };
+        let read = checked(band);
         let holds = match (self.premise, &read) {
             (_, Ok(Sign::Positive | Sign::Negative)) => false,
-            (_, Ok(Sign::Zero)) | (Premise::InBand, Err(_)) => true,
+            (_, Ok(Sign::Zero)) | (Premise::InBand(_), Err(_)) => true,
             (Premise::Constructed(_) | Premise::Decided(_), Err(undecided)) => {
                 // The kind stands for what the read's distance from the
                 // true offset is: a rounding bound below the zero band
                 // (`Value`, which had to read `Zero`), or an enclosure of
                 // any width holding it, which holds where it meets the band.
-                match undecided.margin.kind() {
+                match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
-                        geom_core::k_stats::check_unlogged(
-                            "held_on_carrier",
-                            Margin::of(residual).value(),
-                            zero_edge(band),
-                            "F38",
-                        ),
+                        checked(zero_edge(band)),
                         Ok(Sign::Positive | Sign::Negative)
                     ),
                     MarginKind::Value | MarginKind::Invalid => false,
@@ -184,7 +226,7 @@ impl<T: Decide> Held<T> {
             let premise = match self.premise {
                 Premise::Constructed(by) => format!("constructed as {by}"),
                 Premise::Decided(margin) => format!("decided Zero at {margin:?}"),
-                Premise::InBand => "read in band".to_string(),
+                Premise::InBand(_) => "read in band".to_string(),
             };
             debug_assert!(
                 holds,
@@ -257,7 +299,12 @@ mod tests {
         for (u, v) in STATIONS {
             let station = wall.eval_at(u, v);
             let residual = geom_brep::implicit_residual(&wall, station);
-            let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+            let read = check_unlogged(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(residual).value(),
+                band(),
+                "F38",
+            );
             assert!(
                 !matches!(read, Ok(Sign::Positive | Sign::Negative)),
                 "station ({u}, {v}) reads definitely off its own carrier: {read:?}"
@@ -325,7 +372,12 @@ mod tests {
         };
         let off = wall.eval_at(0.3, 0.1) + frame.axis() * Interval::from_f64(3e-12);
         let residual = geom_brep::implicit_residual(&wall, off);
-        let read = check_unlogged("held_test", Margin::of(residual).value(), band(), "F38");
+        let read = check_unlogged(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(residual).value(),
+            band(),
+            "F38",
+        );
         assert!(
             read.is_err(),
             "the point reads undecided, not definite: {read:?}"

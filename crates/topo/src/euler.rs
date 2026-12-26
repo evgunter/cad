@@ -249,6 +249,10 @@ use geom::Surface;
 use geom_brep::recourse::ReadAt;
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec};
 
+#[cfg(test)]
+use crate::attach::AttachRead;
+#[cfg(test)]
+use crate::pcurves::{PcurveJointRead, PcurveSiteRead};
 use crate::policy_lane::{KernelSite, Origin};
 use geom_core::{Band, BandError, Decide, Point3, Real, Tol};
 use slotmap::SecondaryMap;
@@ -266,6 +270,14 @@ use crate::pcurves::{SiteFace, SiteHalf, SiteLoop, SiteRows};
 use crate::provenance::Provenance;
 #[cfg(debug_assertions)]
 use crate::test_support_impl::ArenaCounts;
+
+geom_core::decisions! {
+    /// Whether two vertices join.
+    pub enum VertexJoinRead {
+        /// The two stored points are one within the band.
+        Join,
+    }
+}
 
 /// How a face-minting operator obtains the new face's surface, and
 /// the material side ([`crate::entity::Face::sense`]) the face carries
@@ -742,11 +754,12 @@ pub(crate) enum MevCurveMint<T: Real> {
 pub(crate) enum NewCurve<T: Real> {
     /// The caller's spec.
     Given(EdgeCurveSpec<T>),
-    /// The caller's spec, a copy of an edge whose certificate the caller
-    /// holds, whose locus the edge door reads where its support is the
-    /// spec's ([`Body::certify_edge_spec`]); at a dual the certificate is
-    /// `Uncertified`, kept and never opened ([`geom_brep::EdgeCurve::attach`]).
-    Kept(EdgeCurveSpec<T>, T::Carries<geom_brep::Certificate<T>>),
+    /// The caller's spec, with what the caller holds of the curve it is a
+    /// piece of ([`geom_brep::Kept`]), whose locus the edge door reads
+    /// where it covers the spec ([`Body::certify_edge_spec`]); at a dual
+    /// a certificate is `Uncertified`, kept and never opened
+    /// ([`geom_brep::EdgeCurve::attach`]).
+    Kept(EdgeCurveSpec<T>, Vec<geom_brep::Kept<T>>),
     /// The chord line between the endpoints' points; where both
     /// endpoints are one vertex, a self-loop with no carrier until it
     /// is described ([`crate::null::NoCarrier::SelfLoop`]).
@@ -797,24 +810,11 @@ impl<T: Real> NewCurve<T> {
         })
     }
 
-    /// The caller's spec, held with the certificate of the edge it
-    /// copies where the caller holds one.
-    pub(crate) fn keeping(
-        spec: EdgeCurveSpec<T>,
-        kept: Option<T::Carries<geom_brep::Certificate<T>>>,
-    ) -> Self {
-        match kept {
-            Some(kept) => Self::Kept(spec, kept),
-            None => Self::Given(spec),
-        }
-    }
-
-    /// The certificate the caller holds for the spec, where it holds
-    /// one.
-    pub(crate) fn kept(&self) -> Option<T::Carries<geom_brep::Certificate<T>>> {
+    /// The certificates the caller holds of the spec's curve.
+    pub(crate) fn kept(&self) -> Vec<geom_brep::Kept<T>> {
         match self {
-            Self::Kept(_, kept) => Some(kept.clone()),
-            Self::Given(_) | Self::Chord | Self::Joint => None,
+            Self::Kept(_, kept) => kept.clone(),
+            Self::Given(_) | Self::Chord | Self::Joint => Vec::new(),
         }
     }
 }
@@ -828,10 +828,6 @@ pub(crate) enum NewVertexAt<T: Real> {
     /// The old vertex's own stored point.
     Copy,
 }
-
-/// The predicate of the move's decision ([`Body::join_vertices_onto`]):
-/// the distance between two stored points, read in the band.
-pub(crate) const VERTICES_JOIN: &str = "vertices_join";
 
 /// What a make operator's gate made of its [`NewCurve`]: a certified
 /// carrier, or no carrier ([`crate::null`]).
@@ -1383,7 +1379,7 @@ pub enum EulerOpError {
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair):
     /// whether the two faces curve apart along a child or share their
-    /// curvature there is in band (`"tangent_second_order"`,
+    /// curvature there is in band (`geom_brep::WedgeRead::SecondOrder`,
     /// [`geom_brep::WedgeRung::Bend`]). The rule meters
     /// the sagitta over the child's own extent, so a short child can be
     /// in band where its parent was jet-determinate: the child is
@@ -1404,6 +1400,8 @@ pub enum EulerOpError {
         edge: EdgeKey,
         /// The reading's diagnostic.
         diag: geom_core::Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
     /// station of the must-carry rule over a child reads the two faces
@@ -1573,12 +1571,42 @@ pub enum EulerOpError {
     ApproxUncertified,
 }
 
+/// **The ending of a sized reading the band left undecided, at `at`**: a
+/// build's names the operation's inputs where the margin could not be read;
+/// any other door's reads stored geometry, and says whose fault that may be.
+fn undecided_ending(diag: &geom_core::Indeterminate, lever: &str, at: ReadAt) -> String {
+    if at.is_build() {
+        diag.ending(lever)
+    } else {
+        diag.ending_noted(lever, geom_brep::recourse::unreadable_margin_note(at))
+    }
+}
+
+/// The ending of an edge whose stations disagree, after its joint: the
+/// lever at first order, else the defect of the stored body it was read off.
+fn stations_after(
+    stations: geom_brep::dihedral::MixedStations,
+    lever: &'static str,
+    at: Option<ReadAt>,
+) -> String {
+    // reads-at: at_rest — a stored body is at rest at every run door
+    geom_brep::recourse::at_rest(at)
+        .map(|at| {
+            let defect = geom_brep::recourse::defect_ending(at);
+            format!(
+                ". {}",
+                stations.ending(format_args!("Recourse: {lever}"), defect)
+            )
+        })
+        .unwrap_or_default()
+}
+
 impl EulerOpError {
     /// This refusal's text, a certification refusal's ending read at `at`
     /// ([`CertifyError::render`]): the door that reports the refusal
     /// decides where it is read, the STEP import door with the file's
-    /// ε_in. Every other arm ignores `at`. Its `Display` is the payload
-    /// alone.
+    /// ε_in. So is every arm that ends in a defect, an unreadable margin's
+    /// note or a decision's ending. Its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<ReadAt>) -> String {
         self.text(Some(at.into()))
@@ -1777,40 +1805,32 @@ impl EulerOpError {
                 }),
             )
             .to_string(),
-            Self::SplitSmoothEscalated { diag, .. } => diag
-                .undecided(
-                    "whether a piece of a split smooth edge stays smooth along its span",
-                    diag.ending(crate::split::SMOOTH_PIECE_LEVER),
-                )
-                .to_string(),
-            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+            Self::SplitSmoothEscalated { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether a piece of a split smooth edge stays smooth along its span",
+                at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
+            )
+            .to_string(),
+            Self::SplitSmoothUnspanned { diag, spent, .. } => geom_brep::recourse::undecided_at(
                 diag,
                 "whether a piece of a split smooth edge stays smooth between the points it is \
                  read at",
-                at.map(|at| {
-                    geom_brep::recourse::not_yet(
-                        geom_brep::recourse::RefusedArm::Undecided(diag),
-                        at,
-                    )
-                }),
+                at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at)),
             )
             .to_string(),
-            Self::SplitSmoothBendEscalated { diag, .. } => diag
-                .undecided(
-                    "whether the faces of a piece of a split smooth edge curve apart along it \
+            Self::SplitSmoothBendEscalated { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether the faces of a piece of a split smooth edge curve apart along it \
                      or share their curvature there",
-                    diag.ending(crate::split::SMOOTH_PIECE_LEVER),
-                )
-                .to_string(),
+                at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
+            )
+            .to_string(),
             Self::SplitSmoothRefuted {
                 mixed: Some(stations),
                 ..
             } => format!(
-                "along a piece of a split smooth edge, {stations}. {}",
-                stations.ending(
-                    format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
-                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
-                )
+                "along a piece of a split smooth edge, {stations}{}",
+                stations_after(*stations, crate::split::SMOOTH_PIECE_LEVER, at)
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
                 "a piece of a split smooth edge reads a corner at every station along it, against \
@@ -1818,21 +1838,16 @@ impl EulerOpError {
                  Recourse: {}",
                 crate::split::SMOOTH_PIECE_LEVER
             ),
-            Self::RestJoinUndecided { diag, .. } => diag
-                .undecided(
-                    "whether the faces along an edge at rest meet smoothly or at a corner",
-                    diag.ending(REST_JOIN_LEVER),
-                )
-                .to_string(),
-            Self::RestJoinMixed { stations, .. } => {
-                format!(
-                    "along an edge at rest, {stations}. {}",
-                    stations.ending(
-                        format_args!("Recourse: {REST_JOIN_LEVER}"),
-                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
-                    )
-                )
-            }
+            Self::RestJoinUndecided { diag, .. } => geom_brep::recourse::undecided_at(
+                diag,
+                "whether the faces along an edge at rest meet smoothly or at a corner",
+                at.map(|at| undecided_ending(diag, REST_JOIN_LEVER, at)),
+            )
+            .to_string(),
+            Self::RestJoinMixed { stations, .. } => format!(
+                "along an edge at rest, {stations}{}",
+                stations_after(*stations, REST_JOIN_LEVER, at)
+            ),
             Self::PcurveSplit {
                 edge,
                 half_edge,
@@ -1842,7 +1857,7 @@ impl EulerOpError {
                  row does not re-certify over a child's sub-interval: {}",
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
-                // door that reports the split.
+                // run door that reports the split.
                 // reads-at: build — a stored row re-certified over a child is the split's
                 // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))
@@ -2081,7 +2096,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("rechart_boundary_residual"),
+                predicate: Some(AttachRead::RechartBoundary.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2126,7 +2141,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(VERTICES_JOIN),
+                predicate: Some(VertexJoinRead::Join.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2165,7 +2180,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("curve_pair_span_end_chord"),
+                predicate: Some(geom_brep::SpanRead::EndChord.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2174,7 +2189,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("dihedral_arm"),
+                predicate: Some(geom_brep::WedgeRead::Arm.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2183,7 +2198,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2192,9 +2207,10 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-0.5),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("wedge_chart_span"),
+                predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
+            spent: None,
         },
         EulerOpError::SplitSmoothRefuted {
             edge: ek,
@@ -2208,7 +2224,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 terminal_sliver: false,
             },
         },
@@ -2225,7 +2241,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_loop_branch"),
+                predicate: Some(PcurveJointRead::Branch.erased()),
                 terminal_sliver: false,
             }),
         },
@@ -2234,7 +2250,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: Some(geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_turn_closes"),
+                predicate: Some(PcurveSiteRead::TurnCloses.erased()),
                 terminal_sliver: false,
             }),
         },
@@ -2768,11 +2784,12 @@ impl<T: Decide> Body<T> {
             self.resolve_vertex_point(plan.v, link(EntityId::HalfEdge(plan.he1.key()), "start"));
         let faces =
             [plan.he1_loop, plan.he2_loop].map(|l| proven(&self.loops, l, EntityId::Loop).face);
-        let certified = self.certify_edge_spec(
+        let certified = Self::certify_edge_spec(
+            &crate::wedge_reach::FacePoints::of(self),
             Origin::Callers,
             EdgeSubject::Minted,
             None,
-            curve.kept().as_ref(),
+            &curve.kept(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
@@ -3050,11 +3067,12 @@ impl<T: Decide> Body<T> {
         };
         let face = proven(&self.loops, loop_key, EntityId::Loop).face;
         // ---- Geometry gate (still no mutation). ----
-        let certified = self.certify_edge_spec(
+        let certified = Self::certify_edge_spec(
+            &crate::wedge_reach::FacePoints::of(self),
             Origin::Callers,
             EdgeSubject::Minted,
             None,
-            curve.kept().as_ref(),
+            &curve.kept(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
@@ -4050,11 +4068,12 @@ impl<T: Decide> Body<T> {
         match curve.spec(u == w, p_u, p_w) {
             Ok(spec) => {
                 adjacent(&spec)?;
-                self.certify_edge_spec(
+                Self::certify_edge_spec(
+                    &crate::wedge_reach::FacePoints::of(self),
                     Origin::Callers,
                     EdgeSubject::Minted,
                     None,
-                    kept.as_ref(),
+                    &kept,
                     spec,
                     p_u,
                     p_w,
@@ -4118,9 +4137,12 @@ impl<T: Decide> Body<T> {
     /// face a chord divides. What guarantees the result is the at-rest
     /// gate, which re-reads every edge at the faces it bounds there
     /// (tier 3's re-certification and check 4). The locus certificate
-    /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
-    /// copies), are read where their support is the spec's, and derived
-    /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
+    /// of `edge`'s own curve, and those `kept` (what a door holds of the
+    /// curve it mints a piece of), are read where they cover the spec, and
+    /// one is proved where none does ([`geom_brep::EdgeCurve::attach`]):
+    /// so each child of a split reads its parent's.
+    /// The body is `points`', which a door that certifies several edges
+    /// of one face shares between them.
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -4128,11 +4150,11 @@ impl<T: Decide> Body<T> {
     /// [`EulerOpError::DescriptionUncertified`] on the door's refusal.
     #[allow(clippy::too_many_arguments)] // the certification's, plus whose data it is
     pub(crate) fn certify_edge_spec(
-        &self,
+        points: &crate::wedge_reach::FacePoints<'_, T>,
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
-        kept: Option<&T::Carries<geom_brep::Certificate<T>>>,
+        kept: &[geom_brep::Kept<T>],
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
@@ -4142,34 +4164,30 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
+        let body = points.body();
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
         // The spec moves into certification; the reach reads its own
         // copy of the carrier for its bound from above.
         let carrier = spec.carrier.clone();
-        let reach_read = crate::wedge_reach(
-            self,
-            faces,
-            &carrier,
-            (spec.param_start, spec.param_end),
-            band,
-        );
+        let reach_read =
+            points.wedge_reach(faces, &carrier, (spec.param_start, spec.param_end), band);
         let reach = reach_read.bounds();
         let stated = spec
             .description
             .resting_pair()
             .zip(edge)
-            .and_then(|(pair, edge)| self.stated_pair_image(edge, pair));
+            .and_then(|(pair, edge)| body.stated_pair_image(edge, pair));
         let own = edge
-            .and_then(|edge| self.edge(edge))
+            .and_then(|edge| body.edge(edge))
             .and_then(crate::live::EdgeView::certified)
-            .map(geom_brep::EdgeCurve::certificate);
-        let kept: Vec<_> = kept.into_iter().chain(own).collect();
+            .map(geom_brep::Kept::of_edge);
+        let kept: Vec<_> = kept.iter().cloned().chain(own).collect();
         crate::policy_lane::attach(
             origin,
             spec,
             p_start,
             p_end,
-            |k| self.resolve_surface(k),
+            |k| body.resolve_surface(k),
             reach,
             band,
             stated.as_ref(),
@@ -4307,9 +4325,9 @@ impl<T: Decide> Body<T> {
     /// certificate is still true of the edge it is about to make —
     /// through [`EdgeCurve::recertify`], the same door `split_edge`
     /// certifies its children through, which runs every check again and
-    /// reads the edge's locus certificate only where its support is the
-    /// edge's as it stands. Where it holds the certificate
-    /// is carried untouched (the coincident-point case: no endpoint
+    /// reads the edge's locus certificate only where that covers the edge
+    /// as it stands ([`geom_brep::LocusCertificate::covers`]). Where it
+    /// holds the certificate is carried untouched (the coincident-point case: no endpoint
     /// moved, so nothing is re-minted and no byte changes); where it
     /// fails because of the move the operator refuses
     /// [`EulerOpError::RebasedCarrier`] naming the edge.
@@ -4483,7 +4501,7 @@ impl<T: Decide> Body<T> {
             }
             let p = self.resolve_vertex_point(vertex, Arg("vertices"))?;
             match geom_core::k_stats::decide_magnitude_reported(
-                VERTICES_JOIN,
+                VertexJoinRead::Join,
                 geom_core::Margin::norm3(p - p_onto),
                 band,
             ) {
@@ -4495,7 +4513,13 @@ impl<T: Decide> Body<T> {
                         margin,
                     });
                 }
-                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag }),
+                Err(diag) => {
+                    return Err(EulerOpError::PointsUndecided {
+                        vertex,
+                        onto,
+                        diag: diag.erased(),
+                    });
+                }
             }
         }
         let run: Vec<HalfEdgeKey> = moved
@@ -6273,7 +6297,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(s_seed, s_plus),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(chord)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(chord))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -6299,16 +6323,15 @@ mod tests {
     #[test]
     fn a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it() {
         // Pinned red: the pcurve pass reports the split circle's image,
-        // which the wall misses at the cap of its chain at this ε, ahead
-        // of the pillow's unminted face
+        // whose refinement on the wall runs out at this ε, ahead of the
+        // pillow's unminted face
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "the fan mev split",
             &[
-                "FittedCertificate { limb: Some(ImageMiss)",
-                "at the cap of the chain",
+                "WallImage(Spent(",
                 "Pcurve { finding: Unminted",
             ],
             a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it_row,
@@ -6407,13 +6430,20 @@ mod tests {
                 )
             })
             .unwrap();
-        // Both checks run before the pcurve pass (check 8). The pillow
+        // Both checks run before check 6, which reads no side of the rowless
+        // spline face, and before the pcurve pass (check 8). The pillow
         // reads its rowless spline face as unminted, an image derivable
         // for every edge, and the split's circle, in the patch's plane,
         // has one too: its `General` image.
         let at = expected
             .iter()
-            .position(|e| matches!(e, crate::ValidationError::Pcurve { .. }))
+            .position(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::CurvedSideUnread { .. }
+                        | crate::ValidationError::Pcurve { .. }
+                )
+            })
             .unwrap_or(expected.len());
         expected.splice(
             at..at,
@@ -6434,6 +6464,15 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
+        // The two vertices stand on one point key, and the plane face's
+        // boundary passes both: a pinch whose corner has the M7-8 edge, a
+        // NURBS curve, for a side, which tier 3's loop arm does not read.
+        expected.push(crate::ValidationError::LoopSelfMeetingUndecided {
+            face: plane_face,
+            r#loop: body.get_face(plane_face).unwrap().outer,
+            parts: [created.vertex, start].map(crate::Cell::Vertex),
+            why: crate::SelfMeetingUnread::Unsided,
+        });
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a
@@ -6444,7 +6483,7 @@ mod tests {
         // general-lane-at-1e-12`), so the fold stops at the image
         // (`WedgeCheck::Image`) before any station is read.
         let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
-        let third = if Tol::witness().eps() <= 1e-12 {
+        let third = if Tol::witness().eps() <= test_utils::least_eps() {
             crate::validate::WedgeCheck::Image
         } else {
             crate::validate::WedgeCheck::Sign
@@ -6459,6 +6498,33 @@ mod tests {
         found.remove(
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        // The plane face's loop turns no way that a reading can tell, in
+        // either body, and each is refused for its own reason. The pillow's
+        // is its two edges, which lie along one segment. The split's holds
+        // the circle as well, which that plane sees edge-on, so no two of
+        // its edges are the whole of why: there is no room beside it.
+        let turn_unread = |findings: &mut Vec<crate::ValidationError>| {
+            let unread = |e: &crate::ValidationError| {
+                matches!(e, crate::ValidationError::LoopTurnUndecided { .. })
+            };
+            let at = findings
+                .iter()
+                .position(unread)
+                .expect("the turn is not read");
+            match findings.remove(at) {
+                crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
+                    assert_eq!(face, plane_face);
+                    unread.why
+                }
+                _ => unreachable!("the finding at its own place"),
+            }
+        };
+        let pillows = turn_unread(&mut expected);
+        assert!(
+            matches!(pillows, crate::LoopTurnWhy::Together(_)),
+            "{pillows:?}"
+        );
+        assert_eq!(turn_unread(&mut found), crate::LoopTurnWhy::Thin);
         assert_eq!(found, expected);
     }
 

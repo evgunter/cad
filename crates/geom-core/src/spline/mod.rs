@@ -74,16 +74,17 @@ pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
 pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
 pub use built::{Built, Fact};
 pub use compose::{
-    BernsteinSpans, CanonicalSurface, ComposeError, CompositeForm, CurveCertData, ImplicitSurface,
-    TorusPose,
+    BernsteinSpans, ComposeError, ComposedCurve, ComposedSpans, CompositeForm, CurveCertData,
+    ImplicitSurface,
 };
 pub use derivative::{
     AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellMeasureQuotients,
     CellPointNet, CellQuotients, CellSecondNet, CellSecondQuotients, IntervalPieces, PointBlock,
-    QUOTIENT_MAX_DEGREE, QuotientPiece, accel_pieces, accel_pieces_by_span, cell_first_quotients,
-    cell_measure_quotients, cell_point_net, cell_quotients, cell_second_net, cell_second_quotients,
-    derivative_net, derivative_pair, polynomial_area_pieces, span_derivative_scale, speed_pieces,
-    speed_pieces_by_span, stretch_pieces,
+    QuotientPiece, RuledFramePiece, SecondAndRuledPieces, accel_pieces, accel_pieces_by_span,
+    cell_first_quotients, cell_measure_quotients, cell_point_net, cell_quotients, cell_second_net,
+    cell_second_quotients, cell_second_quotients_and_ruled, derivative_net, derivative_pair,
+    polynomial_area_pieces, span_derivative_scale, speed_pieces, speed_pieces_by_span,
+    speed_pieces_of_span, stretch_pieces,
 };
 pub use hull::{
     C1Break, CoeffWindow, Derived, RationalCoeffs, RationalWindow, SplineCoeffs, SplineCoeffsBuf,

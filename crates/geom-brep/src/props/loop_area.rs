@@ -4,7 +4,7 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::Interval;
 use geom_core::spline::SpanLocate;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Lit, Point3, Real, Vec3, lit};
 
 use super::{LoopEdge, PropsError};
 
@@ -52,7 +52,8 @@ use super::{LoopEdge, PropsError};
 ///   `k`-point Gauss–Legendre rule integrates that degree **exactly**
 ///   — a closed form in the same sense as the arc's, not a truncated
 ///   approximation (fixed nodes, fixed evaluation order, D9; the only
-///   error is f64 rounding). Rational carriers keep the typed
+///   error is the scalar's rounding, which `Interval` encloses, the
+///   nodes' and weights' with it). Rational carriers keep the typed
 ///   refusal here — their integrand `B × B′/w²` is rational per span,
 ///   and no fixed rule integrates it exactly. A plane they bound takes
 ///   the certified lane instead ([`super::rational_rim`], through
@@ -147,8 +148,22 @@ fn arc_vector_area<T: SpanLocate>(
     axis: Vec3<T>,
     rate: T,
 ) -> Vec3<T> {
+    arc_vector_area_to(e, e.p1(), ref_point, axis, rate)
+}
+
+/// [`arc_vector_area`] with the arc's end point given as `p1`: the
+/// chord from the arc's start to `p1` and the segment of its stored span.
+/// A reader that reads a whole turn's end one turn back, where it is the
+/// arc's start, has its chord here ([`super::curved`]'s cylinder).
+pub(super) fn arc_vector_area_to<T: SpanLocate>(
+    e: &LoopEdge<T>,
+    p1: Point3<T>,
+    ref_point: Point3<T>,
+    axis: Vec3<T>,
+    rate: T,
+) -> Vec3<T> {
     let p0 = e.p0();
-    (p0 - ref_point).cross(e.p1() - p0) + arc_segment_term(axis, rate, e.t1 - e.t0)
+    (p0 - ref_point).cross(p1 - p0) + arc_segment_term(axis, rate, e.t1 - e.t0)
 }
 
 /// **The bulge of an arc over its chord**: `Δ − sin Δ` for the signed
@@ -171,34 +186,154 @@ pub fn arc_segment_term<T: Real>(axis: Vec3<T>, rate: T, span: T) -> Vec3<T> {
     axis * (rate * chord_bulge(span))
 }
 
-/// The fixed Gauss–Legendre rules on `[−1, 1]`, by node count `n`
-/// (exact through polynomial degree `2n − 1`). The inventory covers
-/// the exportable spline degrees with headroom; past it the caller
-/// refuses typed rather than truncating.
-fn gauss_rule(n: usize) -> Option<(&'static [f64], &'static [f64])> {
-    // Correctly-rounded f64-nearest values (R1 m-2: five 16-digit
-    // literals sat one ulp off; re-derived at 50-digit precision).
-    const X2: f64 = 0.577_350_269_189_625_7; // 1/√3
-    const X3: f64 = 0.774_596_669_241_483_4; // √(3/5)
-    const W3A: f64 = 8.0 / 9.0;
-    const W3B: f64 = 5.0 / 9.0;
-    const X4A: f64 = 0.339_981_043_584_856_26;
-    const X4B: f64 = 0.861_136_311_594_052_6;
-    const W4A: f64 = 0.652_145_154_862_546_1;
-    const W4B: f64 = 0.347_854_845_137_453_85;
-    const X5A: f64 = 0.538_469_310_105_683_1;
-    const X5B: f64 = 0.906_179_845_938_664;
-    const W5O: f64 = 0.568_888_888_888_888_9;
-    const W5A: f64 = 0.478_628_670_499_366_47;
-    const W5B: f64 = 0.236_926_885_056_189_08;
-    match n {
-        1 => Some((&[0.0], &[2.0])),
-        2 => Some((&[-X2, X2], &[1.0, 1.0])),
-        3 => Some((&[-X3, 0.0, X3], &[W3B, W3A, W3B])),
-        4 => Some((&[-X4B, -X4A, X4A, X4B], &[W4B, W4A, W4A, W4B])),
-        5 => Some((&[-X5B, -X5A, 0.0, X5A, X5B], &[W5B, W5A, W5O, W5A, W5B])),
-        _ => None,
+/// **A real constant that no `f64` is**, as the `f64` nearest it and the
+/// `f64` nearest what that leaves. Entered as their sum it is the first bit
+/// for bit at `f64`, and at the interval scalar an enclosure of the
+/// constant, where the first alone is a point beside it.
+type Split = [Lit; 2];
+
+macro_rules! split {
+    ($near:expr, $rest:expr) => {
+        [lit!($near), lit!($rest)]
+    };
+}
+
+/// A [`Split`] constant at the caller's scalar.
+fn entered<T: Real>([near, rest]: Split) -> T {
+    T::lit(near) + T::lit(rest)
+}
+
+/// A fixed quadrature rule on `[−1, 1]`, symmetric about zero: the weight
+/// at zero where the rule has a node there, and each positive node, least
+/// first, with the weight it shares with its negative.
+#[derive(Clone, Copy)]
+pub(super) struct Rule {
+    centre: Option<Split>,
+    pairs: &'static [(Split, Split)],
+}
+
+impl Rule {
+    /// Each node and its weight, in ascending order of the nodes.
+    fn nodes<T: Real>(self) -> impl Iterator<Item = (T, T)> {
+        let below = self.pairs.iter().rev();
+        below
+            .map(|&(x, w)| (-entered::<T>(x), entered(w)))
+            .chain(self.centre.map(|w| (T::zero(), entered(w))))
+            .chain(self.pairs.iter().map(|&(x, w)| (entered(x), entered(w))))
     }
+}
+
+/// The greatest spline degree the exact rules here integrate a face's
+/// boundary sums over: the exportable degrees with headroom. Past it the
+/// caller refuses typed rather than truncating.
+// work-bound: unspendable — no loop: a degree, past which there is no rule and the face is refused
+const SPLINE_DEGREE_MAX: usize = 5;
+
+/// The fixed Gauss–Legendre rules on `[−1, 1]`, by node count `n`
+/// (exact through polynomial degree `2n − 1`), at the counts the vector
+/// area (`n = k`) and a planar face's strip (`2n ≥ 3k`,
+/// [`planar_spline_rule`]) take through degree [`SPLINE_DEGREE_MAX`].
+///
+/// Each constant is split from its 70-digit value
+/// (`scripts/oracles/gauss_rule_mpmath.py`).
+fn gauss_rule(n: usize) -> Option<Rule> {
+    Some(match n {
+        1 => Rule {
+            centre: Some(split!(2.0, 0.0)),
+            pairs: const { &[] },
+        },
+        2 => Rule {
+            centre: None,
+            pairs: const {
+                &[(
+                    split!(0.577_350_269_189_625_7, 3.345_028_073_935_634_5e-17),
+                    split!(1.0, 0.0),
+                )]
+            },
+        },
+        3 => Rule {
+            centre: Some(split!(0.888_888_888_888_888_8, 4.934_324_553_889_584_4e-17)),
+            pairs: const {
+                &[(
+                    split!(0.774_596_669_241_483_4, -2.724_206_173_492_736_3e-17),
+                    split!(0.555_555_555_555_555_6, -2.467_162_276_944_792_2e-17),
+                )]
+            },
+        },
+        4 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.339_981_043_584_856_26, 7.491_321_706_962_178e-18),
+                        split!(0.652_145_154_862_546_1, 4.785_081_484_250_838_7e-17),
+                    ),
+                    (
+                        split!(0.861_136_311_594_052_6, 2.686_141_298_670_239e-18),
+                        split!(0.347_854_845_137_453_85, 7.660_336_388_749_442e-18),
+                    ),
+                ]
+            },
+        },
+        5 => Rule {
+            centre: Some(split!(0.568_888_888_888_888_9, 4.934_324_553_889_585e-19)),
+            pairs: const {
+                &[
+                    (
+                        split!(0.538_469_310_105_683_1, -1.667_815_489_469_664_6e-17),
+                        split!(0.478_628_670_499_366_47, -2.861_621_791_582_120_2e-18),
+                    ),
+                    (
+                        split!(0.906_179_845_938_664, 2.909_730_553_174_891e-17),
+                        split!(0.236_926_885_056_189_08, 2.614_905_563_887_641_3e-18),
+                    ),
+                ]
+            },
+        },
+        6 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.238_619_186_083_196_9, 3.917_524_250_872_457e-18),
+                        split!(0.467_913_934_572_691_04, 1.032_833_888_349_481_7e-17),
+                    ),
+                    (
+                        split!(0.661_209_386_466_264_5, 3.212_031_102_377_179e-17),
+                        split!(0.360_761_573_048_138_6, 1.302_035_091_060_156_5e-18),
+                    ),
+                    (
+                        split!(0.932_469_514_203_152, -2.224_576_391_529_02e-17),
+                        split!(0.171_324_492_379_170_36, -1.163_037_397_455_497_4e-17),
+                    ),
+                ]
+            },
+        },
+        8 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.183_434_642_495_649_8, -2.896_768_206_985_904_6e-18),
+                        split!(0.362_683_783_378_362, -7.247_673_235_210_18e-18),
+                    ),
+                    (
+                        split!(0.525_532_409_916_329, -4.999_907_577_775_897e-18),
+                        split!(0.313_706_645_877_887_27, 1.826_860_043_779_111e-17),
+                    ),
+                    (
+                        split!(0.796_666_477_413_626_7, 1.162_571_982_974_972_4e-17),
+                        split!(0.222_381_034_453_374_48, -1.150_730_142_922_728_3e-17),
+                    ),
+                    (
+                        split!(0.960_289_856_497_536_3, -5.548_850_679_084_28e-17),
+                        split!(0.101_228_536_290_376_26, 4.863_742_266_463_526e-19),
+                    ),
+                ]
+            },
+        },
+        _ => return None,
+    })
 }
 
 /// **Whether [`loop_vector_area`] reads this carrier**, exactly as it
@@ -216,16 +351,158 @@ pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
     }
 }
 
+/// **One edge's term of [`loop_vector_area`] about `ref_point`, its curve
+/// levered at its own start**: its vector area about its start vertex, and
+/// the triangle from `ref_point` to that vertex and the edge's end. The two
+/// sum to the edge's term about `ref_point`, and only the triangle, over
+/// two stored points, meets the lever from it. An edge far from the point
+/// its loop is read about then keeps its own width: read directly, each of a
+/// spline's Gauss nodes is levered, and its width with it. A spline's own
+/// term is its exact form over its Bernstein rows
+/// ([`super::rational_rim::spline_vector_area`]), as wide as its control
+/// points round, where that form has an answer. An edge with no stated
+/// vertices is levered at its carrier's start.
+///
+/// # Errors
+///
+/// As [`loop_vector_area`].
+pub fn edge_vector_area(
+    e: &LoopEdge<Interval>,
+    ref_point: Point3<Interval>,
+) -> Result<Vec3<Interval>, PropsError> {
+    let (start, end) = e.vertex_points().unwrap_or_else(|| e.traversal_ends());
+    let spline = match &e.carrier {
+        Curve3::Nurbs(c) => super::rational_rim::spline_vector_area(c, (e.t0, e.t1), start),
+        _ => None,
+    };
+    let own = match spline {
+        Some(area) => {
+            let along = if e.forward { area } else { -area };
+            along + closure_vector_area(e, start)
+        }
+        None => loop_vector_area(core::slice::from_ref(e), start)?,
+    };
+    Ok(own + (start - ref_point).cross(end - start) * Interval::from_f64(0.5))
+}
+
+/// **The plane a carrier that [`loop_vector_area`] refuses states it lies
+/// in**: a point of it, and its normal.
+#[derive(Debug, Clone, Copy)]
+pub struct StatedPlane<T: Real> {
+    /// A point of the plane.
+    pub point: Point3<T>,
+    /// Its normal, unit but for the rounding of the frame it is read from.
+    pub normal: Vec3<T>,
+}
+
+/// The plane `carrier` states it lies in, where its vector area does not
+/// read ([`vector_area_reads`]): a spiric's cutting plane. `None` for a
+/// spline, whose plane, if it has one, nothing states, and for every
+/// carrier that reads.
+///
+/// The spiric's normal is `(axis × u_ref) × axis`, and not `u_ref`: the
+/// curve is `centre + u_ref·offset` plus a combination of `axis` and
+/// `axis × u_ref`, so this is the plane it lies in exactly, whatever the
+/// frame's own rounding.
+#[must_use]
+pub fn stated_plane<T: Real>(carrier: &Curve3<T>) -> Option<StatedPlane<T>> {
+    match carrier {
+        Curve3::Spiric { frame, offset, .. } => {
+            let axis = frame.axis();
+            Some(StatedPlane {
+                point: frame.origin() + frame.u_ref() * *offset,
+                normal: axis.cross(frame.u_ref()).cross(axis),
+            })
+        }
+        Curve3::Line(_)
+        | Curve3::Circle(..)
+        | Curve3::Ellipse(..)
+        | Curve3::Nurbs(_)
+        | Curve3::Periodic(_) => None,
+    }
+}
+
+/// **A plane edge's vector area, short of one scalar**: the edge's term
+/// about a point `ref` is `chord + β·normal`, `β` in `bulge` and the same
+/// for every `ref`; the edge traversed the other way has `−chord` and
+/// `−β` ([`planar_edge_area`]).
+#[derive(Debug, Clone, Copy)]
+pub struct PlanarEdgeArea {
+    /// The triangle `ref, p0, p1` and the segments that join the carrier
+    /// to its vertices ([`closing_segments`]), as the edge is traversed.
+    pub chord: Vec3<Interval>,
+    /// The edge's plane's normal ([`stated_plane`]).
+    pub normal: Vec3<Interval>,
+    /// What `β`, the area between the edge and its chord, lies in.
+    pub bulge: Interval,
+}
+
+/// The edge's vector area about `ref_point` in the parts
+/// [`PlanarEdgeArea`] names, for an edge whose carrier states its plane
+/// ([`stated_plane`]); `None` for any other.
+///
+/// About its own start point `p0` the curve's vector area is
+/// `½∫(p − p0)×dp`, both factors in the plane, so it lies along the
+/// normal; and `|p − p0|` is at most the edge's length `L`, so
+/// `|β| ≤ ½L²`. That is no estimate of the area: it serves a reader that
+/// multiplies `β` by a lever along the normal which is nothing but
+/// rounding, and no quadrature is spent on it.
+#[must_use]
+pub fn planar_edge_area(
+    e: &LoopEdge<Interval>,
+    ref_point: Point3<Interval>,
+) -> Option<PlanarEdgeArea> {
+    let plane = stated_plane(&e.carrier)?;
+    let half = Interval::from_f64(0.5);
+    let (p0, p1) = (e.p0(), e.p1());
+    let triangle = (p0 - ref_point).cross(p1 - p0);
+    let triangle = if e.forward { triangle } else { -triangle };
+    let most = length_bound(&e.carrier, (e.t0, e.t1)).powi(2) * half;
+    Some(PlanarEdgeArea {
+        chord: (triangle + closing_segments(e, ref_point)) * half,
+        normal: plane.normal,
+        bulge: most * Interval::from_bounds(-1.0, 1.0),
+    })
+}
+
 /// The fixed rule that integrates a spline carrier's vector area exactly
 /// ([`nurbs_vector_area`]): `None` for a rational carrier, and for a
 /// degree past the inventory.
-fn spline_gauss_rule<T: SpanLocate>(
-    curve: &NurbsCurve3<T>,
-) -> Option<(&'static [f64], &'static [f64])> {
-    if is_rational(curve) {
+fn spline_gauss_rule<T: SpanLocate>(curve: &NurbsCurve3<T>) -> Option<Rule> {
+    if is_rational(curve) || curve.degree() > SPLINE_DEGREE_MAX {
         return None;
     }
     gauss_rule(curve.degree().max(1))
+}
+
+/// The refusal of a non-rational spline past [`SPLINE_DEGREE_MAX`].
+fn past_the_rules() -> PropsError {
+    PropsError::QuadratureUnsupported {
+        what: "a non-rational B-spline boundary carrier of degree > 5 — the exact \
+               Gauss inventory covers the exportable degrees; extend the table \
+               before integrating higher",
+    }
+}
+
+/// The fixed rule that integrates a planar face's strip over a spline
+/// carrier exactly: its integrand has degree `3k − 1` on each knot span
+/// (`super::planar`).
+///
+/// # Errors
+///
+/// As [`loop_vector_area`]: a rational carrier, and a degree past the
+/// inventory.
+pub(super) fn planar_spline_rule<T: SpanLocate>(
+    curve: &NurbsCurve3<T>,
+) -> Result<Rule, PropsError> {
+    if is_rational(curve) {
+        return Err(PropsError::Unimplemented);
+    }
+    let k = curve.degree().max(1);
+    (k <= SPLINE_DEGREE_MAX)
+        .then(|| gauss_rule((3 * k).div_ceil(2)))
+        .flatten()
+        .ok_or_else(past_the_rules)
 }
 
 /// Is this carrier rational: are its weights not all one plain constant
@@ -243,12 +520,7 @@ pub fn is_rational<T: SpanLocate>(curve: &NurbsCurve3<T>) -> bool {
 /// that integrates its degree exactly). A rational carrier refuses
 /// [`PropsError::Unimplemented`]; [`super::rational_rim`] encloses it.
 ///
-/// Span walking is generic-scalar sound: the covered span range comes
-/// from [`SpanLocate::locate_spans`] at the interval's ends, each
-/// span's sub-interval is clipped with the scalar's own total
-/// `min`/`max` (Q1: no raw comparisons), and a span the interval does
-/// not reach clips to length ≤ 0, whose `max(0)` half-length zeroes
-/// its contribution identically — no value branching anywhere.
+/// The spans are walked by [`nurbs_gauss`].
 fn nurbs_vector_area<T: SpanLocate>(
     curve: &NurbsCurve3<T>,
     t0: T,
@@ -258,23 +530,41 @@ fn nurbs_vector_area<T: SpanLocate>(
     if is_rational(curve) {
         return Err(PropsError::Unimplemented);
     }
-    let Some((nodes, weights)) = spline_gauss_rule(curve) else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a non-rational B-spline boundary carrier of degree > 5 — the exact \
-                   Gauss inventory covers the exportable degrees; extend the table \
-                   before integrating higher",
-        });
-    };
+    let rule = spline_gauss_rule(curve).ok_or_else(past_the_rules)?;
+    let twice = nurbs_gauss((curve, t0, t1), rule, Vec3::zero(), |acc, p, d, w| {
+        acc + (p - ref_point).cross(d) * w
+    });
+    Ok(match twice {
+        Ok(twice) => twice * T::from_f64(0.5),
+        Err(poison) => Vec3::<T>::zero().map(|_| poison),
+    })
+}
+
+/// **A sum over `rule`'s nodes on each knot span the interval `[t0, t1]`
+/// reaches**: `step(sum, P, P′, w)`, `w` the node's weight times its
+/// sub-interval's half-length. `Err` holds the poison of an end that
+/// locates no span, in every channel the ends carry.
+///
+/// Span walking is generic-scalar sound: the covered span range comes
+/// from [`SpanLocate::locate_spans`] at the interval's ends, each
+/// span's sub-interval is clipped with the scalar's own total
+/// `min`/`max` (Q1: no raw comparisons), and a span the interval does
+/// not reach clips to length ≤ 0, whose `max(0)` half-length zeroes
+/// its contribution identically — no value branching anywhere.
+pub(super) fn nurbs_gauss<T: SpanLocate, S>(
+    (curve, t0, t1): (&NurbsCurve3<T>, T, T),
+    rule: Rule,
+    start: S,
+    mut step: impl FnMut(S, Point3<T>, Vec3<T>, T) -> S,
+) -> Result<S, T> {
     let kv = curve.knots_f64_interim();
     let (Some(lo_spans), Some(hi_spans)) = (t0.locate_spans(kv), t1.locate_spans(kv)) else {
-        // A poison end locates no span, and the area is poison in every
-        // channel the ends carry.
-        return Ok(Vec3::<T>::zero().map(|_| geom_core::spline::poison_from(t0 + t1)));
+        return Err(geom_core::spline::poison_from(t0 + t1));
     };
     let first = lo_spans.first.index().min(hi_spans.first.index());
     let last = lo_spans.last.index().max(hi_spans.last.index());
     let half = T::from_f64(0.5);
-    let mut acc = Vec3::zero();
+    let mut acc = start;
     for index in first..=last {
         // Emptiness check and span validation are one step.
         let Some(span) = curve.span(index) else {
@@ -285,19 +575,15 @@ fn nurbs_vector_area<T: SpanLocate>(
         let hi = t1.min(held[index + 1]);
         let half_len = ((hi - lo) * half).max(T::zero());
         let mid = (lo + hi) * half;
-        for (x, w) in nodes.iter().zip(weights) {
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
-            //   table held as f64): a Gauss node
-            let t = mid + half_len * T::from_f64(*x);
-            // `P × P′` at one parameter: one order-1 basis pass
-            // answers both halves of the integrand.
+        for (x, w) in rule.nodes::<T>() {
+            let t = mid + half_len * x;
+            // The point and its derivative at one parameter: one
+            // order-1 basis pass answers both.
             let (p, d) = span.ders1_in_span(t);
-            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
-            //   table held as f64): a Gauss weight
-            acc = acc + (p - ref_point).cross(d) * (half_len * T::from_f64(*w));
+            acc = step(acc, p, d, half_len * w);
         }
     }
-    Ok(acc * half)
+    Ok(acc)
 }
 
 /// A curved edge's term in a planar loop's winding sum.
@@ -354,11 +640,11 @@ pub fn segment_kind<T: SpanLocate>(carrier: &Curve3<T>) -> SegmentKind {
 /// ellipse's and a spline's are upper bounds that are not charged for a
 /// faster stretch elsewhere on the carrier.
 ///
-/// At `Interval` the spline arm is the Gauss rule with its nodes and
-/// weights rounded to `f64`, in interval arithmetic: it carries the
-/// rounding of its own operations, not the nodes', so it is a rounded
-/// rule a few units in the last place off the integral and not an
-/// enclosure of it. [`SegmentQ`] is the enclosure.
+/// At `Interval` every arm encloses its integral: the spline's rule enters
+/// its nodes and weights as enclosures too. That enclosure widens as
+/// the spans shorten
+/// ([`super::rational_rim::spline_vector_area`]), where [`SegmentQ`]'s
+/// keeps to the control points' rounding.
 pub fn closed_segment_term<T: SpanLocate>(
     (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
     forward: bool,
@@ -432,10 +718,9 @@ impl SegmentQ {
         forward: bool,
     ) -> Option<Self> {
         let length = || length_bound(carrier, (t0, t1));
-        // Not [`segment_kind`]'s split: every spline is enclosed here,
-        // one with a closed form too, because at this scalar that form
-        // is a rounded rule ([`closed_segment_term`]) and every term of
-        // this sum is an enclosure.
+        // Not [`segment_kind`]'s split: every spline is read off its
+        // Bernstein rows here, one with a closed form too, whose Gauss
+        // enclosure widens as its spans shorten ([`closed_segment_term`]).
         Some(match carrier {
             Curve3::Line(_) | Curve3::Circle(..) | Curve3::Ellipse(..) => {
                 Self::Closed(closed_segment_term((carrier, (t0, t1)), forward))
@@ -476,7 +761,8 @@ impl SegmentQ {
             Curve3::Periodic(loop_) => {
                 let exact = super::bracket::exact_point;
                 let (a, b) = (exact(t0)?, exact(t1)?);
-                let view = loop_.clamped_view((a.min(b), a.max(b))).ok()?;
+                let span = if a <= b { (t0, t1) } else { (t1, t0) };
+                let view = loop_.clamped_view(span).ok()?;
                 return Self::of(
                     (&Curve3::Nurbs(std::sync::Arc::new(view)), (t0, t1)),
                     forward,
@@ -519,6 +805,53 @@ impl SegmentQ {
 mod tests {
     use super::*;
 
+    /// **Each rule's constants are enclosed at `Interval`, and are the
+    /// correctly rounded ones at `f64`**: every one holds the real number its
+    /// split states, which a point at the nearest `f64` does not where
+    /// anything is left; and the rule's moments `Σ w·xʲ` hold `2/(j + 1)`
+    /// for every even `j` it integrates.
+    #[test]
+    fn a_gauss_rules_constants_are_enclosed() {
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::test_support::RawEnds as _;
+        // An end less the nearest `f64` is exact.
+        let holds = |got: Interval, [near, rest]: Split| {
+            got.lo() - near.get() <= rest.get() && rest.get() <= got.hi() - near.get()
+        };
+        for n in (1..9).filter(|&n| n != 7) {
+            let rule = gauss_rule(n).unwrap();
+            let split = rule
+                .pairs
+                .iter()
+                .flat_map(|&(x, w)| [x, w])
+                .chain(rule.centre);
+            for c in split {
+                let [near, rest] = c.map(Lit::get);
+                assert_eq!(entered::<f64>(c).to_bits(), near.to_bits());
+                assert!(holds(entered(c), c), "{n} nodes: {c:?}");
+                assert_eq!(holds(Interval::point(near), c), rest == 0.0);
+            }
+            let nodes: Vec<(Interval, Interval)> = rule.nodes().collect();
+            assert_eq!(nodes.len(), n);
+            assert!(
+                nodes
+                    .windows(2)
+                    .all(|w| matches!(w, [a, b] if a.0.hi() < b.0.lo()))
+            );
+            for j in (0..2 * n).step_by(2) {
+                let sum = nodes.iter().fold(Interval::point(0.0), |sum, &(x, w)| {
+                    sum + (0..j).fold(w, |p, _| p * x)
+                });
+                #[allow(clippy::cast_precision_loss)]
+                let scaled = sum * Interval::point((j + 1) as f64);
+                assert!(
+                    scaled.contains(2.0) && scaled.width() < 1e-13,
+                    "{n} nodes, moment {j}: {scaled:?}"
+                );
+            }
+        }
+    }
+
     /// A poison end locates no span, so the NURBS area is poison in every
     /// channel the ends carry — at `Dual` the derivative channel too,
     /// where a bare `from_f64(NaN)` would be a dual constant whose
@@ -552,6 +885,159 @@ mod tests {
         .unwrap();
         for v in [a.x, a.y, a.z] {
             assert!(v.value.is_nan() && v.deriv.is_nan(), "{a:?}");
+        }
+    }
+
+    /// **A spiric edge's area is its chord's triangle and a multiple of
+    /// its plane's normal**: about two points, one off the plane, and
+    /// traversed either way, what [`planar_edge_area`] leaves of the
+    /// edge's enclosed vector area ([`super::super::spiric`]) is one `β`
+    /// along the normal, inside the bulge it states.
+    #[test]
+    fn a_spiric_edges_area_is_its_chords_and_a_bulge_along_its_normal() {
+        use super::super::spiric::{SpiricEdgeQ, spiric_vector_area};
+        use geom_core::interval::{certified_hi, certified_lo};
+        let iv = Interval::from_f64;
+        let point = |x: f64, y: f64, z: f64| Point3::new(iv(x), iv(y), iv(z));
+        let vector = |x: f64, y: f64, z: f64| point(x, y, z) - Point3::origin();
+        // The frame's axes are the coordinate ones, turned: exact, and no
+        // component of the normal is the axis's.
+        let frame = geom::Frame::new(
+            point(3.0, -1.0, 2.0),
+            vector(0.0, 1.0, 0.0),
+            vector(0.0, 0.0, 1.0),
+        );
+        let ring = geom::RingTorus::fixture(iv(2.0), iv(0.5), geom_core::Tol::witness());
+        let offset = iv(0.75);
+        let carrier = Curve3::Spiric {
+            frame,
+            ring,
+            offset,
+        };
+        let plane = stated_plane(&carrier).unwrap();
+        assert!(
+            certified_hi((plane.point.z - iv(2.75)).abs()) < 1e-14
+                && certified_hi((plane.normal - vector(0.0, 0.0, 1.0)).norm()) < 1e-14,
+            "{plane:?}"
+        );
+        let (t0, t1) = (iv(-0.4), iv(1.7));
+        let mut senses = Vec::new();
+        for forward in [true, false] {
+            let edge = LoopEdge::hand_built(carrier.clone(), t0, t1, forward, 0, 1);
+            let mut betas = Vec::new();
+            for about in [point(3.0, 0.0, 2.75), point(-1.0, 4.0, 9.0)] {
+                let centre = frame.origin() - about;
+                let axis = frame.axis();
+                let normal = frame.u_ref();
+                let [x, y, z] = spiric_vector_area(
+                    &SpiricEdgeQ {
+                        centre: [centre.x, centre.y, centre.z],
+                        axis: [axis.x, axis.y, axis.z],
+                        normal: [normal.x, normal.y, normal.z],
+                        major: iv(2.0),
+                        minor: iv(0.5),
+                        offset,
+                        t0,
+                        t1,
+                        forward,
+                    },
+                    256,
+                );
+                let planar = planar_edge_area(&edge, about).unwrap();
+                let rest = Vec3::new(x, y, z) - planar.chord;
+                for off in [rest.x, rest.y] {
+                    assert!(
+                        certified_lo(off) <= 0.0 && certified_hi(off) >= 0.0,
+                        "off the normal: {rest:?}"
+                    );
+                }
+                assert!(
+                    certified_hi(rest.z) - certified_lo(rest.z) < 1e-2,
+                    "{rest:?}"
+                );
+                assert!(
+                    certified_lo(planar.bulge) <= certified_lo(rest.z)
+                        && certified_hi(rest.z) <= certified_hi(planar.bulge),
+                    "{rest:?} past {:?}",
+                    planar.bulge
+                );
+                betas.push(rest.z);
+            }
+            assert!(
+                certified_lo(betas[0]) <= certified_hi(betas[1])
+                    && certified_lo(betas[1]) <= certified_hi(betas[0]),
+                "one area about either point: {betas:?}"
+            );
+            senses.push(betas[0]);
+        }
+        let (along, against) = (senses[0], senses[1]);
+        assert!(
+            certified_lo(along * against) < 0.0
+                && certified_hi(along * against) < 0.0
+                && certified_hi((along + against).abs()) < 1e-2,
+            "the area changes sign with the traversal: {along:?}, {against:?}"
+        );
+    }
+
+    /// **An edge read about its own start is the same vector area, and keeps
+    /// its own width far from the point**: a cubic about a point 800 m off
+    /// it, traversed either way, with stored vertices and without, against
+    /// [`loop_vector_area`]'s one reading.
+    /// Its own is at least eight times narrower there in every component.
+    #[test]
+    fn an_edge_far_from_the_point_is_levered_by_its_chord_alone() {
+        use geom_core::interval::{certified_hi, certified_lo};
+        let iv = Interval::from_f64;
+        let point = |x: f64, y: f64, z: f64| Point3::new(iv(x), iv(y), iv(z));
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                geom_core::spline::Knots::from(
+                    geom_core::spline::KnotVector::clamped(
+                        vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0],
+                        3,
+                    )
+                    .unwrap(),
+                )
+                .fixture_at(geom_core::Real::from_f64),
+                vec![
+                    point(0.1, 0.2, 0.3),
+                    point(1.1, 2.3, 0.7),
+                    point(2.7, 0.4, 1.9),
+                    point(3.1, 1.7, 0.6),
+                    point(4.9, 0.8, 1.2),
+                    point(5.3, 2.1, 0.4),
+                ],
+                vec![iv(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        let far = point(600.3, -300.7, 400.1);
+        // Alone, and between vertices that stand a millimetre off its ends,
+        // which the closing segments join.
+        let ends = [point(0.1, 0.201, 0.3), point(5.301, 2.1, 0.399)];
+        for (forward, stated) in [(true, false), (false, false), (true, true), (false, true)] {
+            let mut edge = LoopEdge::hand_built(carrier.clone(), iv(0.0), iv(1.0), forward, 0, 1);
+            if stated {
+                let [a, b] = ends;
+                let table = if forward { [a, b] } else { [b, a] };
+                edge.vertices = Some(super::super::VertexPoints(table.into()));
+            }
+            let own = edge_vector_area(&edge, far).unwrap();
+            let direct = loop_vector_area(core::slice::from_ref(&edge), far).unwrap();
+            for (own, direct) in [(own.x, direct.x), (own.y, direct.y), (own.z, direct.z)] {
+                let width = |x: Interval| certified_hi(x) - certified_lo(x);
+                assert!(
+                    certified_lo(own) <= certified_hi(direct)
+                        && certified_lo(direct) <= certified_hi(own),
+                    "{own:?} and {direct:?}"
+                );
+                assert!(
+                    8.0 * width(own) <= width(direct),
+                    "{:e} against {:e}",
+                    width(own),
+                    width(direct)
+                );
+            }
         }
     }
 

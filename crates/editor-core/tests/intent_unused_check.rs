@@ -32,6 +32,7 @@ fn block(doc: ProfileDoc, x: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -133,8 +134,12 @@ fn a_construction_space_and_a_revolve_axis_are_quiet() {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: fixture::along_y(),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                fixture::along_y(),
+            )
+            .into(),
             angle: editor_core::test_support::ang(std::f64::consts::TAU),
         },
     );
@@ -255,6 +260,7 @@ fn an_indexed_family_is_one_subject() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     assert_eq!(doc.unused(), ops(&[family]));
@@ -406,6 +412,7 @@ fn extrude(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }

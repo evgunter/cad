@@ -44,7 +44,7 @@ use sweep::test_support::{RevolvedBody, finished, keyed};
 use topo::construction::Construct;
 use topo::{
     Body, BooleanError, BooleanOp, BooleanResult, SolidContainment, SweepStrategy, ValidationError,
-    face_azimuth_window_traces, point_in_solid, validate, validate_closed,
+    point_in_solid, validate, validate_closed,
 };
 
 fn f<T: Real>(x: f64) -> T {
@@ -136,7 +136,7 @@ fn verdicts<T: Decide + topo::AtRestPolicy + Bounds>(lane: &str) {
             // A point outside is read off a ray aimed at the base: the
             // slit's strut tip is a cusp of the sphere face's loop, which
             // the sphere arm of the volume refuses
-            // (`props_sphere_loop_cusp`), so the volume reads no side.
+            // (`geom_brep::SphereFaceRead::LoopCusp`), so the volume reads no side.
             assert!(
                 matches!(got, Ok(v) if v == want),
                 "[{lane}] slit {i}: point ({x}, {y}, {z}) against the slit dome: \
@@ -156,18 +156,18 @@ fn a_slit_dome_answers_containment_at_interval() {
     verdicts::<Interval>("Interval");
 }
 
-/// The slit face's azimuth window walk: the one sphere face the slit
-/// leaves.
-fn window<T: geom_brep::ScalarLanes>(
-    slit: &Body<T>,
-) -> Result<Option<(T, T)>, topo::ChartWindowError> {
-    let band = Band::linear(Tol::witness()).expect("the witness band");
+/// The slit face's azimuth window: the first-channel hull of its outer
+/// loop's lift, on the one sphere face the slit leaves.
+fn window<T: Decide>(slit: &Body<T>) -> (T, T) {
     let mut spheres = slit
         .faces()
         .filter(|(fk, _)| matches!(slit.face_surface(*fk), Ok(geom::Surface::Sphere { .. })));
-    let (face, _) = spheres.next().expect("the slit sphere face");
+    let (_, face) = spheres.next().expect("the slit sphere face");
     assert!(spheres.next().is_none(), "one sphere face after the kill");
-    face_azimuth_window_traces(slit, face, band)
+    slit.loop_lift(face.outer)
+        .expect("the slit face's loop stores its rows")
+        .azimuth_window()
+        .expect("every image has a closed-form box")
 }
 
 #[test]
@@ -180,12 +180,8 @@ fn the_interval_walk_encloses_the_f64_window_on_every_slit() {
         "one slit per kill in each lane"
     );
     for (i, (r, c)) in replay.iter().zip(&certified).enumerate() {
-        let (r_lo, r_hi) = window(r)
-            .expect("the f64 walk")
-            .expect("the slit face's loop is a cycle");
-        let (c_lo, c_hi) = window(c)
-            .unwrap_or_else(|e| panic!("slit {i}: the interval walk: {e:?}"))
-            .expect("the slit face's loop is a cycle");
+        let (r_lo, r_hi) = window(r);
+        let (c_lo, c_hi) = window(c);
         for (end, want, got) in [("lo", r_lo, c_lo), ("hi", r_hi, c_hi)] {
             assert!(
                 got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < 1e-9,
@@ -198,54 +194,22 @@ fn the_interval_walk_encloses_the_f64_window_on_every_slit() {
     }
 }
 
-/// `slit` with a null strut at its pole: a zero-length scaffold edge
-/// spliced into the slit face's loop between the meridian's climb and
-/// its descent, so the walk skips two halves there.
-fn strutted<T: Decide + topo::AtRestPolicy + Bounds>(slit: &Body<T>) -> Body<T> {
-    let pole = slit
-        .vertex_points()
-        .find(|(_, p)| (p.y.lo() - 1.0).abs() < 1e-9 && p.x.hi().abs() < 1e-9)
-        .map(|(v, _)| v)
-        .expect("the slit's pole");
-    let (down, _) = slit
-        .half_edges()
-        .find(|(_, he)| he.start == pole)
-        .expect("the meridian leaves the pole");
-    let mut body = slit.clone();
-    body.mev_null(
-        topo::construction::MevSite::Fan {
-            he1: down,
-            he2: down,
-        },
-        topo::construction::NewVertexSide::Above,
-    )
-    .expect("a null strut at the pole");
-    body
-}
-
-/// **The slit face covers one turn, read through the walk's own
-/// wiring**: every slit's window is exactly a turn wide, at `f64` and at
-/// `Interval`, with and without a null strut between the meridian's two
-/// passes through the pole. The face wraps the pole once, so where the
-/// walk crosses the slit mid-walk its entry is the previous branch one
-/// turn on in the face's own sense: a branch the other way, or a pick
-/// that missed the same edge across the skipped strut, opens the window
-/// to three turns or refuses it.
+/// **The slit face covers one turn, read off its stored lift**: every
+/// slit's window is exactly a turn wide, at `f64` and at `Interval`. The
+/// face wraps the pole once, so where the walk crosses the slit mid-walk
+/// its entry is the previous branch one turn on in the face's own sense:
+/// a branch the other way opens the window to three turns.
 fn one_turn<T: Decide + topo::AtRestPolicy + Bounds>(lane: &str) {
     for (i, slit) in slits::<T>().iter().enumerate() {
-        for (what, body) in [("bare", slit.clone()), ("strutted", strutted(slit))] {
-            let (lo, hi) = window(&body)
-                .unwrap_or_else(|e| panic!("[{lane}] slit {i} ({what}): {e:?}"))
-                .expect("the slit face's loop is a cycle");
-            let width = hi - lo;
-            let tau = core::f64::consts::TAU;
-            assert!(
-                (width.lo() - tau).abs() < 1e-9 && (width.hi() - tau).abs() < 1e-9,
-                "[{lane}] slit {i} ({what}): the window is one turn wide: [{:e}, {:e}]",
-                width.lo(),
-                width.hi()
-            );
-        }
+        let (lo, hi) = window(slit);
+        let width = hi - lo;
+        let tau = core::f64::consts::TAU;
+        assert!(
+            (width.lo() - tau).abs() < 1e-9 && (width.hi() - tau).abs() < 1e-9,
+            "[{lane}] slit {i}: the window is one turn wide: [{:e}, {:e}]",
+            width.lo(),
+            width.hi()
+        );
     }
 }
 

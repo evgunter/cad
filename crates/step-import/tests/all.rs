@@ -51,6 +51,8 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "a_bent_pipe_round_trips.rs"]
+mod a_bent_pipe_round_trips;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
 mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 #[path = "a_certified_body_measures_only_itself.rs"]
@@ -63,6 +65,12 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
+mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
+mod a_printed_curve_that_bulges_between_samples_is_measured;
+#[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
+mod a_printed_rim_is_read_on_its_own_stretch;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
@@ -73,18 +81,32 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_rim_on_uneven_weights_that_dips_is_never_sound.rs"]
+mod a_rim_on_uneven_weights_that_dips_is_never_sound;
+#[path = "a_rim_that_comes_back_to_the_plate_is_never_sound.rs"]
+mod a_rim_that_comes_back_to_the_plate_is_never_sound;
+#[path = "a_ringed_curved_face_reads_back.rs"]
+mod a_ringed_curved_face_reads_back;
+#[path = "a_ruled_vase_comes_back.rs"]
+mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
+#[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
+mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
+#[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
+mod a_split_edge_on_a_spline_wall_is_one_edge;
 #[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
+#[path = "a_turned_seam_round_trips.rs"]
+mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
@@ -127,6 +149,8 @@ mod lamina_annulus_round_trip;
 mod nurbs_import;
 #[path = "onb_wild_normal_census.rs"]
 mod onb_wild_normal_census;
+#[path = "one_record_forms_its_sets_first.rs"]
+mod one_record_forms_its_sets_first;
 #[path = "one_record_reads_facing_at_the_faces.rs"]
 mod one_record_reads_facing_at_the_faces;
 #[path = "p1b_r1_import_scan.rs"]

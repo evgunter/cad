@@ -287,7 +287,7 @@ fn plane_face_with(image: Pcurve<f64>, carrier: Curve3<f64>, t0: f64, t1: f64) -
     let chart = body.get_face(seed.face).unwrap().surface;
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(chart, image),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -314,7 +314,7 @@ fn only_curve(b: &Body<f64>) -> EdgeCurve<f64> {
 }
 
 fn image_of(c: &EdgeCurve<f64>) -> Pcurve<f64> {
-    c.description().chart().unwrap().pcurve.clone()
+    (*c.description().chart().unwrap().pcurve).clone()
 }
 
 /// **The other image kinds a plane can carry, at the body.** An

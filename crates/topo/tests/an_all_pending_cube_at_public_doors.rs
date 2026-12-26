@@ -377,10 +377,6 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
         Err(ChartRegionError::PendingFace { .. })
     ));
     assert!(matches!(
-        topo::face_azimuth_window_traces(&body, f0, band),
-        Err(topo::ChartWindowError::PendingFace(f)) if f == f0
-    ));
-    assert!(matches!(
         topo::offset_axial::is_axial(&body, band),
         Err(ReplaceFaceError::PendingSurface { .. })
     ));
@@ -401,7 +397,14 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
         }),
         ("offset_surfaces_together", {
             let mut b = body.clone();
-            topo::offset_general::offset_surfaces_together(&mut b, &all(), band, tol).map(|_| ())
+            topo::offset_general::offset_surfaces_together(
+                &mut b,
+                &all(),
+                band,
+                tol,
+                geom_core::WorkAllowance::ONE,
+            )
+            .map(|_| ())
         }),
     ] {
         assert!(

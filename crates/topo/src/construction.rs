@@ -12,22 +12,23 @@
 //! forwards to the crate-private inherent door of the same name.
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
-use geom_core::{Band, Decide, Point3, Real, Tol};
+use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
 use crate::boolean::{BooleanError, EdgeJoin};
 use crate::{
-    Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement, LoopKey, ShellKey,
-    SolidKey, SurfaceKey, VertexKey,
+    AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
+    LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
 };
 
 // The construction tier's own vocabulary: the sites, surfaces and
 // results its doors take and return, which nothing outside the tier
 // names. The doors' refusal and its payloads (`EulerOpError`,
 // `BadArgument`, `RechartDoor`) stay at the crate root.
-pub use crate::attach::Rechart;
+pub use crate::attach::{Rechart, Redescription};
 pub use crate::euler::{FaceSurface, MefCreated, MefSite, MevCreated, MevSite, MvfsCreated};
 pub use crate::euler_kill::{KefResult, KevResult, KvfsResult, MergedMember, MfkrhCreated};
 pub use crate::euler_ring::{KemrResult, KfmrhResult, MekrResult, MekrSite};
+pub use crate::loop_winding::{LoopWinding, Unwound};
 pub use crate::null::{NewVertexSide, NullEdge, NullFacePair};
 pub use crate::split::SplitEdgeCreated;
 pub use crate::surgery::Surgery;
@@ -1629,7 +1630,7 @@ pub trait Construct<T: geom_core::Real> {
     /// FLOOR is not read here: a carrier whose speed collapses (a spline
     /// that stops, whose `speed_lower_bound` is not positive) passes on
     /// its chord and is refused by its children's certification, check 2's
-    /// `nurbs_span_meter` ([`EulerOpError::DescriptionUncertified`]).
+    /// `geom_brep::CertifyRead::NurbsSpanMeter` ([`EulerOpError::DescriptionUncertified`]).
     ///
     /// **Surgery** (derived from the interior-left rule, replacing the
     /// book's `lmev(e->he1, e->he2->nxt, p)`): with parent halves
@@ -1695,15 +1696,8 @@ pub trait Construct<T: geom_core::Real> {
     /// element nothing decided. A half-edge with no row keeps none: the op carries
     /// what is there, and the finish completes what is missing.
     ///
-    /// The carry is exact on every chart; two readers of the split body are
-    /// narrower, both stated at `split_cache`. On a SPLINE chart the
-    /// recovery step the caveat below names, `mint_pcurves`, refuses on
-    /// a described-NURBS wall's split: the iso derivation's rim arms
-    /// map an edge's WHOLE interval onto the chart's whole `u` domain,
-    /// which a sub-edge no longer spans (pre-existing, filed on ISO's
-    /// slate; a split of such a wall no longer NEEDS that pass). And
-    /// the trimmed quadrature lane refuses a carried `General` row's
-    /// sub-range typed (filed on QUAD's slate).
+    /// The carry is exact on every chart. What still reads a split body
+    /// short is stated at `split_cache`.
     ///
     /// # Tier-3 caveat (review F2)
     ///
@@ -1736,6 +1730,39 @@ pub trait Construct<T: geom_core::Real> {
     where
         T: Decide,
         T: crate::props::AtRestPolicy;
+    /// **An edge ends where the way its two faces meet changes**
+    /// (`docs/DESIGN.md` `[topology.conventions]`): `edge` cut at every
+    /// place along it where its faces turn from a convex crease to a
+    /// concave one, or back, and lie flat ([`mod@crate::crease_run`]).
+    /// The door that gives an edge its description states it whole, calls
+    /// this, and states each piece that comes back.
+    ///
+    /// Every change that a reading shows is decided flat before anything is
+    /// cut there: a piece beside a fold is by itself a crease that closes
+    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// are then read as the edge was, until none turns. An
+    /// edge that no reader follows comes back whole, as does one whose
+    /// crease touches flat and returns to its own side.
+    ///
+    /// # Errors
+    ///
+    /// [`PartingStopped`](crate::PartingStopped): a fold, a pinch or an
+    /// undecided change, an edge that turns past its bound of cuts among
+    /// them, or a cut's own refusal. It hands back the pieces cut so far,
+    /// each a legal split, and the body is usable with them: whole, where
+    /// the first reading refused.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::split_edge`].
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy;
     /// **The join** (`docs/DESIGN.md`, maximal edges): every joinable
     /// vertex ([`joinable_vertices`](crate::joinable_vertices)) of the body, one at a time in
     /// vertex-arena order until none is left, killed and its two edges
@@ -2126,11 +2153,13 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// Each face's sense is [`FaceSurface`]'s rule, per face; its
     /// pcurve rows are [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)'s (kept on the same
-    /// chart, dropped on another); a re-described edge's rows on a face
-    /// that keeps its chart are kept as found, for the tier-3 pcurve
-    /// pass to re-certify against the new carrier, where
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) re-mints that face
-    /// (`work/topo/set-face-surfaces-describing-keeps-a-moved-edges-rows-on-a-kept-chart`).
+    /// chart, dropped on another). On a face that keeps its chart a
+    /// listed edge's row follows its listing: a row is stated over the
+    /// edge's curve and the face's chart, so it is kept where the edge
+    /// keeps its curve ([`Redescription::KeepsCurve`]) and dropped where
+    /// it takes another ([`Redescription::TakesCurve`]). A kept edge's
+    /// span is the body's: read as refused, it is a kernel bug, and
+    /// panics as [`Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) does.
     ///
     /// Minting order (D9): the new charts' surfaces in `charts` order,
     /// then the listed edges' curves in list order.
@@ -2169,7 +2198,7 @@ pub trait Construct<T: geom_core::Real> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -2189,7 +2218,7 @@ pub trait Construct<T: geom_core::Real> {
     /// passes over one whose loop rides a spiric or NURBS carrier (the
     /// residue named at the arm's banner), so a planar face bounded so
     /// can carry an inverted bit through this door and certify. The
-    /// test-only hand-flip door [`Body::flipped_face_sense_for_tests`]
+    /// test-only hand-flip door `Body::flipped_face_sense_for_tests`
     /// is the deliberate exception to the coherence rule; it is not the
     /// only way to break it.
     ///
@@ -2393,6 +2422,19 @@ pub trait Construct<T: geom_core::Real> {
     fn begin_surgery(&mut self) -> Surgery<'_, T>
     where
         T: Real;
+    /// **Which way a planar loop turns** about `normal`, the outward
+    /// normal of its face: the one reading (`crate::loop_winding`) that
+    /// every operation takes, for a kernel crate whose surgery has to
+    /// tell a face's outline from the loop round a hole.
+    ///
+    /// # Panics
+    ///
+    /// Where `l`, or a record the walk reads from it, does not resolve,
+    /// the cycle does not close, or a member's edge does not claim it
+    /// (D2 row 4).
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy;
 }
 
 impl<T: geom_core::Real> Construct<T> for Body<T> {
@@ -2714,6 +2756,18 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         Body::split_edge(self, edge, t, tol)
     }
 
+    fn part_at_changes(
+        &mut self,
+        edge: EdgeKey,
+        band: Band,
+        tol: Tol,
+    ) -> Result<crate::EdgeRun, crate::PartingStopped>
+    where
+        T: Decide + crate::props::AtRestPolicy,
+    {
+        Body::part_at_changes(self, edge, band, tol)
+    }
+
     fn join_edges(&mut self, band: Band, tol: Tol) -> Result<Vec<EdgeJoin>, BooleanError>
     where
         T: Decide + crate::props::AtRestPolicy,
@@ -2794,7 +2848,7 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -2891,5 +2945,12 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: Real,
     {
         Body::begin_surgery(self)
+    }
+
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy,
+    {
+        Body::planar_loop_winding(self, l, normal, band)
     }
 }

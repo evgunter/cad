@@ -29,10 +29,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -164,7 +161,7 @@ fn f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon() {
             Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::FaceClearance.key()
+                    sweep::blend::BlendDecision::FaceClearance.erased()
                 );
                 assert!(
                     margin

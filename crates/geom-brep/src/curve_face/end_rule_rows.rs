@@ -13,6 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
@@ -78,28 +79,29 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 }
 
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
-/// along: its meetings' places, or `None` where it refuses a window on
-/// the span's end chord.
-fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
+/// along: its meetings' places, or, where it refuses, the predicate of the
+/// one reading every window of the refusal quotes.
+fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom_core::Predicate> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
-        Ok(found) => Some(
-            found
-                .meetings
-                .iter()
-                .map(|m| (m.on_span, m.place.value()))
-                .collect(),
-        ),
+        Ok(found) => Ok(found
+            .meetings
+            .iter()
+            .map(|m| (m.on_span, m.place.value()))
+            .collect()),
         Err(refusal) => {
-            assert!(
-                refusal.windows.iter().all(|w| w
-                    .why
-                    .diag()
-                    .is_some_and(|d| d.predicate == Some("curve_pair_span_end_chord"))),
-                "along {along}, sin {sin}: refused otherwise than on the end's chord: {refusal:?}"
-            );
             assert!(refusal.found.is_empty(), "{refusal:?}");
-            None
+            let quoted: Vec<_> = refusal
+                .windows
+                .iter()
+                .map(|w| w.why.diag().and_then(|d| d.predicate))
+                .collect();
+            match quoted.as_slice() {
+                [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {
+                    Err(*predicate)
+                }
+                _ => panic!("along {along}, sin {sin}: one reading quoted, got {refusal:?}"),
+            }
         }
     }
 }
@@ -121,7 +123,7 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
     ] {
         let got = read(along, 0.5 / along, from);
         // The run's one root is the meeting's place.
-        let Some(
+        let Ok(
             &[
                 (
                     OnSpan::Joined {
@@ -153,22 +155,34 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
 /// **A root near an end no run joins it to, its chord in the band's gap,
 /// refuses**: the start `0.3K·ε` and `(K − ½)ε` off the plane, square to
 /// it, and half that at a slope of a half; each start stands in the
-/// band's gap of the plane, so no run is decided on it. And a root within
-/// the band of the end by its chord is the end's with no run read.
+/// band's gap of the plane, so no run is decided on it. Each refusal
+/// quotes the reading that binds first, the start's own distance (the
+/// run's question whether its end is off, `EndRunRead::Off`) or the
+/// root's chord to it: at a slope of a half the distance, half the chord;
+/// square to the plane the two are one length, and rounding decides
+/// between them. And a root within the
+/// band of the end by its chord is the end's with no run read.
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
-    for (along, sin, from) in [
-        (0.3 * k(), 1.0, 0.0),
-        (k() - 0.5, 1.0, 0.0),
-        (0.3 * k(), 0.5, 0.0),
-        (0.3 * k(), 1.0, 0.6 * k()),
+    let (off, chord) = (
+        super::carrier_distance::EndRunRead::Off.erased(),
+        SpanRead::EndChord.erased(),
+    );
+    for (along, sin, from, quotes) in [
+        (0.3 * k(), 1.0, 0.0, [off, chord]),
+        (k() - 0.5, 1.0, 0.0, [off, chord]),
+        (0.3 * k(), 0.5, 0.0, [off, off]),
+        (0.3 * k(), 1.0, 0.6 * k(), [off, chord]),
     ] {
         let got = read(along, sin, from);
-        assert_eq!(got, None, "a root {along}ε along, the start in the gap");
+        assert!(
+            matches!(got, Err(p) if quotes.contains(&p)),
+            "a root {along}ε along at {sin}, the start in the gap, quoting one of {quotes:?}: {got:?}"
+        );
     }
     let got = read(0.9, 1.0, 0.0);
     assert!(
-        matches!(got.as_deref(), Some([(OnSpan::End(SpanEnd::Start), _)])),
+        matches!(got.as_deref(), Ok([(OnSpan::End(SpanEnd::Start), _)])),
         "a root 0.9ε along is the start's by its chord, not by a run: {got:?}"
     );
 }
@@ -190,8 +204,8 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
-        matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some("curve_pair_span_end_chord")),
+        matches!(placed.refused[..], [(_, PlaceWhy::End(d), _)]
+            if d.diag().predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -379,10 +393,11 @@ fn chord(lift: f64) -> Curve3<f64> {
 ///
 /// And a circle of radius 1 touching the plane `z = 0` at the run's
 /// middle, the run's ends `5ε` up: not on. Red where the bound drops the
-/// curve's own curvature. On a cone, which has no distance here, no run
-/// is.
+/// curve's own curvature. On a cone no circle's run is read, its own rim's
+/// among them.
 #[test]
 fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
+    use super::carrier_distance::{RunReading, run_reading};
     let z = eps();
     let half = |dip: f64| (2.0 * dip * z).sqrt();
     for (surface, label) in [(sphere(1.0), "sphere"), (wall(1.0), "wall")] {
@@ -459,14 +474,18 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
-    assert!(!run_on(
-        &cone,
-        &chord(0.0),
-        Run { root: -z, end: z },
-        band()
-    ));
+    let rim = Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let run = Run { root: -z, end: z };
+    assert!(crate::implicit_residual(&cone, rim.eval(z)).abs() < 0.1 * z);
+    assert_eq!(run_reading(&cone, &rim, run, band()), RunReading::Unread);
+    assert!(!run_on(&cone, &rim, run, band()));
 }
 
 /// **Where only the 1-Lipschitz bound reads, it reads the whole reach**:
@@ -544,18 +563,17 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
 }
 
 /// **A line's run from its root to an end on a plane is read at the end,
-/// whatever the root's enclosure** (`carrier_distance::line_run_from_a_root`):
+/// whatever the root's enclosure** (`carrier_distance::run_reading`):
 /// at `Interval`, a plane tilted off every axis but `y`, its frame's zero
 /// data widened by `0.05ε` either way, and a line starting `0.5ε` above it
 /// that leaves it at a slope of `100ε`, so it crosses the plane `5·10⁻³`
 /// along and its root is enclosed over a stretch of about `10⁻³`. The
 /// offset is affine along the line and zero at the root, so the start's
 /// own offset, decided in the band's zero, bounds the run: one meeting,
-/// the start's by its run. Red where the run is read along its pieces from
-/// the root's enclosure, whose offset the tilted normal reads over
-/// micrometres (asserted below as the pieces' reading): the run is not
-/// joined, and the root, its chord to the start past the band, is an
-/// inside crossing.
+/// the start's by its run. Red where the root's own point is read, whose
+/// offset the tilted normal reads over micrometres: the run is not joined,
+/// and the root, its chord to the start past the band, is an inside
+/// crossing.
 #[test]
 fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
     use geom_core::Interval;
@@ -596,18 +614,7 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
         hi - lo > 1e-4 && lo < 5e-3 && 5e-3 < hi,
         "the root's enclosure holds the crossing over a long stretch: [{lo}, {hi}]"
     );
-    assert!(
-        super::carrier_distance::run_reading(
-            &surface,
-            &carrier,
-            Run {
-                root,
-                end: point(0.0)
-            },
-            band()
-        ) != super::carrier_distance::RunReading::On,
-        "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
-    );
+    assert_eq!((run.0.lo(), run.1.hi()), (0.0, hi), "the start to the root");
 }
 
 /// **A run whose end is decided off the surface is read at that end, and
@@ -705,12 +712,17 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, ["curve_face_end_run_off"]);
+    assert_eq!(
+        undecided,
+        [super::carrier_distance::EndRunRead::Off.erased()]
+    );
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
-/// end, whichever end is called the root, escalates once. Red with an
-/// escalation an end.
+/// end, whichever end is called the root, escalates once, and the run
+/// joins neither way, quoting that question (C5: a run with a point in
+/// the gap, an end included). Red with an escalation an end, or with the
+/// run read as not joined.
 #[test]
 fn two_open_ends_escalate_once() {
     use geom_core::k_stats;
@@ -723,34 +735,48 @@ fn two_open_ends_escalate_once() {
         let (read, record) = k_stats::detached(|| {
             super::carrier_distance::run_reading(&plane_z(), &line, run, band())
         });
-        assert_eq!(read, super::carrier_distance::RunReading::Off);
+        assert!(
+            matches!(
+                read,
+                super::carrier_distance::RunReading::EndInGap(diag)
+                    if diag.predicate == Some(super::carrier_distance::EndRunRead::Off.erased())
+            ),
+            "root {root}: {read:?}"
+        );
         let open: Vec<_> = record
             .recorded()
             .escalations
             .iter()
             .map(|e| e.predicate())
             .collect();
-        assert_eq!(open, ["curve_face_end_run_off"], "root {root}");
+        assert_eq!(
+            open,
+            [super::carrier_distance::EndRunRead::Off.erased()],
+            "root {root}"
+        );
     }
 }
 
-/// **A run off at its root alone is off, decided**: a line on a plane at
-/// the run's end and `1.2·Kε` off it at its root, and the same run told
-/// the other way. Its middle stands in the band's gap, so its pieces
-/// alone leave it uncertified. Red with either end not asked.
+/// **A run off at either end alone is off, decided**: a unit circle rising
+/// square off a plane, `3ε` off it at one end of the run, in the band's
+/// gap, and `1.2·Kε` off it at the other, told both ways. The end decided
+/// off answers for the run, so the gap at the other leaves no escalation.
+/// Red with either end not asked.
 #[test]
 fn a_run_off_at_either_end_alone_is_off() {
     use super::carrier_distance::RunReading;
     use geom_core::k_stats;
-    let slope = 1.2 * k() * eps();
-    let line = Curve3::line(
+    let hoop = Curve3::circle(
         Point3::origin(),
-        UnitVec3::squared(Vec3::new((1.0f64 - slope * slope).sqrt(), 0.0, slope)),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
     );
-    for (root, end) in [(0.0, 1.0), (1.0, 0.0)] {
+    let (gap, far) = (3.0 * eps(), 1.2 * k() * eps());
+    for (root, end) in [(gap, far), (far, gap)] {
         let run = Run { root, end };
         let (read, record) = k_stats::detached(|| {
-            super::carrier_distance::run_reading(&plane_z(), &line, run, band())
+            super::carrier_distance::run_reading(&plane_z(), &hoop, run, band())
         });
         assert_eq!(read, RunReading::Off, "root {root}");
         assert!(record.recorded().escalations.is_empty(), "root {root}");
@@ -766,9 +792,11 @@ fn a_run_off_at_either_end_alone_is_off() {
 /// - Five over: in the band's gap, and never past it. `Undecided`, with the
 ///   diagnosis.
 /// - Twenty over, between places five over and well under the plane: the
-///   run's middle reads in the gap, and a later one off. `Leaves`.
+///   far end is decided off. `Leaves`.
 ///
-/// Mutant: a middle in the gap ending the walk, red at the third.
+/// A middle in the gap ending the walk of a run's pieces, which `between`
+/// shares with the end rule, is red at
+/// `slack_end_rows::a_run_reaching_off_past_a_middle_in_the_gap_reads_off`.
 #[test]
 fn a_run_between_two_points_stays_leaves_or_is_undecided() {
     use super::carrier_distance::{Between, between};
@@ -785,7 +813,13 @@ fn a_run_between_two_points_stays_leaves_or_is_undecided() {
             geom_core::Size::fixture(1.0),
         ));
         let turn = |under: f64| under.signum() * (2.0 * under.abs() * eps()).sqrt();
-        between(&plane, &circle, (turn(from), turn(to)), band())
+        between(
+            &plane,
+            &circle,
+            (turn(from), turn(to)),
+            super::carrier_distance::Root::Held,
+            band(),
+        )
     };
     assert!(matches!(read(0.9, -0.9, 0.9), Between::Stays));
     assert!(matches!(read(5.0, -5.0, 5.0), Between::Undecided(Some(_))));
@@ -810,30 +844,85 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
         geom_core::Size::fixture(1.0),
     ));
     let quarter = core::f64::consts::FRAC_PI_2;
-    let got = between(&plane, &circle, (quarter, 5.0 * quarter), band());
+    let got = between(
+        &plane,
+        &circle,
+        (quarter, 5.0 * quarter),
+        super::carrier_distance::Root::Held,
+        band(),
+    );
     assert!(matches!(got, Between::Leaves), "{got:?}");
 }
 
 /// **A cone's bend is charged to a piece's bound** (re-read of PR 9799). A
-/// line touches the cone of half angle `π/4` at slant `√2` and runs round
-/// it, square to the ruling: its middle is on the cone with no slope, and `s`
-/// along it stands some `0.35·s²` off. The run's ends stand ten escalations
-/// off.
+/// circle of 10 m, in the tangent plane of the cone of half angle `π/4`,
+/// touches the cone at slant `√2`, square to the ruling: its middle is on the cone with no slope, and `s`
+/// along it stands some `0.35·s²` off. The run's ends stand four zero bands
+/// off, in the gap, so no end answers: the run is undecided.
 ///
 /// Mutant: a cone read with no reach, so with no curl in a piece's bound,
 /// red (`Stays`).
 #[test]
-fn a_line_touching_a_cone_is_not_read_as_staying_on_it() {
+fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
     use super::carrier_distance::{Between, between};
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
-    let line = Curve3::line(
-        Point3::new(1.0, 0.0, 1.0),
-        geom::stated_direction(Vec3::unit_y()),
+    let ruling = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
+    let circle = Curve3::circle(
+        Point3::new(1.0, 0.0, 1.0) + ruling * 10.0,
+        ruling.cross(Vec3::unit_y()),
+        geom_core::Size::fixture(10.0),
+        ruling * -1.0,
     );
-    let end = (30.0 * band().escalate()).sqrt();
-    let got = between(&cone, &line, (-end, end), band());
-    assert!(matches!(got, Between::Leaves), "{got:?}");
+    let end = 0.1 * (4.0 * 2.0 * core::f64::consts::SQRT_2 * band().zero()).sqrt();
+    let got = between(
+        &cone,
+        &circle,
+        (-end, end),
+        super::carrier_distance::Root::Held,
+        band(),
+    );
+    assert!(matches!(got, Between::Undecided(Some(_))), "{got:?}");
+}
+
+/// **A run whose end is decided off leaves, from whichever end it is
+/// given** (`carrier_distance::between`, delta review 2's m1). At
+/// `Interval`, a plane through the origin turned 0.7 rad about `y`, and a
+/// line through the origin leaving it at a slope of `30ε`: the run from
+/// the root enclosed as `0 ± 10⁻⁵` to the point a metre along, `30ε` off.
+/// Every middle carries a share of the root's width, so none decides; the
+/// far end does. Read with the line as given and turned end for end.
+///
+/// Mutant: the ends not read, red (`Undecided`).
+#[test]
+fn a_run_whose_far_end_is_off_leaves_from_either_end() {
+    use super::carrier_distance::{Between, between};
+    use geom_core::Interval;
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let (n, level) = (Vec3::new(sin, 0.0, cos), Vec3::new(cos, 0.0, -sin));
+    let slope = 30.0 * eps();
+    let dir = level * (1.0 - slope * slope).sqrt() + n * slope;
+    let plane = Surface::Plane {
+        frame: Frame::new(Point3::origin(), n, level),
+    }
+    .fixture_at(geom_core::lift::Stated(&point));
+    let root = Interval::from_bounds(-1e-5, 1e-5);
+    let read = |turn: f64| {
+        let line = Curve3::line(Point3::origin(), UnitVec3::squared(dir * turn))
+            .fixture_at(geom_core::lift::Stated(&point));
+        between(
+            &plane,
+            &line,
+            (root, point(-turn)),
+            super::carrier_distance::Root::Held,
+            band(),
+        )
+    };
+    for turn in [1.0, -1.0] {
+        let got = read(turn);
+        assert!(matches!(got, Between::Leaves), "turn {turn}: {got:?}");
+    }
 }

@@ -3,35 +3,32 @@
 //! clockwise about its normal, every reading levered as a distance, and
 //! every tie the caller's.
 
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Sign, Vec3};
+use geom_core::decision::Escalation;
+use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Sign, Vec3};
 
 use super::Leaned;
 
-/// K name: a germ's side of the direction an order is read from,
-/// `n̂·(ĝ × ê)` levered at the shorter reach a reading of it uses and the
-/// smaller lean (metres): its distance there from `ê`'s line.
-pub(crate) const GERM_SIDE: &str = "germ_side";
-
-/// K name: two germs in one half-turn, `n̂·(ĝ₀ × ĝ₁)` levered at their
-/// arm and the smaller lean (metres). A decided zero is the caller's tie.
-pub(crate) const GERM_ORDER: &str = "germ_order";
-
-/// K name: two directions a side reads on one line, their cosine levered
-/// at the arm (metres): along each other or opposite.
-pub(crate) const GERM_SENSE: &str = "germ_sense";
-
-/// Why the order refuses ([`before`], [`germ_order`]); each verb maps it
-/// into its own error.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum OrderFault {
-    /// A side or an order reads in the band, or reads zero where nothing
-    /// orders the tie, or the zeros it read do not agree (two germs each
-    /// along the first and opposite each other): the germs coincide to the
-    /// tolerance.
-    Coincident(Indeterminate),
-    /// Two directions on one line whose sense reads in the band.
-    Sense(Indeterminate),
+geom_core::decisions! {
+    /// How germs are ordered about a direction.
+    pub enum GermOrderRead {
+        /// Which half-turn a germ is in.
+        Side,
+        /// Which of two germs in one half-turn comes first.
+        Order,
+        /// Two directions on one line point one way.
+        Sense,
+    }
 }
+
+/// **Why the order refuses** ([`before`], [`germ_order`]); each verb maps
+/// it into its own error by the reading that refused.
+///
+/// - `Side` or `Order`: it reads in the band, or reads zero where nothing
+///   orders the tie, or the zeros read do not agree (two germs each along
+///   the first and opposite each other). The germs coincide to the
+///   tolerance.
+/// - `Sense`: two directions on one line whose sense reads in the band.
+pub(crate) type OrderRefusal = Escalation<GermOrderRead>;
 
 /// **A reading of two directions' sides, foreshortened by their leans**:
 /// `x · min(lean₀, lean₁)` ([`Leaned`]), a pure number. Its caller
@@ -56,7 +53,7 @@ pub(crate) fn leaned<T: geom_core::Real>(x: T, (l0, l1): (T, T)) -> T {
 }
 
 /// Whether two directions read parallel point the same way (`true`) or
-/// opposite ways, their cosine levered at `arm` ([`GERM_SENSE`]). A
+/// opposite ways, their cosine levered at `arm` (`GermOrderRead::Sense`). A
 /// decided zero is returned with its margin, as the in-band reading is:
 /// both say the arm is too short to tell.
 ///
@@ -68,13 +65,13 @@ pub(crate) fn same_sense<T: Decide>(
     v: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    crate::validate::decide_nonzero(GERM_SENSE, Margin::levered(u.dot(v), arm), band)
+) -> Result<bool, OrderRefusal> {
+    crate::validate::decide_nonzero(GermOrderRead::Sense, Margin::levered(u.dot(v), arm), band)
         .map(|sign| sign == NonzeroSign::Positive)
 }
 
 /// Which of the order's readings an [`order_sine`] is: a germ's side of another
-/// ([`GERM_SIDE`]) or two germs' turn in one half-turn ([`GERM_ORDER`]).
+/// (`germ_side`) or two germs' turn in one half-turn (`germ_order`).
 #[derive(Clone, Copy)]
 enum Reading {
     Side,
@@ -87,55 +84,53 @@ enum Reading {
 ///
 /// # Errors
 ///
-/// [`OrderFault::Coincident`]: the reading in the band.
+/// The reading in the band.
 fn order_sine<T: Decide>(
     reading: Reading,
     (g, h): (Leaned<T>, Leaned<T>),
     normal: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<Result<NonzeroSign, Indeterminate>, OrderFault> {
+) -> Result<Result<NonzeroSign, OrderRefusal>, OrderRefusal> {
     let leaned = Margin::levered(
         leaned(g.dir.cross(h.dir).dot(normal), (g.lean, h.lean)),
         arm,
     );
     let decided = match reading {
-        Reading::Side => crate::validate::decide_nonzero(GERM_SIDE, leaned, band),
-        Reading::Order => crate::validate::decide_nonzero(GERM_ORDER, leaned, band),
+        Reading::Side => crate::validate::decide_nonzero(GermOrderRead::Side, leaned, band),
+        Reading::Order => crate::validate::decide_nonzero(GermOrderRead::Order, leaned, band),
     };
     match decided {
         Ok(sign) => Ok(Ok(sign)),
-        Err(diag) if diag.margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag)),
-        Err(diag) => Err(OrderFault::Coincident(diag)),
+        Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag)),
+        Err(diag) => Err(diag),
     }
 }
 
-/// Where germ `h` lies from germ `g` about the normal ([`GERM_SIDE`]).
+/// Where germ `h` lies from germ `g` about the normal (`germ_side`).
 enum Place {
     /// Off `g`'s line: the sign of `(g × h)·n`.
     Off(NonzeroSign),
     /// Along `g`'s direction, decided so.
-    Along(Indeterminate),
+    Along(OrderRefusal),
     /// Along the ray opposite `g`.
     Opposite,
 }
 
-/// [`order_sine`] under [`GERM_SIDE`], a zero placed by its sense.
+/// [`order_sine`] under `germ_side`, a zero placed by its sense.
 fn place<T: Decide>(
     gh: (Leaned<T>, Leaned<T>),
     normal: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<Place, OrderFault> {
+) -> Result<Place, OrderRefusal> {
     match order_sine(Reading::Side, gh, normal, arm, band)? {
         Ok(sign) => Ok(Place::Off(sign)),
-        Err(diag) => Ok(
-            if same_sense(gh.0.dir, gh.1.dir, arm, band).map_err(OrderFault::Sense)? {
-                Place::Along(diag)
-            } else {
-                Place::Opposite
-            },
-        ),
+        Err(diag) => Ok(if same_sense(gh.0.dir, gh.1.dir, arm, band)? {
+            Place::Along(diag)
+        } else {
+            Place::Opposite
+        }),
     }
 }
 
@@ -146,11 +141,11 @@ pub(crate) enum Turn {
     /// `Negative` where `g₁` follows `g₀` clockwise about `n`.
     Off(NonzeroSign),
     /// Along one line, decided so by the reading.
-    Along(Indeterminate),
+    Along(OrderRefusal),
 }
 
 /// **How `g₁` turns from `g₀` about `normal`** ([`order_sine`] under
-/// [`GERM_ORDER`]). Two germs it puts on one line are the caller's tie
+/// `germ_order`). Two germs it puts on one line are the caller's tie
 /// ([`Turn::Along`]).
 ///
 /// # Errors
@@ -161,7 +156,7 @@ pub(crate) fn turn<T: Decide>(
     normal: Vec3<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<Turn, OrderFault> {
+) -> Result<Turn, OrderRefusal> {
     Ok(
         match order_sine(Reading::Order, germs, normal, arm, band)? {
             Ok(sign) => Turn::Off(sign),
@@ -174,9 +169,9 @@ pub(crate) fn turn<T: Decide>(
 /// from `e`**, the order's one comparison.
 ///
 /// Each germ is first placed in its half-turn by its side of `e`,
-/// `(g × e)·n` ([`GERM_SIDE`], levered at `e`'s `reach`): the near
+/// `(g × e)·n` (`germ_side`, levered at `e`'s `reach`): the near
 /// half-turn `[0, π)` reads positive, the far one `[π, 2π)` negative, and
-/// a germ on `e`'s line is placed by its sense ([`GERM_SENSE`]: along
+/// a germ on `e`'s line is placed by its sense (`GermOrderRead::Sense`: along
 /// `e`, angle 0, near; against it, π, far). A germ in the near half-turn
 /// comes first. Within one half-turn the earlier germ is the one the
 /// other follows clockwise, `(g₀ × g₁)·n < 0` ([`turn`], at `arm`).
@@ -189,17 +184,17 @@ pub(crate) fn turn<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`OrderFault`], and the tie's own.
+/// [`OrderRefusal`], and the tie's own.
 pub(crate) fn before<T: Decide, E>(
     (e, reach): (Leaned<T>, Lever<T>),
     normal: Vec3<T>,
     germs: (Leaned<T>, Leaned<T>),
     arm: Lever<T>,
     tie: impl FnOnce() -> Result<Option<Sign>, E>,
-    fault: impl Fn(OrderFault) -> E,
+    fault: impl Fn(OrderRefusal) -> E,
     band: Band,
 ) -> Result<bool, E> {
-    let far = |g: Leaned<T>| -> Result<bool, OrderFault> {
+    let far = |g: Leaned<T>| -> Result<bool, OrderRefusal> {
         Ok(match place((g, e), normal, reach, band)? {
             Place::Off(sign) => sign == NonzeroSign::Negative,
             Place::Along(_) => false,
@@ -215,7 +210,7 @@ pub(crate) fn before<T: Decide, E>(
         Turn::Along(diag) => match tie()? {
             Some(Sign::Negative) => Ok(true),
             Some(Sign::Positive) => Ok(false),
-            Some(Sign::Zero) | None => Err(fault(OrderFault::Coincident(diag))),
+            Some(Sign::Zero) | None => Err(fault(diag)),
         },
     }
 }
@@ -245,16 +240,16 @@ pub(crate) struct Ties<A, P> {
 ///
 /// # Errors
 ///
-/// [`OrderFault`], and the ties' own.
+/// [`OrderRefusal`], and the ties' own.
 pub(crate) fn germ_order<T: Decide, E, A, P>(
     germs: &[(Leaned<T>, Lever<T>)],
     normal: Vec3<T>,
     ties: Ties<A, P>,
-    fault: impl Fn(OrderFault) -> E,
+    fault: impl Fn(OrderRefusal) -> E,
     band: Band,
 ) -> Result<Vec<usize>, E>
 where
-    A: FnMut(usize, usize, Indeterminate) -> Result<bool, E>,
+    A: FnMut(usize, usize, OrderRefusal) -> Result<bool, E>,
     P: Fn(usize, usize, Lever<T>) -> Result<Option<Sign>, E>,
 {
     let Ties {
@@ -266,7 +261,7 @@ where
     };
     let side =
         |i: usize, j: usize, arm: Lever<T>| place((germs[i].0, germs[j].0), normal, arm, band);
-    let along = |i: usize, j: usize, arm: Lever<T>| -> Result<Option<Indeterminate>, OrderFault> {
+    let along = |i: usize, j: usize, arm: Lever<T>| -> Result<Option<OrderRefusal>, OrderRefusal> {
         Ok(match side(i, j, arm)? {
             Place::Along(diag) => Some(diag),
             Place::Off(_) | Place::Opposite => None,
@@ -274,11 +269,9 @@ where
     };
     // A germ off `germs[0]`'s line at one arm is off it at every arm a
     // comparison of it uses.
-    let apart = |g: Leaned<T>, arm: Lever<T>| -> Result<(), OrderFault> {
+    let apart = |g: Leaned<T>, arm: Lever<T>| -> Result<(), OrderRefusal> {
         match order_sine(Reading::Side, (g, from), normal, arm, band)? {
-            Err(diag) if same_sense(g.dir, from.dir, arm, band).map_err(OrderFault::Sense)? => {
-                Err(OrderFault::Coincident(diag))
-            }
+            Err(diag) if same_sense(g.dir, from.dir, arm, band)? => Err(diag),
             _ => Ok(()),
         }
     };
@@ -300,7 +293,7 @@ where
                 let later = match side(i, j, g_arm.min(germs[j].1)).map_err(&fault)? {
                     Place::Along(diag) => after(i, j, diag)?,
                     Place::Off(sign) => sign == NonzeroSign::Positive,
-                    Place::Opposite => return Err(fault(OrderFault::Coincident(diag))),
+                    Place::Opposite => return Err(fault(diag)),
                 };
                 if !later {
                     at = slot;
@@ -379,14 +372,14 @@ mod tests {
                 &germs,
                 n,
                 Ties {
-                    along: |_, _, _| Ok::<_, OrderFault>(false),
+                    along: |_, _, _| Ok::<_, OrderRefusal>(false),
                     pair: |_, _, _| Ok(None),
                 },
                 |f| f,
                 band,
             );
             assert!(
-                matches!(got, Err(OrderFault::Coincident(_))),
+                matches!(got, Err(why) if why.decision() != GermOrderRead::Sense),
                 "lean {lean}: the far-apart germs refuse as coincident, got {got:?}"
             );
         }
@@ -396,7 +389,7 @@ mod tests {
             &germs,
             n,
             Ties {
-                along: |_, _, _| Ok::<_, OrderFault>(false),
+                along: |_, _, _| Ok::<_, OrderRefusal>(false),
                 pair: |_, _, _| Ok(None),
             },
             |f| f,

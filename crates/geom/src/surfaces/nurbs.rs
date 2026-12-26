@@ -69,6 +69,7 @@ use crate::net;
 /// single piece's loss on a wide arc by `geom`'s
 /// `surfaces/stretch_floor.rs::the_piece_schedule_reaches_a_wide_arc`;
 /// the four-piece numbers are this measurement's alone.
+// work-bound: unspendable — every piece is read, and the bounds turn on how many: more can read less
 const STRETCH_PIECE_SPLITS: usize = 2;
 
 /// The least of `read` over the pieces, poison when the statement
@@ -531,8 +532,8 @@ pub struct NurbsSurface<T: Real> {
     /// [`NurbsSurface::stretch_floor`] along `u` and `v`, memoised as
     /// `stretch` is.
     axis_floors: OnceLock<(T, T)>,
-    /// [`NurbsSurface::area_floor`], memoised apart: its pieces reach
-    /// degree 18 per axis where the per-axis floors reach 28.
+    /// [`NurbsSurface::area_floor`], memoised apart: its pieces cost
+    /// more than the per-axis floors', which most readers stop at.
     area_floor: OnceLock<T>,
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
@@ -635,7 +636,7 @@ impl<T: Real> NurbsSurface<T> {
     /// and `S_v` (the `geom_core::spline::derivative` module docs hold
     /// the derivation). At `Interval` certified, at `f64` the same
     /// expression in round-to-nearest; poison where the statement
-    /// refuses (a degree above 28 along either axis). Memoised outside a
+    /// refuses. Memoised outside a
     /// symbolic session only, as
     /// [`crate::curves::NurbsCurve3::speed_upper_bound`] is.
     pub fn stretch_sup(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
@@ -673,9 +674,7 @@ impl<T: Real> NurbsSurface<T> {
 
     /// A lower bound on the area element `‖S_u × S_v‖` over the whole
     /// domain, signed: [`Self::stretch_floor`]'s reading of
-    /// `S_u × S_v = M̃/W³`; poison as there, and above degree 18 along
-    /// either axis, where `3p` passes the statement's ceiling (the
-    /// per-axis floors still read there). Memoised as
+    /// `S_u × S_v = M̃/W³`; poison as there. Memoised as
     /// [`Self::stretch_sup`] is.
     pub fn area_floor(&self) -> T {
         session_memo(&self.area_floor, || {
@@ -1002,7 +1001,7 @@ impl<T: Real> NurbsSurface<T> {
     /// points. Applied twice it gives a surface equal to the source
     /// under `==`, and bit-identical to it but for a `-0.0` knot of
     /// `knots_u`, which comes back `+0.0` (`0 − (0 − k)`). This is the
-    /// policy of `geom_brep::reversed_column`, on a surface.
+    /// policy of [`crate::NurbsCurve3::reversed`], on a surface.
     ///
     /// The chart's domain moves. A reflection that kept it,
     /// `u ↦ lo + hi − u`, would need every `lo + hi − k` exact, which
@@ -1933,8 +1932,7 @@ fn restricted_jet(
 /// coefficient, so the width converges on `S_d`'s range as the meet
 /// shrinks.
 ///
-/// `[S_u, S_v]`, each `None` where the statement refuses (a degree past
-/// its ceiling), a span's knots are not points, or one of that axis's
+/// `[S_u, S_v]`, each `None` where the statement refuses, a span's knots are not points, or one of that axis's
 /// ratios is not a certified finite enclosure over a certainly positive
 /// weight-power coefficient: the caller keeps its own enclosure there.
 /// The two axes stand or fall apart.
