@@ -6129,7 +6129,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.erased()),
+                predicate: crate::solid_contain::SolidPointRead::OnPlane.erased(),
                 terminal_sliver: false,
             },
         }
@@ -7068,7 +7068,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -7275,7 +7275,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
+                        if diag.predicate == SCHEDULE_ROWS.order().erased()
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -7592,7 +7592,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(RuledRegionRead::Cross.erased()),
+                predicate: RuledRegionRead::Cross.erased(),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {

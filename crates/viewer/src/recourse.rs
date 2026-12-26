@@ -838,6 +838,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Skin { .. }
         | K::Loft { .. }
         | K::PathSweep { .. }
+        | K::ScrewSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::AxisPiece { .. }
