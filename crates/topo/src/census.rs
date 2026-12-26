@@ -3854,7 +3854,7 @@ fn edges_overlap<T: geom::StoresFoot>(
 pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
     body: &Body<T>,
     band: Band,
-) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let pad = sweep_pad(band);
     // cover-reader: prunes — line edges' boxes give the coincident-edge pass its candidates: a loose box hands the parallel screen more pairs, which it parts
@@ -3872,7 +3872,7 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
                 let met = read.as_ref().ok().map(Option::as_ref);
                 (met_or_clear(met).0, read)
             });
-            if let Some(span) = read.map_err(|why| (edges, why))? {
+            if let Some(span) = read.map_err(|diag| (edges, CollinearMargin { diag }))? {
                 found.push(CollinearOverlap {
                     edges,
                     ends: span_ends(ea, span),
@@ -3902,7 +3902,7 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     pair: [EdgeKey; 2],
     band: Band,
-) -> Result<bool, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<bool, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let Some(ea) = edges.iter().find(|e| e.key == pair[0]) else {
         return Ok(true);
@@ -3915,10 +3915,25 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
         |eb| {
             edges_overlap(body, ea, eb, band)
                 .map(|overlap| overlap.is_some())
-                .map_err(|why| ([ea.key, eb.key], why))
+                .map_err(|diag| ([ea.key, eb.key], CollinearMargin { diag }))
         },
-        |(_, why)| Ok(Refusal::Margin(*why)),
+        |(_, why)| Ok(Refusal::Margin(why.diag)),
     )
+}
+
+/// **An overlap of two straight edges on one line left undecided**, by
+/// whichever of the pass's readings refused it. Only this module builds
+/// one, from [`edges_overlap`]'s refusal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CollinearMargin {
+    diag: Indeterminate,
+}
+
+impl CollinearMargin {
+    /// The reading.
+    pub(crate) const fn reading(&self) -> Indeterminate {
+        self.diag
+    }
 }
 
 /// The escalation a reading pushed where it returned escalated: the
