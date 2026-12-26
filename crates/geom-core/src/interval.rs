@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Against, Decide, Decided, MarginDiag, OpenSign, Sign};
+use crate::predicate::{Against, Decide, MarginDiag, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -1722,6 +1722,18 @@ impl crate::spline::SpanLocate for Interval {
         self.point_value()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         arm.enclosure()
     }
@@ -1790,7 +1802,7 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, OpenSign> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let band = against.band();
         if !self.is_certified() {
@@ -1820,7 +1832,7 @@ impl Decide for Interval {
                 terminal_sliver,
             });
         };
-        Ok(Decided { sign, margin })
+        Ok(SettledSign { sign, margin })
     }
 }
 
@@ -1999,6 +2011,17 @@ impl KinkJacobian for Interval {
             DInterval::from_bounds(0.0, 0.0),
             self.0.decoration(),
         ))
+    }
+
+    /// NaI unless the gap's slot is the certified point zero. Not the
+    /// entire line, which a zero factor takes back to a clean zero: what
+    /// the slope is unknown of is the form, not this one number.
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap.is_certified() && gap.0.lo() == 0.0 && gap.0.hi() == 0.0 {
+            self
+        } else {
+            Self(DInterval::nai())
+        }
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied

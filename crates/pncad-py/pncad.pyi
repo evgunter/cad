@@ -1624,8 +1624,8 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. A factor may be as near 1 as you like, and 1
+    draws a circle's arc."""
 
     def __init__(
         self,
@@ -2018,10 +2018,10 @@ def ellipse(
     `along`, and `b` across it, either the longer. Only the ratio of
     `along` is read, but its length is checked as a length in metres is:
     one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
-    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
-    refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and so
-    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
+    `Role.piece(0)`. The two may be equal, and then it is a circle. Its arguments are read as `circle`'s are.
+    Not yet, unless the tolerance reads it as a circle: a profile of an
+    ellipse and another loop refuses, and so does an `extrude`, a
+    `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -6557,11 +6557,27 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own

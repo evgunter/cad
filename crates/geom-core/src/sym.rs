@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Against, Decide, Decided, OpenSign, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -6176,6 +6176,40 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         (!self.bounds_another_real() && self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
+    /// `read` where the scalar wrapped would read it, and `exact`
+    /// elsewhere: over a scalar with a tangent `exact`'s node would write
+    /// a constant for a value that moves.
+    ///
+    /// Whether the scalar wrapped reads is asked by what it runs, here and
+    /// in `moving_as`: a named question whether a scalar carries a tangent
+    /// would be one that a construction could select by, which DL5.3 rules
+    /// out.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut reads = false;
+        T::read_exactly([T::zero()], || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let by: Vec<T> = by.iter().map(|x| x.own_number()).collect();
+        let mut reads = false;
+        T::moving_as([T::zero()], &by, || {
+            reads = true;
+            [T::zero()]
+        });
+        if reads { read() } else { exact }
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::SymArm(arm))
     }
@@ -6250,7 +6284,7 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, OpenSign> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<SettledSign, OpenSign> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -6285,7 +6319,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::ZeroAsRead | Asks::Pick, Sign::Zero) => SettledSign {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6317,9 +6351,9 @@ impl<T: Decide> Sym<T> {
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
             let margin = match numeric {
-                Ok(Decided { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
+                Ok(SettledSign { margin, .. }) | Err(OpenSign { margin, .. }) => margin,
             };
-            return Ok(Decided {
+            return Ok(SettledSign {
                 sign: Sign::Zero,
                 margin: margin.as_proven(),
             });
