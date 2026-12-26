@@ -635,3 +635,5 @@ closed. Six P1 rows are open, in four pieces:
 
 All of it runs as agents of one session, since the account's sessions are
 limited.
+
+2026-12-26 — **The area's designers agree** on the shape: a number only for the quantity asked for, an area asked for by a width in m². What needs no ruling is filed as `a-claim-on-a-volume-stays-open-on-an-area-that-no-round-narrows` (P1) and starts now as `quad/area-refines`, in a cloud session of its own, since this machine already has two lanes that build. Tier: dual, letter H. It changes which work every measurement does, and an area enclosed wrongly would decide claims.
