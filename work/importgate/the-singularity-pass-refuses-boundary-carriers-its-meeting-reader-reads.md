@@ -2,8 +2,10 @@
 id: the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads
 kind: issue
 title: the singularity pass refuses a face bounded by an ellipse or a spline, a limit of the meeting reader it no longer has
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-26
+pr: @PR@
 priority: P3
 cost: M
 ---
@@ -59,3 +61,24 @@ Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse 
   - "a built spline carrier whose end does not project onto it"
     (`crates/step-import/src/build.rs`, `spline_end_param`), for a
     parabola on a frustum.
+
+## Resolution
+
+The two gates on the carrier's kind are gone, and what remains is a refusal
+of an edge whose distance from the pole or apex does not settle
+(`unsettled_edge`).
+
+- An edge is split at the pole on whatever carrier it lies on, and the wrap
+  tip is looked for along any carrier by the kernel's own search
+  (`geom::NearestOn`).
+- The reading of an apex beside a rational spline needed a speed bound that
+  is proved at `f64` (`geom::carrier_speed::ProvedSpeed`).
+- A parabola on a cone refused for a second reason: its edge's end stands a
+  rounding off the spline's knot at the vertex, and the cut left a span of
+  no length between them. The import now cuts by the kernel's own rule
+  (`geom::cut_arc`).
+
+A hex nut, a hex bolt, a pencil's point, and a cone or frustum cut in a
+hyperbola, a parabola or an ellipse come back from the file we write, with
+or without the seam run out to the apex
+(`crates/step-import/tests/conic_cut_cones_read_back.rs`).

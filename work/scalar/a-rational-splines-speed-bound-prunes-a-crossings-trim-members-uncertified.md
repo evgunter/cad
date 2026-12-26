@@ -33,6 +33,11 @@ leaves the band on the way to can be read as the crossing's.
 
 Every other bisection that steps by the same bound has the same gap
 (`carrier_touch::Walk`, `carrier_distance`'s other runs); `boundary_near` is
-the first that drops a member by it. No body is known to reach it. What would close it is
-an outward-rounded bound at `f64`, or a prune that reads the member against
-the run's own points.
+the first that drops a member by it. No body is known to reach it.
+
+**The bound now exists**: `geom::carrier_speed::ProvedSpeed` reads a
+spline's speed at `Interval` and hands back a number that is never low at
+`f64`. The chart-singularity reading takes it, and none of the readers
+above does yet. What would close this is to move them, `boundary_near` and
+`carrier_distance::between` first, with the cost of the `Interval` reading
+measured on a boolean; `curvature_hi_over` has no such door.

@@ -23,8 +23,8 @@
 //! face's boundary point nearest its tip ([`wrap_azimuth`]), so it meets
 //! the boundary there before anything farther, the other pole of a
 //! sphere face holding both included, however the file splits that
-//! boundary into edges, whatever carriers they lie on. Where a meridian lands is the
-//! kernel's meeting reading of it against each boundary edge
+//! boundary into edges, whatever carriers they lie on. Where a meridian
+//! lands is the kernel's meeting reading of it against each boundary edge
 //! ([`geom_brep::curve_pair::meet`]) at the pass's band: at a boundary
 //! vertex where the meeting reads at the edge's end, splitting the edge
 //! where it reads inside it, and refused where the reading refuses and
@@ -1008,9 +1008,8 @@ fn spoke_azimuth(
 /// The choice reads the boundary's geometry alone, not how the file
 /// splits it into edges. Each edge offers the nearest point of its own
 /// span: a line's foot, a circle's closest point, any other carrier's by
-/// [`geom::NearestOn`], or an end. An arc
-/// every point of which lies at one distance from `x` (a rim coaxial
-/// with the surface) offers its point at the `u_ref` azimuth where its
+/// [`geom::NearestOn`], or an end. An arc every point of which lies at one
+/// distance from `x` (a rim coaxial with the surface) offers its point at the `u_ref` azimuth where its
 /// span holds one, and its ends otherwise. Offered points within the
 /// band of the nearest one tie, and the tie goes to the least turn from
 /// the surface's `u_ref`, either way round, the negative turn first.
@@ -1275,9 +1274,9 @@ mod side_through_a_pole {
 /// lies `5ε` inside a circle's edge (the plane `x = 5ε`) and `3ε` from a
 /// grazing ellipse whose refinement does not settle. At the default band
 /// the pass refuses the distance (`SingularityUndecided`) in both
-/// orders; at a coarser one the first edge places the pole. Refusing the ellipse as
-/// unsettled at the default band would hide a placement a coarser band reads
-/// definite.
+/// orders; at a coarser one the first edge places the pole. Refusing the
+/// ellipse as unsettled at the default band would hide a placement a coarser
+/// band reads definite.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod an_undecided_distance_ahead_of_an_unsettled_edge {
