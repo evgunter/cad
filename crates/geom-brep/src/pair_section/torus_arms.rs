@@ -162,7 +162,7 @@ impl Pinch {
     }
 }
 
-fn sign_as<N: geom_core::decision::Names, T: Decide>(
+pub(super) fn sign_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
     m: Margin<T>,
     band: Band,

@@ -1308,7 +1308,7 @@ fn cone_pair<T: Decide>(
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
-                AxisPose::Undecided(_) | AxisPose::Other => {
+                AxisPose::Undecided(_) | AxisPose::Tilted | AxisPose::Other => {
                     let other = Cone::new(&frame, slope2);
                     cone_cone(&cone, &other, false, reach, band)
                 }
