@@ -207,17 +207,16 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Revolve {
             profile: profile.into(),
             // The axis of revolution, written in the sketch it turns:
-            // its own +y through
-            // (0, 0), a quarter turn from its x. Two lengths and an
-            // angle in the sketch's coordinates, with no way to write
-            // one that leaves its plane.
+            // its own y axis, unmoved. The two slides and the spin are
+            // in the sketch's coordinates, with no way to write a line
+            // that leaves its plane.
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
+                pncad::document::SketchAxis::Y,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::turn_over(4).expect("a quarter turn"),
+                Formula::zero(Dimension::Angle),
             )
             .into(),
             // A full turn, written as one: the half-turn row is a

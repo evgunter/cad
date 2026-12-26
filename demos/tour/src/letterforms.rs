@@ -30,20 +30,20 @@ use pncad::topo::{AtRestBody, Body, BooleanBody};
 use crate::booleans::{check, expect_seamed, finished, try_intersect};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
-use pncad::authoring::{p3, polygon, validated};
-use pncad::geom_core::{RigidMotion, Tol};
+use pncad::authoring::{polygon, validated};
+use pncad::geom_core::Tol;
 
-/// One letterform prism: `outline` on `frame`, extruded `depth` along
-/// the frame's normal.
+/// One letterform prism: `outline` on `plane`, extruded `depth` along
+/// the plane's normal.
 fn letter<S: Scalar>(
-    frame: RigidMotion<S>,
+    plane: SketchPlane<S>,
     outline: &[(f64, f64)],
     depth: f64,
     tol: Tol,
 ) -> Body<S> {
     let outline = polygon(outline, tol).expect("letterform outline");
     extrude(
-        &validated(SketchPlane::from_frame(frame), vec![outline], tol).expect("letterform profile"),
+        &validated(plane, vec![outline], tol).expect("letterform profile"),
         Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
@@ -102,17 +102,17 @@ const C: [(f64, f64); 8] = [
 ];
 
 fn h_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)), &H, 3.0, tol);
+    let body = letter(SketchPlane::xy(), &H, 3.0, tol);
     finished("the H prism", body, tol)
 }
 
 fn t_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(RigidMotion::axes_yz(p3(0.0, 0.0, 0.0)), &T, 2.0, tol);
+    let body = letter(SketchPlane::yz(), &T, 2.0, tol);
     finished("the T prism", body, tol)
 }
 
 fn c_prism<S: Scalar>(tol: Tol) -> AtRestBody<S> {
-    let body = letter(RigidMotion::axes_zx(p3(0.0, 0.0, 0.0)), &C, 3.0, tol);
+    let body = letter(SketchPlane::zx(), &C, 3.0, tol);
     finished("the C prism", body, tol)
 }
 

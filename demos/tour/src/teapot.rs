@@ -861,12 +861,12 @@ fn revolved(doc: &mut Doc<ProfileProgram>, loop_: LoopProgram<Formula>, tol: Tol
         Node::Revolve {
             profile: profile.into(),
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
+                pncad::document::SketchAxis::Y,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::turn_over(4).expect("a quarter turn"),
+                Formula::zero(Dimension::Angle),
             )
             .into(),
             angle: ang(TAU),
