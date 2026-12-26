@@ -1,8 +1,8 @@
 //! Rows on an edge between two faces of one spline record
 //! (`inside_one_record`, through [`describe_edges`]): the generator that
 //! parts a closed wall's two faces rests in the wall's chart where both sides
-//! hold it as one line of the chart that no corner is allowed on, and refuses
-//! everywhere else.
+//! hold it as one line of the chart and a bound on the normal's turn across that
+//! line shows one tangent plane there, and refuses everywhere else.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -96,12 +96,14 @@ fn a_walls_own_generator_rests_in_its_chart() {
 }
 
 /// **A generator on a knot of full multiplicity refuses at its crease**,
-/// where the wall turns a corner there and where it is smooth across it:
-/// the chart states no one normal on that line.
+/// where the wall turns a corner there, or a tenth of ε beside the edge, and
+/// where it is smooth across it: the chart states no one normal on that line.
 #[test]
 fn a_generator_on_a_crease_line_refuses() {
-    for out in [0.1, 0.0] {
-        let (mut body, edge, _) = cut_at(&cornered(out), 0.25);
+    let speed = straight_barrel().ders(0.25, 0.5).du.norm();
+    let near = 0.25 + 0.1 * band().zero() / speed;
+    for (out, at) in [(0.1, 0.25), (0.0, 0.25), (0.1, near)] {
+        let (mut body, edge, _) = cut_at(&cornered(out), at);
         let got = describe(&mut body, edge);
         assert!(
             matches!(
@@ -111,7 +113,7 @@ fn a_generator_on_a_crease_line_refuses() {
                     ..
                 })
             ),
-            "a corner {out} out: {got:?}"
+            "a corner {out} out, cut at {at}: {got:?}"
         );
     }
 }
@@ -188,6 +190,80 @@ fn a_generator_across_a_crease_line_refuses() {
     let (mut body, edge, _) = cut_at(&wall, 0.2);
     let got = describe(&mut body, edge);
     assert!(refused_unread(&got), "{got:?}");
+}
+
+/// The straight wall on eight spans up `v`, the control columns `columns` on
+/// the lines through its fourth and fifth, each `at` that many of their
+/// distance from the fourth, over the rows `rows`. The generator at
+/// `u = 0.25`, a knot, stands at the middle of the two, and the wall's `S_u`
+/// there lies along the line through them.
+fn drawn(columns: &[(usize, f64)], rows: core::ops::RangeInclusive<usize>) -> NurbsSurface<f64> {
+    let wall = closing_at_a_corner(0..=0, 0.0);
+    let count = wall.control_counts().1;
+    let on = |column: usize, row: usize| wall.control()[column * count + row];
+    let mut control = wall.control().to_vec();
+    for &(column, at) in columns {
+        for row in rows.clone() {
+            let (p, q) = (on(4, row), on(5, row));
+            control[column * count + row] = p + (q - p) * at;
+        }
+    }
+    NurbsSurface::new(
+        wall.knot_values_u().clone(),
+        wall.knot_values_v().clone(),
+        control,
+        wall.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// How far `wall`'s normal turns across `u = 0.25` at `v`.
+fn turn_across(wall: &NurbsSurface<f64>, v: f64) -> f64 {
+    let normal = |u: f64| {
+        let jet = wall.ders(u, v);
+        jet.du.cross(jet.dv).normalize()
+    };
+    normal(0.25 - 1e-6).cross(normal(0.25 + 1e-6)).norm()
+}
+
+/// **A wall that folds along the generator with no knot of full multiplicity
+/// refuses**: two neighbouring columns of control coincide, all along the line
+/// or over a stretch between two of the must-carry rule's stations, so the
+/// wall turns a corner where its knots allow none.
+#[test]
+fn a_generator_where_columns_of_control_coincide_refuses() {
+    for (name, rows) in [
+        ("between two stations", 3..=6),
+        ("along the whole line", 0..=9),
+    ] {
+        let wall = drawn(&[(4, 0.5), (5, 0.5)], rows);
+        assert_eq!(wall.knot_values_u().crease_values(), Vec::<f64>::new());
+        assert!(turn_across(&wall, 0.56) > 0.4, "{name}: a corner");
+        let (mut body, edge, _) = cut_at(&wall, 0.25);
+        let got = describe(&mut body, edge);
+        assert!(got.is_err(), "{name}: {got:?}");
+        if name == "between two stations" {
+            assert!(turn_across(&wall, 0.5) < 1e-4, "{name}: smooth at one");
+            assert!(refused_unread(&got), "{name}: {got:?}");
+        }
+    }
+}
+
+/// **On a knot line the cells at both sides are read**: a wall that is smooth
+/// across the generator and turns back on itself inside the cell below it, or
+/// inside the cell above it, refuses.
+#[test]
+fn a_fold_in_the_cell_at_either_side_of_a_knot_line_refuses() {
+    for (name, column, at, side) in [("below", 3, 0.5, -1.0), ("above", 6, 0.5, 1.0)] {
+        let wall = drawn(&[(column, at)], 0..=9);
+        assert!(turn_across(&wall, 0.5) < 1e-3, "{name}: smooth across it");
+        let speed = |u: f64| wall.ders(u, 0.5).du;
+        let (near, far) = (speed(0.25), speed(0.25 + side / 16.0));
+        assert!(near.dot(far) < 0.0, "{name}: it turns back in that cell");
+        let (mut body, edge, _) = cut_at(&wall, 0.25);
+        let got = describe(&mut body, edge);
+        assert!(refused_unread(&got), "{name}: {got:?}");
+    }
 }
 
 /// **The key is the ground, not the shape**: with the same net held as a

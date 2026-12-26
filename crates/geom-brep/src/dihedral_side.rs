@@ -122,7 +122,7 @@ use geom_core::k_stats::Magnitude;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{
     Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
-    is_exact_zero, spline::Knots,
+    is_exact_zero,
 };
 
 #[cfg(test)]
@@ -711,27 +711,32 @@ pub fn interior_crease_at<T: Decide>(
     runs.iter().find(|r| r.is_ok()).or(runs.first()).copied()
 }
 
-/// **Whether both `images` of one edge, over its interval `(t0, t1)`, are
-/// one line of `chart` that no corner of the chart is allowed on.** Then the
-/// edge lies at one place of the chart all along and the chart is smooth
-/// across it there, so two faces that part along it are one surface.
+/// **Whether an edge with these `images`, one from each of its sides, over
+/// its interval `(t0, t1)`, lies inside the one surface of `chart`**: along one
+/// line of it, across the whole of which the surface has a tangent plane that
+/// turns continuously, shown by a certified bound on its normal's turn there.
 ///
 /// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
 ///   numbers, read as structure. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
-/// - *Off every corner*: the line it holds is decided off each interior knot
-///   run of full multiplicity
-///   ([`geom_core::spline::KnotStructure::crease_runs`]) and off both ends of
-///   the domain, where a closed chart's seam is, smooth or not. The stretch it
-///   runs over crosses no such run of the other channel, and stays in its
-///   domain; it may end on either.
+/// - *Across it*: the line is decided off both ends of the domain of the
+///   channel it holds, where a closed chart's seam is, so the chart goes on at
+///   either side; and its stretch stays in the other channel's domain, so the
+///   bound speaks for all of it.
+/// - *The bound* ([`crate::NurbsLane::window_normal_turn`], `turn`): it reads
+///   every cell of the chart that the line touches, so those at both sides
+///   where the line is a knot line, and there is none where one of them may
+///   have no normal or where a knot line of full multiplicity meets the line,
+///   its ends included. Any bound will do: that there is one is the claim, and
+///   its size is not read.
 ///
-/// Read off the knots and the images alone, so it speaks for the whole edge.
-/// `false` says only that this does not show it.
+/// `false` says only that this does not show it, and so does a scalar with no
+/// reader.
 pub fn one_smooth_line<T: Decide>(
     chart: &NurbsSurface<T>,
     images: [&crate::Pcurve<T>; 2],
     (t0, t1): (T, T),
+    turn: Option<crate::WindowReader<T>>,
     band: Band,
 ) -> bool {
     let [
@@ -754,37 +759,43 @@ pub fn one_smooth_line<T: Decide>(
         return false;
     }
     let (arm_u, arm_v) = chart.stretch_sup();
-    let u = (chart.knot_values_u(), arm_u);
-    let v = (chart.knot_values_v(), arm_v);
+    let u = (chart.knot_values_u().domain(), arm_u);
+    let v = (chart.knot_values_v().domain(), arm_v);
     let ((held, held_arm), (run, run_arm)) = match line.axis {
         crate::ssi::ChartAxis::U => (u, v),
         crate::ssi::ChartAxis::V => (v, u),
     };
-    let creases = |knots: &Knots<T>| {
-        let runs: Vec<T> = knots.breakpoints().collect();
-        let at: Vec<T> = knots.structure().crease_runs().map(|r| runs[r]).collect();
-        at
-    };
-    let (lo, hi) = held.domain();
-    let off = |corner: T| {
-        let gap = held_arm.to_meters((line.value - corner).abs());
+    let off = |end: T| {
+        let gap = held_arm.to_meters((line.value - end).abs());
         near_as(WedgeChartRead::Line, gap, band).is_none()
     };
-    // How far the stretch runs over a line, or past the domain: none where it
-    // ends there.
     let (a, b) = (*at0 + *rate * t0, *at0 + *rate * t1);
     let (low, high) = (a.min(b), a.max(b));
-    let none = |past: T| {
-        let past = run_arm.to_meters(past.max(T::zero()));
-        matches!(near_as(WedgeChartRead::Line, past, band), Some(Ok(_)))
+    // How far the stretch runs past the domain.
+    let past = (run.0 - low).max(high - run.1).max(T::zero());
+    let stays = matches!(
+        near_as(WedgeChartRead::Line, run_arm.to_meters(past), band),
+        Some(Ok(_))
+    );
+    let ((u_min, u_max), (v_min, v_max)) = match line.axis {
+        crate::ssi::ChartAxis::U => ((line.value, line.value), (low, high)),
+        crate::ssi::ChartAxis::V => ((low, high), (line.value, line.value)),
     };
-    let ends = run.domain();
-    crate::chart_cover::inside(line.value, (lo, hi))
-        && [lo, hi].into_iter().chain(creases(held)).all(off)
-        && none((ends.0 - low).max(high - ends.1))
-        && creases(run)
-            .into_iter()
-            .all(|corner| none((corner - low).min(high - corner)))
+    let window = [crate::pcurve_cache::ChartWindow {
+        u_min,
+        u_max,
+        v_min,
+        v_max,
+    }];
+    crate::chart_cover::inside(line.value, held)
+        && off(held.0)
+        && off(held.1)
+        && stays
+        && turn.is_some_and(|turn| {
+            crate::CellResolution::LADDER
+                .into_iter()
+                .any(|cut| turn(chart, &window, cut).is_some())
+        })
 }
 
 /// A parameter direction of a chart.

@@ -4794,13 +4794,14 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// A surface with an implicit form has one normal at a point, so the key is
 /// enough. The senses are not asked there: the description says where the edge
 /// lies, and a face turned the wrong way is for the check of the body's sides
-/// ([`crate::validate`]) to refuse. A spline chart may carry one curve of
-/// space at two places, or a corner along a line of its knots, so there the
-/// two sides must also be one line of it that no corner is allowed on
-/// ([`geom_brep::one_smooth_line`]), with one sense. That is a fact of the
-/// chart along the whole edge, and no station is read for it. An edge it
-/// does not hold of is read as any other smooth seam
-/// ([`must_carry_reading`]), which refuses a spline.
+/// ([`crate::validate`]) to refuse.
+///
+/// An edge lies inside one spline surface where the surface has a tangent
+/// plane that turns continuously across the whole line, shown by a bound on
+/// the normal's turn there ([`geom_brep::one_smooth_line`]), and the two faces
+/// have one sense. No station is read for it. An edge it does not hold of is
+/// read as any other smooth seam ([`must_carry_reading`]), which refuses a
+/// spline.
 fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     sides: crate::readback::EdgeSides,
@@ -4817,10 +4818,13 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     };
     let sense = |face| body.proven_face(face).sense();
     let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
+    let turn = T::nurbs_lane().map(geom_brep::NurbsLaneOf::window_reader);
     sense(plus.face) == sense(minus.face)
         && image(plus.half_edge)
             .zip(image(minus.half_edge))
-            .is_some_and(|(a, b)| geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), band))
+            .is_some_and(|(a, b)| {
+                geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), turn, band)
+            })
 }
 
 /// The must-carry rule's escalation at a face's kind.
