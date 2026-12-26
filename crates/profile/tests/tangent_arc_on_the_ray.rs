@@ -21,8 +21,8 @@ test_utils::gated_to![
 use crate::common::{tol, try_replay_at};
 use geom_core::{Interval, Point2};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathErrorKind, ReplayError, ReplayErrorKind,
-    Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathErrorKind,
+    ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 /// Whether segment 0 of `steps`' loop is the straight segment, at `T`;
@@ -71,7 +71,7 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
         for (verb, steps) in [
             (
                 "arc_to(End)",
-                [
+                vec![
                     at,
                     toward,
                     Step::ArcTo(ArcData::End {
@@ -79,7 +79,16 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
                     }),
                 ],
             ),
-            ("arc_onto", [at, Step::ArcOnto(Target::Point(p)), toward]),
+            (
+                "arc_onto",
+                vec![
+                    at,
+                    Step::ArcOnto(DirectedTarget::Point {
+                        p,
+                        dir: Direction::Toward { dx, dy },
+                    }),
+                ],
+            ),
         ] {
             let steps = [steps.as_slice(), &tail].concat();
             let what = format!(

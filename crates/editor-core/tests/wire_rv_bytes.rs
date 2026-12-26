@@ -15,8 +15,8 @@
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Dimension, Formula, LoopProgram, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    VarName,
+    Dimension, Formula, LoopProgram, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramStep, ProgramTarget, VarName,
 };
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
@@ -100,7 +100,26 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         steps.push(ProgramStep::ArcTo(ProgramArcData::End {
             target: target.clone(),
         }));
-        steps.push(ProgramStep::ArcOnto(target.clone()));
+    }
+    let toward = || ProgramDirection::Toward {
+        dx: scl(0.0),
+        dy: scl(1.0),
+    };
+    let angle = || ProgramDirection::Angle(ang(0.75));
+    for target in [
+        ProgramDirectedTarget::Start { dir: angle() },
+        ProgramDirectedTarget::Start { dir: toward() },
+        ProgramDirectedTarget::StartArriving,
+        ProgramDirectedTarget::Point {
+            p: len2([3.0, 0.0]),
+            dir: angle(),
+        },
+        ProgramDirectedTarget::Point {
+            p: len2([3.0, 0.0]),
+            dir: toward(),
+        },
+    ] {
+        steps.push(ProgramStep::ArcOnto(target));
     }
     for spec in every_spec() {
         steps.push(ProgramStep::ArcTo(spec.clone()));

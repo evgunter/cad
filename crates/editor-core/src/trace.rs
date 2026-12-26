@@ -120,7 +120,7 @@ pub enum TraceStepFault {
     /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
-    /// point it finds: a trace target in a tangent arc, an arc onto, a
+    /// point it finds: a trace target in a tangent arc or a
     /// fillet's spec, or a coordinate target in an arc.
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
@@ -324,9 +324,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -344,6 +342,8 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }

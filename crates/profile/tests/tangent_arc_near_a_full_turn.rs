@@ -24,8 +24,8 @@ use crate::common::{tol, try_replay_at};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathError,
+    ProfileError, ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 const ULP: f64 = f64::EPSILON;
@@ -48,8 +48,10 @@ fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64
 fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
         Step::At(p),
-        Step::ArcOnto(Target::Point(a)),
-        Step::Toward { dx: -cx, dy: -cy },
+        Step::ArcOnto(DirectedTarget::Point {
+            p: a,
+            dir: Direction::Toward { dx: -cx, dy: -cy },
+        }),
         Step::LineTo(Target::Start),
     ]
 }

@@ -14,13 +14,15 @@
 //! valid, one loop placed twice resolves to two ids, and a reshape that
 //! changes the prefix refuses it.
 
-use profile::{CoordinateAxis, FormLowered, FormTarget, PieceRole, RoleList, Step, Verb};
+use profile::{
+    CoordinateAxis, FormLowered, FormTarget, PieceRole, RoleList, Step, TargetKind, Verb,
+};
 
 use crate::names::ProfileEdgeRef;
 use crate::node::StepId;
 use crate::program::{
-    LoopProgram, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, StepIdFault,
-    program_index,
+    LoopProgram, ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramStep, ProgramTarget,
+    StepIdFault, program_index,
 };
 
 /// Where a target-taking step ends, value erased: the kernel's target
@@ -126,7 +128,11 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::EllipseTo {
             winding, target, ..
         } => F::EllipseTo(*winding, target_of_program(target)),
-        ProgramStep::ArcOnto(t) => F::ArcOnto(target_of_program(t)),
+        ProgramStep::ArcOnto(t) => F::ArcOnto(match t {
+            ProgramDirectedTarget::Point { .. } => TargetKind::Point,
+            ProgramDirectedTarget::Start { .. } => TargetKind::Start,
+            ProgramDirectedTarget::StartArriving => TargetKind::StartArriving,
+        }),
         ProgramStep::Fillet(_) => F::Fillet,
         ProgramStep::FilletArc { spec, .. } => F::FilletArc(arc_of_program(spec)),
         ProgramStep::ArcFillet { spec, .. } => F::ArcFillet(arc_of_program(spec)),
@@ -181,7 +187,7 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
         F::LineTo(TargetShape::OnTrace) => PenRun::Leg,
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
         // `line_to` a coordinate is erased as the kernel's own step.
-        F::LineTo(t) | F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        F::LineTo(t) | F::EllipseTo(_, t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,

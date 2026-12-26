@@ -1304,9 +1304,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
-        .arc_onto(Start, Tol::witness())
-        .unwrap()
-        .toward(-1.0, 0.0, Tol::witness())
+        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), Tol::witness())
         .unwrap();
 
     // 18. The tangent closer the token SUPPLIES: a `D` whose cap leaves

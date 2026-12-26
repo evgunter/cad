@@ -38,7 +38,7 @@
 //! [`Start`] is a first-class directed-point value — the bound entry.
 //! Using it is closing, structurally: `line_to(Start)`,
 //! `arc_to(Bulge { p: Start, b })`, `.tangent().arc_to(End { p: Start })`,
-//! `arc_onto(Start).toward(dx, dy)`, and the seam fillet
+//! `arc_onto(Start.arrives(toward(dx, dy)))`, and the seam fillet
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
 //! at the back, by the verb that targets `Start` — a leading
@@ -458,7 +458,7 @@ pub use family::{
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
-pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
+pub use onto::{OntoTarget, StartArrives};
 pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
@@ -7394,7 +7394,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
 #[derive(Clone, Copy)]
 enum Departs<T: Real> {
     /// From a point: the leg binds the direction it leaves along.
-    Free(Point2<T>),
+    Free,
     /// From a directed tip: the leg leaves along this direction, and its
     /// own is checked against it.
     Bound(Point2<T>, BoundDeparture<T>),
@@ -7411,15 +7411,6 @@ struct BoundDeparture<T: Real> {
     arriving_arm: Option<T>,
 }
 
-impl<T: Real> Departs<T> {
-    /// Where the leg leaves from.
-    fn at(self) -> Point2<T> {
-        match self {
-            Self::Free(at) | Self::Bound(at, _) => at,
-        }
-    }
-}
-
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     fn tip_pos(&self) -> Result<&PosData<T>, PathError<T>> {
         self.tip.pos.as_ref().ok_or(PathError::UnderdeterminedLeg {
@@ -7431,7 +7422,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     fn departs(&self) -> Result<Departs<T>, PathError<T>> {
         let pos = self.tip_pos()?;
         let Some(bound) = self.tip.ang else {
-            return Ok(Departs::Free(pos.at));
+            return Ok(Departs::Free);
         };
         let arriving_arm = match bound.by {
             DirectionBoundBy::Author => None,
@@ -7788,6 +7779,42 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         })
     }
 
+    /// **A curved leg whose own data fix its departure, to `p`**: the one
+    /// sequence of every such verb. The tip is asked whether a leg may
+    /// leave it before `leg` reads its data, and a bound direction then
+    /// checks the leg ([`Self::leaving_as_bound`]).
+    fn self_aiming_leg_to_point(
+        self,
+        p: Point2<T>,
+        site: &'static str,
+        leg: impl FnOnce(&Self) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let leg = leg(&self)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_point(p, leg, tol)
+    }
+
+    /// [`Self::self_aiming_leg_to_point`], closing at the entry, which
+    /// `leg` is handed. `seam` is what the verb's target said
+    /// ([`seam_joint`]).
+    fn self_aiming_leg_to_start(
+        self,
+        (site, closer): (&'static str, order::Closer),
+        seam: SeamArrival,
+        leg: impl FnOnce(&Self, Point2<T>) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<ClosedLoop<T>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let p = self.core.start_target(closer)?;
+        let leg = leg(&self, p)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_start(p, leg, seam, tol)
+    }
+
     /// **An `arc_to` whose data fix its departure, to `p`**, from any
     /// tip: `arc` is its mode's kernel, from the tip to the end it is
     /// handed. A bound direction checks the leg
@@ -7799,11 +7826,8 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO)?;
-        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_point(p, leg, tol)
+        let leg = |tip: &Self| Self::arc_angles(tip.tip_pos()?.at, p, arc(tip, p)?);
+        self.self_aiming_leg_to_point(p, order::site::ARC_TO, leg, tol)
     }
 
     /// The same leg, closing at the entry. `seam` is what the spec's
@@ -7816,12 +7840,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO_START)?;
-        let p = self.core.start_target(order::Closer::Arc)?;
-        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_start(p, leg, seam, tol)
+        let leg = |tip: &Self, p| Self::arc_angles(tip.tip_pos()?.at, p, arc(tip, p)?);
+        let of = (order::site::ARC_TO_START, order::Closer::Arc);
+        self.self_aiming_leg_to_start(of, seam, leg, tol)
     }
 }
 

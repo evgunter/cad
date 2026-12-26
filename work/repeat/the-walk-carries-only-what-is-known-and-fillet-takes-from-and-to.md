@@ -41,7 +41,7 @@ Builds the rulings recorded in `docs/PATHS-DESIGN.md` §2 by `[ev]` PR 8631 (Ev,
 
   The step table is keyed on the state alone.
 - **Verbs.** `fillet(from, r, to)`, with `Ahead`, replaces `fillet`, `fillet_arc`, `arc_fillet`, `arc_fillet_arc`, `FarEndTo`, `CloseTo` and the arrival binders. Its arrival is `Line::along(dp)`, `Line::ends_at(p, dir)` or `Arc::Center | Radius | Via`. `arc_onto(target, dir)` takes the direction inside the target.
-  - **Removed states:** the arrival and onto states (`RadiusArrival*`, `ViaArrival*`, `ArcOnto*`).
+  - **Removed states:** the arrival states (`RadiusArrival*`, `ViaArrival*`).
   - **Removed refusals:** `ArcLegOnOpenFillet`, `ArcLegOnBoundArrival`, `FarEndAnchorWithoutFillet` and `SeamRetrimsArcFirstSide`.
   - **The seam fillet** `ends_at(StartArrivesTangent)` draws its own straight to the entry vertex.
 - **Checked rows.**

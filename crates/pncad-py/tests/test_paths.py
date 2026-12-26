@@ -46,6 +46,7 @@ from pncad import (
     Sweep,
     VarName,
     Via,
+    angle,
     circle,
     circle_split,
     ellipse,
@@ -55,6 +56,7 @@ from pncad import (
     m,
     rad,
     rectangle,
+    toward,
 )
 
 from placing import against
@@ -771,8 +773,7 @@ class TestTheSeamArrival(unittest.TestCase):
             .line(2 * m)
             .toward(1.0, 0.0)
             .arc_to(End((0.25 * m, 1 * m)))
-            .arc_onto(Start)
-            .toward(-1.0, 0.0)
+            .arc_onto(Start(toward(-1.0, 0.0)))
         )
         self.assertEqual(b.vertex_count, 3)
 
@@ -781,7 +782,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # own direction: undeclared it is a tangent seam and refuses.
         tip = Open.at(ORIGIN).toward(0.0, 1.0).line(2 * m).line_to((1 * m, 2 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto(Start).toward(0.0, 1.0)
+            tip.arc_onto(Start(toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "seam_turn_within_tolerance")
         loop = tip.arc_onto(Start.arrives_tangent())
         self.assertEqual(loop.vertex_count, 3)
@@ -791,13 +792,45 @@ class TestTheSeamArrival(unittest.TestCase):
         # along +x: a tangent departure, refused with its spelling.
         tip = Open.at(ORIGIN).line_to((2 * m, 0 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto((3 * m, 1 * m)).toward(0.0, 1.0)
+            tip.arc_onto(((3 * m, 1 * m), toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
-        landed = tip.arc_onto((3 * m, 2 * m)).toward(0.0, 1.0)
+        landed = tip.arc_onto(((3 * m, 2 * m), toward(0.0, 1.0)))
         self.assertIsInstance(landed, pncad.PathDirectedPoint)
 
-    def test_the_token_spells_itself(self):
+    def test_arc_onto_from_a_bound_direction_checks_its_departure(self):
+        # The same arc with its departure declared: `.tangent()` agrees
+        # with it, a written direction that does not is refused, and one
+        # it reverses is a cusp.
+        end = Open.at(ORIGIN).line_to((2 * m, 0 * m))
+        north = ((3 * m, 1 * m), toward(0.0, 1.0))
+        self.assertIsInstance(end.tangent().arc_onto(north), pncad.PathDirectedPoint)
+        for tip, target, variant in [
+            (end.toward(1.0, 1.0), north, "departure_off_direction"),
+            (end.toward(1.0, -1.0), north, "departure_off_direction"),
+            (end.tangent(), ((3 * m, 1 * m), toward(0.0, -1.0)), "junction_cusp"),
+        ]:
+            with self.assertRaises(pncad.PathError) as caught:
+                tip.arc_onto(target)
+            self.assertEqual(caught.exception.variant, variant)
+
+    def test_the_stadium_closes_on_a_declared_arrival(self):
+        stadium = (
+            Open.at(ORIGIN)
+            .toward(1.0, 0.0)
+            .line(2 * m)
+            .tangent()
+            .arc_to(End((2 * m, 2 * m)))
+            .tangent()
+            .line(2 * m)
+            .tangent()
+            .arc_onto(Start.arrives_tangent())
+        )
+        self.assertEqual(stadium.vertex_count, 4)
+
+    def test_the_targets_spell_themselves(self):
         self.assertEqual(repr(Start.arrives_tangent()), "Start.arrives_tangent()")
+        self.assertEqual(repr(Start(toward(-1, 0))), "Start(toward(-1.0, 0.0))")
+        self.assertEqual(repr(angle(0.5 * rad)), "angle(0.5 * rad)")
 
 
 class TestTheProfileNode(unittest.TestCase):

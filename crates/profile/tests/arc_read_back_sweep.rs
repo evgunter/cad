@@ -27,7 +27,9 @@ test_utils::gated_to![
 use crate::common::{tol, try_replay_at};
 use core::f64::consts::TAU;
 use geom_core::Point2;
-use profile::{ArcData, ArcSide, ArcSweep, PathError, ReplayErrorKind, Step, Target};
+use profile::{
+    ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, PathError, ReplayErrorKind, Step, Target,
+};
 use test_utils::fuzz::Rng;
 
 const ULP: f64 = f64::EPSILON;
@@ -198,8 +200,10 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
             "arc_onto",
             close(vec![
                 Step::At(b),
-                Step::ArcOnto(Target::Point(a)),
-                Step::Toward { dx: -ux, dy: -uy },
+                Step::ArcOnto(DirectedTarget::Point {
+                    p: a,
+                    dir: Direction::Toward { dx: -ux, dy: -uy },
+                }),
             ]),
         ),
         (

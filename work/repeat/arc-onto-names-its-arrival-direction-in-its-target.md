@@ -2,12 +2,13 @@
 id: arc-onto-names-its-arrival-direction-in-its-target
 kind: unit
 title: arc_onto(target, dir) is one step, and is checked where a bearing is bound
-status: dispatched
+status: review
 opened: 2026-12-26
 priority: P1
 cost: M
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 branch: repeat/arc-onto
+pr: 11501
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2a item 6, §2

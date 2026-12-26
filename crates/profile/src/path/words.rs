@@ -392,8 +392,7 @@ impl Close {
             Verb::CloseTo => Some(Self::Itself),
             // An arc already ending at the start waits for its heading.
             Verb::Angle | Verb::Toward => {
-                matches!(state, TipState::ViaArrivalStart | TipState::ArcOntoStart)
-                    .then_some(Self::Itself)
+                (state == TipState::ViaArrivalStart).then_some(Self::Itself)
             }
             Verb::At
             | Verb::Tangent

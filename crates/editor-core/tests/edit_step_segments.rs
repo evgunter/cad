@@ -62,7 +62,7 @@ use editor_core::{
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::{Point2, Vec2};
-use profile::{CanonicalStructure, ProfileStructure, SketchPlane, Step, Target};
+use profile::{CanonicalStructure, DirectedTarget, ProfileStructure, SketchPlane, Step, Target};
 use topo::{Body, EdgeKey, FaceKey};
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
@@ -1216,7 +1216,11 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         | Step::Turn(_) => Claim::Binds,
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
-        Step::LineTo(t) | Step::EllipseTo { target: t, .. } | Step::ArcOnto(t) => of_target(t),
+        Step::LineTo(t) | Step::EllipseTo { target: t, .. } => of_target(t),
+        Step::ArcOnto(t) => match t {
+            DirectedTarget::Point { p, .. } => Claim::EndsAt(*p),
+            DirectedTarget::Start { .. } | DirectedTarget::StartArriving => Claim::Closes,
+        },
         Step::LineToCoordinate { axis, at } => Claim::EndsWhere(*axis, *at),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),

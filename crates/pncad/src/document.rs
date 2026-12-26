@@ -692,8 +692,8 @@ pub use topo::coincidence;
 // the step-edges door reads its records through.
 pub use editor_core::{
     CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepArg,
+    StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense, TraceStepFault,
+    WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };

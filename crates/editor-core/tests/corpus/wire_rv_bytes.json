@@ -268,9 +268,6 @@
           }
         },
         {
-          "ArcOnto": "Start"
-        },
-        {
           "LineTo": "StartArriving"
         },
         {
@@ -279,9 +276,6 @@
               "target": "StartArriving"
             }
           }
-        },
-        {
-          "ArcOnto": "StartArriving"
         },
         {
           "LineTo": {
@@ -329,22 +323,115 @@
         },
         {
           "ArcOnto": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
+            "Start": {
+              "dir": {
+                "Angle": {
+                  "Quantity": {
+                    "value": 0.75,
+                    "dim": "Angle",
+                    "unit": "rad"
+                  }
                 }
               }
-            ]
+            }
+          }
+        },
+        {
+          "ArcOnto": {
+            "Start": {
+              "dir": {
+                "Toward": {
+                  "dx": {
+                    "Quantity": {
+                      "value": 0.0,
+                      "dim": "Scalar",
+                      "unit": ""
+                    }
+                  },
+                  "dy": {
+                    "Quantity": {
+                      "value": 1.0,
+                      "dim": "Scalar",
+                      "unit": ""
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "ArcOnto": "StartArriving"
+        },
+        {
+          "ArcOnto": {
+            "Point": {
+              "p": [
+                {
+                  "Quantity": {
+                    "value": 3.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                {
+                  "Quantity": {
+                    "value": 0.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                }
+              ],
+              "dir": {
+                "Angle": {
+                  "Quantity": {
+                    "value": 0.75,
+                    "dim": "Angle",
+                    "unit": "rad"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "ArcOnto": {
+            "Point": {
+              "p": [
+                {
+                  "Quantity": {
+                    "value": 3.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                {
+                  "Quantity": {
+                    "value": 0.0,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                }
+              ],
+              "dir": {
+                "Toward": {
+                  "dx": {
+                    "Quantity": {
+                      "value": 0.0,
+                      "dim": "Scalar",
+                      "unit": ""
+                    }
+                  },
+                  "dy": {
+                    "Quantity": {
+                      "value": 1.0,
+                      "dim": "Scalar",
+                      "unit": ""
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         {

@@ -179,7 +179,7 @@ macro_rules! tag_projections {
         fn $read:ident(&$payload:ident);
     ) => {
         $(#[doc = $tdoc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum $tag {
             $(
                 #[doc = concat!("The tag of [`", stringify!($payload), "::", stringify!($name), "`].")]
@@ -295,6 +295,89 @@ target_forms! {
     /// second declaration is ever ruled, the variant grows a payload
     /// then, additively, exactly as this one arrived.
     form StartArriving
+}
+
+/// **A direction as a step's data write it**: an angle from the
+/// profile's +x, or a ray by its components, whose ratio alone is read.
+/// Both forms are kept, since the ray of an angle carries the rounding of
+/// its sine and cosine and a written ray none (PATHS-DESIGN §2a item 5).
+#[derive(Clone, Copy, Debug)]
+pub enum Direction<T: Real> {
+    /// [`angle`]`(θ)`, in radians.
+    Angle(T),
+    /// [`toward`]`(dx, dy)`.
+    Toward {
+        /// x component.
+        dx: T,
+        /// y component.
+        dy: T,
+    },
+}
+
+/// The direction at `theta` radians from the profile's +x.
+#[must_use]
+pub fn angle<T: Real>(theta: T) -> Direction<T> {
+    Direction::Angle(theta)
+}
+
+/// The direction of the ray `(dx, dy)`, kept exactly.
+#[must_use]
+pub fn toward<T: Real>(dx: T, dy: T) -> Direction<T> {
+    Direction::Toward { dx, dy }
+}
+
+impl<T: Decide> Direction<T> {
+    /// The unit ray, as the director of the same form binds it.
+    pub(super) fn ray(self, tol: Tol) -> Result<super::UnitVec2<T>, PathError<T>> {
+        match self {
+            Self::Angle(theta) => Ok(super::UnitVec2::of_angle(theta)),
+            Self::Toward { dx, dy } => super::unit_from_components(dx, dy, tol),
+        }
+    }
+}
+
+/// **Where `arc_onto` ends and the direction it arrives along**: a
+/// [`Target`] of the same three forms, with the direction its form leaves
+/// open.
+#[derive(Clone, Copy, Debug)]
+pub enum DirectedTarget<T: Real> {
+    /// An authored point, arrived at along `dir`.
+    Point {
+        /// The point.
+        p: Point2<T>,
+        /// The direction the arc arrives along.
+        dir: Direction<T>,
+    },
+    /// The entry, arrived at along `dir`: this step closes the loop, and
+    /// the seam is classified.
+    Start {
+        /// The direction the arc arrives along.
+        dir: Direction<T>,
+    },
+    /// The entry, arrived at along its own direction: this step closes the
+    /// loop, and the seam's joint is constructed tangent.
+    StartArriving,
+}
+
+impl<T: Real> DirectedTarget<T> {
+    /// Which form this target names.
+    #[must_use]
+    pub fn kind(&self) -> TargetKind {
+        match self {
+            Self::Point { .. } => TargetKind::Point,
+            Self::Start { .. } => TargetKind::Start,
+            Self::StartArriving => TargetKind::StartArriving,
+        }
+    }
+
+    /// The direction it writes, `None` where it takes `Start`'s own.
+    #[must_use]
+    pub fn dir(&self) -> Option<Direction<T>> {
+        match *self {
+            Self::Point { dir, .. } | Self::Start { dir } => Some(dir),
+            Self::StartArriving => None,
+        }
+    }
 }
 
 impl<T: Real> ArcData<T> {
@@ -990,29 +1073,6 @@ transition_table! {
                 ViaArrivalStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
             }
         }
-        row {
-            /// Names the arc's end tangent as an angle; the arc lands at its
-            /// target.
-            on [T: Decide] super::ArcOnto<T>;
-            fn angle [(self, theta: T, tol: Tol)
-                -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
-            }
-            arms {
-                ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.angle(theta, tol)?))),
-            }
-        }
-        row {
-            /// Names the closing arc's end tangent as an angle; the seam is
-            /// classified.
-            on [T: Decide] super::ArcOntoStart<T>;
-            fn angle [(self, theta: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
-            }
-            arms {
-                ArcOntoStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
-            }
-        }
     }
 
     #[doc = " Spelled `.toward(dx, dy)`; only the components' ratio is read."]
@@ -1122,31 +1182,6 @@ transition_table! {
             }
             arms {
                 ViaArrivalStart(p0) => Ok(Applied::Closed(p0.toward(dx, dy, tol)?)),
-            }
-        }
-        row {
-            /// Names the arc's end tangent as exact components; the arc lands
-            /// at its target.
-            on [T: Decide] super::ArcOnto<T>;
-            fn toward [(self, dx: T, dy: T, tol: Tol)
-                -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
-            }
-            arms {
-                ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.toward(dx, dy, tol)?))),
-            }
-        }
-        row {
-            /// Names the closing arc's end tangent as exact components; the
-            /// seam is classified.
-            on [T: Decide] super::ArcOntoStart<T>;
-            fn toward [(self, dx: T, dy: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
-            }
-            arms {
-                ArcOntoStart(p0) => Ok(Applied::Closed(p0.toward(dx, dy, tol)?)),
             }
         }
     }
@@ -1487,16 +1522,15 @@ transition_table! {
     }
 
     #[doc = " Spelled `arc_onto(target)`: the mirror of `arc_to(End { p })`."]
-    verb ArcOnto(Target<T>) = "arc_onto"
-        means "Draws the arc to a point whose arrival direction is the director written next."
+    verb ArcOnto(DirectedTarget<T>) = "arc_onto"
+        means "Draws the arc to a point that arrives there along a given direction" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// **The arc known by how it ARRIVES** (PATHS-DESIGN §2a item 6):
-            /// `arc_onto(p)` and `arc_onto(Start)` hold the target and await
-            /// ONE director (`.angle(θ)` / `.toward(dx, dy)`), which names the
-            /// arc's end tangent; `arc_onto(Start.arrives_tangent())` takes
-            /// `Start`'s own direction and closes at the verb, the seam's
-            /// joint constructed.
+            /// `arc_onto((p, dir))` ends at `p` along `dir`, a
+            /// [`Direction`]; `arc_onto(Start.arrives(dir))` closes, the seam
+            /// classified; `arc_onto(Start.arrives_tangent())` closes along
+            /// `Start`'s own direction, the seam's joint constructed.
             ///
             /// The departure is DERIVED — the arrival reflected across the
             /// chord — and on a leg end it is junction-checked like any arc
@@ -1508,12 +1542,35 @@ transition_table! {
             /// [`PathError::DegenerateArcChord`]. On a fillet arrival's
             /// bare anchor it refuses [`PathError::ArcLegOnOpenFillet`].
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn arc_onto [<Tgt: super::OntoTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
-                <Tgt as super::OntoTarget<T, F>>::onto_from(self, target, tol)
+            fn arc_onto [<Tgt: super::OntoTarget<T, F, NoAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
+                <Tgt as super::OntoTarget<T, F, NoAng>>::onto_from(self, target, tol)
             }
             arms {
                 PlainPoint(p0) => do_arc_onto(p0, target, tol),
                 DirectedPoint(p0) => do_arc_onto(p0, target, tol),
+            }
+        }
+        row {
+            /// **The same arc from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the derived departure must be the
+            /// direction that `.tangent()`, `.cusp()`, `.turn(δ)`,
+            /// `.angle(θ)` or `.toward(dx, dy)` bound, as `arc_to`'s
+            /// self-aiming modes are held to it. So an arc may be declared
+            /// tangent at both ends,
+            /// `.tangent().arc_onto(Start.arrives_tangent())`: its arrival
+            /// is constructed and its departure checked.
+            ///
+            /// Refusals, beside the point row's: a departure off the
+            /// direction ([`PathError::DepartureOffDirection`]), one in its
+            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
+            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn arc_onto [<Tgt: super::OntoTarget<T, F, HasAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
+                <Tgt as super::OntoTarget<T, F, HasAng>>::onto_from(self, target, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_arc_onto(p0, target, tol),
+                DirectedIncoming(p0) => do_arc_onto(p0, target, tol),
             }
         }
     }
@@ -2353,6 +2410,28 @@ impl<T: Real> Target<T> {
     }
 }
 
+impl<T: Real> DirectedTarget<T> {
+    /// [`Target::fixture_at`], for a target with a direction.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> DirectedTarget<U> {
+        let ray = |dir| match dir {
+            Direction::Angle(theta) => Direction::Angle(f(theta)),
+            Direction::Toward { dx, dy } => Direction::Toward {
+                dx: f(dx),
+                dy: f(dy),
+            },
+        };
+        match *self {
+            Self::Point { p, dir } => DirectedTarget::Point {
+                p: p.map(&f),
+                dir: ray(dir),
+            },
+            Self::Start { dir } => DirectedTarget::Start { dir: ray(dir) },
+            Self::StartArriving => DirectedTarget::StartArriving,
+        }
+    }
+}
+
 impl<T: Real> ArcData<T> {
     /// The same arc spec at another scalar — [`Step::fixture_at`]'s
     /// rung for the spec an arc verb carries. The mode, winding and
@@ -2462,11 +2541,6 @@ pub enum TipState {
     ViaArrival,
     /// **§2c**: a `Via` CLOSE awaiting its director.
     ViaArrivalStart,
-    /// `arc_onto(p)` awaiting the director that names its end tangent.
-    ArcOnto,
-    /// `arc_onto(Start)` awaiting the director that names its end
-    /// tangent.
-    ArcOntoStart,
     /// The loop is closed; no verb may follow.
     Closed,
 }
@@ -2488,8 +2562,6 @@ impl TipState {
             Self::RadiusArrivalDir => "RadiusArrivalDir",
             Self::ViaArrival => "ViaArrival",
             Self::ViaArrivalStart => "ViaArrivalStart",
-            Self::ArcOnto => "ArcOnto",
-            Self::ArcOntoStart => "ArcOntoStart",
             Self::Closed => "Closed",
         }
     }
@@ -2524,8 +2596,6 @@ impl TipState {
             | Self::RadiusArrivalDir
             | Self::ViaArrival
             | Self::ViaArrivalStart
-            | Self::ArcOnto
-            | Self::ArcOntoStart
             | Self::Closed => PenAt::NoPen,
         }
     }
@@ -2928,8 +2998,6 @@ enum DynTip<T: Real> {
     RadiusArrivalDir(super::family::RadiusArrivalDir<T>),
     ViaArrival(super::family::ViaArrival<T>),
     ViaArrivalStart(super::family::ViaArrivalStart<T>),
-    ArcOnto(super::ArcOnto<T>),
-    ArcOntoStart(super::ArcOntoStart<T>),
 }
 
 impl<T: Real> DynTip<T> {
@@ -2947,8 +3015,6 @@ impl<T: Real> DynTip<T> {
             DynTip::RadiusArrivalDir(_) => TipState::RadiusArrivalDir,
             DynTip::ViaArrival(_) => TipState::ViaArrival,
             DynTip::ViaArrivalStart(_) => TipState::ViaArrivalStart,
-            DynTip::ArcOnto(_) => TipState::ArcOnto,
-            DynTip::ArcOntoStart(_) => TipState::ArcOntoStart,
         }
     }
 
@@ -2967,8 +3033,6 @@ impl<T: Real> DynTip<T> {
             DynTip::RadiusArrivalDir(p) => p.core(),
             DynTip::ViaArrival(p) => p.core(),
             DynTip::ViaArrivalStart(p) => p.core(),
-            DynTip::ArcOnto(p) => p.core(),
-            DynTip::ArcOntoStart(p) => p.core(),
         })
     }
 }
@@ -3050,15 +3114,26 @@ fn do_ellipse_to<T: Decide, F: Flavor, A>(
     }
 }
 
-fn do_arc_onto<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, NoAng>,
-    t: Target<T>,
+fn do_arc_onto<T: Decide, F: Flavor, A>(
+    path: PartialPath<T, HasPos<F>, A>,
+    t: DirectedTarget<T>,
     tol: Tol,
 ) -> Applying<T> {
+    use super::OntoTarget;
     match t {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::ArcOnto(p.arc_onto(q, tol)?))),
-        Target::Start => Ok(Applied::Tip(DynTip::ArcOntoStart(p.arc_onto(Start, tol)?))),
-        Target::StartArriving => Ok(Applied::Closed(p.arc_onto(Start.arrives_tangent(), tol)?)),
+        DirectedTarget::Point { p, dir } => Ok(Applied::Tip(DynTip::DirectedPoint(
+            OntoTarget::onto_from(path, (p, dir), tol)?,
+        ))),
+        DirectedTarget::Start { dir } => Ok(Applied::Closed(OntoTarget::onto_from(
+            path,
+            Start.arrives(dir),
+            tol,
+        )?)),
+        DirectedTarget::StartArriving => Ok(Applied::Closed(OntoTarget::onto_from(
+            path,
+            Start.arrives_tangent(),
+            tol,
+        )?)),
     }
 }
 
@@ -3809,9 +3884,7 @@ pub fn pen<T: ArcCarrierScalar>(
         | DynTip::RadiusArrivalAt(_)
         | DynTip::RadiusArrivalDir(_)
         | DynTip::ViaArrival(_)
-        | DynTip::ViaArrivalStart(_)
-        | DynTip::ArcOnto(_)
-        | DynTip::ArcOntoStart(_) => None,
+        | DynTip::ViaArrivalStart(_) => None,
     })
 }
 

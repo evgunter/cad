@@ -54,8 +54,8 @@ use editor_core::{
 use geom_core::{Interval, Point2, Tol};
 use profile::path::prefix::{Short, read_loop, read_path};
 use profile::{
-    ArcData, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, ProfileError, ReplayErrorKind,
-    SketchPlane, Step, Target, Vocabulary, chain_shape,
+    ArcData, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction,
+    ProfileError, ReplayErrorKind, SketchPlane, Step, Target, Vocabulary, chain_shape,
 };
 use test_utils::fuzz::Rng;
 
@@ -69,6 +69,22 @@ fn target(r: &mut Rng) -> Target<f64> {
         0 => Target::Start,
         1 => Target::StartArriving,
         _ => Target::Point(point(r)),
+    }
+}
+
+/// [`target`], with a direction it is arrived at along.
+fn directed(r: &mut Rng) -> DirectedTarget<f64> {
+    let dir = match r.below(2) {
+        0 => Direction::Angle((r.below(8) as f64) * core::f64::consts::FRAC_PI_4),
+        _ => Direction::Toward {
+            dx: r.below(3) as f64 - 1.0,
+            dy: r.below(3) as f64 - 0.5,
+        },
+    };
+    match target(r) {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
     }
 }
 
@@ -122,7 +138,7 @@ fn any_recorded(r: &mut Rng) -> Step<f64> {
         6 => Step::Line(r.range(0.5, 5.0)),
         7..=10 => Step::LineTo(target(r)),
         11 => Step::ArcTo(ArcData::End { target: target(r) }),
-        12 => Step::ArcOnto(target(r)),
+        12 => Step::ArcOnto(directed(r)),
         13 => Step::ArcTo(arc(r)),
         14 => Step::Fillet { radius },
         15 => Step::FilletArc {
@@ -599,7 +615,7 @@ fn ends(path: bool) -> Vec<Step<f64>> {
                 target: Target::Start,
                 b: 0.4,
             }),
-            Step::ArcOnto(Target::StartArriving),
+            Step::ArcOnto(DirectedTarget::StartArriving),
         ]);
     }
     ends.extend([Step::Line(1.5), Step::Line(20.0), Step::Tangent]);
@@ -653,14 +669,14 @@ fn ended(path: bool, steps: &[Step<f64>], deep: usize) -> Option<Vec<Step<f64>>>
     None
 }
 
-/// Whether `steps` hold a fillet or an arc onto a point that is not drawn
-/// yet: the side it waits for may be one that no value of it can take.
+/// Whether `steps` hold a fillet that is not drawn yet: the side it waits
+/// for may be one that no value of it can take.
 fn waits(path: bool, steps: &[Step<f64>]) -> bool {
     let drawn = short(path, steps)
         .and_then(|short| short.prefix)
         .map_or(0, |prefix| prefix.steps);
     (1..).zip(steps).any(|(end, step)| match step {
-        Step::Fillet { .. } | Step::FilletArc { .. } | Step::ArcOnto(_) => end > drawn,
+        Step::Fillet { .. } | Step::FilletArc { .. } => end > drawn,
         // The last step drawn may be one of these by its arc alone.
         Step::ArcFillet { .. } | Step::ArcFilletArc { .. } => end >= drawn,
         _ => false,
