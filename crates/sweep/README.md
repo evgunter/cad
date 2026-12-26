@@ -346,6 +346,9 @@ kind is asked for there.
   one plane are one face, and their seams on one line one edge, and a
   strut that cuts a flat side leaves no seam there. The loft
   reads no pair itself; `Lofted::closing_merge` reports what was glued.
+  Edges are read for a turn first ("A seam that turns", above). Two planes
+  meet at one angle all along, so only an edge beside a net can turn, and a
+  turn's vertex is one that no merge takes.
 - *Not yet*: a cylinder or a cone
   (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`).
 

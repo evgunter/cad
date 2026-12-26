@@ -4544,17 +4544,16 @@ fn of_attachment(
 }
 
 /// Whether the attachment gate refused a plane-spline intersection because
-/// it holds no certificate for the pair at this scalar, which says nothing
-/// of the edge.
-const fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
+/// the plane's numbers have width at this scalar
+/// ([`geom_brep::PlaneNurbsRefusal::partner_has_width`]). The gate has then
+/// read the carrier on both surfaces, and refused nothing of the edge.
+fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
     matches!(
         cause,
         crate::euler::EulerOpError::DescriptionUncertified {
-            error: geom_brep::CertifyError::PlaneNurbs(
-                geom_brep::PlaneNurbsRefusal::Unsupported { .. }
-            ),
+            error: geom_brep::CertifyError::PlaneNurbs(refusal),
             ..
-        }
+        } if refusal.partner_has_width()
     )
 }
 
@@ -4570,8 +4569,9 @@ const fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
 /// cannot give it another: beside a spline face with no spline lane to
 /// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
 /// a dual), or
-/// transverse where the gate holds no certificate for the pair's
-/// intersection ([`no_certificate_here`], an enclosure). `skipped` is
+/// transverse where the gate read the edge on both faces and holds no
+/// certificate that they cross along it alone ([`no_certificate_here`], an
+/// enclosure). A certificate that is read and fails refuses. `skipped` is
 /// the merge stage's record of the groups it left unglued. The boolean's
 /// minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
