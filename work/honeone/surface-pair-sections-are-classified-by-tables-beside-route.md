@@ -6,8 +6,7 @@ status: parked
 opened: 2026-10-14
 priority: P1
 cost: H
-design: true
-blocked_on: [10986, 10418, 10890]
+blocked_on: [10418, 11236]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -84,3 +83,9 @@ Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`. Where it 
 - **Left, smaller:** the certificate's own cone × sphere, `Elsewhere` cone × cone and coaxial cone × torus count; `chord_join`'s plane × sphere and plane × cylinder; `offset_axial`'s two mints by name.
 - `route` and `pair_section`'s `arm` are two kind tables (`sect/the-c5-kind-dispatch-is-spelled-twice`).
 - **The design question** is the extent's, shared with `carrier-coincidence-is-decided-by-seven-readings`. The build then waits on PRs 10418 and 10890.
+
+## 2026-12-26: the design question is answered (PR 10986)
+
+Ev approved `[one-way.region]` (how a pair's section is chosen, once in an operation, over where the pair's faces can meet, and held) and C5's lane choice (in the band, where only the formula is in question, the exact curve). PR 10890 is merged.
+
+SECTCONE's PR 11236 builds plane × cone over the pair's own region inside the Boolean, retires the join's second reading, and files rows for the chord, the sectors, the guard and the other arms. Those rows hold that much of this one. What is left here once it lands: `offset_derive` and `replace_face::pair_over_its_span` outside the Boolean, the lane choice in band (it needs PR 10418's open conic), and the smaller sites listed above. Re-cut this row then.

@@ -2,11 +2,12 @@
 id: k-lint-csv-header-unpinned-against-five-producers
 kind: issue
 title: k-lint's EXPECTED_HEADER is hand-copied at five producer sites with no pin in either direction
-status: open
+status: dispatched
 opened: 2026-09-07
 refs: [2115, 1642]
 priority: P4
 cost: E
+branch: embedsmooth/quick-instrtools
 ---
 
 
