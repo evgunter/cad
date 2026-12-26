@@ -28,7 +28,9 @@ impl<T: Real> Surface<T> {
     /// no spine, the sheet's about the spine `|R|`, which holds its whole
     /// revolved circle; along a unit `e` in a unit orthogonal frame the
     /// support is `c·e + R·|e⊥| + r`), which lies at its level about its
-    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a spline's control net (the
+    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a
+    /// spheroid's lies in the solid cylinder about its axis of its
+    /// equatorial radius between its poles, a bound that states no level; a spline's control net (the
     /// fit's, for an approximating surface).
     ///
     /// # Errors
@@ -47,6 +49,16 @@ impl<T: Real> Surface<T> {
             }
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
+            }
+            Surface::Spheroid { frame, radii } => {
+                let c = radii.polar_radius();
+                Cover::slab(
+                    frame.origin(),
+                    frame.axis_unit(),
+                    radii.equatorial_radius(),
+                    ParamWindow::new(-c, c),
+                )
+                .ok_or_else(|| refuse(Unknown::NonFinite))
             }
             Surface::Torus { frame, ring } => {
                 let major_radius = ring.major_radius();
@@ -81,6 +93,9 @@ impl<T: Real> Surface<T> {
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spheroid's is its whole carrier's ([`Self::cover`]): no piece
+    ///   reads a stretched patch, so it does not narrow with the
+    ///   rectangle.
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -127,7 +142,7 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 
@@ -156,7 +171,8 @@ impl<T: Real> Surface<T> {
     ///   points reach it.
     ///
     /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
-    /// cone, whose distance from its axis grows along each generator,
+    /// cone, whose distance from its axis grows along each generator, a
+    /// spheroid, whose distance from its centre does along its meridian,
     /// and a spline), and for a datum that is not a finite number.
     #[must_use]
     pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
@@ -176,6 +192,7 @@ impl<T: Real> Surface<T> {
             }
             Surface::Plane { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
         }
@@ -195,6 +212,7 @@ impl<T: Real> Surface<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => return false,
         };
@@ -235,6 +253,7 @@ impl<T: Real> Surface<T> {
                 Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
             }
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -411,6 +430,25 @@ impl<T: SpanLocate> Curve3<T> {
     }
 }
 
+impl<T: SpanLocate> Curve3<T> {
+    /// **A spline's own nets over `window`, from its low end to its high
+    /// one**, over the pieces [`Self::cover_over`] reads: each a control net
+    /// whose first and last points are the piece's ends and whose hull holds
+    /// it. A reader of the curve at one of its ends, which the hull of them
+    /// all holds, finds the net that leaves that end first or last.
+    ///
+    /// `None` for a carrier that is no spline, and where a piece has no net.
+    pub fn spline_nets(&self, window: ParamWindow<T>) -> Option<Vec<Vec<Point3<T>>>> {
+        match self {
+            Curve3::Nurbs(spline) => nets_over(spline, window),
+            Curve3::Periodic(p) => nets_over(&p.clamped_view((window.lo, window.hi)).ok()?, window),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
+        }
+    }
+}
+
 /// **A spline's pieces over `window`, hulled**: what
 /// [`Curve3::cover_over`] meets a spline's whole net with. The window
 /// is cut in [`SPLINE_PIECES`], each piece's nets over it: a refusal
@@ -426,7 +464,21 @@ fn spline_pieces<T: SpanLocate>(
     window: ParamWindow<T>,
     entity: Entity,
 ) -> Covered<T> {
-    let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
+    nets_over(spline, window)
+        .and_then(|nets| {
+            nets.into_iter()
+                .map(Cover::net)
+                .reduce(|a, b| Some(a?.hull(b?)))
+                .flatten()
+        })
+        .ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
+}
+
+/// The nets [`spline_pieces`] hulls, in the window's order.
+fn nets_over<T: SpanLocate>(
+    spline: &crate::NurbsCurve3<T>,
+    window: ParamWindow<T>,
+) -> Option<Vec<Vec<Point3<T>>>> {
     let ends = window.lo.point_value().zip(window.hi.point_value());
     let end = |k: u32| {
         let (lo, hi) = ends?;
@@ -442,17 +494,10 @@ fn spline_pieces<T: SpanLocate>(
             }
         })
     };
-    (0..SPLINE_PIECES)
+    let pieces = (0..SPLINE_PIECES)
         .map(|k| piece_nets(spline, (end(k)?, end(k + 1)?)))
-        .collect::<Option<Vec<_>>>()
-        .and_then(|nets| {
-            nets.into_iter()
-                .flatten()
-                .map(Cover::net)
-                .reduce(|a, b| Some(a?.hull(b?)))
-                .flatten()
-        })
-        .ok_or_else(non_finite)
+        .collect::<Option<Vec<_>>>()?;
+    Some(pieces.into_iter().flatten().collect())
 }
 
 /// **A spline's pieces over the window between `a` and `b`** (either
