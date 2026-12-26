@@ -5,7 +5,7 @@ title: A round leg on a path runs by its circle's own sweep, where a checked arc
 status: open
 opened: 2026-12-26
 priority: P3
-cost: S
+cost: E
 ---
 
 
