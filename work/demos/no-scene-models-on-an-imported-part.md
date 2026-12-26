@@ -55,7 +55,8 @@ with its own case.
 A face's plane, and a hole's axis, radius and side, are read by
 `topo::face_normal`. The refusals and frictions are rows:
 
-- the slot: `work/export/spiric-step-spline-bound-is-second-order.md`;
+- the slot: `work/export/spiric-step-spline-bound-is-second-order.md`, closed
+  the same day by a new spline, on which the slot was not tried again;
 - the rod: `work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`;
 - `min_separation`, and the clearance question between two bodies:
   `work/clear/two-bodies-outside-a-document-have-no-clearance-door.md`;

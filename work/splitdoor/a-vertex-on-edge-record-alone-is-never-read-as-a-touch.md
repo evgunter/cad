@@ -2,11 +2,12 @@
 id: a-vertex-on-edge-record-alone-is-never-read-as-a-touch
 kind: issue
 title: A cross-solid vertex-on-edge record is read only when another meeting at its point is, so a pair whose one meeting is such a record can clear at the gate unread
-status: open
+status: dispatched
 opened: 2026-10-19
-priority: P2
+priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread]
+branch: splitdoor/edge-records-are-read
 ---
 
 Filed by RESTREAD's link-reading lane (branch `restread/link-touch-reading`).
@@ -37,3 +38,11 @@ the D10 hold's ground (`declared-only-meetings-clear-at-the-census-gate-unread`)
 not the census's touch reading.
 
 Moved from `work/contacthold/` to `work/atrest/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. A special case of `declared-only-meetings-clear-at-the-census-gate-unread`; filed beside it.
+
+## Taken by SPLITDOOR, P1 (2026-12-26)
+
+Moved from `work/atrest/`, id unchanged. The step that `main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6` waits for rests on the sides being read at a touch, and here they are not, so that row is parked on this one and this one has its band.
+
+**Bodies show the hole on main's reading.** A frustum sunk up to 0.7 m into a prism, its edges through the prism's corners or across its sides, and its three touches on record as vertex–edge or edge–edge: tier 3′ answers `Ok(())` where the corners stand exactly on the edges (846 of 969 drawn). The records are supplied by hand; no operation is known to build such a body. They are in `crates/topo/src/census/pierce_beside_touch.rs` on `splitdoor/pierce-beside-a-touch`.
+
+**The scope is every kind of record that names an edge**: vertex–edge, edge–edge and edge–face, by one rule. A record licenses a coincidence and never a side (C2; Ev, PR 3422, decision 1), so the sides at each are read. The rest of `declared-only-meetings-clear-at-the-census-gate-unread` stays with ATREST.
