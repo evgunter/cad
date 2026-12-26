@@ -1140,14 +1140,16 @@ impl AsNow {
                     covers: Covers::Only(bodies),
                     ..shown.clone()
                 };
-                let others = ReadBody {
-                    covers: shown.covers.without(&shown.bodies_of(doc, MemberAt(at))),
-                    ..shown.clone()
-                };
                 let read = (read.read, body);
                 self.meets(doc, read, Some(of_it), alone.kept, &mut entries);
-                if crate::lists::holds_a_body(doc, &others) {
-                    next.push_front(entry.leaving_out(key));
+                // Read again only without it, so that the walk ends.
+                let others = entry.leaving_out(key);
+                let holds = |shown: ReadBody| {
+                    let gone = shown.bodies_of(doc, MemberAt(at)).is_empty();
+                    gone && crate::lists::holds_a_body(doc, &shown)
+                };
+                if others.shown(doc, list).is_some_and(holds) {
+                    next.push_front(others);
                 }
                 continue;
             }
