@@ -508,7 +508,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             geom::Surface::Cone(cone) => cone.held_frame(),
             _ => unreachable!("matched a torus or a cone above"),
         };
-        let seam = seam_margin(&out.body, *band, frame);
+        let seam = seam_margin(&out.body, *band, &frame);
         assert!(
             seam > 1e-6,
             "{what}: the band's chart seam lies outside the face's turn, got a margin of {seam}"
