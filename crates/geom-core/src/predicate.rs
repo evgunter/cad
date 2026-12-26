@@ -4149,6 +4149,7 @@ pub struct Indeterminate {
     pub band: Band,
     /// The named predicate being decided. `None` where no decision was made
     /// under a name.
+    #[deprecated(note = "PREDFIELD")]
     pub predicate: Option<crate::Predicate>,
 }
 
