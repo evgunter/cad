@@ -107,7 +107,7 @@ fn step(b: &B) -> Result<B, String> {
     match quiet(|| import_step(&t, &step_import::ImportOptions::default(), Tol::witness()))? {
         Ok(StepImport::Solid { body, .. }) => Ok(body),
         Ok(_) => Err("import: not one solid".into()),
-        Err(e) => Err(format!("import: {}", cut(&format!("{}", e.render()), 300))),
+        Err(e) => Err(format!("import: {}", cut(&format!("{}", e.render()), 900))),
     }
 }
 fn open(b: &B, f: &[FaceKey], t: f64) -> Result<B, String> {
@@ -230,6 +230,7 @@ fn main() {
         Some("fixed") => fixed(),
         Some("poly") => polys(num(2, 1), num(3, 200) as usize, num(4, 0) != 0),
         Some("more") => more(),
+        Some("near") => near(),
         Some("bosses") => bosses(num(2, 1), num(3, 200) as usize, num(4, 0)),
         Some("wedges") => wedges(num(2, 1), num(3, 200) as usize, num(4, 0)),
         Some("use") => usable(),
@@ -499,7 +500,7 @@ impl S {
     fn body(&self, z: (f64, f64)) -> B { match self { S::Disc(c, r) => rod(c.0, c.1, *r, z), S::Poly(o) => poly(o, z) } }
 }
 fn union_area(s: &[S]) -> f64 {
-    let n = 40_000; let (lo, hi) = (-60., 120.); let h = (hi - lo) / n as f64; let mut a = 0.;
+    let n = 400_000; let (lo, hi) = (-60., 120.); let h = (hi - lo) / n as f64; let mut a = 0.;
     for i in 0..n { let y = lo + (i as f64 + 0.5) * h; let mut v: Vec<_> = s.iter().filter_map(|s| s.at(y)).collect(); v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut e = f64::MIN; for (p, q) in v { a += (q - p.max(e)).max(0.) * h; e = e.max(q); } }
     a
@@ -541,7 +542,7 @@ fn bosses(seed: u64, n: usize, mode: u64) {
                 let mut r = judge(&c, None, Some((&mem, [[-15., -20., -1.], [75., 60., 31.]])), &mut rng, 2e-5, 1500);
                 if let Ok((v, _)) = volume(&c) { if (v - want).abs() > 2e-5 * want { r = format!("BAD VOL {v} want {want} {r}"); } }
                 if let Ok(m) = mesh_of(&c, 2e-5) { let k = covers(&m, 2, h, -20., 80., 0.4); if k > 1 { r = format!("BAD OVERLAP {k} faces over one place {r}"); } }
-                if mode & 2 == 2 { match step(&c) { Err(e) => r = format!("BAD STEP {e} {r}"), Ok(z) => if let (Ok((a, _)), Ok((b, _))) = (volume(&z), volume(&c)) { if (a - b).abs() > 1e-5 * b { r = format!("BAD STEPVOL {a} {b}"); } } } }
+                if mode & 2 == 2 { match step(&c) { Err(e) => r = format!("BAD STEP operand {:?} {} {r}", step(&b).map(|_| ()), &e[e.len().saturating_sub(120)..]), Ok(z) => if let (Ok((a, _)), Ok((b, _))) = (volume(&z), volume(&c)) { if (a - b).abs() > 1e-5 * b { r = format!("BAD STEPVOL {a} {b}"); } } } }
                 tab.add(&if r.starts_with("ok") { "OK".to_string() } else { cut(&short(&r), 200) }, &format!("{ex} :: {}", cut(&r, 400)));
             }
         }
@@ -642,4 +643,25 @@ fn timed() {
         for _ in 0..60 { let s = std::time::Instant::now(); let k = open(b, &f, 2.); v.push(s.elapsed().as_secs_f64() * 1e3); r = match k { Ok(_) => "ok".into(), Err(e) => cut(&e, 60) }; }
         v.sort_by(f64::total_cmp); println!("{what}: median {:.3} ms, least {:.3} ms ({r})", v[30], v[0]);
     }
+}
+
+/// Holes and pads close to a wall that rises, closer than the wall is thick,
+/// and a T that is one plane twice.
+fn near() {
+    let rng = &mut Rng(3); use core::f64::consts::PI;
+    for d in [2.5, 2., 1.99, 1.5, 1., 0.5, 0.1] { for via in [false, true] { for t in [1., 2.] {
+        let b = with(&blk([0., 0., 0.], [60., 40., 10.]), &blk([0., 0., 0.], [15., 40., 30.])).and_then(|b| less(&b, &rod(15. + d + 4., 20., 4., (-5., 15.))));
+        let b = if via { b.and_then(|b| step(&b)) } else { b };
+        let b = match b { Ok(b) => b, Err(e) => { println!("operand {e}"); continue } };
+        let f = faces_at(&b, [55., 5., 10.]);
+        // the hollow's own hole, less what of it lies under the wall past the wall's inner side, at the leg above
+        let hol = (60. - 2. * t) * (40. - 2. * t) * (10. - t) + (15. - 2. * t) * (40. - 2. * t) * (20. - t) - PI * f64::powi(4. + t, 2) * (10. - t);
+        let want = 24_000. + 12_000. - PI * 160. - hol;
+        println!("hole {d} from a rising wall, step {via}, t {t}: {}", match open(&b, &f, t) { Ok(k) => { let c = mesh_of(&k, 1e-5).map(|m| covers(&m, 2, 10., 0., 60., 0.25)); format!("over one place {c:?} {}", judge(&k, Some(want), None, rng, 1e-5, 0)) } Err(e) => format!("REFUSED {e}") });
+    } } }
+    // the same T: drawn, joined from two bars, read back
+    let bar = blk([0., 0., 0.], [60., 15., 20.]); let stem = blk([20., -30., 0.], [40., 5., 20.]);
+    if let Ok(b) = with(&bar, &stem) { for (what, b) in [("joined", Ok(b.clone())), ("joined and read back", step(&b))] { let Ok(b) = b else { println!("{what}: no operand"); continue };
+        let (l, r) = (faces_at(&b, [10., 0., 9.]), faces_at(&b, [50., 0., 9.])); let both = [l.clone(), r.clone()].concat();
+        for (w, f) in [("left", l), ("right", r), ("both", both)] { println!("T {what}, {w}: {}", match open(&b, &f, 2.) { Ok(k) => judge(&k, None, None, rng, 1e-5, 0), Err(e) => format!("REFUSED {e}") }); } } }
 }
