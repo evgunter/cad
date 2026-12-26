@@ -7136,20 +7136,26 @@ impl<T: geom_core::Certifies> Piece<T> {
 
 /// Where a piece's point starts from: a curved face's reference vertex,
 /// as a region's does ([`region_point`]), or, for a piece of planes, the
-/// first's anchor ([`geom_brep::props::loops_anchor`]), the point its own
-/// area is read at. A plane's flux is its anchor's offset from the point
-/// dotted with its vector area, whose every component has a width once the
-/// plane is turned off the axes. So a long plane read about a corner of its
-/// own pays half its length times that width, though the corner lies on it.
+/// foot on the first's plane of the corner its own sums are read from
+/// ([`geom_brep::props::loops_anchor`]'s lever point,
+/// `[geom-brep.face-anchored.strip]`). A plane's flux is that foot's offset
+/// from the point dotted with its vector area, whose every component has a
+/// width once the plane is turned off the axes. So a long plane read about
+/// another point of its own pays the way between them times that width.
 fn piece_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
     let plane = |&f: &FaceKey| matches!(body.proven_face(f).surface(), Ok(Surface::Plane { .. }));
-    let anchor = || {
-        let loops = flat_loops(body.proven_face(faces[0])).ok()?;
+    let foot = || {
+        let face = body.proven_face(faces[0]);
+        let Ok(Surface::Plane { frame, .. }) = face.surface() else {
+            return None;
+        };
+        let loops = flat_loops(face).ok()?;
         let loops: Vec<_> = loops.into_iter().map(|(edges, _)| edges).collect();
-        geom_brep::props::loops_anchor(&loops).map(|anchor| anchor.at())
+        let corner = geom_brep::props::loops_anchor(&loops)?.lever;
+        Some(frame.foot(corner))
     };
     (faces.iter().all(plane))
-        .then(anchor)
+        .then(foot)
         .flatten()
         .unwrap_or_else(|| region_point(body, faces))
 }

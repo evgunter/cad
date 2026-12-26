@@ -357,8 +357,11 @@ pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
 /// sum to the edge's term about `ref_point`, and only the triangle, over
 /// two stored points, meets the lever from it. An edge far from the point
 /// its loop is read about then keeps its own width: read directly, each of a
-/// spline's Gauss nodes is levered, and its width with it. An edge with no
-/// stated vertices is levered at its carrier's start.
+/// spline's Gauss nodes is levered, and its width with it. A spline's own
+/// term is its exact form over its Bernstein rows
+/// ([`super::rational_rim::spline_vector_area`]), as wide as its control
+/// points round, where that form has an answer. An edge with no stated
+/// vertices is levered at its carrier's start.
 ///
 /// # Errors
 ///
@@ -368,7 +371,17 @@ pub fn edge_vector_area(
     ref_point: Point3<Interval>,
 ) -> Result<Vec3<Interval>, PropsError> {
     let (start, end) = e.vertex_points().unwrap_or_else(|| e.traversal_ends());
-    let own = loop_vector_area(core::slice::from_ref(e), start)?;
+    let spline = match &e.carrier {
+        Curve3::Nurbs(c) => super::rational_rim::spline_vector_area(c, (e.t0, e.t1), start),
+        _ => None,
+    };
+    let own = match spline {
+        Some(area) => {
+            let along = if e.forward { area } else { -area };
+            along + closure_vector_area(e, start)
+        }
+        None => loop_vector_area(core::slice::from_ref(e), start)?,
+    };
     Ok(own + (start - ref_point).cross(end - start) * Interval::from_f64(0.5))
 }
 
@@ -968,7 +981,8 @@ mod tests {
 
     /// **An edge read about its own start is the same vector area, and keeps
     /// its own width far from the point**: a cubic about a point 800 m off
-    /// it, traversed either way, against [`loop_vector_area`]'s one reading.
+    /// it, traversed either way, with stored vertices and without, against
+    /// [`loop_vector_area`]'s one reading.
     /// Its own is at least eight times narrower there in every component.
     #[test]
     fn an_edge_far_from_the_point_is_levered_by_its_chord_alone() {
@@ -998,8 +1012,16 @@ mod tests {
             .unwrap(),
         ));
         let far = point(600.3, -300.7, 400.1);
-        for forward in [true, false] {
-            let edge = LoopEdge::hand_built(carrier.clone(), iv(0.0), iv(1.0), forward, 0, 1);
+        // Alone, and between vertices that stand a millimetre off its ends,
+        // which the closing segments join.
+        let ends = [point(0.1, 0.201, 0.3), point(5.301, 2.1, 0.399)];
+        for (forward, stated) in [(true, false), (false, false), (true, true), (false, true)] {
+            let mut edge = LoopEdge::hand_built(carrier.clone(), iv(0.0), iv(1.0), forward, 0, 1);
+            if stated {
+                let [a, b] = ends;
+                let table = if forward { [a, b] } else { [b, a] };
+                edge.vertices = Some(super::super::VertexPoints(table.into()));
+            }
             let own = edge_vector_area(&edge, far).unwrap();
             let direct = loop_vector_area(core::slice::from_ref(&edge), far).unwrap();
             for (own, direct) in [(own.x, direct.x), (own.y, direct.y), (own.z, direct.z)] {

@@ -44,9 +44,10 @@ spirics, and its plane faces are read about points of their planes
 (`topo::props`' `References`). At 1e-9 and at 1e-6, B5 reads 1.00001× apart,
 its widest pad 3.39e-5, and B2 reads 2.49×, its widest 2.09e-5. B6 reads 4.88×
 as before, its widest 4.00e-5, and the first body 1.19×: their regions lie
-together, so they are not cut. The same cut would read their top face about its
-own anchor. That matters off the axes, where a plane is levered in its plane as
-well: a 200 m top turned off them read 40 times wider about its corner. What is open is when it is worth its carry on a region
+together, so they are not cut. The same cut would read their top face about the
+foot of its own corner. That matters off the axes, where a plane is levered in
+its plane as well: a 200 m top turned off them read 40 times wider about a
+vertex of it. What is open is when it is worth its carry on a region
 that lies together.
 
 For the first body at 1e-12, the two wide rotations put `c` on the end cap

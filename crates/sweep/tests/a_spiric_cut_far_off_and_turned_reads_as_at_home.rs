@@ -791,19 +791,20 @@ fn a_region_whose_tori_stand_together_is_read_as_one_from_every_point() {
     }
 }
 
-/// **A long plane is read about its own middle, not a corner of it**: a
+/// **A long plane is read about the point its own sums are levered from**: a
 /// 200 m prism turned off every axis, its long top cut by three small tori
-/// from end to end. Its region is read in pieces, and the top is one. Off
-/// the axes every component of the top's vector area has a width, and about
-/// a corner that width met half the prism's length: 3.13e-5 at every
-/// rotation at 1e-9, where the best of the rotations read whole is 1.13e-6
-/// and the worst 6.22e-5. About its anchor every rotation reads 7.8e-7,
-/// pinned within 1.1×. At the least ε the way back to the shell's point is
-/// wider than ε times the area where that point is the prism's far end, so
-/// the region is read whole there, at 1.92e-6. *Breaks if* a piece of planes
-/// is read about a vertex.
+/// from end to end. Its region is read in pieces, and the top is one. Off the
+/// axes every component of the top's vector area has a width, and a point
+/// elsewhere on the plane meets it with the way between. Read about a vertex
+/// of the top the pads were 3.1e-5 at 1e-9, and about its vertices' mean
+/// 2.1e-5. About the foot of its corner
+/// (`[geom-brep.face-anchored.strip]`) every rotation reads 7.8e-7. At the
+/// least ε the way back to the shell's point is wider than ε times the area
+/// where that point is the prism's far end, so the region is read whole
+/// there, at 1.67e-6. Pinned within 1.1×. *Breaks if* a piece of planes is
+/// read about another point.
 #[test]
-fn a_long_plane_turned_off_the_axes_is_read_about_its_middle() {
+fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
     let body = tori_on_a_prism(
         &[
             (-200.0, -6.0),
@@ -825,7 +826,7 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_middle() {
     );
     let widest = match test_utils::eps_row(Tol::witness().eps()).as_str() {
         "1e-6" | "1e-9" => 7.8e-7,
-        "least" => 1.92e-6,
+        "least" => 1.67e-6,
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -894,8 +895,8 @@ fn a_region_with_a_wide_way_back_still_meets_its_resolution() {
 }
 
 /// **The way back is levered by its edges' chords**: over the rotations of
-/// the turned prism's faces, the widest carry at 1e-9 is 3.99e-8. With every
-/// point of each edge levered from its piece's point it is 5.18e-8. Pinned
+/// the turned prism's faces, the widest carry at 1e-9 is 4.58e-8. With every
+/// point of each edge levered from its piece's point it is 8.94e-8. Pinned
 /// within 1.15×. *Breaks if* a carry reads its edges about the piece's point
 /// alone. (Another ε builds other edges, whose widths are their own.)
 #[test]
@@ -922,7 +923,7 @@ fn a_carry_is_levered_by_its_edges_chords() {
         .collect();
     let widest = widths.iter().copied().fold(0.0, f64::max);
     assert!(
-        widest > 0.0 && widest <= 1.15 * 3.99e-8,
+        widest > 0.0 && widest <= 1.15 * 4.58e-8,
         "the widest carry is {widest:e}"
     );
 }
