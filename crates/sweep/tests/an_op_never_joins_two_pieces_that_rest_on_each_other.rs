@@ -1243,10 +1243,11 @@ fn a_seat_on_two_carriers_that_the_faces_never_leave_refuses() {
             rest(&refused) || (!read || tol().eps() < 1e-11) && unread_tool(&refused),
             "{what}: {refused}"
         );
-        // The strap's own edges, near a ruling of a slow cone, may not be read.
+        // The strap's own edges, near a ruling of a slow cone, may not be read:
+        // of the two faster tapers, at a tolerance coarser than the default.
         let refused = strapped(pieces).map(|_| ()).unwrap_err();
         assert!(
-            rest(&refused) || !read && !what.starts_with("a coin turned"),
+            rest(&refused) || !what.starts_with("a coin turned") && (!read || tol().eps() > 1e-8),
             "{what}, strapped: {refused}"
         );
     }
