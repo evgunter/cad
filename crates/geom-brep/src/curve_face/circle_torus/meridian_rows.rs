@@ -364,9 +364,6 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
     println!("{faulted} faulted carriers held off the torus");
 }
 
-/// The span [`door`] reads.
-const DOOR_SPAN: (f64, f64) = (0.3, 2.1);
-
 /// One condition of a meridian failing by a deviation of `k` bands, as
 /// the oracle measures it.
 #[derive(Clone, Copy, Debug)]
