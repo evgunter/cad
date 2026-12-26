@@ -4565,40 +4565,7 @@ impl Tally {
 /// # Errors
 ///
 /// As [`limb_three`].
-// TMPTUBE
 fn climb_tube<T: Decide>(
-    (size, extent): (f64, T),
-    band: Band,
-    first: ChainRead,
-    mut probe: impl FnMut(f64, ChainRead) -> Result<Probed, SsiError>,
-) -> Result<(Rung, f64), SsiError> {
-    let probes = std::cell::Cell::new(0u32);
-    let got = climb_tube_inner((size, extent), band, first, |r, c| {
-        probes.set(probes.get() + 1);
-        probe(r, c)
-    });
-    if let Ok(path) = std::env::var("TMPTUBE") {
-        use std::io::Write;
-        let said = match &got {
-            Ok((rung, t)) => format!("ok boxes {} t {t:.3e}", rung.boxes),
-            Err(e) => format!(
-                "err {}",
-                format!("{e:?}").chars().take(60).collect::<String>()
-            ),
-        };
-        let who = std::thread::current().name().unwrap_or("?").to_string();
-        let line = format!("{who}\t{size:.4e}\tprobes {}\t{said}\n", probes.get());
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
-            let _ = f.write_all(line.as_bytes());
-        }
-    }
-    got
-}
-fn climb_tube_inner<T: Decide>(
     (size, extent): (f64, T),
     band: Band,
     first: ChainRead,
