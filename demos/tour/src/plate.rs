@@ -19,8 +19,10 @@
 //! - **cut**: the blank minus the two hole extrudes, [`cut_plate`].
 //!   It certifies over a wide move of the spacing with the radii held,
 //!   which is how [`crate::tolerance`] asks how far a hole may move,
-//!   and no leaf of the study, because the build compares the two bores'
-//!   radii and records that they are equal
+//!   and no leaf of the study. What holds it back looks to be the two
+//!   bores' radii, equal as drawn: the build records that they are, and
+//!   with one drawn smaller the study certifies. Why it compares them
+//!   was not traced
 //!   (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
 //!   It places the cut part, which is its product;
 //! - **sketched**: one extrude of a profile with the two circles as
@@ -75,6 +77,14 @@ pub const WEB_SWING: f64 = 2.0 * SPACING_HALF_WIDTH + 2.0 * RADIUS_REACH;
 /// requirement fails at a corner. [`crate::tolerance`] drives both
 /// sides of it.
 pub const CERTIFIABLE_FRACTION: f64 = (WEB - WEB_BOUND) / WEB_SWING;
+
+/// The web over that box, its least and its greatest, in metres. The
+/// density sheet prints them, and [`crate::tolerance`] holds them to the
+/// certified leaf.
+pub fn certified_web() -> (f64, f64) {
+    let swing = CERTIFIABLE_FRACTION * WEB_SWING;
+    (WEB - swing, WEB + swing)
+}
 
 pub fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("finite length")

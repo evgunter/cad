@@ -37,7 +37,8 @@ bracket is now a theorem (`decide_3_split_rows_interval.rs`).
    ε-relative documents. The same old plate figure stands in
    `crates/geom-core/src/sym.rs`'s module header (its M10-10 table and the
    paragraphs under it), in `crates/geom-core/src/k_stats.rs`'s account of
-   that walk, and as `plate_s` in `decide_6_read_cost_interval.rs`. The drive
+   that walk, as "the plate certifies 0.24–0.26" in `sym.rs`'s table of
+   mechanisms (the row for rule D with A/B per node), and as `plate_s` in `decide_6_read_cost_interval.rs`. The drive
    puts it at 0.625, between 0.625008 and 0.625009 at the default ε (DEMOS,
    2026-12-26).
 3. If an identity still bounds one, file that identity by name. If none
