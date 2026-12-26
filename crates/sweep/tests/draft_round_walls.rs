@@ -326,7 +326,7 @@ fn a_filleted_block_drafts_with_its_fillets() {
         block::<f64>(),
         bulged(&[&[(1.6, 1.5, 1.0), (2.4, 1.5, 1.0)]], (-1.0, 3.0)),
     ));
-    let upright: Vec<_> = plain
+    let edges: Vec<_> = plain
         .edges()
         .map(|(e, _)| e)
         .filter(|&e| {
@@ -335,9 +335,9 @@ fn a_filleted_block_drafts_with_its_fillets() {
                 .all(|&f| normal_of::<f64>(&plain, f).is_some_and(|n| n[2].abs() < 0.5))
         })
         .collect();
-    assert_eq!(upright.len(), 4);
+    assert_eq!(edges.len(), 4);
     let r = 0.3;
-    let rounded = fillet_edges(&plain, &upright, r, tol())
+    let rounded = fillet_edges(&plain, &edges, r, tol())
         .map_err(|e| e.error)
         .unwrap()
         .body;
@@ -361,13 +361,21 @@ fn turned<T: Lane>(outline: &[(f64, f64, f64)]) -> Body<T> {
     let pts = outline
         .iter()
         .map(|&(x, z, b)| (Point2::new(T::from_f64(x), T::from_f64(z)), T::from_f64(b)));
-    let raw = revolved_about_y_at(pts.collect(), sweep::Revolution::Full, tol());
+    upright(&revolved_about_y_at(
+        pts.collect(),
+        sweep::Revolution::Full,
+        tol(),
+    ))
+}
+
+/// `body` with its `y` axis turned onto `z`.
+fn upright<T: Lane>(body: &Body<T>) -> Body<T> {
     let up = geom_core::Affine3::rotation_about_axis(
         Point3::new(T::zero(), T::zero(), T::zero()),
         Vec3::unit_x(),
         T::from_f64(core::f64::consts::FRAC_PI_2),
     );
-    topo::transform_rigid(&raw, &geom_core::test_support::rigid(&up, tol())).unwrap()
+    topo::transform_rigid(body, &geom_core::test_support::rigid(&up, tol())).unwrap()
 }
 
 /// The faces of `body` whose surface is of `kind`.
@@ -467,6 +475,55 @@ fn a_bar_meets_a_dome_or_is_undecided_at_interval() {
         }) => {}
         Err(other) => panic!("{other}"),
     }
+}
+
+/// A bar whose top leans: the cone meets it in an ellipse.
+fn a_leaning_top<T: Lane>() {
+    let (r, h, lean) = (0.5, 1.0, 0.3);
+    // The half space over `z = h + lean·x`, near the bar.
+    let over_it = upright(&bulged::<T>(
+        &[&[
+            (-1.0, h - lean, 0.0),
+            (1.0, h + lean, 0.0),
+            (1.0, 3.0, 0.0),
+            (-1.0, 3.0, 0.0),
+        ]],
+        (-1.0, 1.0),
+    ));
+    let body = less(
+        bulged(&[&[(-r, 0.0, 1.0), (r, 0.0, 1.0)]], (0.0, 2.0)),
+        over_it,
+    );
+    for (z0, angle) in [(0.0, TWO), (0.6, 6.0 * DEG)] {
+        let t = angle.tan();
+        // The apex is `a` over the top along the axis, and the top's trace
+        // on the cone is an ellipse, seen along the axis.
+        let apex = z0 + r / t;
+        let a = apex - h;
+        let across = PI * (t * a).powi(2) / (1.0 - (t * lean).powi(2)).powf(1.5);
+        let want = PI * (t * apex).powi(2) * apex / 3.0 - a * across / 3.0;
+        let outside = round(&body);
+        drafts_to(body.clone(), &outside, z0, angle, want);
+    }
+}
+
+#[test]
+fn a_bar_with_a_leaning_top_drafts() {
+    a_leaning_top::<f64>();
+}
+
+#[test]
+fn a_bar_with_a_leaning_top_drafts_at_interval() {
+    a_leaning_top::<Interval>();
+}
+
+/// At angle zero a round wall is what it was.
+#[test]
+fn angle_zero_leaves_a_round_wall() {
+    let body = bulged::<f64>(&[&rounded(4.0, 3.0, 0.5)], (0.0, 2.0));
+    let all = walls(&body);
+    let out = drafts_to(body, &all, 0.0, 0.0, 24.0 - (4.0 - PI) * 0.5);
+    assert_eq!(of_kind(&out, geom::SurfaceKind::Cylinder).len(), 4);
 }
 
 /// What a level hole of radius `a` at height `h` takes out of the bar of
@@ -602,6 +659,20 @@ fn a_bar_that_ends_within_the_band_of_nothing_is_undecided() {
         assert!(matches!(error, DraftError::RunsOut { .. }), "{z0}: {said}");
         drop(draft_faces(&bar, &outside, leaves(0.01), tol()).expect("a small end"));
     }
+}
+
+/// The two halves of one bar are one wall, and one of them alone would
+/// leave the other.
+#[test]
+fn half_a_bar_refuses() {
+    let bar = at_rest(bulged::<f64>(
+        &[&[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]],
+        (0.0, 1.0),
+    ));
+    let halves = round(&bar);
+    assert_eq!(halves.len(), 2);
+    let (error, said) = refused(&bar, &halves[..1], from_level(0.0, TWO));
+    assert!(matches!(error, DraftError::WallInPart { .. }), "{said}");
 }
 
 /// The neutral plane has to cross a round wall, as it has a flat one.

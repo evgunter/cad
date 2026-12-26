@@ -559,43 +559,6 @@ fn bored() -> Body<f64> {
     )
 }
 
-/// A cylinder wall refuses naming its kind, and so does a plane wall that
-/// meets one.
-#[test]
-fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
-    let operand = at_rest(bored());
-    let round = operand
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| topo::face_normal::face_plane(&operand, f).is_none())
-        .unwrap();
-    assert!(matches!(
-        draft_faces(&operand, &[round], from_level(0.0, TWO), tol()),
-        Err(DraftError::WallKind { wall, kind: geom::SurfaceKind::Cylinder }) if wall == round
-    ));
-    // A quarter-round on one upright edge: its two walls meet a cylinder.
-    let plain = at_rest(block::<f64>());
-    let edge = plain
-        .edges()
-        .map(|(e, _)| e)
-        .find(|&e| {
-            topo::edge_faces(&plain, e)
-                .iter()
-                .all(|&f| normal_of::<f64>(&plain, f).unwrap()[2].abs() < 0.5)
-        })
-        .unwrap();
-    let rounded = fillet_edges(&plain, &[edge], 0.2, tol())
-        .map_err(|e| e.error)
-        .unwrap()
-        .body;
-    let beside = topo::edge_faces(&plain, edge)[0];
-    assert!(matches!(
-        draft_faces(&rounded, &[beside], from_level(0.0, TWO), tol()),
-        Err(DraftError::NeighbourTangent { wall, kind: geom::SurfaceKind::Cylinder, .. })
-            if wall == beside
-    ));
-}
-
 /// **A curved face that no drafted wall meets is no obstacle**: the bored
 /// block's four walls draft, and a wall that reaches the bore refuses.
 #[test]
