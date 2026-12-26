@@ -251,7 +251,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
         matches!(
             r,
             Err(geom_brep::SectionError::Escalated(diag))
-                if diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                if diag.predicate == geom_brep::RulingRead::Tangency.erased()
         )
     };
     let mut skipped = Vec::new();

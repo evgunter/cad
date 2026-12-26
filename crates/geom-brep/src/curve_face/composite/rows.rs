@@ -551,7 +551,7 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == CompositeRead::RootOn.erased()),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);
