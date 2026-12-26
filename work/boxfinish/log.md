@@ -7637,3 +7637,35 @@ answers at `f64` at the least tolerance, against main.
 - **PR 11726** files a P1 on ATTEMPTS with a document: a half bell on a
   notched rod certified at ± 1e-6 before PR 10991, and is refused for good
   since, by a reference that is read in band though the next one answers.
+
+## 2026-12-26 (23:01Z)
+
+- **Merged**: PR 11726 (main's two red rows about a glued rim), PR 11671 (a
+  crossing's point says what it promises over a box, and the one reader that
+  asked more asks the whole stretch) and PR 11750 (a probe's build runs under
+  the nightly's memory cap: four probes of topo, sweep and editor-core
+  together had lost their runner while compiling).
+- **PR 11671 leaves a P0**, which its lane has now shown to be main's: a
+  landing on a glued tangent line asks a face of the one place found, and
+  past a vertex of the boundary nothing is logged. Boxes were found whose
+  members answer otherwise, each held open by another reading so far.
+  `first_landing` will ask the whole stretch.
+- **No leaf certifies over an open question** (the second half of PR 11737):
+  the review showed that it refuses documents which main certifies rightly. A
+  rod or a ball standing clear in a ring's hole has no reader at the glue
+  door, so the pair is unread at every width. It waits for a small PR first:
+  a ball or a rod beside a ring by its radii, and any pair with no reader by
+  being shown apart.
+- **The ring in the ladder (PR 11227)**: the ring is asked where the number
+  leaves the decision open, or where the caller keeps the proof, said at the
+  ask. Two readers act on the mark of proof (`corner_on_its_anchor`'s sum
+  and a pcurve's kept envelope), so leaving it to the number alone would let
+  a narrow leaf hold less than the wide one it was split from.
+- **The folds of an arcsine** are held: box × ball no longer certifies at
+  ± 1e-6 on the merged tree, by an angle that keeps an unresolved `select`.
+  The lane bisects main for the change.
+- **PR 11747** (a kept edge laid along its dropped face, P0) is read; its
+  lane answers five points, then a single full review.
+- **A search left open** is to be a rung of its own in the agreeing ladder
+  over an edge's faces, ahead of its point's. Whether two readers of a rim
+  should share one rule was driven: they should not, and share one walk.
