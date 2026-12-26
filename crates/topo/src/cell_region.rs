@@ -451,6 +451,14 @@ fn place<T: geom_brep::ScalarLanes>(
 /// leg rest on it
 /// ([`geom_brep::curve_pair::on_surface::Square::reach`]).
 ///
+/// **The top is read a second time**, by the door's skip of an edge that
+/// stands clear of a leg (`region::past_twice_the_band`): it takes every edge
+/// to lie within the top of the carrier, its ends within it of their vertices.
+/// So the top is no less than the worst stop's error, and a finer one would
+/// answer a wrong side there with nothing refused. An edge that is no stop (a
+/// seam) is no edge of the door's region either, which leaves out each edge
+/// that the face lies on both sides of.
+///
 /// A spindle sheet's is `band` whatever its trim certifies, and so is a
 /// spline face's, whose errors are spent another way ([`chart_clearance`]).
 pub(crate) fn placement_band<T: geom_core::Real>(
@@ -752,10 +760,10 @@ fn magnitude(x: Interval) -> Option<f64> {
 /// (`Certificate::limb_sup`). `None` where either is not finite, which
 /// bounds nothing.
 ///
-/// [`EdgeErrors::of`] reads it on an edge with a locus certificate, an
-/// `Intersection` of two analytic surfaces, on which no limb that records
-/// a bound runs today; it reads both numbers, so an edge kind that comes
-/// to carry both is not read at the smaller.
+/// [`EdgeErrors::of`] reads it on an edge whose certificate took its
+/// reading, an `Intersection` of two analytic surfaces, on which no limb
+/// that records a bound runs today; it reads both numbers, so an edge
+/// kind that comes to carry both is not read at the smaller.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads the bracket of an
 // edge's residual, through Interval::from_certified
 fn certified_error<T: Decide + CertifiedBounds>(
@@ -809,37 +817,53 @@ impl EdgeErrors {
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
         // Whether the edge's certificate took this reading: it covers this
         // edge, its carrier as stored (a periodic spline's whole loop), on
-        // this face, value for value, at this band.
+        // this face, value for value, at this band. One proved beside a
+        // spline wall read a cone as its double cone, where `reads_within`
+        // reads the nappe of the edge's middle, so it did not.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
-            [[surface, s2], [s1, surface]]
-                .into_iter()
-                .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
+            locus.pair().iter().all(|s| s.spline_chart().is_none())
+                && [[surface, s2], [s1, surface]]
+                    .into_iter()
+                    .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
-        let miss = if own {
-            geom_brep::distance_within(&lifted, band.zero())
-        } else {
-            lies_within(arc, &lifted, band)
-        };
-        let Some(miss) = miss else {
+        if !own {
+            return Self::measured(arc, &lifted, ends, band);
+        }
+        geom_brep::distance_within(&lifted, band.zero()).map_or(Self::BAND, |miss| {
+            Self::at(arc.carrier(), miss, certified_error(certificate))
+        })
+    }
+
+    /// [`Self::of`] an edge whose certificate did not take the reading: it is
+    /// taken here, and the ends are measured.
+    fn measured(
+        arc: &RunEdge<Interval>,
+        surface: &geom::Surface<Interval>,
+        ends: [Option<Point3<Interval>>; 2],
+        band: Band,
+    ) -> Self {
+        let Some(miss) = lies_within(arc, surface, band) else {
             return Self::BAND;
         };
-        let pin = if own {
-            certified_error(certificate)
-        } else {
-            let (carrier, (t0, t1)) = (arc.carrier(), arc.span());
-            [t0, t1]
-                .into_iter()
-                .zip(ends)
-                .map(|(t, end)| magnitude((carrier.eval(t) - end?).norm()))
-                .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)))
-        };
+        let (carrier, (t0, t1)) = (arc.carrier(), arc.span());
+        let pin = [t0, t1]
+            .into_iter()
+            .zip(ends)
+            .map(|(t, end)| magnitude((carrier.eval(t) - end?).norm()))
+            .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)));
+        Self::at(carrier, miss, pin)
+    }
+
+    /// The errors of an edge on `carrier`, which lies within `miss` of the
+    /// face's, its ends within `pin` of its vertices.
+    fn at(carrier: &geom::Curve3<Interval>, miss: f64, pin: Option<f64>) -> Self {
         // The trim closes from a carrier's end `E` to its vertex `V`, `pin`
         // apart. A point `X` between them lies within `miss + |XE|` of the
         // face's carrier, so its foot lies within `|VX| + |XE| + miss`, at
         // most `miss + pin`, of `V`: the vertex's stop covers the gap.
         let at_ends = pin.map_or(StopError::Band, |pin| StopError::Certified(miss + pin));
-        let along = match curve.carrier() {
+        let along = match carrier {
             geom::Curve3::Line(_) => at_ends,
             _ => StopError::Certified(miss),
         };
@@ -864,9 +888,10 @@ pub(crate) fn lies_within(
     surface: &geom::Surface<Interval>,
     band: Band,
 ) -> Option<f64> {
-    let (read, _) = geom_core::k_stats::detached(|| {
+    let read = geom_core::k_stats::sealed(|| {
         geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
-    });
+    })
+    .dropped_under("F80");
     matches!(read, Ok(geom_brep::BandReading::Within { .. }))
         .then(|| geom_brep::distance_within(surface, band.zero()))
         .flatten()
@@ -925,7 +950,10 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// (`injective::near_run`). Most stops clear with no run; the budget is for a
 /// pair whose first low end is loose. No row varies it: 64 is a
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
-/// spends without passing the part's own.
+/// spends without passing the part's own. **It only withholds**: a set not
+/// shown clear is read by its cells, whose own floor and budgets say why it
+/// refuses.
+// work-bound: cap — the set is not shown clear, and its cells are read, which refuse by their own bounds
 const NEAR_CUTS: u32 = 64;
 
 /// **A piece a set of the carrier is read about** ([`Near`]): an edge's
@@ -1109,7 +1137,7 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **A spindle sheet, a spline, a fitted surface**: not read.
+/// - **A spheroid, a spindle sheet, a spline, a fitted surface**: not read.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
@@ -1130,7 +1158,9 @@ pub(crate) fn cuts_in_one_piece(
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
         }
-        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
+        SurfaceKind::Spheroid | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => {
+            false
+        }
     }
 }
 
@@ -1459,6 +1489,10 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// beside a trim is placed. The cells on the unit cube are on its top face
 /// `z = 1`, `1e-13` across, centred `δ` off its edge `y = 0` (outside at
 /// `y = −δ`, inside at `y = δ`, `x = ½`).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod stood_off_rows;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
@@ -2498,7 +2532,7 @@ pub(crate) mod margin_rows {
             Shape::Cone(a) => (
                 Surface::Cone {
                     frame: along(-h / a.sin()),
-                    half_angle: geom::HalfAngle::fixture(a),
+                    slope: geom::ConeSlope::fixture_half_angle(a),
                 },
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),
@@ -2625,16 +2659,20 @@ pub(crate) mod margin_rows {
         let along_x = |d| line(o, [1.0, 0.0, 0.0], d);
         // An arc of the circle about `z` of radius `r` at height `h`.
         let arc = |r: f64, h: f64, key| {
-            EdgeCurveSpec::arc_of_circle(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x), 0.2, 1.7)
-                .unwrap()
-                .at_rest_in_chart(key, false)
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x)),
+                0.2,
+                1.7,
+            )
+            .unwrap()
+            .at_rest_in_chart(key, false)
         };
         let section = |a, b, carrier: Curve3<f64>, (t0, t1): (f64, f64)| EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(a, b),
                 selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -2788,7 +2826,9 @@ pub(crate) mod margin_rows {
             );
             let circle =
                 geom::Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(1.0), x);
-            let tilted = EdgeCurveSpec::arc_of_circle(circle, -0.5, 0.5).unwrap();
+            let tilted =
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), -0.5, 0.5)
+                    .unwrap();
             let rise = 1.0 - 0.5_f64.cos();
             let sine = sag / rise;
             let cosine = (1.0 - sine * sine).sqrt();
@@ -2919,7 +2959,7 @@ pub(crate) mod margin_rows {
         let (t0, t1) = curve.params();
         let spec = geom_brep::EdgeCurveSpec {
             description,
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -3290,12 +3330,12 @@ pub(crate) mod margin_rows {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(Point3::new(off - r, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(off / 2.0, 0.0, 0.0),
                 circle.axis(),
                 geom_core::Size::fixture(r - off / 2.0),
                 circle.frame().u_ref(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         };
@@ -3352,7 +3392,7 @@ pub(crate) mod margin_rows {
                     pair: geom_brep::SurfacePair::new(plane, cylinder),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

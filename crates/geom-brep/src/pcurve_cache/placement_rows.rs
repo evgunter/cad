@@ -51,7 +51,7 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
@@ -87,7 +87,7 @@ fn arms() -> Vec<Arm> {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -279,7 +279,7 @@ fn line_arms() -> Vec<Arm> {
     );
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     vec![
         (
@@ -722,7 +722,7 @@ fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
 fn interval_samples(
     image: &super::Pcurve<geom_core::Interval>,
     (t0, t1): (f64, f64),
-    envelope: geom_core::Interval,
+    envelope: f64,
 ) -> (Vec<(f64, f64)>, f64) {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
@@ -735,7 +735,7 @@ fn interval_samples(
             (mid(p.x), mid(p.y))
         })
         .collect();
-    (points, envelope.hi())
+    (points, envelope)
 }
 
 /// Two starts' samples ([`interval_samples`]) name one image: every
@@ -864,7 +864,7 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         },
         Surface::Cone {
             frame: geom::Frame::new(o, a, e1),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     );
     let lat: f64 = -1.2;
@@ -1168,5 +1168,109 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
             ),
             "{name}: moved {dv} m along the free v: {got:?}"
         );
+    }
+}
+
+/// **The chart's own bounds read a round spheroid as its sphere**, at
+/// equal radii and at a difference of 5ε of either sign: the levers of a
+/// placement. At 10:1 the latitude's reads the greater radius, whichever
+/// it is.
+#[test]
+fn a_round_spheroids_bounds_are_its_spheres() {
+    use super::Placement;
+    let tol = Tol::witness();
+    let near = 5.0 * tol.eps();
+    let frame = geom::Frame::new(
+        Point3::new(0.2, -0.1, 0.3),
+        Vec3::new(0.3, 0.4, 0.7),
+        Vec3::new(0.4, -0.3, 0.0),
+    );
+    let spheroid = |a: f64, c: f64| Surface::Spheroid {
+        frame,
+        radii: geom::SpheroidRadii::fixture(a, c, tol),
+    };
+    let r = 1.3;
+    let carrier = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+    let levers = |s: &Surface<f64>| Placement::over((0.0, 2.0), &carrier, s).levers;
+    let ball = Surface::Sphere {
+        frame,
+        radius: geom::Radius::fixture(r, tol),
+    };
+    for (a, c) in [(r, r), (r + near, r), (r, r + near)] {
+        let slack = 4.0 * (a - c).abs() + 1e-14;
+        let s = spheroid(a, c);
+        let (mine, its) = (levers(&s), levers(&ball));
+        assert!((mine.latitude - its.latitude).abs() <= slack);
+        assert_eq!((mine.azimuth, mine.tube), (its.azimuth, its.tube));
+    }
+    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+        assert_eq!(levers(&spheroid(a, c)).latitude, 1.0);
+    }
+}
+
+/// **A stretched spheroid's bounds hold its chart**, at 10:1 both ways:
+/// the chart's stretch is at least its speed at every place, and reached.
+///
+/// Mutants: the stretch the polar radius's or the equatorial one's.
+#[test]
+fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
+    let tol = Tol::witness();
+    let frame = geom::Frame::new(
+        Point3::new(0.2, -0.1, 0.3),
+        Vec3::new(0.3, 0.4, 0.7),
+        Vec3::new(0.4, -0.3, 0.0),
+    );
+    let of = |a: f64, c: f64| -> Surface<f64> {
+        Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(a, c, tol),
+        }
+    };
+    for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+        let s = of(a, c);
+        let Ok((u_sup, v_sup)) = crate::chart_stretch_sup(&s) else {
+            panic!("a spheroid's stretch has a bound")
+        };
+        let mut fastest = (0.0_f64, 0.0_f64);
+        for i in 0..=16 {
+            let v = core::f64::consts::PI * (f64::from(i) / 16.0 - 0.5);
+            fastest.0 = fastest.0.max(s.deriv_u(0.4, v).norm());
+            fastest.1 = fastest.1.max(s.deriv_v(0.4, v).norm());
+        }
+        for (sup, seen) in [(u_sup.get(), fastest.0), (v_sup.get(), fastest.1)] {
+            assert!(
+                seen <= sup * (1.0 + 1e-14) && sup <= seen * (1.0 + 1e-9),
+                "({a}, {c}): {seen} against {sup}"
+            );
+        }
+    }
+}
+
+/// **No carrier has a projected lane on a spheroid**, a spline's
+/// included, which has one on every kind a lane is built for.
+#[test]
+fn no_carrier_has_a_projected_lane_on_a_spheroid() {
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let tol = Tol::witness();
+    let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(2.0)));
+    let net = geom::Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(2.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.5)],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let sphere = geom::Surface::Sphere {
+        frame,
+        radius: geom::Radius::fixture(2.0, tol),
+    };
+    let spheroid = geom::Surface::Spheroid {
+        frame,
+        radii: geom::SpheroidRadii::fixture(2.0, 0.5, tol),
+    };
+    for carrier in [circle, net] {
+        assert!(super::projected::lane_of(&carrier, &sphere).is_some());
+        assert!(super::projected::lane_of(&carrier, &spheroid).is_none());
     }
 }

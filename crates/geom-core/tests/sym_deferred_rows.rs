@@ -61,22 +61,28 @@ fn a_joint_decision_is_proven_only_when_both_are() {
     assert_eq!(got, [true, false, false, false, true]);
 }
 
-/// A margin carried out of its session reads as no Zero in another one,
-/// even one whose own entry would discharge.
+/// **A margin carried out of its session is unproven in any other**, though
+/// it was proven in its own, and though the other's own entries discharge: its
+/// entry's number is no entry of theirs, whichever place each has in its
+/// session. So a value held past its session can lose a proof and cannot take
+/// another margin's. Red where a session numbers its entries from its start.
 #[test]
 fn a_margin_discharges_only_in_its_own_session() {
-    let (open, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
-        let open = zero(p("x", 1.0) - p("y", 1.0));
-        assert!(!discharge(open));
-        open
-    });
+    let (carried, _) =
+        with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+            let x = p("x", 1.0);
+            let carried = [zero(x - x), zero(x - p("y", 1.0))];
+            assert_eq!(carried.map(discharge), [true, false]);
+            carried
+        });
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let z = p("z", 1.0);
-        let thm = zero(z - z);
-        (discharge(thm), discharge(open))
+        let own = [zero(z - z), zero(z - z)];
+        assert_eq!(own.map(discharge), [true; 2]);
+        carried.map(discharge)
     });
-    assert_eq!(got, (true, false));
-    assert!(!discharge(open), "outside every session");
+    assert_eq!(got, [false; 2], "in a later session");
+    assert_eq!(carried.map(discharge), [false; 2], "outside every session");
 }
 
 /// The tier's word rides in the reading's padding: a margin is the size

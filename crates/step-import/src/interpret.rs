@@ -662,14 +662,30 @@ pub enum AgreesAt {
         /// from its edge's description, over the edges of the file, in
         /// metres.
         eps_in: f64,
-        /// Whether an edge of the file refused on something else, which
-        /// this refusal stands before.
-        more: bool,
+        /// What this refusal stands before, where another edge of the file
+        /// refused too.
+        rest: Rest,
     },
     /// The miss is what is proved of the distance, and no ε_in is offered:
-    /// none is known, or the distance is a length of the edge's own, and no
-    /// want of exactness.
+    /// the escalation of a band that reads the two as one would reach the
+    /// edge's own length, so it is no want of exactness.
+    AsLongAsTheEdge,
+    /// The miss is what is proved of the distance, and no ε_in is offered:
+    /// none is known, or the built edge runs out behind the printed one,
+    /// which is its shape.
     NotOffered,
+}
+
+/// **What a miss with an ε_in is told in place of**, the edges read after it
+/// ([`AgreesAt::Found`]): the later of these where there are several.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rest {
+    /// No other refusal, of the edges read.
+    Nothing,
+    /// A refusal on something else than such a miss.
+    Refusal,
+    /// Another such miss, for which no ε_in is offered.
+    Miss,
 }
 
 /// **An interpretation refusal** (D7): the file's evidence read at its
@@ -747,11 +763,11 @@ pub enum Refusal {
     },
     /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
     /// file's number in radians (its plane-angle unit applied), read by
-    /// [`geom::HalfAngle`]'s mint, whose refusal tells that value exactly
-    /// and says which end of the range it fails, so the range is the
+    /// [`geom::ConeSlope::from_half_angle`], whose refusal tells that value
+    /// exactly and says which end of the range it fails, so the range is the
     /// type's and is stated nowhere else.
     HalfAngle {
-        /// The mint's refusal.
+        /// The door's refusal.
         refusal: geom::HalfAngleRefusal,
     },
     /// **Two statements that read as one where the act needs them
@@ -826,7 +842,7 @@ pub enum Refusal {
 fn at_least(agrees_at: AgreesAt) -> &'static str {
     match agrees_at {
         AgreesAt::TheMiss => "",
-        AgreesAt::Found { .. } | AgreesAt::NotOffered => "at least ",
+        AgreesAt::Found { .. } | AgreesAt::AsLongAsTheEdge | AgreesAt::NotOffered => "at least ",
     }
 }
 
@@ -845,18 +861,18 @@ impl Refusal {
         )
     }
 
-    /// The ε_in found for a miss, and whether more is held back
+    /// The ε_in found for a miss, and what it stands before
     /// ([`AgreesAt::Found`]).
-    pub(crate) fn found(&mut self) -> Option<(&mut f64, &mut bool)> {
+    pub(crate) fn found(&mut self) -> Option<(&mut f64, &mut Rest)> {
         match self {
             Self::EvidenceMiss {
-                agrees_at: AgreesAt::Found { eps_in, more },
+                agrees_at: AgreesAt::Found { eps_in, rest },
                 ..
             }
             | Self::MissInBand {
-                agrees_at: AgreesAt::Found { eps_in, more },
+                agrees_at: AgreesAt::Found { eps_in, rest },
                 ..
-            } => Some((eps_in, more)),
+            } => Some((eps_in, rest)),
             _ => None,
         }
     }
@@ -1053,17 +1069,27 @@ impl Refusal {
                 };
                 match agrees_at {
                     AgreesAt::TheMiss => wider(miss),
-                    AgreesAt::Found { eps_in, more } => {
-                        let rest = if more {
-                            "another edge of the file refuses on something else"
-                        } else {
-                            "the file may still refuse on something else"
+                    AgreesAt::Found { eps_in, rest } => {
+                        let rest = match rest {
+                            Rest::Nothing => {
+                                "which reads every such miss found as one (the file may still \
+                                 refuse on something else)"
+                            }
+                            Rest::Refusal => {
+                                "which reads every such miss found as one (another edge of the \
+                                 file refuses on something else)"
+                            }
+                            Rest::Miss => {
+                                "which does not read the whole file: another edge misses, and no \
+                                 ε_in is offered for it"
+                            }
                         };
-                        format!(
-                            "{}, which reads every such miss found as one ({rest})",
-                            wider(eps_in)
-                        )
+                        format!("{}, {rest}", wider(eps_in))
                     }
+                    AgreesAt::AsLongAsTheEdge => format!(
+                        "Recourse: {lever}; no ε_in is offered, since the band of one that read \
+                         the miss as one would reach the edge's own length"
+                    ),
                     AgreesAt::NotOffered => format!("Recourse: {lever}"),
                 }
             }

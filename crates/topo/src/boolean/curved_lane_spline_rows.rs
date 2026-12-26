@@ -119,7 +119,7 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
                     wrap: false,
                     declared: None,
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(net)),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(net))),
                 param_start: T::from_f64(knots[0]),
                 param_end: T::from_f64(knots[knots.len() - 1]),
             },
@@ -133,10 +133,10 @@ fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::Line(geom::Line {
+            carrier: geom_brep::StatedCurve::new(Curve3::Line(geom::Line {
                 origin: at(p1),
                 dir: geom_core::UnitVec3::squared(along(-u_ref)),
-            }),
+            })),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
         },
@@ -175,7 +175,7 @@ fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64)) -> f64 {
 /// A wall of the cylinder of `radius` about `z` through the origin over
 /// azimuths `seam + [0, width]` and heights `zs`, and its face, the
 /// patch; its lamina twin is the rest of the cylinder.
-fn wall(radius: f64, seam: f64, width: f64, zs: (f64, f64)) -> (Body<f64>, FaceKey) {
+pub(super) fn wall(radius: f64, seam: f64, width: f64, zs: (f64, f64)) -> (Body<f64>, FaceKey) {
     wall_at(radius, seam, width, zs)
 }
 
@@ -467,7 +467,11 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
     let (a, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
     let (b, _) = tangent_wall();
     match sweep_a(&a, &b) {
-        Err(BooleanError::CurvedPierceEscalated { edge: e, diag, .. }) => {
+        Err(BooleanError::CurvedPierceEscalated {
+            edge: e,
+            asked: diag,
+            ..
+        }) => {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,

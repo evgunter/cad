@@ -102,17 +102,10 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the fixture extrudes")
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol())
+        .expect("the fixture extrudes")
+        .body
+        .into_body()
 }
 
 /// The square `[−h, h]²`.
@@ -421,7 +414,7 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                         "{label}: the rim's touch refuses at the crossing layer, got {got:?}"
                     ),
                     3.0 => assert!(
-                        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+                        matches!(got, Err(topo::BooleanError::Escalated(..))),
                         "{label}: escalates in the band's gap, got {got:?}"
                     ),
                     _ => answers_apart(&label, got, want),

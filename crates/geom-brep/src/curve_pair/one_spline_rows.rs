@@ -15,7 +15,10 @@ use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Vec3};
 
-use super::{Hit, MeetFault, MeetRefusal, Meetings, PartsUnread, Sense, Span, SpanEnd, meet};
+use super::{
+    Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings, PartsUnread, Sense, Span, SpanEnd,
+    meet,
+};
 
 type Boxed = Sym<Interval>;
 type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
@@ -964,6 +967,258 @@ fn a_copy_run_back_on_another_net_is_no_run() {
         "moved clear: {:?}",
         read(0.3)
     );
+}
+
+/// The hyperbola `(b·cosh t, b·sinh t, lift)` over `e^t ∈ [2⁻ⁿ, 2ⁿ]`: one
+/// quadratic on simple knots at the powers of four, whose speed ranges
+/// over `4ⁿ` between its ends.
+fn hyperbola(b: f64, n: i32, lift: f64) -> Curve3<f64> {
+    let breaks: Vec<f64> = (0..=n).map(|i| 2.0_f64.powi(2 * i - n)).collect();
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let flat: Vec<f64> = ([first; 2].into_iter())
+        .chain(breaks)
+        .chain([last; 2])
+        .collect();
+    let (control, weights) = (flat[1..flat.len() - 1].windows(2))
+        .map(|w| {
+            let (pq, sum) = (w[0] * w[1], w[0] + w[1]);
+            let on = |x: f64| b * x / sum;
+            (Point3::new(on(pq + 1.0), on(pq - 1.0), lift), sum / 2.0)
+        })
+        .unzip();
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(flat, 2).unwrap()),
+            control,
+            weights,
+        )
+        .unwrap(),
+    ))
+}
+
+/// **Two spans that run slowly at one end and fast at the other are read
+/// at each piece's own speed and bend**: a hyperbola 1 cm wide and over a
+/// metre long beside its copy a millimetre off, and beside the line of its
+/// far limb a millimetre off, clear of each other and in either order. Red
+/// where a piece reads the whole carrier's `|C″|`, or the two pieces are
+/// halved in turn: the walk then spends its budget.
+#[test]
+fn spans_of_uneven_speed_beside_each_other_read_clear() {
+    let curve = hyperbola(1e-2, 8, 0.0);
+    let copy = hyperbola(1e-2, 8, 1e-3);
+    // The limb from the vertex to the fast end, and its own chord lifted.
+    let stop = 2.0_f64.powi(8);
+    let (p, q) = (curve.eval(16.0), curve.eval(stop));
+    let line = Curve3::line(
+        p + Vec3::unit_z() * 1e-3,
+        geom_core::UnitVec3::squared(q - p),
+    );
+    let limb = Span::new(&line, (0.0, (q - p).norm()));
+    let over = |c| Span::new(c, (1.0 / stop, stop));
+    for (label, a, b) in [
+        ("its copy", over(&curve), over(&copy)),
+        ("its chord", over(&curve), limb),
+    ] {
+        for (label, met) in [(label, meet(&a, &b, band())), (label, meet(&b, &a, band()))] {
+            let met = met.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            assert!(met.points.is_empty(), "{label}: {:?}", met.points);
+        }
+    }
+}
+
+/// A clamped spline in the plane `z = 0` on the breakpoints `breaks`, each
+/// simple, from its points and weights.
+fn flat_on(d: usize, breaks: &[f64], points: &[[f64; 2]], weights: &[f64]) -> Curve3<f64> {
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let knots = std::iter::repeat_n(first, d)
+        .chain(breaks.iter().copied())
+        .chain(std::iter::repeat_n(last, d));
+    let knots = KnotVector::clamped(knots.collect(), d).unwrap();
+    let points = points.iter().map(|&[x, y]| Point3::new(x, y, 0.0));
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(Knots::from(knots), points.collect(), weights.to_vec()).unwrap(),
+    ))
+}
+
+/// The meetings of the whole of `a` with the whole of `b`, which reads the
+/// same count in either order.
+fn whole_pair(a: &Curve3<f64>, b: &Curve3<f64>, label: &str) -> Vec<Meeting<f64>> {
+    fn over(c: &Curve3<f64>) -> Span<'_, f64> {
+        match c {
+            Curve3::Nurbs(n) => Span::new(c, n.domain()),
+            _ => unreachable!("the rows' curves are splines"),
+        }
+    }
+    let (a, b) = (over(a), over(b));
+    let read = |x, y| meet(x, y, band()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+    let (there, back) = (read(&a, &b), read(&b, &a));
+    assert_eq!(there.points.len(), back.points.len(), "{label}");
+    there.points
+}
+
+/// **A size to stop at that lies in the band's gap stops a piece**: three
+/// pairs of splines of uneven speed that cross once, square enough to tell
+/// (sines 0.97, 0.68 and 0.19), whose bounds on their bend put the tangency
+/// floor at 6.7, 4.2 and 7.1 nanometres at a band of 1 and 10. Red where a
+/// piece stops under the floor alone; the last is red where it stops only
+/// once its reach is in the band's zero. No bound clears the pieces within
+/// 10 nanometres of the meeting, and the walk spends its budget on them.
+#[test]
+fn a_floor_in_the_bands_gap_stops_the_walk() {
+    let first = flat_on(
+        3,
+        &[
+            0.0,
+            5.992601397532415,
+            6.5450795978586145,
+            7.591431629523677,
+            16.1287851545031,
+        ],
+        &[
+            [-0.6704099369936535, -0.26902223053157925],
+            [-0.6183682946962911, -0.2794583761227727],
+            [-0.5914660578626328, -0.298198178404512],
+            [-0.45433922558088724, -0.41132577959872096],
+            [-0.45385034974024013, -0.41130205349621896],
+            [-0.42606911672808423, -0.4777500080032562],
+            [-0.4244860619261629, -0.47731180928127104],
+        ],
+        &[
+            0.3013526684432622,
+            0.4175504172387863,
+            0.07384595805438104,
+            8.583384470329918,
+            0.1624553894844565,
+            0.3732622040918216,
+            1.6001609932134142,
+        ],
+    );
+    let second = flat_on(
+        2,
+        &[0.0, 0.44989678213089324],
+        &[
+            [-0.46521934531434345, -0.4823890380657615],
+            [-0.43915006509323146, -0.4755436383055265],
+            [-0.4227651965714398, -0.47332268066480854],
+        ],
+        &[16.202105330563132, 0.09310252408189441, 18.94139126168088],
+    );
+    let third = flat_on(
+        4,
+        &[0.0, 0.017501518945515496],
+        &[
+            [-0.6631694269427053, 0.3409535836570535],
+            [-0.6625950626684288, 0.34011619676470106],
+            [-0.6620706753728309, 0.3404290167857545],
+            [-0.6607246185689386, 0.34040245289555376],
+            [-0.6605180296046814, 0.3400816162386655],
+        ],
+        &[
+            8.649955909273732,
+            0.5290357109968339,
+            2.669770551625797,
+            0.799406159138208,
+            0.060972048662901124,
+        ],
+    );
+    let fourth = flat_on(
+        3,
+        &[0.0, 2.5123805644877506],
+        &[
+            [-0.7416817336031261, 0.3035223961922191],
+            [-0.5224482867725276, 0.4059358650278448],
+            [-0.3201422637898619, 0.49683817495403404],
+            [-0.31990224184256644, 0.49724198877183967],
+        ],
+        &[
+            2.599356304753195,
+            5.141129038637987,
+            0.6766029859688869,
+            0.7873964190562863,
+        ],
+    );
+    let fifth = flat_on(
+        3,
+        &[0.0, 0.059840900366840324],
+        &[
+            [-0.0731578352299368, -0.10492653807927665],
+            [-0.07190815862865005, -0.10436968248343156],
+            [-0.016680044488414203, -0.11868030989778008],
+            [-0.012436888068601527, -0.11434477886295732],
+        ],
+        &[
+            0.14305892890939217,
+            9.348473363979924,
+            0.08585594212701235,
+            0.47542922889675554,
+        ],
+    );
+    let sixth = flat_on(
+        2,
+        &[0.0, 3.435344331415571, 3.4476078403594093],
+        &[
+            [-0.1412767440318306, -0.10981447284786539],
+            [-0.02425351493100175, -0.10617547694226076],
+            [-0.01121948635240938, -0.10664312587495406],
+            [-0.010216649480978446, -0.10663349854814907],
+        ],
+        &[
+            0.6135335528851734,
+            0.32320442313099174,
+            0.25007208784376816,
+            1.7104294378459537,
+        ],
+    );
+    for (label, a, b, at) in [
+        (
+            "7.1 nm",
+            &fifth,
+            &sixth,
+            [-0.05501708441409522, -0.1073555415523164],
+        ),
+        (
+            "6.7 nm",
+            &first,
+            &second,
+            [-0.4261926780765223, -0.4740509694349463],
+        ),
+        (
+            "4.2 nm",
+            &third,
+            &fourth,
+            [-0.6623351303107333, 0.3405725898443027],
+        ),
+    ] {
+        let found = whole_pair(a, b, label);
+        let [one] = found[..] else {
+            panic!("{label}: they cross once: {found:?}")
+        };
+        assert!(
+            matches!(one.kind, MeetingKind::Crossing),
+            "{label}: {one:?}"
+        );
+        let off = one.point - Point3::new(at[0], at[1], 0.0);
+        assert!(off.norm() < 1e-9, "{label}: {one:?}");
+    }
+}
+
+/// **A touch on a flat stretch is cut to the flat stretch's size**, however
+/// sharply the curve turns elsewhere: a line touched by a parabola of 10 m
+/// radius that runs on into a turn of a tenth of a millimetre. Red where
+/// the size to stop at is read off the whole carrier's bend: the walk then
+/// cuts the touch's arc three hundred times finer and spends its budget.
+#[test]
+fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
+    // `y = x²/20` over `x ∈ [−1, 1]`, then a hook whose first leg carries
+    // the tangent on.
+    let curve = flat_on(
+        2,
+        &[0.0, 1.0, 1.1],
+        &[[-1.0, 0.05], [0.0, -0.05], [1.0, 0.05], [1.0, 0.0501]],
+        &[1.0; 4],
+    );
+    let line = flat_on(1, &[0.0, 1.0], &[[-1.3, 0.0], [1.7, 0.0]], &[1.0; 2]);
+    let _ = whole_pair(&curve, &line, "a flat touch");
 }
 
 /// **A pair that runs together on two nets is refused before the

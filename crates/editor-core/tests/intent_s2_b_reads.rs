@@ -28,6 +28,7 @@ fn block(doc: ProfileDoc, dx: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, extrude)
@@ -374,6 +375,7 @@ fn the_slot_door_takes_a_formula_or_a_read_by_the_slots_kind() {
             slot: SlotId::Operand(OperandSlot::Profile),
             expected: SlotKind::Is(VarKind::Profile),
             found: Dimension::Length,
+            read: profile::ReadAs::Loops
         },
     );
     assert!(

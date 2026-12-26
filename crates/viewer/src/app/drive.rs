@@ -449,12 +449,13 @@ pub(crate) fn tags_in_plain_view(plain: &PlainView) -> Vec<String> {
 const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
 
 /// An id's `Debug` spelling, which is the type's name and its fields.
-const DEBUG_IDS: [&str; 5] = [
+const DEBUG_IDS: [&str; 6] = [
     "MintId {",
     "RecipeNodeId(",
     "VarId(",
     "StepId(",
     "SectionId(",
+    "StrutId(",
 ];
 
 /// Whether `text` holds a node's tag or a variable's id as words.
@@ -1746,7 +1747,7 @@ mod drive_review_unclosed {
         driver
             .app
             .drafts
-            .profile_edit
+            .steps_edit
             .as_mut()
             .expect("editing")
             .edit_row(0, row, Notation::CANONICAL)
@@ -1856,6 +1857,7 @@ mod drive_review_unclosed {
                             target: Target::Point(Point2::new(0.04, 0.01)),
                         },
                     },
+                    Step::Tangent,
                     Step::ArcFillet {
                         spec: ArcData::Radius {
                             r: 0.02,
@@ -2629,7 +2631,7 @@ mod axis_pick_review {
         let ids = (0..steps.len())
             .map(|at| keep.contains(&at).then(|| program.ids[0][at]))
             .collect();
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
             loops: vec![lowered(steps)],
@@ -2914,7 +2916,7 @@ mod axis_pick_review {
         press_held(&mut driver, at);
         assert_eq!(extrudes(&driver), [body], "nothing is made");
         driver.rest_at(at);
-        let said = crate::session::NoLines::NoValue.said();
+        let said = crate::session::NoLines::NoValue.said(driver.session().committed_doc());
         assert!(driver.shows(&said), "{}", driver.dump());
     }
 
@@ -3037,11 +3039,7 @@ mod axis_pick_review {
         press_held(&mut driver, at);
         assert_eq!(extrudes(&driver), [body], "nothing is made");
         driver.rest_at(at);
-        assert!(
-            driver.shows(crate::generation::Waits::Run.words()),
-            "{}",
-            driver.dump()
-        );
+        assert!(driver.shows(crate::nodes::Waits::RUN), "{}", driver.dump());
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
         assert_eq!(driver.session().profile_unread(on_face), None);
@@ -3065,7 +3063,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         driver.step(Vec::new());
         let said = hovering(&mut driver, spot);
-        let waits = crate::generation::Waits::Run.words();
+        let waits = crate::nodes::Waits::RUN;
         assert!(
             said.is_empty() && driver.shows(waits),
             "the hover: {}",
@@ -3109,9 +3107,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         assert_eq!(
             driver.session().axis_lines(node, None),
-            Err(crate::session::NoLines::Waits(
-                crate::generation::Waits::Run
-            ))
+            Err(crate::session::NoLines::Waits(crate::nodes::Waits::Run))
         );
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
@@ -3461,5 +3457,758 @@ mod axis_pick_review {
             1,
             "Escape after the click undoes nothing"
         );
+    }
+}
+
+#[cfg(test)]
+mod as_it_settles;
+#[cfg(test)]
+mod drag_rate;
+
+#[cfg(test)]
+mod loft_match {
+    //! **How a loft's sections match, stated in the running app**
+    //! ([`crate::loftmatch`]): the pre-filled choice, the struts clicked
+    //! where the loft stands its sections, and the match of a loft there is.
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use eframe::egui;
+    use pncad::document::{Formula, LoftMatch, LoftStrutEnd, LoopProgram, Node, RecipeNodeId};
+    use pncad::geom_core::{Notation, Point2, Point3, Real, Tol};
+    use pncad::profile::{Step, Target};
+
+    use super::Driver;
+    use crate::loftmatch::MatchChoice;
+    use crate::session::SessionOp;
+
+    /// A corner on the ring of radius 8 mm, `degrees` round it.
+    fn ring(degrees: f64) -> [f64; 2] {
+        let turn = <f64 as Real>::pi() * degrees / 180.0;
+        [0.008 * Real::cos(turn), 0.008 * Real::sin(turn)]
+    }
+
+    /// The closed outline of straight sides through `corners`, metres.
+    fn polygon(corners: &[[f64; 2]]) -> LoopProgram<Formula> {
+        let at = |&[x, y]: &[f64; 2]| Point2::new(x, y);
+        let to = |corner| Step::LineTo(Target::Point(at(corner)));
+        let steps: Vec<_> = core::iter::once(Step::At(at(&corners[0])))
+            .chain(corners[1..].iter().map(to))
+            .chain([Step::LineTo(Target::Start)])
+            .collect();
+        crate::sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("lowers")
+    }
+
+    fn rectangle(w: f64, h: f64) -> LoopProgram<Formula> {
+        let (x, y) = (w / 2.0, h / 2.0);
+        polygon(&[[-x, -y], [x, -y], [x, y], [-x, y]])
+    }
+
+    /// The ring, whose two joints are on the x axis.
+    fn circle() -> LoopProgram<Formula> {
+        LoopProgram::circle(0.0, 0.0, 0.008).expect("a circle")
+    }
+
+    /// The app with the loft tool open on `profiles`, picked in order, and
+    /// the picture framed on them.
+    fn picking(profiles: &[LoopProgram<Formula>]) -> (Driver, Vec<RecipeNodeId>) {
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let prefs = std::env::temp_dir().join(format!(
+            "loft-match-{}-{}",
+            std::process::id(),
+            RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let mut driver = Driver::start(prefs, Tol::witness()).expect("starts");
+        driver.resize(egui::vec2(1280.0, 800.0));
+        for program in profiles {
+            driver.app.perform_batch(vec![SessionOp::AddProfile {
+                loops: vec![program.clone()],
+            }]);
+        }
+        driver.settle().expect("settles");
+        driver.click("Zoom to fit", 0).expect("framed");
+        if profiles.len() > 2 {
+            driver.click("Fit", 0).expect("the whole graph in view");
+        }
+        let made = driver.session().doc().ids();
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        for at in 0..made.len() {
+            pick(&mut driver, "Profile", at);
+        }
+        (driver, made)
+    }
+
+    /// The `nth` box of the recipe graph named `name`, pressed.
+    fn pick(driver: &mut Driver, name: &str, nth: usize) {
+        driver.click(name, nth).expect("in the graph");
+        driver.settle().expect("settles");
+    }
+
+    /// The point `at` of the section `z` metres up, clicked.
+    fn point(driver: &mut Driver, at: [f64; 2], z: f64) {
+        let on = driver
+            .at_point(Point3::new(at[0], at[1], z))
+            .expect("in view");
+        driver
+            .click_at(on, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver.settle().expect("settles");
+    }
+
+    fn click(driver: &mut Driver, label: &str) {
+        driver
+            .click(label, 0)
+            .unwrap_or_else(|error| panic!("{label}: {error:?}\n{}", driver.dump()));
+        driver.settle().expect("settles");
+    }
+
+    fn drafted(driver: &Driver) -> &crate::loftmatch::MatchDraft {
+        driver
+            .app
+            .tools
+            .loft()
+            .expect("the tool is open")
+            .matching()
+    }
+
+    fn loft(driver: &Driver) -> RecipeNodeId {
+        let doc = driver.session().doc();
+        (doc.ids().into_iter())
+            .find(|&id| matches!(doc.node(id), Some(Node::Loft { .. })))
+            .unwrap_or_else(|| panic!("a loft\n{}", driver.dump()))
+    }
+
+    fn written(driver: &Driver) -> LoftMatch {
+        match driver.session().doc().node(loft(driver)) {
+            Some(Node::Loft { matching, .. }) => matching.clone(),
+            other => panic!("a loft: {other:?}"),
+        }
+    }
+
+    fn builds(driver: &Driver) -> bool {
+        let evaluation = driver.session().evaluation().expect("a run");
+        // standing-read: admitted — a test asks only whether the loft built
+        evaluation.usable(loft(driver)).is_ok()
+    }
+
+    /// How far up the circle's section is stood: a quarter of the 40 mm side.
+    const UP: f64 = 0.01;
+
+    /// The six struts of the 40 × 30 rectangle to the ring: its corners to
+    /// the points of the ring they face, and the ring's two joints to the
+    /// sides they are nearest.
+    fn six_struts(driver: &mut Driver) {
+        let corners = [
+            [-0.02, -0.015],
+            [0.02, -0.015],
+            [0.02, 0.015],
+            [-0.02, 0.015],
+        ];
+        for (corner, on) in corners.into_iter().zip([-135.0, -45.0, 45.0, 135.0]) {
+            point(driver, corner, 0.0);
+            point(driver, ring(on), UP);
+        }
+        for side in [1.0, -1.0] {
+            point(driver, [0.02 * side, 0.0], 0.0);
+            point(driver, [0.008 * side, 0.0], UP);
+        }
+    }
+
+    /// **A rectangle and a circle are a pick and a commit**: in order they
+    /// do not match, and `Wrap`, which builds, is filled in and written.
+    /// The loft's row says so and opens on it.
+    ///
+    /// *Red if* the second pre-fill is not offered, or its commit writes
+    /// another match than the one shown.
+    #[test]
+    fn a_rectangle_is_lofted_to_a_circle_by_wrap() {
+        let (mut driver, profiles) = picking(&[rectangle(0.04, 0.03), circle()]);
+        assert_eq!(drafted(&driver).stands(None), None, "nobody chose");
+        let shown = driver.dump();
+        assert!(!shown.contains("one to one"), "its account: {shown}");
+        let before = driver.session().history().len();
+        click(&mut driver, "Commit loft");
+        assert_eq!(written(&driver), LoftMatch::Wrap);
+        assert!(builds(&driver), "{}", driver.dump());
+        assert_eq!(driver.session().history().len(), before + 1);
+        assert!(driver.dump().contains("match: wrap"), "{}", driver.dump());
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        assert_eq!(drafted(&driver).stands(None), Some(MatchChoice::Wrap));
+        click(&mut driver, "Cancel");
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), profiles, "one undo");
+    }
+
+    /// **An outline that turns back does not wrap**: with a rectangle it
+    /// matches neither way, so nothing is filled in, and `Wrap` chosen says
+    /// why and is withheld as a match.
+    ///
+    /// *Red if* a refusal of `Wrap`'s own is committed, or is told as the
+    /// loft's values to answer.
+    #[test]
+    fn an_outline_that_turns_back_is_withheld_from_wrap() {
+        let (x, y) = (0.02, 0.015);
+        let ell = polygon(&[[-x, -y], [x, -y], [x, 0.0], [0.0, 0.0], [0.0, y], [-x, y]]);
+        let (mut driver, _) = picking(&[ell, rectangle(0.02, 0.02)]);
+        let shown = driver.dump();
+        assert!(shown.contains("one to one"), "in order's account: {shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "nothing chosen");
+        click(&mut driver, "Wrap");
+        let shown = driver.dump();
+        assert!(shown.contains("no inward bend"), "wrap's: {shown}");
+        assert!(shown.contains("the sections do not match yet"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
+    /// **The same loft by struts of its author's**: six, clicked where
+    /// the loft stands its sections, commit to a body, and undo takes the
+    /// one step back.
+    ///
+    /// *Red if* a choice filled in stands over the person's, a click lands on the
+    /// profile's own outline and not where the section will stand, or a
+    /// strut is written with its ends on the wrong sections.
+    #[test]
+    fn a_rectangle_is_lofted_to_a_circle_by_picking_struts() {
+        let (mut driver, profiles) = picking(&[rectangle(0.04, 0.03), circle()]);
+        click(&mut driver, "Match points");
+        assert!(driver.click("Commit loft", 0).is_err(), "no strut yet");
+        six_struts(&mut driver);
+        assert_eq!(drafted(&driver).struts().len(), 6, "{}", driver.dump());
+        let before = driver.session().history().len();
+        click(&mut driver, "Commit loft");
+        assert!(driver.app.tools.loft().is_none(), "{}", driver.dump());
+        assert!(builds(&driver), "{}", driver.dump());
+        let LoftMatch::Struts(struts) = written(&driver) else {
+            panic!("struts were written")
+        };
+        let doc = driver.session().doc();
+        for strut in &struts {
+            let on: Vec<_> = (strut.ends.iter())
+                .map(|end| crate::axispick::piece_in(doc, end.piece()).map(|(id, _)| id))
+                .collect();
+            assert_eq!(on, profiles.iter().map(|&id| Some(id)).collect::<Vec<_>>());
+        }
+        assert_eq!(driver.session().history().len(), before + 1);
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), profiles, "one undo");
+    }
+
+    /// **Two rectangles are one press**: `In order` builds, so it is shown
+    /// chosen, though nobody chose it, and the press writes it.
+    ///
+    /// *Red if* the pre-fill is not offered, or is offered before its trial.
+    #[test]
+    fn a_match_in_order_that_builds_is_filled_in() {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        assert_eq!(drafted(&driver).stands(None), None, "nobody chose");
+        click(&mut driver, "Commit loft");
+        assert_eq!(written(&driver), LoftMatch::InOrder);
+        assert!(builds(&driver));
+    }
+
+    /// **A strut is moved and removed by its row**, and one with no point
+    /// on a section waits for it.
+    ///
+    /// *Red if* a removed strut leaves its point behind for the next one, a
+    /// pressed row takes the click as a new strut's, or a half-picked strut
+    /// is committed.
+    #[test]
+    fn a_strut_is_moved_and_removed() {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Match points");
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        let half = driver.click("Commit loft", 0);
+        assert!(half.is_err(), "a strut waits for its second point");
+        point(&mut driver, [-0.01, -0.01], UP);
+        // Part way along the first side of each.
+        point(&mut driver, [0.0, -0.015], 0.0);
+        point(&mut driver, [0.0, -0.01], UP);
+        let halfway = |driver: &Driver| -> Vec<Option<f64>> {
+            let doc = driver.session().doc();
+            (drafted(driver).struts()[1].ends().iter())
+                .map(|end| crate::loftmatch::part(doc, end.as_ref().expect("picked")))
+                .collect()
+        };
+        assert_eq!(
+            halfway(&driver),
+            [Some(0.5), Some(0.5)],
+            "{}",
+            driver.dump()
+        );
+        // Its row pressed, one click moves one end and adds no strut.
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        assert_eq!(
+            halfway(&driver),
+            [Some(0.75), Some(0.5)],
+            "{}",
+            driver.dump()
+        );
+        assert_eq!(drafted(&driver).struts().len(), 2);
+        click(&mut driver, crate::pane::loft::REMOVE_STRUT);
+        assert_eq!(drafted(&driver).struts().len(), 1);
+        assert_eq!(halfway_of_first(&driver), [Some(0.75), Some(0.5)]);
+    }
+
+    fn halfway_of_first(driver: &Driver) -> Vec<Option<f64>> {
+        let doc = driver.session().doc();
+        (drafted(driver).struts()[0].ends().iter())
+            .map(|end| crate::loftmatch::part(doc, end.as_ref().expect("picked")))
+            .collect()
+    }
+
+    /// **The match of a loft there is, edited from its row**: struts
+    /// written on a loft committed in order keep the loft, and the ids of
+    /// the struts it keeps when it is edited again.
+    ///
+    /// *Red if* the row makes a second loft, drops a kept strut's id, or
+    /// opens on another match than the loft's.
+    #[test]
+    fn a_lofts_match_is_edited_from_its_row() {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Commit loft");
+        let made = loft(&driver);
+        let nodes = driver.session().doc().ids().len();
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        assert_eq!(drafted(&driver).stands(None), Some(MatchChoice::InOrder));
+        click(&mut driver, "Match points");
+        for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+        }
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        let ids = |driver: &Driver| -> Vec<_> {
+            written(driver)
+                .struts()
+                .iter()
+                .map(|strut| strut.id)
+                .collect()
+        };
+        let minted = ids(&driver);
+        assert_eq!(minted.len(), 4);
+        assert!(builds(&driver), "{}", driver.dump());
+        assert_eq!(
+            (loft(&driver), driver.session().doc().ids().len()),
+            (made, nodes)
+        );
+
+        pick(&mut driver, "Loft 1", 0);
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        point(&mut driver, [0.0, -0.015], 0.0);
+        point(&mut driver, [0.0, -0.01], UP);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(ids(&driver)[..4], minted, "the struts kept");
+        assert_eq!(ids(&driver).len(), 5);
+        assert!(
+            matches!(
+                written(&driver).struts()[4].ends[..],
+                [LoftStrutEnd::Along { .. }, LoftStrutEnd::Along { .. }]
+            ),
+            "{:?}",
+            written(&driver)
+        );
+        assert!(builds(&driver), "{}", driver.dump());
+    }
+
+    /// **A section drawn again under a committed match**: the loft says
+    /// which strut is stranded, and its row opens on the struts it has, the
+    /// lost ends named, and writes nothing until they are answered.
+    ///
+    /// *Red if* the editor cannot open on a match that no longer resolves,
+    /// drops the stranded struts unsaid, or commits them again.
+    #[test]
+    fn a_stranded_strut_is_shown_and_answered_in_the_row() {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Match points");
+        for [x, y] in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+        }
+        click(&mut driver, "Commit loft");
+        pick(&mut driver, "Profile", 0);
+        click(&mut driver, "Remove loop");
+        click(&mut driver, "Add rectangle loop");
+        assert!(!builds(&driver), "the first section's pieces are new");
+        let stranded = written(&driver);
+
+        pick(&mut driver, "Loft 1", 0);
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        let shown = driver.dump();
+        assert_eq!(shown.matches("no longer has").count(), 4, "{shown}");
+        assert!(
+            driver.click(crate::pane::loft::COMMIT_MATCH, 0).is_err(),
+            "{shown}"
+        );
+        assert_eq!(written(&driver), stranded);
+        click(&mut driver, "In order");
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(written(&driver), LoftMatch::InOrder);
+        assert!(builds(&driver), "{}", driver.dump());
+    }
+
+    /// The ids of the struts written, in list order.
+    fn strut_ids(driver: &Driver) -> Vec<Option<pncad::document::StrutId>> {
+        (written(driver).struts().iter())
+            .map(|strut| strut.id)
+            .collect()
+    }
+
+    /// Two rectangles lofted by a strut a corner and one half way along the
+    /// first side of each, committed, and the tool open on the loft again.
+    fn five_struts_reopened() -> Driver {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Match points");
+        for [x, y] in [
+            [-1.0, -1.0],
+            [0.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+        ] {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+        }
+        click(&mut driver, "Commit loft");
+        assert!(builds(&driver), "{}", driver.dump());
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        driver
+    }
+
+    /// **A strut whose end is moved is the same strut, and the edit is one
+    /// undo step.**
+    ///
+    /// *Red if* a moved end mints its strut again, so that what names a
+    /// wall by it is stranded, or the edit takes two undos.
+    #[test]
+    fn a_strut_moved_on_a_loft_there_is_keeps_its_id() {
+        let mut driver = five_struts_reopened();
+        let (was, ids) = (written(&driver), strut_ids(&driver));
+        let steps = driver.session().history().len();
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_ne!(written(&driver), was, "the end moved");
+        assert_eq!(strut_ids(&driver), ids);
+        assert_eq!(driver.session().history().len(), steps + 1);
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(written(&driver), was, "one undo");
+    }
+
+    /// **Pressing a strut's row changes no match**, so leaving the tool
+    /// then loses nothing.
+    #[test]
+    fn pressing_a_struts_row_is_no_change_of_the_match() {
+        let mut driver = five_struts_reopened();
+        let lost = |driver: &Driver| {
+            let doc = driver.session().committed_doc();
+            let tool = driver.app.tools.loft().expect("open");
+            tool.match_made(pncad::document::Speaker::of(doc)).is_some()
+        };
+        assert!(!lost(&driver), "just opened");
+        click(&mut driver, "strut 2");
+        assert!(!lost(&driver), "no point was picked");
+    }
+
+    /// **A loft refused before its match is read is not said to match**: an
+    /// ellipse has no wall yet, whatever joins what.
+    #[test]
+    fn a_section_the_loft_refuses_outright_is_not_said_to_match() {
+        let oval = LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 0.01, 0.006).expect("an ellipse");
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), oval]);
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(shown.contains("ellipse"), "the kernel's account: {shown}");
+        assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(!shown.contains("the sections do not match"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
+    /// **A loft that is not reached is not committed, and not said to
+    /// match or not to**: one of its sections is two rings that cross.
+    ///
+    /// *Red if* what stands in a loft's way before it is tried lets it be
+    /// committed, or is told as a fault of the match.
+    #[test]
+    fn a_loft_that_is_not_reached_is_withheld_by_what_stands_in_its_way() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        let ring = |x| LoopProgram::circle(x, 0.0, 0.008).expect("a circle");
+        driver.app.tools.close();
+        driver.app.perform_batch(vec![SessionOp::AddProfile {
+            loops: vec![ring(0.0), ring(0.008)],
+        }]);
+        driver.settle().expect("settles");
+        driver.click("Fit", 0).expect("the whole graph in view");
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        pick(&mut driver, "Profile", 0);
+        pick(&mut driver, "Profile", made.len());
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+        assert!(shown.contains("the loft cannot be made"), "{shown}");
+        assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(!shown.contains("the sections do not match"), "{shown}");
+        click(&mut driver, "Match points");
+        let shown = driver.dump();
+        assert!(shown.contains("there is no point to click"), "{shown}");
+    }
+
+    /// **A loft on a section that another loft took down with it is
+    /// withheld**: that loft's heights answer the failure, and none of this
+    /// one's do.
+    ///
+    /// *Red if* a failure before the loft is sorted as the loft's own.
+    #[test]
+    fn a_loft_after_one_that_failed_is_not_said_to_match() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let node = loft(&driver);
+        let face = crate::session::FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node,
+            body: 0,
+        };
+        let chains = vec![crate::test_support::rectangle_chain(
+            [0.001, 0.001],
+            0.004,
+            0.004,
+        )];
+        driver.app.perform_batch(vec![SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains,
+        }]);
+        driver.settle().expect("settles");
+        let slot = SlotId::StationSlide {
+            section: 1,
+            step: 0,
+        };
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "0 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        assert!(!builds(&driver), "the first loft's height");
+        let drawn = driver.session().doc().ids();
+        let drawn = drawn[drawn.len() - 1];
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        for profile in [drawn, drawn] {
+            let doc = driver.session().doc().clone();
+            let tool = driver.app.tools.loft_mut().expect("open");
+            tool.pick(&doc, profile);
+        }
+        driver.settle().expect("settles");
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(!shown.contains("the sections match"), "{shown}");
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+    }
+
+    /// **A match is committed under a refusal that the loft's own values
+    /// answer**: its sections stand at one height, which is a row of the
+    /// loft's and no fault of the match.
+    ///
+    /// *Red if* every refusal withholds the commit, so that such a loft's
+    /// match cannot be written until it builds.
+    #[test]
+    fn a_refusal_the_lofts_values_answer_withholds_no_match() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let node = loft(&driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::StationSlide {
+                section: 1,
+                step: 0,
+            },
+            text: "0 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        assert!(!builds(&driver), "two sections in one plane");
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(shown.contains("the sections match"), "{shown}");
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(written(&driver), LoftMatch::InOrder);
+        assert!(!builds(&driver), "its height is still to be answered");
+    }
+
+    /// **A match filled in is of the document as it stands**: the second
+    /// section turned into a circle by a redo, and the commit pressed before
+    /// anything has settled, writes no loft that refuses its match.
+    #[test]
+    fn a_redo_under_a_filled_in_match_is_not_committed_unseen() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        driver.app.tools.close();
+        driver.select(made[1]).expect("selected");
+        driver.settle().expect("settles");
+        click(&mut driver, "Remove loop");
+        click(&mut driver, "Add circle loop");
+        let circled = driver.session().doc().clone();
+        for _ in 0..2 {
+            driver
+                .key(egui::Key::Z, egui::Modifiers::COMMAND)
+                .expect("undone");
+            driver.settle().expect("settles");
+        }
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        pick(&mut driver, "Profile", 0);
+        pick(&mut driver, "Profile", 1);
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "filled in\n{}", driver.dump());
+        driver
+            .app
+            .perform_batch(vec![SessionOp::Redo, SessionOp::Redo]);
+        driver.step(Vec::new());
+        assert_eq!(driver.session().doc().node(made[1]), circled.node(made[1]));
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(driver.disabled_at(on), "unseen\n{}", driver.dump());
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), made, "{}", driver.dump());
+    }
+
+    /// **The tool open on a loft follows it through an undo**, and holds the
+    /// loft's sections whatever is clicked in the graph.
+    ///
+    /// *Red if* a match an undo took away is still offered to commit, or a
+    /// pick adds a section to a loft there is.
+    #[test]
+    fn an_open_match_follows_its_loft() {
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        let of = |driver: &Driver| {
+            let doc = driver.session().doc();
+            crate::loftmatch::MatchDraft::of(doc, loft(driver)).expect("a loft")
+        };
+        assert_eq!(*drafted(&driver), of(&driver), "the match undone to");
+        pick(&mut driver, "Profile", 0);
+        let held = driver.app.tools.loft().expect("open").picks().len();
+        assert_eq!(held, 2, "the loft's own sections");
+    }
+
+    /// **A section deleted under the tool takes its points and no other's.**
+    #[test]
+    fn a_section_deleted_takes_its_points_with_it() {
+        let shape = || rectangle(0.04, 0.03);
+        let (mut driver, made) = picking(&[shape(), rectangle(0.02, 0.02), shape()]);
+        click(&mut driver, "Match points");
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        point(&mut driver, [-0.01, -0.01], UP);
+        point(&mut driver, [-0.02, -0.015], 2.0 * UP);
+        let was = drafted(&driver).struts()[0].ends().to_vec();
+        assert!(was.iter().all(Option::is_some), "{}", driver.dump());
+        driver
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: made[1] }]);
+        driver.settle().expect("settles");
+        assert_eq!(
+            drafted(&driver).struts()[0].ends(),
+            [was[0].clone(), was[2].clone()]
+        );
+    }
+
+    /// **Two struts that are one line across a slab, with an end part way
+    /// along a side, are the match's to answer**, so they are not
+    /// committed. From corner to corner they build, and are.
+    #[test]
+    fn struts_that_share_a_slab_withhold_the_commit() {
+        let (mut driver, _) = picking(&[
+            rectangle(0.04, 0.03),
+            rectangle(0.02, 0.02),
+            rectangle(0.04, 0.03),
+        ]);
+        click(&mut driver, "Match points");
+        let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+        for [x, y] in corners {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+            point(&mut driver, [0.02 * x, 0.015 * y], 2.0 * UP);
+        }
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "{}", driver.dump());
+        // From the first corners again, to part way along the last's side.
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        point(&mut driver, [-0.01, -0.01], UP);
+        point(&mut driver, [-0.01, -0.015], 2.0 * UP);
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "{}", driver.dump());
+        // Two from the middle of one side to the middle of the next, and apart
+        // from there.
+        for x in [0.0, 0.01] {
+            point(&mut driver, [0.0, -0.015], 0.0);
+            point(&mut driver, [0.0, -0.01], UP);
+            point(&mut driver, [x, -0.015], 2.0 * UP);
+        }
+        let shown = driver.dump();
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(driver.disabled_at(on), "{shown}");
+        assert!(shown.contains("the sections do not match yet"), "{shown}");
+    }
+
+    /// **A fraction kept reads what it read**, and a match committed as it
+    /// was is no step.
+    ///
+    /// *Red if* moving one strut writes another's formula as a number, or
+    /// an edit that changes nothing is one to undo.
+    #[test]
+    fn a_fraction_kept_keeps_its_formula() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let slot = SlotId::StrutFraction {
+            strut: 1,
+            section: 1,
+        };
+        let node = loft(&driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot,
+            text: "0.2 + 0.3".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        let reads = |driver: &Driver| {
+            let doc = driver.session().doc();
+            doc.unparse(&doc.slot_expansion(node, slot).expect("a slot"))
+        };
+        let was = reads(&driver);
+        assert!(was.contains('+'), "{was}");
+        let steps = driver.session().history().len();
+
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(driver.session().history().len(), steps, "no change");
+
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, "strut 1");
+        point(&mut driver, [-0.01, -0.015], 0.0);
+        click(&mut driver, "strut 1");
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(driver.session().history().len(), steps + 1);
+        assert_eq!(reads(&driver), was);
     }
 }

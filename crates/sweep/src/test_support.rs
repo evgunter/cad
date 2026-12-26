@@ -125,7 +125,7 @@
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
+use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
@@ -135,7 +135,9 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
-pub use crate::blend::reach::band_reach_for_tests as band_reach;
+pub use crate::blend::reach::{
+    band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
+};
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
 use crate::skin::{Section, segment_curve};
 use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
@@ -239,10 +241,7 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
     )
     .validate(tol)
     .expect("a disc");
-    let depth = Extrusion::Distance {
-        depth: 2.0,
-        side: crate::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.0, crate::ExtrudeSide::Along);
     let rod = finished(
         "the rod",
         extrude(&disc, depth, tol)
@@ -337,10 +336,15 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -668,9 +672,13 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(surface, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(surface, false),
         FaceSurface::Inherit,
         tol,
     )
@@ -1346,6 +1354,85 @@ pub fn stacked_at(zs: &[f64]) -> Vec<SketchPlane<f64>> {
     zs.iter().map(|z| sketch_at(*z)).collect()
 }
 
+/// `8`-point Gauss–Legendre on each eighth of `[0, 1]`.
+fn quadrature(f: impl Fn(f64) -> f64) -> f64 {
+    const NODES: [(f64, f64); 4] = [
+        (0.183_434_642_495_649_8, 0.362_683_783_378_362),
+        (0.525_532_409_916_329, 0.313_706_645_877_887_3),
+        (0.796_666_477_413_626_7, 0.222_381_034_453_374_48),
+        (0.960_289_856_497_536_3, 0.101_228_536_290_376_26),
+    ];
+    (0..8)
+        .map(|i| {
+            let mid = (f64::from(i) + 0.5) / 8.0;
+            NODES
+                .iter()
+                .map(|&(x, w)| w * (f(mid + x / 16.0) + f(mid - x / 16.0)))
+                .sum::<f64>()
+                / 16.0
+        })
+        .sum()
+}
+
+/// **The volume between a 20 × 10 rectangle at `z = 0` and a circle of
+/// radius `r` at `z = h`**, from the definition of the ruled walls and
+/// nothing of the kernel's: each wall blends a straight run of the
+/// rectangle, of weight one, with a rational-quadratic arc of the circle,
+/// in homogeneous coordinates, and the divergence theorem sums them with
+/// the top cap (the bottom lies through the origin). Each corner is
+/// joined to the middle of its quarter turn, and each end of the circle's
+/// level diameter to the middle of the side that faces it.
+#[must_use]
+pub fn square_to_round_volume(r: f64, h: f64) -> f64 {
+    let deg = |a: f64| a.to_radians();
+    let walls = [
+        ((-10.0, -5.0), (10.0, -5.0), 225.0, 315.0),
+        ((10.0, -5.0), (10.0, 0.0), 315.0, 360.0),
+        ((10.0, 0.0), (10.0, 5.0), 0.0, 45.0),
+        ((10.0, 5.0), (-10.0, 5.0), 45.0, 135.0),
+        ((-10.0, 5.0), (-10.0, 0.0), 135.0, 180.0),
+        ((-10.0, 0.0), (-10.0, -5.0), 180.0, 225.0),
+    ];
+    let wall = |(a, b, from, to): ((f64, f64), (f64, f64), f64, f64)| {
+        let half = deg((to - from) / 2.0);
+        let mid = deg(f64::midpoint(from, to));
+        let on = |t: f64, rho: f64| (rho * Real::cos(t), rho * Real::sin(t));
+        // The arc's homogeneous control points: weights 1, cos(half), 1.
+        let arc = [on(deg(from), r), on(mid, r), on(deg(to), r)];
+        let weights = [1.0, Real::cos(half), 1.0];
+        quadrature(|u| {
+            let b2 = [(1.0 - u).powi(2), 2.0 * u * (1.0 - u), u.powi(2)];
+            let d2 = [-2.0 * (1.0 - u), 2.0 - 4.0 * u, 2.0 * u];
+            let sum = |basis: [f64; 3]| {
+                let mut q = [0.0; 4];
+                for i in 0..3 {
+                    q[0] += basis[i] * arc[i].0;
+                    q[1] += basis[i] * arc[i].1;
+                    q[3] += basis[i] * weights[i];
+                }
+                q[2] = h * q[3];
+                q
+            };
+            let top = sum(b2);
+            let top_u = sum(d2);
+            let low = [a.0 + u * (b.0 - a.0), a.1 + u * (b.1 - a.1), 0.0, 1.0];
+            let low_u = [b.0 - a.0, b.1 - a.1, 0.0, 0.0];
+            quadrature(|v| {
+                let mix = |x: [f64; 4], y: [f64; 4]| {
+                    core::array::from_fn::<f64, 4, _>(|i| (1.0 - v) * x[i] + v * y[i])
+                };
+                let (x, x_u) = (mix(low, top), mix(low_u, top_u));
+                let x_v: [f64; 4] = core::array::from_fn(|i| top[i] - low[i]);
+                let p = Vec3::new(x[0] / x[3], x[1] / x[3], x[2] / x[3]);
+                let d = |dx: [f64; 4]| (Vec3::new(dx[0], dx[1], dx[2]) - p * dx[3]) / x[3];
+                p.dot(d(x_u).cross(d(x_v)))
+            })
+        })
+    };
+    let cap = h * core::f64::consts::PI * r.powi(2);
+    (walls.into_iter().map(wall).sum::<f64>() + cap) / 3.0
+}
+
 /// The pinned-corner fixtures' square's corners: 2×2, corner 0 at
 /// (−1, −1), counterclockwise.
 pub const PINNED_SQUARE: [(f64, f64); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -1419,10 +1506,16 @@ pub fn lift_places<T: Decide>(places: &[SketchPlane<f64>], tol: Tol) -> Vec<Sket
 /// [`PRISM_Z`]. The spacing is the only thing the fold varies, so it
 /// is the only thing this door takes.
 pub fn loft_prism_at(zs: &[f64], tol: Tol) -> Body<f64> {
-    crate::loft_body::<f64>(&loft_prism_sections(), &stacked_at(zs), PRISM_V_DEGREE, tol)
-        .expect("the prism's sections skin")
-        .body
-        .into_body()
+    crate::loft_body::<f64>(
+        &loft_prism_sections(),
+        &stacked_at(zs),
+        &crate::LoftMatch::InOrder,
+        PRISM_V_DEGREE,
+        tol,
+    )
+    .expect("the prism's sections skin")
+    .body
+    .into_body()
 }
 
 /// **The loft prism**: [`loft_prism_sections`] stacked at [`PRISM_Z`]
@@ -1448,7 +1541,7 @@ pub fn loft_prism(tol: Tol) -> Body<f64> {
 /// crease ([`lofted_cylinder_walls`] keeps the creased surfaces).
 pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
     let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_body::<f64>(&sections, &places, 1, tol)
+    crate::loft_body::<f64>(&sections, &places, &crate::LoftMatch::InOrder, 1, tol)
         .expect("the circle lofts")
         .body
         .into_body()
@@ -1460,10 +1553,17 @@ pub fn lofted_cylinder(h: f64, tol: Tol) -> Body<f64> {
 /// creased net for the readers whose crease arms no built face reaches.
 pub fn lofted_cylinder_walls(h: f64, tol: Tol) -> Vec<Arc<NurbsSurface<f64>>> {
     let (sections, places) = lofted_cylinder_sections(h);
-    crate::loft_geometry(&sections, &places, 1, &[0.0, 1.0], tol)
-        .expect("the circle skins")
-        .walls
-        .remove(0)
+    crate::loft_geometry(
+        &sections,
+        &places,
+        &crate::LoftMatch::InOrder,
+        1,
+        &[0.0, 1.0],
+        tol,
+    )
+    .expect("the circle skins")
+    .walls
+    .remove(0)
 }
 
 /// The unit circle as two semicircles at `z = 0` and `z = h`.
@@ -3020,11 +3120,108 @@ fn turn_readings_of<T: Decide>(
 pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
     places: &[profile::SketchPlane<T>],
+    matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_body_construction(sections, places, v_degree, tol)
+    crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
+}
+
+/// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
+/// `r` at `z = h`**, both about the axis, with the struts of the walls
+/// their convex hull has ([`vertex_struts`]): a triangle on each side of
+/// the rectangle, its tip where the circle faces as the side does, and a
+/// piece of a cone from each corner to the quarter of the circle between
+/// two tips.
+#[must_use]
+pub fn rectangle_to_circle(
+    r: f64,
+    h: f64,
+) -> (Vec<Section>, Vec<SketchPlane<f64>>, crate::LoftMatch<f64>) {
+    use geom_core::Point2;
+    use profile::RawLoop;
+    let rectangle = ProfileLoop::polygon(
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)].map(|(x, y)| Point2::new(x, y)),
+    );
+    // East, north, west, south, each side a quarter turn.
+    let quarter = geom_core::Real::tan(core::f64::consts::PI / 8.0);
+    let circle = profile::test_support::bulge_loop(
+        [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)]
+            .map(|(x, y)| (Point2::new(x, y), quarter))
+            .to_vec(),
+    );
+    (
+        vec![vec![rectangle], vec![circle]],
+        stacked_at(&[0.0, h]),
+        vertex_struts(&[&[
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+        ]]),
+    )
+}
+
+/// **Struts through vertices** ([`crate::LoftMatch::Struts`]),
+/// `[loop][section]`: a section's vertex count and the vertex each strut
+/// passes through there, counted on past the loop's end.
+#[must_use]
+pub fn vertex_struts<T: Real>(loops: &[&[(usize, &[usize])]]) -> crate::LoftMatch<T> {
+    crate::LoftMatch::Struts(
+        loops
+            .iter()
+            .enumerate()
+            .flat_map(|(loop_index, sections)| {
+                (0..sections[0].1.len()).map(move |k| crate::Strut {
+                    loop_index,
+                    ends: sections
+                        .iter()
+                        .map(|&(n, at)| crate::StrutEnd::Vertex(at[k] % n))
+                        .collect(),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// `lofted` with its body's rows completed.
@@ -3094,10 +3291,11 @@ pub fn f64_body_held_as_points_construction<
 /// The door's own, short of its finish.
 pub fn loft_profiles_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[profile::ValidatedProfile<T>],
+    matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_profiles_construction(sections, v_degree, tol)
+    crate::loft::loft_profiles_construction(sections, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 

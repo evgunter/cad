@@ -143,7 +143,11 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
         .unwrap();
         let line = EdgeCurveSpec::line_between(p, q);
         let (carrier, param_start, param_end) = match carrier {
-            Carrier::Line => (line.carrier, line.param_start, line.param_end),
+            Carrier::Line => (
+                line.carrier.curve().clone(),
+                line.param_start,
+                line.param_end,
+            ),
             Carrier::Spline => (
                 Curve3::Nurbs(Arc::new(
                     NurbsCurve3::new(
@@ -164,7 +168,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
                     chart,
                     Pcurve::General(Arc::new(image)),
                 ),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start,
                 param_end,
             },
@@ -396,7 +400,7 @@ fn a_jogged_stated_general_image_is_restated() {
                 let c = body
                     .get_curve_geom(e.curve)
                     .and_then(topo::CurveGeom::certified)?;
-                let Curve3::Line(l) = c.stored_carrier() else {
+                let Curve3::Line(l) = **c.stored_carrier() else {
                     return None;
                 };
                 let k = l.dir.through_isometry(linear).1;

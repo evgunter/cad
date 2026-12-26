@@ -13,7 +13,7 @@ use geom_core::{Band, Point3, Sign, Vec3};
 
 use super::pose::{Pose, PoseRefusal, PoseRung};
 use super::{CrossRefusal, CrossWhy, Crossings, cross, pose};
-use crate::curve_pair::Span;
+use crate::curve_pair::{Span, SpanEnd};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -48,7 +48,7 @@ fn sphere(r: f64) -> geom::Surface<f64> {
 fn cone() -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -514,7 +514,7 @@ fn a_touchs_arc_holds_the_in_band_arc() {
 fn cone_of(alpha: f64) -> geom::Surface<f64> {
     geom::Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -682,7 +682,7 @@ fn a_pair_the_band_cannot_part_is_one_window() {
         placed.meetings,
         placed.refused.iter().map(|r| r.0).collect::<Vec<_>>()
     );
-    let (window, _) = placed.refused[0];
+    let (window, ..) = placed.refused[0];
     assert!(window.0 <= 0.5 && window.1 >= 0.5 + 1e-12, "{window:?}");
 }
 
@@ -1078,7 +1078,13 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
             panic!("{far}: {windows:?}");
         };
         assert!(
-            matches!(window.why, CrossWhy::Method { .. }) && window.window.1 < 0.5,
+            matches!(
+                window.why,
+                CrossWhy::End {
+                    end: SpanEnd::Start,
+                    ..
+                }
+            ) && window.window.1 < 0.5,
             "{far}: {window:?}"
         );
     }

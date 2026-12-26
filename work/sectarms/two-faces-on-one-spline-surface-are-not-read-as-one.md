@@ -46,7 +46,7 @@ glued.
   crossings with the partner's surface (`SplineCrossingUnsettled`,
   `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
   two lofts built apart that share a wall too, where an edge of one runs
-  inside the other's wall. Where none does, their union refuses in the join
+  inside the other's wall. Where none does, their union builds
   (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).
 - The interior-loop guard, on one half's wall against the other half's
   neighbouring wall, a pair on two surfaces. It stops the halves' difference
@@ -56,3 +56,9 @@ glued.
 - Two walls of a degree-1 loft that lie in one plane, where neither net
   reaches over the other
   (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).
+
+**Met on an egg in two half-turn walls (SPLINEWALL, 2026-12-26, under 3).**
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: the two walls share their whole boundary. The body finishes at `f64`
+built in memory; its own STEP export refuses at import
+(`NeighbourNetsUndecided`), and at `Interval` it refuses at the finish
+(`MergeUndecidedAtRest`).

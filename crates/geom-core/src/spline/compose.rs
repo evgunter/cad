@@ -339,6 +339,24 @@ impl SplineCoeffs<'_, Interval> {
     pub fn bernstein_spans(self, extra: &[f64]) -> BernsteinSpans {
         to_bezier_spans_extra(self, extra)
     }
+
+    /// The pieces of [`Self::bernstein_spans`] between `lo` and `hi` alone,
+    /// each a break where it lies inside the domain: no other span is formed,
+    /// and no coefficient read that only another one reads.
+    #[must_use]
+    pub fn bernstein_spans_between(self, lo: f64, hi: f64) -> BernsteinSpans {
+        let kv = self.knots();
+        let pieces: Vec<Piece> = pieces_of(kv, &[lo, hi])
+            .into_iter()
+            .filter(|p| lo <= p.ends.0 && p.ends.1 <= hi)
+            .collect();
+        let [spans] = piece_rows(kv, [self.coeffs()], &pieces);
+        BernsteinSpans {
+            degree: kv.degree(),
+            breaks: breaks_of(&pieces),
+            spans,
+        }
+    }
 }
 
 /// Bézier-decomposes one scalar channel: every piece's Bernstein row
@@ -491,7 +509,7 @@ fn binom_row(n: usize) -> Vec<Interval> {
 /// product (`derivative`'s
 /// `both_bernstein_products_enclose_the_exact_rational_product`); the
 /// measurement is in
-/// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
+/// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 pub(super) fn bern_mul_row(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
     let w = bern_weights(a.len() - 1, b.len() - 1);
     bern_mul_row_with(a, b, &w)
@@ -573,11 +591,13 @@ fn build_bern_weights(da: usize, db: usize) -> BernWeights {
 /// The greatest degree of either factor whose weights [`bern_weights`]
 /// keeps for the life of the process: more than any composite of a
 /// kernel-sized spline reaches.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is held in another
 const MEMO_DEGREE_MAX: usize = 56;
 
 /// The most weights [`bern_weights`] keeps at once over the pairs past
 /// [`MEMO_DEGREE_MAX`]: 64 MiB of them. A table that would pass it empties
 /// the store first.
+// work-bound: unspendable — no loop: the size of a memo, past which the same table is built again
 const LARGE_WEIGHTS_MAX: usize = 1 << 22;
 
 /// A degree pair's weights as [`bern_weights`] hands them out.
@@ -611,6 +631,7 @@ impl core::ops::Deref for HeldWeights {
 /// total — never freed; and at most [`LARGE_WEIGHTS_MAX`] values past the
 /// slots. A structural memo of a pure function.
 fn bern_weights(da: usize, db: usize) -> HeldWeights {
+    // work-bound: unspendable — no loop: the size of a table
     const N: usize = MEMO_DEGREE_MAX + 1;
     if da >= N || db >= N {
         return HeldWeights::Shared(large_weights(da, db));

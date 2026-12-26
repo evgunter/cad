@@ -2,10 +2,11 @@
 id: k-report-still-names-ci-yml-for-the-k-lint-row
 kind: issue
 title: K-REPORT names ci.yml for the k-lint row at five sites; the row moved to nightly.yml at 49d5b2aee
-status: open
+status: dispatched
 opened: 2026-09-29
 priority: P4
 cost: E
+branch: embedsmooth/quick-instrdocs
 ---
 
 ## What

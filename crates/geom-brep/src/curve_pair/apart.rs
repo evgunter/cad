@@ -32,6 +32,7 @@ pub(super) use parts::parts;
 
 /// How many pairs of pieces, or of runs of them, one pair of spans may
 /// have read.
+// work-bound: cap — the two spans are not shown apart (`NotApart::NotShown`), and the reader who asked says undecided
 const PAIR_VISITS: usize = 1 << 14;
 
 /// Why two spans were not shown apart.
@@ -138,10 +139,11 @@ struct Bezier<T: Decide> {
 fn splines<T: Decide>(span: &Span<'_, T>) -> Option<Vec<Bezier<T>>> {
     match span.carrier() {
         Curve3::Nurbs(curve) => spline(curve, span.params()),
-        Curve3::Periodic(curve) => spline(
-            &curve.clamped_view(outer(span.params())?).ok()?,
-            span.params(),
-        ),
+        Curve3::Periodic(curve) => {
+            let ((t0, t1), (lo, hi)) = (span.params(), outer(span.params())?);
+            let view = curve.clamped_view((own(lo, t0), own(hi, t1))).ok()?;
+            spline(&view, span.params())
+        }
         _ => None,
     }
 }
@@ -188,6 +190,17 @@ impl<T: Decide> Weighted<T> {
 /// its stop's upper.
 fn outer<T: Decide>((t0, t1): (T, T)) -> Option<(f64, f64)> {
     Some((t0.structure_ends()?.lo(), t1.structure_ends()?.hi()))
+}
+
+/// A cut's value at the scalar, `x` the outer bound of the run's end `end`:
+/// the end itself where that is a point.
+fn own<T: Decide>(x: f64, end: T) -> T {
+    match end.point_value() {
+        Some(at) if at == x => end,
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: the outer bound of a run's end that is no point
+        _ => T::from_f64(x),
+    }
 }
 
 /// **A conic's pieces over `(t0, t1)`**, each a rational quadratic of a
@@ -247,13 +260,6 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
         a.max(held.first()?.point_value()?),
         b.min(held.last()?.point_value()?),
     );
-    // A cut's value at the scalar: the run's own end where that is a point.
-    let own = |x: f64, end: T| match end.point_value() {
-        Some(at) if at == x => end,
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-        //   place: the outer bound of a run's end that is no point
-        _ => T::from_f64(x),
-    };
     let mut pieces = Vec::new();
     for index in degree..held.len().checked_sub(degree + 1)? {
         let Some(window) = curve.span(index) else {

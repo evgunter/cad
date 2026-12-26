@@ -49,8 +49,8 @@ fn read(
     let (a, b) = (Span::new(a, s), Span::new(b, t));
     let back = Span::new(&back, (-t.1, -t.0));
     let told = |got: &Result<bool, BooleanError>| match got {
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("{decision:?} on {:?}", diag.predicate)
+        Err(BooleanError::Escalated(asked)) => {
+            format!("{:?} on {:?}", asked.decision(), asked.predicate)
         }
         got => format!("{got:?}"),
     };
@@ -105,10 +105,8 @@ fn a_copy_near_the_band_is_one_run_or_refuses() {
     assert!(
         matches!(
             refused,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::CurveMeeting,
-                ..
-            })
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), BooleanDecision::CurveMeeting)
         ),
         "in the gap: {refused:?}"
     );
@@ -197,10 +195,8 @@ fn an_end_apart_answers_past_one_in_the_gap() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::CurveMeeting,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked))
+                    if matches!(asked.decision(), BooleanDecision::CurveMeeting)
             ),
             "{t:?}: {got:?}"
         );
@@ -392,4 +388,37 @@ fn two_solids_unite_along_the_spline_edges_they_share() {
             "{got:?}"
         );
     }
+}
+
+/// **Whether two paired ends are apart, a box against its members**
+/// ([`super::ends_apart`]): two pairs of points about each other.
+#[test]
+fn ends_apart_records_what_every_member_records() {
+    use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
+    fn read<T: geom_core::Decide>(p: T, pairs: &[[Off; 2]; 2]) -> Option<bool> {
+        let at = |x, y| Point3::new(x, y, T::zero());
+        let ends = pairs.map(|[x, y]| (at(off(p, x), off(p, y)), at(T::zero(), T::one())));
+        super::ends_apart(ends, band()).ok()
+    }
+    let tol = Tol::witness();
+    let mut draw = Draw(0x1105_2003);
+    let mut tally = Tally::default();
+    let mut said = std::collections::BTreeMap::new();
+    for _ in 0..6_000 {
+        let pairs = [(); 2].map(|()| [draw.moved(0.0, tol), draw.held_or_moved(1.0, tol)]);
+        let half = draw.half(tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = read(p, &pairs);
+                *said.entry(got).or_insert(0) += 1;
+                got
+            },
+            |p| read(p, &pairs),
+            || format!("{pairs:?} ±{half:e}"),
+        );
+    }
+    eprintln!("ends apart: {said:?} {tally:?}");
+    tally.holds("ends_apart", 1000);
 }

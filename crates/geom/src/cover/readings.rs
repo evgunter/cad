@@ -28,7 +28,9 @@ impl<T: Real> Surface<T> {
     /// no spine, the sheet's about the spine `|R|`, which holds its whole
     /// revolved circle; along a unit `e` in a unit orthogonal frame the
     /// support is `c·e + R·|e⊥| + r`), which lies at its level about its
-    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a spline's control net (the
+    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a
+    /// spheroid's lies in the solid cylinder about its axis of its
+    /// equatorial radius between its poles, a bound that states no level; a spline's control net (the
     /// fit's, for an approximating surface).
     ///
     /// # Errors
@@ -47,6 +49,16 @@ impl<T: Real> Surface<T> {
             }
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
+            }
+            Surface::Spheroid { frame, radii } => {
+                let c = radii.polar_radius();
+                Cover::slab(
+                    frame.origin(),
+                    frame.axis_unit(),
+                    radii.equatorial_radius(),
+                    ParamWindow::new(-c, c),
+                )
+                .ok_or_else(|| refuse(Unknown::NonFinite))
             }
             Surface::Torus { frame, ring } => {
                 let major_radius = ring.major_radius();
@@ -81,6 +93,9 @@ impl<T: Real> Surface<T> {
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spheroid's is its whole carrier's ([`Self::cover`]): no piece
+    ///   reads a stretched patch, so it does not narrow with the
+    ///   rectangle.
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -108,8 +123,8 @@ impl<T: Real> Surface<T> {
                 ]))
             }
             Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { frame, slope } => {
+                let (sin, cos) = slope.sin_cos();
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
             }
             Surface::Sphere { frame, radius } => {
@@ -127,7 +142,7 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 
@@ -156,7 +171,8 @@ impl<T: Real> Surface<T> {
     ///   points reach it.
     ///
     /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
-    /// cone, whose distance from its axis grows along each generator,
+    /// cone, whose distance from its axis grows along each generator, a
+    /// spheroid, whose distance from its centre does along its meridian,
     /// and a spline), and for a datum that is not a finite number.
     #[must_use]
     pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
@@ -176,6 +192,7 @@ impl<T: Real> Surface<T> {
             }
             Surface::Plane { .. }
             | Surface::Cone { .. }
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
         }
@@ -195,6 +212,7 @@ impl<T: Real> Surface<T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => return false,
         };
@@ -232,14 +250,10 @@ impl<T: Real> Surface<T> {
             Surface::Cylinder { frame, .. } if !is_direction(frame.axis()) => Err(non_finite()),
             Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
             Surface::Cone { frame, .. } => {
-                let tip = Cover::points(vec![frame.origin()]).ok_or_else(non_finite)?;
-                Ok(match apex {
-                    Apex::MayHold => boundary.hull(tip),
-                    Apex::Off => boundary,
-                }
-                .convex())
+                Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
             }
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -257,6 +271,19 @@ pub enum Apex {
     /// The face is shown to hold its apex nowhere past its boundary's
     /// hull, so the hull alone bounds it.
     Off,
+}
+
+impl Apex {
+    /// A cone face's `boundary`, with the apex, `frame`'s origin, where the
+    /// face may hold it: what the face's rulings run between. `None` for an
+    /// apex that is not a finite point.
+    pub fn with<T: Real>(self, frame: &crate::Frame<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![frame.origin()])?;
+        Some(match self {
+            Self::MayHold => boundary.hull(tip),
+            Self::Off => boundary,
+        })
+    }
 }
 
 impl<T: SpanLocate> Curve3<T> {
@@ -392,16 +419,11 @@ impl<T: SpanLocate> Curve3<T> {
             // over the window where the window has one.
             (Curve3::Periodic(p), CoverSpan::Window(window)) => {
                 let whole = net(entity, p.whole_loop().control())?;
-                let view = window
-                    .lo
-                    .point_value()
-                    .zip(window.hi.point_value())
-                    .and_then(|span| p.clamped_view(span).ok());
-                match view {
-                    Some(view) => {
+                match p.clamped_view((window.lo, window.hi)) {
+                    Ok(view) => {
                         Ok(whole).meet(Curve3::Nurbs(std::sync::Arc::new(view)).cover_over(window))
                     }
-                    None => Ok(whole),
+                    Err(_) => Ok(whole),
                 }
             }
         }
@@ -521,6 +543,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is

@@ -88,16 +88,9 @@ fn rod_z(r: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the rod", rod, tol)
 }
 
@@ -854,7 +847,7 @@ fn a_rim_in_band_of_the_partners_wall_escalates() {
     let dome = dome_on_the_cap();
     for (order, r) in unions_both_ways(&tube, &dome).into_iter().enumerate() {
         assert!(
-            matches!(r, Err(BooleanError::Escalated { .. })),
+            matches!(r, Err(BooleanError::Escalated(..))),
             "order {order}: an in-band rim escalates: {:?}",
             r.err()
         );
@@ -932,7 +925,7 @@ fn a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders() {
             assert!(
                 matches!(
                     e,
-                    BooleanError::Escalated { .. } | BooleanError::CurvedPierceEscalated { .. }
+                    BooleanError::Escalated(..) | BooleanError::CurvedPierceEscalated { .. }
                 ),
                 "{label}: in band: {e:?}"
             );
@@ -1062,16 +1055,9 @@ fn the_stadium_answers_every_op() {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let rod = finished("the rod", rod, tol);
     let half = PI / 8.0;
     for (what, got, want) in [
@@ -1191,16 +1177,9 @@ fn a_d_bar_on_the_slab_builds_as_a_line_seam() {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let dbar = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let dbar = extrude(&p, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let dbar = finished("the D-bar", dbar, tol);
     let half_rod = PI * 0.25 / 2.0;
     let v = topo::test_support::pinned_volume("the measured body", &dbar, tol).volume;
@@ -1629,16 +1608,9 @@ fn quartered_tube() -> AtRestBody<f64> {
     let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: H,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(H, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quartered tube", rod, tol)
 }
 
@@ -1934,16 +1906,9 @@ fn quarter_rod_of(side: f64, len: f64, tol: Tol) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp])
         .validate(tol)
         .unwrap();
-    let rod = extrude(
-        &p,
-        Extrusion::Distance {
-            depth: len,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the quarter rod", rod, tol)
 }
 
@@ -1985,16 +1950,9 @@ fn a_line_seam_is_read_where_the_faces_leave_the_line() {
         let p = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(tol)
             .unwrap();
-        let plate = extrude(
-            &p,
-            Extrusion::Distance {
-                depth: 0.25,
-                side: ExtrudeSide::Along,
-            },
-            tol,
-        )
-        .unwrap()
-        .body;
+        let plate = extrude(&p, Extrusion::straight(0.25, ExtrudeSide::Along), tol)
+            .unwrap()
+            .body;
         let plate = finished("the plate", plate, tol);
         let rod = quarter_rod(1.0, tol);
         for (x, y) in [(&plate, &rod), (&rod, &plate)] {

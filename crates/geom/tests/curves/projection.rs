@@ -286,12 +286,11 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
     profile.opaque_ids.iter().map(|s| s.len() as u64).sum()
 }
 
-/// The seeding sweep's samples feed only its `mid` comparisons, so no
-/// payload carries them; each still enters `T` as its own unknown, one
-/// atom per sample, which the session profile counts.
+/// The seeding sweep's samples are places the code chose
+/// (`Real::from_place`), so the session profile counts no unknown for
+/// them. Red if a sample enters as a value found by iteration does.
 #[test]
-fn the_seed_sweep_mints_one_unknown_per_sample() {
-    use geom::PROJECT_SEEDS_PER_SPAN;
+fn the_seed_sweep_mints_no_unknown() {
     use geom_core::sym::profile::{start_profile, take_profile};
     use geom_core::sym::with_session;
     use geom_core::{Real, Sym, SymBudget};
@@ -313,18 +312,52 @@ fn the_seed_sweep_mints_one_unknown_per_sample() {
     let profile = take_profile();
     assert_eq!(
         opaques(&profile),
-        PROJECT_SEEDS_PER_SPAN as u64,
-        "the quarter arc is one span: one unknown per sweep sample"
+        0,
+        "a sweep sample is a place, not an unknown"
     );
 }
 
-/// **A restated view's ends are the asked numbers, not constants.** A
-/// view of a periodic loop over a span that moves with a parameter reads
-/// the span through its value, and whole turns off the base turn its ends
-/// are those numbers again. At another value of the parameter a build
-/// would ask another span, so an end there re-values to no number.
+/// Each Newton pass mints one unknown for its jet, and the best iterate one
+/// more where it is read at the end: its jet on the translated net and its
+/// point on the curve are read at one place. Red if the two are read at an
+/// unknown each, which would part the foot from the residual it is read by.
 #[test]
-fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
+fn the_newton_jets_mint_one_unknown_each() {
+    use geom_core::sym::profile::{start_profile, take_profile};
+    use geom_core::sym::with_session;
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let c = center();
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    start_profile();
+    let (steps, _) = with_session(budget, || {
+        let arc = quarter_arc().fixture_at(S::from_f64);
+        let q = Point3::new(
+            S::from_f64(c.x + 3.0),
+            S::from_f64(c.y + 1.0),
+            S::from_f64(c.z),
+        );
+        arc.project_from_seed(q, 0.6).iterations
+    });
+    assert!(steps > 0, "the fixture takes a Newton step");
+    assert_eq!(
+        opaques(&take_profile()),
+        steps as u64 + 1,
+        "one unknown a pass and one for the best iterate"
+    );
+}
+
+/// **A view's ends move with the span it is asked over.** A view of a
+/// periodic loop over a span that moves with a parameter, whole turns off
+/// the base turn, holds the ends asked for: at another value of the
+/// parameter each re-values to where that span ends. Red where an end is
+/// stated at the number its value was: a constant, or an unknown that
+/// re-values to nothing.
+#[test]
+fn a_views_ends_move_with_the_span_it_is_asked_over() {
     use geom_core::sym::revalue::revalue;
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
@@ -352,10 +385,10 @@ fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
         let (a, b) = view.knot_values().domain();
         let other = |_: ParamSymbol| Some(0.25);
         (
-            revalue(at(5.4).node(), &other),
+            [5.4, 5.7].map(|x| revalue(at(x).node(), &other)),
             [revalue(a.node(), &other), revalue(b.node(), &other)],
         )
     });
-    assert_eq!(asked, Some(5.65), "the asked end moves with the parameter");
-    assert_eq!(ends, [None, None], "a view's end claims to be a constant");
+    assert_eq!(asked, [Some(5.65), Some(5.95)], "the span moves");
+    assert_eq!(ends, asked, "the view's ends are the span's");
 }

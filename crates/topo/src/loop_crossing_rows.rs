@@ -155,7 +155,7 @@ fn sheet_through<T: AtRestPolicy>(
             edges[*edge],
             geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                carrier: conic.carrier(),
+                carrier: geom_brep::StatedCurve::new(conic.carrier()),
                 param_start: f(*param_start),
                 param_end: f(*param_end),
             },
@@ -1280,7 +1280,7 @@ fn draw<T: AtRestPolicy>(body: &mut Body<T>, edge: EdgeKey, curve: geom::NurbsCu
             wrap: false,
             declared: None,
         },
-        carrier: Curve3::Nurbs(std::sync::Arc::new(curve)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(curve))),
         param_start,
         param_end,
     };

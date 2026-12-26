@@ -118,6 +118,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -167,6 +168,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Axis,
             VarKind::Axis2,
             VarKind::Plane,
+            VarKind::Pivot,
+            VarKind::Flag,
             VarKind::Frame,
             VarKind::Body,
             VarKind::Bodies,
@@ -186,6 +189,8 @@ fn var_kind_tags_are_stable() {
             "axis",
             "axis_line",
             "plane",
+            "pivot",
+            "flag",
             "frame",
             "body",
             "bodies",
@@ -235,6 +240,8 @@ fn pose_admits_tags_are_stable() {
         (A::Sensed, "sensed"),
         (A::Slid, "slid"),
         (A::Heading, "heading"),
+        (A::Cut, "cut"),
+        (A::Cutter, "cutter"),
         (A::Any, "any"),
     ] {
         assert_eq!(crate::errors::pose_admits_tag(admits), word);
@@ -337,6 +344,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Identity => "IdentityError",
             ErrorClass::Workspace => "WorkspaceError",
             ErrorClass::Mate => "MateError",
+            ErrorClass::FinerMate => "NoFinerMate",
             ErrorClass::Product => "ProductError",
             ErrorClass::Split => "SplitError",
             ErrorClass::Inline => "InlineError",
@@ -378,6 +386,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Identity,
         ErrorClass::Workspace,
         ErrorClass::Mate,
+        ErrorClass::FinerMate,
         ErrorClass::Product,
         ErrorClass::Split,
         ErrorClass::Inline,
@@ -883,6 +892,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
         &F::Overconstrained {
             placement: id(1),
             constraints: vec![ConstraintId(MintId::new(2, 2))],
+            finer: None,
             free: 1,
         },
         &["placement", "constraints", "free"],
@@ -899,10 +909,17 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(
         &F::Reversed {
             mate: m(1),
-            side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            both: false,
-            write: pncad::document::MateSense::Opposed,
+            how: pncad::document::Reversal {
+                side: MateSide::To,
+                flips: pncad::document::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: pncad::document::MateSense::Opposed,
+                negate: false,
+            },
         },
         &["mate", "side", "sense", "var"],
     );
@@ -947,9 +964,21 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
+        finer: Some(pncad::document::FinerOrder {
+            kind: VarKind::Flag,
+            order: vec![
+                (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
+                (ConstraintId(MintId::new(9, 9)), VarKind::Plane),
+            ],
+        }),
         free: 0,
     };
     let payload = mate_payload(&over);
+    assert_eq!(
+        payload.present(),
+        ["placement", "constraints", "free", "finer"]
+    );
+    assert_eq!(payload.finer.map(|one| one.kind), Some(VarKind::Flag));
     assert_eq!(payload.placement, Some(id(4)));
     assert_eq!(
         payload.constraints,
@@ -1203,6 +1232,7 @@ fn resolution_status_tags_are_stable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
 
@@ -1628,13 +1658,14 @@ fn expression_evaluation_tags_are_stable() {
     );
     let count = counts
         .var_env::<f64>()
-        .bindings
-        .into_values()
+        .values()
+        .map(|(_, &value)| value)
         .next()
         .expect("counts binds its variable");
     let mut wrong = lengths.var_env::<f64>();
-    for value in wrong.bindings.values_mut() {
-        *value = count;
+    let held: Vec<_> = wrong.values().map(|(var, _)| var).collect();
+    for var in held {
+        wrong.bind(var, count);
     }
     assert_eq!(
         tag(&eval(&read, &wrong).expect_err("the kinds disagree")),
@@ -2155,19 +2186,21 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' three arms, by construction: none is reachable
-/// from Python.
+/// The STL writers' arms, by construction: all but
+/// `degenerate_triangle` are unreachable from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` needs a mesh that broke its own contract, and
-/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
-/// and are driven through the real doors in `tests/test_mesh.py`.
+/// `no_triangles` needs a body with no faces (the typed empty body hands
+/// out no `Body` to tessellate), and `too_many_triangles` needs more than
+/// `u32::MAX` facets. `degenerate_triangle` and the two OPTION refusals
+/// are driven through the real doors in `tests/test_mesh.py`.
 #[test]
-fn the_stl_writers_arms_are_construction_only() {
+fn the_stl_writers_arms_have_their_tags() {
     use crate::tags::stl_error_tag;
     use pncad::stl::StlError;
 
+    assert_eq!(stl_error_tag(&StlError::NoTriangles), "no_triangles");
     assert_eq!(
         stl_error_tag(&StlError::DegenerateTriangle {
             triangle: [0, 1, 2]
@@ -2274,6 +2307,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2284,6 +2318,7 @@ fn node_error_tags_are_the_published_words() {
         PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         UnfinishedLeaf => "unfinished_leaf",
         MemberOutOfRange => "member_out_of_range",
+        MemberLeftOut => "member_left_out",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
         YieldsNothing => "yields_nothing",
@@ -2751,18 +2786,21 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             slot: SlotId::Distance,
             expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
             found: Dimension::Angle,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot", "expected", "found"],
     );
     carries(
         &E::StructuralSlotNeedsStructuralEdit {
             slot: SlotId::VDegree,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
     carries(
         &E::NotStructuralSlot {
             slot: SlotId::Radius,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
@@ -2781,6 +2819,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
+        read: pncad::profile::ReadAs::Loops,
     };
     let payload = edit_payload(&mismatch);
     assert_eq!(payload.slot, Some("axis_slide_y"));
@@ -3345,7 +3384,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
@@ -3369,7 +3408,7 @@ fn path_error_tags_are_stable() {
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .expect_err("no arc spans a chord behind the departure");
     assert_eq!(path_error_tag(&degenerate), "degenerate_arc_chord");
 
@@ -3439,6 +3478,18 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
         "not a document id: \"nope\" — an id is 32 hex digits"
     ));
     assert!(reads_as_prose("Tessellate refused"));
+    // A call spelled with a braced argument is prose; a struct that
+    // hides its fields is not.
+    assert!(reads_as_prose(
+        "declare it: .tangent().arc_to(End { p }) for an arc"
+    ));
+    assert!(reads_as_prose(
+        "trim it by fillet_arc(r, Center { c, winding, p: Start })"
+    ));
+    // The rule's limit: a call whose first field has a value is what
+    // `Debug` writes, so no recourse may spell one.
+    assert!(!reads_as_prose("close it by .arc_to(End { p: Start })"));
+    assert!(!reads_as_prose("Session { .. }"));
 }
 
 /// A blend escalation reads as prose for every decision.
@@ -3841,6 +3892,17 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             "the validator's own sentence for {word}"
         );
     }
+    let capped = at_rest(A::CapReached {
+        node: box_doc("capped").2,
+        refusal: pncad::document::NodeErrorKind::RecordRefused.into(),
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            pncad::geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+            1,
+            1,
+        ),
+    });
+    carries(&capped, &["reason", "at_rest_variant"]);
+    assert_eq!(check_payload(&capped).at_rest_variant, Some("cap_reached"));
     let not_gathered = at_rest(A::NotGathered(
         pncad::document::ProductError::EmptyProduct.into(),
     ));
@@ -3911,12 +3973,6 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
              through `typed_err`, whose assertion is live in every \
              profile. Message: {message}"
         );
-        assert!(
-            !message.contains(" { "),
-            "the struct-brace fingerprint is exactly what \
-             `reads_as_prose` rejects, and a payload that regained a \
-             `Debug` rendering is how it comes back: {message}"
-        );
     }
 
     // The prose names what touched and where, in words — the keys
@@ -3955,42 +4011,60 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 #[test]
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
+    use pncad::prelude::{Band, Indeterminate, MarginDiag};
     use pncad::topo::{
         CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
-        EntityId, ValidationError,
+        EntityId, Undecidable, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
     // carrier's, so the kind of carrier is the word a caller acts on.
-    assert_eq!(
-        project(&ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Edge(Default::default())),
-            // The cause is threaded, not read: this crate projects
-            // the SUBJECT and has no word for the cause yet, which is
-            // LIB's row. `what` is production's own string, from
-            // `topo::boolean::contact_verify`'s Rest-ladder arm.
-            cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
-                what: "a glued face's surface kind is outside the Rest ladder's \
+    // One read to decide a pair says so, and names the pair's kinds too.
+    let edge = EntityId::Edge(Default::default());
+    let face = EntityId::Face(FaceKey::default());
+    let vertex = EntityId::Vertex(Default::default());
+    for (subject, subject_kind, pair_kinds) in [
+        (CensusSubject::Entity(edge), "entity", None),
+        (
+            CensusSubject::CellOfPair {
+                cell: edge,
+                a: vertex,
+                b: face,
+            },
+            "cell_of_pair",
+            Some(("vertex", "face")),
+        ),
+    ] {
+        assert_eq!(
+            project(&ValidationError::CensusUnsupported {
+                subject,
+                // The cause is threaded, not read: this crate projects
+                // the SUBJECT and has no word for the cause yet, which is
+                // LIB's row. `what` is production's own string, from
+                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                    what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
-                reach: ContactReach::NoLane,
+                    reach: ContactReach::NoLane,
+                }),
             }),
-        }),
-        Finding {
-            variant: "census_unsupported",
-            subject_kind: Some("entity"),
-            entity_kind: Some("edge"),
-            contact_kind: None,
-            crossing_side: None,
-            stale_kind: None,
-            ring_contact_kind: None,
-            volume: None,
-        }
-    );
+            Finding {
+                variant: "census_unsupported",
+                subject_kind: Some(subject_kind),
+                entity_kind: Some("edge"),
+                pair_kinds,
+                contact_kind: None,
+                crossing_side: None,
+                stale_kind: None,
+                ring_contact_kind: None,
+                volume: None,
+            }
+        );
+    }
 
     // The arm whose subject is a candidate CONTACT: the recourse is
-    // the declaration protocol instead, and both sides are faces by
-    // construction — so there is no entity kind to name, and `None`
-    // says that rather than repeating "face" twice.
+    // the declaration protocol instead, and it is no one entity's, so
+    // there is no entity kind to name.
     assert_eq!(
         project(&ValidationError::CensusLaneUnsupported {
             subject: CensusSubject::FacePair(FaceKey::default(), FaceKey::default()),
@@ -3999,6 +4073,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "census_lane_unsupported",
             subject_kind: Some("face_pair"),
             entity_kind: None,
+            pair_kinds: Some(("face", "face")),
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -4006,6 +4081,32 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             volume: None,
         }
     );
+
+    // The two arms that carry a pair and no subject.
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    for undecided in [
+        ValidationError::CensusEscalated {
+            a: edge,
+            b: face,
+            cause: Indeterminate {
+                margin: MarginDiag::value(5e-9),
+                band,
+                predicate: None,
+                terminal_sliver: false,
+            },
+        },
+        ValidationError::CensusUndecidable {
+            a: edge,
+            b: face,
+            what: "a reason",
+            fault: None,
+            reason: Undecidable::MayOverlap,
+        },
+    ] {
+        let said = project(&undecided);
+        assert_eq!(said.pair_kinds, Some(("edge", "face")), "{undecided:?}");
+        assert_eq!(said.subject_kind, None, "{undecided:?}");
+    }
 
     // The coincidence arm, whose payload is the branch the issue this
     // unit closes was raised about: declare-this versus
@@ -4024,7 +4125,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
     );
 
     // An arm whose payload projects to no word at all, and the shape
-    // every such arm takes: the variant alone, five `None`s beside it,
+    // every such arm takes: the variant alone, `None`s beside it,
     // so `getattr` never raises on a finding a caller did not expect.
     // Check 7's subject is a solid, and a solid key is not a word.
     assert_eq!(
@@ -4035,6 +4136,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "negative_volume",
             subject_kind: None,
             entity_kind: None,
+            pair_kinds: None,
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -4194,13 +4296,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
@@ -4306,7 +4401,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // value's number by its constraint, a list's entry by its
             // position, a constraint's side by its constraint and which
             // side, a value's direction or axis by its constraint, an
-            // indexed read's index by its seat, and a drawn
+            // indexed read's index by its seat, a left-out member's by
+            // its entry and its key, and a drawn
             // profile's traced face by its place among the faces it
             // reads, none of which the word carries.
             None => assert!(
@@ -4314,6 +4410,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                     word,
                     "program"
                         | "station_slide"
+                        | "strut_fraction"
                         | "station_spin"
                         | "value_slide"
                         | "value_spin"
@@ -4321,6 +4418,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "member"
                         | "cut"
                         | "index"
+                        | "left_out"
                         | "measured"
                         | "cleared"
                         | "side"
@@ -4640,7 +4738,7 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
 fn ring_pair_words_are_the_outer_contact_words() {
     use crate::tags::{ring_contact_tag, ring_pair_contact_tag};
     use pncad::topo::{RingContact as O, RingPairContact as P};
-    let (v, e, l) = (VertexKey::default(), Default::default(), Default::default());
+    let (v, e) = (VertexKey::default(), Default::default());
     let pairs = [
         (
             O::Vertex {
@@ -4680,16 +4778,6 @@ fn ring_pair_words_are_the_outer_contact_words() {
             P::OtherVertexOnEdge {
                 other_vertex: v,
                 ring_edge: e,
-            },
-        ),
-        (
-            O::Circles {
-                ring_loop: l,
-                outer_loop: l,
-            },
-            P::Circles {
-                ring_loop: l,
-                other_loop: l,
             },
         ),
         (
@@ -5792,10 +5880,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 35,
+        literals: 36,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
-            holds: "the 36 class names, against a SECOND exhaustive match, so a new \
+            holds: "the 37 class names, against a SECOND exhaustive match, so a new \
                     class stops the build",
         }],
     },
@@ -5890,6 +5978,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         ],
     },
     MintingItem {
+        owner: "has_debug_fields",
+        literals: 4,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "is_bare_camel_token",
         literals: 1,
         held_by: &[Holder::Test {
@@ -5909,15 +6005,15 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "pose_admits_tag",
-        literals: 6,
+        literals: 8,
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
-            holds: "the six words",
+            holds: "the eight words",
         }],
     },
     MintingItem {
         owner: "reads_as_prose",
-        literals: 1,
+        literals: 0,
         held_by: &[Holder::Test {
             name: "the_prose_rule_separates_a_display_from_a_debug_dump",
             holds: "the predicate over both fingerprints",
@@ -5933,10 +6029,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 16,
+        literals: 18,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

@@ -36,3 +36,6 @@ certifies nothing about the tangent channel), or pin that a dual's marks
 say less beside a spline face, as its structural door already says less
 at check 7. Which one is a DL1 question. Then add a row comparing the two
 scalars' marks on a lofted body.
+
+2026-12-25: `Real::from_computed` answers at `T::Value`, so entering that
+bound with it at a dual, the first route above, does not compile.
