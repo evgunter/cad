@@ -509,7 +509,7 @@ fn push_heading_mark(
     // Across the heading, never along it: a tick along the chain would
     // lie on the leg already drawn there.
     push_segment(lane, plane, at_offset(0.0, -0.5), at_offset(0.0, 0.5));
-    let [u, v] = [plane.linear().c0, plane.linear().c1];
+    let [u, v] = [plane.frame().linear().c0, plane.frame().linear().c1];
     let [tip_x, tip_y] = at_offset(1.0, 0.0);
     let tip = plane.to_world(pncad::geom_core::Point2::new(tip_x, tip_y));
     for [from, to] in sketch::arrowhead(tip, u * dx + v * dy, u * -dy + v * dx, tick) {
