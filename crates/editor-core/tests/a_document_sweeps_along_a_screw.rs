@@ -32,7 +32,7 @@ fn empty() -> ProfileDoc {
 }
 
 fn program(points: &[(f64, f64)], closed: bool) -> ProfileProgram<Formula> {
-    let mut steps = vec![ProgramStep::At(len2([points[0].0, points[0].1]))];
+    let mut steps = vec![ProgramStep::Start(len2([points[0].0, points[0].1]))];
     for &(x, y) in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point(len2([x, y]))));
     }
@@ -1073,7 +1073,7 @@ fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
     let swept = |bulge: Option<f64>, first: f64, rest: &[(f64, f64)], closed: bool| {
         let near = ProgramTarget::Point(len2([R + first, 0.0]));
         let mut steps = vec![
-            ProgramStep::At(len2([R, 0.0])),
+            ProgramStep::Start(len2([R, 0.0])),
             match bulge {
                 None => ProgramStep::LineTo(near),
                 Some(b) => ProgramStep::ArcTo(ProgramArcData::Bulge {
