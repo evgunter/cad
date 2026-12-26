@@ -92,7 +92,7 @@ use topo::construction::{Construct, FaceSurface, MevCreated};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey};
 
 use crate::extrude::{self, ExtrudeError, LineLeg, WallSeg};
-use crate::revolve::leg::{Heading, TurnLeg};
+use crate::revolve::leg::{Heading, Section, TurnLeg};
 use crate::revolve::{self, RevolveAxis, RevolveError};
 use crate::swept::{self, CapEnd, Collapsed, cap_plane};
 
@@ -439,7 +439,7 @@ impl PathSweepError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, *escalation, at)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
@@ -523,13 +523,13 @@ impl<T: Decide + topo::AtRestPolicy> Slab<T> {
 /// leg classified on its own at the station the chain carries the
 /// section to.
 fn slabs_of<T: Decide + topo::AtRestPolicy>(
-    profile: &ValidatedProfile<T>,
+    section: Section<'_, T>,
     legs: &[PathLeg<T>],
     band: Band,
     tol: Tol,
 ) -> Result<Vec<Slab<T>>, PathSweepError> {
     let mut slabs: Vec<Slab<T>> = Vec::with_capacity(legs.len());
-    let mut station = profile.plane().frame();
+    let mut station = section.0.plane().frame();
     let mut plane: Option<Heading<T>> = None;
     for (leg, &authored) in legs.iter().enumerate() {
         match authored {
@@ -563,7 +563,7 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
             }
             PathLeg::Turn { axis, angle } => {
                 let turn = |at, axis: &RevolveAxis<T>, angle| {
-                    TurnLeg::new(profile, at, axis, angle, band)
+                    TurnLeg::new(section, at, axis, angle, band)
                         .map_err(|source| PathSweepError::Turn { leg, source })
                 };
                 let own = turn(station, &axis, angle)?;
@@ -602,7 +602,7 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                 match continues {
                     Some((legs, run, coaxial)) => {
                         *run = run
-                            .continued(&own, coaxial, profile, band)
+                            .continued(&own, coaxial, section, band)
                             .map_err(|source| PathSweepError::Turn { leg, source })?;
                         legs.push(leg);
                     }
@@ -667,7 +667,14 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     {
         return Err(PathSweepError::FullTurnLoop { loop_index });
     }
-    let slabs = slabs_of(profile, legs, band, tol)?;
+    let loops = (profile.loops().iter().enumerate())
+        .map(|(li, lp)| {
+            swept::swept_segments(lp, false).map_err(|arc| PathSweepError::Section {
+                source: extrude::ellipse_unbuilt(li)(arc),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let slabs = slabs_of((profile, &loops), legs, band, tol)?;
     for slab in &slabs {
         if let SlabSweep::Turn(turn) = &slab.sweep {
             for (li, run) in runs.iter().enumerate() {

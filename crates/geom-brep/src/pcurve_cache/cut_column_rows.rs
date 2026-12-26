@@ -80,7 +80,7 @@ fn cut<T: geom_core::Decide<Value = T>>(h: T, stored: Stored, (from, to): Part) 
         }
         Stored::Line => {
             let length = (b - a).norm();
-            let along = UnitVec3::squared((b - a) / length);
+            let along = UnitVec3::along((b - a) / length);
             (Curve3::line(a, along), length)
         }
     };
