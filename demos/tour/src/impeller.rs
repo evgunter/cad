@@ -44,14 +44,14 @@ use std::error::Error;
 
 use pncad::document::{
     Bodies, BodyRead, BooleanValue, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation,
-    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, Placed, ProfileProgram, RecipeNodeId,
+    Formula, FreeValue, FreeVar, LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId,
     Recording, Spell, TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{RingAxis, bolt_circle, index_def, yields_edit};
 use pncad::topo::Body;
 
-use crate::world::{prism, product_in_world, slides};
+use crate::world::{prism, seat, slides, with_product};
 use crate::{SceneBody, TourStop, View};
 
 /// The hub's radius, metres.
@@ -101,8 +101,13 @@ pub fn volume(n: i64) -> f64 {
 /// open, the impeller placed in the world: one `SetVarValue` on
 /// `blades` is the scene's whole edit.
 pub fn gallery_document(tol: Tol) -> Doc<ProfileProgram> {
-    let r = build_doc(tol).expect("the impeller is written");
-    product_in_world(&r.doc, r.solid, tol).expect("the impeller is placed")
+    let r = scene_doc(tol);
+    with_product(&r.doc, r.solid, tol)
+}
+
+/// The scene's own document.
+fn scene_doc(tol: Tol) -> Recipe {
+    build_doc(tol).unwrap_or_else(|err| panic!("the impeller's document is refused: {err}"))
 }
 
 fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
@@ -117,10 +122,12 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         VarName::from_static("blades"),
         VarDecl::Free(FreeVar::Count { value: COUNTS[0] }),
     )?;
+    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+    // a declared variable has to be told its dimension to be read.
     let blades = Formula::var(blades, Dimension::Count);
 
     let hub = LoopProgram::circle(0.0, 0.0, HUB_R)?;
-    let hub = prism(&mut rec, hub, length(HUB_H)?)?;
+    let hub = prism(&mut rec, [hub], length(HUB_H)?)?;
 
     // One blade, reaching from inside the hub out to the tip.
     let blade = LoopProgram::rectangle(
@@ -129,18 +136,18 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         BLADE_R1 - BLADE_R0,
         2.0 * BLADE_T,
     )?;
-    let blade = prism(&mut rec, blade, length(BLADE_H)?)?;
+    let blade = prism(&mut rec, [blade], length(BLADE_H)?)?;
 
     // The blade seated `BLADE_Z0` up the hub, so its base sinks into the
     // hub's slab.
-    let on_hub = Operand::Var(rec.doc().node_space(hub).ok_or("the hub's space")?);
-    let seat = Placed::unmated(slides([0.0, 0.0, BLADE_Z0]));
-    let seated = rec.insert(Node::place(blade, on_hub.clone(), seat.bundle()))?;
+    let seated = seat(&mut rec, blade, hub, slides([0.0, 0.0, BLADE_Z0]))?;
 
     // **The count and the step, one parameter.** The index's count IS
     // `blades`; the step is `turn / scalar(blades)` through the
     // grammar's Count→Scalar promotion. Nothing downstream has to be
     // told the blades moved.
+    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+    // a first index has to name a type for the index it does not come after.
     let k = rec.declare(
         VarName::from_static("k"),
         index_def(blades.clone(), None::<&VarId>),
@@ -151,8 +158,8 @@ fn build_doc(tol: Tol) -> Result<Recipe, Box<dyn Error>> {
         rec.doc(),
         &k,
         blades,
-        BodyRead::plain(Operand::Node(seated)),
-        on_hub,
+        BodyRead::plain(Operand::Node(seated.copy)),
+        seated.space,
         RingAxis::Target(TargetAxis::Z),
     )?)?;
     // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
@@ -180,7 +187,7 @@ fn body_of(ev: &Evaluation<f64>, at: RecipeNodeId) -> Body<f64> {
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
-    let r = build_doc(tol).expect("the impeller is written");
+    let r = scene_doc(tol);
     let cancel = CancelToken::new();
     let opts = EvalOptions::default();
 

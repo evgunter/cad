@@ -84,6 +84,16 @@ own name, the binder's first index), in the spelling the scenes have:
 - **Setting a body in another's space takes three steps**: the space
   (`Operand::Var(rec.doc().node_space(hub).ok_or("..")?)`), the bundle
   (`Placed::unmated(values).bundle()`), and
-  `rec.insert(Node::place(body, space, bundle))`.
-- The scenes share one `prism` (`demos/tour/src/world.rs`) for the profile
-  and its extrude.
+  `rec.insert(Node::place(body, space, bundle))`. `seat` in
+  `demos/tour/src/world.rs` is the tour's one spelling of it.
+- **A profile and its extrude** have one spelling in the tour too, `prism`
+  in the same file, which `impeller`, `heatsink`, `diefillet` and
+  `soapdish` call.
+- **Two error types meet in every builder.** An edit answers `EditError`,
+  and a formula, a loop or a frame an error of its own, so a builder
+  answers `Box<dyn Error>`, and its last line has to be
+  `Ok(rec.insert(node)?)` where `rec.insert(node)` is what it means.
+- **The tolerance is threaded beside the recording.** `Recording` holds
+  it, but `Recording::tol` is crate-private, so a helper that takes the
+  recording and needs the tolerance (`corner_frame`, an evaluation, a
+  selection) takes both.
