@@ -1047,8 +1047,8 @@ fn zz_far() {
     let post = Loft([(h, 0.0), (h, 0.15), (h, 0.3)]);
     let slab = topo::test_support::brick::<f64>(
         (-l - 1.0, l + 1.0),
-        (-1.0, 1.0),
-        (-0.5, env("TOP", 0.0)),
+        (-env("W", 1.0), env("W", 1.0)),
+        (-env("DEEP", 0.5), 0.0),
         t,
     );
     let mut body = finished("slab", slab, t);
@@ -1072,13 +1072,14 @@ fn zz_far() {
     for (_, regions) in
         topo::test_support::region_carries_of(&body, geom_core::Band::linear(t).unwrap())
     {
-        println!(
-            "{:?}",
-            regions
-                .iter()
-                .map(|(f, c)| (f.len(), c.is_some()))
-                .collect::<Vec<_>>()
-        );
+        for (f, c) in &regions {
+            use geom_core::test_support::RawEnds as _;
+            println!(
+                "  {f:?} {:?} {:?}",
+                body.face_surface(f[0]).map(|s| s.kind()).ok(),
+                c.map(|(p, c)| (p, c.lo(), c.hi() - c.lo()))
+            );
+        }
     }
     zz_rot(&format!("far {l}"), &body, t);
 }
@@ -1162,6 +1163,17 @@ fn zz_work() {
             let got = run(BooleanOp::Intersect, (&host.body, &b), t).unwrap();
             let body = &got.body().unwrap().body;
             println!("{name} y{y:.3}");
+            let (m, terms) =
+                ts::mass_properties_with_face_terms(body, t, ts::pinned_resolution(t)).unwrap();
+            println!(
+                "   {:?} pad {:e} {:?}",
+                m.stop,
+                m.enclosure.volume_pad,
+                terms.iter().map(|x| x.2).collect::<Vec<_>>()
+            );
+            if std::env::var("REACH").is_ok() {
+                continue;
+            }
             for (f, _) in body.faces() {
                 println!("   {f:?} {:?}", body.face_surface(f).map(|s| s.kind()));
                 let p = Point3::new(at[0], at[1], at[2]);

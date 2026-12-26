@@ -1034,6 +1034,20 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
         question.budget,
     )?;
     let stop = certificate.settle_to(question.settle)?;
+    if std::env::var("PADS").is_ok() {
+        let e = certificate.enclosure();
+        let regions = certificate
+            .runs
+            .iter()
+            .filter(|r| matches!(r.about, ReadAbout::Region { .. }))
+            .count();
+        println!(
+            "PAD {stop:?} {:?} spent {} carried {regions} of {}",
+            e.volume.map(Ends::pair),
+            certificate.spend.spent,
+            certificate.runs.len()
+        );
+    }
     Ok((stop, certificate))
 }
 
@@ -1534,6 +1548,20 @@ fn refine_batch<T: Real>(
     + Sync,
 ) -> bool {
     let (units, slack) = widest_first(runs, *spend);
+    if std::env::var("TRACE").is_ok() {
+        let open: Vec<_> = runs
+            .iter()
+            .enumerate()
+            .flat_map(|(slot, run)| run.units(slot))
+            .map(|u| (u.slot, u.round, u.work.next_cost, u.work.removable))
+            .collect();
+        println!(
+            "      spent {} of {}: open {open:?} takes {:?}",
+            spend.spent,
+            spend.budget,
+            units.iter().map(|u| (u.slot, u.round)).collect::<Vec<_>>()
+        );
+    }
     if units.is_empty() {
         return false;
     }
@@ -6916,7 +6944,14 @@ struct References<T: Decide> {
 
 /// How far a quadrature region must lie from its shell's point, in its
 /// own extent, to be carried ([`References`]).
-const CARRY_REACH: f64 = 16.0;
+const CARRY_REACH_SHIPPED: f64 = 16.0;
+
+/// PROBE.
+fn carry_reach() -> f64 {
+    std::env::var("REACH").map_or(CARRY_REACH_SHIPPED, |v| {
+        v.parse().unwrap_or(CARRY_REACH_SHIPPED)
+    })
+}
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
 /// and its carry `(c_g − c)·A⃗(∂g)` to the shell's point `c`
@@ -7281,7 +7316,7 @@ fn carried_in_pieces<T: geom_core::Certifies>(
         .filter(|p| p.curved)
         .map(|p| p.about)
         .collect();
-    let reach = CARRY_REACH * CARRY_REACH * extent;
+    let reach = carry_reach() * carry_reach() * extent;
     let long = curved.iter().enumerate().any(|(i, p)| {
         curved[i + 1..]
             .iter()
@@ -7383,7 +7418,7 @@ fn far_from(
     c: Point3<Interval>,
 ) -> bool {
     levers(every, c_g, c)
-        .is_some_and(|levers| levers.least >= CARRY_REACH * CARRY_REACH * levers.extent)
+        .is_some_and(|levers| levers.least >= carry_reach() * carry_reach() * levers.extent)
 }
 
 /// The squared levers a region's samples have ([`far_from`]), each read at
