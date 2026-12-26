@@ -2240,7 +2240,7 @@ impl<T: crate::real::Real> Margin<T> {
     /// no `T` operand. It lies in `[0, x]`, so the decision answers `Zero`
     /// or is undecided, and never says that the magnitude is past the band.
     /// The dimensional argument is [`Margin::of`]'s, here and at
-    /// [`Margin::at_least`], [`Margin::between`]; and [`DistanceFloor::bound`]. A
+    /// [`Margin::at_least`], [`Margin::between`] and [`DistanceFloor::bound`]. A
     /// bound still held in `T` takes [`Margin::upper_bound`].
     pub fn at_most(x: f64) -> Margin<T, TwoEnds> {
         Self::between(0.0, x)
