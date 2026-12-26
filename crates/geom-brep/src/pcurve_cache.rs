@@ -15479,7 +15479,8 @@ enum IncidenceShape {
         chart: geom::SurfaceKind,
         carrier: geom::CurveKind,
         why: &'static str,
-        margin: Option<OffMargin>, predicate: geom_core::test_support::StandIn::Reading.erased() },
+        margin: Option<OffMargin>,
+    },
     /// The sampled test's residual decided past the band: a definite miss
     /// that names no pose. `residual` is what the edge certificate saw of
     /// it, quoted on its refused arm.
@@ -15506,7 +15507,8 @@ impl IncidenceRefusal {
             chart,
             carrier,
             why,
-            margin, predicate: geom_core::test_support::StandIn::Reading.erased() })
+            margin,
+        })
     }
 
     /// The sampled test's residual decided past the band at `sample`, by
@@ -16275,7 +16277,9 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
                 distance,
                 Decided {
                     sign: Sign::Zero,
-                    margin, predicate: geom_core::test_support::StandIn::Reading.erased() },
+                    margin,
+                    predicate: name.predicate(),
+                },
             )),
             OnPlane::Off => Err(margin),
         }),
@@ -17703,7 +17707,9 @@ mod tests {
             geom_core::test_support::StandIn::Reading,
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
-                margin: geom_core::MarginDiag::value(-5e-8), predicate: geom_core::test_support::StandIn::Reading.erased() },
+                margin: geom_core::MarginDiag::value(-5e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+            },
             band,
             geom_core::SizedPass::Positive,
         )
@@ -18967,7 +18973,11 @@ mod tests {
                 IncidenceRead::Off(None).ending(Reading::Build),
             ),
             (
-                RefusedArm::Zero(Classified { margin: m, band, predicate: geom_core::test_support::StandIn::Reading.erased() }),
+                RefusedArm::Zero(Classified {
+                    margin: m,
+                    band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 IncidenceRead::AtPose(m).ending(Reading::Build),
             ),
             (
