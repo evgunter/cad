@@ -339,7 +339,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let given = |m| self.given(m);
         match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
             Ok(m) => Ok(Meetings {
-                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
+                took_in: m.took_in.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
                 ..m
             }),

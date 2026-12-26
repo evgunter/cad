@@ -1342,7 +1342,7 @@ fn two_ends_that_stand_apart_are_not_one_vertex() {
 
 /// **Whether a caller that excuses the spans' shared vertices excuses the whole
 /// answer**: every meeting is at one, and its stretch took in nothing beside it
-/// ([`Meetings::joined`]).
+/// ([`Meetings::took_in`]).
 fn only_vertices<T: Decide>(
     got: &Result<Meetings<T>, MeetRefusal<T>>,
     vertices: &[(SpanEnd, SpanEnd)],
@@ -1352,7 +1352,7 @@ fn only_vertices<T: Decide>(
         _ => false,
     };
     got.as_ref()
-        .is_ok_and(|m| m.shared.is_none() && m.joined.is_empty() && m.points.iter().all(shared))
+        .is_ok_and(|m| m.shared.is_none() && m.took_in.is_empty() && m.points.iter().all(shared))
 }
 
 /// [`only_vertices`] of `pair` in both orders, at `f64` and at `Interval`.
@@ -1550,7 +1550,7 @@ fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
                     // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
                     let own = met.as_ref().is_ok_and(|m| {
                         m.points.len() == 1
-                            && m.joined.iter().all(|(_, m)| {
+                            && m.took_in.iter().all(|(_, m)| {
                                 let half =
                                     [0, 1].map(|k| (on(tj)[k] + [m.point.x, m.point.y][k]) / 2.0);
                                 level_off(axes, half).abs() < 1e-15

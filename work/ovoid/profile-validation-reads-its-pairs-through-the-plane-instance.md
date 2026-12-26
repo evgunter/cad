@@ -29,7 +29,7 @@ turn at an authored vertex) and the fillet constructions.
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
   of both adjacent spans is excused only where it took in no other meeting
-  (`Meetings::joined` is empty for it), so neither a crossing beside the joint
+  (`Meetings::took_in` is empty for it), so neither a crossing beside the joint
   nor a folded leg passes. What such a meeting still leaves unsaid is
   `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |

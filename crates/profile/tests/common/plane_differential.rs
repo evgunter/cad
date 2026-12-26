@@ -109,19 +109,19 @@ pub enum Difference {
     /// the arc's end (its doc), so the band there reaches further.
     SegTouchesPastAnArcsEnd,
     /// Each reads one meeting, at places that the segments stay within the band
-    /// between, and no crossing stands apart from the instance's
-    /// ([`a_crossing_apart`]). Neither is wrong: it is one stretch, and each
+    /// between, and `seg`'s is no crossing, or one of carriers that only touch
+    /// ([`only_touch`]). Neither is wrong: it is one stretch, and each
     /// names a point of it, `seg` the carriers' and the instance the end that is
     /// on it.
     OneStretchNamedElsewhere,
     /// `seg` reads an overlap, or a crossing in a stretch where the instance has
     /// a meeting that is not at it, and the instance names what that meeting's
-    /// stretch took in (`Meetings::joined`). Neither is wrong, and a pass that
+    /// stretch took in (`Meetings::took_in`). Neither is wrong, and a pass that
     /// excuses the meeting reads that it excuses more.
     StretchNamesWhatItTookIn,
-    /// `seg` reads an overlap, or a crossing in a stretch where the instance
-    /// has a meeting that is not at it, and says no more of. `seg` is right: the run is longer than a
-    /// point, or the segments cross in it, and the meeting does not say so
+    /// `seg` reads an overlap where the instance has a meeting, and says no more
+    /// of. `seg` is right: the run is longer than a point, and the meeting does not
+    /// say so
     /// (`work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md`).
     StretchAsAPoint,
     /// The instance reads a meeting of two segments that are apart. `seg`
@@ -251,7 +251,7 @@ fn by_the_instance<T: Lane>(
             let points = points
                 .map(|m| ((m.point.x.mid(), m.point.y.mid()), m.kind.into()))
                 .collect();
-            if met.joined.is_empty() {
+            if met.took_in.is_empty() {
                 Said::Points(points)
             } else {
                 Said::Beside(points)
@@ -338,6 +338,17 @@ impl Shape {
                     ends[1]
                 }
             }
+        }
+    }
+
+    /// How far `q` is from its carrier.
+    fn off(self, q: P) -> f64 {
+        match self {
+            Self::Line(a, b) => {
+                let (u, w) = (less(b, a), less(q, a));
+                (u.0 * w.1 - u.1 * w.0).abs() / far(a, b)
+            }
+            Self::Arc { c, r, .. } => (far(q, c) - r).abs(),
         }
     }
 
@@ -451,6 +462,15 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
     })
 }
 
+/// **Whether `p` and `q` are one crossing of the carriers, solved for twice**: the
+/// two stand no farther apart between them than their rounding, `slack`, which over
+/// a shallow angle is a long way along. It asks the carriers, since an end that `q`
+/// is at may stand a zero off the other segment's.
+fn one_root(s: Shape, o: Shape, [p, q]: [P; 2], slack: f64) -> bool {
+    let [from, to] = [p, q].map(|p| s.share(s.foot(p)));
+    (0..=16).all(|k| o.off(s.along(from + (to - from) * f64::from(k) / 16.0)) <= slack)
+}
+
 /// The two ends of the segments' overlap, where it is longer than `escalate`
 /// and they stay within `zero` of each other over it.
 fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
@@ -484,23 +504,27 @@ fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
 /// thousandth is the second order of the two lengths.
 const SEG_REACHES: f64 = 2.002;
 
-/// **Whether a crossing `chord` from a meeting stands apart from it**: past
-/// `zero` from the tangent there of the flatter of the two, `chord²/2r`. Short
-/// of that the two are one, a chord too shallow to be told from a touch; and so
-/// is any beside a line, which is its own tangent. Two circles that touch from
-/// inside to their own rounding, `slack`, do not cross, wherever the root of
-/// that rounding puts it.
-fn a_crossing_apart(pair: [Shape; 2], chord: f64, (zero, slack): (f64, f64)) -> bool {
-    if let [Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }] = pair
-        && (far(c, d) - (r - q).abs()).abs() <= slack
-    {
-        return false;
-    }
-    let bend = pair.map(|s| match s {
-        Shape::Line(..) => 0.0,
-        Shape::Arc { r, .. } => 1.0 / r,
-    });
-    chord * chord / 2.0 * bend[0].min(bend[1]) > zero
+/// **Whether the two carriers only touch**: the extreme of their distance that
+/// comes nearest is within the zero, so each passes the other by no more than that
+/// wherever they cross. Else they cross at two places, however shallow the angle,
+/// and a meeting past the band of one says nothing of it.
+///
+/// The rule is `seg`'s, on the carriers alone. The reader's is narrower (it also
+/// asks how far from the extreme the two cross), and rows of its own hold that.
+fn only_touch(pair: [Shape; 2], zero: f64) -> bool {
+    let passes = match pair {
+        [Shape::Line(..), Shape::Line(..)] => return false,
+        [Shape::Line(a, b), Shape::Arc { c, r, .. }]
+        | [Shape::Arc { c, r, .. }, Shape::Line(a, b)] => {
+            let (u, w) = (less(b, a), less(c, a));
+            r - (u.0 * w.1 - u.1 * w.0).abs() / far(a, b)
+        }
+        [Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }] => {
+            let between = far(c, d);
+            (r + q - between).abs().min((between - (r - q).abs()).abs())
+        }
+    };
+    passes.abs() <= zero
 }
 
 /// How much of a distance past an arc's end `seg`'s span margin keeps.
@@ -573,7 +597,13 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
         Err(why) => Said::Undecided(*why),
         Ok(None) => Said::Run,
         Ok(Some(contacts)) => {
-            Said::Points(contacts.iter().map(|&(c, k)| (at(c), k.into())).collect())
+            // It reads past a shared vertex, and does not list it.
+            let vertices = p.vertices.iter().map(|&[end, _]| {
+                let vertex = at(p.pair[0].ends[end]);
+                (vertex, Kind::AtEnd)
+            });
+            let contacts = contacts.iter().map(|&(c, k)| (at(c), k.into()));
+            Said::Points(contacts.chain(vertices).collect())
         }
     };
     // About how finely the points are stored where they stand.
@@ -686,11 +716,19 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             continue;
                         }
                         let found = if other.iter().any(|&q| held(p, q)) {
-                            let crosses = seg_alone && crosses.contains(&p);
-                            if crosses && a_crossing_apart([s, o], nearest, (zero + slack, slack)) {
-                                stretch
-                            } else {
-                                Difference::OneStretchNamedElsewhere
+                            let twice = |&q: &P| one_root(s, o, [p, q], slack);
+                            let crosses = seg_alone
+                                && crosses.contains(&p)
+                                && !other.iter().any(twice)
+                                && !only_touch([s, o], zero + slack);
+                            match stretch {
+                                Difference::StretchNamesWhatItTookIn if crosses => stretch,
+                                _ if crosses => {
+                                    return wrong(&format!(
+                                        "the instance leaves out a crossing at {p:?}, of {m:?}"
+                                    ));
+                                }
+                                _ => Difference::OneStretchNamedElsewhere,
                             }
                         } else if nearest * kept <= 2.0 * escalate + slack || (seg_alone && past(p))
                         {

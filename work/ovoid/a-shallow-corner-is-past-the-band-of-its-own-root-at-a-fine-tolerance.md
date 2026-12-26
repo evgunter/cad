@@ -12,7 +12,7 @@ cost: M
 for a root only where the two are within the band as points. A corner is stored to
 the last digit, `u` about 1e-16 m, so at a crossing angle `φ` it is `u/φ` from its own
 root. Past the band's escalation that root is named beside the corner
-(`Meetings::joined`), and a caller that excuses corners does not excuse this one.
+(`Meetings::took_in`), and a caller that excuses corners does not excuse this one.
 Where the roots are one touch with an extreme within the zero they do not come here,
 so `φ` is about `√(2ε/r)` or more, but for two circles that nearly share a centre: at
 ε 1e-9 all twelve below are such a pair.

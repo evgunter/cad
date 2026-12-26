@@ -955,7 +955,7 @@
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
 //! joins it to that, the meeting says that its stretch took the place in
-//! (`Meetings::joined`), and where the two are two meetings of one stretch the
+//! (`Meetings::took_in`), and where the two are two meetings of one stretch the
 //! pair escalates (`MeetRead::Stretch`, C5). Off a span it is none, so a cusp
 //! whose arcs only touch, or whose crossing is behind its joint, is one meeting.
 //!
