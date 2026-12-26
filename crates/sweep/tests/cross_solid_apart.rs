@@ -850,14 +850,6 @@ fn refusals_on(
         .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
         .and_then(|(f, _)| body.solid_of_face(f))
         .expect("the plate has a rounded wall");
-    let across = |a: topo::FaceKey, b: topo::FaceKey| {
-        [(a, b), (b, a)].into_iter().any(|(p, q)| {
-            body.solid_of_face(p) == Some(plate)
-                && body.solid_of_face(q).is_some_and(|s| s != plate)
-                && normal(p).is_some_and(on_plate)
-                && normal(q).is_some_and(on_block)
-        })
-    };
     errs.iter()
         .filter(|e| match e {
             ValidationError::CensusUndecidable {
@@ -865,14 +857,14 @@ fn refusals_on(
                 b: EntityId::Face(b),
                 what,
                 ..
-            } if what.contains(CURVED_WITHIN_REACH) => across(*a, *b),
-            // Since PR 11106 a base that rests on the top over an area is
-            // read as that rest, an unrecorded contact, where it was left
-            // undecided.
-            ValidationError::UnrecordedContact {
-                contact: topo::CensusContact::ConformalPatch { finding },
-                ..
-            } => across(finding.pair.a, finding.pair.b),
+            } if what.contains(CURVED_WITHIN_REACH) => {
+                [(*a, *b), (*b, *a)].into_iter().any(|(p, q)| {
+                    body.solid_of_face(p) == Some(plate)
+                        && body.solid_of_face(q).is_some_and(|s| s != plate)
+                        && normal(p).is_some_and(on_plate)
+                        && normal(q).is_some_and(on_block)
+                })
+            }
             _ => false,
         })
         .count()
@@ -938,6 +930,22 @@ fn a_block_in_a_plates_notch_passes_until_it_touches() {
 /// on.
 #[test]
 fn a_block_over_a_plates_top_still_refuses() {
+    // Pinned red since PR 11106 read a base resting on the top over an area
+    // as that rest: across the arm, the body refuses only as an unrecorded
+    // contact of the top and the base, and neither the base nor a wall is
+    // left undecided against the top
+    // (`work/scalar/a-block-across-a-plates-arm-refuses-only-as-its-rest-since-pr-11106.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a block over a plates top still refuses",
+        &["across the arm, the base: [UnrecordedContact { contact: ConformalPatch"],
+        a_block_over_a_plates_top_still_refuses_row,
+    );
+}
+
+/// The row [`a_block_over_a_plates_top_still_refuses`] runs, under its pin.
+fn a_block_over_a_plates_top_still_refuses_row() {
     let base_and_wall = [
         ((4.0, 5.0), (-1.0, 4.0), "across the arm"),
         ((0.5, 2.5), (3.5, 5.5), "on the arm"),
