@@ -26,8 +26,8 @@ change to the tangent table and again with that change switched off. The commit 
 door). The defect is older, and that merge uncovers it.
 
 **No reading is decided two ways.** The two lanes cut one corner in two places, and the first `Enters`
-that differs is asked of two directions. The vertex is where an edge of the first prism meets the
-second's face. A corner of its star is straight, between the edge's two halves, and is divided at its
+that differs is asked of two directions. The vertex is where an upright edge of the second
+prism pierces the first's top face. A corner of its star is straight, between the edge's two halves, and is divided at its
 bisector, which lies in the plane of another face of the second prism at every member.
 
 - The nominal keeps the bisector: `[-0.518, 0.855, 0]`, `Enters` Zero against the face `z = 1.265`.
