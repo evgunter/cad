@@ -83,7 +83,8 @@ mod tests {
                 .payload
                 .output_body(1)
                 .expect("the ring has a second blade");
-            let one = points(&demo_tour::world::in_its_space(one, tol));
+            let one = pncad::export::body_in_space(one, tol).expect("it composes into its space");
+            let one = points(&one);
             for corner in corners[8..16]
                 .iter()
                 .filter(|c| c[0].hypot(c[1]) > HUB_R + 1e-9)
