@@ -307,8 +307,8 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
         let near = 1e-14 * (10.0 + radii.greatest());
         assert_eq!(
             matches!(written.swept, Swept::Ellipse(_)),
-            radii.polar_radius() > radii.equatorial_radius(),
-            "{at}: the ellipse where it is longer than wide, and nowhere else"
+            1e3 * radii.polar_radius() > 1e3 * radii.equatorial_radius(),
+            "{at}: the ellipse where it is longer than wide in millimetres, and nowhere else"
         );
         for (v, latitude) in written.swept.across() {
             for i in 0..=8 {
@@ -396,6 +396,33 @@ fn reads_back(name: &str, body: &Body<f64>, sense: bool) {
 fn a_whole_spheroid_and_a_wedge_read_back() {
     reads_back("whole", &unit_ball(Revolution::Full), true);
     reads_back("wedge", &unit_ball(Revolution::Partial(4.0)), true);
+}
+
+/// **A spheroid that is longer by rounding alone is written as a round
+/// one**: these two radii are neighbouring floats, and equal once a reader
+/// has scaled them to millimetres. One longer by 1e-12 keeps its ellipse.
+/// Mutants, each red here: the radii compared in metres; a margin of 1e-9.
+#[test]
+fn a_spheroid_longer_by_rounding_alone_is_not_an_ellipse() {
+    let (equatorial, polar) = (1.100_000_000_000_008_5, 1.100_000_000_000_008_7);
+    assert_eq!(1e3 * equatorial, 1e3 * polar, "one length in millimetres");
+    let up = (Point3::origin(), Vec3::unit_y());
+    for turn in [Revolution::Full, Revolution::Partial(4.0)] {
+        let round = common::at_rest(&common::ball_of(equatorial, turn));
+        let sliver = stretched(&round, up, 1.0 + f64::EPSILON);
+        let radii = sliver
+            .faces()
+            .find_map(|(key, _)| match sliver.face_surface(key).unwrap() {
+                Surface::Spheroid { radii, .. } => {
+                    Some((radii.equatorial_radius(), radii.polar_radius()))
+                }
+                _ => None,
+            });
+        assert_eq!(radii, Some((equatorial, polar)));
+        assert_eq!(read_back("one step longer", &sliver), [true]);
+        let longer = stretched(&round, up, 1.0 + 1e-12);
+        assert_eq!(read_back("1e-12 longer", &longer), [true]);
+    }
 }
 
 /// **A face between two parallels is the kernel's in the file**: its closed
