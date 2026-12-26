@@ -1,0 +1,18 @@
+[package]
+name = "reader"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[[bin]]
+name = "reader-head"
+path = "/tmp/j4/probe/src/main.rs"
+[features]
+default=["head"]
+head = []
+[dependencies]
+geom = { path = "/home/user/cad/crates/geom", features = ["test-support"] }
+geom-core = { path = "/home/user/cad/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/cad/crates/geom-brep", features = ["test-support"] }
+[profile.release]
+debug-assertions = true
+opt-level = 2

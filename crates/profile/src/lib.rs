@@ -167,6 +167,8 @@ mod seg_reach_fuzz;
 extern crate self as profile;
 #[cfg(test)]
 mod plane_differential;
+#[cfg(test)]
+mod review_j4;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]

@@ -1,0 +1,140 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 5154d56f1..bd63d8d3a 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1803,7 +1803,8 @@ impl<T: Decide> Found<T> {
+         let joined = all.iter().zip(&of).enumerate();
+         let joined = joined
+             .filter(|&(k, (_, &of))| k != of)
+-            .map(|(_, (m, &of))| (nth(of), *m))
++            .map(|(_, (m, &of))| (if pose::mt(9) { 0 } else { nth(of) }, *m))
++            .filter(|(_, m)| !(pose::mt(15) && (matches!(m.on_a, Hit::End(_)) || matches!(m.on_b, Hit::End(_)))))
+             .collect();
+         let fault = match first_unanswered(&held, &points, band) {
+             Some(fault) => Some(fault),
+diff --git a/crates/geom-brep/src/curve_pair/plane.rs b/crates/geom-brep/src/curve_pair/plane.rs
+index 2cac7005e..a1fd1fd0d 100644
+--- a/crates/geom-brep/src/curve_pair/plane.rs
++++ b/crates/geom-brep/src/curve_pair/plane.rs
+@@ -339,7 +339,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
+         let given = |m| self.given(m);
+         match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
+             Ok(m) => Ok(Meetings {
+-                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
++                joined: m.joined.iter().map(|&(k, m)| (k, if super::pose::mt(18) { m } else { given(m) })).collect(),
+                 points: m.points.into_iter().map(given).collect(),
+                 ..m
+             }),
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index f49301384..edd6bfbd6 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1182,6 +1182,11 @@
+ //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
+ //! escalates. No escalation prunes a candidate.
+ 
++/// Whether mutant `n` is on.
++pub fn mt(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0)) == n
++}
+ mod window;
+ pub use window::PairWindowRead;
+ 
+@@ -2680,7 +2685,7 @@ fn line_line<T: Decide>(
+     // two parameter terms, so its rounding is the carriers' separation and
+     // the spans' own, never the coordinates'.
+     let crossing = || {
+-        if !known.is_empty() {
++        if !known.is_empty() && !mt(8) {
+             return Pose::Generic(Vec::new());
+         }
+         let ((ta0, _), (tb0, _)) = (a.params(), b.params());
+@@ -2971,7 +2976,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
+         Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
+             return Ok(Pose::Generic(Vec::new()));
+         }
+-        Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
++        Owed::Touch(at) => (Harmonic::Cross(if mt(11) { vec![] } else { vec![at] }), Root::Unread),
+         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
+         Owed::Other(j) if reflected(k, &range, j, e, band) => {
+             (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
+@@ -3903,7 +3908,7 @@ fn coplanar_circles<T: Decide>(
+     // How far a root stands from the flatter circle's tangent at another place,
+     // from the chord between them on the first (module docs, "A root at a found
+     // meeting").
+-    let flatter = ra.max(rb);
++    let flatter = if mt(14) { ra.min(rb) } else { ra.max(rb) };
+     let one_with = |at: T, root: T| {
+         let rise = ra.powi(2) * (T::one() - (root - at).cos()) / flatter;
+         in_zero(rise, band)
+@@ -3912,9 +3917,9 @@ fn coplanar_circles<T: Decide>(
+     let touches = |extreme: T, at: T| {
+         let height = kb.height_of(ka.point_at(at));
+         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
+-            && (range.rootless(ra + rb) || one_with(at, ahead))
++            && (mt(3) || range.rootless(ra + rb) || one_with(at, ahead))
+     };
+-    let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
++    let at = |root: T| known.iter().find(|c| !mt(4) && one_with(c.ta, root));
+     let left = || -> Vec<T> {
+         let roots = [ahead, behind].into_iter();
+         roots.filter(|&root| at(root).is_none()).collect()
+@@ -3923,13 +3928,14 @@ fn coplanar_circles<T: Decide>(
+         Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(ra + rb) => {
+             return Ok(Pose::Generic(Vec::new()));
+         }
+-        Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
++        Owed::Touch(at) => (Harmonic::Cross(if mt(13) { vec![] } else { vec![at] }), Root::Unread),
+         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
+         Owed::Other(_) => {
+             let other = at(ahead).or_else(|| at(behind));
+             let roots = other.map_or_else(left, |j| vec![range.mirror(j.ta)]);
+             (Harmonic::Cross(roots), Root::Unread)
+         }
++        Owed::Across if mt(10) => (Harmonic::Cross(vec![]), Root::Unread),
+         Owed::Across => (Harmonic::Cross(left()), Root::Unread),
+     };
+     Ok(match harmonic {
+@@ -4008,6 +4014,7 @@ fn subdivided<T: Decide>(
+     }
+     let cut = |t: &crate::half_angle::Touch<T>| match planes {
+         Coplanarity::Read => None,
++        Coplanarity::Given if mt(7) => None,
+         Coplanarity::Given => cut_deep(conics, t, residual, place, band),
+     };
+     Ok(match (roots, &found.touches[..]) {
+@@ -4043,7 +4050,7 @@ fn rise<T: Decide>(
+         let up = ka.axis().cross(run).normalize();
+         (to.point - from.point).dot(up).abs()
+     };
+-    off(ka.derivative_at(from.ta)).min(off(kb.derivative_at(from.tb)))
++    { let (x, y) = (off(ka.derivative_at(from.ta)), off(kb.derivative_at(from.tb))); if mt(12) { x.max(y) } else { x.min(y) } }
+ }
+ 
+ /// **The two crossings of a touch that is none**: where the first conic passes
+@@ -4096,7 +4103,7 @@ fn beside_the_found<T: Decide>(
+         let nearest = (0..roots.len()).find(|&k| {
+             matches!(roots[k].root, Root::Crossing)
+                 && (0..roots.len()).all(|l| l == k || nearer(k, l))
+-                && in_zero(rise(conics, found, &roots[k]), band)
++                && (mt(5) || in_zero(rise(conics, found, &roots[k]), band)) && !mt(6)
+         });
+         if let Some(k) = nearest {
+             roots.remove(k);
+@@ -4461,13 +4468,14 @@ impl<T: Decide> Range<T> {
+     /// the charge is past it.
+     fn rootless(&self, size: T) -> bool {
+         // bare-rounding: pose — whether two curves touch is read at rounding's zero, owed a decision at the band.
+-        let charge = geom_core::rounding_charge(size);
++        let charge = geom_core::rounding_charge(size) * if mt(16) { T::from_f64(10.0) } else if mt(17) { T::from_f64(0.1) } else { T::one() };
+         let below = |x: T| {
+             first_road(Sign::Negative, || {
+                 geom_core::k_stats::param_order(EdgePairPose::RootSide, x, charge)
+                     .map_err(geom_core::Escalation::erased)
+             })
+         };
++        if mt(1) { return false; } if mt(2) { return true; }
+         below(self.hi) || below(T::zero() - self.lo)
+     }
+ 

@@ -1,0 +1,19 @@
+2 | a_crossing_inside_a_joints_stretch_is_not_the_joints a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone test result: FAILED. 31 passed; 3 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 0.33s | a_joint_that_the_instance_excuses_has_no_crossing_but_its_own test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 122 filtered out; finished in 11.26s 
+3 | a_crossing_inside_a_joints_stretch_is_not_the_joints test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 1.16s | a_joint_that_the_instance_excuses_has_no_crossing_but_its_own test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 122 filtered out; finished in 11.58s 
+1 | a_crossing_inside_a_joints_stretch_is_not_the_joints test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.91s | a_cusp_on_circles_stored_a_rounding_off_a_touch_is_its_joint_alone a_joint_that_the_instance_excuses_has_no_crossing_but_its_own test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 122 filtered out; finished in 11.99s 
+0 | | 
+4 | a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone test result: FAILED. 32 passed; 2 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.82s | 
+5 | | 
+6 | a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.51s | 
+7 | a_crossing_inside_a_joints_stretch_is_not_the_joints test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.92s | 
+8 | a_found_end_is_the_crossing_of_two_lines an_end_of_each_that_is_one_vertex_is_a_meeting_unread test result: FAILED. 32 passed; 2 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 3.46s | 
+9 | | 
+10 | a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 3.19s | 
+11 | a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone test result: FAILED. 32 passed; 2 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.37s | 
+13 | a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.44s | a_joint_that_the_instance_excuses_has_no_crossing_but_its_own test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 122 filtered out; finished in 11.54s 
+12 | | 
+14 | | 
+15 | an_arc_back_over_another_with_no_width_is_not_its_vertices_alone test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 3.20s | 
+16 | a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone test result: FAILED. 32 passed; 2 failed; 0 ignored; 0 measured; 3639 filtered out; finished in 2.42s | a_joint_that_the_instance_excuses_has_no_crossing_but_its_own test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 122 filtered out; finished in 12.09s 
+17 | | 
+18 | | 

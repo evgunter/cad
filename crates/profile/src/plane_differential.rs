@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[path = "../tests/common/plane_differential.rs"]
-mod reads;
+pub(crate) mod reads;
 
 use std::collections::BTreeMap;
 use std::f64::consts::TAU;
