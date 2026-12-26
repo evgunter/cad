@@ -7372,8 +7372,9 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
         }
     }
     for (r, (&i, ([_, (side, e)], _))) in attached.iter().zip(&ve_rows).enumerate() {
-        let c = desc.live(body, *side, view(*side), *e)?;
-        push(&mut live, group[i], *side, c, Node::VeEdge(r));
+        for c in desc.holders(body, *side, view(*side), *e) {
+            push(&mut live, group[i], *side, Some(c), Node::VeEdge(r));
+        }
     }
     for (i, (g, x, xs)) in live.iter().enumerate() {
         for (_, y, ys) in live[i + 1..].iter().filter(|(h, _, _)| h == g) {
@@ -7469,10 +7470,10 @@ struct FoundDivision {
 }
 
 /// **A record's cells in result keys**, placed by the one carry
-/// ([`super::records::landings`]): each cell chased through
-/// [`Descendants::live`] lands there by lineage, unread, but for a touch
-/// restated on a cell that a join or a merge grew. A touch of two edges
-/// lands on every cell that holds each ([`Descendants::holders`]). A row of the
+/// ([`super::records::landings`]): each cell chased to
+/// every one that holds it ([`Descendants::holders`]) lands there by lineage,
+/// unread, but for a touch restated on a cell that a join or a merge grew. A
+/// row of the
 /// reduction's own (`found`, its index in the working set) on a face the
 /// join divided after the row was written (the re-cut operand's face,
 /// [`Keys::Recut`]) has that face divided into its live pieces and the
@@ -7600,19 +7601,9 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let held = |c| crate::Fate::Held(crate::Holders::one(c));
     let rows = match divided {
         None => {
-            // Two edges that touch along a line touch as each edge that
-            // holds either's interior: every one is on that line, over the
-            // same stretch. Any other row is on one cell of each.
-            let along_a_line = matches!(ends, [(_, Cell::Edge(_)), (_, Cell::Edge(_))]);
-            let holders = |i: usize| {
-                if along_a_line {
-                    let (side, cell) = ends[i];
-                    Ok(desc.holders(body, side, views[at(side)], cell))
-                } else {
-                    live(i).map(|c| c.into_iter().collect())
-                }
-            };
-            let (xs, ys): (Vec<Cell>, Vec<Cell>) = (holders(0)?, holders(1)?);
+            // Where two edges hold one's interior, each has the touch: both
+            // are on its line, over the same stretch.
+            let [xs, ys] = ends.map(|(side, c)| desc.holders(body, side, views[at(side)], c));
             let cells = keyed(0);
             let mut rows = Vec::with_capacity(xs.len() * ys.len());
             for &x in &xs {

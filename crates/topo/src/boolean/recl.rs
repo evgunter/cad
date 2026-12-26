@@ -690,9 +690,9 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 ///
 /// `held` is each solid's face through the point that the other's
 /// vertex touches ([`HeldFace`]), read with every edge-edge meeting of
-/// that solid's wedges, as a folded face is; `beside` is each solid's
-/// sectors at its other vertices at the point, which a touch's reading takes
-/// in where they hold the event's line ([`EdgeEdge::touch`]).
+/// that solid's wedges, as a folded face is; `beside` is each operand's
+/// sectors at its other vertices at the point ([`Beside`]), which a touch's
+/// reading takes in where they hold the event's line ([`EdgeEdge::touch`]).
 ///
 /// A group is every mention the first one reads on its ray; three or
 /// more must read so pairwise too, or the event refuses.
@@ -722,7 +722,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     band: Band,
     reversed: &Reversed,
     held: [Option<HeldFace<T>>; 2],
-    beside: [&[&[BoolSector<T>]]; 2],
+    beside: [Beside<'_, T>; 2],
     touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>,
     tips: &[crate::sector_shape::SlitTips; 2],
 ) -> Result<(), BooleanError> {
@@ -1531,6 +1531,38 @@ enum Sheet<'a, T: geom_core::Real> {
     Held(HeldFace<T>),
 }
 
+/// **What of an operand stands at a vertex pair's point beside the pair's own
+/// vertex**: the sectors of its other vertices there, and the operand as the
+/// op was given it. The reduction's clone holds every shell under one solid,
+/// and its faces keep their keys, so the operand says which solid each is of.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Beside<'a, T: geom_core::Real> {
+    pub(super) operand: &'a Body<T>,
+    pub(super) sectors: &'a [&'a [BoolSector<T>]],
+}
+
+impl<'a, T: geom_core::Real> Beside<'a, T> {
+    /// Operands A's then B's, `sectors` their other vertices'.
+    pub(super) fn of(
+        operands: [&'a Body<T>; 2],
+        sectors: &'a [Vec<&'a [BoolSector<T>]>; 2],
+    ) -> [Self; 2] {
+        [0, 1].map(|slot| Self {
+            operand: operands[slot],
+            sectors: &sectors[slot],
+        })
+    }
+}
+
+/// Two operands with no vertex at the point but the pair's own.
+#[cfg(test)]
+pub(super) fn alone<'a, T: geom_core::Real>(operands: [&'a Body<T>; 2]) -> [Beside<'a, T>; 2] {
+    operands.map(|operand| Beside {
+        operand,
+        sectors: &[],
+    })
+}
+
 /// The sectors of one vertex, and how those that hold the line do
 /// ([`line_sheets`]).
 type VertexSheets<'a, T> = (&'a [BoolSector<T>], Vec<super::sectors::LineSheet>);
@@ -1716,7 +1748,7 @@ pub(super) fn resolve_edge_edge<'s, T: crate::props::AtRestPolicy>(
     band: Band,
     held: [Option<HeldFace<T>>; 2],
     faces: [&[Folded<T>]; 2],
-    beside: [&[&'s [BoolSector<T>]]; 2],
+    beside: [Beside<'s, T>; 2],
     aw: Wedge,
     bw: Wedge,
     fallback: Option<(usize, Rep<T>)>,
@@ -2193,8 +2225,9 @@ pub(super) fn resolve_edge_edge<'s, T: crate::props::AtRestPolicy>(
         let mut solids: [BTreeMap<_, SolidSheets<'s, T>>; 2] = Default::default();
         let mut more = false;
         for (slot, solids) in solids.iter_mut().enumerate() {
-            let solid = |face| body_of(slot).solid_of_face(face);
-            for secs in core::iter::once(secs_of(slot)).chain(beside[slot].iter().copied()) {
+            let solid = |face| beside[slot].operand.solid_of_face(face);
+            for secs in core::iter::once(secs_of(slot)).chain(beside[slot].sectors.iter().copied())
+            {
                 // question-mark: not-a-search — every vertex that holds the line is of the material.
                 let sheets = line_sheets(secs, line, arm, band)?;
                 if !sheets.is_empty() {
@@ -2935,7 +2968,7 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
-            [&[], &[]],
+            alone([&p.body, &p.body]),
             Wedge::at_bound(&a, 0),
             Wedge::at_bound(&b, 0),
             None,
@@ -2994,7 +3027,7 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
-            [&[], &[]],
+            alone([&p.body, &p.body]),
             Wedge::at_bound(&a, 0),
             bw,
             None,
@@ -3601,7 +3634,7 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
-                [&[], &[]],
+                alone([&p.body, &p.body]),
                 Wedge::at_bound(&half_turn, 0),
                 Wedge::at_bound(&b, 0),
                 None,
@@ -3642,7 +3675,7 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
-            [&[], &[]],
+            alone([&p.body, &p.body]),
             Wedge::at_bound(&half_turn, 0),
             Wedge::at_bound(&half_turn, 0),
             None,
@@ -3763,7 +3796,7 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
-                [&[], &[]],
+                alone([a.0, b.0]),
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
@@ -3967,7 +4000,7 @@ mod tests {
             band,
             &Reversed::default(),
             [None, None],
-            [&[], &[]],
+            alone([&body, &body]),
             &mut Vec::new(),
             &Default::default(),
         )
@@ -4105,7 +4138,7 @@ mod tests {
             band,
             [None, None],
             [&[], &[]],
-            [&[], &[]],
+            alone([&pa, &cb]),
             Wedge::at_bound(&sa, 0),
             Wedge::at_bound(&sb, 0),
             None,
@@ -4205,7 +4238,7 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
-                [&[], &[]],
+                alone([&pa, &pb]),
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
@@ -4360,7 +4393,7 @@ mod tests {
                 band,
                 [None, None],
                 [&[], &[]],
-                [&[], &[]],
+                alone([&pa, &pb]),
                 Wedge::at_bound(&sa, 0),
                 Wedge::in_sector(0),
                 None,
@@ -4469,7 +4502,7 @@ mod tests {
                 at.band,
                 [None, None],
                 [&[], &[]],
-                [&[], &[]],
+                alone([&at.body, &at.body]),
                 Wedge::in_sector(0),
                 Wedge::at_bound(&wedge, 0),
                 None,
@@ -4531,7 +4564,7 @@ mod tests {
                 at.band,
                 &Reversed::default(),
                 [None, None],
-                [&[], &[]],
+                alone([&at.body, &at.body]),
                 &mut Vec::new(),
                 &Default::default(),
             )
@@ -4652,7 +4685,7 @@ mod tests {
                 band,
                 &Reversed::default(),
                 [Some(held), None],
-                [&[], &[]],
+                alone([&body, &body]),
                 &mut touches,
                 &Default::default(),
             )
@@ -4788,7 +4821,7 @@ mod tests {
             mut records: Vec<PairRecord>,
             op: BooleanOp,
             held: [Option<HeldFace<f64>>; 2],
-            beside: [&[&[BoolSector<f64>]]; 2],
+            beside: [Beside<'_, f64>; 2],
         ) -> Result<(usize, Vec<PairRecord>), BooleanError> {
             use crate::boolean::{Glue, GluedPairs};
             let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
@@ -4822,6 +4855,10 @@ mod tests {
         ) -> Result<usize, BooleanError> {
             let body = Body::new();
             let records = vec![rec(0, 0, (On, Out), (On, Out))];
+            let beside = beside.map(|sectors| Beside {
+                operand: &body,
+                sectors,
+            });
             read_in([&body, &body], [a, b], records, op, held, beside).map(|(touches, _)| touches)
         }
     }
@@ -4964,13 +5001,14 @@ mod tests {
             rec(0, 0, (On, Out), (On, Out)),
             rec(2, 0, (On, Out), (On, Out)),
         ];
+        let other = Body::new();
         on_a_line::read_in(
-            [&body, &Body::new()],
+            [&body, &other],
             [&[w0, w1, f0, f1], b],
             records,
             op,
             [None, None],
-            [&[], &[]],
+            alone([&body, &other]),
         )
     }
 
@@ -5192,7 +5230,7 @@ mod tests {
                 band,
                 &Reversed::default(),
                 [None, None],
-                [&[], &[]],
+                alone([&pa.body, &pb.body]),
                 &mut Vec::new(),
                 &Default::default(),
             )
@@ -5247,7 +5285,7 @@ mod tests {
                     band,
                     &Reversed::default(),
                     [None, None],
-                    [&[], &[]],
+                    alone([&pa.body, &pb.body]),
                     &mut Vec::new(),
                     &tips,
                 )

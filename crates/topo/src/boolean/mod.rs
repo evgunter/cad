@@ -9277,6 +9277,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         })
         .collect::<Result<Vec<_>, _>>()?;
     let beside = sectors_beside(&vv, &pair_sectors);
+    let operands = [a_operand, b_operand];
     let mut classified = Vec::with_capacity(vv.len());
     let mut line_touches = Vec::new();
     for (i, c) in vv.iter().map(|c| c.record).enumerate() {
@@ -9379,7 +9380,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
             &recl::Reversed::default(),
             held_faces(&touches, c),
-            [&beside[i][0], &beside[i][1]],
+            recl::Beside::of(operands, &beside[i]),
             &mut touched,
             &tips,
         )?;
@@ -9513,7 +9514,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
             &reversed,
             held_faces(&touches, vv[i].record),
-            [&beside[i][0], &beside[i][1]],
+            recl::Beside::of(operands, &beside[i]),
             &mut retouched,
             &tips,
         )?;

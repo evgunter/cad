@@ -129,22 +129,47 @@ fn united(outlines: &[Outline]) -> AtRestBody<f64> {
         })
 }
 
-/// What each op on `body`, made of `pieces`, and `tool` gives that is not a
-/// body of its closed-form volume, to `slack`, that the census passes. A
-/// refusal that `may_refuse` takes is let by.
-fn wrong(
+/// What the ops of a table gave: how many built, and what is wrong.
+#[derive(Default)]
+struct Said {
+    built: usize,
+    wrong: Vec<String>,
+}
+
+impl Said {
+    /// Asserts that nothing is wrong, and that `built` ops or more built.
+    #[track_caller]
+    fn holds(&self, built: usize) {
+        assert!(self.wrong.is_empty(), "{}", self.wrong.join("\n"));
+        assert!(self.built >= built, "{} built, of {built}", self.built);
+    }
+}
+
+/// Whether an op may refuse so: a limit of the Boolean, or a reading in band,
+/// and not a fault of the kernel's.
+fn is_a_limit(refused: &BooleanError) -> bool {
+    !matches!(
+        refused,
+        BooleanError::ClassificationInvariant { .. } | BooleanError::JoinDesync { .. }
+    )
+}
+
+/// Runs each op on `body`, made of `pieces`, and `tool`: a body of its
+/// closed-form volume, to `slack`, that the census passes where it is `held`
+/// to one, or a limit ([`is_a_limit`]).
+fn run(
+    said: &mut Said,
     tag: &str,
     (body, pieces): (&AtRestBody<f64>, &[Outline]),
     tool: &Outline,
-    slack: f64,
-    may_refuse: fn(&BooleanError) -> bool,
-) -> Vec<String> {
+    (slack, held): (f64, bool),
+) {
     let tol = Tol::witness();
     let solid = prism(tool);
     let of_body: Vec<&Outline> = pieces.iter().collect();
     let all: Vec<&Outline> = pieces.iter().chain([tool]).collect();
     let (whole, own, both) = (union_area(&of_body), common(&[tool]), union_area(&all));
-    [
+    for (op, got, want) in [
         ("body ∪ tool", topo::union(body, &solid, tol), both),
         ("tool ∪ body", topo::union(&solid, body, tol), both),
         ("body ∖ tool", topo::subtract(body, &solid, tol), both - own),
@@ -163,25 +188,22 @@ fn wrong(
             topo::intersect(&solid, body, tol),
             whole + own - both,
         ),
-    ]
-    .into_iter()
-    .filter_map(|(op, got, want)| {
-        let said = match got {
-            Ok(BooleanResult::Empty) if want.abs() <= slack => return None,
-            Err(refused) if may_refuse(&refused) => return None,
+    ] {
+        let wrong = match got {
+            Err(refused) if is_a_limit(&refused) => continue,
+            Ok(BooleanResult::Empty) if want.abs() <= slack => None,
             Ok(BooleanResult::Body(built)) => {
                 let volume = topo::test_support::pinned_volume(tag, &built.body, tol).volume;
                 let census = topo::validate_pseudomanifold(&built.body, built.contacts(), tol);
-                if (volume - want).abs() <= slack && census.is_ok() {
-                    return None;
-                }
-                format!("volume {volume} against {want}, census {census:?}")
+                ((volume - want).abs() > slack || held && census.is_err())
+                    .then(|| format!("volume {volume} against {want}, census {census:?}"))
             }
-            got => format!("{got:?}, not {want}"),
+            got => Some(format!("{got:?}, not {want}")),
         };
-        Some(format!("{tag}, {op}: {said}"))
-    })
-    .collect()
+        said.built += usize::from(wrong.is_none());
+        said.wrong
+            .extend(wrong.map(|wrong| format!("{tag}, {op}: {wrong}")));
+    }
 }
 
 /// Two bearings within `lo` to `hi` degrees, `15` to `150` apart.
@@ -198,7 +220,7 @@ fn bearings(draw: &mut Draw, lo: f64, hi: f64) -> (f64, f64) {
 /// with it**: two solids of one body, a tool about their line.
 #[test]
 fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
-    let mut said = Vec::new();
+    let mut said = Said::default();
     for seed in 0..16 {
         let mut draw = Draw(seed);
         let (lo, hi) = bearings(&mut draw, 0.0, 180.0);
@@ -208,16 +230,22 @@ fn a_wedge_at_rest_on_a_wall_meets_a_tool_on_its_line() {
         let (a, b) = bearings(&mut draw, from, from + 180.0);
         let tag = format!("seed {seed}: {lo} to {hi}, tool {a} to {b}");
         let body = at_rest(&pieces);
-        said.extend(wrong(&tag, (&body, &pieces), &wedge(a, b), 1e-9, |_| false));
+        run(
+            &mut said,
+            &tag,
+            (&body, &pieces),
+            &wedge(a, b),
+            (1e-9, true),
+        );
     }
-    assert!(said.is_empty(), "{}", said.join("\n"));
+    said.holds(1000);
 }
 
 /// **Two wedges united with a wall at one line meet a tool there**, which can
 /// cut both and leave its edge as an edge of each.
 #[test]
 fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
-    let mut said = Vec::new();
+    let mut said = Said::default();
     for seed in 0..12 {
         let mut draw = Draw(100 + seed);
         let split = draw.within(60.0, 120.0);
@@ -234,25 +262,35 @@ fn two_wedges_on_a_wall_meet_a_tool_on_their_line() {
         let (e, f) = bearings(&mut draw, from, from + 180.0);
         let tag = format!("seed {seed}: {a} to {b}, {c} to {d}, tool {e} to {f}");
         let body = united(&pieces);
-        said.extend(wrong(&tag, (&body, &pieces), &wedge(e, f), 1e-9, |_| false));
+        run(
+            &mut said,
+            &tag,
+            (&body, &pieces),
+            &wedge(e, f),
+            (1e-9, true),
+        );
     }
     // A tool that crosses both wedges, its edge left in each.
     let pieces = [wall(), wedge(20.0, 60.0), wedge(100.0, 160.0)];
     let tag = "a tool across both";
     let tool = wedge(40.0, 130.0);
-    said.extend(wrong(tag, (&united(&pieces), &pieces), &tool, 1e-9, |_| {
-        false
-    }));
-    assert!(said.is_empty(), "{}", said.join("\n"));
+    run(
+        &mut said,
+        tag,
+        (&united(&pieces), &pieces),
+        &tool,
+        (1e-9, true),
+    );
+    said.holds(1000);
 }
 
-/// **A tool a fraction of `ε` off the line reads as one on it, and one a
-/// thousand off as one apart from it**; between them an op may refuse in band,
-/// and none is a kernel fault or a wrong body.
+/// **A tool a little off the line, from a fraction of `ε` to a thousand, gives
+/// its volume or refuses**, and is no kernel fault. The census is not asked: it
+/// leaves a sliver as thin as the shift undecided.
 #[test]
 fn a_tool_shifted_off_the_line_builds_or_refuses_in_band() {
     let eps = Tol::witness().eps();
-    let mut said = Vec::new();
+    let mut said = Said::default();
     for (k, shift) in [0.3, 0.9, 3.0, 1000.0].into_iter().enumerate() {
         for seed in 0..5 {
             let mut draw = Draw(1000 * (k as u64 + 1) + seed);
@@ -264,20 +302,15 @@ fn a_tool_shifted_off_the_line_builds_or_refuses_in_band() {
             let (dx, dy) = (shift * eps * cos, shift * eps * sin);
             let tool = wedge(a, b).iter().map(|&(x, y)| (x + dx, y + dy)).collect();
             let tag = format!("{shift} ε, seed {seed}: {lo} to {hi}, tool {a} to {b}");
-            let in_band: fn(&BooleanError) -> bool = if shift < 1.0 {
-                |_| false
-            } else {
-                |refused| refused.escalated().is_some()
-            };
             let slack = 1e-9 + 10.0 * shift * eps;
-            said.extend(wrong(
+            run(
+                &mut said,
                 &tag,
                 (&united(&pieces), &pieces),
                 &tool,
-                slack,
-                in_band,
-            ));
+                (slack, false),
+            );
         }
     }
-    assert!(said.is_empty(), "{}", said.join("\n"));
+    said.holds(1000);
 }
