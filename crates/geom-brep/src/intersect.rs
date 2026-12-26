@@ -1453,7 +1453,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
 /// `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the tilt (at most
 /// `r/2`, exactly zero unheld; at `Interval` it carries `ξ`'s width
 /// `1/|c|` times along the axis,
-/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
+/// `work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
 /// The anchor stands on the wall and the plane to the rounding of `f`,
 /// `r` and the pivot's height, and its pair is its anomaly on the frame
 /// minted from `u_major` by construction.
@@ -3273,7 +3273,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                     // `δσ·û` and is not computed here. The vertex is
                     // itself derived, and off a slender cone's wall it can
                     // stand as far as the apex:
-                    // work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md
+                    // work/curve/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md
                     // copysign-mint: owed — the apex gap signed by c (δσ), naming the near vertex;
                     // the nominal census not re-asked since it arrived;
                     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md

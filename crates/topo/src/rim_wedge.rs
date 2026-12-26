@@ -111,7 +111,7 @@ impl<T: Real> Rim<T> {
     /// The circle's stored centre, which the rim's readers decide on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub(crate) fn center(&self) -> Point3<T> {
         self.circle.frame().origin()
@@ -1246,8 +1246,8 @@ impl Rides {
 /// `true`, `Out` is `false`, and a point the read does not place is
 /// `None`. The rim was decided one with the face's boundary carrier
 /// (a decision on the carriers' data, not a construction, and no margin
-/// of the point itself is in hand), so the midpoint is held in band
-/// ([`crate::held::Held::in_band`]) and no on-plane margin is decided
+/// of the point itself is in hand), so the midpoint is settled there
+/// ([`crate::held::Held::settled`]) and no on-plane margin is decided
 /// again. A reading definitely off a curved face's carrier (a planar
 /// face's placement never says so) contradicts that decision, a fault.
 ///
@@ -1265,7 +1265,7 @@ fn contains<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, RimUnread> {
-    let held = crate::held::Held::in_band(p);
+    let held = crate::held::Held::settled(p);
     let read = match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(read) => read,
         // The boundary pass placed the point at an arc's end and clear of

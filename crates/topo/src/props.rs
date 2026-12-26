@@ -10681,11 +10681,14 @@ pub trait AtRestPolicy:
     /// spline-face lane ([`geom_brep::NurbsLane::chart_meetings`], the
     /// curve × face table's spline-face arm), read at the certifying
     /// scalars, and `None` at a dual, where the lane refuses the class by name.
+    /// With `off`, for the one face it reads
+    /// ([`geom_brep::NurbsLane::chart_meetings_on`]).
     fn spline_chart_meetings(
         carrier: &geom::Curve3<Self>,
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
@@ -11304,13 +11307,14 @@ impl AtRestPolicy for f64 {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11476,13 +11480,14 @@ impl AtRestPolicy for geom_core::Probe {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11646,13 +11651,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -11840,13 +11846,14 @@ where
         params: (Self, Self),
         chart: &geom::NurbsSurface<Self>,
         band: geom_core::Band,
+        off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,
             geom_brep::curve_face::spline_face::SplineFaceRefusal,
         >,
     > {
-        Some(geom_brep::NurbsLane::certified().chart_meetings(carrier, params, chart, band))
+        Some(geom_brep::NurbsLane::certified().chart_meetings_on(carrier, params, chart, band, off))
     }
 
     type NurbsLane = geom_brep::NurbsLane<Self>;
@@ -12043,6 +12050,7 @@ where
         _params: (Self, Self),
         _chart: &geom::NurbsSurface<Self>,
         _band: geom_core::Band,
+        _off: Option<geom_brep::curve_face::spline_face::OffTheFace<'_>>,
     ) -> Option<
         Result<
             Vec<geom_brep::curve_face::spline_face::ChartMeeting<Self>>,

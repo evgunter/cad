@@ -1090,7 +1090,7 @@ impl<T: Real> CircleSphereHarmonic<T> {
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub fn circle_sphere_harmonic<T: Real>(
     circle: &geom::Circle<T>,
