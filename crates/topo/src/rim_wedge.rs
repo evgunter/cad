@@ -57,7 +57,7 @@ use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_o
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
 use geom_core::ladder::{
-    Answering, IdentityLadder, Refusal, Rung, climb, climb_any, read_identity,
+    Answering, IdentityLadder, Refusal, Rung, ask_identity, climb, climb_any,
 };
 
 geom_core::decisions! {
@@ -65,6 +65,8 @@ geom_core::decisions! {
     pub enum RimWedgeRead {
         /// The two faces end on one circle, asked of every pair of theirs.
         RimExists,
+        /// Two circles are one, asked of their three data.
+        OneCircle,
         /// The two radii are one.
         Radius,
         /// The two centres are one.
@@ -337,7 +339,8 @@ fn same_circle<T: Decide>(
     rb: Rim<T>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Escalation<RimWedgeRead>> {
-    match read_identity(
+    match ask_identity(
+        RimWedgeRead::OneCircle,
         [
             (RimWedgeRead::Radius, Margin::of(ra.radius() - rb.radius())),
             (
