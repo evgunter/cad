@@ -3935,7 +3935,9 @@ fn two_spans_stand_apart_past_a_shared_end() {
 /// other. They do not where the end is not named, nor where they come
 /// together again: the great circles past their other meeting, or stopping
 /// in band of it, and a chord of the rim run on past its other end. An arc
-/// and its chord, sharing both ends, stand apart past them.
+/// and its chord, sharing both ends, stand apart past them from a hundred
+/// escalations up: they leave each end at a radian, so they are past the
+/// band later than a rim and its seam are.
 #[test]
 fn two_spans_that_part_at_a_shared_end_need_no_plane() {
     use super::SpanEnd::{Start, Stop};
@@ -3988,7 +3990,9 @@ fn two_spans_that_part_at_a_shared_end_need_no_plane() {
         let chord = |to: f64| (line(at(0.0), [along.x, along.y, along.z]), (0.0, to));
         let arc = (rim.clone(), (0.0, 2.0));
         let corners = [(Start, Start), (Stop, Stop)];
-        assert!(apart(&chord(long), &arc, &corners), "r {r:e}: a chord");
+        if r >= 100.0 * e {
+            assert!(apart(&chord(long), &arc, &corners), "r {r:e}: a chord");
+        }
         for run in [long, long + 3.0 * e] {
             assert!(!apart(&chord(run), &arc, &corners[..1]), "r {r:e}: {run}");
         }
