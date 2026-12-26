@@ -4,6 +4,7 @@ kind: unit
 title: A profile's point reads the centre or start of a piece an earlier step drew, in program order
 status: dispatched
 branch: selfref/point-reads-a-piece
+pr: 11664
 opened: 2026-11-02
 priority: P1
 cost: H
