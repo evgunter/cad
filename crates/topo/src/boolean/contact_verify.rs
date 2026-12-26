@@ -1780,9 +1780,15 @@ mod tests {
     /// at each sample, and in band less the drift on a coarse schedule.
     ///
     /// - Two like radii: the defect is zero at `1/|κ_rel|` and in band at
-    ///   the folded arm, so the pair is in band on its second order alone,
-    ///   on the number the certificate's tube refuses on. A table that
-    ///   left the drift unread would verify it.
+    ///   the folded arm, so the pair rests on its second order alone. On a
+    ///   span where the finest schedule's drift still reaches the band, it is
+    ///   in band there, and the certificate's tube is in band by the coarse
+    ///   schedule's drift. A table that left the drift unread would verify
+    ///   it.
+    /// - The same pair on a span a little longer: the coarse drift reaches
+    ///   the band, as the certificate's tube says, and a finer one does
+    ///   not, so the table verifies it. A table that read the coarse drift
+    ///   on every schedule would not.
     /// - Radii apart, leaning further: the defect is past the band at
     ///   `1/|κ_rel|` and in band at the folded arm, so it rules the pair
     ///   out.
@@ -1814,30 +1820,47 @@ mod tests {
             tangency_reading(s1, true, s2, true, along, *params, None, band())
         };
 
-        let drifting = walls(
-            16.080_308_697,
-            19.863_553_41,
-            0.617_529_254,
-            0.1,
-            6.813_323_742,
-        );
+        let tube = |pair: &Pair| {
+            let geom_brep::CertifyError::Escalated {
+                check: geom_brep::CertCheck::TangentTube,
+                cause,
+                ..
+            } = certify(pair).unwrap_err()
+            else {
+                panic!("the certificate's tube is in band");
+            };
+            number(cause.margin)
+        };
+        let like = |half: f64| walls(16.080_308_697, 19.863_553_41, 0.617_529_254, 0.1, half);
+
+        let half = 6.7055;
+        let drifting = like(half);
         let table = read(&drifting);
         let TangentVerdict::InBand(TangentInBand::Read(why)) = table else {
             panic!("the second order less its drift is in band: {table:?}");
         };
         assert_eq!(why.decision(), ContactVerifyRead::SecondOrder, "{table:?}");
-        let geom_brep::CertifyError::Escalated {
-            check: geom_brep::CertCheck::TangentTube,
-            cause,
-            ..
-        } = certify(&drifting).unwrap_err()
-        else {
-            panic!("the certificate's tube is in band");
+        let (s1, s2, along, params) = &drifting;
+        let drift = |halvings: u32| {
+            let samples = (CERT_SAMPLES - 1) * (1 << halvings) + 1;
+            let bounds = tangent_span_bounds(s1, s2, along, *params, samples, band());
+            bounds.unwrap().kappa_drift * eps
         };
-        let (table, tube) = (number(why.erased().margin), number(cause.margin));
+        // Both read the least sample's sagitta over the span's length, each
+        // less its own schedule's drift.
+        let finer = (drift(0) - drift(REFINE_HALVINGS)) * 2.0 * half * half;
+        let (table, tube_at) = (number(why.erased().margin), tube(&drifting));
         assert!(
-            (table - tube).abs() < 1e-6 * tube,
-            "the table's {table} and the tube's {tube}, in units of ε"
+            (table - tube_at - finer).abs() < 1e-6 * tube_at,
+            "the table's {table} and the tube's {tube_at}, {finer} apart in units of ε"
+        );
+
+        let longer = like(6.813_323_742);
+        assert!(tube(&longer) < 10.0, "the coarse drift reaches the band");
+        let table = read(&longer);
+        assert!(
+            matches!(table, TangentVerdict::Touch(_)),
+            "a finer schedule's drift settles it: {table:?}"
         );
 
         let leaning = walls(

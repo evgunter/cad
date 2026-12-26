@@ -4,7 +4,7 @@ kind: issue
 title: A drill through a pipe's tangent joint refuses three of its four answers: the section curve on one wall touches the other wall at both ends, and a spline's place on a torus it touches is unread
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P0
 cost: M
 refs: [an-unread-rider-related-only-by-its-own-vertices-refuses, an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses]
 ---
@@ -51,6 +51,11 @@ read here.
   `work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`, if it
   is made to cover a section curve and not only an operand's own edge: this edge
   is in neither operand's input.
+
+## Priority
+
+P0, as the joint's drift was: a drill through a pipe is an ordinary cut on an
+ordinary part, and two of its three operations refuse here.
 
 ## Done when
 

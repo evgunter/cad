@@ -102,18 +102,20 @@ can certify. `argued_drift`, `TangentDriftUnargued`, `DriftUnargued` and
 `tangent_drift_coaxial` are gone. A carrier off an axis by less than the band
 is charged like any other.
 
-- **What this row said of the old constant** was too kind to it only in form:
-  the factor 8 had no argument for a surface whose Hessian varies, and where it
-  was compared it was loose. On the pipe's meridian the true rate reaches
-  1.13 a radian, the derived bound is 1.78 and the old one 56.9. The hand
-  reading above (`R/(R − r)²` for an exact meridian) holds, and is what the
-  bound gives there.
+- **The old constant.** On the pipe's meridian the true rate reaches 1.13 a
+  radian, the derived bound is 1.78 and the old one was 56.9. The hand reading
+  above (`R/(R − r)²` for an exact meridian) holds, and is what the bound gives
+  there.
 - **The oracle** has meridian, Villarceau and short touching poses beside the
   parallels, runs by default, and goes red for the bound halved or with any one
   of its three terms dropped.
 - **The table above** builds, all but three of the drill's four answers. The
   joint certifies there too, and the cut then stops at a spline's place on the
   wall across the joint
-  (`a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it`).
+  (`a-section-curve-that-ends-on-a-tangent-joint-reads-unread-against-the-wall-across-it`,
+  P0).
+- **A correction to the table:** the half-space builds, but tier 3′ left its
+  result undecided on main and does now, at the flare's far rim and not at the
+  joint (`work/cpair/two-splines-tangent-on-one-side-at-a-shared-end-escalate-beside-it.md`).
 - **Loose, and kept so:** a circle on a torus that is no line of curvature
   (`a-circle-on-a-torus-that-is-no-line-of-curvature-has-a-loose-drift-bound`).

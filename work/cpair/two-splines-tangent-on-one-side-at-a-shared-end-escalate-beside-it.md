@@ -52,3 +52,19 @@ refusal.
 Seen on a cup with a knife rim (a loft less a tangent inner one). Nobody
 has looked for an everyday shape that meets it; one would raise the
 priority.
+
+## A line and a spiric do it too (2026-12-26, TANG)
+
+A quarter fillet revolved into a flare ends tangent to the flare's flat cap, a
+knife rim. A cut plane across that rim leaves a line on the cap and a spiric on
+the wall, tangent at their shared end. On the bend united with that flare (tube
+0.25 m, ring 1 m, fillet 0.1 m) and the half-space `x > 0.037`, every op in both
+orders builds the right body, with `validate_geometric_certificate` clean, and
+tier 3′ (`validate_pseudomanifold`) answers `CensusEscalated` on
+`MeetRead::Stretch` for both ends of the line. The margin's enclosure is
+`[3.6e-11, 3.0e-7]` at ε 1e-9. So it is at ε 1e-6, and with the pipe turned at a
+tenth of the size. Main at 7cd9b76f32 answers alike, to the digit. A half-space
+that stops 17 mm short of the rim passes.
+
+A flange's flare of this form is an everyday shape, so the reach above is wider
+than a cup.

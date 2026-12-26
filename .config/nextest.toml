@@ -4830,6 +4830,17 @@ failure-output = "immediate-final"
 # Two rods that cross, one union of them and then five with their volumes (this box, dev, beside other runs):
 #    5.6 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_at_right_angles_unite
 #   32.5 s  sweep::all two_round_rods_that_cross::two_rods_that_cross_unite_at_their_volume
+# Cuts through a pipe's joint, each op with its volume and tiers, and the
+# oracle of `κ_rel`'s drift (this box, dev, three at once, ε 1e-9):
+#    55    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds
+#    58    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_notch_at_the_joint_builds
+#    63    s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds_turned_and_smaller
+#    @@HS  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_half_space_through_the_joint_builds
+#    @@DR  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drill_through_the_joint_builds
+#    @@DC  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drills_core_at_the_joint_refuses_unread
+#    1.8  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds
+#    1.5  s  sweep::all a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds_turned_and_smaller
+#    2.4  s  geom-brep::all off_coaxial_drift_oracle::the_sampled_drift_stays_within_the_stated_bound
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_lofts_turns_against_its_slices::a_fold_beside_a_walls_point_is_refused) | test(=a_lofts_turns_against_its_slices::a_fold_beside_a_pinch_is_not_read_flat) | test(=a_lofts_turns_against_its_slices::a_random_lofts_turns_are_the_blends) | test(=a_lofts_turns_against_its_slices::an_elbows_rims_turn_where_its_chords_leave_the_caps) | test(=a_lofts_turns_against_its_slices::a_smooth_seam_turns_at_no_size) | test(=a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn) | test(=a_lofts_turns_against_its_slices::a_match_offered_between_two_of_three_sections_builds) | test(=a_seam_that_turns_is_two_edges::a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not) | test(=a_seam_that_turns_is_two_edges::a_turn_beside_a_walls_point_is_cut_or_left_open))) |
@@ -6093,7 +6104,9 @@ not (
   (binary_id(editor-core::all) & (test(=a_space_other_than_the_world_is_checked::a_parts_finding_is_reported_once_whichever_nodes_read_its_instance) | test(=a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands) | test(=a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape) | test(=a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host))) |
   (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution))) |
   (binary_id(topo) & (test(=spline_trim::side::revolved::revolved_rows::check_6_refuses_an_analytic_side_that_it_does_not_read) | test(=spline_trim::side::revolved::revolved_rows::a_lens_is_read_on_each_analytic_chart) | test(=spline_trim::side::revolved::revolved_rows::check_6_holds_a_lune_with_a_hole))) |
-  (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned)))
+  (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned))) |
+  (binary_id(sweep::all) & (test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_half_space_through_the_joint_builds) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_notch_at_the_joint_builds) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_corner_at_the_joint_builds_turned_and_smaller) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drill_through_the_joint_builds) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::a_drills_core_at_the_joint_refuses_unread) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds) | test(=a_bend_that_opens_on_a_flare_is_cut_at_its_joint::the_plane_of_the_joint_builds_turned_and_smaller))) |
+  (binary_id(geom-brep::all) & test(=off_coaxial_drift_oracle::the_sampled_drift_stays_within_the_stated_bound))
 )
 """
 

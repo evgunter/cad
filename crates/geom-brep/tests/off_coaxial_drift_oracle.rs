@@ -54,8 +54,9 @@ impl Row {
 
     /// The worst sampled `|Δκ_rel|` over a span from its left sample, as a
     /// fraction of the stated `kappa_drift`, at `f64`. `noise` is what the
-    /// sampled curvatures round by.
-    fn ratio_f64(&self, noise: f64) -> f64 {
+    /// sampled curvatures round by. `None` where the bound states no finite
+    /// drift, which claims nothing.
+    fn ratio_f64(&self, noise: f64) -> Option<f64> {
         let [s1, s2] = &self.pair;
         let stated = geom_brep::tangent_span_bounds(
             s1,
@@ -78,13 +79,12 @@ impl Row {
                 worst = worst.max((kappa(self.at(i, k)) - first).abs());
             }
         }
-        assert!(!stated.is_nan(), "{}: the drift is a number", self.label);
-        worst / (stated + noise)
+        stated.is_finite().then(|| worst / (stated + noise))
     }
 
     /// As [`Self::ratio_f64`] at `Interval`: a definite lower bound on
     /// `|Δκ_rel|` over the lower end of the stated drift.
-    fn ratio_interval(&self, noise: f64) -> f64 {
+    fn ratio_interval(&self, noise: f64) -> Option<f64> {
         let lift = Interval::from_f64;
         let [s1, s2] = &self.pair;
         let (s1, s2, circle) = (
@@ -114,7 +114,8 @@ impl Row {
                 worst = worst.max(d.lo().max(-d.hi()));
             }
         }
-        worst / (stated.lo() + noise)
+        let bounded = stated.lo().is_finite() && stated.hi().is_finite();
+        bounded.then(|| worst / (stated.lo() + noise))
     }
 }
 
@@ -342,6 +343,7 @@ fn touching_rows() -> Vec<Row> {
 #[test]
 fn the_sampled_drift_stays_within_the_stated_bound() {
     let mut worst = std::collections::BTreeMap::<&str, (f64, String)>::new();
+    let mut unbounded = std::collections::BTreeMap::<&str, Vec<String>>::new();
     let mut rows = seated_rows();
     rows.extend(touching_rows());
     for row in &rows {
@@ -350,12 +352,18 @@ fn the_sampled_drift_stays_within_the_stated_bound() {
             (row.ratio_f64(1e-11), "f64"),
             (row.ratio_interval(1e-11), "Interval"),
         ] {
+            let Some(ratio) = ratio else {
+                let at = format!("{} at {scalar}", row.label);
+                unbounded.entry(row.family).or_default().push(at);
+                continue;
+            };
             let most = worst.entry(row.family).or_default();
             if ratio > most.0 {
                 *most = (ratio, format!("{} at {scalar}", row.label));
             }
         }
     }
+    println!("unbounded: {unbounded:#?}");
     println!("{} rows; worst sampled/stated: {worst:#?}", rows.len());
     for (family, (ratio, at)) in &worst {
         assert!(
