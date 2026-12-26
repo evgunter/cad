@@ -68,8 +68,8 @@
 //!    mate of two points and a spin, and the spin is a heading (above).
 //!    The bar has no bore, so its joint is no feature of it: the frame is
 //!    read off a corner and slid to the middle of the end
-//!    ([`corner_frame`]). A datum there would say it plainly, and a mate
-//!    reads only the body that it copies.
+//!    ([`corner_frame`]). A datum there would say it plainly, but a mate's
+//!    own side reads only the shapes that its placement copies.
 //!    GAP: work/doctail/a-mate-cannot-read-a-datum-in-the-bodys-own-space.md
 //! 2. **The measure cannot reach the tip end face's centre.** The
 //!    closed form that gives a CENTRE exactly is cylinder × cylinder

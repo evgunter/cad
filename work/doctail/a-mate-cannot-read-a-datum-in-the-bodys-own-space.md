@@ -17,12 +17,14 @@ off a corner of the bar, by three written points, and slides it to the
 middle. What a user would write is a `Node::Datum` in the bar's own space,
 named once and read by every mate.
 
-A mate cannot read it. Its `on` pose has to read the shapes that the
-placement copies, and the bar's datum is another node of the same space, so
-the door answers `MateFault::NotOnTheCopy` (`crates/editor-core/src/mate.rs`).
-That is read off the door's rule, and was not run. Nor can the parent's side
-read it as the parent carries it unless `PoseDef::Carried` takes a datum of
-the copied body's space, which was not tried.
+A mate's `to` can: `PoseDef::Carried` takes a datum of the copied body's
+space, and the copy stands where it says. A mate's own side, `on`, cannot.
+With the datum in the bar's space and a copy of the bar mated by it, the door
+answers `MateFault::NotOnTheCopy` (`crates/editor-core/src/mate.rs`):
+"constraint 1 of this node's `on` pose reads geometry other than the copy its
+placement defines, so it pins nothing of it". So one joint would have to be
+written twice, as a datum for the parent's side and off a corner for the
+child's.
 
 A datum in the source's space moves with every copy of it, so "the copy's
 own" could include the datums of the space that its source is in. Whether it
