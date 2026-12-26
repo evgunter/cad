@@ -630,6 +630,9 @@ fn an_unknown_kind_is_said_to_be_unknown() {
         );
         refuses_900(&set(903), "GEOMETRIC_SET");
     });
+    // Beside the record of a face it is one, of a kind that is not known.
+    let face = "#900 = ( ADVANCED_FACE((),#11,.T.) INVENTED_FACE() REPRESENTATION_ITEM('') );\n";
+    refuses_900(&(face.to_owned() + &held(OF_A_SHAPE, 900)), "ADVANCED_FACE");
     // A representation, in each form, with a surface and with a face of the
     // part.
     let shape = |rep: &str, item: u64| {
@@ -844,7 +847,54 @@ fn a_placement_answers_at_its_own_level() {
     }
 }
 
-/// Being held by one assembly makes two parts' shapes no one shape.
+/// A placement into a representation that is shown as no product's may be
+/// any use's of its part, and goes to the one that nothing else answers for.
+#[test]
+fn a_placement_that_fits_two_uses_goes_to_the_one_that_lacks_it() {
+    let into = |id, rep| place(id, None).replace("#36,#10)", &format!("#36,#{rep})"));
+    let records = "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#751 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#750,$);
+#752 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#31,$);
+#753 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('c','','',#750,#31,$);
+#756 = SHAPE_REPRESENTATION('',(#11),#187);
+";
+    for reps in [[756, 10], [10, 756]] {
+        let text = beside(&format!(
+            "{records}{}{}",
+            into(800, reps[0]),
+            into(810, reps[1])
+        ));
+        let (cubes, said) = import(&text).unwrap();
+        let said: Vec<_> = said.iter().map(|p| (p.id, p.why)).collect();
+        assert_eq!(
+            (cubes.len(), said),
+            (2, vec![(751, StatesNoPlace)]),
+            "{reps:?}"
+        );
+    }
+    unplaced(&format!("{records}{}", into(800, 756)), (753, 2, 1));
+}
+
+/// The one use of a part is where the part stands only if nothing moves it:
+/// here the one placement of the cube is into another product.
+#[test]
+fn a_part_that_is_placed_elsewhere_does_not_stand_for_its_use() {
+    let elsewhere = uses(1)
+        + "\
+#750 = PRODUCT_DEFINITION('design','',#6,#9);
+#754 = PRODUCT_DEFINITION_SHAPE('','',#750);
+#755 = SHAPE_DEFINITION_REPRESENTATION(#754,#756);
+#756 = SHAPE_REPRESENTATION('',(#11),#187);
+";
+    for link in [Some(700), None] {
+        let placed = place(800, link).replace("#36,#10)", "#36,#756)");
+        unplaced(&(elsewhere.clone() + &placed), (700, 1, 1));
+    }
+}
+
+/// Being held by one assembly makes two parts' shapes no one shape, nor does
+/// a tie between two representations that two products are shown as.
 #[test]
 fn a_part_with_no_shape_is_not_its_neighbours() {
     let records = uses(1)
@@ -854,6 +904,7 @@ fn a_part_with_no_shape_is_not_its_neighbours() {
 #752 = SHAPE_DEFINITION_REPRESENTATION(#751,#753);
 #753 = SHAPE_REPRESENTATION('',(#11),#187);
 #754 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#753,#10);
+#758 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#753,#36);
 #755 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#36,#10);
 #756 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('a','','',#5,#750,$);
 #757 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#5,#750,$);

@@ -463,8 +463,9 @@ impl Spare {
 
     /// **How many of `edges` each pair is given**, each edge to one pair
     /// that it fits and as many edges as can be. Which pair an edge goes to
-    /// matters only where two products show one representation: then an edge
-    /// dealt already is moved on where that lets one more be.
+    /// matters only where it fits several, since a representation is shown
+    /// as two products' or as none's: then an edge dealt already is moved on
+    /// where that lets one more be.
     fn dealt(&self, edges: &[&Edge], ties: &Ties) -> BTreeMap<Pair, usize> {
         let fits: Vec<Vec<Pair>> = (edges.iter())
             .map(|edge| {
