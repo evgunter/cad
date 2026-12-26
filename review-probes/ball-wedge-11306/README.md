@@ -18,3 +18,10 @@
   the seam), and `gen8.py hair 40 10 1e-6` (g9, with `CAD_TOLERANCE_EPS=1e-6`).
   Every lemon refuses before the joins, on the PR and on main.
 - `b3.sh` builds the harness for both commits, and `all.sh` runs the nine sets.
+
+## PR 11365 (the `site_walks` panic), `b78b1b7d5b` against `21a06e4001`
+
+- `gen9.py 90 11` (g10): two or three tools at once on every solid with a pole.
+- `gen10.py cone 80 3` (g11): apexes and domes, a wedge and a window.
+- `gen10.py vol` (g12): the volume refusal by hole radius, tool and hole.
+- `pan.py <sets>` lists the results main panics on and what the PR gives.
