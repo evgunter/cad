@@ -204,7 +204,7 @@ fn probe_locus() {
 fn bodies(v: &ValidatedProfile<f64>, size: f64, xmin: f64) -> Vec<(&'static str, Result<Vec<usize>, String>)> {
     let say = |b: &topo::Body<f64>| match topo::validate_geometric(b, tol()) { Ok(_) => Ok(vec![b.faces().count()]), Err(e) => Err(format!("TIER3 {}", key(&e))) };
     let mut out = Vec::new();
-    out.push(("extrude", match sweep::extrude(v, Extrusion::Distance { depth: size, side: ExtrudeSide::Along }, tol()) { Ok(b) => say(&b.body), Err(e) => Err(key(&e)) }));
+    out.push(("extrude", match sweep::extrude(v, Extrusion::Distance { depth: size, side: ExtrudeSide::Along, slide: Vec2::new(0.0, 0.0) }, tol()) { Ok(b) => say(&b.body), Err(e) => Err(key(&e)) }));
     let axis = RevolveAxis { origin: Point2::new(xmin - size, 0.0), dir: Vec2::new(0.0, 1.0) };
     out.push(("revolve", match sweep::revolve(v, axis, Revolution::Full, tol()) { Ok(b) => say(&b.body), Err(e) => Err(key(&e)) }));
     out.push(("partial", match sweep::revolve(v, axis, Revolution::Partial(1.0), tol()) { Ok(b) => say(&b.body), Err(e) => Err(key(&e)) }));
@@ -269,7 +269,7 @@ fn probe_refusal_scan() {
 /// place, turned at the joint by as much as the change of form turns it.
 #[test]
 fn probe_smooth_arc_extrudes() {
-    let pull = Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along };
+    let pull = Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along, slide: Vec2::new(0.0, 0.0) };
     let say = |ch: Vec<(Point2<f64>, Segment<f64>)>| match valid(ch) { Err(_) => "PROFILE".to_string(), Ok(v) => match sweep::extrude(&v, pull, tol()) { Ok(b) => if topo::validate_geometric(&b.body, tol()).is_ok() { "ok".into() } else { "TIER3".into() }, Err(e) => { let s = format!("{e:?}"); if s.contains("EllipseUnbuilt") { "ell".into() } else { "REFUSED".into() } } } };
     let mut told = false;
     for rho in [0.3, 0.6, 0.8, 0.9, 0.95, 1.05, 1.2, 1.5, 3.0] {
@@ -375,7 +375,7 @@ fn probe_lofts_and_faces() {
     let raw = |ch: Vec<(Point2<f64>, Segment<f64>)>| -> ProfileLoop<f64> { RawLoop::new(ch) };
     let loft = |a: ProfileLoop<f64>, b: ProfileLoop<f64>| {
         let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-        match sweep::loft_body(&[vec![a], vec![b]], &places, 1, tol()) {
+        match sweep::loft_body(&[vec![a], vec![b]], &places, &sweep::LoftMatch::InOrder, 1, tol()) {
             Ok(l) => match topo::validate_geometric(&l.body, tol()) { Ok(_) => "sound".to_string(), Err(e) => format!("TIER3 {}", format!("{e:?}").chars().take(120).collect::<String>()) },
             Err(e) => format!("refuses: {}", e.to_string().chars().take(330).collect::<String>()),
         }
@@ -390,10 +390,245 @@ fn probe_lofts_and_faces() {
     for (name, f) in [("half and chord", 0), ("half and an arc of radius a", 1), ("two halves", 2)] {
         for g in [-3.0, -0.6, -0.49, -0.1, 0.0, 0.1, 0.49, 0.6, 3.0] {
             let ch = vec![half(g, true), match f { 0 => chord(g), 1 => arc(g), _ => half(g, false) }];
-            let say = match valid(ch) { Err(e) => key(&e), Ok(v) => match sweep::extrude(&v, Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along }, tol()) {
+            let say = match valid(ch) { Err(e) => key(&e), Ok(v) => match sweep::extrude(&v, Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along, slide: Vec2::new(0.0, 0.0) }, tol()) {
                 Ok(b) => format!("{} pieces, {} faces, tier 3 {}", v.loops()[0].segments().len(), b.body.faces().count(), topo::validate_geometric(&b.body, tol()).is_ok()),
                 Err(e) => format!("extrude refuses: {}", e.to_string().chars().take(200).collect::<String>()) } };
             println!("{name} g {g}: {say}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- round 2
+
+/// Each reader of `v` by name: extrude short and tall, revolve far, near and
+/// turned part way, about two axes.
+fn readers(v: &ValidatedProfile<f64>, size: f64, lo: Point2<f64>) -> Vec<(&'static str, Box<dyn Fn(&ValidatedProfile<f64>) -> Result<(), String>>)> {
+    let _ = v;
+    let say = |b: Result<topo::Body<f64>, String>| match b { Err(e) => Err(e), Ok(b) => topo::validate_geometric(&b, tol()).map(|_| ()).map_err(|e| format!("TIER3 {}", key(&e))) };
+    let ex = move |d: f64| -> Box<dyn Fn(&ValidatedProfile<f64>) -> Result<(), String>> { Box::new(move |v| say(sweep::extrude(v, Extrusion::Distance { depth: d, side: ExtrudeSide::Along, slide: Vec2::new(0.0, 0.0) }, tol()).map(|b| b.body.into_body()).map_err(|e| key(&e)))) };
+    let rv = move |o: Point2<f64>, dir: Vec2<f64>, r: Revolution<f64>| -> Box<dyn Fn(&ValidatedProfile<f64>) -> Result<(), String>> { Box::new(move |v| say(sweep::revolve(v, RevolveAxis { origin: o, dir }, r, tol()).map(|b| b.body.into_body()).map_err(|e| key(&e)))) };
+    let (x, y) = (Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0));
+    vec![
+        ("extrude", ex(size)), ("extrude tall", ex(size * 20.0)), ("extrude short", ex(size * 0.05)),
+        ("revolve far", rv(Point2::new(lo.x - size * 20.0, 0.0), y, Revolution::Full)),
+        ("revolve near", rv(Point2::new(lo.x - size * 0.02, 0.0), y, Revolution::Full)),
+        ("revolve near x", rv(Point2::new(0.0, lo.y - size * 0.02), x, Revolution::Full)),
+        ("part near", rv(Point2::new(lo.x - size * 0.02, 0.0), y, Revolution::Partial(3.0))),
+        ("part x", rv(Point2::new(0.0, lo.y - size * 0.5), x, Revolution::Partial(0.7))),
+    ]
+}
+fn low(ch: &[(Point2<f64>, Segment<f64>)]) -> Point2<f64> {
+    // past every arc's own circle's near side only where the arc runs there: sample it
+    let mut lo = Point2::new(f64::INFINITY, f64::INFINITY);
+    for (p, s) in ch { let mut see = |q: Point2<f64>| lo = Point2::new(lo.x.min(q.x), lo.y.min(q.y)); see(*p);
+        for i in 0..=64 { let t = i as f64 / 64.0; match s { Segment::Arc(a) => see(a.point_from(*p, t)), Segment::Ellipse(a) => see(a.point_from(*p, t)), _ => {} } } }
+    lo
+}
+/// The first leg as an ordinary arc, and so the second.
+fn plain(mut ch: Vec<(Point2<f64>, Segment<f64>)>) -> Vec<(Point2<f64>, Segment<f64>)> {
+    for (_, s) in &mut ch { if let Segment::Ellipse(e) = *s { *s = Segment::Arc(Arc2 { centre: e.centre, radius: (e.semi_u + e.semi_v) * 0.5, sweep: e.sweep }); } }
+    ch
+}
+fn lever(c: &Case) -> f64 {
+    let k = match c.next { Next::Line => 0.0, _ => 1.0 / (c.rho * c.size) * if c.same { 1.0 } else { -1.0 } };
+    (1.0 / (1.0 / c.size - k).abs()).max(c.size)
+}
+fn wide(r: &mut Rng) -> Case {
+    let mut c = draw(r);
+    c.size = r.pick(&[1.0, 1.0, 3.0]); c.back = false; c.turn = 0.0;
+    c.e1 = c.e0 + r.r(0.1, 2.6);
+    c.rho = match (r.u() * 3.0) as i32 { 0 => 1.0 + r.pick(&[-1.0, 1.0]) * r.log(1e-3, 0.3), 1 => r.log(0.05, 20.0), _ => r.r(0.5, 2.0) };
+    c.sw = r.r(0.05, 1.5) * (1.0 / c.rho).min(1.0);
+    if let Next::Oval(..) = c.next { c.next = Next::Arc; }
+    c
+}
+/// Of plain arcs, no ellipse anywhere: how much of ε the turn over its
+/// longest lever may take before a reader refuses it.
+#[test]
+fn probe_how_much_the_readers_need() {
+    let mut r = Rng(0x5151_7777_0101 ^ std::env::var("SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(1) << 24);
+    let mut worst: BTreeMap<&'static str, (f64, usize, String, Option<Case>)> = BTreeMap::new();
+    let mut hist = [0usize; 12];
+    for _ in 0..draws(400) {
+        let mut c = wide(&mut r); c.g = 0.0; let sgn = r.pick(&[-1.0, 1.0]);
+        let lev = lever(&c);
+        let at = |t: f64| { let mut c = c; c.turn = sgn * t * c.size / lev; plain(chain(c)) };
+        let Ok(v0) = valid(at(0.0)) else { continue };
+        let lo = low(&at(0.0));
+        for (name, f) in readers(&v0, c.size, lo) {
+            let ok = |t: f64| valid(at(t)).map_err(|e| format!("PROFILE {}", key(&e))).and_then(|v| if v.loops()[0].tangent_joints().is_empty() { Err("corner".into()) } else { f(&v) });
+            if ok(0.0).is_err() { continue }
+            let (mut a, mut b) = (0.0, 1.01);
+            if ok(b).is_ok() { a = b } else { for _ in 0..9 { let m = 0.5 * (a + b); if ok(m).is_ok() { a = m } else { b = m } } }
+            let why = ok(b).err().unwrap_or_default();
+            hist[((1.02 - a) * 100.0).clamp(0.0, 11.0) as usize] += 1;
+            let w = worst.entry(name).or_insert((9.0, 0, String::new(), None)); w.1 += 1;
+            if a < w.0 { *w = (a, w.1, why, Some(c)); }
+        }
+    }
+    println!("hundredths of eps short of 1.02: {hist:?}");
+    for (n, (a, k, why, c)) in &worst { println!("{n:15} {k:4} cases; the least turn that is refused {a:.4} eps ({why})\n        {c:?}"); }
+}
+
+/// The change under pressure: each loop turned at its joint to the last
+/// turn at which the leg still takes a circle, and then built every way.
+#[test]
+fn probe_at_the_edge_of_the_choice() {
+    let mut r = Rng(0x9999_1234_0101 ^ std::env::var("SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(1) << 24);
+    let mut n = 0; let mut bad: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+    for _ in 0..draws(400) {
+        let mut c = wide(&mut r); c.g = r.pick(&[0.0, 0.0, 0.05, 0.2, 0.45, -0.3]) ; let sgn = r.pick(&[-1.0, 1.0]);
+        if r.u() < 0.3 && c.next == Next::Arc { c.next = Next::Oval(r.r(-0.3, 0.3), r.r(-3.0, 3.0)); }
+        let lev = lever(&c);
+        let at = |t: f64| { let mut c = c; c.turn = sgn * t * c.size / lev; chain(c) };
+        let round = |t: f64| valid(at(t)).ok().filter(|v| !v.loops()[0].tangent_joints().is_empty());
+        let (mut a, mut b) = (-0.5, 1.2);
+        if round(a).is_none() { a = 0.0; if round(a).is_none() { continue } }
+        for _ in 0..12 { let m = 0.5 * (a + b); if round(m).is_some() { a = m } else { b = m } }
+        let v = round(a).unwrap();
+        for (name, f) in readers(&v, c.size, low(&at(a))) {
+            let Ok(z) = valid(plain(at(0.0))) else { continue };
+            if f(&z).is_err() { continue }
+            n += 1;
+            if let Err(e) = f(&v) { let en = bad.entry(format!("{name}: {e}")).or_default(); en.0 += 1; if en.1.len() < 2 { en.1.push(format!("turn {:.4} eps at the lever: {c:?}", a * sgn)); } }
+        }
+    }
+    println!("{n} builds at the last turn that takes a circle; refused:");
+    for (k, (m, ex)) in &bad { println!("{m:5} {k}"); for e in ex { println!("        {e}"); } }
+}
+
+/// The lane's leftover at the least eps: each body that refuses where the
+/// round drawing builds, beside the same loop typed with plain arcs; and the
+/// round drawing itself under a turn of its place, which moves nothing but
+/// the rounding.
+#[test]
+fn probe_leftover() {
+    let mut r = Rng(0x0f1e2d3c4b5a6978 ^ (std::env::var("SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) << 20));
+    let mut census: BTreeMap<String, usize> = BTreeMap::new();
+    let mut shown = 0;
+    for _ in 0..draws(400) {
+        let c = sized(&mut r);
+        let arc = |c: Case, p: bool| { let ch = chain(c); let x = ch.iter().map(|p| p.0.x).fold(0.0, f64::min) - c.size * (1.2 + c.rho.min(3.0)); let ch = if c.back { back(&ch) } else { ch }; (valid(if p { plain(ch) } else { ch }), x) };
+        let mut z = c; z.g = 0.0; if let Next::Oval(_, p) = c.next { z.next = Next::Oval(0.0, p); }
+        let ((Ok(v), x), (Ok(k), y)) = (arc(c, false), arc(z, false)) else { continue };
+        let (Ok(pv), px) = arc(c, true) else { *census.entry("plain arcs do not validate".into()).or_default() += 1; continue };
+        *census.entry(format!("bodies of size {}", c.size)).or_default() += 1;
+        for (((d, g), (_, k)), (_, p)) in bodies(&v, c.size, x).into_iter().zip(bodies(&k, c.size, y)).zip(bodies(&pv, c.size, px)) {
+            let s = |r: &Result<Vec<usize>, String>| match r { Ok(_) => "ok".to_string(), Err(e) => e.chars().take(90).collect() };
+            if g.is_err() || k.is_err() {
+                *census.entry(format!("size {} {d}: change {} | round {} | plain arcs {}", c.size, s(&g), s(&k), s(&p))).or_default() += 1;
+                if g.is_err() && k.is_ok() && shown < 6 { shown += 1;
+                    // the round drawing under 24 turns of its place: how often does it refuse too?
+                    let t = |c: Case| (0..24).filter(|i| { let mut q = c; q.phi += *i as f64 * 0.26; let (v, x) = arc(q, false); v.is_ok_and(|v| bodies(&v, q.size, x).iter().any(|b| b.0 == d && b.1.is_err())) }).count();
+                    println!("   {c:?}\n      of 24 places: the change refuses in {}, the round drawing in {}", t(c), t(z)); }
+            }
+        }
+    }
+    for (k, n) in &census { println!("{n:5} {k}"); }
+}
+
+/// Round 2: the cases that `probe_at_the_edge_of_the_choice` found, taken
+/// apart. For each reader that refuses: the turn as built, over the leg's
+/// radius and over the touch's lever; whether the same drawing with its
+/// ellipses round builds; and the least turn at which plain arcs refuse.
+#[test]
+fn probe_past_the_sixteenth() {
+    let k = |size, g, phi, e0, e1, rho, same, sw, next, t: f64| (Case { size, g, phi, e0, e1, rho, same, sw, turn: 0.0, next, back: false }, t);
+    for (c, t) in [
+        k(1.0, 0.45, 2.4912407023038576, -0.8590637368594305, -0.2068110370233861, 1.3602740632905956, false, 0.16994027029169118, Next::Arc, 0.9157),
+        k(3.0, 0.45, 3.1980807151279094, -0.16858481869208242, 1.270709711135839, 0.9967398815680013, false, 0.9731215062077584, Next::Arc, 0.5011),
+        k(1.0, -0.3, 0.6002282769906997, -0.5381537342848921, 1.5895258122456142, 3.8459595594159564, true, 0.048578489666124, Next::Arc, 0.7758),
+        k(1.0, 0.45, 2.3431222625590262, -0.8401359961040642, -0.06031239721268744, 1.1113898993372036, true, 0.18380716873920824, Next::Arc, 1.1997),
+        k(1.0, -0.3, 3.0836045893977784, -0.5290757292813162, 0.6276989800460031, 0.9866052346049634, false, 0.2452606814378866, Next::Oval(0.035248172328463556, 1.209874554491618), -0.5725),
+    ] {
+        let lev = lever(&c);
+        let at = |t: f64, g: bool| { let mut c = c; c.turn = t * c.size / lev; if !g { c.g = 0.0; if let Next::Oval(_, p) = c.next { c.next = Next::Oval(0.0, p); } } chain(c) };
+        // the last turn that still takes a circle, to the last digit printed above
+        let mut t = t; for _ in 0..40 { if valid(at(t, true)).is_ok() { break } t -= t.signum() * 5e-5; }
+        let Ok(v) = valid(at(t, true)) else { println!("not round {c:?}"); continue };
+        // the turn as built: between the stored arcs at the shared vertex
+        let l = &v.loops()[0]; let n = l.segments().len();
+        let b = at(t, true)[1].0;
+        let j = (0..n).min_by(|a, d| l.vertices()[*a].distance(b).total_cmp(&l.vertices()[*d].distance(b))).unwrap();
+        let ctr = |i: usize| match l.segments()[i].kind { SegmentKind::Arc { arc, .. } => arc, _ => unreachable!() };
+        let (x, y) = (ctr((j + n - 1) % n), ctr(j));
+        let (d1, d2) = ((b - x.centre).normalize(), (b - y.centre).normalize());
+        let built = (d1.x * d2.y - d1.y * d2.x).abs();
+        println!("size {} rho {:.4} same {} g {}: drawn turn {t:.4}, built {:.4} eps over the radius, {:.4} over the longest lever; off {:.4}", c.size, c.rho, c.same, c.g, built * c.size / eps(), built * lev / eps(), (x.off_carrier(b).abs() + y.off_carrier(b).abs()) / eps());
+        for (name, f) in readers(&v, c.size, low(&at(t, true))) {
+            let Err(e) = f(&v) else { continue };
+            let round = valid(at(t, false)).map_err(|e| key(&e)).and_then(|v| if v.loops()[0].segments().iter().any(|s| matches!(s.kind, SegmentKind::Ellipse { .. })) { Err("kept its ellipse".into()) } else { f(&v) });
+            let ok = |t: f64| valid(plain(at(t, false))).ok().is_some_and(|v| f(&v).is_ok());
+            let (mut a, mut z) = (0.0, 1.2); for _ in 0..12 { let m = 0.5 * (a + z); if ok(m * t.signum()) { a = m } else { z = m } }
+            println!("   {name}: {}; the round drawing with this turn: {}; plain arcs refuse from {z:.4} eps over the longest lever, {:.4} over the radius", &e[..e.len().min(75)], round.map_or_else(|e| e, |_| "builds".into()), z * c.size / lev);
+        }
+    }
+}
+
+/// How the least refused turn of two plain arcs moves with how near the axis
+/// passes to the joint.
+#[test]
+fn probe_the_axis_near_the_joint() {
+    for (rho, same) in [(1.36, false), (3.0, true), (0.5, true)] { for e1 in [0.2, FRAC_PI_4, 1.3] {
+        let c = Case { size: 1.0, g: 0.0, phi: PI, e0: e1 - 0.65, e1, rho, same, sw: 0.17, turn: 0.0, next: Next::Arc, back: false };
+        let lev = lever(&c);
+        let mut line = format!("rho {rho} same {same} joint at {e1:.2}:");
+        for gap in [1e-3, 0.01, 0.03, 0.1, 0.3, 1.0, 10.0, 100.0] {
+            let at = |t: f64| { let mut c = c; c.turn = t / lev; plain(chain(c)) };
+            let x = low(&at(0.0)).x - gap;
+            let ok = |t: f64| valid(at(t)).ok().is_some_and(|v| sweep::revolve(&v, RevolveAxis { origin: Point2::new(x, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).is_ok_and(|b| topo::validate_geometric(&b.body, tol()).is_ok()));
+            let (mut a, mut z) = (0.0, 1.05); if !ok(0.0) { line += &format!("  {gap}: none"); continue }
+            for _ in 0..9 { let m = 0.5 * (a + z); if ok(m) { a = m } else { z = m } }
+            line += &format!("  {gap}: {z:.3}");
+        }
+        println!("{line}");
+    }}
+}
+
+/// Round 2: smooth joints with no turn drawn, revolved about an axis that
+/// passes near the joint or the part: does any refuse that builds round?
+#[test]
+fn probe_smooth_joints_near_the_axis() {
+    let mut r = Rng(0x4242_1717_9999 ^ std::env::var("SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(1) << 24);
+    let mut census: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+    for _ in 0..draws(300) {
+        let mut c = wide(&mut r); c.size = 1.0; c.g = r.pick(&[-0.49, 0.49, 0.45, 0.4, 0.3, -0.3, 0.2]);
+        if r.u() < 0.35 && c.next == Next::Arc { c.next = Next::Oval(r.r(-0.45, 0.45), r.r(-3.0, 3.0)); }
+        c.e1 = c.e0 + r.r(0.1, 1.5);
+        // the joint about leftmost
+        c.phi = PI - c.e1 + r.r(-1.2, 1.2);
+        let gap = r.log(1e-3, 1.0);
+        let go = |c: Case| { let ch = chain(c); let x = low(&ch).x - gap; (valid(ch), x) };
+        let mut z = c; z.g = 0.0; if let Next::Oval(_, p) = c.next { z.next = Next::Oval(0.0, p); }
+        let ((v, x), (k, y)) = (go(c), go(z));
+        let Ok(k) = k else { continue };
+        let Ok(v) = v else { census.entry("kept its ellipse".into()).or_default().0 += 1; continue };
+        let turn = |v: &ValidatedProfile<f64>, x: f64| match sweep::revolve(v, RevolveAxis { origin: Point2::new(x, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()) { Ok(b) => topo::validate_geometric(&b.body, tol()).map(|_| "ok".to_string()).unwrap_or_else(|e| format!("TIER3 {}", key(&e))), Err(e) => key(&e) };
+        let (a, b) = (turn(&v, x), turn(&k, y));
+        let en = census.entry(format!("change {a} | round {b}")).or_default(); en.0 += 1; if en.1.len() < 4 { en.1.push(format!("gap {gap:.4}, joint {:.4} from the axis: {c:?}", chain(c)[1].0.x - x)); }
+    }
+    for (k, (n, ex)) in &census { println!("{n:5} {k}"); if !k.starts_with("change ok | round ok") { for e in ex { println!("        {e}"); } } }
+}
+
+/// Round 2: one smooth joint, no turn drawn, the axis moved away from it:
+/// what the reader reads, beside the turn that the profile's choice allowed.
+#[test]
+fn probe_what_the_near_axis_reads() {
+    for (name, c) in [
+        ("neighbour arc", Case { size: 1.0, g: 0.49, phi: 2.5965146966975645, e0: -1.2043982772167376, e1: -0.2656426054129274, rho: 3.2112234766449794, same: true, sw: 0.04145465085612645, turn: 0.0, next: Next::Arc, back: false }),
+        ("neighbour ellipse", Case { size: 1.0, g: 0.2, phi: 3.823527358383868, e0: -0.033512683933407894, e1: 0.07919572041827685, rho: 1.7782539404910231, same: false, sw: 0.5678598324854914, turn: 0.0, next: Next::Oval(-0.41355555882378653, -0.03443730610871043), back: false }),
+    ] {
+        let ch = chain(c); let v = valid(ch.clone()).unwrap(); let b = ch[1].0;
+        let l = &v.loops()[0]; let n = l.segments().len();
+        let j = (0..n).min_by(|a, d| l.vertices()[*a].distance(b).total_cmp(&l.vertices()[*d].distance(b))).unwrap();
+        let arc = |i: usize| match l.segments()[i].kind { SegmentKind::Arc { arc, .. } => arc, _ => unreachable!() };
+        let (x, y) = (arc((j + n - 1) % n), arc(j));
+        let (d1, d2) = ((b - x.centre).normalize(), (b - y.centre).normalize());
+        println!("{name}: turn as built {:.4} eps rad, misses {:.4} and {:.4} eps, joint {:.4} right of the part's leftmost point", (d1.x * d2.y - d1.y * d2.x).abs() / eps(), x.off_carrier(b).abs() / eps(), y.off_carrier(b).abs() / eps(), b.x - low(&ch).x);
+        for gap in [1e-3, 3e-3, 0.01, 0.03, 0.1, 0.3, 1.0, 10.0] {
+            let ax = low(&ch).x - gap;
+            let r = sweep::revolve(&v, RevolveAxis { origin: Point2::new(ax, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol());
+            println!("   joint {:.4} from the axis: {}", b.x - ax, match r { Ok(_) => "builds".into(), Err(e) => format!("{e:?}").chars().take(520).collect::<String>() });
         }
     }
 }
