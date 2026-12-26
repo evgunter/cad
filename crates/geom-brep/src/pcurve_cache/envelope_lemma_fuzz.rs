@@ -2155,12 +2155,13 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
 }
 
 /// **A section tilted off a long spheroid's meridian is no meridian**: a
-/// plane through the centre that leaves the axis by less than the band over
-/// the greater radius and past it over the lesser. The tilt is an area over
-/// the lesser radius (`PoledChart::least`), so the section is told from the
-/// meridian beside it, which is one.
+/// plane through the centre that leaves the axis by twice the band's top, on
+/// a spheroid so long that the tilt over its greater radius is inside the
+/// zero band. The meridian beside it is one.
 ///
-/// Mutant: the area levered by the greater radius.
+/// Two readings say it, the tilt over the lesser radius
+/// (`PoledChart::least`) and the pole's own (`ChartClass::SpherePoleFrame`),
+/// so neither is held here alone.
 #[test]
 fn a_section_tilted_off_a_spheroids_meridian_is_no_meridian() {
     let (zero, escalate) = (band().zero(), band().escalate());
