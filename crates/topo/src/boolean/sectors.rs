@@ -3660,24 +3660,7 @@ fn cut_ray<T: Decide>(
 ) -> Result<bool, BooleanError> {
     use geom_core::{SizedPass, k_stats};
     let (d, reach, which) = match codes {
-        (SideCode::On, SideCode::On) => {
-            // The start bound's side of `other`'s plane, which a ray would
-            // need decided off it.
-            let arm = s.start_reach.lever();
-            let read = k_stats::decide_reported(
-                SectorPairRead::CutOnRay,
-                Margin::levered(s.start.normalize().dot(other.tangent().vec()), arm),
-                band,
-            )?;
-            let passes = if read.sign == Sign::Zero {
-                SizedPass::NonZero
-            } else {
-                SizedPass::Zero
-            };
-            return Err(
-                k_stats::gate_rejection(SectorPairRead::CutOnRay, read, band, passes).into(),
-            );
-        }
+        (SideCode::On, SideCode::On) => return lies_in(s, other, band),
         (SideCode::On, _) => (s.start.normalize(), s.start_reach, Which::Start),
         (_, SideCode::On) => (s.end.normalize(), s.end_reach, Which::End),
         _ => return Ok(cut_above(codes) == a_side),
@@ -3722,6 +3705,33 @@ fn cut_ray<T: Decide>(
         geom_core::NonzeroSign::Positive => Ok(true),
         geom_core::NonzeroSign::Negative => Ok(false),
     }
+}
+
+/// **The refusal of a sector that lies in `other`'s plane**, both its
+/// bounds read `On` it: the two coincide to the tolerance at its bounds'
+/// reaches, so it names no ray of their line. Never `Ok`.
+pub(super) fn lies_in<T: Decide, R>(
+    s: &BoolSector<T>,
+    other: &BoolSector<T>,
+    band: Band,
+) -> Result<R, BooleanError> {
+    use geom_core::{SizedPass, k_stats};
+    // The start bound's side of `other`'s plane, which a ray would need
+    // decided off it.
+    let read = k_stats::decide_reported(
+        SectorPairRead::CutOnRay,
+        Margin::levered(
+            s.start.normalize().dot(other.tangent().vec()),
+            s.start_reach.lever(),
+        ),
+        band,
+    )?;
+    let passes = if read.sign == Sign::Zero {
+        SizedPass::NonZero
+    } else {
+        SizedPass::Zero
+    };
+    Err(k_stats::gate_rejection(SectorPairRead::CutOnRay, read, band, passes).into())
 }
 
 /// **The lever a bound's side of `other`'s face is charged at**
