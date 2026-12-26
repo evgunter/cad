@@ -255,3 +255,10 @@
 - Piece E waits for EMBEDGATE's gate, on
   `work/embedgate/the-at-rest-gate-certifies-embedding.md`. Nothing else of the
   umbrella is left to dispatch.
+
+## 2026-12-26, 11:20Z: the naming fault harms debug builds alone
+
+- BORDERS ran main in release without the `debug_assert`: over the 23 scenes,
+  80 outputs build and 234 refuse, as on PR 11316, and every name is the same.
+- PR 11130 has PR 11316's head and main merged in. Its `by_solid` refused the
+  two-feet tool over overlapping pieces (`CarryRefused`); cured, with a row.
