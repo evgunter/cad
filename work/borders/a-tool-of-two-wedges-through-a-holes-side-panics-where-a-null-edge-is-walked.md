@@ -37,8 +37,9 @@ branch `doors/lists-keep-their-entries-review` (`gen7.py 80 6`):
   poles.
 - Ball and tool both mirrored.
 
-With the first wedge alone, unmirrored, all six ops build. So it takes the
-second wedge or the mirror, which was not taken apart.
+With the first wedge alone, unmirrored, all six ops build. It is the second
+wedge that brings the panic: the review of PR 11306 found all 34 of its panicking
+scenes to have two wedges, and 17 of them neither mirrored nor moved.
 
 16 results of the 80 scenes of that set panic so, on four holed balls or more,
 and one more of the 120 of `gen5.py any 120 2` (`any11_balld_140_move@-140`).
