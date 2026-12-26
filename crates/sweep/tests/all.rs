@@ -935,6 +935,8 @@ mod draft_curved_neighbours;
 mod draft_fuzz;
 #[path = "draft_plane_walls.rs"]
 mod draft_plane_walls;
+#[path = "draft_rims_that_slide.rs"]
+mod draft_rims_that_slide;
 #[path = "edges_lying_in_a_face_part_wherever_they_lie.rs"]
 mod edges_lying_in_a_face_part_wherever_they_lie;
 #[path = "ellipse_torus.rs"]

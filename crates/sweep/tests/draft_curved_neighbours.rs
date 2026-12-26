@@ -27,7 +27,7 @@ use super::draft_plane_walls::{
 };
 
 /// The round bar of radius `r` whose axis runs from `from` to `to`.
-fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
+pub(super) fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
     let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
     let along = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     let length = along.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -55,7 +55,7 @@ fn bar<T: Lane>(from: [f64; 3], to: [f64; 3], r: f64) -> Body<T> {
     )
 }
 
-fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
+pub(super) fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
     let (base, more) = (
         finished("the base", base, tol()),
         finished("the boss", more, tol()),
@@ -66,7 +66,7 @@ fn with<T: Lane>(base: Body<T>, more: Body<T>) -> Body<T> {
 }
 
 /// The block's `x = 4` wall, and its `x = 0` one.
-fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
+pub(super) fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
     [
         facing(body, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]),
         facing(body, [-1.0, 0.0, 0.0], [0.0, 0.1, 0.1]),
@@ -76,7 +76,7 @@ fn ends<T: Lane>(body: &Body<T>) -> [FaceKey; 2] {
 /// The body's volume holds `want`. A face that an ellipse bounds is
 /// integrated in cells, so the bracket is wider than a box's.
 #[track_caller]
-fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
@@ -237,7 +237,7 @@ fn a_dimple_matches_its_cap_at_interval() {
 
 /// `body`, built about the `y` axis at the origin, with that axis turned
 /// onto `x` and the origin moved to `to`.
-fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
+pub(super) fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
     let zero = || Point3::new(T::zero(), T::zero(), T::zero());
     let turn = geom_core::Affine3::rotation_about_axis(
         zero(),

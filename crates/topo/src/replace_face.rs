@@ -6625,30 +6625,83 @@ fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     written: &[EdgeKey],
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
+    edges_apart(staged, written, |_, _, _| false, band).map_err(|met| {
+        let (edge, other) = (met.edge, met.other);
+        match met.how {
+            EdgesMeeting::Meet => ReplaceFaceError::MovedEdgesMeet { edge, other },
+            EdgesMeeting::Undecided(source) => ReplaceFaceError::Escalated { source },
+            EdgesMeeting::Unread(why) => ReplaceFaceError::MovedEdgesUnread { edge, other, why },
+        }
+    })
+}
+
+/// Two edges of `face` that are not shown apart ([`edges_apart`]).
+pub(crate) struct EdgesMet {
+    pub(crate) face: FaceKey,
+    /// The one that was written.
+    pub(crate) edge: EdgeKey,
+    pub(crate) other: EdgeKey,
+    pub(crate) how: EdgesMeeting,
+}
+
+/// How two edges are not shown apart.
+pub(crate) enum EdgesMeeting {
+    /// They meet away from a corner that they share.
+    Meet,
+    /// Whether they do is in the band.
+    Undecided(Indeterminate),
+    /// The reading did not finish.
+    Unread(geom_brep::curve_pair::MeetUnread),
+}
+
+/// **Each edge of `written` against every other edge of its two faces**, on
+/// the body `staged`: the one loop of an offset ([`moved_edges_apart`]) and a
+/// draft. `read_already` leaves out a pair of a face that the caller's own
+/// reading has shown apart.
+///
+/// # Errors
+///
+/// The first pair decided to meet, or else the first left undecided.
+pub(crate) fn edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    staged: &Body<T>,
+    written: &[EdgeKey],
+    read_already: impl Fn(FaceKey, EdgeKey, EdgeKey) -> bool,
+    band: Band,
+) -> Result<(), EdgesMet> {
     use crate::census::{OffJoints, meet_off_joints};
     use crate::separating::Item;
     let mut read = std::collections::BTreeSet::new();
     let mut undecided = None;
     for &edge in written {
-        let Ok(sides) = crate::readback::edge_sides(staged, edge) else {
-            unreachable!("{edge:?} was written, and the move removes no edge")
-        };
-        let (plus, minus) = sides.faces();
-        for other in group_boundary(staged, &[plus, minus]) {
-            if other == edge || !read.insert((edge.min(other), edge.max(other))) {
-                continue;
+        for face in crate::edge_faces(staged, edge) {
+            for other in group_boundary(staged, &[face]) {
+                if other == edge
+                    || read_already(face, edge, other)
+                    || !read.insert((edge.min(other), edge.max(other)))
+                {
+                    continue;
+                }
+                let (a, b) = ((staged, Item::Edge(edge)), (staged, Item::Edge(other)));
+                if crate::separating::apart(a, b, &[], 0.0, band) {
+                    continue;
+                }
+                let how = match meet_off_joints(staged, edge, other, band) {
+                    OffJoints::OnlyJoined => continue,
+                    OffJoints::Meet => EdgesMeeting::Meet,
+                    OffJoints::Undecided(source) => EdgesMeeting::Undecided(source),
+                    OffJoints::Unread(why) => EdgesMeeting::Unread(why),
+                };
+                let met = EdgesMet {
+                    face,
+                    edge,
+                    other,
+                    how,
+                };
+                if matches!(met.how, EdgesMeeting::Meet) {
+                    return Err(met);
+                }
+                undecided.get_or_insert(met);
             }
-            let (a, b) = ((staged, Item::Edge(edge)), (staged, Item::Edge(other)));
-            if crate::separating::apart(a, b, &[], 0.0, band) {
-                continue;
-            }
-            let kept = match meet_off_joints(staged, edge, other, band) {
-                OffJoints::OnlyJoined => continue,
-                OffJoints::Meet => return Err(ReplaceFaceError::MovedEdgesMeet { edge, other }),
-                OffJoints::Undecided(source) => ReplaceFaceError::Escalated { source },
-                OffJoints::Unread(why) => ReplaceFaceError::MovedEdgesUnread { edge, other, why },
-            };
-            undecided.get_or_insert(kept);
         }
     }
     undecided.map_or(Ok(()), Err)

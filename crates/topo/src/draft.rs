@@ -286,6 +286,13 @@ pub enum NeighbourLimit {
     Section(crate::offset_derive::SectionVerdict),
     /// The scalar of the run, which has no trace of a spline.
     Scalar(&'static str),
+    /// A pole or an apex of the curved face comes out from behind the wall,
+    /// and the face has no vertex there.
+    Uncovered,
+    /// The wall's edge runs across a seam of the curved face, or across the
+    /// line between two faces on that surface, away from its corners, or a
+    /// corner of it moved past one.
+    AcrossSeam,
     /// Anything else the pass does not do, in its own words.
     Method(&'static str),
 }
@@ -344,6 +351,9 @@ pub enum DraftError<T: Real> {
         wall: FaceKey,
         /// The curved face.
         neighbour: FaceKey,
+        /// Whether the wall met it at less than the angle that it turns by,
+        /// as a wall does that runs all but smoothly into it.
+        shallow: bool,
     },
     /// A wall would meet a curved face along an edge, or in a corner, that
     /// this pass does not build.
@@ -416,10 +426,10 @@ pub enum DraftError<T: Real> {
     /// An edge would be left with no length, or run or climb the other
     /// way from the neutral plane.
     SweptPast {
-        /// The drafted wall at the edge.
+        /// The drafted wall that moved the edge.
         wall: FaceKey,
-        /// Another face at the edge: the one that the wall has passed,
-        /// where the two stand at its two ends.
+        /// A face at an end of the edge: the one that the wall has passed,
+        /// where the wall is at its other end.
         neighbour: FaceKey,
         /// The edge.
         edge: EdgeKey,
@@ -427,8 +437,10 @@ pub enum DraftError<T: Real> {
     /// Two faces meet at the angle, away from every edge and vertex they
     /// share.
     Interfere {
-        /// The drafted wall, or the changed face where neither is one.
+        /// The drafted wall that brought them together.
         wall: FaceKey,
+        /// The one that it carried: the wall itself, or a face beside it.
+        moved: FaceKey,
         /// The other face.
         other: FaceKey,
     },
@@ -452,8 +464,10 @@ pub enum DraftError<T: Real> {
     },
     /// Whether two faces interfere could not be certified.
     InterferenceUncertified {
-        /// The drafted wall, or the changed face where neither is one.
+        /// The drafted wall that moved one of them.
         wall: FaceKey,
+        /// The one that it moved: the wall itself, or a face beside it.
+        moved: FaceKey,
         /// The other face.
         other: FaceKey,
         /// The clearance engine's refusal.
@@ -581,7 +595,25 @@ impl<T: Real> DraftError<T> {
                     kind.adjective()
                 )
             }
-            Self::LeavesNeighbour { wall, neighbour } => {
+            Self::LeavesNeighbour {
+                wall,
+                neighbour,
+                shallow: true,
+            } => {
+                f.cell(Face(*wall))?;
+                f.write_str(" runs nearly smoothly into ")?;
+                f.cell(Face(*neighbour))?;
+                write!(
+                    f,
+                    ", at less than the angle it turns by, and no longer crosses it. Recourse: \
+                     {WALL_FIRST}"
+                )
+            }
+            Self::LeavesNeighbour {
+                wall,
+                neighbour,
+                shallow: false,
+            } => {
                 f.write_str("at the draft angle ")?;
                 f.cell(Face(*wall))?;
                 f.write_str(" no longer crosses ")?;
@@ -607,6 +639,14 @@ impl<T: Real> DraftError<T> {
                     NeighbourLimit::Section(verdict) => write!(f, "{}", read_at(verdict, at))?,
                     NeighbourLimit::Scalar(scalar) => {
                         write!(f, "the {scalar} scalar of this run cannot trace a spline")?;
+                    }
+                    NeighbourLimit::Uncovered => {
+                        f.write_str("a pole or an apex of it comes out from behind the wall")?;
+                    }
+                    NeighbourLimit::AcrossSeam => {
+                        f.write_str(
+                            "the edge, or a corner of it, runs across a seam of that surface",
+                        )?;
                     }
                     NeighbourLimit::Method(what) => f.write_str(what)?,
                 }
@@ -719,19 +759,27 @@ impl<T: Real> DraftError<T> {
                 f.cell(Edge(*edge))?;
                 f.write_str(", which ")?;
                 f.cell(Face(*wall))?;
-                f.write_str(" and ")?;
+                f.write_str(" moves and ")?;
                 f.cell(Face(*neighbour))?;
-                f.write_str(" meet,")?;
+                f.write_str(" ends,")?;
                 write!(
                     f,
                     " has no length, or runs or climbs backwards. Recourse: {}",
                     Q::Sweep.lever()
                 )
             }
-            Self::Interfere { wall, other } => {
-                f.write_str("at the draft angle ")?;
-                f.cell(Face(*wall))?;
-                f.write_str(" runs into ")?;
+            Self::Interfere { wall, moved, other } => {
+                if wall == moved {
+                    f.write_str("at the draft angle ")?;
+                    f.cell(Face(*wall))?;
+                    f.write_str(" runs into ")?;
+                } else {
+                    f.write_str("at the draft angle ")?;
+                    f.cell(Face(*wall))?;
+                    f.write_str(" carries ")?;
+                    f.cell(Face(*moved))?;
+                    f.write_str(" into ")?;
+                }
                 f.cell(Face(*other))?;
                 write!(f, ". Recourse: {}", Q::Interference.lever())
             }
@@ -758,13 +806,18 @@ impl<T: Real> DraftError<T> {
             }
             Self::InterferenceUncertified {
                 wall,
+                moved,
                 other,
                 refusal,
             } => {
                 f.write_str("whether ")?;
-                f.cell(Face(*wall))?;
+                f.cell(Face(*moved))?;
                 f.write_str(" stays clear of ")?;
                 f.cell(Face(*other))?;
+                if wall != moved {
+                    f.write_str(" beside ")?;
+                    f.cell(Face(*wall))?;
+                }
                 write!(
                     f,
                     " at the draft angle could not be certified: {}. {}",
@@ -889,7 +942,9 @@ impl<T: Real> DraftError<T> {
             Self::NeighbourTangent {
                 wall, neighbour, ..
             }
-            | Self::LeavesNeighbour { wall, neighbour }
+            | Self::LeavesNeighbour {
+                wall, neighbour, ..
+            }
             | Self::NeighbourUnserved {
                 wall, neighbour, ..
             } => vec![Face(*wall), Face(*neighbour)],
@@ -902,9 +957,10 @@ impl<T: Real> DraftError<T> {
                 neighbour,
                 edge,
             } => vec![Face(*wall), Face(*neighbour), Edge(*edge)],
-            Self::Interfere { wall, other } | Self::InterferenceUncertified { wall, other, .. } => {
-                vec![Face(*wall), Face(*other)]
-            }
+            Self::Interfere { wall, moved, other }
+            | Self::InterferenceUncertified {
+                wall, moved, other, ..
+            } => vec![Face(*wall), Face(*moved), Face(*other)],
             Self::Passes { wall, feature } => wall
                 .iter()
                 .chain([feature])
@@ -1044,14 +1100,14 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
         crate::replace_face::drop_rows_at(&mut work, |v| plan.moved.iter().any(|&(w, _)| w == v));
         crate::replace_face::reanchor(&mut work, plan.held.clone(), tol).map_err(restate)?;
         work.close_gated("draft_faces")
-            .map_err(|errors| not_finished(body, &plan, crate::NotFinished::new(errors)))?;
+            .map_err(|errors| not_finished(body, &plan, crate::NotFinished::new(errors), band))?;
         // The questions below read the stored rows of curved faces, so the
         // clone is completed first. It holds no record yet.
         crate::finish::fed(&mut staged, None, tol, |_| {
             Ok::<(), core::convert::Infallible>(())
         })
         .map_err(|fed| match fed {
-            crate::finish::Fed::NotFinished(findings) => not_finished(body, &plan, findings),
+            crate::finish::Fed::NotFinished(findings) => not_finished(body, &plan, findings, band),
             crate::finish::Fed::Read(never) => match never {},
         })?;
 
@@ -1068,52 +1124,96 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
         .carried_through(0, &lineage, &staged, band, T::region_lane())
         .map_err(|refusal| DraftError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(staged).recording(carried), tol)
-        .map_err(|findings| not_finished(body, &plan, findings))?;
+        .map_err(|findings| not_finished(body, &plan, findings, band))?;
     Ok(Drafted { body, source })
 }
 
 /// The gate's refusal of the drafted body, `body` the operand or the
 /// drafted clone, which have the same cells. What the gate alone asks of a
-/// curved face is named with the wall beside it: a loop of it that the wall
-/// passed, or a pole or an apex that it uncovered. Anything else is as the
-/// gate made it.
-fn not_finished<T: Real>(
+/// curved face is named with the wall that moved there: a loop of it that
+/// the wall passed, a pole or an apex that it uncovered, or a corner that it
+/// moved past a pole or a seam, so that the loop's chart images part. Anything else is
+/// as the gate made it.
+fn not_finished<T: Decide>(
     body: &Body<T>,
     plan: &Plan<T>,
     findings: crate::NotFinished,
+    band: Band,
 ) -> DraftError<T> {
     use crate::ValidationError as V;
-    let wall_beside = |face| {
-        body.proven_face(face)
-            .loops()
-            .flat_map(|(lp, ..)| loop_vertices(body, lp))
-            .flat_map(|v| body.faces_of_vertex_linked(v))
-            .find(|&f| plan.wall_of(f).is_some())
-    };
     let named = findings
         .as_slice()
         .iter()
         .find_map(|finding| match *finding {
-            V::ChartSingularityNotAVertex { face, .. } => Some(DraftError::NeighbourUnserved {
-                wall: wall_beside(face)?,
-                neighbour: face,
-                kind: body.proven_face(face).expect_described().kind(),
-                why: NeighbourLimit::Method(
-                    "a pole or an apex of it comes out from behind the wall",
-                ),
-            }),
+            V::ChartSingularityNotAVertex { face, point, .. } => {
+                let surface = body.proven_face(face).expect_described();
+                Some(DraftError::NeighbourUnserved {
+                    wall: plan.uncovering(body, face, surface, point, band)?,
+                    neighbour: face,
+                    kind: surface.kind(),
+                    why: NeighbourLimit::Uncovered,
+                })
+            }
             V::CycleOffFaceSide { face, at, .. } if !is_flat(body, face) => {
                 let mut across = body.faces_of_vertex_linked(at).into_iter();
                 Some(DraftError::Passes {
-                    wall: Some(wall_beside(face)?),
+                    wall: Some(
+                        wall_moving(body, &plan.walls, Cell::Vertex(at))
+                            .or_else(|| wall_moving(body, &plan.walls, Cell::Face(face)))?,
+                    ),
                     feature: across
                         .find(|&f| f != face && plan.wall_of(f).is_none())
                         .unwrap_or(face),
                 })
             }
+            V::Pcurve {
+                finding: crate::pcurves::PcurveMintError::LoopDiscontinuity { half_edge },
+                ..
+            } => {
+                let edge = proven(&body.half_edges, half_edge, EntityId::HalfEdge).edge;
+                let neighbour =
+                    (crate::edge_faces(body, edge).into_iter()).find(|&f| !is_flat(body, f))?;
+                Some(DraftError::NeighbourUnserved {
+                    wall: wall_moving(body, &plan.walls, Cell::Edge(edge))
+                        .or_else(|| wall_moving(body, &plan.walls, Cell::Face(neighbour)))?,
+                    neighbour,
+                    kind: body.proven_face(neighbour).expect_described().kind(),
+                    why: NeighbourLimit::AcrossSeam,
+                })
+            }
             _ => None,
         });
     named.unwrap_or(DraftError::NotValid { findings })
+}
+
+/// **The drafted wall that moved `cell`**, the one a refusal at the cell
+/// names: a wall that the cell is on or is, and otherwise one at an end of
+/// the edge or a corner of the face, which is what a face or an edge that
+/// holds is moved by.
+fn wall_moving<T: Real>(body: &Body<T>, walls: &[Wall<T>], cell: Cell) -> Option<FaceKey> {
+    walls_moving(body, walls, cell).into_iter().next()
+}
+
+/// Every wall of [`wall_moving`]'s, the first of them its own.
+fn walls_moving<T: Real>(body: &Body<T>, walls: &[Wall<T>], cell: Cell) -> Vec<FaceKey> {
+    let corners = match cell {
+        Cell::Vertex(_) => Vec::new(),
+        Cell::Edge(edge) => {
+            let (from, to) = crate::query::edge_ends(body, edge);
+            vec![from, to]
+        }
+        Cell::Face(face) => vertices_of(body, face),
+    };
+    let beside = corners
+        .into_iter()
+        .flat_map(|v| body.faces_of_vertex_linked(v));
+    let mut moving = Vec::new();
+    for face in faces_at(body, cell).into_iter().chain(beside) {
+        if walls.iter().any(|w| w.faces.contains(&face)) && !moving.contains(&face) {
+            moving.push(face);
+        }
+    }
+    moving
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
@@ -1442,11 +1542,21 @@ impl<T: Real> Plan<T> {
         self.walls.iter().find(|w| w.faces.contains(&face))
     }
 
-    /// The pair as a refusal names it: a drafted wall first where one of
-    /// them is one, and a changed face first otherwise.
-    fn named(&self, a: FaceKey, b: FaceKey) -> (FaceKey, FaceKey) {
-        let first = |f| (self.wall_of(f).is_some(), self.changed.contains(&f));
-        if first(b) > first(a) { (b, a) } else { (a, b) }
+    /// **The two faces that meet, as a refusal names them**: the wall that
+    /// brought them together ([`wall_moving`]), the one of them that it
+    /// carried, and the other. A drafted one of the two is the wall itself.
+    fn named(&self, body: &Body<T>, a: FaceKey, b: FaceKey) -> [FaceKey; 3] {
+        let (moved, other) = if self.wall_of(a).is_none() && self.wall_of(b).is_some() {
+            (b, a)
+        } else {
+            (a, b)
+        };
+        let moving = |f| wall_moving(body, &self.walls, Cell::Face(f));
+        match (moving(moved), moving(other)) {
+            (Some(wall), _) => [wall, moved, other],
+            (None, Some(wall)) => [wall, other, moved],
+            (None, None) => unreachable!("{a:?} or {b:?} changed, so a drafted wall is beside it"),
+        }
     }
 
     /// The changed faces, the drafted ones first, so that a refusal names
@@ -1458,18 +1568,18 @@ impl<T: Real> Plan<T> {
     }
 }
 
-impl<T: geom_brep::ScalarLanes> Plan<T> {
-    /// The two faces that meet where two edges or vertices of `face`'s
-    /// boundary do: the ones across them from `face`, a drafted wall
-    /// first. An edge between two faces that stand still is moved at an
-    /// end, by the wall there. Where neither side has a drafted wall, or
-    /// both have one and the same, `face` stands for one of them.
-    fn named_at_a_contact(
+impl<T: Decide> Plan<T> {
+    /// **The refusal of two edges or vertices of `face`'s boundary that
+    /// meet.** The faces that meet there are the ones across them from
+    /// `face`, or `face` and the one across where that is one and the same.
+    /// Where a cell is a seam of `face`, or between two faces on its
+    /// surface, nothing is across it: the wall's edge runs over the seam.
+    fn contact(
         &self,
         staged: &Body<T>,
         face: FaceKey,
         contact: crate::validate::RingContact,
-    ) -> (FaceKey, FaceKey) {
+    ) -> DraftError<T> {
         use crate::validate::RingContact as C;
         let (a, b) = match contact {
             C::Vertex {
@@ -1493,31 +1603,64 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
                 outer_edge,
             } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
         };
-        let across = |cell: Cell| {
-            let drafted = |f: &FaceKey| self.wall_of(*f).is_some();
-            let mut beside = faces_at(staged, cell);
-            let at_an_end = match cell {
-                Cell::Edge(edge) if !beside.iter().any(drafted) => {
-                    let (from, to) = crate::query::edge_ends(staged, edge);
-                    [from, to]
-                        .into_iter()
-                        .flat_map(|v| staged.faces_of_vertex_linked(v))
-                        .find(drafted)
-                }
-                _ => None,
-            };
-            beside.retain(|&f| f != face);
-            beside.sort_by_key(|f| !drafted(f));
-            at_an_end.or(beside.first().copied()).unwrap_or(face)
+        let worn = |f| proven(&staged.faces, f, EntityId::Face).surface;
+        let seam = |cell: Cell| {
+            matches!(cell, Cell::Edge(_))
+                && !is_flat(staged, face)
+                && faces_at(staged, cell)
+                    .iter()
+                    .all(|&f| worn(f) == worn(face))
         };
-        let (a, b) = self.named(across(a), across(b));
-        if a == b {
-            self.named(face, a)
-        } else if self.wall_of(a).is_none() && self.wall_of(face).is_some() {
-            (face, a)
-        } else {
-            (a, b)
+        if seam(a) || seam(b) {
+            let running = if seam(a) { b } else { a };
+            if let Some(wall) = wall_moving(staged, &self.walls, running)
+                .or_else(|| wall_moving(staged, &self.walls, Cell::Face(face)))
+            {
+                return DraftError::NeighbourUnserved {
+                    wall,
+                    neighbour: face,
+                    kind: staged.proven_face(face).expect_described().kind(),
+                    why: NeighbourLimit::AcrossSeam,
+                };
+            }
         }
+        let across = |cell: Cell| {
+            let mut beside = faces_at(staged, cell);
+            beside.retain(|&f| f != face);
+            beside.sort_by_key(|&f| self.wall_of(f).is_none());
+            beside.first().copied().unwrap_or(face)
+        };
+        let (a, b) = match (across(a), across(b)) {
+            (a, b) if a == b => (face, a),
+            apart => apart,
+        };
+        let [wall, moved, other] = self.named(staged, a, b);
+        DraftError::Interfere { wall, moved, other }
+    }
+
+    /// **The wall that uncovered the singular `point` of `face`**: the one
+    /// of the walls beside the face that turned over it, or, where that is
+    /// not decided for one of them alone, the first.
+    fn uncovering(
+        &self,
+        body: &Body<T>,
+        face: FaceKey,
+        surface: &geom::Surface<T>,
+        point: geom_brep::chart_singularity::Singularity,
+        band: Band,
+    ) -> Option<FaceKey> {
+        let beside = walls_moving(body, &self.walls, Cell::Face(face));
+        let at = geom_brep::chart_singularity::singular_points(surface)
+            .into_iter()
+            .find_map(|(which, at)| (which == point).then_some(at));
+        let over = |f: &FaceKey| {
+            let (wall, at) = (self.wall_of(*f)?, at?);
+            matches!(wall.sides(at, band), Ok((was, is)) if was != is).then_some(*f)
+        };
+        let mut turned = beside.iter().filter_map(over);
+        (turned.next())
+            .filter(|_| turned.next().is_none())
+            .or_else(|| beside.first().copied())
     }
 }
 
@@ -1658,7 +1801,7 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
                     source,
                 }
             })? {
-                let (wall, neighbour) = passed_at(body, edge, &|f| wall_index(f).is_some());
+                let (wall, neighbour) = passed_at(body, &plan.walls, edge);
                 return Err(DraftError::SweptPast {
                     wall,
                     neighbour,
@@ -1884,7 +2027,7 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
                 ),
             };
             ended.map_err(|error| self.refusal(Cell::Edge(edge), error))?;
-            self.keeps_forward(edge, &plan.spec)?;
+            self.keeps_forward(edge, &plan.spec, moved)?;
             out.push((edge, Redescription::TakesCurve(plan.spec)));
         }
         Ok(out)
@@ -1930,35 +2073,38 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
             self.refusal(at, error)
         })?;
         for (edge, spec, _) in &held {
-            self.keeps_forward(*edge, spec)?;
+            self.keeps_forward(*edge, spec, moved)?;
         }
         Ok(held)
     }
 
-    /// **The edge runs forward, with a length, and less than a whole turn
-    /// where it is an arc**: its two corners have not passed each other
-    /// either way round.
-    fn keeps_forward(&self, edge: EdgeKey, spec: &EdgeCurveSpec<T>) -> Result<(), DraftError<T>> {
-        let (start, end) = crate::query::edge_ends(self.body, edge);
-        let run = spec.param_end - spec.param_start;
-        let speed = spec.carrier.ders1(spec.param_start).1.norm();
-        let left = (spec.carrier.period()).filter(|_| start != end);
-        for run in core::iter::once(run).chain(left.map(|turn| turn.length() - run)) {
-            let forward = decide(DraftRead::EdgeForward, Margin::of(run * speed), self.band);
-            if forward.map_err(|source| DraftError::Undecided {
-                wall: self.pair_at(Cell::Edge(edge)).map(|(wall, _)| wall),
-                question: DraftQuestion::Sweep,
-                source: source.erased(),
-            })? != Sign::Positive
-            {
-                return Err(self.passed(edge));
-            }
-        }
-        Ok(())
+    /// **The edge runs forward, with a length**: its two corners, at `moved`
+    /// or where they were, have not passed each other
+    /// ([`crate::replace_face::corners_in_order`]).
+    fn keeps_forward(
+        &self,
+        edge: EdgeKey,
+        spec: &EdgeCurveSpec<T>,
+        moved: &[(VertexKey, Point3<T>)],
+    ) -> Result<(), DraftError<T>> {
+        let at = |v: VertexKey| {
+            let landed = moved.iter().find(|(w, _)| *w == v);
+            Some(landed.map_or_else(|| point_at(self.body, v), |&(_, p)| p))
+        };
+        let span = (spec.param_start, spec.param_end);
+        crate::replace_face::corners_in_order(self.body, edge, (&spec.carrier, span), at, self.band)
+            .map_err(|error| match error {
+                ReplaceFaceError::Escalated { source } => DraftError::Undecided {
+                    wall: wall_moving(self.body, self.walls, Cell::Edge(edge)),
+                    question: DraftQuestion::Sweep,
+                    source,
+                },
+                error => self.refusal(Cell::Edge(edge), error),
+            })
     }
 
     fn passed(&self, edge: EdgeKey) -> DraftError<T> {
-        let (wall, neighbour) = passed_at(self.body, edge, &|f| self.wall_of(f).is_some());
+        let (wall, neighbour) = passed_at(self.body, self.walls, edge);
         DraftError::SweptPast {
             wall,
             neighbour,
@@ -1966,24 +2112,41 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
         }
     }
 
-    /// The drafted wall and the curved face at `cell`, an edge or one of
-    /// its ends, that a refusal there names.
-    fn pair_at(&self, cell: Cell) -> Option<(FaceKey, FaceKey)> {
-        let mut faces = faces_at(self.body, cell);
-        if let Cell::Edge(edge) = cell {
-            let (start, end) = crate::query::edge_ends(self.body, edge);
-            for v in [start, end] {
-                faces.extend(self.body.faces_of_vertex_linked(v));
+    /// The pair that a refusal at `cell`, an edge or a corner, names: the
+    /// curved face there, or at an end of the edge, and the wall that moved
+    /// the cell ([`wall_moving`]).
+    fn named_at(&self, cell: Cell) -> (FaceKey, FaceKey) {
+        let body = self.body;
+        let ends = match cell {
+            Cell::Edge(edge) => {
+                let (from, to) = crate::query::edge_ends(body, edge);
+                vec![from, to]
             }
-        }
-        let wall = faces.iter().find(|&&f| self.wall_of(f).is_some())?;
-        let curved = faces.iter().find(|&&f| !is_flat(self.body, f))?;
-        Some((*wall, *curved))
+            Cell::Vertex(_) | Cell::Face(_) => Vec::new(),
+        };
+        let curved = (faces_at(body, cell).into_iter())
+            .chain(
+                ends.into_iter()
+                    .flat_map(|v| body.faces_of_vertex_linked(v)),
+            )
+            .find(|&f| !is_flat(body, f));
+        (wall_moving(body, self.walls, cell).zip(curved)).unwrap_or_else(|| {
+            unreachable!("{cell:?} was derived, so a drafted wall and a curved face are at it")
+        })
     }
 
-    fn named_at(&self, cell: Cell) -> (FaceKey, FaceKey) {
-        self.pair_at(cell).unwrap_or_else(|| {
-            unreachable!("{cell:?} was derived, so a drafted wall and a curved face are at it")
+    /// Whether `wall` met `neighbour` at less than the angle it turns by,
+    /// along an edge that the two share.
+    fn met_shallowly(&self, wall: FaceKey, neighbour: FaceKey) -> bool {
+        self.body.edge_views().any(|edge| {
+            let sides = crate::edge_faces(self.body, edge.key());
+            sides.contains(&wall) && sides.contains(&neighbour) && {
+                let (curve, curved) = (curve_of(edge), self.body.proven_face(neighbour));
+                let (t0, t1) = curve.params();
+                let at = curve.carrier().eval(geom::mid_param(t0, t1));
+                self.wall_of(wall)
+                    .is_some_and(|w| w.met_shallowly(curved.expect_described(), at, self.band))
+            }
         })
     }
 
@@ -1999,13 +2162,18 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
     }
 
     /// A derivation's refusal at `cell`, as the draft's: which wall, beside
-    /// which curved face.
+    /// which curved face. A refusal of an edge at the cell is that edge's.
     fn refusal(&self, cell: Cell, error: ReplaceFaceError<T>) -> DraftError<T> {
         use crate::offset_derive::{CornerVerdict as V, SectionVerdict as S};
         use NeighbourLimit as L;
         use ReplaceFaceError as E;
+        let cell = refused_edge(&error).map_or(cell, Cell::Edge);
         let (wall, neighbour) = self.named_at(cell);
-        let leaves = DraftError::LeavesNeighbour { wall, neighbour };
+        let leaves = DraftError::LeavesNeighbour {
+            wall,
+            neighbour,
+            shallow: self.met_shallowly(wall, neighbour),
+        };
         let undecided = |source| DraftError::Undecided {
             wall: Some(wall),
             question: DraftQuestion::Crosses,
@@ -2067,7 +2235,8 @@ impl<'b, T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Beside<'b, T> {
     }
 }
 
-/// The edge a re-anchor's refusal is about, where it is about one.
+/// The edge a refusal at a corner or of a re-anchor is about, where it is
+/// about one.
 fn refused_edge<T: Real>(error: &ReplaceFaceError<T>) -> Option<EdgeKey> {
     use ReplaceFaceError as E;
     match error {
@@ -2076,6 +2245,7 @@ fn refused_edge<T: Real>(error: &ReplaceFaceError<T>) -> Option<EdgeKey> {
         | E::ReanchorInconclusive { edge, .. }
         | E::NurbsLaneUnsupported { edge, .. }
         | E::CarrierLaneUnsupported { edge, .. }
+        | E::CornerSection { edge, .. }
         | E::MixedEdge { edge, .. } => Some(*edge),
         _ => None,
     }
@@ -2122,40 +2292,22 @@ fn runs_forward<T: Decide>(
     .map_err(geom_core::decision::Escalation::erased)
 }
 
-/// The two faces that a refused `edge` is reported with: one at each of
-/// its ends, neither of them a side of it, a drafted one first where there
-/// is one. Where neither end's is drafted, a drafted side of
-/// the edge stands for the first.
-fn passed_at<T: Real>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    drafted: &dyn Fn(FaceKey) -> bool,
-) -> (FaceKey, FaceKey) {
+/// The pair that an `edge` whose corners passed is reported with: the wall
+/// that moved it ([`wall_moving`]), and the face at one of its ends that
+/// came past the other, a drafted one where there is one.
+fn passed_at<T: Real>(body: &Body<T>, walls: &[Wall<T>], edge: EdgeKey) -> (FaceKey, FaceKey) {
     let sides = crate::edge_faces(body, edge);
+    let wall = wall_moving(body, walls, Cell::Edge(edge))
+        .unwrap_or_else(|| unreachable!("{edge:?} moved, so a drafted wall is at it"));
     let (start, end) = crate::query::edge_ends(body, edge);
-    let at = |v: VertexKey| {
-        let beyond: Vec<FaceKey> = body
-            .faces_of_vertex_linked(v)
-            .into_iter()
-            .filter(|f| !sides.contains(f))
-            .collect();
-        beyond
-            .iter()
-            .copied()
-            .find(|&f| drafted(f))
-            .or_else(|| beyond.first().copied())
-            .unwrap_or(sides[0])
-    };
-    let (a, b) = (at(start), at(end));
-    if drafted(a) {
-        (a, b)
-    } else if drafted(b) {
-        (b, a)
-    } else if drafted(sides[0]) {
-        (sides[0], a)
-    } else {
-        (sides[1], a)
-    }
+    let mut beyond: Vec<FaceKey> = [end, start]
+        .into_iter()
+        .flat_map(|v| body.faces_of_vertex_linked(v))
+        .filter(|&f| f != wall && !sides.contains(&f))
+        .collect();
+    beyond.sort_by_key(|f| !walls.iter().any(|w| w.faces.contains(f)));
+    let across = sides.into_iter().find(|&f| f != wall);
+    (wall, beyond.first().copied().or(across).unwrap_or(wall))
 }
 
 /// **No recorded touch, and no shared point, is on a face the draft
@@ -2210,8 +2362,9 @@ fn untouched_records<T: Real>(
 /// ([`crate::shell::walls_cross`]), which is right for faces whose
 /// boundaries are simple ([`loops_stand_apart`]). A planar face and a
 /// curved one, or two curved ones, are clear where their loci are proved
-/// apart ([`crate::census::faces_apart`]), and are otherwise asked of the
-/// clearance engine.
+/// apart ([`crate::census::faces_apart`]), or where the walls moved nothing
+/// near what the two have in common ([`stood_apart`]), and are otherwise
+/// asked of the clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2221,6 +2374,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     tol: Tol,
 ) -> Result<(), DraftError<T>> {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     let partition = crate::offset_together::Scope::whole(staged);
     let mut faces = crate::shell::moved_walls(staged, &partition);
     // Drafted walls first, so a refusal names one wherever one interferes.
@@ -2232,11 +2386,11 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             {
                 continue;
             }
-            let (wall, other) = plan.named(a.face, b.face);
+            let [wall, moved, other] = plan.named(staged, a.face, b.face);
             match crate::shell::walls_cross(a, b, band) {
                 Ok(None) => {}
                 Ok(Some(_)) => {
-                    return Err(DraftError::Interfere { wall, other });
+                    return Err(DraftError::Interfere { wall, moved, other });
                 }
                 Err(source) => {
                     return Err(DraftError::Undecided {
@@ -2260,35 +2414,135 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
             {
                 continue;
             }
-            if geometric.is_none() {
-                geometric = Some(crate::geometric(staged, tol).map_err(|findings| {
-                    not_finished(staged, plan, crate::NotFinished::new(findings))
-                })?);
-            }
-            let Some(facts) = &geometric else {
-                unreachable!("read just above")
-            };
-            let budgets = Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: PAIR_MAX_CELL_PAIRS,
-            };
-            let (wall, other) = plan.named(face, beside);
-            match embedded(facts, vec![face, beside], band, budgets).verdict {
-                Embedding::Embedded => {}
-                Embedding::Crosses(_) => {
-                    return Err(DraftError::Interfere { wall, other });
+            let [wall, moved, other] = plan.named(staged, face, beside);
+            let engine = |geometric: &mut Option<_>| {
+                if geometric.is_none() {
+                    *geometric = Some(crate::geometric(staged, tol).map_err(|findings| {
+                        not_finished(staged, plan, crate::NotFinished::new(findings), band)
+                    })?);
                 }
-                Embedding::Refused(refusal) => {
-                    return Err(DraftError::InterferenceUncertified {
+                let Some(facts) = geometric else {
+                    unreachable!("read just above")
+                };
+                let budgets = Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: PAIR_MAX_CELL_PAIRS,
+                };
+                match embedded(facts, vec![face, beside], band, budgets).verdict {
+                    Embedding::Embedded => Ok(()),
+                    Embedding::Crosses(_) => Err(DraftError::Interfere { wall, moved, other }),
+                    Embedding::Refused(refusal) => Err(DraftError::InterferenceUncertified {
                         wall,
+                        moved,
                         other,
                         refusal,
-                    });
+                    }),
                 }
+            };
+            // The engine is asked where the walls leave it open: what it
+            // answers, whichever way, is the pair's answer.
+            let read = climb(Answering::Any, [false, true], |asks| {
+                if asks {
+                    return Rung::Answers(engine(&mut geometric));
+                }
+                match stood_apart(staged, plan, [face, beside], band) {
+                    Ok(true) => Rung::Answers(Ok(())),
+                    Ok(false) => Rung::Passes,
+                    Err(open) => Rung::InBand(open),
+                }
+            });
+            match read {
+                Climb::Answered { answer, .. } => answer?,
+                Climb::Passed | Climb::Undecided(_) => unreachable!("the engine answers"),
             }
         }
     }
     Ok(())
+}
+
+/// **Whether a flat and a round face that both hold still meet only as
+/// they met**, by what the walls beside them swept. A face that holds gains
+/// only points that a wall turned over, which are off its two planes on
+/// different sides. The two faces are in two surfaces that meet in one
+/// closed conic, on which an edge between them lies, so where the whole
+/// conic is on one side of both planes of every wall there, no point that
+/// either gained is on the other. The operand is a body, so they met in no
+/// other point before.
+///
+/// Two that hold are asked at all because one of them can grow into the
+/// other with no wall on either
+/// (`crates/sweep/tests/draft_curved_neighbours.rs`).
+///
+/// # Errors
+///
+/// The escalation of a side in the band.
+fn stood_apart<T: geom_brep::ScalarLanes>(
+    staged: &Body<T>,
+    plan: &Plan<T>,
+    pair: [FaceKey; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    use geom::SurfaceKind as K;
+    let kinds = pair.map(|f| staged.proven_face(f).expect_described().kind());
+    let one_conic = matches!(
+        kinds,
+        [K::Plane, K::Cylinder | K::Cone | K::Sphere]
+            | [K::Cylinder | K::Cone | K::Sphere, K::Plane]
+    );
+    if !one_conic || pair.iter().any(|&f| plan.wall_of(f).is_some()) {
+        return Ok(false);
+    }
+    // The conic's centre and its two half-axes.
+    let conic = staged.edge_views().find_map(|edge| {
+        let sides = crate::edge_faces(staged, edge.key());
+        if !pair.iter().all(|f| sides.contains(f)) {
+            return None;
+        }
+        match curve_of(edge).carrier() {
+            geom::Curve3::Circle(c) => Some((
+                c.frame().origin(),
+                [c.u_ref() * c.radius(), c.v_ref() * c.radius()],
+            )),
+            geom::Curve3::Ellipse(e) => {
+                let ((u, v), (a, b)) = (e.plane_basis(), e.semi_axes());
+                Some((e.frame().origin(), [u * a, v * b]))
+            }
+            _ => None,
+        }
+    });
+    let Some((centre, axes)) = conic else {
+        return Ok(false);
+    };
+    let sign = |length: T| {
+        decide(DraftRead::FeatureSide, Margin::of(length), band)
+            .map_err(geom_core::decision::Escalation::erased)
+    };
+    // The side of the plane that all of the conic is on.
+    let side = |wall: &Wall<T>, n: Vec3<T>| -> Result<Option<Sign>, Indeterminate> {
+        let off = (centre - wall.pivot).dot(n);
+        let [a, b] = axes.map(|axis| axis.dot(n));
+        let reach = (a * a + b * b).sqrt();
+        Ok(if sign(off - reach)? == Sign::Positive {
+            Some(Sign::Positive)
+        } else if sign(off + reach)? == Sign::Negative {
+            Some(Sign::Negative)
+        } else {
+            None
+        })
+    };
+    let beside = pair.map(|f| walls_moving(staged, &plan.walls, Cell::Face(f)));
+    for face in beside.concat() {
+        let Some(wall) = plan.wall_of(face) else {
+            continue;
+        };
+        // question-mark: not-a-search — every wall there has to leave the conic where it was.
+        let was = side(wall, wall.was)?;
+        // question-mark: not-a-search — as above.
+        if was.is_none() || was != side(wall, wall.outward.get())? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// **The boundary of every changed face is simple, and its loops stand
@@ -2321,12 +2575,11 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
                 match read {
                     RingOuterVerdict::Disjoint => {}
                     RingOuterVerdict::Contact(contact) => {
-                        let (wall, other) = plan.named_at_a_contact(staged, face, contact);
-                        return Err(DraftError::Interfere { wall, other });
+                        return Err(plan.contact(staged, face, contact));
                     }
                     RingOuterVerdict::Escalated(source) => {
                         return Err(DraftError::Undecided {
-                            wall: None,
+                            wall: wall_moving(staged, &plan.walls, Cell::Face(face)),
                             question: DraftQuestion::Interference,
                             source,
                         });
@@ -2344,60 +2597,41 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
 /// [`loops_stand_apart`] for the pairs its readings are silent on, those
 /// with an edge that is no line or on a curved face: each edge the draft
 /// changed against every other of the faces it is on, away from the
-/// vertices the two share.
+/// vertices the two share, by the reading an offset asks of its own
+/// ([`crate::replace_face::edges_apart`]).
 fn curved_edges_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::census::{OffJoints, meet_off_joints};
-    use crate::separating::Item;
+    use crate::replace_face::EdgesMeeting as M;
     let is_line = |edge: EdgeKey| {
         let carrier = curve_of(staged.proven_edge(edge)).carrier();
         carrier.kind() == geom::CurveKind::Line
     };
-    let mut read = std::collections::BTreeSet::new();
-    let mut undecided = None;
-    let written = (plan.specs.iter().map(|&(e, _)| e)).chain(plan.held.iter().map(|&(e, ..)| e));
-    for edge in written {
-        for face in crate::edge_faces(staged, edge) {
-            let flat = is_flat(staged, face);
-            for other in crate::replace_face::group_boundary(staged, &[face]) {
-                if other == edge
-                    || (flat && is_line(edge) && is_line(other))
-                    || !read.insert((edge.min(other), edge.max(other)))
-                    || crate::separating::apart(
-                        (staged, Item::Edge(edge)),
-                        (staged, Item::Edge(other)),
-                        &[],
-                        0.0,
-                        band,
-                    )
-                {
-                    continue;
-                }
-                let kept = match meet_off_joints(staged, edge, other, band) {
-                    OffJoints::OnlyJoined => continue,
-                    OffJoints::Meet => {
-                        let contact = crate::validate::RingContact::EdgesMeet {
-                            ring_edge: edge,
-                            outer_edge: other,
-                        };
-                        let (wall, other) = plan.named_at_a_contact(staged, face, contact);
-                        return Err(DraftError::Interfere { wall, other });
-                    }
-                    OffJoints::Undecided(source) => DraftError::Undecided {
-                        wall: None,
-                        question: DraftQuestion::Interference,
-                        source,
-                    },
-                    OffJoints::Unread(why) => DraftError::BoundaryUnread { face, why },
-                };
-                undecided.get_or_insert(kept);
-            }
+    let written: Vec<EdgeKey> = (plan.specs.iter().map(|&(e, _)| e))
+        .chain(plan.held.iter().map(|&(e, ..)| e))
+        .collect();
+    let read_already = |face, edge, other| is_flat(staged, face) && is_line(edge) && is_line(other);
+    let met = crate::replace_face::edges_apart(staged, &written, read_already, band);
+    met.map_err(|met| match met.how {
+        M::Meet => {
+            let contact = crate::validate::RingContact::EdgesMeet {
+                ring_edge: met.edge,
+                outer_edge: met.other,
+            };
+            plan.contact(staged, met.face, contact)
         }
-    }
-    undecided.map_or(Ok(()), Err)
+        M::Undecided(source) => DraftError::Undecided {
+            wall: wall_moving(staged, &plan.walls, Cell::Edge(met.edge)),
+            question: DraftQuestion::Interference,
+            source,
+        },
+        M::Unread(why) => DraftError::BoundaryUnread {
+            face: met.face,
+            why,
+        },
+    })
 }
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
@@ -2407,6 +2641,47 @@ const PAIR_MAX_CELL_PAIRS: usize = 65_536;
 
 /// Whether a wall turned over a point is left open.
 struct TurnOpen;
+
+impl<T: Decide> Wall<T> {
+    /// The side of this wall's plane that `x`, a point that did not move,
+    /// is on, before the turn and after it.
+    ///
+    /// # Errors
+    ///
+    /// [`TurnOpen`] where one is not decided. The reading only names a wall
+    /// in a refusal that is decided already, so nothing escalates.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, refusal: the pass is decided, and this names the wall that did it"
+    )]
+    fn sides(&self, x: Point3<T>, band: Band) -> Result<(Sign, Sign), TurnOpen> {
+        let sign = |n: Vec3<T>| {
+            let off = Margin::of((x - self.pivot).dot(n));
+            decide(DraftRead::FeatureSide, off, band).map_err(|_| TurnOpen)
+        };
+        geom_core::k_stats::unlogged("F75", || Ok((sign(self.was)?, sign(self.outward.get())?)))
+    }
+
+    /// Whether this wall met `curved` at `at`, a point of the edge between
+    /// them before the turn, at less than the angle that it turns by.
+    /// `false` where that is not decided: it words a refusal that is decided
+    /// already.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, refusal: the wall left its neighbour, and this words how it met it"
+    )]
+    fn met_shallowly(&self, curved: &geom::Surface<T>, at: Point3<T>, band: Band) -> bool {
+        let normal = geom_brep::implicit_gradient(curved, at).normalize();
+        let met = self.was.cross(normal).norm();
+        let turned = self.was.cross(self.outward.get()).norm();
+        geom_core::k_stats::unlogged("F75", || {
+            matches!(
+                decide(DraftRead::WallCrosses, Margin::of(turned - met), band),
+                Ok(Sign::Positive)
+            )
+        })
+    }
+}
 
 impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// The face of this wall that turned over `x`, a point that did not
@@ -2438,16 +2713,12 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         // Each plane's direction square to the pivot line, both on one side
         // of it.
         let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-        let [was, is, side] = geom_core::k_stats::unlogged("F75", || {
-            [self.was, self.outward.get(), out[0] + out[1]].map(|n| sign(off.dot(n)))
-        });
-        match (was, is) {
+        let side = geom_core::k_stats::unlogged("F75", || sign(off.dot(out[0] + out[1])));
+        match self.sides(x, band)? {
             // Off both planes, between them.
-            (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)) => {
-            }
+            (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {}
             // On one of them, or on one side of both.
-            (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) | (Ok(_), Ok(_)) => return Ok(None),
-            (Err(_), _) | (_, Err(_)) => return Err(TurnOpen),
+            _ => return Ok(None),
         }
         // How far out along them `x` is.
         let reach = match side {
