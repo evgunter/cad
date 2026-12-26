@@ -2,10 +2,12 @@
 id: a-ball-drilled-through-its-seam-less-a-wedge-over-both-poles-refuses-since-check-6-reads-its-side
 kind: issue
 title: A ball with a hole across its seam, less a wedge over both poles, refuses since PR 11204: its boundary passes both poles more than once
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
+closed: 2026-12-26
+pr: 11362
 ---
 
 
@@ -63,3 +65,10 @@ point inside the face (`PolePasses`).
 
 The first row of the table builds in every op, with the second row's volumes but
 for the hole's own share.
+
+## Closed by PR 11362
+
+The first row of the table builds in every op: 3.933159454, 5.923667512,
+0.232695068 and 10.089522034, what it built before PR 11204. The hole reaches
+into the wedge, which is its share. One face still refuses that built then:
+`a-union-face-with-one-pole-inside-it-and-two-corners-at-the-other-refuses-its-side`.
