@@ -241,8 +241,8 @@ pub use edge_nurbs::{
     sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
-    Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
-    edge_wedge_over_as, rim_routing_wedge,
+    Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
+    WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
 };
 pub use enters::EntersRead;
 pub use enters::{

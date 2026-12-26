@@ -76,6 +76,8 @@ mod a_ring_outside_its_face_refuses;
 mod a_solid_mesh_bounds_a_region;
 #[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
 mod a_solid_mesh_bounds_a_region_fuzz;
+#[path = "a_turned_seam_meshes.rs"]
+mod a_turned_seam_meshes;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
