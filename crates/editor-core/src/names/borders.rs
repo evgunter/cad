@@ -562,9 +562,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// lost region held.
     pub(crate) fn record_tool(
         &mut self,
-        lost: &LostRegions<T>,
+        folds: &[topo::ToolFold<T>],
         naming: &topo::BooleanNaming,
-        side: impl Fn(FaceKey) -> K,
+        side: impl Fn(topo::MemberFace) -> K,
     ) -> Result<(), NamingError> {
         let grafted: BTreeMap<EdgeKey, EdgeKey> = naming
             .graft_edges
@@ -574,15 +574,15 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .collect();
         // The cut's own place for operand B (`Obstacles::record`).
         let tool = self.records + 1;
-        for fold in lost.fused() {
+        for fold in folds {
             let mut steps = Obstacles::<K, T>::new();
             for step in &fold.steps {
                 steps.record(&step.naming, &step.lost, &step.body, |row| {
                     let faces = lost_held(&step.holdings, row)?;
                     let parts = step.parts[row].iter();
                     Ok((
-                        faces.iter().map(|&(_, f)| side(f)).collect(),
-                        parts.map(|(&(_, f), p)| (side(f), p.clone())).collect(),
+                        faces.iter().map(|&f| side(f)).collect(),
+                        parts.map(|(&f, p)| (side(f), p.clone())).collect(),
                     ))
                 })?;
             }
@@ -622,7 +622,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             };
             let base = self.discards.len();
             let linked = |i: usize, j: usize| {
-                let (mut link, _) = steps.linked(&BTreeSet::from([i, j]));
+                let (link, _) = steps.linked(&BTreeSet::from([i, j]));
                 link.root(i) == link.root(j)
             };
             let read: Vec<_> = steps
@@ -1501,45 +1501,9 @@ mod tests {
     /// read with the discards rotated every way, and reversed.
     #[test]
     fn the_walls_do_not_depend_on_the_order_the_discards_are_read_in() {
+        let (bodies, run) = a_u_across_three_blocks();
         let tol = Tol::witness();
-        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
-        let ring = [
-            (-1.0, 0.0),
-            (0.0, 0.0),
-            (0.0, 3.0),
-            (2.0, 3.0),
-            (2.0, 0.0),
-            (3.0, 0.0),
-            (3.0, 4.0),
-            (-1.0, 4.0),
-        ];
-        let bodies = [
-            block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
-            block((0.5, 1.5), (-0.5, 1.5), (-0.5, 1.5)),
-            block((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)),
-            finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
-            block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
-        ];
-        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
-            .zip(&bodies)
-            .map(|(rank, body)| topo::NaryMember { body, rank })
-            .collect();
-        let run = topo::nary_boolean(
-            topo::NaryOp::Union,
-            &members,
-            topo::SweepStrategy::Realized,
-            tol,
-        );
-        assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
-        let mut obstacles = Obstacles::<topo::MemberFace, f64>::new();
-        for step in &run.steps {
-            let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
-            let lost = |row| Ok((held(row), step.parts[row].clone()));
-            let out = &step.body;
-            obstacles
-                .record(&out.naming, &out.lost, &out.body, lost)
-                .unwrap();
-        }
+        let mut obstacles = recorded(&run);
         let last = run.steps.last().unwrap();
         let body = &last.body.body;
         // The two tops at z = 1: of the finished faces, those that hold area
@@ -1593,5 +1557,118 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Three blocks under a U whose top a bar leaves in two pieces, and their
+    /// union: members 0 to 2, 3 and 4.
+    fn a_u_across_three_blocks() -> ([topo::AtRestBody<f64>; 5], topo::NaryRun<f64>) {
+        let tol = Tol::witness();
+        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
+        let ring = [
+            (-1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 3.0),
+            (2.0, 3.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 4.0),
+            (-1.0, 4.0),
+        ];
+        let bodies = [
+            block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+            block((0.5, 1.5), (-0.5, 1.5), (-0.5, 1.5)),
+            block((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)),
+            finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
+            block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
+        ];
+        let members: Vec<topo::NaryMember<'_, f64>> = (0..)
+            .zip(&bodies)
+            .map(|(rank, body)| topo::NaryMember { body, rank })
+            .collect();
+        let run = topo::nary_boolean(
+            topo::NaryOp::Union,
+            &members,
+            topo::SweepStrategy::Realized,
+            tol,
+        );
+        assert!(matches!(run.end, topo::NaryEnd::Built), "{:?}", run.end);
+        (bodies, run)
+    }
+
+    /// The record of `run`'s fold.
+    fn recorded(run: &topo::NaryRun<f64>) -> Obstacles<topo::MemberFace, f64> {
+        let mut obstacles = Obstacles::<topo::MemberFace, f64>::new();
+        for step in &run.steps {
+            let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
+            let lost = |row| Ok((held(row), step.parts[row].clone()));
+            let out = &step.body;
+            obstacles
+                .record(&out.naming, &out.lost, &out.body, lost)
+                .unwrap();
+        }
+        obstacles
+    }
+
+    /// **A fold that fused a cut's tool tells the cut what it tells its own
+    /// union.** The fold is recorded as a union's steps are, and as a cut's
+    /// tool's by a cut that took nothing of it: operand B grafted whole, each
+    /// key its own. Every face held in several pieces has the same walls either
+    /// way, read as regions and read through shared cells alike, and so do the
+    /// discards between two pieces: the rule at a corner reads those.
+    ///
+    /// *Breaks if* a loss, a line it runs along, a seam it bordered or a link
+    /// between two is dropped on the way.
+    #[test]
+    fn a_tools_fold_gives_the_walls_that_its_union_gives() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (_, run) = a_u_across_three_blocks();
+        let own = recorded(&run);
+        let last = run.steps.last().unwrap();
+        let body: Body<f64> = (*last.body.body).clone();
+        let mut held_by: BTreeMap<topo::MemberFace, Vec<FaceKey>> = BTreeMap::new();
+        for (f, _) in body.faces() {
+            for &m in last.holdings.of(f).unwrap().faces().unwrap() {
+                held_by.entry(m).or_default().push(f);
+            }
+        }
+        let edges: Vec<_> = body.edges().map(|(e, _)| (e, e)).collect();
+        let naming = topo::BooleanNaming {
+            a_keys: topo::OperandKeys::Direct,
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: edges.clone(),
+            ..topo::BooleanNaming::default()
+        };
+        let step = |step: topo::NaryStep<f64>| topo::ToolStep {
+            body: topo::FinishedBody::into_body(step.body.body),
+            naming: step.body.naming,
+            lost: step.body.lost,
+            holdings: step.holdings,
+            parts: step.parts,
+        };
+        let fold = topo::ToolFold {
+            steps: run.steps.into_iter().map(step).collect(),
+            edges,
+        };
+        let mut tools = Obstacles::<topo::MemberFace, f64>::new();
+        tools.record_tool(&[fold], &naming, |f| f).unwrap();
+        let walls = |obstacles: &Obstacles<_, _>, held: &BTreeSet<_>, pieces: &[FaceKey]| {
+            let boundaries: Vec<_> = pieces.iter().map(|&f| face_half_edges(&body, f)).collect();
+            let cells = obstacles.walls(&body, held, &boundaries, pieces.len(), None, Ok);
+            let regions = obstacles.held_walls(&body, held, pieces, band, Ok);
+            (regions.unwrap(), cells.unwrap())
+        };
+        let (mut regions, mut cells) = (0, 0);
+        for (&m, pieces) in held_by.iter().filter(|(_, pieces)| pieces.len() > 1) {
+            let held = BTreeSet::from([m]);
+            let want = walls(&own, &held, pieces);
+            assert_eq!(walls(&tools, &held, pieces), want, "{m:?} in {pieces:?}");
+            regions += want.0.iter().filter(|w| !w.is_empty()).count();
+            cells += want.1.iter().filter(|w| !w.is_empty()).count();
+        }
+        assert!(
+            regions >= 2 && cells >= 2,
+            "walls to compare: {regions}, {cells}"
+        );
     }
 }

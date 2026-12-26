@@ -2,10 +2,11 @@
 id: a-cut-by-two-parts-of-one-width-refuses-as-a-kernel-bug
 kind: issue
 title: A cut by two parts, one lying right across the other's top, refuses its names as a kernel bug: a piece of a face held as several borders no recorded discard
-status: open
+status: closed
 opened: 2026-12-25
 priority: P0
 cost: M
+closed: 2026-12-26
 ---
 
 ## What a user meets
@@ -54,3 +55,18 @@ that the cut's discard rows (`BooleanNaming::discards`) hold only the cut's
 own: the faces that the inner union dropped between the pieces are in its
 steps' rows, which `Through::restate` (`crates/topo/src/boolean/material.rs`)
 does not pass on. Read from the code, and not checked.
+
+## Resolution
+
+The cause was as read above. The cut now hands out its tool's fold steps
+(`LostRegions::fused`), and naming records them by the union's route
+(`Obstacles::record_tool`). The first scene and the block between the bar's
+ends are named. Rows:
+`a_tools_face_is_divided_by_the_fusing_and_the_cut_together` and the two after
+it (`crates/editor-core/tests/emit_union_borders.rs`), each checked against the
+union that holds the same pieces.
+
+The beam and the two scenes that hold the bar's whole length no longer refuse
+as a kernel bug. They refuse where the bar's rim crosses the lower part's, with
+the way round, which is
+`a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named`.

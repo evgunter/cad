@@ -1245,66 +1245,105 @@ fn the_pair_boolean_names_its_pieces_by_the_same_rule() {
     }
 }
 
-/// What a cut leaves of each face of its tool that `of` names, as
-/// [`splits`] gives them: `parts` put together as an `Assemble`, in every
-/// order, and cut from the block `[x, y, z]`, labelled `block`.
-///
-/// Each is checked against the union that holds the same pieces: the parts,
-/// and four slabs that cover all of the plane but the block, each showing the
-/// block's wall on its side and labelled `block` too. So a face of the tool
-/// at a height in `z` is left by the union where the cut leaves it.
-fn cut_by_parts(
-    at: &str,
-    parts: &[(&'static str, Mem)],
-    [x, y, z]: [(f64, f64); 3],
-    of: &[&str],
-) -> BTreeMap<String, Vec<Vec<String>>> {
-    let far = (-9.0, 9.0);
-    // Each slab at heights of its own, so that no two share a plane.
-    let slab = |x, y, k: f64| ("block", b(x, y, (z.0 - k, z.1 - z.0 + 3.0 * k)));
-    let mut members = parts.to_vec();
-    members.push(("block", b(x, y, (z.0, z.1 - z.0))));
-    members.extend([
-        slab((far.0, x.0), far, 0.01),
-        slab((x.1, far.1), far, 0.02),
-        slab(far, (far.0, y.0), 0.03),
-        slab(far, (y.1, far.1), 0.04),
-    ]);
-    let mut out = None;
-    for order in permutations(&(0..parts.len()).collect::<Vec<_>>()) {
-        let label = format!("cut_{at}");
-        let (doc, ids) = placed(ProfileDoc::empty_derived(&label, Tol::witness()), &members);
+/// `parts` put together as an `Assemble` in `order` and cut from the block
+/// `[x, y, z]`, labelled `block`; and the union that holds the same pieces of
+/// the parts' faces that the cut leaves: the parts, and four slabs that cover
+/// all of the plane but the block, each showing the block's wall on its side
+/// and labelled `block` too. That holds of a face at a height inside `z`.
+struct CutAndUnion {
+    doc: ProfileDoc,
+    labels: BTreeMap<RecipeNodeId, &'static str>,
+    cut: RecipeNodeId,
+    union: RecipeNodeId,
+}
+
+impl CutAndUnion {
+    fn of(parts: &[(&'static str, Mem)], order: &[usize], [x, y, z]: [(f64, f64); 3]) -> Self {
+        let far = (-9.0, 9.0);
+        // Each slab at heights of its own, so that no two share a plane.
+        let slab = |x, y, k: f64| ("block", b(x, y, (z.0 - k, z.1 - z.0 + 3.0 * k)));
+        let mut members = parts.to_vec();
+        members.push(("block", b(x, y, (z.0, z.1 - z.0))));
+        members.extend([
+            slab((far.0, x.0), far, 0.01),
+            slab((x.1, far.1), far, 0.02),
+            slab(far, (far.0, y.0), 0.03),
+            slab(far, (y.1, far.1), 0.04),
+        ]);
+        let doc = ProfileDoc::empty_derived("a_cut_and_its_union", Tol::witness());
+        let (doc, ids) = placed(doc, &members);
         let labels = ids.iter().zip(&members).map(|(&id, (l, _))| (id, *l));
-        let labels: BTreeMap<RecipeNodeId, &str> = labels.collect();
+        let labels = labels.collect();
         let ordered: Vec<RecipeNodeId> = order.iter().map(|&i| ids[i]).collect();
+        let read = ordered.iter().map(|&id| id.into()).collect();
         let (doc, seat) = insert(
             doc,
             Node::Assemble {
-                members: editor_core::Bodies::spelled(
-                    ordered.iter().map(|&id| id.into()).collect(),
-                ),
+                members: editor_core::Bodies::spelled(read),
             },
         );
-        let block = ids[parts.len()];
+        let (block, slabs) = (ids[parts.len()], &ids[parts.len() + 1..]);
         let (doc, cut) = insert(doc, PairOp::Subtract.node(block, seat));
-        let all = [&ordered[..], &ids[parts.len() + 1..]].concat();
+        let all = [&ordered[..], slabs].concat();
         let (doc, union) = crate::fixture::union_over(doc, &all);
-        let ev = run(&doc);
-        let [cut, union] = [cut, union].map(|n| {
-            assert!(
-                failure(&ev, n).is_none(),
-                "{at} {order:?}: {:?}",
-                failure(&ev, n)
-            );
-            let mut found = splits(&ev, &doc, n, &labels);
-            found.retain(|parent, _| of.contains(&parent.as_str()));
-            found
-        });
-        assert_eq!(cut, union, "{at} {order:?}: the cut against the union");
-        let first = out.get_or_insert_with(|| cut.clone());
-        assert_eq!(cut, *first, "{at} {order:?}: the parts' order");
+        Self {
+            doc,
+            labels,
+            cut,
+            union,
+        }
     }
-    out.expect("one order at least")
+
+    /// What `node` holds of the face `of`, as [`splits`] gives it.
+    fn pieces(&self, ev: &Evaluation<f64>, node: RecipeNodeId, of: &str) -> Vec<Vec<String>> {
+        assert!(failure(ev, node).is_none(), "{:?}", failure(ev, node));
+        let mut found = splits(ev, &self.doc, node, &self.labels);
+        found.remove(of).unwrap_or_default()
+    }
+}
+
+/// What the cut of [`CutAndUnion`] leaves of the plate's top is `want`, and
+/// what its union does, in every order of the parts.
+fn check_cut_by_parts(
+    at: &str,
+    parts: &[(&'static str, Mem)],
+    block: [(f64, f64); 3],
+    want: &[&[&str]],
+) {
+    let want = wall_sets(want);
+    for order in permutations(&(0..parts.len()).collect::<Vec<_>>()) {
+        let both = CutAndUnion::of(parts, &order, block);
+        let ev = run(&both.doc);
+        for (which, node) in [("union", both.union), ("cut", both.cut)] {
+            let got = both.pieces(&ev, node, "plate:z=0.20");
+            assert_eq!(got, want, "{at} {order:?}: the {which}");
+        }
+    }
+}
+
+/// The plate a tool lies on, 2 long, 1 wide and 0.2 high, and a bar on it
+/// from end to end between `y`. The rims at the bar's ends run flush with the
+/// plate's, so none crosses another
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+fn bar(label: &'static str, y: (f64, f64)) -> (&'static str, Mem) {
+    (label, b((-1.0, 1.0), y, (0.2, 0.2)))
+}
+
+/// `sets` of walls as [`splits`] gives them.
+fn wall_sets(sets: &[&[&str]]) -> Vec<Vec<String>> {
+    let sorted = |set: &&[&str]| {
+        let mut set = w(set);
+        set.sort();
+        set
+    };
+    let mut sets: Vec<_> = sets.iter().map(sorted).collect();
+    sets.sort();
+    sets
+}
+
+/// The plate of [`bar`].
+fn plate_of_a_tool() -> (&'static str, Mem) {
+    ("plate", b((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.2)))
 }
 
 /// **A face of a cut's tool is divided by what the fusing of its parts took
@@ -1313,44 +1352,91 @@ fn cut_by_parts(
 /// side of the bar. Where the bar's strip runs out past the block, the strip
 /// and all of the top beyond the block touch, and are one obstacle: each piece
 /// cites the bar's side and every wall of the block that it meets. Where the
-/// block holds the plate's width the strip touches nothing beyond it, and
-/// what lies past a wall of the block along the bar borders one piece alone.
+/// block holds the plate's length the strip touches nothing beyond it, and
+/// what lies past a wall of the block along the bar borders one piece alone,
+/// which does not cite it.
 ///
 /// *Breaks if* the fold that fused the tool is not read (the cut then
-/// refuses, or cites a wall of the block alone), or its regions and the cut's
+/// refuses, or cites the block's walls alone), or its regions and the cut's
 /// are read apart.
 #[test]
 fn a_tools_face_is_divided_by_the_fusing_and_the_cut_together() {
-    let plate = ("plate", b((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.2)));
-    let bar = ("bar", b((-2.0, 2.0), (-0.2, 0.2), (0.2, 0.2)));
-    let parts = [plate, bar];
-    for (at, x, walls) in [
-        ("beyond_neither_end", (-1.2, 1.3), &[][..]),
-        ("beyond_one_end", (-1.2, 0.3), &["block:x=0.30"][..]),
-        (
-            "beyond_both_ends",
-            (-0.9, -0.3),
-            &["block:x=-0.90", "block:x=-0.30"][..],
-        ),
-    ] {
-        let sides = [
-            ("bar:y=-0.20", "block:y=-0.40"),
-            ("bar:y=0.20", "block:y=0.40"),
-        ];
-        let mut want: Vec<Vec<String>> = sides
-            .map(|(bar, along)| {
-                let mut piece = [w(&[bar]), w(walls)].concat();
-                piece.extend((!walls.is_empty()).then(|| along.to_owned()));
-                piece.sort();
-                piece
-            })
-            .to_vec();
-        want.sort();
-        let got = cut_by_parts(at, &parts, [x, (-0.4, 0.4), (0.1, 0.3)], &["plate:z=0.20"]);
-        assert_eq!(
-            got,
-            BTreeMap::from([("plate:z=0.20".to_owned(), want)]),
-            "{at}"
+    let parts = [plate_of_a_tool(), bar("bar", (-0.2, 0.2))];
+    let (low, high) = ("bar:y=-0.20", "bar:y=0.20");
+    let (along_low, along_high) = ("block:y=-0.40", "block:y=0.40");
+    let block = |x| [x, (-0.4, 0.4), (0.1, 0.3)];
+    check_cut_by_parts(
+        "neither end",
+        &parts,
+        block((-1.2, 1.3)),
+        &[&[low], &[high]],
+    );
+    let end = "block:x=0.30";
+    let want: [&[&str]; 2] = [&[low, end, along_low], &[high, end, along_high]];
+    check_cut_by_parts("one end", &parts, block((-1.2, 0.3)), &want);
+    let (west, east) = ("block:x=-0.90", "block:x=-0.30");
+    let want: [&[&str]; 2] = [
+        &[low, west, east, along_low],
+        &[high, west, east, along_high],
+    ];
+    check_cut_by_parts("both ends", &parts, block((-0.9, -0.3)), &want);
+}
+
+/// **The strips of several bars are one obstacle where each runs out past the
+/// block**, through the plate's top beyond it: with two bars and with three,
+/// in every order of the parts.
+#[test]
+fn a_tools_face_under_several_bars_is_named_in_every_order() {
+    let left = bar("left", (-0.3, -0.2));
+    let right = bar("right", (0.2, 0.3));
+    let block = [(-0.9, 0.8), (-0.4, 0.4), (0.1, 0.3)];
+    let (west, east) = ("block:x=-0.90", "block:x=0.80");
+    let low: &[&str] = &["left:y=-0.30", west, east, "block:y=-0.40"];
+    let high: &[&str] = &["right:y=0.30", west, east, "block:y=0.40"];
+    let two = [plate_of_a_tool(), left.clone(), right.clone()];
+    let mid: &[&str] = &["left:y=-0.20", "right:y=0.20", west, east];
+    check_cut_by_parts("two bars", &two, block, &[low, mid, high]);
+    let three = [plate_of_a_tool(), left, bar("mid", (-0.05, 0.05)), right];
+    let mids: [&[&str]; 2] = [
+        &["left:y=-0.20", "mid:y=-0.05", west, east],
+        &["mid:y=0.05", "right:y=0.20", west, east],
+    ];
+    check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
+}
+
+/// **A strip that comes to a point.** The bar's end is a point, and the block
+/// is slid along it. With the point past the block's wall the strip runs out
+/// through the wall, and divides. With the point inside the block the top is
+/// in one piece round it. With the point on the wall the strip and the top
+/// beyond the block meet at that point alone, and that is enough to make them
+/// one obstacle, so the union cites the block's walls. The cut makes a vertex
+/// there, which it does not name
+/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+#[test]
+fn a_strip_that_ends_in_a_point_on_the_blocks_wall_touches_what_lies_beyond_it() {
+    let pointed = |x: f64| {
+        let (near, end) = (x + 0.2, 1.0);
+        let ring = vec![(x, 0.0), (near, -0.2), (end, -0.2), (end, 0.2), (near, 0.2)];
+        [plate_of_a_tool(), ("bar", Mem::Prism(vec![ring], 0.2, 0.2))]
+    };
+    let block = [(-0.9, 1.2), (-0.4, 0.4), (0.1, 0.3)];
+    let west = "block:x=-0.90";
+    let want: [&[&str]; 2] = [
+        &["bar:slant", "bar:y=-0.20", west, "block:y=-0.40"],
+        &["bar:slant", "bar:y=0.20", west, "block:y=0.40"],
+    ];
+    check_cut_by_parts("past the wall", &pointed(-0.95), block, &want);
+    check_cut_by_parts("inside", &pointed(-0.8), block, &[]);
+    for order in [[0, 1], [1, 0]] {
+        let on_it = CutAndUnion::of(&pointed(-0.9), &order, block);
+        let ev = run(&on_it.doc);
+        let union = on_it.pieces(&ev, on_it.union, "plate:z=0.20");
+        assert_eq!(union, wall_sets(&want), "{order:?}: the union");
+        let why = ev.node_error(on_it.cut).expect("the cut refuses");
+        let why = why.kind.to_string();
+        assert!(
+            why.contains("where parts of the cutting tool meet"),
+            "{order:?}: {why}"
         );
     }
 }

@@ -1848,7 +1848,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         held_faces.insert(f, HeldFace::of(node, cited, holds));
     }
     let mut obstacles = Obstacles::new();
-    obstacles.record_tool(lost, naming, OpSide::B)?;
+    obstacles.record_tool(lost.fused(), naming, |(_, f)| OpSide::B(f))?;
     obstacles.record(naming, lost, body, |row| {
         let fs = lost_held(holdings, row)?;
         // Each lost face is of one operand, whose face holds it whole.
