@@ -28,22 +28,24 @@
 //! # What proves it
 //!
 //! **All that leans one way lies on one surface that a line crosses that
-//! way at most once**: a plane, or one side of a cylinder, a sphere or one
-//! nappe of a cone. Each of the three bounds a convex region, which a line
-//! meets in one stretch, so a line enters the region at one point and
-//! leaves it at one.
+//! way at most once**: a plane, or one side of a cylinder, a sphere or a
+//! cone, both nappes together. The equation of each along a line is a
+//! quadratic, which falls from above zero to below it at most once and
+//! climbs back at most once. So a line enters by one side of the surface at
+//! most once, and leaves by it at most once.
 //!
 //! **The faces that lean within ε count together**, since ten of them can
-//! stand ten times as far aside. Let `w` be the sum of their runs that way,
-//! from above. A doubled line is then within `2w` of one that is not:
+//! stand ten times as far aside. A doubled line is within `2w` of one that
+//! is not, where `w` is the sum of their runs that way, from above:
 //!
 //! 1. A doubled line enters by one of these faces, since by the one
 //!    surface it enters at most once.
-//! 2. What leans against `p` on a convex surface is the graph of a convex
-//!    function over the plane square to `p`, or of a concave one where the
-//!    material is outside. Its steepest lines, seen along `p`, are the
-//!    paths square to the function's levels, and by the measure of a run
-//!    each is no longer in the shadow than the face's run `wᵢ`.
+//! 2. A face is on one nappe of a cone at most, so what leans against `p`
+//!    on it is the graph of a convex function over the plane square to `p`,
+//!    or of a concave one where the material is outside. Its steepest lines,
+//!    seen along `p`, are the paths square to the function's levels, and by
+//!    the measure of a run each is no longer in the shadow than the face's
+//!    run `wᵢ`.
 //! 3. The levels bound convex sets that grow outward, so those paths
 //!    spread outward. Inside a disc of radius `ρ` a path taken on outward
 //!    leaves through the edge of a convex set within the disc, which is no
@@ -52,9 +54,13 @@
 //! 4. A disc of doubled lines is covered by the shadows, so
 //!    `πρ² ≤ 2πρ·w`, and `ρ ≤ 2w`.
 //!
-//! A torus is no convex surface. One whose axis is along `p`, within ε over
-//! its size, has radial steepest lines, and step 3 holds of it as it
-//! stands. Another counts only where it leans nowhere that way.
+//! **A torus counts twice**, its axis along `p` within ε over its size. It
+//! is no convex surface. What leans against `p` is in two parts, on either
+//! side of where the tube is square to `p`, and its levels on each are
+//! circles about the axis. A path out from the axis crosses both, and each
+//! is a steepest line of its own, no longer than `wᵢ`. So the two shadows
+//! cover no more than `4πρ·wᵢ`. Any other torus counts only where it leans
+//! nowhere that way.
 //!
 //! # What refutes it
 //!
@@ -70,12 +76,20 @@
 //! The two points are decided to be inside their faces, the normals there
 //! have the two signs, and no face meets the line between them, so the
 //! line is in the material below the first, in the air between them, and
-//! in the material above the second. Where the body has several solids,
-//! which may overlap, the air between is asked of all of them. The gap and
-//! the reach are each past K·ε, the reach being how far aside every line is
-//! doubled too: a line that moves aside by `s·dl` climbs along a face by no
-//! more than `dl`, so while neither point has gone farther along its face
-//! than half the gap, nor over an edge, the two faces still stand apart.
+//! in the material above the second. The gap and the **reach** are each past
+//! K·ε, the reach being how far aside every line is doubled too:
+//!
+//! - **It crosses both faces, on either side of the gap's middle.** A line
+//!   that moves aside by `s·dl` climbs along a face by no more than `dl`,
+//!   so the reach is held to where neither point has gone farther along its
+//!   face than half the gap, nor over an edge. The material before the first
+//!   and after the second is theirs, whatever else is there.
+//! - **It is in the air between them.** Of one solid it is just past the
+//!   first face, since that is where the material ends. Of several, which
+//!   may overlap, another can fill the place there and leave the line that
+//!   was read in a slit. So the middle of the gap is shown out of them all,
+//!   and the reach is held to no more than the distance from there to the
+//!   nearest face: within that every line has air at the middle's height.
 //!
 //! # What it takes on trust
 //!
@@ -92,7 +106,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Band, Margin, Point3, Real, Sign, Tol, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::cover::{face_cover, placement_in_face};
+use crate::cover::{face_cover, face_nearest, placement_in_face};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
 use crate::lean::{
@@ -173,7 +187,8 @@ pub enum Unproven {
         /// The face.
         face: FaceKey,
     },
-    /// Two faces on different surfaces lean that way.
+    /// Two faces lean that way that one line may enter by both of: they are
+    /// on different surfaces, or on the two sides of one.
     Several {
         /// The two.
         faces: [FaceKey; 2],
@@ -184,9 +199,38 @@ pub enum Unproven {
         /// The face.
         face: FaceKey,
     },
+    /// This face may lean that way by no more than ε, on a surface where
+    /// that bounds no shadow: a torus whose axis is off the pull.
+    Uncounted {
+        /// The face.
+        face: FaceKey,
+    },
     /// The faces that lean that way within ε are too many to pass
     /// together.
     Together,
+}
+
+impl core::fmt::Display for Unproven {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Unread { why, .. } => write!(f, "{why}"),
+            Self::Unsettled { .. } => {
+                f.write_str("whether a face leans that way by more than the tolerance is not settled")
+            }
+            Self::Several { .. } => {
+                f.write_str("two faces lean that way that one line may cross both of")
+            }
+            Self::NotConvex { .. } => {
+                f.write_str("a face leans that way that one line may cross more than once")
+            }
+            Self::Uncounted { .. } => f.write_str(
+                "a face may lean that way within the tolerance, and how far that carries is not bounded",
+            ),
+            Self::Together => f.write_str(
+                "the faces that lean that way within the tolerance add up to more than it",
+            ),
+        }
+    }
 }
 
 /// One face and how it leans.
@@ -208,7 +252,7 @@ struct Leaning<'b, T: Real> {
 enum Crossed {
     /// Once, over every face with this same value: the surface, and the
     /// side of it that the material is on where a line meets it twice.
-    Once(SurfaceKey, Option<(geom_brep::FaceSense, geom_brep::Nappe)>),
+    Once(SurfaceKey, Option<geom_brep::FaceSense>),
     /// More than once, on a torus whose axis is along the pull.
     Coaxial,
     /// More than once, or not known.
@@ -253,12 +297,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
             let sense = view.sense();
             let crossed = match &shape {
                 Some(Shape::Flat { .. }) => Crossed::Once(surface, None),
-                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
-                    match crate::offset_nappe::face_nappe_reading(body, face, band) {
-                        Ok(nappe) => Crossed::Once(surface, Some((sense, nappe))),
-                        Err(_) => Crossed::More,
-                    }
-                }
+                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => Crossed::Once(surface, Some(sense)),
                 Some(Shape::Ring {
                     frame,
                     major,
@@ -346,7 +385,17 @@ fn proven<T: crate::props::AtRestPolicy>(
             });
         }
         if !matches!(first.crossed, Crossed::Once(..)) {
-            return Err(Unproven::NotConvex { face: first.face });
+            let far = |(_, run): &&(_, LeanRun<T>)| past(run.below, band);
+            return Err(
+                match runs
+                    .iter()
+                    .filter(far)
+                    .find(|(at, _)| at.crossed == first.crossed)
+                {
+                    Some((sure, _)) => Unproven::NotConvex { face: sure.face },
+                    None => Unproven::Unsettled { face: first.face },
+                },
+            );
         }
     }
     let rest = || {
@@ -357,10 +406,17 @@ fn proven<T: crate::props::AtRestPolicy>(
     let uncounted = rest()
         .find(|(at, run)| at.crossed == Crossed::More && run.above.point_value() != Some(0.0));
     if let Some((at, _)) = uncounted {
-        return Err(Unproven::NotConvex { face: at.face });
+        return Err(Unproven::Uncounted { face: at.face });
     }
-    let together = rest().fold(T::zero(), |sum, (_, run)| sum + run.above);
-    match decide(ReleaseRead::Upright, Margin::of(together + together), band) {
+    let two = T::from_f64(2.0);
+    let together = rest().fold(T::zero(), |sum, (at, run)| {
+        let parts = match at.crossed {
+            Crossed::Coaxial => two + two,
+            Crossed::Once(..) | Crossed::More => two,
+        };
+        sum + run.above * parts
+    });
+    match decide(ReleaseRead::Upright, Margin::of(together), band) {
         Ok(Sign::Zero) => Ok(()),
         _ => Err(Unproven::Together),
     }
@@ -420,6 +476,8 @@ struct Scene<'a, T: Real> {
     faces: &'a [Leaning<'a, T>],
     covers: Vec<OnceCell<Option<Cover<T>>>>,
     inside: Vec<OnceCell<Option<Below<'a, T>>>>,
+    /// Whether the body has more solids than one.
+    several: bool,
     band: Band,
     tol: Tol,
 }
@@ -430,6 +488,7 @@ impl<'a, T: crate::props::AtRestPolicy> Scene<'a, T> {
             faces,
             covers: faces.iter().map(|_| OnceCell::new()).collect(),
             inside: faces.iter().map(|_| OnceCell::new()).collect(),
+            several: faces.first().is_some_and(|at| at.body.solids().count() > 1),
             band,
             tol,
         }
@@ -443,6 +502,26 @@ impl<'a, T: crate::props::AtRestPolicy> Scene<'a, T> {
             // face's cover, and a looser one shows less.
             .get_or_init(|| face_cover(at.body, at.face, self.band).ok())
             .as_ref()
+    }
+
+    /// How far about `x`, a point in the air between two faces, no other
+    /// solid comes, from below: the nearest face. `None` where one solid is
+    /// all there is.
+    fn air_about(&self, x: Point3<T>) -> Option<T> {
+        let near = |i: usize| {
+            let at = &self.faces[i];
+            self.cover(i).map_or(T::zero(), |cover| {
+                // cover-reader: refuses — how near a face comes bounds the
+                // air, and a looser one leaves less of it.
+                let near = face_nearest(at.body, at.face, cover, &Site::Point(x), self.band);
+                // Nor nearer than its whole surface.
+                let under = at.shape.as_ref().and_then(|shape| shape.under(x));
+                let off = under.map_or(T::zero(), |spot| claimed((spot.at - x).norm()));
+                claimed(near).max(off)
+            })
+        };
+        let several = self.several.then(|| (0..self.faces.len()).map(near));
+        several.and_then(|near| near.reduce(T::min))
     }
 
     /// The reader of points inside the face; `None` where nothing reads it.
@@ -632,9 +711,14 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
         let (start, room) = self.scene.inside(from)?.site(start.at)?;
         let (landed, beyond) = self.scene.inside(to)?.site(end)?;
         let half = gap * T::from_f64(0.5);
-        let reach =
+        let crossed =
             aside(&start, leaving, room.min(half)).min(aside(&landed, entering, beyond.min(half)));
-        if !past(gap.min(reach), band) || !self.clear(start.at, gap, [from, to]) {
+        if !past(gap.min(crossed), band) {
+            return None;
+        }
+        let air = self.scene.air_about(start.at + self.pull.get() * half);
+        let reach = air.map_or(crossed, |air| crossed.min(air));
+        if !past(reach, band) || !self.clear(start.at, gap, [from, to]) {
             return None;
         }
         Some(Undercut {
@@ -706,7 +790,7 @@ impl<T: crate::props::AtRestPolicy> Search<'_, '_, T> {
         }
         // Nothing between, so the middle stands for all of it.
         let body = faces[ends[0]].body;
-        body.solids().count() < 2 || {
+        !self.scene.several || {
             let middle = start + self.pull.get() * (gap * T::from_f64(0.5));
             let read = settled(|| crate::point_in_solid(body, middle, band, self.scene.tol));
             read == Some(crate::SolidContainment::Out)

@@ -13,12 +13,23 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Angle, Band, Interval, Point2, Tol, UnitVec3, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
-use sweep::test_support::{ball_poled_y, corners, extruded, sketch_at};
+use sweep::test_support::{ball_poled_y, corners, extruded, finished, sketch_at};
 use topo::{Body, DraftUndecided, FaceKey, LeastDraft, ShortFace, least_draft};
 
-trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {}
-impl Lane for f64 {}
-impl Lane for Interval {}
+trait Lane: topo::props::CertifiedPolicy + geom_core::CertifiedBounds {
+    /// Whether a round bore through a cone is built.
+    fn cuts_a_bore() -> bool;
+}
+impl Lane for f64 {
+    fn cuts_a_bore() -> bool {
+        true
+    }
+}
+impl Lane for Interval {
+    fn cuts_a_bore() -> bool {
+        false
+    }
+}
 
 fn tol() -> Tol {
     Tol::witness()
@@ -221,7 +232,7 @@ fn round<T: Lane>() {
     let behind = 2.0 * (1.0 - asked.cos()) / asked.cos();
     let tall = 2.0 * asked.sin();
     for p in [Y, [1.0, 0.0, 0.0], [1.0, 2.0, 3.0]] {
-        let found = short("a ball", &ball, p, asked, (behind, tall, 0.0), 0.3);
+        let found = short("a ball", &ball, p, asked, (behind, tall, 0.0), 0.98);
         assert!(mid(found.sine) < 1e-6, "upright at its equator: {found:?}");
         assert!(mid(found.tall.above) <= tall + 1e-9, "{found:?}");
     }
@@ -238,8 +249,52 @@ fn round<T: Lane>() {
         Y,
         more,
         (2.0 * (more.tan() - 0.5), 2.0, lean.sin()),
-        0.4,
+        0.93,
     );
+
+    // Cut by a slanted plane or bored across, every point of its wall still
+    // leans by the wall's own angle, however far from the axis the rim goes.
+    for (degrees, size) in [(1.0, 0.02), (3.0, 0.5), (10.0, 0.5)] {
+        let lean: f64 = degrees * PI / 180.0;
+        let top = size * (1.0 - lean.tan());
+        let whole = lathed::<T>(&[(0.0, 0.0), (size, 0.0), (top, size), (0.0, size)]);
+        let whole = finished("a boss", whole, tol());
+        let from = T::from_f64(-3.0 * size);
+        let deep = T::from_f64(6.0 * size);
+        let slant = [(-3.0, 0.9), (3.0, 0.6), (3.0, 3.0), (-3.0, 3.0)];
+        let slant = bulge_loop(corners(&slant.map(|(x, y)| (x * size, y * size))));
+        let middle = Point2::new(T::zero(), T::from_f64(0.5 * size));
+        let bore = profile::circle(middle, T::from_f64(0.2 * size), tol()).unwrap();
+        for (name, cut) in [("slanted", slant), ("bored", bore.into())] {
+            let cut = finished(
+                "a cutter",
+                extruded(sketch_at(from), vec![cut], deep, tol()),
+                tol(),
+            );
+            // The curve that a bore cuts is not built on intervals.
+            let Ok(boss) = topo::subtract(&whole, &cut, tol()) else {
+                assert!(name == "bored" && !T::cuts_a_bore(), "a boss {name}");
+                continue;
+            };
+            let boss = &boss.body().unwrap().body;
+            let wall: Vec<FaceKey> = boss
+                .face_views()
+                .filter(|face| face.surface().unwrap().kind() == geom::SurfaceKind::Cone)
+                .map(|face| face.key())
+                .collect();
+            for (of_it, holds) in [(0.9, true), (0.999, true), (1.0, true), (1.01, false)] {
+                let said = both_ways(boss, &wall, Y, of_it * lean);
+                assert_eq!(
+                    [
+                        matches!(said, LeastDraft::Held),
+                        matches!(said, LeastDraft::Short(_))
+                    ],
+                    [holds, !holds],
+                    "a boss {name} at {degrees} degrees, asked {of_it} of it: {said:?}"
+                );
+            }
+        }
+    }
 
     let rod = lathed::<T>(&[(0.0, -1.0), (0.5, -1.0), (0.5, 1.0), (0.0, 1.0)]);
     short("a rod", &rod, Y, asked, (2.0 * asked.tan(), 2.0, 0.0), 0.9);
@@ -276,7 +331,7 @@ fn round<T: Lane>() {
         Y,
         asked,
         (0.5 * behind, 0.5 * tall, 0.0),
-        0.01,
+        0.13,
     );
     assert!(mid(found.tall.above) <= 0.5 * tall + 1e-9, "{found:?}");
 }
@@ -299,6 +354,101 @@ fn a_round_face_is_short_where_it_turns_over_f64() {
 #[test]
 fn a_round_face_is_short_where_it_turns_over_interval() {
     round::<Interval>();
+}
+
+/// **No face falls behind by more than it is said to, or by less**: cone
+/// walls at drawn pulls and angles, held to steepest lines followed step by
+/// step over the cone as a formula.
+#[test]
+fn a_cones_steepest_lines_fall_behind_as_far_as_is_said() {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let plus = |a: [f64; 3], b: [f64; 3], t: f64| [0, 1, 2].map(|i| a[i] + b[i] * t);
+    let unit = |a: [f64; 3]| a.map(|x| x / dot(a, a).sqrt());
+    let mut rng = test_utils::fuzz::start("faces_have_a_least_draft");
+    let (mut held, mut short) = (0, 0);
+    for draw in 0..test_utils::fuzz::scaled(24) {
+        let (foot, top, tall) = (
+            rng.range(0.3, 1.0),
+            rng.range(0.3, 1.0),
+            rng.range(0.3, 1.5),
+        );
+        let aside = [0.0, 0.15, 1.0][draw % 3];
+        let p = unit([rng.range(-1.0, 1.0) * aside, rng.range(0.2, 1.0), 0.0]);
+        let slope = (top - foot) / tall;
+        // The foot of a point on the cone, and the normal there.
+        let under = |x: [f64; 3]| {
+            let r = x[0].hypot(x[2]);
+            let normal = unit([x[0] / r, -slope, x[2] / r]);
+            let off = dot([x[0], x[1], x[2]], normal) - foot * normal[0].hypot(normal[2]);
+            (plus(x, normal, -off), normal)
+        };
+        let sines = (0..720).map(|k| {
+            let turn = f64::from(k) * PI / 360.0;
+            dot(unit([turn.cos(), -slope, turn.sin()]), p)
+        });
+        let (lo, hi) = sines.fold((1.0_f64, -1.0_f64), |(lo, hi), s| (lo.min(s), hi.max(s)));
+        let least = lo.max(-hi).max(0.0).asin();
+        let body = lathed::<f64>(&[(0.0, 0.0), (foot, 0.0), (top, tall), (0.0, tall)]);
+        let wall: Vec<FaceKey> = body
+            .face_views()
+            .filter(|face| face.surface().unwrap().kind() == geom::SurfaceKind::Cone)
+            .map(|face| face.key())
+            .collect();
+        for asked in [0.999 * least, rng.range(0.01, 0.6), rng.range(0.6, 1.4)] {
+            if asked <= 0.0 || wall.is_empty() {
+                continue;
+            }
+            let step = 2e-3;
+            let most = (0..48 * 5).map(|k| {
+                let (turn, up) = (f64::from(k / 5) * PI / 24.0, f64::from(k % 5));
+                let y = tall * (0.02 + 0.24 * up);
+                let r = foot + slope * y;
+                let start = [r * turn.cos(), y, r * turn.sin()];
+                let mut behind = 0.0;
+                for way in [step, -step] {
+                    let mut x = start;
+                    for _ in 0..20_000 {
+                        let (at, normal) = under(x);
+                        let sine = dot(normal, p);
+                        let along = plus(p, normal, -sine);
+                        let level = dot(along, along).sqrt();
+                        if !(0.0..=tall).contains(&at[1]) || level < 1e-4 {
+                            break;
+                        }
+                        let short = asked - sine.abs().min(1.0).asin();
+                        behind += short.sin().max(0.0) / asked.cos() * step;
+                        x = plus(at, along, way / level);
+                    }
+                }
+                behind
+            });
+            let most = most.fold(0.0, f64::max);
+            let name = format!(
+                "draw {draw}, asked {asked} along {p:?} of {foot} {top} {tall}; {}",
+                test_utils::fuzz::replay()
+            );
+            match both_ways(&body, &wall, p, asked) {
+                LeastDraft::Held => {
+                    held += 1;
+                    assert!(
+                        most < 1e-9 + 2.0 * band().zero(),
+                        "{name}: held, traced {most}"
+                    );
+                }
+                LeastDraft::Short(found) => {
+                    short += 1;
+                    assert!(
+                        found.short.below < 1.02 * most + 4.0 * step * asked.tan()
+                            && found.short.above > 0.98 * most,
+                        "{name}: {found:?}, traced {most}"
+                    );
+                }
+                LeastDraft::NotDecided { .. } => {}
+            }
+        }
+    }
+    println!("{held} held and {short} short");
+    assert!(held > 3 && short > 10, "{held} held and {short} short");
 }
 
 #[test]

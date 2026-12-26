@@ -34,6 +34,14 @@
 //! grows by no more than the surface bends. With `D = θ − δ` at the point
 //! and `b` the bend, `sin(D − b·l) ≥ sin D − b·l`, so a length `m` falls
 //! behind by at least `(m·sin D − b·m²/2)/cos θ`.
+//!
+//! # Which face is told
+//!
+//! The bound from above is a few readings of a face, and the one from below
+//! asks of many points whether the face holds them. So once a face is
+//! certain to be short, another is read from below only where it could be
+//! short by more than a face that was read could, and a quarter over. A
+//! plate with a thousand like holes is told by one of them.
 
 use geom_core::k_stats::decide;
 use geom_core::{Angle, Band, Margin, Point3, Real, Sign, UnitVec3, Vec3, is_finite_length};
@@ -42,7 +50,7 @@ use crate::body::Body;
 use crate::cover::face_cover;
 use crate::entity::FaceKey;
 use crate::lean::{
-    Below, LeanUnread, Shape, Spot, claimed, direction, greatest, off_axis, quotient,
+    Below, Bracket, LeanUnread, Shape, Spot, claimed, direction, greatest, off_axis, quotient,
 };
 
 geom_core::decisions! {
@@ -60,8 +68,9 @@ geom_core::decisions! {
 pub enum LeastDraft<T: Real> {
     /// Every face does, at every point, or is short by no more than ε.
     Held,
-    /// A face is short by more than K·ε: of those that are, the one that is
-    /// certain to be short by the most.
+    /// A face is short by more than K·ε: of those read from below, the one
+    /// that is certain to be short by the most (module docs, "Which face is
+    /// told").
     Short(ShortFace<T>),
     /// None is shown short, and this one, the first, is not shown to hold.
     NotDecided {
@@ -84,19 +93,10 @@ pub struct ShortFace<T: Real> {
     /// The sine of a lean that no point of the face is under.
     pub least: T,
     /// How far sideways it falls behind, in metres.
-    pub short: WithinEnds<T>,
+    pub short: Bracket<T>,
     /// How tall the part of it that leans by less than was asked is: from
     /// its lowest point along the pull to its highest, in metres.
-    pub tall: WithinEnds<T>,
-}
-
-/// A number bounded from both sides.
-#[derive(Clone, Copy, Debug)]
-pub struct WithinEnds<T> {
-    /// No more than it.
-    pub below: T,
-    /// No less than it.
-    pub above: T,
+    pub tall: Bracket<T>,
 }
 
 /// Why a face's least draft was not decided.
@@ -106,7 +106,22 @@ pub enum DraftUndecided<T> {
     Unread(LeanUnread),
     /// How far it falls behind, in metres, is not bounded to one side of
     /// the band.
-    Unsettled(WithinEnds<T>),
+    Unsettled(Bracket<T>),
+}
+
+impl<T: Real> core::fmt::Display for DraftUndecided<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let length = |x: &T| geom_core::prose::computed(x, geom_core::Dimension::Length);
+        match self {
+            Self::Unread(why) => write!(f, "{why}"),
+            Self::Unsettled(short) => write!(
+                f,
+                "a face falls behind the asked draft by {} to {}, which is not settled at the tolerance",
+                length(&short.below),
+                length(&short.above)
+            ),
+        }
+    }
 }
 
 /// **An angle that no least draft is asked at**: a right angle or more, less
@@ -131,6 +146,10 @@ impl<T: Real> std::error::Error for AskedDraft<T> {}
 
 /// **Whether each of `faces` leans from `pull` by at least `asked` at every
 /// point.** Of no faces it holds.
+///
+/// The body need not be finished, unlike [`crate::releases_along`]'s: which
+/// side of a face is solid is no part of a lean, and no point is asked
+/// whether the body holds it, which is what that one's `tol` is for.
 ///
 /// # Errors
 ///
@@ -160,10 +179,15 @@ pub fn least_draft<T: geom_brep::ScalarLanes>(
     };
     let mut open = None;
     let mut worst = None::<ShortFace<T>>;
+    let mut read_above = T::zero();
+    let quarter_over = T::from_f64(1.25);
     for &face in faces {
-        let why = match asked.of_face(body, face, band) {
-            Ok(Reading::Held) => continue,
+        // How far a face can fall behind, where that is no reason to read it.
+        let passed = worst.is_some().then(|| read_above * quarter_over);
+        let why = match asked.of_face(body, face, passed, band) {
+            Ok(Reading::Held | Reading::Passed) => continue,
             Ok(Reading::Short(found)) => {
+                read_above = read_above.max(found.short.above);
                 let more = |worst: &ShortFace<T>| {
                     (found.short.below - worst.short.below).structure_positive()
                 };
@@ -172,29 +196,39 @@ pub fn least_draft<T: geom_brep::ScalarLanes>(
                 }
                 continue;
             }
-            Ok(Reading::Open(short)) => DraftUndecided::Unsettled(short),
+            Ok(Reading::Open(short)) => {
+                read_above = read_above.max(short.above);
+                DraftUndecided::Unsettled(short)
+            }
             Err(why) => DraftUndecided::Unread(why),
         };
         open.get_or_insert((face, why));
     }
-    let shown = worst.filter(|found| {
-        matches!(
-            decide(LeastDraftRead::Short, Margin::of(found.short.below), band),
-            Ok(Sign::Positive)
-        )
-    });
-    Ok(match (shown, open) {
-        (Some(found), _) => LeastDraft::Short(found),
-        (None, Some((face, why))) => LeastDraft::NotDecided { face, why },
-        (None, None) => LeastDraft::Held,
+    let Some(found) = worst else {
+        return Ok(
+            open.map_or(LeastDraft::Held, |(face, why)| LeastDraft::NotDecided {
+                face,
+                why,
+            }),
+        );
+    };
+    let below = Margin::of(found.short.below);
+    Ok(match decide(LeastDraftRead::Short, below, band) {
+        Ok(Sign::Positive) => LeastDraft::Short(found),
+        _ => LeastDraft::NotDecided {
+            face: found.face,
+            why: DraftUndecided::Unsettled(found.short),
+        },
     })
 }
 
 /// How one face stands to the asked angle.
 enum Reading<T: Real> {
     Held,
+    /// It falls behind by no more than a face need, to be read from below.
+    Passed,
     Short(ShortFace<T>),
-    Open(WithinEnds<T>),
+    Open(Bracket<T>),
 }
 
 /// The pull, and the asked angle's sine and cosine.
@@ -212,7 +246,15 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
         self.sin * level - self.cos * lean
     }
 
-    fn of_face(&self, body: &Body<T>, face: FaceKey, band: Band) -> Result<Reading<T>, LeanUnread> {
+    /// Reads one face, from above alone where it falls behind by no more
+    /// than `passed`.
+    fn of_face(
+        &self,
+        body: &Body<T>,
+        face: FaceKey,
+        passed: Option<T>,
+        band: Band,
+    ) -> Result<Reading<T>, LeanUnread> {
         let view = body.face(face).ok_or(LeanUnread::NoSurface)?;
         let surface = view.surface().map_err(|_| LeanUnread::NoSurface)?;
         let shape = Shape::of(surface).ok_or(LeanUnread::Kind(surface.kind()))?;
@@ -227,6 +269,7 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
         let one_way = lowest.structure_positive() || (-most).structure_positive();
 
         let behind = self.behind(least).max(T::zero());
+        let longest = inside.longest(&cover, self.pull);
         let above = match &shape {
             Shape::Sphere { radius, .. } => {
                 let level = (T::one() - least.powi(2)).max(T::zero()).sqrt();
@@ -234,7 +277,7 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
                 let side = *radius * behind.powi(2) / ((T::one() + ahead) * self.cos);
                 if one_way { side } else { side + side }
             }
-            _ => behind * inside.longest(&cover, self.pull) / self.cos,
+            _ => behind * longest / self.cos,
         };
         if matches!(
             decide(LeastDraftRead::Held, Margin::of(above), band),
@@ -242,9 +285,22 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
         ) {
             return Ok(Reading::Held);
         }
+        if passed.is_some_and(|passed| !(above - passed).structure_positive()) {
+            return Ok(Reading::Passed);
+        }
+        let escalate = band.escalate_width().at::<T>();
+        if !(above - escalate).structure_positive() {
+            // It is short by no more than K·ε, so no point can show that it is.
+            return Ok(Reading::Open(Bracket {
+                below: T::zero(),
+                above,
+            }));
+        }
 
         let mut seen = Seen {
             asked: self,
+            inside: &inside,
+            longest,
             least: None,
             heights: None,
             below: T::zero(),
@@ -253,21 +309,21 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
             seen.point(spot);
         }
         for y in inside.sought(self.pull).chain(inside.sought(-self.pull)) {
-            let Some((spot, clear)) = inside.site(y) else {
+            let Some(spot) = shape.under(y) else {
                 continue;
             };
-            seen.site(&inside, &spot, clear);
+            seen.site(&spot);
             for y in self.beside(&shape, &spot).into_iter().flatten() {
-                if let Some((spot, clear)) = inside.site(y) {
-                    seen.site(&inside, &spot, clear);
+                if let Some(spot) = shape.under(y) {
+                    seen.site(&spot);
                 }
             }
         }
-        let short = WithinEnds {
+        let short = Bracket {
             below: seen.below,
             above: above.max(seen.below),
         };
-        let past = (short.below - band.escalate_width().at::<T>()).structure_positive();
+        let past = (short.below - escalate).structure_positive();
         Ok(match (seen.least, seen.heights) {
             (Some((at, sine)), Some((lo, hi))) if past => {
                 let tall = hi - lo;
@@ -277,7 +333,7 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
                     sine,
                     least: least.min(sine),
                     short,
-                    tall: WithinEnds {
+                    tall: Bracket {
                         below: tall,
                         above: self.tallest(&shape, &cover).max(tall),
                     },
@@ -357,6 +413,9 @@ impl<T: geom_brep::ScalarLanes> Asked<T> {
 /// What the points read of one face have shown.
 struct Seen<'a, T: Real> {
     asked: &'a Asked<T>,
+    inside: &'a Below<'a, T>,
+    /// The longest that a steepest line of the face can be.
+    longest: T,
     /// The point that leans the least, and its lean's sine.
     least: Option<(Point3<T>, T)>,
     /// The lowest and the highest along the pull that is certain to be short.
@@ -366,39 +425,74 @@ struct Seen<'a, T: Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> Seen<'_, T> {
-    /// Reads a point of the face. Gives by how much it is short, as
-    /// [`Asked::behind`], where it is.
-    fn point(&mut self, spot: &Spot<T>) -> Option<T> {
+    /// By how much a point is short, as [`Asked::behind`], with the sine of
+    /// its lean, where it is.
+    fn short(&self, spot: &Spot<T>) -> Option<(T, T)> {
         let lean = spot.normal.dot(self.asked.pull).abs();
         let behind = self.asked.behind(lean);
-        if !behind.structure_positive() {
-            return None;
-        }
-        if self
-            .least
-            .is_none_or(|(_, least)| (least - lean).structure_positive())
-        {
+        behind.structure_positive().then_some((behind, lean))
+    }
+
+    fn height(&self, spot: &Spot<T>) -> T {
+        (spot.at - Point3::origin()).dot(self.asked.pull)
+    }
+
+    /// Reads a point of the face.
+    fn point(&mut self, spot: &Spot<T>) {
+        let Some((_, lean)) = self.short(spot) else {
+            return;
+        };
+        if self.leans_less(lean) {
             self.least = Some((spot.at, lean));
         }
-        let height = (spot.at - Point3::origin()).dot(self.asked.pull);
+        let height = self.height(spot);
         self.heights = Some(self.heights.map_or((height, height), |(lo, hi)| {
             (lo.min(height), hi.max(height))
         }));
-        Some(behind)
     }
 
-    /// Reads a point inside the face, and the steepest line through it.
-    fn site(&mut self, inside: &Below<'_, T>, spot: &Spot<T>, clear: T) {
-        let Some(behind) = self.point(spot) else {
+    fn leans_less(&self, lean: T) -> bool {
+        self.least
+            .is_none_or(|(_, least)| (least - lean).structure_positive())
+    }
+
+    /// **Reads a point of the surface and the steepest line through it,
+    /// where the face holds it.** Whether it does is the costly question, so
+    /// it is asked of a point only where that would show more.
+    fn site(&mut self, spot: &Spot<T>) {
+        let Some((behind, lean)) = self.short(spot) else {
             return;
         };
-        for arms in inside.steepest_arms(spot, clear, self.asked.pull) {
+        let height = self.height(spot);
+        let farther = self.heights.is_none_or(|(lo, hi)| {
+            (lo - height).structure_positive() || (height - hi).structure_positive()
+        });
+        let more = |found: T| (found - self.below).structure_positive();
+        let below = if more(behind * self.longest / self.asked.cos) {
+            self.through(spot, behind)
+        } else {
+            T::zero()
+        };
+        if !(more(below) || farther || self.leans_less(lean)) || !self.inside.holds(spot.at) {
+            return;
+        }
+        self.point(spot);
+        self.below = self.below.max(below);
+    }
+
+    /// How far the steepest line through `spot`, a point inside the face,
+    /// falls behind, from below.
+    fn through(&self, spot: &Spot<T>, behind: T) -> T {
+        let clear = self.inside.clearance(spot.at);
+        let arms = self.inside.steepest_arms(spot, clear, self.asked.pull);
+        let each = arms.map(|arms| {
             let runs = arms.map(|(long, bends)| {
                 quotient(long * behind, behind + bends * long).map_or(T::zero(), |m| {
                     claimed(behind * m - T::from_f64(0.5) * bends * m.powi(2))
                 })
             });
-            self.below = self.below.max((runs[0] + runs[1]) / self.asked.cos);
-        }
+            (runs[0] + runs[1]) / self.asked.cos
+        });
+        each[0].max(each[1])
     }
 }

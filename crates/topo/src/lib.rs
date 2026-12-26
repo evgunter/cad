@@ -2189,7 +2189,7 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use least_draft::{
-    AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, WithinEnds, least_draft,
+    AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
 };
 pub use link::LinkRead;
 pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};

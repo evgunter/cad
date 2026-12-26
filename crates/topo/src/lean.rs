@@ -41,6 +41,8 @@
 //! the longest its steepest line can be, or the displacement at which the
 //! sine must have bent to zero, whichever is less.
 
+use std::collections::BTreeSet;
+
 use geom::cover::{Cover, ParamWindow, Site};
 use geom::{Curve3, Frame, Surface, SurfaceKind};
 use geom_core::{Band, Point3, Real, UnitVec3, Vec3, is_finite_length};
@@ -76,15 +78,19 @@ const RIM: usize = 16;
 // work-bound: construction — the length that the bound is read at is another, and the bound can be lower there as well as higher
 const BALLS: u32 = 8;
 
-/// **A face's run one way** (the module's "The run"), in metres, bounded
-/// from both sides. Zero is a face that nowhere leans that way.
+/// A number bounded from both sides.
 #[derive(Clone, Copy, Debug)]
-pub struct LeanRun<T> {
-    /// No more than it runs, and no nearer to it than the band needs.
+pub struct Bracket<T> {
+    /// No more than it.
     pub below: T,
-    /// No less than it runs.
+    /// No less than it.
     pub above: T,
 }
+
+/// **A face's run one way** (the module's "The run"), in metres. Zero is a
+/// face that nowhere leans that way, and the bound from below is no nearer
+/// to it than the band needs.
+pub type LeanRun<T> = Bracket<T>;
 
 /// **How a face leans against a pull**, each way. A face can run both
 /// ways, as a rod lying across the pull does.
@@ -161,7 +167,7 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
         let below = below.run(e, above);
         // Two roundings of one length may cross, and the face runs no less
         // than what bounds it from below.
-        LeanRun {
+        Bracket {
             below,
             above: above.max(below),
         }
@@ -406,13 +412,6 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
         quotient(long * off, wide).zip(quotient(self.cos * wide, off.powi(2)))
     }
 
-    /// The sine against `e` at a point, times its distance from the axis,
-    /// is the point's component along this, from the base.
-    fn scaled(&self, e: Vec3<T>) -> Vec3<T> {
-        off_axis(self.axis, e) * self.cos
-            - self.axis * (e.dot(self.axis) * self.sin.powi(2) / self.cos)
-    }
-
     /// The nearest to the axis and the farthest from it that a point
     /// between the heights `lo` and `hi` over the base is.
     fn off_between(&self, (lo, hi): (T, T)) -> (T, T) {
@@ -479,13 +478,12 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         };
         let mut curves = Vec::new();
         let mut edges = Vec::new();
-        let mut keys = Vec::new();
+        let mut keys = BTreeSet::new();
         for member in view.edges() {
             // A closed face's seam bounds it twice, and is one edge.
-            if keys.contains(&member.edge) {
+            if !keys.insert(member.edge) {
                 continue;
             }
-            keys.push(member.edge);
             let edge = body.proven_edge(member.edge);
             // cover-reader: refuses — an edge's cover bounds how near the
             // edge comes, and a looser one leaves more undecided.
@@ -588,12 +586,17 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// decided inside the face.
     pub(crate) fn site(&self, y: Point3<T>) -> Option<(Spot<T>, T)> {
         let spot = self.shape.under(y)?;
-        // cover-reader: refuses — a point that is not decided inside is no
-        // site, and a bound from below with fewer sites is lower.
-        (is_finite(spot.at) && inside_face(self.body, self.face, spot.at, self.band)).then(|| {
+        self.holds(spot.at).then(|| {
             let clear = self.clearance(spot.at);
             (spot, clear)
         })
+    }
+
+    /// Whether `x`, a point of the surface, is decided inside the face.
+    pub(crate) fn holds(&self, x: Point3<T>) -> bool {
+        // cover-reader: refuses — a point that is not decided inside is no
+        // site, and a bound from below with fewer sites is lower.
+        is_finite(x) && inside_face(self.body, self.face, x, self.band)
     }
 
     /// No more than the distance from `x`, on the edge `on`, to any other
@@ -608,7 +611,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     }
 
     /// No more than the distance from `x` to the face's boundary.
-    fn clearance(&self, x: Point3<T>) -> T {
+    pub(crate) fn clearance(&self, x: Point3<T>) -> T {
         self.edges
             .iter()
             .map(|side| side.cover.distance_range(&Site::Point(x)).0)
@@ -982,6 +985,85 @@ pub(crate) fn greatest<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **The sine against `e` on a cylinder or a cone**, `cos γ·(o·e) + (n·a)(a·e)`
+/// with `o` the way out from the axis `a`. The second part is one number on a
+/// nappe, and the first turns on the way round the axis alone: a point's
+/// distance from the axis is no part of either.
+struct RoundAxis<'r, T: Real> {
+    ruled: &'r Ruled<T>,
+    /// `e`'s part square to the axis, and how long it is.
+    over: Vec3<T>,
+    most: T,
+    /// `(a·e)·sin γ`.
+    tilt: T,
+}
+
+impl<'r, T: geom_brep::ScalarLanes> RoundAxis<'r, T> {
+    fn of(ruled: &'r Ruled<T>, e: Vec3<T>) -> Self {
+        let over = off_axis(ruled.axis, e);
+        Self {
+            ruled,
+            over,
+            most: over.norm(),
+            tilt: e.dot(ruled.axis) * ruled.sin,
+        }
+    }
+
+    /// The sine where `o·e` is `out`, on the nappe between the heights `lo`
+    /// and `hi` over the base, from above where they hold the apex.
+    fn sine(&self, out: T, (lo, hi): (T, T)) -> T {
+        let steady = if !self.ruled.cone {
+            T::zero()
+        } else if lo.structure_positive() {
+            -self.tilt
+        } else if (-hi).structure_positive() {
+            self.tilt
+        } else {
+            self.tilt.abs()
+        };
+        out * self.ruled.cos + steady
+    }
+
+    /// The sine at a point of the surface off its axis.
+    fn sine_at(&self, x: Point3<T>) -> Option<T> {
+        let from = x - self.ruled.base;
+        let height = from.dot(self.ruled.axis);
+        let (_, off) = self.ruled.off_between((height, height));
+        Some(self.sine(quotient(from.dot(self.over), off)?, (height, height)))
+    }
+
+    /// **The greatest sine over a region of the surface**, from above.
+    /// `middle` is a point of it.
+    ///
+    /// `o·e` is `w·e⊥` over the distance from the axis, both linear in the
+    /// point `w` on one nappe. So where the region's support along
+    /// `w·e⊥ − k·off` is `h`, `o·e` is no more than `k + h/off` anywhere on
+    /// it. That is read at the middle's own `o·e`, and once more at what the
+    /// first reading gives, which leaves of the spread of the distances no
+    /// more than its square.
+    fn sine_over(&self, region: &Cover<T>, middle: Point3<T>) -> T {
+        let ruled = self.ruled;
+        let heights = region.range_along(ruled.base, ruled.axis);
+        let (near, far) = ruled.off_between(heights);
+        let up = if (-heights.1).structure_positive() {
+            -T::one()
+        } else {
+            T::one()
+        };
+        let slope = ruled.axis * (up * ruled.sin / ruled.cos);
+        let past = |k: T| {
+            let h = region.support_from(ruled.base, self.over - slope * k) - ruled.radius * k;
+            Some(k + quotient(h, near)?.max(quotient(h, far)?))
+        };
+        let from = middle - ruled.base;
+        let height = from.dot(ruled.axis);
+        let (_, off) = ruled.off_between((height, height));
+        let first = quotient(from.dot(self.over), off).and_then(past);
+        let out = least(self.most, [first, first.and_then(past)]);
+        self.sine(out, heights)
+    }
+}
+
 /// The greatest sine against `e` on the edges of a face on a cylinder or a
 /// cone, from above. `None` where an edge is not bounded.
 fn greatest_on_edges<T: geom_brep::ScalarLanes>(
@@ -995,7 +1077,7 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
     if !outer_bounds(view) {
         return None;
     }
-    let scaled = ruled.scaled(e);
+    let round = RoundAxis::of(ruled, e);
     let mut most = None::<T>;
     let mut holds = |sine: T| {
         most = Some(most.map_or(sine, |most| most.max(sine)));
@@ -1010,10 +1092,7 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         // an apex and never crosses one, so a point inside it is off it.
         let straight = matches!(curve.carrier(), Curve3::Line(_));
         if straight {
-            let x = curve.carrier().eval(at(1, 2));
-            let height = (x - ruled.base).dot(ruled.axis);
-            let (_, off) = ruled.off_between((height, height));
-            if !holds(quotient((x - ruled.base).dot(scaled), off)?) {
+            if !holds(round.sine_at(curve.carrier().eval(at(1, 2)))?) {
                 return None;
             }
             continue;
@@ -1021,12 +1100,8 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         for k in 0..PIECES {
             let piece = ParamWindow::new(at(k, PIECES), at(k + 1, PIECES));
             let piece = curve.carrier().cover_over(piece).ok()?;
-            // The sine at a point is this over the point's distance from
-            // the axis, which is no less than the nearest one's and no more
-            // than the farthest's.
-            let (near, far) = ruled.off_between(piece.range_along(ruled.base, ruled.axis));
-            let most = piece.support_from(ruled.base, scaled);
-            if !holds(quotient(most, near)?.max(quotient(most, far)?)) {
+            let middle = curve.carrier().eval(at(2 * k + 1, 2 * PIECES));
+            if !holds(round.sine_over(&piece, middle)) {
                 return None;
             }
         }
