@@ -341,6 +341,48 @@ fn a_staple_as_high_as_its_seat_is_wide_rests_on_its_bar() {
     }
 }
 
+/// **A hook whose end runs by a plate's reflex corner rests on the plate.**
+/// The plate's top has a notch whose point stands in the hook's seat, in the
+/// band of the seat's edge or just past it. So the corner's faces see the
+/// seat's edge too near to place, or over no more than those few bands, where
+/// little reads clear. The hook's legs stand clear of the plate on either
+/// side, and its seat lies on the top.
+#[test]
+fn a_hook_whose_end_runs_by_a_reflex_corner_rests_on_its_plate() {
+    let down = sketch_from_axes(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        tol(),
+    );
+    let plan = [
+        (-2.0, -3.0),
+        (2.0, -3.0),
+        (2.0, 3.0),
+        (0.0, 1.0),
+        (-2.0, 3.0),
+    ];
+    let plan = plan.map(|(x, z)| (Point2::new(x, z), 0.0));
+    let plate = finished(prism_on(down, plan.to_vec(), 1.0, tol()));
+    for past in [-0.5, 0.0, 0.5, 20.0, 1e3] {
+        let hook = prism(
+            &[
+                (-3.0, -0.5),
+                (-2.5, -0.5),
+                (-2.5, 0.0),
+                (2.5, 0.0),
+                (2.5, -0.5),
+                (3.0, -0.5),
+                (3.0, 1.0),
+                (-3.0, 1.0),
+            ],
+            (-1.0, 1.0 + past * tol().eps()),
+        );
+        let found = assembled(&plate, &hook);
+        assert!(found.is_empty(), "{past} eps past the corner: {found:?}");
+    }
+}
+
 /// A pyramid on its tip at `(x, 1, 0)`, rising to `z = 1`.
 fn on_its_tip(x: f64) -> AtRestBody<f64> {
     use topo::test_support::meeting::{Pose, posed_pyramid};
@@ -368,13 +410,14 @@ fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
 #[test]
 fn a_pyramid_on_its_tip_near_the_centre_of_a_face_unites_clean() {
     let block = block::<f64>((0.0, 2.0), (0.0, 2.0), (-1.0, 0.0));
-    for off in [0.0, 1.5, 3.0, 1e6] {
-        let x = 1.0 + off * tol().eps();
+    let eps = tol().eps();
+    for off in [0.0, 1.5 * eps, 3.0 * eps, 0.1] {
+        let x = 1.0 + off;
         let pyramid = on_its_tip(x);
         let body = united(&block, &pyramid);
         let census = body.validate_pseudomanifold(body.records(), tol());
-        assert!(census.is_ok(), "{off} eps off the centre: {census:?}");
-        for beside in [20.0 * tol().eps(), 1e-3, 0.1] {
+        assert!(census.is_ok(), "{off:e} off the centre: {census:?}");
+        for beside in [20.0 * eps, 1e-3, 0.1] {
             let tooth = finished(brick(
                 (x + beside, x + beside + 0.1),
                 (0.9, 1.1),
@@ -384,7 +427,7 @@ fn a_pyramid_on_its_tip_near_the_centre_of_a_face_unites_clean() {
             let found = assembled(&block, &united(&pyramid, &tooth));
             assert!(
                 !found.is_empty(),
-                "{off} eps off the centre, a tooth {beside:e} beside the tip"
+                "{off:e} off the centre, a tooth {beside:e} beside the tip"
             );
         }
     }

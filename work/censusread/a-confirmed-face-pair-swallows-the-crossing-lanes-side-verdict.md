@@ -90,9 +90,7 @@ verdict by running under the pair. The vertex, edge–face and both
 edge–edge lanes go through it. The vertex–face and edge–face skips that
 asked the pair before running the lane now also ask that a seat parts the
 two (`Declared::parted_by_a_seat`): every face beside the pair's two, at
-the touch, is behind them. That is read once for each pair, off each
-solid's own shape, so the common seat costs no reading for each touch, and
-a drive's leaf logs the same decisions wherever the seat slides.
+the touch, is behind them.
 
 The I-profile through a slab, seated by four confirmed pairs, passed the
 census and is refused:
