@@ -260,7 +260,11 @@ fn a_ball_is_read_at_its_lowest_point() {
 /// A part of a ring, the circle of its section 0.3 in radius about height
 /// 1.5: its lowest circle is at 1.2, inside a wall, or `split` between two.
 fn ring(split: bool, turn: Revolution<f64>) -> Body<f64> {
-    let from = if split { -PI / 2.0 } else { PI / 2.0 };
+    ring_from(if split { -PI / 2.0 } else { PI / 2.0 }, turn)
+}
+
+/// [`ring`], its section's arcs begun at the angle `from`.
+fn ring_from(from: f64, turn: Revolution<f64>) -> Body<f64> {
     let outline = corners(&round((1.0, 1.5), 0.3, from));
     let body = revolved_about_y(outline, turn, tol());
     let up = turn_about([0.0; 3], [1.0, 0.0, 0.0], PI / 2.0);
@@ -390,6 +394,61 @@ fn edges_of(body: &Body<f64>, face: FaceKey) -> Vec<EdgeKey> {
         .collect()
 }
 
+/// **A ring holds its lowest point by the corner beside it only where it is
+/// decided to lean**: a whole ring, one corner beside its lowest point on
+/// record, whose rise from its lowest side to its highest is some ε. Within
+/// the band it touches along a circle, and the corner is a point of that
+/// (`circle_between`); in the band's gap whether it leans does not read; past
+/// it the lowest point is one, and the corner's (`crests_held`).
+///
+/// Mutant: no ring's lowest point is on record, red at the last two. One that
+/// does not ask whether the ring leans is not red: `circle_between` refuses the
+/// level ones by itself.
+#[test]
+fn a_ring_a_few_eps_off_level_is_not_held_by_a_corner() {
+    let eps = tol().eps();
+    let beside = 0.1 * eps.sqrt();
+    let level = ring_from(-PI / 2.0 + beside, Revolution::Full);
+    for (rise, clears) in [
+        (0.1, false),
+        (0.5, false),
+        (1.9, false),
+        (5.0, false),
+        (18.0, false),
+        (22.0, true),
+        (100.0, true),
+    ] {
+        let corner = (level.vertex_points())
+            .min_by(|a, b| a.1.z.total_cmp(&b.1.z))
+            .unwrap();
+        // The ring's lowest side is a little past the corner's azimuth.
+        let downhill = corner.1.y.atan2(corner.1.x) + beside;
+        let axis = [-downhill.sin(), downhill.cos(), 0.0];
+        let turn = turn_about([0.0; 3], axis, rise * eps / 2.0);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let ring = topo::transform_rigid(&level, &turn).unwrap();
+        let held = Record {
+            corners: vec![corner.0],
+            ..Record::default()
+        };
+        let walls = round_walls(&ring);
+        let (low, _) = lowest_of(&ring, walls[0]);
+        let refused = (walls.iter())
+            .filter(|&&w| !stands((&ring, w), low, &held))
+            .count();
+        assert_eq!(
+            refused == 0,
+            clears,
+            "a rise of {rise} ε: {refused} refused"
+        );
+        let off = Record::default();
+        assert!(
+            walls.iter().any(|&w| !stands((&ring, w), low, &off)),
+            "{rise}"
+        );
+    }
+}
+
 /// The lowest point of a torus wall's carrier, after its height.
 fn lowest_of(body: &Body<f64>, wall: FaceKey) -> (f64, Point3<f64>) {
     let Ok(surface @ Surface::Torus { frame, .. }) = body.face_surface(wall) else {
@@ -397,7 +456,9 @@ fn lowest_of(body: &Body<f64>, wall: FaceKey) -> (f64, Point3<f64>) {
     };
     let (major, minor) = surface.revolved_radii();
     let (up, axis) = (Vec3::new(0.0, 0.0, 1.0), frame.axis());
-    let across = up - axis * axis.z;
+    // `up` off the axis, with no `1 - axis.z²` to cancel where it hardly leans.
+    let level = axis.x * axis.x + axis.y * axis.y;
+    let across = Vec3::new(-axis.x * axis.z, -axis.y * axis.z, level);
     let core = frame.origin() - across * (major / across.norm());
     let at = core - up * minor;
     (at.z, at)

@@ -59,8 +59,8 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::k_stats::{BandSide, ShownBy, one_sided, sealed};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
+use geom_core::k_stats::{BandSide, one_sided, sealed};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, SizedPass};
 
 /// What the ray reads against an edge from one crossing's point.
 enum Passes<T> {
@@ -507,7 +507,7 @@ fn seed_is_past<T: geom::StoresFoot>(
             why,
         )
     };
-    past.answers(ShownBy::Positive).is_some()
+    past.answers(SizedPass::Positive).is_some()
 }
 
 /// Whether `read` is in band of an end of the span, or undecided against one.

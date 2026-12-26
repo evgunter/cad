@@ -138,10 +138,11 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, ShownBy, Unanswered, Value, Wanting, answered,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
     decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
 use geom_core::solved::{Reach, decide_lengthened};
@@ -740,6 +741,9 @@ impl<T: Decide> Foot<'_, T> {
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
+    ///
+    /// The gap is a value, and not a bound: its zero is the answer, that the
+    /// point is on the carrier, so at `Sym` its proof is what is asked for.
     fn gap_reading(&self, band: Band) -> Result<Decided, CarrierEscalation> {
         let reach = if super::one_foot::mutant("on-without-reach") {
             None
@@ -1663,9 +1667,9 @@ impl<T: Decide> Curve3<T> {
         let one_way = prove_one_sided(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
-            "a stretch not proved one way takes no foot",
+            "a proof: a stretch not proved one way takes no foot, and the kept piece's reading refuses",
         );
-        one_way.shows_positive()
+        one_way.prunes(SizedPass::Positive).is_some()
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1959,9 +1963,9 @@ impl<T: Decide> Curve3<T> {
         let moves = prove_one_sided(
             CarrierRead::Speed,
             Margin::of(hi.get()),
-            "the walk needs a bound shown positive, and refuses on this reading where it has none",
+            "a proof: the walk needs a bound shown positive, and refuses on this reading without one",
         );
-        if !moves.shows_positive() {
+        if moves.prunes(SizedPass::Positive).is_none() {
             // A bound that an enclosure leaves undecided is no limit at
             // every member, which the refusal alone would say.
             let _ = moves.rests();
@@ -1971,6 +1975,8 @@ impl<T: Decide> Curve3<T> {
             Clear::Point => (CarrierRead::PieceClear, None),
             Clear::Ball(radius) => (CarrierRead::PieceClearBy, Some(radius)),
         };
+        // The reaches that some members stop at and the box does not.
+        let mut parted = Wanting::default();
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let floor = p.gap - p.reach;
@@ -1978,9 +1984,10 @@ impl<T: Decide> Curve3<T> {
                     row,
                     Margin::of(radius.map_or(floor, |radius| floor - radius)),
                     band,
-                    "a piece not shown clear is halved, or is where the walk stops",
+                    "a proof: a member's piece past the band has both its halves past it, and a \
+                     walk that stops at one not shown so rests on it",
                 );
-                if clear.shows_positive() {
+                if clear.prunes(SizedPass::Positive).is_some() {
                     return PieceStep::Settled;
                 }
                 let reach = one_sided(
@@ -1995,12 +2002,13 @@ impl<T: Decide> Curve3<T> {
                 // The walk stops on a reach within the band, and one that is not
                 // shown so is halved, which may clear it: a box that straddles
                 // holds members that stop where it goes on.
-                if reach.answers(ShownBy::NonPositive).is_some() {
+                if (reach.answers_among(SizedPass::NonPositive, &mut parted)).is_some() {
                     return PieceStep::Stop((p, clear));
                 }
                 PieceStep::HalveWanting(want)
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
+        let _ = parted.rests();
         Ok(match near {
             Some((piece, clear)) => (Clearance::Near(clear.rests()), Some(kept(piece))),
             None => {
@@ -2141,3 +2149,7 @@ fn one_member<T: Decide>() -> bool {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod members_rows;
