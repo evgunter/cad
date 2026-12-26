@@ -70,7 +70,7 @@ geom_core::decisions! {
 
 /// How many times a kept cell is quartered at most. It stands behind the
 /// band's own floor and a box's width
-/// ([`crate::spline_trim::Size::spent`]): it is met first only where a
+/// ([`crate::spline_trim::Size::may_stop`]): it is met first only where a
 /// chart is some `2⁴⁸` half bands across. Either stop, and
 /// [`CELL_VISITS`], leaves the reading unsettled with no word of which: its
 /// callers hold one `None` for a reading that stopped on no decision in
@@ -349,8 +349,9 @@ fn carrier_walk<T: Decide<Value = T>>(
         let size = cell.size();
         // A cell no wider than the band is not placed, a bound on the
         // work: its window's way out is no longer than the cell, so its
-        // placement could read nothing but near.
-        let placeable = size.extent > band.escalate();
+        // placement could read nothing but near. Over a box, one that is no
+        // wider at some member: that member's walk does not place it.
+        let placeable = size.least > band.escalate();
         let inside = known.or_else(|| {
             if !placeable {
                 return None;
@@ -398,7 +399,7 @@ fn carrier_walk<T: Decide<Value = T>>(
             Ok(_) => {}
             Err(diag) => keep(&mut pending, Some(diag.erased())),
         }
-        if depth == CELL_DEPTH || size.spent(band.zero() * 0.5) {
+        if depth == CELL_DEPTH || size.may_stop(band.zero() * 0.5) {
             leaf = true;
             open |= inside != Some(false);
             continue;
@@ -423,8 +424,10 @@ const BALL_VISITS: usize = 1 << 10;
 /// wholly outside the face's `trim`.
 ///
 /// `true` is a proof and `false` is none. A cell neither shows is
-/// quartered to half the ball's radius and no further, so what the
-/// walk costs goes by the ball and not by the band; one left there, or
+/// quartered to half the ball's radius and the band past it, and no
+/// further, so what the walk costs goes by the ball. Over a box it is
+/// quartered to where some member's walk may stop, at that member's own cell
+/// and radius ([`crate::spline_trim::Size::may_stop`]). One left there, or
 /// the visits spent, is `false`. The carrier is not placed: whether `c`
 /// is on it is no question about the face. A caller refuses on `false`,
 /// so what the cells were quartered for want of is on the record then
@@ -435,10 +438,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
-    // The ball's largest radius at any member: where the walk stops, and
-    // no part of a reading.
+    // The ball's largest radius at any member, whose walk stops first: where
+    // the walk stops, and no part of a reading.
     let most = r.structure_ends().map_or(f64::NAN, geom_core::Ends::hi);
-    let least = (most + band.escalate()) / 2.0;
+    let floor = (most + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
@@ -461,7 +464,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
         if matches!(trim.place(cells, cell.rect, band), Side::Out) {
             continue;
         }
-        if least.is_nan() || cell.size().spent(least) {
+        if cell.size().may_stop(floor) {
             wanting.rests();
             return false;
         }

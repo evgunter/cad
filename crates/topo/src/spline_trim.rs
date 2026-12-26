@@ -222,37 +222,52 @@ pub(crate) enum Cut {
     At(f64),
 }
 
-/// **How large a cell is** ([`Patch::size`]).
+/// **How large a cell is, at every member of a box** ([`Patch::size`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Size {
-    /// The diagonal of its control net's box: no member's cell is larger.
-    pub(crate) extent: f64,
-    /// Its widest coordinate's enclosure, zero at a point scalar: what no
-    /// quartering takes the diagonal below.
-    pub(crate) width: f64,
+    /// The diagonal of the box that holds its control net at every member: no
+    /// member's cell is larger.
+    pub(crate) most: f64,
+    /// No member's cell is smaller. Each end of that box along an axis is an
+    /// end of one coordinate's enclosure, which a member's own net comes within
+    /// the enclosure of, so a side of a member's box is shorter by two of the
+    /// widest enclosure at most, and the diagonal by `√3` times that. At a
+    /// point scalar it is the cell's own size, to the bit.
+    pub(crate) least: f64,
 }
 
 impl Size {
-    /// **Whether quartering the cell on is of no use to a walk that goes
-    /// down to `least`**: it is that small, or its size has no value, or
-    /// it is within [`SPENT`] of the width its box gives it.
+    /// The size of a cell whose net's box has the diagonal `most`, its widest
+    /// coordinate's enclosure `width`.
+    fn over(most: f64, width: f64) -> Self {
+        // Sixteen roundings are more than the diagonal's own and these.
+        let least = if width == 0.0 {
+            most
+        } else {
+            most * (1.0 - 16.0 * f64::EPSILON) - 2.0 * 3f64.sqrt() * width
+        };
+        Self { most, least }
+    }
+
+    /// **Whether some member's walk may stop at this cell**, where a walk
+    /// quarters a cell until its size is `floor` or less, or it has none. Over a
+    /// box the walk stops where one member's may: gone on, it would answer off
+    /// cells that this member never reads.
     ///
-    /// This says nothing of where the cell lies. A walk leaves a spent
-    /// cell as it stands, unread unless it was already placed, and never
-    /// answers off it that nothing is there.
-    pub(crate) fn spent(self, least: f64) -> bool {
-        self.extent.is_nan() || self.extent <= least || self.extent <= SPENT * self.width
+    /// It also ends the walk over a box, whose cells narrow no further than
+    /// their coordinates' enclosures.
+    ///
+    /// This says nothing of where the cell lies. A walk leaves such a cell as
+    /// it stands, unread unless it was already placed, and never answers off it
+    /// that nothing is there.
+    pub(crate) fn may_stop(self, floor: f64) -> bool {
+        // A size with no value compares false.
+        !matches!(
+            self.least.partial_cmp(&floor),
+            Some(core::cmp::Ordering::Greater)
+        )
     }
 }
-
-/// How many times its widest coordinate's enclosure a cell is quartered
-/// down to ([`Size::spent`]). A quartering halves the cell and takes it no
-/// lower than that enclosure, so from twice it the next is the last that
-/// can gain. Measured: at 1 the slowest of 90 readings of a wall took 11 s
-/// and not 0.15 s, for the same answers, and 4 costs as 2 does and leaves a
-/// box more unread
-/// (`work/attempts/a-spline-walls-cells-have-no-size-over-a-box.md`).
-const SPENT: f64 = 2.0;
 
 /// **One Bézier cell of a chart**: its parameter rectangle and its
 /// control net in homogeneous form about `centre`, row-major in `u`
@@ -308,37 +323,30 @@ impl<T: Decide<Value = T>> Patch<T> {
         Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
-    /// **The cell's size** ([`Size`]): the diagonal of the box that holds
-    /// the control points' enclosures, and the widest of those. Each
-    /// member of a box has its coordinates in their enclosures
-    /// ([`SpanLocate::structure_ends`]), so its cell is no larger; at a
-    /// point scalar the ends are the value and the diagonal is the cell's
-    /// own. NaN where a coordinate has no value.
+    /// **The cell's size** ([`Size`]), read off the ends of its control
+    /// points' enclosures, which hold each member's
+    /// ([`SpanLocate::structure_ends`]). At a point scalar the ends are the
+    /// value, and the size is the diagonal of the net's box. NaN where a
+    /// coordinate has no value.
     ///
-    /// The diagonal is rounded to nearest, so it can fall short by a
-    /// rounding. That proves nothing false: a walk asks the size only
-    /// whether to place a cell and whether to quarter it on
-    /// ([`Size::spent`]), and one read too small is left unread the sooner.
+    /// The diagonal is rounded to nearest, at a member too. That proves nothing
+    /// false: a walk asks the size only whether to place a cell and whether to
+    /// quarter it on.
     pub(crate) fn size(&self) -> Size {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         let mut width = 0.0_f64;
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
                 let Some(ends) = x.structure_ends() else {
-                    return Size {
-                        extent: f64::NAN,
-                        width,
-                    };
+                    return Size::over(f64::NAN, width);
                 };
                 lo[k] = lo[k].min(ends.lo());
                 hi[k] = hi[k].max(ends.hi());
                 width = width.max(ends.width());
             }
         }
-        Size {
-            extent: (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt(),
-            width,
-        }
+        let most = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
+        Size::over(most, width)
     }
 
     /// The cell split at `cut` of its `u` range (`along_u`) or its `v`

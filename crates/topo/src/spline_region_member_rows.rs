@@ -33,13 +33,16 @@ fn knots(degree: usize, inner: &[f64]) -> KnotVector {
     KnotVector::clamped(all.collect(), degree).unwrap()
 }
 
+/// The lowest height of any [`wall`].
+const LEVEL: f64 = 10.0;
+
 /// A wall over the unit square of `x` and `y`: level, twisted, curved and
-/// rational, or creased. Its heights alone lie past 9, which is how
-/// [`moved`] tells them.
+/// rational, or creased. Its heights alone reach [`LEVEL`], which is how
+/// [`moved`] tells them from the rest of its numbers.
 fn wall(which: usize) -> NurbsSurface<f64> {
     let bent = vec![[10.0, 10.1], [10.3, 10.2], [10.1, 10.6]];
     let (ku, heights, weights) = match which {
-        0 => (knots(1, &[]), vec![[10.0; 2]; 2], vec![1.0; 4]),
+        0 => (knots(1, &[]), vec![[LEVEL; 2]; 2], vec![1.0; 4]),
         1 => (
             knots(1, &[]),
             vec![[10.0, 10.0], [10.0, 10.6]],
@@ -60,11 +63,17 @@ fn wall(which: usize) -> NurbsSurface<f64> {
     NurbsSurface::new(ku, knots(1, &[]), control, weights).unwrap()
 }
 
-/// [`wall`] raised by `p`, whole or at its one corner past 10.55.
+/// [`wall`] raised by `p`, whole or at its one highest corner.
 fn moved<S: Decide<Value = S>>((which, whole): (usize, bool), p: S) -> NurbsSurface<S> {
-    let above = if whole { 9.0 } else { 10.55 };
-    wall(which).fixture_at(|x: f64| {
-        if x > above {
+    let still = wall(which);
+    let highest = still
+        .control_points()
+        .iter()
+        .map(|c| c.z)
+        .fold(LEVEL, f64::max);
+    let from = if whole { LEVEL } else { highest };
+    still.fixture_at(|x: f64| {
+        if x >= from {
             S::from_f64(x) + p
         } else {
             S::from_f64(x)
@@ -122,23 +131,26 @@ fn spot(draw: &mut Draw, tol: Tol) -> (f64, f64) {
     (u, 0.35 + 0.3 * share(draw))
 }
 
-/// Half a box's width: every other box ends just before or just past the
-/// first turn of `member` between it and four times that, where it has one.
+/// Half a box's width, and whether the box ends at a turn: every other one
+/// ends just before or just past the first turn of `member` between it and four
+/// times that, on either side, where it has one.
 fn reach<O: PartialEq>(
     n: usize,
     draw: &mut Draw,
     tol: Tol,
     member: impl Fn(f64) -> Option<O>,
-) -> f64 {
+) -> (f64, bool) {
     if n % 2 == 1 {
-        return draw.half(tol).min(1e-3);
+        return (draw.half(tol).min(1e-3), false);
     }
     let half = draw.pick(&[0.6, 3.0, 12.0, 40.0]) * tol.eps();
-    let (mut held, mut past, first) = (0.0, 4.0 * half, member(0.0));
-    if member(past) == first {
-        return half;
-    }
-    while past - held > 1e-6 * tol.eps() {
+    let first = member(0.0);
+    let far = [4.0 * half, -4.0 * half];
+    let Some(mut past) = far.into_iter().find(|&p| member(p) != first) else {
+        return (half, false);
+    };
+    let mut held = 0.0;
+    while (past - held).abs() > 1e-6 * tol.eps() {
         let mid = 0.5 * (held + past);
         if member(mid) == first {
             held = mid;
@@ -146,41 +158,35 @@ fn reach<O: PartialEq>(
             past = mid;
         }
     }
-    draw.pick(&[held, past])
-}
-
-/// **Every member answers as its box does**, one that answers nothing counted
-/// against it. A member may leave another record, of a cell more or fewer,
-/// and a leaf then parts on it
-/// (`work/attempts/a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64.md`).
-#[track_caller]
-fn agrees(tally: &Tally, least: usize, what: &str) {
-    assert!(tally.answered >= least, "{what}: {tally:?}");
-    assert_eq!((tally.wrong, tally.refused), (0, 0), "{what}: {tally:?}");
+    (draw.pick(&[held, past]).abs(), true)
 }
 
 /// **A box that places a point off a moving wall, on it or beside its trim
 /// has every member place it so** ([`super::carrier_walk`]), a member that
-/// is unsettled counted against it.
+/// is unsettled counted against it. A member may leave another record, of a
+/// cell more or fewer, and a leaf then parts on it
+/// (`work/attempts/a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64.md`).
 #[test]
 fn a_moving_wall_places_a_point_as_every_member_does() {
     let tol = Tol::witness();
     let mut draw = Draw(0x10f7_0001);
-    let mut tally = Tally::default();
+    let (mut tally, mut turned) = (Tally::default(), 0);
     for moves in MOVES {
         for n in 0..test_utils::fuzz::scaled(12) {
             let (u, v) = spot(&mut draw, tol);
             let s = wall(moves.0).eval(u, v);
             let q = [s.x, s.y, s.z + draw.near(tol)];
             let member = |p: f64| placed(moves, p, q);
-            let half = reach(n, &mut draw, tol, member);
+            let (half, turns) = reach(n, &mut draw, tol, member);
+            turned += usize::from(turns);
             let over = |p: Interval| placed(moves, p, q);
             trial(&mut tally, (half, tol), over, member, || {
                 format!("{moves:?} at {q:?} ±{half:e}")
             });
         }
     }
-    agrees(&tally, 20, "a moving wall");
+    tally.answers_alike("a moving wall", 20);
+    assert!(turned >= 20, "{turned} boxes end at a turn");
 }
 
 /// **A ball shown clear of a moving wall is clear of every member's**
@@ -191,7 +197,7 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
 fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
     let tol = Tol::witness();
     let mut draw = Draw(0x10f7_0002);
-    let (mut tally, mut wide) = (Tally::default(), 0);
+    let (mut tally, mut wide, mut turned) = (Tally::default(), 0, 0);
     for moves in MOVES {
         for n in 0..test_utils::fuzz::scaled(40) {
             let (u, v) = spot(&mut draw, tol);
@@ -203,7 +209,8 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
             let off = draw.pick(&[-1.0, 1.0]) * r + draw.near(tol);
             let q = [s.x, s.y, s.z + off];
             let member = |p: f64| clear(moves, p, q, r + grows * p.abs());
-            let half = reach(n, &mut draw, tol, member);
+            let (half, turns) = reach(n, &mut draw, tol, member);
+            turned += usize::from(turns);
             let over = |p: Interval| {
                 let ball = Interval::from_bounds(r, r + grows * half);
                 let got = clear(moves, p, q, ball);
@@ -226,20 +233,78 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
             }
         }
     }
-    agrees(&tally, 60, "a ball beside a moving wall");
+    tally.answers_alike("a ball beside a moving wall", 60);
+    assert!(turned >= 60, "{turned} boxes end at a turn");
     assert!(wide >= 20, "{wide} boxes wider than the tolerance");
 }
 
+/// **A ball that a member's walk stops short of showing clear is not shown
+/// clear over its box** ([`super::none_within`]): balls a little farther from a
+/// point of the wall than their radius, that radius drawn where the walk stops
+/// at a cell some levels down, `2·size − Kε`, within the box of it. A member
+/// whose cell is the smaller, or whose ball is the larger, stops there, where
+/// the box's own cell is wide enough to quarter on.
+///
+/// Red where the walk stops on the largest size a member's cell can have, or on
+/// the ball's smallest radius.
+#[test]
+fn a_ball_whose_walk_stops_within_the_box_holds_its_members() {
+    let tol = Tol::witness();
+    let past = band(tol).escalate();
+    let mut draw = Draw(0x10f7_0003);
+    let share = |draw: &mut Draw| f64::from((draw.word() % 100_003) as u32) / 100_003.0;
+    let (mut tally, mut stops) = (Tally::default(), 0);
+    for moves in MOVES {
+        for n in 0..test_utils::fuzz::scaled(200) {
+            let mut cells = bezier_cells(&moved(moves, 0.0_f64)).unwrap();
+            let mut cell = cells.swap_remove((draw.word() % cells.len() as u64) as usize);
+            for _ in 0..draw.pick(&[1, 2, 3, 4, 5]) {
+                let ((a, b), (c, d)) = cell.quartered();
+                let four = [a, b, c, d];
+                cell = four.into_iter().nth((draw.word() % 4) as usize).unwrap();
+            }
+            let half = draw.pick(&[0.6, 10.0, 1e3, 1e4]) * tol.eps();
+            let grows = f64::from(u8::from(n % 2 == 1));
+            let by = (2.0 * share(&mut draw) - 1.0) * half;
+            let r = 2.0 * cell.size().most - past + by;
+            let (u, v) = cell.rect.centre();
+            let s = wall(moves.0).eval(u, v);
+            let way = [(); 3].map(|()| 2.0 * share(&mut draw) - 1.0);
+            let long = way.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let far = r * (1.0 + 0.5 * share(&mut draw)) / long;
+            let q = [s.x + way[0] * far, s.y + way[1] * far, s.z + way[2] * far];
+            let member = |p: f64| clear(moves, p, q, r + grows * p);
+            stops += usize::from(member(-half) != member(half));
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    clear(
+                        moves,
+                        p,
+                        q,
+                        Interval::from_f64(r) + Interval::from_f64(grows) * p,
+                    )
+                },
+                member,
+                || format!("{moves:?} at {q:?} within {r:e} (grows {grows}) ±{half:e}"),
+            );
+        }
+    }
+    tally.answers_alike("a ball at a cell's stop", 100);
+    assert!(stops >= 20, "{stops} boxes whose ends part");
+}
+
 /// The least distance from `q` to a grid on the trimmed `chart` and to its
-/// point at `at`, brought into the trim.
-fn nearest(chart: &NurbsSurface<f64>, at: (f64, f64), q: [f64; 3]) -> f64 {
+/// point at `uv`, brought into the trim.
+fn nearest(chart: &NurbsSurface<f64>, uv: (f64, f64), q: [f64; 3]) -> f64 {
     let [(u0, u1), (v0, v1)] = TRIM;
     let share = |i: u32| f64::from(i) / 30.0;
     (0..=30)
         .flat_map(|i| (0..=30).map(move |j| (i, j)))
         .map(|(i, j)| (u0 + (u1 - u0) * share(i), v0 + (v1 - v0) * share(j)))
-        .chain([(at.0.clamp(u0, u1), at.1.clamp(v0, v1))])
-        .map(|(u, v)| (chart.eval(u, v) - self::at(q)).norm())
+        .chain([(uv.0.clamp(u0, u1), uv.1.clamp(v0, v1))])
+        .map(|(u, v)| (chart.eval(u, v) - at(q)).norm())
         .fold(f64::INFINITY, f64::min)
 }
 
@@ -274,8 +339,7 @@ fn a_wall_is_read_over_a_box() {
 }
 
 /// **At a point scalar a cell's size is its value's, to the bit**
-/// ([`Patch::size`]): the diagonal of its control points' box, and no
-/// width, at `f64` and at a dual's value view, for cells quartered down
+/// ([`Patch::size`]): the diagonal of its control points' box, at `f64` and at a dual's value view, for cells quartered down
 /// six levels.
 #[test]
 fn a_cells_size_at_a_point_scalar_is_its_values() {
@@ -300,12 +364,48 @@ fn a_cells_size_at_a_point_scalar_is_its_values() {
                 let (a, b, own) = (a.size(), b.size(), diagonal(a));
                 for size in [a, b] {
                     let what = format!("wall {which} depth {depth}");
-                    assert_eq!(size.extent.to_bits(), own.to_bits(), "{what}");
-                    assert_eq!(size.width.to_bits(), 0.0_f64.to_bits(), "{what}");
+                    assert_eq!(size.most.to_bits(), own.to_bits(), "{what}");
+                    assert_eq!(size.least.to_bits(), own.to_bits(), "{what}");
                 }
             }
             plain = plain.iter().map(|c| c.quartered().1.0).collect();
             viewed = viewed.iter().map(|c| c.quartered().1.0).collect();
+        }
+    }
+}
+
+/// **Over a box a cell's size holds every member's** ([`Patch::size`]), its
+/// greatest and its least: for cells quartered down eight levels, of walls that
+/// move by up to a tenth.
+#[test]
+fn a_cells_size_over_a_box_holds_its_members() {
+    let mut draw = Draw(0x10f7_0004);
+    for moves in MOVES {
+        for half in [1e-9, 1e-6, 1e-3, 0.1] {
+            let first = |cells: Option<Vec<Patch<f64>>>| cells.unwrap().swap_remove(0);
+            let over = moved(moves, Interval::from_bounds(-half, half));
+            let mut wide = bezier_cells(&over).unwrap().swap_remove(0);
+            let at = [-half, -0.37 * half, 0.0, half];
+            let mut ones = at.map(|p| first(bezier_cells(&moved(moves, p))));
+            for depth in 0..8 {
+                let size = wide.size();
+                for (one, p) in ones.iter().zip(at) {
+                    let own = one.size().most;
+                    // Each diagonal is rounded.
+                    let slack = 4.0 * f64::EPSILON * own;
+                    assert!(
+                        size.least <= own && own <= size.most + slack,
+                        "{moves:?} ±{half:e} depth {depth}: {own:e} at {p:e}, {size:?}"
+                    );
+                }
+                let quarter = (draw.word() % 4) as usize;
+                fn take<S: Decide<Value = S>>(cell: &Patch<S>, quarter: usize) -> Patch<S> {
+                    let ((a, b), (c, d)) = cell.quartered();
+                    [a, b, c, d].into_iter().nth(quarter).unwrap()
+                }
+                wide = take(&wide, quarter);
+                ones = ones.each_ref().map(|one| take(one, quarter));
+            }
         }
     }
 }

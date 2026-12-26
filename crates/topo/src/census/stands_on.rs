@@ -700,8 +700,7 @@ fn rises<T: Decide<Value = T>>(
             lows.push(height);
             continue;
         }
-        let extent = cell.patch.extent();
-        if extent.is_nan() || extent <= band.escalate() {
+        if cell.patch.size().may_stop(band.escalate()) {
             wanting.rests();
             return None;
         }

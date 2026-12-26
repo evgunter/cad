@@ -2723,7 +2723,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
 
 /// **A cell with a coordinate of no value is a leaf of the walk**
 /// ([`super::Patch::size`], [`super::Patch::floor`]): its floor is the
-/// poison and its extent NaN, so the carrier walk stops on it rather than
+/// poison and its size NaN, so the carrier walk stops on it rather than
 /// quartering it to its depth cap.
 #[test]
 fn a_cell_with_a_coordinate_of_no_value_is_a_leaf() {
@@ -2747,9 +2747,9 @@ fn a_cell_with_a_coordinate_of_no_value_is_a_leaf() {
         "the floor is the poison"
     );
     assert!(
-        cell.size().extent.is_nan(),
-        "the extent is NaN: {}",
-        cell.size().extent
+        cell.size().most.is_nan(),
+        "the size is NaN: {}",
+        cell.size().most
     );
 }
 
