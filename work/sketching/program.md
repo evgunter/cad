@@ -8,7 +8,7 @@ group: kernel/sketch
 prefix: sketching/
 tag: (SKETCHING orchestrator)
 paths: [crates/viewer/src/sketch.rs, docs/PATHS-DESIGN.md]
-keep_out: [the profile lattice and its editor belong to PROFILE SMOOTH SELFREF FACELOOP and REPEAT and to the viewer programs - this track decides what a constrained sketch is and touches their files only once that is ruled, docs/PATHS-DESIGN.md is a RATIFIED page]
+keep_out: [the profile lattice and its editor belong to PROFILE SELFREF FACELOOP and REPEAT and to the viewer programs - this track decides what a constrained sketch is and touches their files only once that is ruled, docs/PATHS-DESIGN.md is a RATIFIED page]
 ---
 
 **A person cannot sketch by constraints.** A profile is a chain of steps

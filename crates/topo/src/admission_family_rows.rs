@@ -29,7 +29,7 @@ fn band() -> geom_core::Band {
 
 /// The box the session-box door reads at the run's tolerance, and the
 /// floor read at it ([`Floor`]).
-fn floor() -> Floor {
+pub(crate) fn floor() -> Floor {
     let b = band();
     let reach = rounding_reach(b.zero(), b.k());
     Floor {
@@ -42,15 +42,15 @@ fn floor() -> Floor {
 
 /// The session-box door's own predicate, at the run's band: the draws'
 /// stored points pass it ([`test_utils::admission::Admits`]).
-fn admits(p: [f64; 3], radii: f64) -> bool {
+pub(crate) fn admits(p: [f64; 3], radii: f64) -> bool {
     geom_brep::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
-fn point<T: Real>(v: V) -> Point3<T> {
+pub(crate) fn point<T: Real>(v: V) -> Point3<T> {
     Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
 }
 
-fn vector<T: Real>(v: V) -> Vec3<T> {
+pub(crate) fn vector<T: Real>(v: V) -> Vec3<T> {
     Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
 }
 

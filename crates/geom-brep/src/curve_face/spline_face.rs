@@ -89,10 +89,13 @@ use core::num::NonZeroUsize;
 
 use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::{Wanting, one_sided};
-use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
+use geom_core::solved::{
+    Admitted, CandidateBound, Checked, Reach, Unadmitted, decide_admit, decide_reaching,
+};
 use geom_core::spline::Knots;
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
@@ -177,7 +180,7 @@ pub struct ChartMeeting<T: Real> {
     /// What that check bounded: along, the span's length over the box
     /// the walk proved the meeting the one solution of, which every
     /// parameter the meeting could be stored at lies in.
-    pub reach: Reach,
+    pub bound: CandidateBound,
     /// The chart point, `(u, v)`: the place the meeting was read at, an
     /// `f64` beside the stored `t` (`geom-core` README, DL5.2: a place
     /// is never a `T`).
@@ -621,10 +624,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             SplineFaceRead::PastTheEnd,
             Margin::of(gap),
             band,
-            "a box not shown past the end is refused as one inside the span is",
+            "a proof: a box not shown past the end is refused, as one inside the span is",
         );
         wanting.note(&past);
-        past.shows_positive()
+        past.prunes(SizedPass::Positive).is_some()
     }
 
     /// The state of the span's end at the parameter `end`: `end` and the
@@ -704,10 +707,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                         SplineFaceRead::AtTheEnd,
                         Margin::of(Interval::from_bounds(0.0, r)),
                         band,
-                        "a box not shown to be an end's is read as any box is",
+                        ENDS,
                     );
                     wanting.note(&at);
-                    at.shows() == Some(Sign::Zero)
+                    at.prunes(SizedPass::Zero).is_some()
                 })
         })
     }
@@ -891,9 +894,9 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 SplineFaceRead::AtTheEnd,
                 Margin::of(Interval::from_bounds(0.0, far)),
                 band,
-                "with no sector shown, the walk reads past the end instead",
+                ENDS,
             );
-            if at.shows() == Some(Sign::Zero) {
+            if at.prunes(SizedPass::Zero).is_some() {
                 return Some(x);
             }
             lack(lacked, x, |wanting| wanting.note(&at));
@@ -909,6 +912,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             .fold((0, f64::NEG_INFINITY), |a, b| if b.1 > a.1 { b } else { a })
     }
 }
+
+/// Why a box not shown to be an end's is read as any box is.
+const ENDS: &str = "a proof: a member's solutions there are the end's, and one isolated instead is \
+                    placed against that end by a decision that holds them";
 
 /// Adds what `note` notes to `lacked` as the box `x`'s, where it notes
 /// anything.
@@ -1119,9 +1126,9 @@ pub fn isolate<T: CertifiedBounds>(
             SplineFaceRead::PastTheBand,
             Margin::of(norm(f)),
             band,
-            "a box not shown clear is proved to hold one solution, cut, or refused",
+            "a proof: a member's box past the band has every part past it, and holds no solution",
         );
-        if clear.shows_positive() {
+        if clear.prunes(SizedPass::Positive).is_some() {
             return Step::Settled;
         }
         // A box touching a crease carries no proof, so it is cut on to the
@@ -1349,8 +1356,10 @@ impl geom_core::solved::Encloses for MeetingBox {
 
     /// The span's length over the box: its speed times its width, rounded
     /// outward.
-    fn length(&self) -> f64 {
-        certified_hi(exact(self.speed) * (exact(self.within.1) - exact(self.within.0)))
+    fn length(&self) -> Option<f64> {
+        Some(certified_hi(
+            exact(self.speed) * (exact(self.within.1) - exact(self.within.0)),
+        ))
     }
 }
 
@@ -1410,7 +1419,7 @@ pub fn settle<T: geom_core::Certifies>(
     band: Band,
 ) -> Result<Vec<ChartMeeting<T>>, SplineFaceRefusal> {
     let (a, b) = isolated.span;
-    let gap_as = |row, p: Point3<T>, q: Point3<T>, reach: f64| {
+    let gap_as = |row, p: Point3<T>, q: Point3<T>, reach: Option<Reach>| {
         decide_reaching(row, Margin::of((p - q).norm()), reach, band)
             .map_err(SplineFaceRefusal::Escalated)
     };
@@ -1431,8 +1440,8 @@ pub fn settle<T: geom_core::Certifies>(
                     SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE)
                 })
             })?;
-        let (t, reach) = t.into_parts();
-        let along = reach.along();
+        let (t, bound) = t.into_parts();
+        let along = bound.along();
         let mut at_end = false;
         for end in ends {
             at_end |= gap_as(SplineFaceRead::RootAtEnd, point, end, along)? == Sign::Zero;
@@ -1445,14 +1454,14 @@ pub fn settle<T: geom_core::Certifies>(
                 SplineFaceRead::RootsApart,
                 point,
                 before.point,
-                along + before.reach.along(),
+                Reach::both(along, before.bound.along()),
             )? == Sign::Zero
         {
             return Err(Unsettled::Tangency.into());
         }
         out.push(ChartMeeting {
             t,
-            reach,
+            bound,
             uv: (um, vm),
             point,
         });

@@ -43,7 +43,12 @@ fn dome(axis: Vec3<f64>, seam: Vec3<f64>) -> (Body<f64>, [HalfEdgeKey; 2]) {
             MefSite::Lone {
                 r#loop: seed.r#loop,
             },
-            geom_brep::EdgeCurveSpec::arc_of_circle(rim, 0.0, core::f64::consts::TAU).unwrap(),
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             FaceSurface::New {
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(c, -z, x),
@@ -94,7 +99,12 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
     let arc = body
         .mef(
             MefSite::Chords { he1: he0, he2: he1 },
-            geom_brep::EdgeCurveSpec::arc_of_circle(upright(), pi / 6.0, 5.0 * pi / 6.0).unwrap(),
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(upright()),
+                pi / 6.0,
+                5.0 * pi / 6.0,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             Tol::witness(),
         )
@@ -165,7 +175,7 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
         .mev(
             MevSite::Fan { he1: he0, he2: he0 },
             Point3::new(cos, 0.0, sin),
-            arc(upright(), pi / 6.0, pi / 3.0),
+            arc(geom_brep::StatedCurve::new(upright()), pi / 6.0, pi / 3.0),
             tol,
         )
         .unwrap();
@@ -176,7 +186,7 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
                 he2: up.he_minus,
             },
             Point3::new(-cos, 0.0, sin),
-            arc(round, 0.0, pi),
+            arc(geom_brep::StatedCurve::new(round), 0.0, pi),
             tol,
         )
         .unwrap();
@@ -185,7 +195,11 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
             he1: across.he_minus,
             he2: he1,
         },
-        arc(upright(), 2.0 * pi / 3.0, 5.0 * pi / 6.0),
+        arc(
+            geom_brep::StatedCurve::new(upright()),
+            2.0 * pi / 3.0,
+            5.0 * pi / 6.0,
+        ),
         FaceSurface::Inherit,
         tol,
     )

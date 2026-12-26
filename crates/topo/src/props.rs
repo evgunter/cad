@@ -41,7 +41,7 @@ use core::fmt;
 
 use geom::Surface;
 use geom_brep::props::quad::{
-    CellRounds, CellsRun, HeldArea, LaneEnd, LaneRun, LaneStop, RoundWindow,
+    CellRounds, CellsRun, HeldFace, LaneEnd, LaneRun, LaneStop, RoundWindow,
 };
 use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
@@ -170,7 +170,7 @@ impl<T: AtRestPolicy> MassProperties<T> {
     ///   whose terms are the body's own size wherever it sits.
     /// - **At a dual**, whose lane holds no values, the ends are the
     ///   closed sum's base value; no sign reads them
-    ///   ([`AtRestPolicy::roles_at_base`]).
+    ///   ([`roles_at_base`]).
     #[must_use]
     pub fn enclosure(&self) -> VolumeEnclosure {
         VolumeEnclosure {
@@ -282,7 +282,7 @@ pub enum MassPropsError {
     /// yet: the face has no outline, so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// The body's copy at its base scalar, which a dual reads a volume's
-    /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
+    /// sign on, is refused ([`roles_at_base`]): at a dual no
     /// copy is no role.
     BaseUncopied {
         /// Why the base refused the copy.
@@ -1224,7 +1224,7 @@ impl Told {
 /// re-derivation does not confirm refines on, and where nothing is left to
 /// refine the re-derivation is read once more, since it may decide what
 /// the rounded sum did not. At a dual, whose lane holds no values, the
-/// claim is its base's ([`AtRestPolicy::claim_at_base`]).
+/// claim is its base's ([`AtRestPolicy::at_base`]).
 ///
 /// # Errors
 ///
@@ -1239,17 +1239,18 @@ fn claim_walk<T: AtRestPolicy>(
     let (band, tol) = (certificate.band, certificate.tol);
     let Some(lane) = T::quad_lane() else {
         let faces: Vec<FaceKey> = certificate.runs.iter().map(|run| run.face).collect();
-        let Some(crate::lane_seal::BaseClaim(stop)) = T::claim_at_base(
-            crate::lane_seal::Token(()),
-            certificate.body,
-            &faces,
+        let asked = ClaimAsked {
+            faces: &faces,
             band,
-            tol,
-            crate::lane_seal::BaseClaimed(claim),
-        ) else {
+            claim,
+        };
+        let Some(read) = T::at_base(crate::lane_seal::Token(()), certificate.body, tol, asked)
+        else {
             unreachable!("a scalar with no quadrature lane reads a claim at its base")
         };
-        return stop;
+        return read.map_err(|source| MassPropsError::BaseUncopied {
+            source: Box::new(source),
+        })?;
     };
     let change = lane.boundary_change(
         certificate.body,
@@ -1348,6 +1349,10 @@ fn claim_walk<T: AtRestPolicy>(
     }
 }
 
+/// How many ε [`undetermined`] reads.
+// work-bound: cap — the refusal names no ε that decides the claim
+const EPS_READS: usize = 2;
+
 /// **The refusal of a claim no narrower enclosure could decide**, told off
 /// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
 /// that decides it as it stands, where one is found. The volume has to be
@@ -1370,7 +1375,7 @@ fn undetermined(
         // from_f64: concrete — an f64 bound, as its point
         let point = Interval::from_f64;
         let (mut finer, mut change) = (eps, at.read.change);
-        for _ in 0..2 {
+        for _ in 0..EPS_READS {
             finer = certified_lo(point(finer) * point(clear) / point(change));
             if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
                 return None;
@@ -1390,38 +1395,37 @@ fn undetermined(
     }
 }
 
-/// **A claim on the volume read at the base of a dual** (the dual arm of
-/// [`AtRestPolicy::claim_at_base`]): `body` copied out, `faces` read there
-/// from round 0 under the kernel's budget, and the claim walked over them
-/// as the base walks one, its numbers at their base values. A dual's own
-/// walk reads closed forms alone, so its base has nothing the budget could
-/// run out on. Where the base refuses the copy, so is the claim
+/// **A claim on the volume read at the base of a dual**
+/// ([`AtRestPolicy::at_base`]): the copy's `faces` read from round 0 under
+/// the kernel's budget, and the claim walked over them as the base walks
+/// one, its numbers at their base values. A dual's own walk reads closed
+/// forms alone, so its base has nothing the budget could run out on. Where
+/// the base refuses the copy, so is the claim
 /// ([`MassPropsError::BaseUncopied`]).
-fn base_claim<T>(
-    body: &Body<T>,
-    faces: &[FaceKey],
+struct ClaimAsked<'a, T: Real> {
+    faces: &'a [FaceKey],
     band: Band,
-    tol: Tol,
     claim: Claim<T>,
-) -> Result<Stop, MassPropsError>
-where
-    T: AtRestPolicy,
-    T::Value: AtRestPolicy,
-{
-    let base =
-        crate::copy_out::copied_out(body, tol).map_err(|source| MassPropsError::BaseUncopied {
-            source: Box::new(source),
-        })?;
-    let mut certificate = SignCertificate::at_round_zero(
-        &base,
-        faces,
-        band,
-        tol,
-        <T::Value as AtRestPolicy>::quad_lane(),
-        FaceWalk::Mapped,
-        Budget::KERNEL,
-    )?;
-    claim_walk(&mut certificate, claim.read_by(T::without_tangent))
+}
+
+impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for ClaimAsked<'_, T> {
+    type Answer = Result<Stop, MassPropsError>;
+
+    fn ask(self, base: &Body<T::Value>, tol: Tol) -> Self::Answer
+    where
+        T::Value: AtRestPolicy,
+    {
+        let mut certificate = SignCertificate::at_round_zero(
+            base,
+            self.faces,
+            self.band,
+            tol,
+            <T::Value as AtRestPolicy>::quad_lane(),
+            FaceWalk::Mapped,
+            Budget::KERNEL,
+        )?;
+        claim_walk(&mut certificate, self.claim.read_by(T::without_tangent))
+    }
 }
 
 /// **What a set walk's question answers at a round** ([`walk_set`]).
@@ -1763,7 +1767,7 @@ fn batch_reads<T: Real>(
 enum BatchRead {
     /// The face read whole, over this window, handed the area the face
     /// holds.
-    Window(RoundWindow, Option<HeldArea>),
+    Window(RoundWindow, Option<HeldFace>),
     /// The face's cells at these rounds.
     Cells(Vec<Option<usize>>),
 }
@@ -1901,7 +1905,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             .of_reading(0)
             .map_err(|readings| MassPropsError::Budget { readings })?;
         let hook = round_hook(quad);
-        let refs = References::of(body, faces.iter().copied(), band, quad);
+        let refs = References::of(body, faces.iter().copied(), band, quad, Some(entered));
         let run = |&face_key: &FaceKey| {
             face_flux(
                 body,
@@ -2061,7 +2065,7 @@ pub(crate) enum VolumeSignRead<L> {
     /// (`f64`, `Sym<f64>`, a probe), whose sums round with no pad to say
     /// so, and whose stored body the re-derivation lifts exactly.
     Rederived(L),
-    /// At the scalar's base ([`AtRestPolicy::roles_at_base`]): a dual,
+    /// At the scalar's base ([`roles_at_base`]): a dual,
     /// whose lane holds no values.
     AtBase,
 }
@@ -2509,21 +2513,19 @@ fn closed_form_or_carried<T: Decide>(
 /// - **a shell of planes bounded by lines** ([`shell_polygons`]): the
 ///   exact volume its faces' closure rings bound read through their
 ///   records, summed with no rounding ([`quad_lane::exact_record_volume`]),
-///   as an interval a few ulps wide; where a point is not exact, each face's plane distance
-///   times its polygon's area, widened by the polygon's tilt off its plane
+///   as an interval a few ulps wide; where a point is not exact, each face's
+///   own reading in interval arithmetic
 ///   ([`quad_lane::polygon_face_about`]), which encloses the same value;
 /// - **otherwise** the divergence sum about `c` of the faces as stored:
 ///   each closed-form face's flux about `c` from its surface and loops
-///   lifted exactly and moved by `−c` (a plane as its distance from `c`
-///   along its stored normal times its loops' signed area, widened by the
-///   loops' tilt off the plane, so the term encloses the loops' own flux:
-///   `quad_lane::planar_face_about`), and each quadrature face measured
+///   lifted exactly and moved by `−c` (a plane's record is read as stored:
+///   [`geom_brep::props::planar_face_about`]), and each quadrature face measured
 ///   again about `c`, at the round the walk reached
 ///   (`quad_lane::cut_face_rounds`: a cylinder's position term taken as
 ///   `(origin − c)·A⃗`, a patch's control net carried by `−c`). A loop
 ///   closes only to the rounding of its carriers' ends, and a fan reads
 ///   that gap at the face's length times its lever
-///   (`work/tally/a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever`).
+///   (`work/nearpoint/a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever.md`).
 ///
 /// Taken about a point of its shell, no face's width is scaled by the
 /// body's distance from the world origin. A quadrature face whose lane
@@ -2735,13 +2737,8 @@ type PlanePolygon = (
 /// by lines, whose terms then have no exact sum.
 ///
 /// The volume read off these polygons is each face read through its
-/// record at its anchor, summed without rounding
-/// ([`quad_lane::exact_record_volume`]). A face's plane distance times
-/// its rings' area about some other centre is not that reading: it
-/// drops the in-plane part of the centre's lever against the rings' tilt
-/// off the record, which a face a few ε wide makes a fraction of a
-/// radian, so a face's own term read that way is widened by that tilt
-/// ([`quad_lane::polygon_face_about`]).
+/// record with its strip, summed without rounding
+/// ([`quad_lane::exact_record_volume`]).
 fn shell_polygons<T: geom_core::Certifies>(
     body: &Body<T>,
     lane: QuadLane<T>,
@@ -2794,10 +2791,8 @@ pub(crate) fn lifted_anchor_points<T: geom_core::Certifies>(
 /// [`rederive`] over [`shell_polygons`]: the exact volume the faces'
 /// closure rings bound read through their records
 /// ([`quad_lane::exact_record_volume`]) wherever every point is exact;
-/// otherwise each face's flux about its shell's `c` ([`corner_of`]), its
-/// plane's distance times
-/// its polygon's signed area widened by the polygon's tilt off the plane
-/// ([`quad_lane::polygon_face_about`]). The area is the faces' own,
+/// otherwise each face's flux about its shell's `c` ([`corner_of`],
+/// [`quad_lane::polygon_face_about`]). The area is the faces' own,
 /// either way.
 fn rederive_polygons<T: geom_core::Certifies>(
     lane: QuadLane<T>,
@@ -2942,16 +2937,11 @@ impl Rederived {
 /// Any fixed point is a sound centre for a closed surface; this is the
 /// same point for one stored body every time (D9), and two bodies
 /// storing one boundary in different orders take different vertices. A
-/// plane's flux about it is read from its face's anchor, which no
-/// storage order moves ([`geom_brep::props::face_anchor`]), and where a
-/// loop's points stand off their plane two such bodies re-derive values
-/// that differ by up to `|c^a − c^b|·Σ_f |A⃗⊥_f|`, the two centres' gap
-/// times each face's vector area across its plane: the faces' vector
-/// areas sum to zero over a closed shell, so only the parts the plane's
-/// normal drops are levered by the centre. On the polygon route
-/// ([`shell_polygons`]) that is the whole difference; on the fan route
-/// the loops' gaps at their carrier ends add their own
-/// (`work/tally/a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever`).
+/// plane's flux about it is its record's with its strip
+/// (`[geom-brep.face-anchored.strip]`), whose vector area is its stored
+/// boundary's, so over a closed shell the centre moves the sum by rounding
+/// alone; on the fan route the loops' gaps at their carrier ends add their
+/// own (`work/nearpoint/a-fan-over-carrier-ends-reads-an-ulp-gap-at-the-faces-length-times-its-lever.md`).
 fn corner_of<T: geom_core::Certifies>(lane: QuadLane<T>, run: &FaceRun<T>) -> Point3<Interval> {
     let c = run.about.point();
     Point3::new(lane.lift(c.x), lane.lift(c.y), lane.lift(c.z))
@@ -3259,6 +3249,10 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// reference `c` that moves with the body is the image's, and so is
     /// the volume; a reflection negates it and the mirror's reversal
     /// restores it, so a mirrored body's runs are kept too.
+    ///
+    /// **What a lane held of a face to read it on is dropped**
+    /// ([`FaceRun::reread`]): the image's points are stored rounded anew, and
+    /// a later round reads those.
     pub(crate) fn moved(&self, map: &geom_core::Affine3<T>) -> Self {
         let move_about = |about: ReadAbout<T>| match about {
             ReadAbout::Shell(point) => ReadAbout::Shell(map.transform_point(point)),
@@ -3276,7 +3270,7 @@ impl<T: AtRestPolicy> KeptSign<T> {
                 .iter()
                 .map(|run| FaceRun {
                     about: move_about(run.about),
-                    ..run.clone()
+                    ..run.clone().reread()
                 })
                 .collect(),
         }
@@ -3383,7 +3377,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 ) -> Result<MassProperties<T>, MassPropsError> {
     // No lane refines: every face is its closed form, at round 0.
     let hook = round_hook(None);
-    let refs = References::of(body, faces.iter().copied(), band, None);
+    let refs = References::of(body, faces.iter().copied(), band, None, None);
     let runs = decide_faces(faces, |&face_key| {
         face_flux(
             body,
@@ -3428,9 +3422,9 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
 enum FaceRead<'r, T: Real> {
     /// The rounds of a window, the face read whole.
     Window(RoundWindow),
-    /// The rounds of a window on a face that holds its area from an
-    /// earlier read ([`HeldArea`]), the face read whole.
-    Resume(RoundWindow, HeldArea),
+    /// The rounds of a window on a face that its lane holds something of
+    /// from an earlier read ([`HeldFace`]), the face read whole.
+    Resume(RoundWindow, HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
     /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
     /// else round 0 whole.
@@ -3453,11 +3447,12 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about it.
+/// the chart's origin, and the closed-form edges' vector area about the
+/// face's corner, enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
-    va: geom_core::Vec3<T>,
+    va: geom_core::Vec3<Interval>,
 }
 
 /// A face's side as the lane reads it, and the face as it was entered to
@@ -3467,6 +3462,11 @@ type SideRead<T> = (
     Option<EnteredFace<T>>,
 );
 
+/// A torus's cover census, and its members as they were entered to read it
+/// (`quad_lane::torus_cover`).
+type TorusCover<T> =
+    Result<(geom_brep::props::SeamCover, Vec<(FaceKey, EnteredFace<T>)>), PropsError>;
+
 /// **The faces of `body` check 6 entered**, handed to check 7, whose
 /// first reading of each is over those entries
 /// ([`SignCertificate::at_round_zero_over`]). It borrows the body, so no
@@ -3475,6 +3475,8 @@ type SideRead<T> = (
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    /// Each seam region whose cover census refused, by its first member.
+    unread: Vec<(FaceKey, PropsError)>,
 }
 
 impl<'b, T: Decide> EnteredFaces<'b, T> {
@@ -3483,6 +3485,25 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         Self {
             body,
             faces: slotmap::SecondaryMap::new(),
+            unread: Vec::new(),
+        }
+    }
+
+    /// The seam region first read from `face` has a cover census that
+    /// refused: check 7 reports it where nothing else is wrong.
+    pub(crate) fn unread_census(&mut self, face: FaceKey, refusal: PropsError) {
+        self.unread.push((face, refusal));
+    }
+
+    /// The refusals of [`Self::unread_census`].
+    pub(crate) fn unread(&self) -> impl Iterator<Item = (FaceKey, PropsError)> + '_ {
+        self.unread.iter().cloned()
+    }
+
+    /// The faces a torus region's census entered, kept.
+    pub(crate) fn keep(&mut self, faces: Vec<(FaceKey, EnteredFace<T>)>) {
+        for (face, entered) in faces {
+            self.faces.insert(face, entered);
         }
     }
 
@@ -5293,7 +5314,12 @@ pub fn face_flux_terms(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let hook = round_hook(Some(QuadLane::certified()));
-    let refs = References::points(body, faces.iter().copied(), Some(QuadLane::certified()));
+    let refs = References::points(
+        body,
+        faces.iter().copied(),
+        band,
+        Some(QuadLane::certified()),
+    );
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     faces
         .iter()
@@ -5335,7 +5361,7 @@ pub fn mass_properties_one_point(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let hook = round_hook(Some(QuadLane::certified()));
-    let refs = References::of(body, faces.iter().copied(), band, None);
+    let refs = References::of(body, faces.iter().copied(), band, None, None);
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     let runs = decide_faces(&faces, |&face| {
         face_flux(
@@ -5672,13 +5698,15 @@ pub enum DoorOutcome {
 /// order, with each carried region's point and carry
 /// ([`References`]; `None` for one that is not carried), read through the scalar's own
 /// certified lane ([`AtRestPolicy::quad_lane`]; none carried at a scalar
-/// with none). Test vocabulary.
+/// with none). A region read in pieces ([`carried_in_pieces`]) is listed
+/// as its pieces, their one carry on the first. Test vocabulary.
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[must_use]
 #[allow(clippy::type_complexity)]
 pub fn region_carries_of<T: AtRestPolicy>(
     body: &Body<T>,
+    band: Band,
 ) -> Vec<(ShellKey, Vec<(Vec<FaceKey>, Option<(Point3<T>, Interval)>)>)> {
     let held: std::collections::BTreeSet<FaceKey> =
         crate::query::all_faces(body).into_iter().collect();
@@ -5688,16 +5716,21 @@ pub fn region_carries_of<T: AtRestPolicy>(
             let quadrature = quadrature_regions(body, shell);
             let c = reference_of(body, shell, &quadrature);
             let carried = T::quad_lane().map_or_else(Vec::new, |lane| {
-                lane.region_carries(body, c, quadrature.clone(), &held)
+                lane.region_carries(body, c, quadrature.clone(), &held, band)
             });
             let regions = quadrature
                 .into_iter()
-                .map(|faces| {
-                    let carry = carried
+                .flat_map(|faces| {
+                    let held: Vec<_> = carried
                         .iter()
-                        .find(|r| r.faces == faces)
-                        .map(|r| (r.point, r.carry));
-                    (faces, carry)
+                        .filter(|r| faces.contains(&r.faces[0]))
+                        .map(|r| (r.faces.clone(), Some((r.point, r.carry))))
+                        .collect();
+                    if held.is_empty() {
+                        vec![(faces, None)]
+                    } else {
+                        held
+                    }
                 })
                 .collect();
             (shell, regions)
@@ -5763,6 +5796,11 @@ pub fn face_reading_structural(
     face_reading_with(body, face, tol, None, resolution)
 }
 
+/// The most rounds [`face_reading_with`] reads.
+#[cfg(any(test, feature = "test-support"))]
+// work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
+const ROUNDS_READ: usize = 64;
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5774,7 +5812,7 @@ fn face_reading_with(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let hook = round_hook(lane);
-    let refs = References::of(body, faces.iter().copied(), band, lane);
+    let refs = References::of(body, faces.iter().copied(), band, lane, None);
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     let read = |window| {
         face_flux(
@@ -5797,7 +5835,7 @@ fn face_reading_with(
         // did not would read here as a bound reached, not a round met.
         let mut ended = false;
         let mut round = Some(0);
-        for _ in 0..64 {
+        for _ in 0..ROUNDS_READ {
             let Some(at) = round else {
                 ended = true;
                 break;
@@ -5810,7 +5848,7 @@ fn face_reading_with(
             }
             round = run.next_round();
         }
-        assert!(ended, "a face's schedule ran past 64 rounds");
+        assert!(ended, "a face's schedule ran past {ROUNDS_READ} rounds");
     }
     let c = run.terms().told();
     Ok(FaceReading {
@@ -5860,6 +5898,7 @@ pub fn quadrature_rounds(
         faces.iter().copied(),
         band,
         Some(QuadLane::certified()),
+        None,
     );
     let len = resolution_len(Length::from_meters(resolution), tol)?;
     let mut rounds = Vec::new();
@@ -6048,9 +6087,10 @@ enum FaceState {
         stop: FaceStop,
         /// What the walk spends on it, and what refining it buys.
         work: FaceWork,
-        /// The area its lane holds across reads ([`LaneRun::held`]),
-        /// handed back to every later read of the face.
-        held: Option<HeldArea>,
+        /// What its lane holds of the face across reads
+        /// ([`LaneRun::held`]), handed back to every later read of it while
+        /// its stored numbers stand ([`FaceRun::reread`]).
+        held: Option<HeldFace>,
     },
     /// A face on the rectangle lane, refined per knot-span cell.
     Cells(Box<FaceCells>),
@@ -6268,8 +6308,20 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// The area the face's lane holds across reads, if it holds one.
-    fn held(&self) -> Option<HeldArea> {
+    /// **The run with nothing held of the face by its lane**, for a face
+    /// whose stored numbers changed under it: the next read reads what was
+    /// held off the face as it stands, and says that it does.
+    fn reread(mut self) -> Self {
+        if let FaceState::Quad { held, work, .. } = &mut self.state
+            && let Some(face) = held.take()
+        {
+            work.next_cost = work.next_cost.saturating_add(face.entry);
+        }
+        self
+    }
+
+    /// What the face's lane holds of it across reads, if it holds anything.
+    fn held(&self) -> Option<HeldFace> {
         match &self.state {
             FaceState::Quad { held, .. } => *held,
             FaceState::Cells(_) | FaceState::Closed => None,
@@ -6473,17 +6525,10 @@ fn closed_form_about<U: Decide>(
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
     };
-    // A plane's record term is read from the record as stored, before
-    // the carry: its offset does not move with the point, and the carried
-    // origin would round at its own distance from `about`, which a
-    // record's origin slid far along its plane makes unbounded.
     if let Surface::Plane { frame } = *surface
         && !loops.is_empty()
     {
-        let anchor = geom_brep::props::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
-        let offset = geom_brep::props::plane_offset(&anchor, frame.origin(), frame.axis());
-        let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
-        return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
+        return geom_brep::props::planar_face_about(frame.origin(), frame.axis(), loops, about);
     }
     let slices: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
     if let Some(read) =
@@ -6491,12 +6536,40 @@ fn closed_form_about<U: Decide>(
     {
         return read;
     }
-    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+    carried_closed_form(surface, loops, held, sense, band, about).ok_or_else(unmoved)?
+}
+
+/// **A closed-form face carried by `−about` and read there**, for a kind
+/// that is not read about a point as stored (a plane's own way, or
+/// [`geom_brep::props::curved_face_about`]), at the walk's scalar ([`closed_form_about`]) and at
+/// the interval scalar ([`quad_lane::closed_form`]) alike. A sphere's
+/// anchor offset is read from its record as stored, before the carry, as
+/// a plane's is: the offset does not move with the point, and the carried
+/// centre rounds at its own distance from it, a radius off. `None` for a
+/// kind with no analytic datum to move ([`quad_lane::moved_by`]).
+fn carried_closed_form<U: Decide>(
+    surface: &Surface<U>,
+    loops: &[Vec<LoopEdge<U>>],
+    held: &[Point3<U>],
+    sense: geom_brep::FaceSense,
+    band: Band,
+    about: Point3<U>,
+) -> Option<Result<FaceContribution<U>, PropsError>> {
+    let (moved, moved_loops) = quad_lane::moved_by(surface, loops, about)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &carried, &held, sense, band)
+    if let Surface::Sphere { frame, radius } = surface
+        && let Some(anchor) = geom_brep::props::loops_anchor(loops)
+    {
+        let offset = geom_brep::props::sphere_offset(&anchor, frame.origin(), radius.get());
+        let loops: Vec<&[LoopEdge<U>]> = moved_loops.iter().map(Vec::as_slice).collect();
+        return Some(geom_brep::props::sphere_face_at_offset(
+            &moved, &loops, &held, offset, sense, band,
+        ));
+    }
+    Some(closed_form_of(&moved, &moved_loops, &held, sense, band))
 }
 
 /// **The vertex a shell or region is read about**, on the face `face`:
@@ -6583,18 +6656,31 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
         .iter()
         .filter_map(|&key| quadrature_loops(body, key).map(|loops| (key, loops)))
         .collect();
-    let index: std::collections::BTreeMap<FaceKey, usize> = quadrature
+    joined_faces(body, &quadrature, |carrier| {
+        !geom_brep::props::vector_area_reads(carrier)
+    })
+}
+
+/// `faces`, each with its flattened loops, grouped by sharing an edge
+/// whose carrier `joins`: each group in the order `faces` has, and the
+/// groups in the order of their first faces.
+fn joined_faces<T: Decide>(
+    body: &Body<T>,
+    faces: &[(FaceKey, Vec<FlatLoop<T>>)],
+    joins: impl Fn(&geom::Curve3<T>) -> bool,
+) -> Vec<Vec<FaceKey>> {
+    let index: std::collections::BTreeMap<FaceKey, usize> = faces
         .iter()
         .enumerate()
         .map(|(i, (key, _))| (*key, i))
         .collect();
     // Over the faces' indices in stored order: a class is rooted at its
-    // least index, so each region's first face is its root.
+    // least index, so each group's first face is its root.
     let mut roots = crate::boolean::zip::Roots::new();
-    for (i, (_, loops)) in quadrature.iter().enumerate() {
+    for (i, (_, loops)) in faces.iter().enumerate() {
         let edges = loops.iter().flat_map(|(edges, hes)| edges.iter().zip(hes));
         for (e, &he) in edges {
-            if geom_brep::props::vector_area_reads(&e.carrier) {
+            if !joins(&e.carrier) {
                 continue;
             }
             if let Some(&j) = body
@@ -6606,12 +6692,12 @@ fn quadrature_regions<T: Decide>(body: &Body<T>, shell: ShellKey) -> Vec<Vec<Fac
             }
         }
     }
-    let mut regions: std::collections::BTreeMap<usize, Vec<FaceKey>> =
+    let mut groups: std::collections::BTreeMap<usize, Vec<FaceKey>> =
         std::collections::BTreeMap::new();
-    for (i, (face, _)) in quadrature.iter().enumerate() {
-        regions.entry(roots.find(i)).or_default().push(*face);
+    for (i, (face, _)) in faces.iter().enumerate() {
+        groups.entry(roots.find(i)).or_default().push(*face);
     }
-    regions.into_values().collect()
+    groups.into_values().collect()
 }
 
 /// **The point a shell's faces are read about** — its reference, and its
@@ -6714,13 +6800,50 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// within their pins too. The first, in the shell's stored order, is taken
 /// so that the point is a function of that order alone.
 ///
-/// **The first region is read about `c`**, the start of its first face,
-/// which may be a long plane's. That rests on measurement, not on an
+/// **The first region is read about `c`** unless it is cut (below), the
+/// start of its first face, which may be a long plane's. That rests on measurement, not on an
 /// argument: read about its own point and carried, the first region pads
 /// the same as about `c` to six digits across every rotation of a torus on
 /// a bar's top face, one midway on it, and one astride the bar's end edge
 /// (whose rims lie on two planes, the end cap's and the top face's), at
 /// each ε.
+///
+/// # Cut where an edge states its plane
+///
+/// A spiric's vector area does not read, but the plane it lies in is
+/// stated, and its area about any point of that plane is along the plane's
+/// normal: `β·n`, `β` unread. Two faces that meet along it traverse it in
+/// opposite senses, so read about `c_g` and `c_h` they leave
+/// `β·(c_g − c_h)·n` unread between them, and that is nothing where both
+/// points lie in the plane. So a region is cut along its spirics into
+/// **pieces**, the faces an edge with no stated plane still joins, and
+/// each piece is read about a point on every plane it is cut along: its
+/// own ([`piece_point`]) moved onto them ([`point_on_planes`]). The
+/// pieces' carries sum to
+/// `Σ_g (c_g − c)·A⃗(∂g)`, each spiric read as its chord's triangle about
+/// each side's point, and what is left of it, the points' distance along
+/// the normal (at most ε) times an area no greater than half its length
+/// squared, enclosed
+/// ([`planar_edge_area`](geom_brep::props::planar_edge_area)).
+///
+/// Uncut, a wall that touches two planes joined everything both planes
+/// touch: a torus astride a bar's end edge has one wall face that meets
+/// the end cap and the long top face each along a spiric, so the home
+/// torus in the cap and a torus 895 m down the top face were one region,
+/// the first, and read pads 186× apart across rotations. (Before
+/// coincident faces of one wall merged, the same wall was two faces, one
+/// to a plane, meeting along a circle.)
+///
+/// A region is cut only where it is long and the carry is narrow
+/// ([`carried_in_pieces`]). It is long where two of its curved pieces lie
+/// [`CARRY_REACH`] times as far apart as any piece reaches from its own
+/// point, which is the region's own: neither the shell's point nor the
+/// order of its faces enters. The carry is narrow where its width is at
+/// most ε times the pieces' areas, so that a measurement can still meet any
+/// resolution it may be asked for. A carry's lever is the region's length,
+/// so each edge is read about its own start and only its chord meets the
+/// lever ([`edge_vector_area`](geom_brep::props::edge_vector_area)). A
+/// region that lies together, or whose carry is wide, is read as one.
 ///
 /// # Only where it narrows
 ///
@@ -6737,8 +6860,8 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// tori 900 apart on one bar read about 53. Every door reads the same
 /// [`References`], so all of them carry the same regions.
 ///
-/// A region is read about `c`, uncarried, where it is the first, where it
-/// is not that far, where the door does not hold every face of it or
+/// A region is read about `c`, uncarried, where it is not cut and is the
+/// first or not that far, where the door does not hold every face of it or
 /// holds no quadrature lane (a carry stands for the whole region, and only
 /// a lane encloses it), where its boundary does not resolve, and where
 /// its boundary's vector area does not read or its carry does not certify
@@ -6757,7 +6880,9 @@ const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
 /// and its carry `(c_g − c)·A⃗(∂g)` to the shell's point `c`
-/// ([`References`]).
+/// ([`References`]). A piece of a region read in pieces is one too, and
+/// the pieces' carries are one sum, on the first
+/// ([`carried_in_pieces`]).
 struct RegionCarry<T: Decide> {
     faces: Vec<FaceKey>,
     point: Point3<T>,
@@ -6767,17 +6892,18 @@ struct RegionCarry<T: Decide> {
 impl<T: AtRestPolicy> References<T> {
     /// The references of the shells `faces` lie on, the carried regions
     /// among them through `lane`, and the seam regions they reach, read
-    /// in `band`.
+    /// in `band` but for a torus's that check 6 read (`before`).
     fn of(
         body: &Body<T>,
         faces: impl IntoIterator<Item = FaceKey>,
         band: Band,
         lane: Option<T::QuadLane>,
+        before: Option<&EnteredFaces<'_, T>>,
     ) -> Self {
         let faces: Vec<FaceKey> = faces.into_iter().collect();
         Self {
-            seams: seam_refusals(body, &faces, band),
-            ..Self::points(body, faces.iter().copied(), lane)
+            seams: seam_refusals(body, &faces, band, lane, before),
+            ..Self::points(body, faces.iter().copied(), band, lane)
         }
     }
 
@@ -6785,6 +6911,7 @@ impl<T: AtRestPolicy> References<T> {
     fn points(
         body: &Body<T>,
         faces: impl IntoIterator<Item = FaceKey>,
+        band: Band,
         lane: Option<T::QuadLane>,
     ) -> Self {
         let held: std::collections::BTreeSet<FaceKey> = faces.into_iter().collect();
@@ -6804,7 +6931,7 @@ impl<T: AtRestPolicy> References<T> {
             let c = reference_of(body, shell, &quadrature);
             shells.insert(shell, c);
             let Some(lane) = lane else { continue };
-            for region in lane.region_carries(body, c, quadrature, &held) {
+            for region in lane.region_carries(body, c, quadrature, &held, band) {
                 carries.insert(region.faces[0], region.carry);
                 for face in region.faces {
                     regions.insert(face, region.point);
@@ -6876,46 +7003,308 @@ impl<T: Real> ReadAbout<T> {
 }
 
 /// The carried regions among a shell's quadrature regions `quadrature`
-/// ([`References`]): each region after the first whose every face is
-/// `held` and that lies far from the shell's point `c` ([`far_from`]),
-/// with its point ([`region_point`]) and its carry to `c`, read through
-/// `lane`.
+/// ([`References`]), read through `lane`: of each region whose every face
+/// is `held`, its pieces where it is long ([`carried_in_pieces`]), else the
+/// region whole where it is not the first and lies far from the shell's
+/// point `c` ([`carried_whole`]).
 fn region_carries<T: geom_core::Certifies>(
     body: &Body<T>,
     c: Point3<T>,
     quadrature: Vec<Vec<FaceKey>>,
     held: &std::collections::BTreeSet<FaceKey>,
+    band: Band,
     lane: QuadLane<T>,
 ) -> Vec<RegionCarry<T>> {
-    let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let lift_edge = |e: &LoopEdge<T>| lane.lift_edge(e);
     let mut out = Vec::new();
-    for faces in quadrature.into_iter().skip(1) {
+    for (i, faces) in quadrature.into_iter().enumerate() {
         if !faces.iter().all(|f| held.contains(f)) {
             continue;
         }
-        let Some((boundary, every)) = region_edges(body, &faces) else {
-            continue;
-        };
-        let point = region_point(body, &faces);
-        let every: Vec<(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)> = every
-            .iter()
-            .map(|(e, plane)| (lift_edge(e), plane.map(|n| n.map(|x| lane.lift(x)))))
-            .collect();
-        if !far_from(&every, lift(point), lift(c)) {
-            continue;
+        match carried_in_pieces(body, c, &faces, band, lane) {
+            Some(pieces) => out.extend(pieces),
+            None if i > 0 => out.extend(carried_whole(body, c, &faces, lane)),
+            None => {}
         }
-        let boundary: Vec<LoopEdge<Interval>> = boundary.iter().map(lift_edge).collect();
-        let Some(carry) = carry_of(&boundary, lift(point), lift(c)) else {
-            continue;
-        };
-        out.push(RegionCarry {
-            faces,
-            point,
-            carry,
-        });
     }
     out
+}
+
+/// A region carried whole: its point ([`region_point`]) and its carry to
+/// `c`, where it lies far from `c` ([`far_from`]) and its boundary's
+/// vector area reads ([`carry_of`]).
+fn carried_whole<T: geom_core::Certifies>(
+    body: &Body<T>,
+    c: Point3<T>,
+    faces: &[FaceKey],
+    lane: QuadLane<T>,
+) -> Option<RegionCarry<T>> {
+    let (boundary, every) = region_edges(body, faces)?;
+    let point = region_point(body, faces);
+    let (about, to) = (lift_point(lane, point), lift_point(lane, c));
+    if !far_from(&lift_samples(lane, &every), about, to) {
+        return None;
+    }
+    let boundary: Vec<LoopEdge<Interval>> =
+        boundary.iter().map(|(e, _)| lane.lift_edge(e)).collect();
+    Some(RegionCarry {
+        faces: faces.to_vec(),
+        point,
+        carry: carry_of(&boundary, about, to)?,
+    })
+}
+
+/// A stored point lifted to the interval holding it.
+fn lift_point<T: geom_core::Certifies>(lane: QuadLane<T>, p: Point3<T>) -> Point3<Interval> {
+    Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z))
+}
+
+/// A region's edges, each with its plane face's normal ([`region_edges`]),
+/// lifted.
+fn lift_samples<T: geom_core::Certifies>(
+    lane: QuadLane<T>,
+    every: &[(LoopEdge<T>, Option<geom_core::Vec3<T>>)],
+) -> Vec<(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)> {
+    every
+        .iter()
+        .map(|(e, plane)| (lane.lift_edge(e), plane.map(|n| n.map(|x| lane.lift(x)))))
+        .collect()
+}
+
+/// **A piece of a region cut along its plane edges** ([`References`], "Cut
+/// where an edge states its plane"): its faces, its point, and what its
+/// term of the region's carry is read from.
+struct Piece<T: Decide> {
+    faces: Vec<FaceKey>,
+    /// Its point: [`piece_point`] of its faces, moved onto the plane of
+    /// each edge it is cut along ([`point_on_planes`]).
+    point: Point3<T>,
+    /// The point, lifted.
+    about: Point3<Interval>,
+    /// The greatest squared lever of its faces' samples from its point
+    /// ([`Levers::extent`]).
+    extent: f64,
+    /// Whether a face of it is curved.
+    curved: bool,
+    /// Its boundary, lifted, each edge with the face across it.
+    boundary: Vec<(LoopEdge<Interval>, FaceKey)>,
+}
+
+impl<T: geom_core::Certifies> Piece<T> {
+    /// The piece of `faces`; `None` where its edges or a sample of them do
+    /// not read.
+    fn of(body: &Body<T>, faces: Vec<FaceKey>, lane: QuadLane<T>) -> Option<Self> {
+        let (boundary, every) = region_edges(body, &faces)?;
+        let planes: Vec<_> = boundary
+            .iter()
+            .filter_map(|(e, _)| geom_brep::props::stated_plane(&e.carrier))
+            .collect();
+        let point = point_on_planes(piece_point(body, &faces), &planes, lane);
+        let about = lift_point(lane, point);
+        let levers = levers(&lift_samples(lane, &every), about, about)?;
+        Some(Self {
+            faces,
+            point,
+            about,
+            extent: levers.extent,
+            curved: levers.curved,
+            boundary: boundary
+                .iter()
+                .map(|(e, mate)| (lane.lift_edge(e), *mate))
+                .collect(),
+        })
+    }
+
+    /// `A⃗(∂g)` about its point, less each plane edge's bulge, which
+    /// [`unread_between`] reads off both its sides: a plane edge's chord,
+    /// and every other edge whole. `None` where an edge does not read and
+    /// states no plane.
+    fn vector_area(&self) -> Option<geom_core::Vec3<Interval>> {
+        use geom_brep::props::{edge_vector_area, planar_edge_area, vector_area_reads};
+        self.boundary
+            .iter()
+            .try_fold(geom_core::Vec3::zero(), |sum, (e, _)| {
+                Some(
+                    sum + if vector_area_reads(&e.carrier) {
+                        edge_vector_area(e, self.about).ok()?
+                    } else {
+                        planar_edge_area(e, self.about)?.chord
+                    },
+                )
+            })
+    }
+}
+
+/// Where a piece's point starts from: a curved face's reference vertex,
+/// as a region's does ([`region_point`]), or, for a piece of planes, the
+/// foot on the first's plane of the corner its own sums are read from
+/// ([`geom_brep::props::loops_anchor`]'s lever point,
+/// `[geom-brep.face-anchored.strip]`). A plane's flux is that foot's offset
+/// from the point dotted with its vector area, whose every component has a
+/// width once the plane is turned off the axes. So a long plane read about
+/// another point of its own pays the way between them times that width.
+fn piece_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
+    let plane = |&f: &FaceKey| matches!(body.proven_face(f).surface(), Ok(Surface::Plane { .. }));
+    let foot = || {
+        let face = body.proven_face(faces[0]);
+        let Ok(Surface::Plane { frame, .. }) = face.surface() else {
+            return None;
+        };
+        let loops = flat_loops(face).ok()?;
+        let loops: Vec<_> = loops.into_iter().map(|(edges, _)| edges).collect();
+        let corner = geom_brep::props::loops_anchor(&loops)?.lever;
+        Some(frame.foot(corner))
+    };
+    (faces.iter().all(plane))
+        .then(foot)
+        .flatten()
+        .unwrap_or_else(|| region_point(body, faces))
+}
+
+/// What the plane edges between `pieces` leave unread of their carries'
+/// sum: over each such edge, its bulge times its two pieces' distance
+/// along its plane's normal. `None` where two pieces do not agree within ε
+/// there, or an edge that does not read leaves the region.
+fn unread_between<T: geom_core::Certifies>(pieces: &[Piece<T>], band: Band) -> Option<Interval> {
+    let mut sum = Interval::zero();
+    for (i, piece) in pieces.iter().enumerate() {
+        for (e, mate) in &piece.boundary {
+            if geom_brep::props::vector_area_reads(&e.carrier) {
+                continue;
+            }
+            let j = pieces.iter().position(|other| other.faces.contains(mate))?;
+            // Each such edge is met from both its sides, and what is left
+            // of the two is one term.
+            if j <= i {
+                continue;
+            }
+            let planar = geom_brep::props::planar_edge_area(e, piece.about)?;
+            let apart = (piece.about - pieces[j].about).dot(planar.normal);
+            // A poisoned reading compares false and is refused with the
+            // rest.
+            let agree = certified_hi(apart.abs()) <= band.zero();
+            if !agree {
+                return None;
+            }
+            sum = sum + planar.bulge * apart;
+        }
+    }
+    Some(sum)
+}
+
+/// **A region cut along its plane edges**, each piece read about a point
+/// of its own ([`References`], "Cut where an edge states its plane"):
+/// `None`, so that the region is read as one, where
+///
+/// - it has one piece;
+/// - an edge that does not read leaves the region;
+/// - two pieces' points do not stand within ε of each other along the
+///   normal of an edge between them, as they do not where a piece has no
+///   point on every plane it is cut along ([`point_on_planes`]);
+/// - no two of its curved pieces' points stand [`CARRY_REACH`] times as far
+///   apart as the greatest lever any piece has from its own point: whether
+///   it does is the region's own, wherever the shell's point falls and
+///   whichever face is stored first;
+/// - or the carry is wider than ε times the pieces' areas. That is the one
+///   question here that reads the shell's point `c`, since the carry is the
+///   way to it. A measurement's resolution is never finer than ε, and it
+///   promises no less than half that over the whole surface, so such a carry
+///   leaves room to meet any; one wider is a width that no refinement of the
+///   faces narrows.
+///
+/// The pieces' carries are one sum, which is on the first piece; the
+/// others' are zero.
+fn carried_in_pieces<T: geom_core::Certifies>(
+    body: &Body<T>,
+    c: Point3<T>,
+    faces: &[FaceKey],
+    band: Band,
+    lane: QuadLane<T>,
+) -> Option<Vec<RegionCarry<T>>> {
+    use geom_brep::props::{stated_plane, vector_area_reads};
+    let loops: Vec<(FaceKey, Vec<FlatLoop<T>>)> = faces
+        .iter()
+        .map(|&face| quadrature_loops(body, face).map(|loops| (face, loops)))
+        .collect::<Option<_>>()?;
+    let pieces = joined_faces(body, &loops, |carrier| {
+        !vector_area_reads(carrier) && stated_plane(carrier).is_none()
+    });
+    if pieces.len() < 2 {
+        return None;
+    }
+    let pieces: Vec<Piece<T>> = pieces
+        .into_iter()
+        .map(|faces| Piece::of(body, faces, lane))
+        .collect::<Option<_>>()?;
+    let extent = pieces.iter().map(|p| p.extent).fold(0.0, f64::max);
+    let curved: Vec<Point3<Interval>> = pieces
+        .iter()
+        .filter(|p| p.curved)
+        .map(|p| p.about)
+        .collect();
+    let reach = CARRY_REACH * CARRY_REACH * extent;
+    let long = curved.iter().enumerate().any(|(i, p)| {
+        curved[i + 1..]
+            .iter()
+            .any(|q| certified_lo(p.distance_squared(*q)) >= reach)
+    });
+    if !long {
+        return None;
+    }
+    let to = lift_point(lane, c);
+    let mut sum = unread_between(&pieces, band)?;
+    let mut area = 0.0;
+    for piece in &pieces {
+        let own = piece.vector_area()?;
+        area += certified_lo(own.norm());
+        sum = sum + (piece.about - to).dot(own);
+    }
+    let narrow = sum.is_certified() && certified_hi(sum) - certified_lo(sum) <= band.zero() * area;
+    if !narrow {
+        return None;
+    }
+    let carries = core::iter::once(sum).chain(core::iter::repeat(Interval::zero()));
+    Some(
+        pieces
+            .into_iter()
+            .zip(carries)
+            .map(|(piece, carry)| RegionCarry {
+                faces: piece.faces,
+                point: piece.point,
+                carry,
+            })
+            .collect(),
+    )
+}
+
+/// The least squared sine at which a plane counts as crossing those
+/// before it, for [`point_on_planes`] to move a point along it: a sixteenth, a point
+/// on both planes of a sharper wedge lying past sixteen times as far off.
+const CROSSING: f64 = 1.0 / 256.0;
+
+/// **The point of `planes` nearest `p`, plane by plane**: `p` moved onto
+/// each in turn, along the part of its normal square to those before it,
+/// so it stays on them. A plane that crosses those before it by no more
+/// than [`CROSSING`] moves nothing, whether it is one of them again or no
+/// point near lies on them all: which of the two is the caller's to read.
+fn point_on_planes<T: geom_core::Certifies>(
+    mut p: Point3<T>,
+    planes: &[geom_brep::props::StatedPlane<T>],
+    lane: QuadLane<T>,
+) -> Point3<T> {
+    let mut crossed: Vec<(geom_core::Vec3<T>, T)> = Vec::new();
+    for plane in planes {
+        let along = crossed
+            .iter()
+            .fold(plane.normal, |v, &(d, square)| v - d * (v.dot(d) / square));
+        let square = along.norm_squared();
+        // A poisoned square is not a crossing.
+        let crosses = certified_lo(lane.lift(square)) > CROSSING;
+        if crosses {
+            p = p + along * ((plane.point - p).dot(plane.normal) / square);
+            crossed.push((along, square));
+        }
+    }
+    p
 }
 
 /// **The point a region is read about** ([`References`]): the reference
@@ -6953,12 +7342,38 @@ fn far_from(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> bool {
+    levers(every, c_g, c)
+        .is_some_and(|levers| levers.least >= CARRY_REACH * CARRY_REACH * levers.extent)
+}
+
+/// The squared levers a region's samples have ([`far_from`]), each read at
+/// the end of its interval that makes a region hardest to carry.
+struct Levers {
+    /// The least from the shell's point, over its curved faces' samples
+    /// where it has any, else over its planes'.
+    least: f64,
+    /// The greatest from its own point, over every sample.
+    extent: f64,
+    /// Whether any face of it is curved.
+    curved: bool,
+}
+
+/// The levers of the edges `every` from a region's point `c_g` and its
+/// shell's `c`; `None` where a sample does not read.
+fn levers(
+    every: &[(LoopEdge<Interval>, Option<geom_core::Vec3<Interval>>)],
+    c_g: Point3<Interval>,
+    c: Point3<Interval>,
+) -> Option<Levers> {
     let lever =
         |p: Point3<Interval>, x: Point3<Interval>, plane: Option<geom_core::Vec3<Interval>>| {
             plane.map_or_else(|| p.distance_squared(x), |n| (p - x).dot(n).powi(2))
         };
-    let curved = every.iter().any(|(_, plane)| plane.is_none());
-    let (mut near, mut extent) = (f64::INFINITY, 0.0_f64);
+    let mut out = Levers {
+        least: f64::INFINITY,
+        extent: 0.0,
+        curved: every.iter().any(|(_, plane)| plane.is_none()),
+    };
     for (e, plane) in every {
         let mid = geom::mid_param(e.t0, e.t1);
         for t in [e.t0, mid, e.t1] {
@@ -6967,17 +7382,16 @@ fn far_from(
                 certified_lo(lever(p, c, *plane)),
                 certified_hi(lever(p, c_g, *plane)),
             );
-            // A sample that does not read leaves the region near.
             if to_c.is_nan() || to_g.is_nan() {
-                return false;
+                return None;
             }
-            if plane.is_none() || !curved {
-                near = near.min(to_c);
+            if plane.is_none() || !out.curved {
+                out.least = out.least.min(to_c);
             }
-            extent = extent.max(to_g);
+            out.extent = out.extent.max(to_g);
         }
     }
-    near >= CARRY_REACH * CARRY_REACH * extent
+    Some(out)
 }
 
 /// **A region's carry** `(c_g − c)·A⃗(∂g)` over its lifted boundary
@@ -6989,14 +7403,19 @@ fn carry_of(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> Option<Interval> {
-    let va = geom_brep::props::loop_vector_area(edges, c_g).ok()?;
+    let va = edges
+        .iter()
+        .try_fold(geom_core::Vec3::zero(), |sum, e| {
+            geom_brep::props::edge_vector_area(e, c_g).map(|own| sum + own)
+        })
+        .ok()?;
     let carry = (c_g - c).dot(va);
     carry.is_certified().then_some(carry)
 }
 
 /// A region's edges: its boundary `∂g`, the loop edges of its faces whose
 /// half-edge's mate lies on a face outside it, each in its own face's
-/// traversal sense ([`References`]), and every loop edge of its faces,
+/// traversal sense and with that other face ([`References`]), and every loop edge of its faces,
 /// each with its face's unit normal where the face is a plane
 /// ([`far_from`]). `None` where a face's loops do not flatten or a mate
 /// does not resolve.
@@ -7005,7 +7424,7 @@ fn region_edges<T: Decide>(
     body: &Body<T>,
     faces: &[FaceKey],
 ) -> Option<(
-    Vec<LoopEdge<T>>,
+    Vec<(LoopEdge<T>, FaceKey)>,
     Vec<(LoopEdge<T>, Option<geom_core::Vec3<T>>)>,
 )> {
     let (mut boundary, mut every) = (Vec::new(), Vec::new());
@@ -7023,7 +7442,7 @@ fn region_edges<T: Decide>(
             for (e, he) in edges.into_iter().zip(hes) {
                 let mate_face = body.mate(he).and_then(|m| body.face_of_half_edge(m))?;
                 if !faces.contains(&mate_face) {
-                    boundary.push(e.clone());
+                    boundary.push((e.clone(), mate_face));
                 }
                 every.push((e, plane));
             }
@@ -7032,26 +7451,46 @@ fn region_edges<T: Decide>(
     Some((boundary, every))
 }
 
-/// **A sphere seam region, read once** for tier 3's check 6 and the
-/// measurement door alike: its members, each member's bit and run of
-/// loops, the loops both its reads take ([`geom_brep::props::SeamLoops`];
-/// `None` for a pinched region or one whose loops do not parse, either of
-/// which is left unread), its cover census, and the side the pole read
-/// gives it, read at most once ([`ReadRegion::side`]).
+/// **A sphere's or a torus's seam region, read once** for tier 3's check
+/// 6 and the measurement door alike: its members, and what is read of it.
 pub(crate) struct ReadRegion<T: Real> {
     pub(crate) members: Vec<FaceKey>,
-    pub(crate) claims: Vec<(bool, core::ops::Range<usize>)>,
-    pub(crate) loops: Option<geom_brep::props::SeamLoops<T>>,
-    /// The census (`geom_brep::props::sphere_region_cover`), for a region
-    /// of two faces or more whose loops parse. A region of one face is
-    /// not read: its boundary is the face's own loops, so its census is
-    /// zero by construction.
-    pub(crate) cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
-    /// What the walk could not follow, on a body whose structure is
-    /// corrupt ([`seam_region`]'s `Err`): the region is then its start
-    /// face alone, unread.
-    pub(crate) corrupt: Option<&'static str>,
-    side: Option<Option<geom_brep::props::MaterialSign>>,
+    pub(crate) read: RegionRead<T>,
+}
+
+/// What is read of a seam region, by the kind of its surface.
+pub(crate) enum RegionRead<T: Real> {
+    /// The walk could not follow the body's structure ([`seam_region`]'s
+    /// `Err`), and names what failed: the region is its start face alone.
+    Corrupt(&'static str),
+    /// Some edge does not flatten ([`seam_region`]'s `None`): the region is
+    /// its start face alone.
+    Unread,
+    Sphere {
+        /// Each member's bit, and its run of the members' loops.
+        claims: Vec<(bool, core::ops::Range<usize>)>,
+        /// The loops both reads take; `None` for a pinched region or one
+        /// whose loops do not parse.
+        loops: Option<geom_brep::props::SeamLoops<T>>,
+        /// The census (`geom_brep::props::sphere_region_cover`) of a region
+        /// of two faces or more whose loops parse. A region of one face is
+        /// not read: its boundary is the face's own loops, so its census is
+        /// zero by construction.
+        cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
+        /// The side the pole read gives, read at most once
+        /// ([`ReadRegion::side`]).
+        side: Option<Option<geom_brep::props::MaterialSign>>,
+    },
+    /// A torus has no pole, so its region has no side to read.
+    Torus {
+        /// The census (`geom_brep::props::quad::torus_region_cover`). `None`
+        /// where the scalar has no quadrature lane, which is what reads a
+        /// torus face's area, and where check 6 read the region before
+        /// ([`EnteredFaces`]).
+        cover: Option<Result<geom_brep::props::SeamCover, PropsError>>,
+        /// The members as the census entered them.
+        entered: Vec<(FaceKey, EnteredFace<T>)>,
+    },
 }
 
 impl<T: Decide> ReadRegion<T> {
@@ -7059,70 +7498,127 @@ impl<T: Decide> ReadRegion<T> {
     /// (`geom_brep::props::sphere_region_material_sign`), read once; `None`
     /// where it is unread or refuses.
     pub(crate) fn side(&mut self, band: Band) -> Option<geom_brep::props::MaterialSign> {
-        let loops = self.loops.as_ref();
-        *self.side.get_or_insert_with(|| {
+        let RegionRead::Sphere { loops, side, .. } = &mut self.read else {
+            return None;
+        };
+        let loops = loops.as_ref();
+        *side.get_or_insert_with(|| {
             loops.and_then(|loops| geom_brep::props::sphere_region_material_sign(loops, band).ok())
         })
     }
+
+    /// The region's cover census, where one was read.
+    pub(crate) fn census(&self) -> Option<&Result<geom_brep::props::SeamCover, PropsError>> {
+        match &self.read {
+            RegionRead::Sphere { cover, .. } | RegionRead::Torus { cover, .. } => cover.as_ref(),
+            RegionRead::Corrupt(_) | RegionRead::Unread => None,
+        }
+    }
+
+    /// The members as a torus's census entered them, taken out.
+    pub(crate) fn take_entered(&mut self) -> Vec<(FaceKey, EnteredFace<T>)> {
+        match &mut self.read {
+            RegionRead::Torus { entered, .. } => core::mem::take(entered),
+            _ => Vec::new(),
+        }
+    }
 }
 
-/// **Every seam region of a sphere that `faces` reach**, each read once
-/// ([`ReadRegion`]), whatever its members' own boundaries encode: the
+/// **Every seam region of a sphere or a torus that `faces` reach**, each
+/// read once ([`ReadRegion`]), whatever its members' own boundaries encode: the
 /// census reads no pole, so a region whose every member reads its own
-/// side is read as one whose members encode none. A region whose loops
-/// do not flatten ([`seam_region`]'s `None`), or whose structure the walk
-/// cannot follow ([`ReadRegion::corrupt`]), is a region of that face
-/// alone, unread.
-pub(crate) fn read_seam_regions<T: Decide>(
+/// side is read as one whose members encode none. A torus's census reads its
+/// members' areas through `lane`; `before` holds the faces check 6 entered on
+/// this body, whose regions it has read, and they are not read again.
+pub(crate) fn read_seam_regions<T: AtRestPolicy>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
     band: Band,
+    lane: Option<T::QuadLane>,
+    before: Option<&EnteredFaces<'_, T>>,
 ) -> Vec<ReadRegion<T>> {
     let mut regions: Vec<ReadRegion<T>> = Vec::new();
     for key in faces {
         let Ok(surface) = body.proven_face(key).surface() else {
             continue;
         };
-        if !matches!(surface, Surface::Sphere { .. })
+        if !matches!(surface, Surface::Torus { .. } | Surface::Sphere { .. })
             || regions.iter().any(|r| r.members.contains(&key))
         {
             continue;
         }
-        let region = match seam_region(body, key) {
-            Ok(Some(region)) => region,
-            unread => {
-                regions.push(ReadRegion {
-                    members: vec![key],
-                    claims: Vec::new(),
-                    loops: None,
-                    cover: None,
-                    corrupt: unread.err(),
-                    side: None,
-                });
-                continue;
-            }
+        let alone = |read| ReadRegion {
+            members: vec![key],
+            read,
         };
-        let loops = (!region.pinched)
-            .then(|| {
-                let boundary: Vec<&[_]> = region.boundary.iter().map(Vec::as_slice).collect();
-                let held: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
-                geom_brep::props::seam_loops(surface, &boundary, &held, band).ok()
-            })
-            .flatten();
-        let cover = loops
-            .as_ref()
-            .filter(|_| region.members.len() > 1)
-            .map(|loops| geom_brep::props::sphere_region_cover(loops, &region.claims, band));
-        regions.push(ReadRegion {
-            members: region.members,
-            claims: region.claims,
-            loops,
-            cover,
-            corrupt: None,
-            side: None,
+        regions.push(match seam_region(body, key) {
+            Err(what) => alone(RegionRead::Corrupt(what)),
+            Ok(None) => alone(RegionRead::Unread),
+            Ok(Some(region)) if matches!(surface, Surface::Torus { .. }) => {
+                let (cover, entered) =
+                    match torus_region_cover(body, surface, &region, band, lane, before) {
+                        None => (None, Vec::new()),
+                        Some(Ok((cover, entered))) => (Some(Ok(cover)), entered),
+                        Some(Err(refusal)) => (Some(Err(refusal)), Vec::new()),
+                    };
+                ReadRegion {
+                    members: region.members,
+                    read: RegionRead::Torus { cover, entered },
+                }
+            }
+            Ok(Some(region)) => {
+                let loops = (!region.pinched)
+                    .then(|| {
+                        let boundary: Vec<&[_]> =
+                            region.boundary.iter().map(Vec::as_slice).collect();
+                        let loops: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
+                        geom_brep::props::seam_loops(surface, &boundary, &loops, band).ok()
+                    })
+                    .flatten();
+                let cover = loops
+                    .as_ref()
+                    .filter(|_| region.members.len() > 1)
+                    .map(|loops| {
+                        geom_brep::props::sphere_region_cover(loops, &region.claims, band)
+                    });
+                ReadRegion {
+                    members: region.members,
+                    read: RegionRead::Sphere {
+                        claims: region.claims,
+                        loops,
+                        cover,
+                        side: None,
+                    },
+                }
+            }
         });
     }
     regions
+}
+
+/// A torus region's census ([`RegionRead::Torus`]): its members' bits alone
+/// where they settle it (`geom_brep::props::quad::torus_cover_by_count`),
+/// else their areas through `lane`. A refusal of the lane's is the door's
+/// ([`seam_refusals`]).
+fn torus_region_cover<T: AtRestPolicy>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    region: &SeamRegion<T>,
+    band: Band,
+    lane: Option<T::QuadLane>,
+    before: Option<&EnteredFaces<'_, T>>,
+) -> Option<TorusCover<T>> {
+    let senses: Vec<bool> = region.claims.iter().map(|&(sense, _)| sense).collect();
+    let bounded = !region.boundary.is_empty();
+    if let Some(cover) = geom_brep::props::quad::torus_cover_by_count(&senses, bounded) {
+        return Some(Ok((cover, Vec::new())));
+    }
+    let held = |f: &FaceKey| before.is_some_and(|b| b.faces.contains_key(*f));
+    if region.members.iter().all(held) {
+        return None;
+    }
+    let members: Vec<(FaceKey, bool)> = region.members.iter().copied().zip(senses).collect();
+    Some(lane?.torus_cover(body, surface, &members, band))
 }
 
 /// **What the seam regions `faces` reach say of their members at the
@@ -7169,15 +7665,22 @@ pub(crate) fn read_seam_regions<T: Decide>(
 /// A region whose structure the walk cannot follow refuses its start face
 /// [`MassPropsError::Corrupt`], typed, where tier 1 would refuse the body.
 ///
+/// A torus's region has only its census to say anything of its members: an
+/// over-cover, an undecided census, bits that disagree or a refusal of the
+/// lane's refuses every member, and (1), (2) and (4)'s pole read have no
+/// counterpart on it.
+///
 /// The precedence rests on the member's own read and the region's pole
 /// read agreeing wherever both encode a side: both read the same loops'
 /// traversal against the same chart, so a member's bit that agrees with
 /// one agrees with the other on a body whose seam traversals agree, which
 /// check 4 owns.
-fn seam_refusals<T: Decide>(
+fn seam_refusals<T: AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
+    lane: Option<T::QuadLane>,
+    before: Option<&EnteredFaces<'_, T>>,
 ) -> std::collections::BTreeMap<FaceKey, MassPropsError> {
     use geom_brep::props::{MaterialSign, SeamCover};
     let own = |member: FaceKey| {
@@ -7190,20 +7693,42 @@ fn seam_refusals<T: Decide>(
         })
     };
     let mut seams = std::collections::BTreeMap::new();
-    for mut region in read_seam_regions(body, faces.iter().copied(), band) {
-        if let (Some(what), Some(&face)) = (region.corrupt, region.members.first()) {
-            seams.insert(face, MassPropsError::Corrupt { what });
-            continue;
-        }
+    for mut region in read_seam_regions(body, faces.iter().copied(), band, lane, before) {
         let side = region.side(band);
-        let cover = region.cover.clone();
-        for (&member, &(sense, _)) in region.members.iter().zip(&region.claims) {
+        let (claims, cover) = match &region.read {
+            RegionRead::Corrupt(what) => {
+                for &face in &region.members {
+                    seams.insert(face, MassPropsError::Corrupt { what });
+                }
+                continue;
+            }
+            RegionRead::Unread => continue,
+            RegionRead::Torus { cover, .. } => {
+                let source = match cover {
+                    Some(Ok(SeamCover::Over { times })) => {
+                        PropsError::SeamRegionOvercovered { times: *times }
+                    }
+                    Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
+                    Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
+                    // The closed form may read every member and say nothing of it.
+                    Some(Err(refusal)) => refusal.clone(),
+                    Some(Ok(SeamCover::Once)) | None => continue,
+                };
+                for &face in &region.members {
+                    let source = source.clone();
+                    seams.insert(face, MassPropsError::Face { face, source });
+                }
+                continue;
+            }
+            RegionRead::Sphere { claims, cover, .. } => (claims, cover),
+        };
+        for (&member, &(sense, _)) in region.members.iter().zip(claims) {
             // Whether a read side contradicts this member's bit.
             let against = |side: MaterialSign| match side {
                 MaterialSign::Encoded(s) => (s == Sign::Positive) != sense,
                 MaterialSign::Unencoded => false,
             };
-            let refusal = match (own(member), side, &cover) {
+            let refusal = match (own(member), side, cover) {
                 (Some(own), _, _) if against(own) => None,
                 (Some(MaterialSign::Unencoded), Some(side), _) if against(side) => {
                     Some(PropsError::SenseContradicted)
@@ -7235,11 +7760,14 @@ fn seam_refusals<T: Decide>(
 }
 
 /// **A face's seam region**: the faces on its surface entity it reaches
-/// across shared edges, every loop of each, and the region's boundary,
-/// the members' half-edges whose mates lie outside it, chained into
-/// cycles ([`seam_region`]).
+/// across shared edges, every loop of each as its chart image
+/// ([`image_of_cycle`]), and the region's boundary, the members'
+/// half-edges whose mates lie outside it, chained into cycles
+/// ([`seam_region`]).
 pub(crate) struct SeamRegion<T: Real> {
     pub(crate) members: Vec<FaceKey>,
+    /// The members' loops that bound area
+    /// ([`geom_brep::chart_image::bounds_area`]).
     pub(crate) loops: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
     /// Each member's sense bit and the run of `loops` that is its own,
     /// in `members` order.
@@ -7247,10 +7775,11 @@ pub(crate) struct SeamRegion<T: Real> {
     pub(crate) boundary: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
     /// Some boundary cycle passes through one vertex twice: the region
     /// touches itself there, and its boundary is no set of simple loops
-    /// the side readers take. No body reaches this today: the face that
-    /// meets the region at the vertex alone would lie on a second sphere
-    /// entity coincident with the first, which `mef` refuses
-    /// (`RechartUnvouched`) and STEP import merges into one entity
+    /// the side readers take. A face whose own loop passes a vertex twice
+    /// is one. No second face pinches a region today: one that met it at
+    /// the vertex alone would lie on a second sphere entity coincident with
+    /// the first, which `mef` refuses (`RechartUnvouched`) and STEP import
+    /// merges into one entity
     /// (`work/measuredoor/a-pinched-seam-region-has-no-witness.md`).
     pub(crate) pinched: bool,
 }
@@ -7295,7 +7824,7 @@ pub(crate) fn seam_region<T: Decide>(
         };
         for (lp, _) in area.cycles() {
             let hes = lp.cycle_loop().cycle();
-            let Ok(edges) = run_edges(body, &hes) else {
+            let Ok((image, _)) = image_of_cycle(body, &hes) else {
                 return Ok(None);
             };
             for &h in &hes {
@@ -7304,7 +7833,9 @@ pub(crate) fn seam_region<T: Decide>(
                     members.push(other);
                 }
             }
-            loops.push(edges);
+            if geom_brep::chart_image::bounds_area(&image) {
+                loops.push(image);
+            }
             half_edges.extend(hes);
         }
         claims.push((view.sense().same_sense(), first..loops.len()));
@@ -8285,7 +8816,7 @@ impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
 
 impl ShellClassifyError {
     /// The copy's refusal, where this role was refused because the base
-    /// refused the body's copy (a dual's role, [`AtRestPolicy::roles_at_base`]),
+    /// refused the body's copy (a dual's role, [`roles_at_base`]),
     /// the rays' corner beside it or not.
     pub(crate) fn base_uncopied(&self) -> Option<&crate::copy_out::CopyOutError> {
         match self {
@@ -8745,7 +9276,7 @@ pub(crate) enum RoleWalkRefusal {
 ///   from;
 /// - at a dual, its own round 0 at the dual and nothing more: the role
 ///   was read at the base on the body copied out
-///   ([`AtRestPolicy::roles_at_base`]), whose certificate is not kept, so
+///   ([`roles_at_base`]), whose certificate is not kept, so
 ///   its enclosure is no evidence for the role. Check 7 at a dual (the
 ///   public `_structural` doors) assembles these round-0 parts into the
 ///   body certificate it hands on, and reads an unresolved sign's bracket
@@ -8795,7 +9326,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// refused outright reads that refusal ([`RoleWalkRefusal::Refused`]).
 ///
 /// At a dual no member is walked: each role is its base's
-/// ([`AtRestPolicy::roles_at_base`]).
+/// ([`roles_at_base`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
     name: geom_core::Predicate,
@@ -8863,14 +9394,23 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
         .collect()
 }
 
-/// **The roles of `selections` read at the base of a dual** (the dual
-/// arm of [`AtRestPolicy::roles_at_base`]): `body` copied out
-/// ([`crate::copy_out::copied_out`]), each selection's faces read there
-/// from round 0 through the base's quadrature lane under the kernel's
-/// budget, and walked as one set, so each role or refusal is the base's
-/// and nothing of the base's certificates is kept. Where the base
-/// refuses the copy, every selection refuses with the copy's reason
-/// ([`MassPropsError::BaseUncopied`]): at a dual no copy is no role.
+/// **The roles of `selections` of `body` read at its scalar's base**, one
+/// per selection in their order: `None` at a scalar that reads its own,
+/// which is one with a quadrature lane ([`AtRestPolicy::quad_lane`]). At a
+/// dual, whose lane holds no values, a role is its base's read and never
+/// its own ([`AtRestPolicy::at_base`]), a selection resting on certifying
+/// arithmetic at the value scalar (geom-core README, DL5.3). A shell's
+/// volume ([`shell_volume_role`]) and point containment's side at infinity
+/// ask it before any round is read at the dual, and a walk of certificates
+/// already read ([`role_walk_set`]: check 7, a shell classification, a
+/// certificate's continuation) asks it with their faces.
+///
+/// Each selection's faces are read on the copy from round 0 through the
+/// base's quadrature lane under the kernel's budget, and walked as one set,
+/// so each role or refusal is the base's and nothing of the base's
+/// certificates is kept. Where the base refuses the copy, every selection
+/// refuses with the copy's reason ([`MassPropsError::BaseUncopied`]): at a
+/// dual no copy is no role.
 ///
 /// Every selection reads the whole body's copy, so each role read at a
 /// dual re-certifies every edge and chart row of its body for one sign;
@@ -8885,65 +9425,82 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
 /// oriented needle tried, a body it cannot sign (a pending or NaN surface)
 /// does not copy out, and a tilted split of a drum, which would leave a
 /// quadrature face, refuses at both scalars.
-fn base_roles<T>(
+pub(crate) fn roles_at_base<T: AtRestPolicy>(
     body: &Body<T>,
     selections: &[&[FaceKey]],
     band: Band,
     tol: Tol,
     name: geom_core::Predicate,
-) -> Vec<Result<ShellRole, RoleWalkRefusal>>
-where
-    T: AtRestPolicy,
-    T::Value: AtRestPolicy,
-{
-    let base = match crate::copy_out::copied_out(body, tol) {
-        Ok(base) => base,
-        Err(source) => {
-            return selections
-                .iter()
-                .map(|_| {
-                    Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
-                        source: Box::new(source.clone()),
-                    }))
-                })
-                .collect();
-        }
+) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
+    let asked = RolesAsked {
+        selections,
+        band,
+        name,
     };
-    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = selections
-        .iter()
-        .map(|faces| {
-            SignCertificate::at_round_zero(
-                &base,
-                faces,
-                band,
-                tol,
-                <T::Value as AtRestPolicy>::quad_lane(),
-                FaceWalk::Mapped,
-                Budget::KERNEL,
-            )
-        })
-        .collect();
-    let walked = {
-        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
-            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
-        role_walk_set(&mut walking, name)
-    };
-    let mut walked = walked.into_iter();
-    rebuilt
-        .into_iter()
-        .map(|member| match member {
-            Ok(_) => {
-                let Some(role) = walked.next() else {
-                    unreachable!("a sign walk reads every member it is handed")
-                };
-                role
-            }
-            Err(source) => Err(RoleWalkRefusal::Refused(source)),
-        })
-        .collect()
+    let read = T::at_base(crate::lane_seal::Token(()), body, tol, asked)?;
+    Some(read.unwrap_or_else(|source| {
+        selections
+            .iter()
+            .map(|_| {
+                Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
+                    source: Box::new(source.clone()),
+                }))
+            })
+            .collect()
+    }))
 }
 
-/// [`AtRestPolicy::roles_at_base`] of certificates already read: their
+/// [`roles_at_base`]'s question of the copy.
+struct RolesAsked<'a> {
+    selections: &'a [&'a [FaceKey]],
+    band: Band,
+    name: geom_core::Predicate,
+}
+
+impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RolesAsked<'_> {
+    type Answer = Vec<Result<ShellRole, RoleWalkRefusal>>;
+
+    fn ask(self, base: &Body<T::Value>, tol: Tol) -> Self::Answer
+    where
+        T::Value: AtRestPolicy,
+    {
+        let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = self
+            .selections
+            .iter()
+            .map(|faces| {
+                SignCertificate::at_round_zero(
+                    base,
+                    faces,
+                    self.band,
+                    tol,
+                    <T::Value as AtRestPolicy>::quad_lane(),
+                    FaceWalk::Mapped,
+                    Budget::KERNEL,
+                )
+            })
+            .collect();
+        let walked = {
+            let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
+                rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
+            role_walk_set(&mut walking, self.name)
+        };
+        let mut walked = walked.into_iter();
+        rebuilt
+            .into_iter()
+            .map(|member| match member {
+                Ok(_) => {
+                    let Some(role) = walked.next() else {
+                        unreachable!("a sign walk reads every member it is handed")
+                    };
+                    role
+                }
+                Err(source) => Err(RoleWalkRefusal::Refused(source)),
+            })
+            .collect()
+    }
+}
+
+/// [`roles_at_base`] of certificates already read: their
 /// one body and their faces. `None` where their scalar reads its own.
 /// Members on two bodies refuse [`MassPropsError::Corrupt`], every one,
 /// before any copy or walk: the base reads one body's copy, and another
@@ -8973,20 +9530,12 @@ fn members_at_base<T: AtRestPolicy>(
         .map(|m| m.runs.iter().map(|run| run.face).collect())
         .collect();
     let selections: Vec<&[FaceKey]> = faces.iter().map(Vec::as_slice).collect();
-    let crate::lane_seal::BaseRoles(read) = T::roles_at_base(
-        crate::lane_seal::Token(()),
-        first.body,
-        &selections,
-        first.band,
-        first.tol,
-        name,
-    )?;
-    Some(read)
+    roles_at_base(first.body, &selections, first.band, first.tol, name)
 }
 
 /// **The role of `faces`, read before any round of it at `body`'s
 /// scalar** where that scalar reads its roles at its base
-/// ([`AtRestPolicy::roles_at_base`]), so a face the scalar's own round 0
+/// ([`roles_at_base`]), so a face the scalar's own round 0
 /// refuses does not stand between a dual and its base's read. `None`
 /// where the scalar reads its own.
 pub(crate) fn role_at_base<T: AtRestPolicy>(
@@ -8996,8 +9545,7 @@ pub(crate) fn role_at_base<T: AtRestPolicy>(
     tol: Tol,
     name: geom_core::Predicate,
 ) -> Option<Result<ShellRole, RoleWalkRefusal>> {
-    let crate::lane_seal::BaseRoles(mut read) =
-        T::roles_at_base(crate::lane_seal::Token(()), body, &[faces], band, tol, name)?;
+    let mut read = roles_at_base(body, &[faces], band, tol, name)?;
     let (Some(role), true) = (read.pop(), read.is_empty()) else {
         unreachable!("the base reads one role per selection it is handed")
     };
@@ -9090,7 +9638,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
         Band,
         Tol,
         RoundWindow,
-        Option<HeldArea>,
+        Option<HeldFace>,
         Option<Point3<Interval>>,
         Option<f64>,
     ) -> Result<LaneRun, PropsError>,
@@ -9134,6 +9682,10 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// closed form reads them, and the face as it was entered to read it
     /// — `quad_lane::material_sign` (`wiring_rows` pins the pointer).
     material_sign: fn(&Body<T>, &Surface<T>, &[FlatLoop<T>], &[Point3<T>], Band) -> SideRead<T>,
+    /// The cover census of a torus's seam region, and its members as they
+    /// were entered to read it — `quad_lane::torus_cover` (`wiring_rows`
+    /// pins the pointer).
+    torus_cover: fn(&Body<T>, &Surface<T>, &[(FaceKey, bool)], Band) -> TorusCover<T>,
     /// The certified flux/area enclosures of a face `material_sign`
     /// entered, about a centre — `quad_lane::entered_face_rounds`
     /// (`wiring_rows` pins the pointer).
@@ -9168,6 +9720,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
             lift_surface: quad_lane::certified_surface::<T>,
             lift_traversed: quad_lane::certified_traversed::<T>,
             material_sign: quad_lane::material_sign::<T>,
+            torus_cover: quad_lane::torus_cover::<T>,
             entered_face_rounds: quad_lane::entered_face_rounds::<T>,
         }
     }
@@ -9223,7 +9776,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
         tol: Tol,
         window: RoundWindow,
-        held: Option<HeldArea>,
+        held: Option<HeldFace>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError>;
@@ -9269,6 +9822,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         c: Point3<T>,
         quadrature: Vec<Vec<FaceKey>>,
         held: &std::collections::BTreeSet<FaceKey>,
+        band: Band,
     ) -> Vec<RegionCarry<T>>;
 
     /// A value of the walk's scalar as the interval holding it
@@ -9285,6 +9839,15 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         held: &[Point3<T>],
         band: Band,
     ) -> SideRead<T>;
+    /// The cover census of a torus's seam region: `members` by face and
+    /// sense bit (`quad_lane::torus_cover`).
+    fn torus_cover(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        members: &[(FaceKey, bool)],
+        band: Band,
+    ) -> TorusCover<T>;
     /// [`Self::cut_face_rounds`] of a face [`Self::material_sign`]
     /// entered (`quad_lane::entered_face_rounds`).
     fn entered_face_rounds(
@@ -9315,7 +9878,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         band: Band,
         tol: Tol,
         window: RoundWindow,
-        held: Option<HeldArea>,
+        held: Option<HeldFace>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
@@ -9365,8 +9928,9 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         c: Point3<T>,
         quadrature: Vec<Vec<FaceKey>>,
         held: &std::collections::BTreeSet<FaceKey>,
+        band: Band,
     ) -> Vec<RegionCarry<T>> {
-        region_carries(body, c, quadrature, held, self)
+        region_carries(body, c, quadrature, held, band, self)
     }
 
     fn lift(self, x: T) -> Interval {
@@ -9381,6 +9945,15 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         band: Band,
     ) -> SideRead<T> {
         (self.material_sign)(body, surface, loops, held, band)
+    }
+    fn torus_cover(
+        self,
+        body: &Body<T>,
+        surface: &Surface<T>,
+        members: &[(FaceKey, bool)],
+        band: Band,
+    ) -> TorusCover<T> {
+        (self.torus_cover)(body, surface, members, band)
     }
     fn entered_face_rounds(
         self,
@@ -9413,7 +9986,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _band: Band,
         _tol: Tol,
         _window: RoundWindow,
-        _held: Option<HeldArea>,
+        _held: Option<HeldFace>,
         _about: Option<Point3<Interval>>,
         _height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
@@ -9461,6 +10034,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _c: Point3<T>,
         _quadrature: Vec<Vec<FaceKey>>,
         _held: &std::collections::BTreeSet<FaceKey>,
+        _band: Band,
     ) -> Vec<RegionCarry<T>> {
         match self {}
     }
@@ -9476,6 +10050,15 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _held: &[Point3<T>],
         _band: Band,
     ) -> SideRead<T> {
+        match self {}
+    }
+    fn torus_cover(
+        self,
+        _body: &Body<T>,
+        _surface: &Surface<T>,
+        _members: &[(FaceKey, bool)],
+        _band: Band,
+    ) -> TorusCover<T> {
         match self {}
     }
     fn entered_face_rounds(
@@ -9720,7 +10303,8 @@ mod wiring_rows {
 
     /// `Ok(())` when the quadrature door holds
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form`,
-    /// `quad_lane::material_sign` and `quad_lane::entered_face_rounds`;
+    /// `quad_lane::material_sign`, `quad_lane::torus_cover` and
+    /// `quad_lane::entered_face_rounds`;
     /// otherwise the name of the field that moved.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
@@ -9772,6 +10356,12 @@ mod wiring_rows {
             quad_lane::material_sign::<T> as fn(_, _, _, _, _) -> _,
         ) {
             return Err("material_sign is not `quad_lane::material_sign`");
+        }
+        if !std::ptr::fn_addr_eq(
+            QuadLane::<T>::certified().torus_cover,
+            quad_lane::torus_cover::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("torus_cover is not `quad_lane::torus_cover`");
         }
         if !std::ptr::fn_addr_eq(
             QuadLane::<T>::certified().entered_face_rounds,
@@ -10110,7 +10700,7 @@ pub trait AtRestPolicy:
     /// never transverse
     /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
     /// A pierced spline face's lever and a charge's are read on the
-    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// value channel instead ([`geom_brep::ValueLanes::chart_arm`]),
     /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
@@ -10183,7 +10773,7 @@ pub trait AtRestPolicy:
     /// door measured with ([`Round::certify`]): no door hands one in. A
     /// dual's holder has no values, so `None` is the only answer its type
     /// has, and its roles are read at its base
-    /// ([`AtRestPolicy::roles_at_base`]). As a measuring lane a door may
+    /// ([`roles_at_base`]). As a measuring lane a door may
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
@@ -10215,49 +10805,22 @@ pub trait AtRestPolicy:
         None
     }
 
-    /// **The roles of `selections` of `body` read at this scalar's
-    /// base**, one per selection in their order: `None` at a scalar that
-    /// reads its own, which is one with a quadrature lane
-    /// ([`Self::quad_lane`]), so a scalar with no lane answers `Some`. At a
-    /// dual, whose lane holds no values, a role is its base's read and
-    /// never its own: `body` is copied out and the selections walked there
-    /// through the base's lane (`base_roles`), a selection resting on
-    /// certifying arithmetic at the value scalar (geom-core README, DL5.3);
-    /// where the base refuses the copy, every selection refuses
-    /// [`MassPropsError::BaseUncopied`]. Sealed by its token, so the
-    /// crate's role reader is its one caller: a shell's volume
-    /// ([`shell_volume_role`]) and point containment's side at infinity ask
-    /// it before any round is read at the dual, and a walk of certificates
-    /// already read ([`role_walk_set`]: check 7, a shell classification, a
-    /// certificate's continuation) asks it with their faces.
+    /// **A question of `body` asked at this scalar's base**, by the base's
+    /// own code and lanes: `None` at a scalar that certifies, which asks
+    /// its own. At a dual, whose lanes hold no values, `body` is copied out
+    /// ([`crate::copy_out::copied_out`]) and the copy asked, so what a dual
+    /// finds of its body is its base's finding, made nowhere else; the
+    /// copy's refusal is the caller's to answer. Sealed by its token, and
+    /// the questions by their trait: a volume's sign
+    /// (`props::roles_at_base`), a claim on one (`props::claim_walk`), and
+    /// whether two faces rest on each other (`census::joined_rest`).
     #[doc(hidden)]
-    fn roles_at_base(
-        seal: crate::lane_seal::Token,
-        body: &Body<Self>,
-        selections: &[&[FaceKey]],
-        band: Band,
-        tol: Tol,
-        name: geom_core::Predicate,
-    ) -> Option<crate::lane_seal::BaseRoles> {
-        let _ = (seal, body, selections, band, tol, name);
-        None
-    }
-
-    /// **A claim on the volume of `faces` of `body` read at this scalar's
-    /// base**, answering why its walk stopped: `None` at a scalar that
-    /// reads its own, which is one with a quadrature lane. At a dual a claim
-    /// is a sign read, so it is the base's as a role is
-    /// ([`Self::roles_at_base`]), on the body copied out (`base_claim`).
-    #[doc(hidden)]
-    fn claim_at_base(
-        seal: crate::lane_seal::Token,
-        body: &Body<Self>,
-        faces: &[FaceKey],
-        band: Band,
-        tol: Tol,
-        claim: crate::lane_seal::BaseClaimed<Self>,
-    ) -> Option<crate::lane_seal::BaseClaim> {
-        let _ = (seal, body, faces, band, tol, claim);
+    fn at_base<Q: crate::lane_seal::AskedAtBase<Self>>(
+        _: crate::lane_seal::Token,
+        _body: &Body<Self>,
+        _tol: Tol,
+        _asked: Q,
+    ) -> Option<Result<Q::Answer, crate::copy_out::CopyOutError>> {
         None
     }
 
@@ -10347,6 +10910,50 @@ pub trait AtRestPolicy:
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished>;
+
+    /// **The gate of a door that reads what it made** (`[topology.tiers]`,
+    /// "An op answers only for what it made"): [`AtRestPolicy::finish`],
+    /// then the cells the door made read once against the solids that
+    /// descend from the operand's other solids. Each touch is recorded on
+    /// the body, and each pair left unread is handed back
+    /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
+    /// or a result of one solid reads nothing.
+    ///
+    /// The door added no material: each solid of the result lies within
+    /// one of the operand's, so an overlap of two is the operand's, and
+    /// nothing is said of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish`].
+    fn finish_made(
+        built: crate::Built<Self>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        let (body, records) = built.into_parts();
+        let mut completed = crate::finish::complete(body, tol)?;
+        let refused = completed.take_refused();
+        crate::finish::with_refusals(
+            Self::finish_made_completed(completed, records, made, tol),
+            refused,
+        )
+    }
+
+    /// **The verdict of a completed body whose door reads what it made**
+    /// ([`AtRestPolicy::finish_made`], its completion run); at a dual the
+    /// base's, over the body copied out.
+    ///
+    /// # Errors
+    ///
+    /// As [`AtRestPolicy::finish_made`], completion's aside.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished>;
 
     /// **A `⊔`'s gate** (`[assertions]`, "the census is each `⊔`'s
     /// door"): tier 3 over the graft, carried from the arrivals where
@@ -10523,11 +11130,19 @@ pub trait AtRestPolicy:
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
 
+    /// **The node that made `leaf` has closed with `record`**: where `leaf`
+    /// is a `⊔`'s replay at a box scalar, its gate, which runs where it is
+    /// first read, reads that record and no reader's ([`crate::Replay`]).
+    /// Nothing for a leaf that another node made, or any other leaf, whose
+    /// door ran its gate.
+    fn leaf_door_closed(_leaf: &Self::Leaf, _record: &std::sync::Arc<geom_core::sym::NodeRecord>) {}
+
     /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
     /// `⊔`'s replay at a box scalar: the gate's one run
-    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
-    /// `⊔`'s census verdict. Each taker logs that run's record
-    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
+    /// ([`crate::Replay`]'s), read, for a reader of the `⊔`'s census
+    /// verdict. Each taker enters that run's decisions, on its log and in
+    /// its symbolic record ([`AtRestPolicy::take`]); a census verdict is no
+    /// taker, and enters none. `None`
     /// for any other leaf, and at a scalar whose leaf is the finished
     /// body ([`AtRestPolicy::leaf_as_finished`]).
     fn leaf_census(
@@ -10599,6 +11214,20 @@ mod certifying {
         T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
     {
         AtRestBody::validate(built, tol).map_err(crate::NotFinished::new)
+    }
+
+    /// [`super::AtRestPolicy::finish_made_completed`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: reads no bracket, and carries
+    // the bound to call the validator's door
+    pub(super) fn finish_made<T>(
+        built: crate::Built<T>,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<T>, crate::NotFinished>
+    where
+        T: CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds,
+    {
+        AtRestBody::validate_made(built, made, tol).map_err(crate::NotFinished::new)
     }
 
     /// [`super::AtRestPolicy::finish_assembled_completed`].
@@ -10745,6 +11374,16 @@ impl AtRestPolicy for f64 {
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         certifying::finish(crate::Built::completed(body, records), tol)
+    }
+
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
     }
 
     fn finish_assembled_completed(
@@ -10911,6 +11550,16 @@ impl AtRestPolicy for geom_core::Probe {
         certifying::finish(crate::Built::completed(body, records), tol)
     }
 
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
+    }
+
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
@@ -11074,6 +11723,16 @@ impl AtRestPolicy for geom_core::interval::Interval {
         certifying::finish(crate::Built::completed(body, records), tol)
     }
 
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
+    }
+
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
@@ -11108,6 +11767,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
         crate::finish::box_leaf::take(leaf, tol)
+    }
+
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -11253,6 +11916,16 @@ where
         certifying::finish(crate::Built::completed(body, records), tol)
     }
 
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        certifying::finish_made(crate::Built::completed(body, records), made, tol)
+    }
+
     fn finish_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
@@ -11287,6 +11960,10 @@ where
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
         crate::finish::box_leaf::take(leaf, tol)
+    }
+
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -11431,30 +12108,13 @@ where
         )))
     }
 
-    fn roles_at_base(
+    fn at_base<Q: crate::lane_seal::AskedAtBase<Self>>(
         _: crate::lane_seal::Token,
         body: &Body<Self>,
-        selections: &[&[FaceKey]],
-        band: Band,
         tol: Tol,
-        name: geom_core::Predicate,
-    ) -> Option<crate::lane_seal::BaseRoles> {
-        Some(crate::lane_seal::BaseRoles(base_roles(
-            body, selections, band, tol, name,
-        )))
-    }
-
-    fn claim_at_base(
-        _: crate::lane_seal::Token,
-        body: &Body<Self>,
-        faces: &[FaceKey],
-        band: Band,
-        tol: Tol,
-        crate::lane_seal::BaseClaimed(claim): crate::lane_seal::BaseClaimed<Self>,
-    ) -> Option<crate::lane_seal::BaseClaim> {
-        Some(crate::lane_seal::BaseClaim(base_claim(
-            body, faces, band, tol, claim,
-        )))
+        asked: Q,
+    ) -> Option<Result<Q::Answer, crate::copy_out::CopyOutError>> {
+        Some(crate::copy_out::copied_out(body, tol).map(|base| asked.ask(&base, tol)))
     }
 
     type RegionLane = geom_core::NoLane;
@@ -11487,6 +12147,18 @@ where
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
         crate::over_base::finish_completed(body, records, tol)
+    }
+
+    /// The completed dual body copied out and gated by the base's own
+    /// gate, whose keys the copy keeps.
+    fn finish_made_completed(
+        body: crate::Completed<Self>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: crate::ContactRecords,
+        made: &crate::Made,
+        tol: Tol,
+    ) -> Result<crate::FinishedMade<Self>, crate::NotFinished> {
+        crate::over_base::finish_made_completed(body, records, made, tol)
     }
 
     /// The graft copied out and censused by the base's own gate; the
@@ -11527,6 +12199,10 @@ where
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
         crate::over_base::take(leaf, tol)
+    }
+
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::over_base::leaf_door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -12204,7 +12880,7 @@ mod face_list_door_tests {
         let faces = crate::query::all_faces(body);
         let lane = T::quad_lane();
         let hook = round_hook(lane);
-        let refs = References::of(body, faces.iter().copied(), band, lane);
+        let refs = References::of(body, faces.iter().copied(), band, lane, None);
         decide_faces_serially(&faces, |&f| {
             face_flux(
                 body,
@@ -12401,8 +13077,8 @@ mod face_list_door_tests {
     }
 
     /// The whole-body closed-form door's bits on the corpus, each plane
-    /// face's term its boundary's flux about its anchor
-    /// (`geom_brep::props::planar_face`). The door is the face-list door
+    /// face's term its record's with its strip
+    /// (`geom_brep::props::planar_face_about`). The door is the face-list door
     /// handed the arena, bit for bit; the pins are the bits a face's
     /// reading gives today, so a change to that reading moves them.
     const PINNED: [(&str, u64, u64); 5] = [
@@ -12603,70 +13279,78 @@ mod exact_enclosure_rows {
 
     use geom_core::test_support::exact as d;
 
-    /// A face's closure rings, the points its anchor is taken over, and
-    /// its record's origin and normal.
-    type Face = (Vec<Vec<[f64; 3]>>, Vec<[f64; 3]>, [f64; 3], [f64; 3]);
+    /// A face's closure rings, and its record's origin and normal.
+    pub(super) type Face = (Vec<Vec<[f64; 3]>>, [f64; 3], [f64; 3]);
+
+    /// **Six times the exact volume a face spans from `c`**, read through
+    /// its record: its plane inside the feet of its rings and the strip that
+    /// joins them (`[geom-brep.face-anchored.strip]`), as a fraction
+    /// `(numerator, denominator)`, the denominator positive.
+    ///
+    /// Built from solids, not from the lane's sums: a ring point `r` has the
+    /// foot `f = r − ((r − o)·N)N/(N·N)`, the plane's part of each ring is the
+    /// fan of its feet from the first, and the strip over the segment
+    /// `r → s` is the planar trapezoid `r, s, f_s, f_r`, cut in two
+    /// triangles. Each triangle's tetrahedron from `c` is a determinant.
+    pub(super) fn six_spanned((rings, origin, normal): &Face, c: [f64; 3]) -> (Dyadic, Dyadic) {
+        use geom_core::exact::{det3, dot, scale, sub};
+        let (c, n) = (c.map(d), normal.map(d));
+        let (o, nn) = (sub(&origin.map(d), &c), dot(&n, &n));
+        // The determinants of three, one and two scaled feet: the plane's
+        // fans, and the strips' two triangles.
+        let (mut plane, mut one, mut two) = (d(0.0), d(0.0), d(0.0));
+        for ring in rings {
+            // Each point from `c`, and `nn` times its foot from `c`.
+            let points: Vec<([Dyadic; 3], [Dyadic; 3])> = ring
+                .iter()
+                .map(|p| {
+                    let r = sub(&p.map(d), &c);
+                    let h = dot(&sub(&r, &o), &n);
+                    let foot = sub(&scale(&r, &nn), &scale(&n, &h));
+                    (r, foot)
+                })
+                .collect();
+            for (i, (r, f_r)) in points.iter().enumerate() {
+                let (s, f_s) = &points[(i + 1) % points.len()];
+                plane = plane.plus(&det3(&points[0].1, f_r, f_s));
+                // The first triangle holds one scaled foot, the second two.
+                one = one.plus(&det3(r, s, f_s));
+                two = two.plus(&det3(r, f_s, f_r));
+            }
+        }
+        let squared = nn.times(&nn);
+        let num = plane.plus(&one.times(&squared)).plus(&two.times(&nn));
+        (num, squared.times(&nn))
+    }
 
     /// Six times the exact volume the faces bound read through their
-    /// records, as a fraction `(numerator, denominator)`, the denominator
-    /// positive: each face at its anchor `a`, the mean of its `n` anchor
-    /// points `pⱼ`, `2·[a·A⃗ − ((a − o)·N)(A⃗·N)/(N·N)]`, `A⃗` the rings'
-    /// vector area.
+    /// records, as [`six_spanned`] states each face's part.
     fn six_volume(faces: &[Face]) -> (Dyadic, Dyadic) {
-        use geom_core::exact::{cross, dot, sub};
-        let mut sum = (d(0.0), d(1.0));
-        for (rings, anchor, origin, normal) in faces {
-            let mut twice = [0.0, 0.0, 0.0].map(d);
-            for ring in rings {
-                for (i, p) in ring.iter().enumerate() {
-                    let q = ring[(i + 1) % ring.len()];
-                    let k = cross(&p.map(d), &q.map(d));
-                    twice = [0, 1, 2].map(|j| twice[j].plus(&k[j]));
-                }
-            }
-            let n = normal.map(d);
-            let nn = dot(&n, &n);
-            let (mut levers, mut offsets) = (d(0.0), d(0.0));
-            for p in anchor {
-                levers = levers.plus(&dot(&p.map(d), &twice));
-                offsets = offsets.plus(&dot(&sub(&p.map(d), &origin.map(d)), &n));
-            }
-            #[allow(clippy::cast_precision_loss)]
-            let count = d(anchor.len() as f64);
-            let num = levers
-                .times(&nn)
-                .plus(&offsets.times(&dot(&twice, &n)).negated());
-            let den = nn.times(&count);
-            sum = (
+        faces.iter().fold((d(0.0), d(1.0)), |sum, face| {
+            let (num, den) = six_spanned(face, [0.0; 3]);
+            (
                 sum.0.times(&den).plus(&num.times(&sum.1)),
                 sum.1.times(&den),
-            );
-        }
-        sum
+            )
+        })
     }
 
     /// A plane face as the oracle reads it, straight from the stored
     /// boundary and none of the lane's own readers: each loop's closure
     /// polygon, every edge's start vertex's stored point and then its
     /// carrier evaluated at its traversal ends, a point equal to the one
-    /// before it kept once; the stored point of each of the face's
-    /// vertices, once; and its record's origin and normal.
+    /// before it kept once; and its record's origin and normal.
     fn raw_face(body: &Body<f64>, key: FaceKey) -> Face {
         let face = body.proven_face(key);
         let &Surface::Plane { frame, .. } = face.surface().unwrap() else {
             panic!("a planar face");
         };
         let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
-        let (mut rings, mut anchor) = (Vec::new(), Vec::new());
+        let mut rings = Vec::new();
         for (edges, hes) in flat_loops(face).unwrap() {
-            let (mut ring, mut seen) = (Vec::<[f64; 3]>::new(), Vec::new());
+            let mut ring = Vec::<[f64; 3]>::new();
             for (e, &he) in edges.iter().zip(&hes) {
-                let key = body.get_half_edge(he).unwrap().start;
                 let vertex = xyz(body.half_edge_start_point(he).unwrap());
-                if !seen.contains(&key) {
-                    seen.push(key);
-                    anchor.push(vertex);
-                }
                 let (from, to) = if e.forward {
                     (e.t0, e.t1)
                 } else {
@@ -12684,7 +13368,7 @@ mod exact_enclosure_rows {
             rings.push(ring);
         }
         let (o, n) = (frame.origin(), frame.axis());
-        (rings, anchor, xyz(o), [n.x, n.y, n.z])
+        (rings, xyz(o), [n.x, n.y, n.z])
     }
 
     /// The role walk's runs over every face of `body` at `f64`.
@@ -12692,7 +13376,7 @@ mod exact_enclosure_rows {
         let lane = QuadLane::<f64>::certified();
         let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
         let hook = round_hook(Some(lane));
-        let refs = References::of(body, faces.iter().copied(), band, Some(lane));
+        let refs = References::of(body, faces.iter().copied(), band, Some(lane), None);
         decide_faces_serially(&faces, |&f| {
             face_flux(
                 body,
@@ -12710,16 +13394,15 @@ mod exact_enclosure_rows {
         .unwrap()
     }
 
-    /// **The re-derivation reads every face through its record, at the
-    /// mean of its vertices, closed through its carriers**, held against
+    /// **The re-derivation reads every face through its record, with its
+    /// strip, closed through its carriers**, held against
     /// an oracle that reads the stored boundary itself ([`raw_face`]): a
     /// skew prism whose every vertex point is moved a few `2⁻¹²` off its
     /// edges' carriers, so each face's carrier ends stand off its
     /// vertices, and whose every plane record is turned `2⁻⁶` about its
     /// `u_ref` through its origin, so each face's loops lean off its
-    /// record and its reading depends on the point it is read at. Each of
-    /// these readings moves the exact volume past the enclosure: dropping
-    /// the record term, taking the anchor over the carriers' starts, or
+    /// record. Each of these readings moves the exact volume past the
+    /// enclosure: dropping the record's height, dropping the strip, or
     /// reading a face's polygon through its vertices alone.
     #[test]
     fn the_enclosure_holds_a_prism_whose_vertices_stand_off_its_carriers() {
@@ -12835,6 +13518,7 @@ mod exact_enclosure_rows {
                             faces.iter().copied(),
                             band,
                             Some(QuadLane::certified()),
+                            None,
                         );
                         let runs = decide_faces_serially(&faces, |&f| {
                             face_flux(
@@ -12907,6 +13591,7 @@ mod shell_reference_rows {
             faces.iter().copied(),
             band,
             Some(QuadLane::certified()),
+            None,
         );
         let runs = decide_faces_serially(&faces, |&f| {
             let about = about.map_or_else(|| refs.at(body, f).map(ReadAbout::point), Ok)?;
@@ -13157,6 +13842,104 @@ mod shell_reference_rows {
         quad_lane::closed_form(surface, loops, held, sense, band, centre, measured)
     }
 
+    /// **A moved body's faces are read again off the points it stores**: a
+    /// barrel with a window in its wall, every side of which the lane reads
+    /// once and holds, read at home, its certificate moved a million metres
+    /// off with the body ([`KeptSign::moved`]) and read again there
+    /// ([`rederive_faces`]). It meets what the moved body's own walk reads,
+    /// and is not the reading of what the lane held at home, whose points a
+    /// million metres' rounding has left; and the next round says that it
+    /// reads them. Red where the certificate moves with what was held.
+    #[test]
+    fn a_moved_bodys_faces_are_read_again_off_the_points_it_stores() {
+        use crate::test_support::{barrel, barrel_solid_windowed};
+        use geom_core::test_support::RawEnds as _;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lane = QuadLane::<f64>::certified();
+        // The barrel raised to degree 3 along its generators, past the exact
+        // rule's window, so that they are read along themselves.
+        let wall = barrel(1.0, 0.0).elevate_degree_v(1).unwrap();
+        let body = barrel_solid_windowed(
+            &wall,
+            geom_brep::ChartAxis::V,
+            (0.3, 0.95),
+            ((1.1, 1.2), (0.3, 0.7)),
+            tol,
+        );
+        let walked = |body: &Body<f64>| -> Vec<FaceRun<f64>> {
+            let hook = round_hook(Some(lane));
+            let faces = crate::query::all_faces(body);
+            let refs = References::of(body, faces.iter().copied(), band, Some(lane), None);
+            decide_faces_serially(&faces, |&f| {
+                face_flux(
+                    body,
+                    f,
+                    band,
+                    &hook,
+                    tol,
+                    FaceRead::Window(RoundWindow::at(0)),
+                    &refs,
+                    Some(crate::test_support::pinned_len(tol)),
+                )
+            })
+            .unwrap()
+        };
+        let motion =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(1.1e6, -0.37e6, 0.71e6))
+                .unwrap();
+        let there = crate::transform_rigid(&body, &motion).unwrap();
+        let runs = walked(&body);
+        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(|run| run.held().is_some()).count();
+        assert!(held(&runs) >= 2, "fixture: the wall's faces hold something");
+        let kept = KeptSign {
+            band,
+            tol,
+            quad: Some(lane),
+            runs: runs.clone(),
+        }
+        .moved(&crate::Isometry::Proper(motion).to_affine());
+        assert_eq!(held(&kept.runs), 0);
+        let read = |runs: &[FaceRun<f64>]| {
+            rederive_faces(&there, band, tol, lane, runs, true)
+                .unwrap()
+                .volume
+        };
+        let meet = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
+        let (own, moved) = (read(&walked(&there)), read(&kept.runs));
+        assert!(meet(own, moved), "{moved:?} misses the body's own {own:?}");
+        // The same, each face handed what was held at home.
+        let stale: Vec<FaceRun<f64>> = kept
+            .runs
+            .iter()
+            .zip(&runs)
+            .map(|(there, home)| FaceRun {
+                state: home.state.clone(),
+                ..there.clone()
+            })
+            .collect();
+        let stale = read(&stale);
+        assert!(
+            stale.lo() != moved.lo() && stale.hi() != moved.hi(),
+            "fixture: what was held at home is of other points: {stale:?}, {moved:?}"
+        );
+        for (there, home) in kept.runs.iter().zip(&runs) {
+            let (
+                FaceState::Quad { work, .. },
+                FaceState::Quad {
+                    work: was,
+                    held: Some(face),
+                    ..
+                },
+            ) = (&there.state, &home.state)
+            else {
+                continue;
+            };
+            assert_eq!(work.next_cost, was.next_cost + face.entry);
+            assert!(face.entry > 0);
+        }
+    }
+
     /// **A closed-form face that refuses about its shell's reference is
     /// carried there from the world origin** ([`closed_form_or_carried`],
     /// `rederive_faces`' closed-form read). The
@@ -13198,6 +13981,7 @@ mod shell_reference_rows {
             faces.iter().copied(),
             band,
             Some(QuadLane::certified()),
+            None,
         );
         let runs = decide_faces_serially(&faces, |&f| {
             face_flux(
@@ -13303,7 +14087,7 @@ mod lifted_pass_rows {
         let faces = crate::query::all_faces(&body);
         let lane = QuadLane::<f64>::certified();
         let hook = round_hook(Some(lane));
-        let refs = References::of(&body, faces.iter().copied(), band, Some(lane));
+        let refs = References::of(&body, faces.iter().copied(), band, Some(lane), None);
         let runs = decide_faces_serially(&faces, |&f| {
             face_flux(
                 &body,

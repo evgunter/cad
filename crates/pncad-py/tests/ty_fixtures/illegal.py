@@ -20,6 +20,7 @@ from pncad import (
     Severity,
     Bulge,
     CancelToken,
+    Center,
     Cmp,
     CurveKind,
     Distribution,
@@ -249,6 +250,14 @@ Open.at((0 * mm, 0 * mm)).toward(1.0, 0.0).arc_to(Radius(5 * mm, ArcSide.Left)) 
 # and no fillet takes one.
 _ellipse = Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * mm, 5 * mm))
 Open.at((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
+
+# A verb that takes a bearing follows the step that writes one: off a
+# leg's end that is `.tangent()`.
+_leg_end = Open.at((0 * mm, 0 * mm)).line_to((5 * mm, 0 * mm))
+_leg_end.line(1 * mm)  # ty: error
+_leg_end.fillet(1 * mm)  # ty: error
+_leg_end.fillet_arc(1 * mm, Center((5 * mm, 5 * mm), ArcSweep.Ccw, (9 * mm, 5 * mm)))  # ty: error
+_leg_end.arc_fillet(Radius(5 * mm, ArcSide.Left), 1 * mm)  # ty: error
 
 # `Bulge` is chord-relative, so it is not an ARRIVAL mode: an arrival
 # has no chord yet.

@@ -287,6 +287,50 @@ A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is
 off the edge, and the dip then at most doubles, to `z/(2K)`.
 
+*Each verdict has a reach of its own* (`ChordReach`), and a reading says
+nothing but the verdict of its reach. `F` may be a face that ends short of
+`q`, of the same solid or of another.
+
+- *At rest* (`RestReach`), `ℓ` is half the lesser of the arc's own
+  clearance and `ρ`. The argument above puts the arc on the empty side of
+  `F`'s whole *plane*, to within the band, so where `F` ends does not
+  matter. A `q` nearer than that is no rest: the arc may come back through
+  `F` past it.
+- *A crossing* (`CrossingReach`) needs `q` over `F` itself, so `ℓ` is also
+  at most half the radius about `p` that `F` fills. The arc falls away as
+  the square of the distance, and its chord as the distance, so a chord
+  drawn in to `F`'s end stands far deeper there than the arc does. A post
+  `2r` wide under the crown of a wide bore would read as in the bore's
+  wall, where the two overlap by `r²/2ρ`, inside the band.
+
+*A crossing needs `q` behind `F`, and not the tangent.* The arc starts
+at `p` in `F`'s plane, to within `z`, and none of it to `q` is farther
+from `p` than `q` is, so it is over `F`. If `q` is decidedly behind, the
+arc goes in through `F`: at `p`, or, where its tangent leaves `F`
+outward, at the one other point where a circle meets `F`'s line. Right
+behind `F` there is the other solid's material, and the arc bounds its
+own solid's material, so the two materials meet. This holds however thin
+the other solid is behind `F`, where `q` itself may stand past it. It
+asks nothing of the tangent, which may be off `F`, in the band or
+behind.
+
+A crossing is looked for twice, since one `q` can miss it:
+
+- as far out as the bounds above allow, which finds a wall that goes in and
+  stays in;
+- no farther than where the arc runs level with `F`, its deepest, which
+  finds a wall that dips in and is back out before the first `q`.
+
+If both the tangent and `q` read zero, the sheet lies on `F` as far as `F`
+was read, and it refuses.
+
+*Not yet*: the reading asks for more than that argument does, so a crossing
+may go unread. `F`'s fill is one radius about `p`, which `F`'s nearest end
+limits, across the edge or along it, though only `F` over the arc counts.
+And every ruled wall of the edge has to read, clear of the others' lenses,
+though one arc behind `F` is enough
+(`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
+
 ## Causes of a refusal
 
 `TouchUnread` names them all, and its item docs list the shapes. These

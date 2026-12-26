@@ -23,11 +23,11 @@ use crate::body::Body;
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the pair's own reading answers past a decline here, which is not a cause: its verdicts are kept"
 )]
 pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     band: Band,
 ) -> bool {
-    let (cleared, log) = geom_core::k_stats::detached(|| {
+    geom_core::k_stats::sealed(|| {
         let Some(pose) = SplineImplicitPose::of(fa.surface(), fb.surface()) else {
             return implicit((a, fa), (b, fb), band);
         };
@@ -39,19 +39,14 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
         partner
             .ends(body, band)
             .is_some_and(|ends| loop_free(&pose, &ends, band))
-    });
-    if cleared {
-        geom_core::k_stats::splice(log);
-    } else {
-        geom_core::k_stats::splice_superseded(log);
-    }
-    cleared
+    })
+    .splice_where(|&cleared| cleared)
 }
 
 /// [`clears`] of two implicit faces, neither a plane's.
 fn implicit<T: Decide + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     band: Band,
 ) -> bool {
     let Some((lane, (ia, ib))) = T::ssi_lane().zip(fa.implicit(a, band).zip(fb.implicit(b, band)))

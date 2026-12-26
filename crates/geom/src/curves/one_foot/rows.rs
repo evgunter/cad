@@ -178,7 +178,7 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
         };
         let admitted = V::store_foot(&found, q, &jet, &jet, band());
         assert!(
-            matches!(admitted, Ok((_, reach)) if reach.along() == found.reach()),
+            matches!(admitted, Ok((_, reach)) if reach.along() == Some(geom_core::solved::Reach::metres(found.reach()))),
             "{} at {scalar}: admitted with the enclosure's reach: {admitted:?}",
             case.what
         );
