@@ -12,7 +12,7 @@ cost: M
 behind its length and each variant behind its tag, and limb 2's three memos
 use it. Three more are written by hand:
 
-- `geom-brep/src/offset_meters.rs`, `chart_key`;
+- `geom-brep/src/patch_bound.rs`, `chart_key` (`chart_sups` and `offset_meters`' memos read it);
 - `geom-brep/src/carrier_net.rs`, `basis_key`;
 - `mesh/src/memo.rs`, `KeyWriter` (bytes, not words, and another crate).
 
@@ -20,4 +20,5 @@ No two inputs were found to share a key under any of them. The cost is that
 each is checked by its own reader, and PR 9824's review found that a key can
 leave out a stored number the reading uses (a frame's third axis)
 with no row red. What is wanted is one writer, and one row that walks every number a
-key must hold. Found by PR 9824's review.
+key must hold. Found by PR 9824's review. The stores
+beside the keys are `the-process-wide-memo-store-is-written-by-hand-three-times`.

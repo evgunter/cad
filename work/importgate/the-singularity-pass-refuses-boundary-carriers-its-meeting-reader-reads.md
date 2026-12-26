@@ -42,3 +42,20 @@ before the refusal goes. Re-pin the oblique cone on what it imports.
 ## Merged from `an-obliquely-cut-cone-with-an-ellipse-rim-refuses-at-import` (2026-12-24)
 
 Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse edge (`InsideEdge`, on a carrier the pass does not cut). Lift both together. The parameter on an ellipse is `param_at`'s eccentric anomaly, by the convention `geometry::endpoint_params` derives, and a closed-form foot on it belongs in the kernel's `foot`, beside the line's and the circle's. The witness to build is a cone with no seam, cut by an oblique plane.
+
+- 2026-12-24 — from `shell/open-conic` (SHELL): **the witness is an
+  ordinary part now.** The Boolean cuts a cone in a hyperbola or a
+  parabola, stored as a spline, and STEP writes the body; none reads back.
+  A cone, a frustum and a hex nut's chamfer cut so refuse in every op, and
+  the same bodies cut in ellipses or line pairs come back. Three sentences
+  meet them:
+  - this gate's, "a sphere or cone face holding its pole or apex, bounded
+    by an edge on a carrier other than a line or a circle". Its first half
+    is not true of every face it is said of: a frustum's wall holds no
+    apex. The pass has not placed the apex when it says so; it refuses on
+    the carrier before reading the face.
+  - "a sphere or cone face whose boundary's winding about the surface axis
+    its own geometry cannot state through the chart inverse";
+  - "a built spline carrier whose end does not project onto it"
+    (`crates/step-import/src/build.rs`, `spline_end_param`), for a
+    parabola on a frustum.

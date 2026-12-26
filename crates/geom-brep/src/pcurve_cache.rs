@@ -1434,6 +1434,12 @@ fn harmonic_span_box<T: SpanLocate>(
 /// value on both sides and meets it here. A swing so small that its
 /// squares underflow (each coefficient under about `1e-162`) is not zero
 /// in value, and its root still has no tangent.
+///
+/// **Both ends are held to the ball on both sides**, so the box is never
+/// empty: at a crest or a trough an end's value is a rounding past the
+/// amplitude, and a box of that point alone, cut on one side, would have its
+/// ends the wrong way round. The hold keeps their order, and a sub-span's box
+/// inside the span's.
 fn coefficient_span<T: SpanLocate>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
     let (s0, c0) = t0.sin_cos();
     let (s1, c1) = t1.sin_cos();
@@ -1445,8 +1451,8 @@ fn coefficient_span<T: SpanLocate>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T)
     }
     let amp = harmonic_sup_scalar(a, b);
     let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
-    let lo = (e0.min(e1) - dip).max(T::zero() - amp);
-    let hi = (e0.max(e1) + dip).min(amp);
+    let ball = |x: T| x.max(T::zero() - amp).min(amp);
+    let (lo, hi) = (ball(e0.min(e1) - dip), ball(e0.max(e1) + dip));
     (l0.min(l1) + lo, l0.max(l1) + hi)
 }
 
@@ -14398,6 +14404,7 @@ fn derive_class_zero<T: Decide>(
                                     Decided {
                                         sign: Sign::Zero,
                                         margin,
+                                        ..
                                     } => {
                                         return Err(Underived::Refused(
                                             OffChart(
@@ -14542,6 +14549,7 @@ fn derive_class_zero<T: Decide>(
                         Decided {
                             sign: Sign::Zero,
                             margin,
+                            ..
                         } => {
                             return Err(Underived::Refused(
                                 OffChart(
@@ -16170,6 +16178,7 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
         Decided {
             sign: Sign::Positive,
             margin,
+            ..
         } => Ok(Err(margin)),
         decided => Ok(Ok((charged, decided))),
     }
@@ -16275,6 +16284,7 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
                 Decided {
                     sign: Sign::Zero,
                     margin,
+                    predicate: name.predicate(),
                 },
             )),
             OnPlane::Off => Err(margin),
@@ -17104,6 +17114,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Negative,
             margin,
+            ..
         } => {
             return Err(OffChart(
                 "the conic reaches past the apex's height, and the apex plane meets the cone \
@@ -17114,6 +17125,7 @@ fn cone_conic_incidence<T: Decide>(
         Decided {
             sign: Sign::Zero,
             margin,
+            ..
         } => {
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
@@ -17329,7 +17341,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         };
@@ -17384,7 +17396,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-2e-6),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let past = RefusedArm::Undecided(&in_band);
@@ -17704,6 +17716,7 @@ mod tests {
             geom_core::Decided {
                 sign: geom_core::Sign::Negative,
                 margin: geom_core::MarginDiag::value(-5e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
             geom_core::SizedPass::Positive,
@@ -18968,7 +18981,11 @@ mod tests {
                 IncidenceRead::Off(None).ending(Reading::Build),
             ),
             (
-                RefusedArm::Zero(Classified { margin: m, band }),
+                RefusedArm::Zero(Classified {
+                    margin: m,
+                    band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 IncidenceRead::AtPose(m).ending(Reading::Build),
             ),
             (

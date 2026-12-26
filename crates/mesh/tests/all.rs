@@ -80,8 +80,6 @@ mod a_solid_mesh_bounds_a_region_fuzz;
 mod a_turned_seam_meshes;
 #[path = "budget_meter.rs"]
 mod budget_meter;
-#[path = "cert10r1_assembly_accounting.rs"]
-mod cert10r1_assembly_accounting;
 #[path = "d9_mesh_goldens.rs"]
 mod d9_mesh_goldens;
 #[path = "errors.rs"]

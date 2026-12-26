@@ -225,6 +225,7 @@ pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
 
 #[cfg(test)]
 mod tests {
+    use std::panic::catch_unwind;
     use std::sync::{LazyLock, Mutex};
 
     use super::{Memo, Words, counts, read, read_shared};
@@ -268,6 +269,24 @@ mod tests {
             6
         });
         assert_eq!(second, 5);
+    }
+
+    /// **A panic leaves a shared memo readable**: one in `compute` finds
+    /// the lock open and poisons nothing, and one under the lock poisons it
+    /// and the next read still forms and holds its value. Red where the lock
+    /// is held over `compute`, or where a poisoned one is refused.
+    #[test]
+    fn a_panic_leaves_a_shared_memo_readable() {
+        static MEMO: LazyLock<Mutex<Memo<u8, u8>>> = LazyLock::new(|| Mutex::new(Memo::new()));
+        assert!(catch_unwind(|| read_shared(&MEMO, 1, || panic!("forming"))).is_err());
+        assert!(!MEMO.is_poisoned(), "the lock is open while it forms");
+        let held = catch_unwind(|| {
+            let _held = MEMO.lock();
+            panic!("holding");
+        });
+        assert!(held.is_err() && MEMO.is_poisoned());
+        assert_eq!(read_shared(&MEMO, 1, || 5), 5, "formed");
+        assert_eq!(read_shared(&MEMO, 1, || 6), 5, "and held");
     }
 
     /// **A list's end is in its key**: one run of numbers cut into two

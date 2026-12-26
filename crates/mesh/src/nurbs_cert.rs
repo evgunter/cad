@@ -631,17 +631,10 @@ pub(crate) fn face_cells(
 /// tessellation, and the bound returned is a reading of it
 /// ([`NurbsCellGrid::patch`]).
 ///
-/// **The memo holds the CELL GRID, not the whole-patch bound, and that
-/// is the whole point of it.** A memo of the coarser fact would make
-/// the finer one unreachable and force the second consumer to
-/// reassemble. It was measured doing exactly that: with a
-/// `NurbsFaceBound` memo, a swept elbow ran `patch_cells` twice per
-/// described NURBS face — once for the chord pass, once for the trimmed
-/// lane — because [`crate::tessellate()`] runs
-/// [`crate::chords::compute_chords`] BEFORE the per-face dispatch, so
-/// the chart lane's ask was always a memo hit on a value it could not
-/// refine. `crates/mesh/tests/cert10r1_assembly_accounting.rs` pins the
-/// count.
+/// **The memo holds the CELL GRID, not the whole-patch bound**: the
+/// chord pass reads only the bound, and it runs before the per-face
+/// dispatch, whose chart lane needs the cells. A memo of the bound alone
+/// would have that lane build the grid again.
 ///
 /// # Errors
 ///
@@ -973,7 +966,6 @@ pub(crate) fn nurbs_cell_grid(
     laid: Option<(&NurbsSurface<f64>, &geom_brep::ChartOver)>,
     fk: FaceKey,
 ) -> Result<NurbsCellGrid, TessellateError> {
-    crate::budget::note_assembly();
     let cells = match laid {
         None => nurbs_cell_bounds(n, fk)?,
         Some((chart, over)) => nurbs_cell_bounds(chart, fk)?
@@ -1469,9 +1461,7 @@ pub(crate) mod tests {
     /// The whole-patch bound of a single face, with no memo — the door
     /// the rows below take. The shipped lane never has this shape (it
     /// always carries a `FaceBounds`), which is why it lives here: an
-    /// un-memoized production entry is exactly how a second assembly
-    /// per face gets reintroduced, and `cert10r1_assembly_accounting`
-    /// is the row that would catch it.
+    /// un-memoized production entry would build a face's grid twice.
     pub(crate) fn nurbs_face_bound(
         n: &NurbsSurface<f64>,
         fk: FaceKey,

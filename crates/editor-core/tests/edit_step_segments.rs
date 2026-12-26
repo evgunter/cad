@@ -1170,6 +1170,8 @@ enum Claim {
     Rounds,
     /// The step's LAST segment arrives at this authored point.
     EndsAt(Point2<f64>),
+    /// The step's LAST segment arrives where this coordinate is this.
+    EndsWhere(profile::CoordinateAxis, f64),
     /// The step targets `Start`: its last segment arrives at vertex 0.
     Closes,
     /// A straight leg of this authored length: one segment, no bulge.
@@ -1215,6 +1217,7 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
         Step::LineTo(t) | Step::EllipseTo { target: t, .. } | Step::ArcOnto(t) => of_target(t),
+        Step::LineToCoordinate { axis, at } => Claim::EndsWhere(*axis, *at),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
         Step::CloseTo => Claim::Closes,
@@ -1341,6 +1344,19 @@ fn assert_attribution(
                 assert!(
                     near(end, p),
                     "{what} step {j} authored an arrival at {p:?}; the last segment \
+                     the door gave it ({edges:?}) ends at {end:?} instead"
+                );
+            }
+            Claim::EndsWhere(axis, at) => {
+                tally.ends_at += 1;
+                let end = arrives(edges);
+                let got = match axis {
+                    profile::CoordinateAxis::X => end.x,
+                    profile::CoordinateAxis::Y => end.y,
+                };
+                assert!(
+                    (got - at).abs() < 1e-9,
+                    "{what} step {j} authored an arrival at {axis} = {at}; the last segment \
                      the door gave it ({edges:?}) ends at {end:?} instead"
                 );
             }
@@ -1864,7 +1880,7 @@ fn arc_prism(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2020,12 +2036,15 @@ fn a_carrier_loop_is_answered_at_every_edge() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::CircleSplit {
-                centre: [len(0.0), len(0.0)],
-                radius: radius.clone(),
-                n: 3,
-                phase: fixture::ang(0.3),
-            }],
+            loops: vec![
+                LoopProgram::CircleSplit {
+                    centre: [len(0.0), len(0.0)],
+                    radius: radius.clone(),
+                    n: 3,
+                    phase: fixture::ang(0.3),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -2163,7 +2182,7 @@ fn a_fillets_radius_reaches_its_arcs_wall() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![filleted],
+            loops: vec![filleted.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2275,7 +2294,7 @@ fn an_arrival_steps_fillet_arc_is_answered_and_its_via_arc_is_not() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![chain],
+            loops: vec![chain.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2547,7 +2566,7 @@ fn rotated_arc_prism(
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2773,7 +2792,7 @@ fn keyed_but_never_attached() -> ProfileDoc {
     let (doc, _) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![program],
+            loops: vec![program.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2822,7 +2841,7 @@ fn a_fillet_cannot_be_a_loops_closing_corner() {
         let (doc, id) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![head(closer.clone())],
+                loops: vec![head(closer.clone()).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -2937,7 +2956,7 @@ fn a_one_radius_fused_step_attaches_to_its_fillet_arc() {
         .apply(
             &editor_core::DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![program],
+                    loops: vec![program.into()],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -3049,7 +3068,7 @@ fn a_fused_steps_three_radii_each_reach_their_own_wall() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![program],
+            loops: vec![program.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -3142,7 +3161,7 @@ fn rotated_fillet_prism(id: &str, s: f64) -> (fixture::Swept, Formula) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     (
-        fixture::wall_row(id, vec![LoopProgram::Chain(steps)]),
+        fixture::wall_row(id, vec![LoopProgram::Chain(steps).into()]),
         radius,
     )
 }
@@ -3243,7 +3262,7 @@ fn a_reversed_via_closes_fillet_arc_reaches_its_wall() {
             dy: fixture::scl(0.0),
         },
     ]);
-    let row = fixture::wall_row("via-rot-rev", vec![chain]);
+    let row = fixture::wall_row("via-rot-rev", vec![chain.into()]);
     let program = row.program();
     let pv = row.profile_value();
     let r = records(&row.doc, program);
@@ -3310,7 +3329,7 @@ fn an_exact_fit_closing_fillet_arc_reaches_its_wall() {
             },
         },
     ]);
-    let row = fixture::wall_row("exact-fit", vec![chain]);
+    let row = fixture::wall_row("exact-fit", vec![chain.into()]);
     let program = row.program();
     let pv = row.profile_value();
     let r = records(&row.doc, program);
@@ -3383,7 +3402,7 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
         vec![(4, &fillet), (4, &carrier)],
         "one step, two radius arguments, in slot order"
     );
-    let row = fixture::wall_row("fillet-arc-radius", vec![chain]);
+    let row = fixture::wall_row("fillet-arc-radius", vec![chain.into()]);
     let program = row.program();
     let pv = row.profile_value();
     let r = records(&row.doc, program);
@@ -3430,12 +3449,15 @@ fn a_fillet_arcs_two_radii_each_reach_their_own_wall() {
 fn a_carrier_loops_record_is_checked_at_the_same_doors_a_chains_is() {
     let row = fixture::wall_row(
         "carrier-record-shape",
-        vec![LoopProgram::CircleSplit {
-            centre: [len(0.0), len(0.0)],
-            radius: len(1.0),
-            n: 4,
-            phase: editor_core::Formula::zero(editor_core::Dimension::Angle),
-        }],
+        vec![
+            LoopProgram::CircleSplit {
+                centre: [len(0.0), len(0.0)],
+                radius: len(1.0),
+                n: 4,
+                phase: editor_core::Formula::zero(editor_core::Dimension::Angle),
+            }
+            .into(),
+        ],
     );
     let program = row.program();
     let r = records(&row.doc, program);
